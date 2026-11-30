@@ -26,8 +26,12 @@ public class AuditLog
 
     public AuditLog(Guid organizationId, Guid? branchId, Guid? actorUserId, Guid? actorEmployeeId, AuditActorType actorType,
                     string action, string entitySchema, string entityName, Guid entityId,
-                    string? beforeData, string? afterData, string traceId, DateTimeOffset createdAt, string? sourcePromptId = null)
+                    string? beforeData, string? afterData, string traceId, DateTimeOffset createdAt, string? sourcePromptId = null,
+                    Guid? auditLogId = null)
     {
+        if (auditLogId.HasValue && auditLogId.Value == Guid.Empty)
+            throw new ArgumentException("AuditLogId cannot be empty when supplied.", nameof(auditLogId));
+
         if (actorType == AuditActorType.AI_ASSISTED && (actorUserId == null || string.IsNullOrWhiteSpace(sourcePromptId)))
             throw new MissingSourcePromptIdException();
 
@@ -36,7 +40,8 @@ public class AuditLog
         if (string.IsNullOrWhiteSpace(entityName)) throw new IntegrationDomainException("EntityName is required.");
         if (string.IsNullOrWhiteSpace(traceId)) throw new IntegrationDomainException("TraceId is required.");
 
-        AuditLogId = Guid.NewGuid();
+        // Preserve explicit auditLogId when replaying deterministic branch sync operations in Cloud.
+        AuditLogId = auditLogId ?? Guid.NewGuid();
         OrganizationId = organizationId;
         BranchId = branchId;
         ActorUserId = actorUserId;
