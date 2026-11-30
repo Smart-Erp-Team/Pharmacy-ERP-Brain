@@ -4,7 +4,7 @@ namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 
 public static class RlsAndAuditProtectionSql
 {
-    public static readonly IReadOnlyList<(string Schema, string Table)> TenantBoundTables = new List<(string, string)>
+    public static readonly IReadOnlyList<(string Schema, string Table)> Stage1TenantBoundTables = new List<(string, string)>
     {
         ("identity", "ORGANIZATION"),
         ("identity", "BRANCH"),
@@ -27,6 +27,24 @@ public static class RlsAndAuditProtectionSql
         ("integration", "IDEMPOTENCY_RECORD"),
         ("integration", "AUDIT_LOG")
     };
+
+    public static readonly IReadOnlyList<(string Schema, string Table)> Stage2TenantBoundTables = new List<(string, string)>
+    {
+        ("sales", "SALES_ORDER"),
+        ("sales", "SALES_ORDER_LINE"),
+        ("sales", "SALES_INVOICE"),
+        ("sales", "SALES_INVOICE_LINE"),
+        ("sales", "SALES_PAYMENT"),
+        ("sales", "SALES_RETURN"),
+        ("sales", "SALES_RETURN_LINE"),
+        ("sales", "SALES_REFUND"),
+        ("integration", "SYNC_OUTBOX"),
+        ("integration", "SYNC_INBOX"),
+        ("integration", "SYNC_BRANCH_CURSOR")
+    };
+
+    public static readonly IReadOnlyList<(string Schema, string Table)> TenantBoundTables =
+        Stage1TenantBoundTables.Concat(Stage2TenantBoundTables).ToArray();
 
     public static IReadOnlyList<(string Schema, string Table)> GetTenantBoundTablesFromModel(IModel model)
     {
@@ -81,8 +99,10 @@ BEFORE UPDATE OR DELETE ON integration.""AUDIT_LOG""
 FOR EACH ROW EXECUTE FUNCTION integration.prevent_audit_log_mutation();";
     }
 
+    // Keep the historical Stage 1 migration replay scoped strictly to the 20 Stage 1 tables so
+    // replaying Stage1InitialSchemaAndSecurity never targets Stage 2 tables before they exist.
     public static string GenerateCompleteStage1SecuritySql()
-        => GenerateCompleteStage1SecuritySql(TenantBoundTables);
+        => GenerateCompleteStage1SecuritySql(Stage1TenantBoundTables);
 
     public static string GenerateCompleteStage1SecuritySql(IModel model)
         => GenerateCompleteStage1SecuritySql(GetTenantBoundTablesFromModel(model));

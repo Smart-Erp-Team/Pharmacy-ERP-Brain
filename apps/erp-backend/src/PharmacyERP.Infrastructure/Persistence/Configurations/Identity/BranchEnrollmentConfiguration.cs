@@ -13,10 +13,10 @@ public sealed class BranchEnrollmentConfiguration : IEntityTypeConfiguration<Bra
         builder.Property(x => x.ExpiresAt).HasColumnName("expires_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.UsedAt).HasColumnName("used_at").HasColumnType("timestamptz");
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
-        // Deferred to AH-04/AH-05: ignore Stage 2 runtime credential columns until the cumulative Stage 2 migration adds them.
-        builder.Ignore(x => x.RuntimeCredentialHash);
-        builder.Ignore(x => x.RuntimeCredentialExpiresAt);
+        builder.Property(x => x.RuntimeCredentialHash).HasColumnName("runtime_credential_hash").HasColumnType("bytea");
+        builder.Property(x => x.RuntimeCredentialExpiresAt).HasColumnName("runtime_credential_expires_at").HasColumnType("timestamptz");
         builder.HasIndex(x => x.TokenHash).IsUnique();
+        builder.HasIndex(x => x.RuntimeCredentialHash).IsUnique().HasFilter("runtime_credential_hash IS NOT NULL");
         builder.HasIndex(x => new { x.OrganizationId, x.BranchId, x.ExpiresAt });
         builder.HasOne(x => x.Branch).WithMany(x => x.Enrollments).HasForeignKey(x => new { x.OrganizationId, x.BranchId }).HasPrincipalKey(x => new { x.OrganizationId, x.BranchId }).OnDelete(DeleteBehavior.Restrict);
     }

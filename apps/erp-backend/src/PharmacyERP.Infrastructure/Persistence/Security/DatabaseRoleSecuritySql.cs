@@ -16,7 +16,7 @@ SELECT n.nspname AS schema_name,
 FROM pg_class c
 INNER JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p')
-  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration');";
+  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales');";
 
     /// <summary>
     /// Provisioning template to be executed by a DBA/provisioning script with secret passwords
