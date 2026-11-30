@@ -104,6 +104,13 @@ FOR EACH ROW EXECUTE FUNCTION integration.prevent_audit_log_mutation();";
     public static string GenerateCompleteStage1SecuritySql()
         => GenerateCompleteStage1SecuritySql(Stage1TenantBoundTables);
 
+    /// <summary>
+    /// Generates <c>ENABLE</c> + <c>FORCE ROW LEVEL SECURITY</c> and <c>tenant_isolation_policy</c>
+    /// SQL for the 11 tenant-bound tables introduced by Stage 2 Sales and Offline Sync.
+    /// </summary>
+    public static string GenerateStage2RlsSql()
+        => string.Join(Environment.NewLine, Stage2TenantBoundTables.Select(t => GenerateEnableRlsSql(t.Schema, t.Table)));
+
     public static string GenerateCompleteStage1SecuritySql(IModel model)
         => GenerateCompleteStage1SecuritySql(GetTenantBoundTablesFromModel(model));
 

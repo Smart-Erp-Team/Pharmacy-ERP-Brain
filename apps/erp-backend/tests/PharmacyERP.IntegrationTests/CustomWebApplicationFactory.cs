@@ -71,6 +71,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
 
                 await db.Database.ExecuteSqlRawAsync(RlsAndAuditProtectionSql.GenerateCompleteStage1SecuritySql(db.Model));
                 await db.Database.ExecuteSqlRawAsync(InventoryLedgerImmutabilitySql.CreateFunctionAndTriggerSql);
+                await db.Database.ExecuteSqlRawAsync(SalesImmutabilityAndSourceConstraintSql.CreateFunctionsAndTriggersSql);
             }
 
             await using (var adminConn = new NpgsqlConnection(adminConnStr))
