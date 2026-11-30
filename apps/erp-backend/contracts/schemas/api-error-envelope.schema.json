@@ -31,6 +31,7 @@
             "IDEMPOTENCY_MISMATCH",
             "VALIDATION_ERROR",
             "EXPIRY_POLICY_VIOLATION",
+            "SYNC_CURSOR_EXPIRED",
             "INTERNAL_SERVER_ERROR"
           ]
         },
