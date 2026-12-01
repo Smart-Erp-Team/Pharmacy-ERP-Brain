@@ -79,6 +79,7 @@ public sealed class IdentityEndpointsTests : IClassFixture<WebApplicationFactory
             services.RemoveAll<IBranchDefaultLocationSeeder>();
             services.RemoveAll<IAuditLogger>();
             services.RemoveAll<IOutboxService>();
+            services.RemoveAll<ISyncOutboxWriter>();
 
             services.AddSingleton(store);
             services.AddScoped<IOrganizationRepository>(sp => sp.GetRequiredService<IdentityApiTestStore>().OrganizationsRepo);
@@ -92,7 +93,8 @@ public sealed class IdentityEndpointsTests : IClassFixture<WebApplicationFactory
             services.AddScoped<IUnitOfWork, IdentityApiTestUnitOfWork>();
             services.AddScoped<IBranchDefaultLocationSeeder, IdentityApiTestBranchSeeder>();
             services.AddScoped<IAuditLogger, IdentityApiTestAuditLogger>();
-                services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+            services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+            services.AddScoped<ISyncOutboxWriter, IdentityApiTestSyncOutboxWriter>();
             });
         });
 

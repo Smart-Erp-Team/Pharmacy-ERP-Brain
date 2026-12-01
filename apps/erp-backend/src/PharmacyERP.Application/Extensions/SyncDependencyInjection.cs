@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using PharmacyERP.Application.Features.Sync.Services.Implementations;
 
 namespace PharmacyERP.Application.Extensions;
 
@@ -11,6 +12,9 @@ public static class SyncDependencyInjection
     public static IServiceCollection AddSyncApplicationServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<ISyncOutboxWriter, SyncOutboxWriter>();
+
         return services;
     }
 }

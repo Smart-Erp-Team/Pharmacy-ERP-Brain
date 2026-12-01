@@ -1,3 +1,5 @@
+using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
+
 namespace PharmacyERP.Infrastructure.Extensions;
 
 /// <summary>
@@ -10,6 +12,10 @@ public static class SyncDependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+
+        services.AddScoped<ISyncBranchCursorRepository, SyncBranchCursorRepository>();
+        services.AddScoped<ISyncOutboxRepository, SyncOutboxRepository>();
+
         return services;
     }
 }
