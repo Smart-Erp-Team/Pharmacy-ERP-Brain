@@ -33,8 +33,10 @@ global using PharmacyERP.Application.Features.Integration.Services.Implementatio
 global using PharmacyERP.Application.Features.Inventory.Interfaces;
 global using PharmacyERP.Application.Features.Inventory.Services.Implementations;
 global using PharmacyERP.Application.Features.Sync.Contracts;
+global using PharmacyERP.Application.Features.Sync.DTOs;
 global using PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
 global using PharmacyERP.Application.Features.Sync.Services.Implementations;
+global using PharmacyERP.Application.Features.Sync.Validators;
 global using PharmacyERP.Domain.Entities.Catalog;
 global using PharmacyERP.Domain.Entities.Identity;
 global using PharmacyERP.Domain.Entities.Integration;

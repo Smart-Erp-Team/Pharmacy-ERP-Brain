@@ -19,6 +19,8 @@ global using PharmacyERP.Application.Features.Catalog.Interfaces;
 global using PharmacyERP.Application.Features.Identity.Interfaces;
 global using PharmacyERP.Application.Features.Integration.Interfaces;
 global using PharmacyERP.Application.Features.Inventory.Interfaces;
+global using PharmacyERP.Application.Features.Sync.Contracts;
+global using PharmacyERP.Application.Features.Sync.DTOs;
 global using PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
 global using PharmacyERP.Domain.Entities.Catalog;
 global using PharmacyERP.Domain.Entities.Identity;
