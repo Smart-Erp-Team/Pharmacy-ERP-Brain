@@ -165,8 +165,8 @@ public sealed class SyncOutboxWriterTests
         for (int index = 0; index < stagedEntries.Count; index++)
         {
             var entry = stagedEntries[index];
-            var expectedCanonicalJson = CanonicalJsonHasher.SerializeToCanonicalJson(payloads[index]);
-            var expectedHash = CanonicalJsonHasher.ComputeSha256Hex(payloads[index]);
+            var expectedCanonicalJson = SyncCanonicalJson.SerializeToCanonicalJson(payloads[index]);
+            var expectedHash = SyncCanonicalJson.ComputeSha256Hex(payloads[index]);
 
             Assert.NotNull(operationIds[index]);
             Assert.Equal(entry.OperationId, operationIds[index]!.Value);
@@ -178,11 +178,19 @@ public sealed class SyncOutboxWriterTests
             Assert.Equal(SyncPayloadVersions.SupportedPayloadVersion, entry.PayloadVersion);
             Assert.Equal(expectedCanonicalJson, entry.Payload);
             Assert.Equal(expectedHash, entry.PayloadHash);
+            Assert.Equal(SyncCanonicalJson.ComputeSha256HexFromCanonicalJson(entry.Payload), entry.PayloadHash);
             Assert.Equal(64, entry.PayloadHash.Length);
             Assert.Equal(_fixedNow, entry.CreatedAt);
             Assert.Null(entry.SyncedAt);
             Assert.Equal(0, entry.RetryCount);
             Assert.Null(entry.LastError);
+
+            // Wire contract assertions: snake_case keys sorted ordinally, no PascalCase keys.
+            Assert.Contains("\"a_field\":", entry.Payload, StringComparison.Ordinal);
+            Assert.Contains("\"aggregate_id\":", entry.Payload, StringComparison.Ordinal);
+            Assert.Contains("\"z_field\":", entry.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"AField\":", entry.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"ZField\":", entry.Payload, StringComparison.Ordinal);
         }
 
         // Writer MUST rely on the caller's unit of work transaction and never call SaveChangesAsync/CommitTransactionAsync.
@@ -806,14 +814,14 @@ public sealed class SyncOutboxWriterTests
             saleIssueTxn,
             audit);
 
-        // Equivalent decimal scale (2.00m vs 2m, 45.6m vs 45.60m) must hash identically under CanonicalJsonHasher.
+        // Equivalent decimal scale (2.00m vs 2m, 45.6m vs 45.60m) must hash identically under SyncCanonicalJson.
         var completeOrderPayload2 = completeOrderPayload1 with
         {
             SalesPayment = completeOrderPayload1.SalesPayment with { AmountDue = 45.6m, CashTenderedAmount = 50m, ChangeAmount = 4.4m }
         };
 
-        var hash1 = CanonicalJsonHasher.ComputeSha256Hex(completeOrderPayload1);
-        var hash2 = CanonicalJsonHasher.ComputeSha256Hex(completeOrderPayload2);
+        var hash1 = SyncCanonicalJson.ComputeSha256Hex(completeOrderPayload1);
+        var hash2 = SyncCanonicalJson.ComputeSha256Hex(completeOrderPayload2);
         Assert.Equal(64, hash1.Length);
         Assert.Equal(hash1, hash2);
 
@@ -832,9 +840,259 @@ public sealed class SyncOutboxWriterTests
             ScrapOutTxn: null,
             audit);
 
-        var returnHash = CanonicalJsonHasher.ComputeSha256Hex(returnPayload);
+        var returnHash = SyncCanonicalJson.ComputeSha256Hex(returnPayload);
         Assert.Equal(64, returnHash.Length);
         Assert.All(returnHash, ch => Assert.True(ch is (>= '0' and <= '9') or (>= 'a' and <= 'f')));
+    }
+
+    [Fact]
+    public async Task SyncOutboxWriter_PersistedPayload_EnforcesSnakeCaseStringEnumsOmittedNullsSortedKeysAndRoundTripParity()
+    {
+        var cursor = SyncBranchCursor.CreateInitial(_organizationId, _branchId);
+        _cursorRepoMock
+            .Setup(r => r.GetOrCreateForUpdateAsync(_organizationId, _branchId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cursor);
+
+        SyncOutbox? persistedOutbox = null;
+        _outboxRepoMock
+            .Setup(r => r.AddAsync(It.IsAny<SyncOutbox>(), It.IsAny<CancellationToken>()))
+            .Callback<SyncOutbox, CancellationToken>((entry, _) => persistedOutbox = entry)
+            .Returns(Task.CompletedTask);
+
+        var txnId = Guid.NewGuid();
+        var lineId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var batchId = Guid.NewGuid();
+        var uomId = Guid.NewGuid();
+        var auditLogId = Guid.NewGuid();
+
+        var payload = new PostInventoryAdjustmentSyncPayloadV1(
+            new SyncInventoryTxnFactV1(
+                InventoryTxnId: txnId,
+                OrganizationId: _organizationId,
+                BranchId: _branchId,
+                TransactionNo: "ADJ-WIRE-001",
+                TransactionType: InventoryTransactionType.ADJUSTMENT_IN,
+                Status: InventoryTransactionStatus.POSTED,
+                ReasonCode: "CYCLE_COUNT",
+                Note: null,
+                IdempotencyKey: "wire-idem-1",
+                CreatedByEmployeeId: _employeeId,
+                ReversesInventoryTxnId: null,
+                SalesOrderId: null,
+                SalesReturnId: null,
+                CreatedAt: _fixedNow,
+                PostedAt: _fixedNow,
+                Lines: new[]
+                {
+                    new SyncInventoryTxnLineFactV1(
+                        InventoryTxnLineId: lineId,
+                        ProductId: productId,
+                        LocationId: locationId,
+                        BatchId: batchId,
+                        BatchNumber: "LOT-عربي-01",
+                        ManufacturedOn: new DateOnly(2025, 10, 1),
+                        ExpiresOn: new DateOnly(2027, 10, 1),
+                        ProductUomId: uomId,
+                        EnteredQty: 10.0000m,
+                        ConversionSnapshot: 1.0000m,
+                        QuantityDeltaBase: 10.0000m,
+                        UnitCostBase: 12.500m,
+                        SalesOrderLineId: null,
+                        SalesReturnLineId: null)
+                }),
+            new SyncAuditFactDto(
+                AuditLogId: auditLogId,
+                ActorUserId: _userId,
+                ActorEmployeeId: _employeeId,
+                ActorType: AuditActorType.USER,
+                Action: "POST",
+                EntitySchema: "inventory",
+                EntityName: "INVENTORY_TXN",
+                EntityId: txnId,
+                SourcePromptId: null,
+                TraceId: "trace-wire-01",
+                CreatedAt: _fixedNow,
+                BeforeData: null,
+                AfterData: "{\"status\":\"POSTED\"}"));
+
+        var writer = CreateWriter();
+        var operationId = await writer.EnqueueAsync(
+            _branchId,
+            SyncOperationType.POST_INVENTORY_ADJUSTMENT,
+            txnId,
+            payload,
+            payloadVersion: SyncPayloadVersions.SupportedPayloadVersion);
+
+        Assert.NotNull(operationId);
+        Assert.NotNull(persistedOutbox);
+
+        // 1. Verify exact snake_case keys and absence of PascalCase keys.
+        Assert.Contains("\"inventory_txn\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"transaction_no\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"transaction_type\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"quantity_delta_base\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"audit_log_id\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"after_data\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.Contains("LOT-عربي-01", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"InventoryTxn\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"TransactionNo\":", persistedOutbox.Payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"AuditLogId\":", persistedOutbox.Payload, StringComparison.Ordinal);
+
+        // 2. Parse JSON DOM: verify string-only enums, omitted nulls, and ordinal key ordering at every object level.
+        using var document = JsonDocument.Parse(persistedOutbox.Payload);
+        var root = document.RootElement;
+        AssertObjectKeysSortedRecursively(root);
+
+        var txnElement = root.GetProperty("inventory_txn");
+        Assert.Equal(JsonValueKind.String, txnElement.GetProperty("transaction_type").ValueKind);
+        Assert.Equal("ADJUSTMENT_IN", txnElement.GetProperty("transaction_type").GetString());
+        Assert.Equal(JsonValueKind.String, txnElement.GetProperty("status").ValueKind);
+        Assert.Equal("POSTED", txnElement.GetProperty("status").GetString());
+        Assert.False(txnElement.TryGetProperty("note", out _));
+        Assert.False(txnElement.TryGetProperty("reverses_inventory_txn_id", out _));
+        Assert.False(txnElement.TryGetProperty("sales_order_id", out _));
+        Assert.False(txnElement.TryGetProperty("sales_return_id", out _));
+
+        var lineElement = txnElement.GetProperty("lines")[0];
+        Assert.Equal("10", lineElement.GetProperty("entered_qty").GetRawText());
+        Assert.Equal("1", lineElement.GetProperty("conversion_snapshot").GetRawText());
+        Assert.Equal("10", lineElement.GetProperty("quantity_delta_base").GetRawText());
+        Assert.Equal("12.5", lineElement.GetProperty("unit_cost_base").GetRawText());
+        Assert.False(lineElement.TryGetProperty("sales_order_line_id", out _));
+        Assert.False(lineElement.TryGetProperty("sales_return_line_id", out _));
+
+        var auditElement = root.GetProperty("audit");
+        Assert.Equal(JsonValueKind.String, auditElement.GetProperty("actor_type").ValueKind);
+        Assert.Equal("USER", auditElement.GetProperty("actor_type").GetString());
+        Assert.False(auditElement.TryGetProperty("before_data", out _));
+        Assert.False(auditElement.TryGetProperty("source_prompt_id", out _));
+        Assert.Equal("{\"status\":\"POSTED\"}", auditElement.GetProperty("after_data").GetString());
+
+        // 3. Round-trip deserialization parity from string and JsonElement.
+        var roundTrippedFromString = SyncCanonicalJson.Deserialize<PostInventoryAdjustmentSyncPayloadV1>(persistedOutbox.Payload);
+        var roundTrippedFromElement = SyncCanonicalJson.Deserialize<PostInventoryAdjustmentSyncPayloadV1>(root);
+        Assert.NotNull(roundTrippedFromString);
+        Assert.NotNull(roundTrippedFromElement);
+        Assert.Equal(txnId, roundTrippedFromString.InventoryTxn.InventoryTxnId);
+        Assert.Equal(InventoryTransactionType.ADJUSTMENT_IN, roundTrippedFromString.InventoryTxn.TransactionType);
+        Assert.Equal("LOT-عربي-01", roundTrippedFromString.InventoryTxn.Lines[0].BatchNumber);
+        Assert.Equal(12.5m, roundTrippedFromString.InventoryTxn.Lines[0].UnitCostBase);
+        Assert.Equal(auditLogId, roundTrippedFromElement.Audit.AuditLogId);
+        Assert.Equal(persistedOutbox.PayloadHash, SyncCanonicalJson.ComputeSha256Hex(roundTrippedFromString));
+        Assert.Equal(persistedOutbox.PayloadHash, SyncCanonicalJson.ComputeSha256Hex(root));
+
+        // 4. Reordered raw JSON with explicit nulls and trailing-zero decimals must hash identically to BranchLocal outbox.
+        var wireTimestamp = JsonSerializer.Serialize(_fixedNow, SyncCanonicalJson.SerializerOptions).Trim('"');
+        var reorderedHttpJson = $$"""
+        {
+          "inventory_txn": {
+            "note": null,
+            "reverses_inventory_txn_id": null,
+            "sales_order_id": null,
+            "sales_return_id": null,
+            "transaction_type": "ADJUSTMENT_IN",
+            "status": "POSTED",
+            "transaction_no": "ADJ-WIRE-001",
+            "reason_code": "CYCLE_COUNT",
+            "idempotency_key": "wire-idem-1",
+            "inventory_txn_id": "{{txnId}}",
+            "organization_id": "{{_organizationId}}",
+            "branch_id": "{{_branchId}}",
+            "created_by_employee_id": "{{_employeeId}}",
+            "created_at": "{{wireTimestamp}}",
+            "posted_at": "{{wireTimestamp}}",
+            "lines": [
+              {
+                "sales_order_line_id": null,
+                "sales_return_line_id": null,
+                "unit_cost_base": 12.5000,
+                "quantity_delta_base": 10.00,
+                "conversion_snapshot": 1.0,
+                "entered_qty": 10.000,
+                "product_uom_id": "{{uomId}}",
+                "expires_on": "2027-10-01",
+                "manufactured_on": "2025-10-01",
+                "batch_number": "LOT-عربي-01",
+                "batch_id": "{{batchId}}",
+                "location_id": "{{locationId}}",
+                "product_id": "{{productId}}",
+                "inventory_txn_line_id": "{{lineId}}"
+              }
+            ]
+          },
+          "audit": {
+            "before_data": null,
+            "source_prompt_id": null,
+            "after_data": "{\"status\":\"POSTED\"}",
+            "created_at": "{{wireTimestamp}}",
+            "trace_id": "trace-wire-01",
+            "entity_id": "{{txnId}}",
+            "entity_name": "INVENTORY_TXN",
+            "entity_schema": "inventory",
+            "action": "POST",
+            "actor_type": "USER",
+            "actor_employee_id": "{{_employeeId}}",
+            "actor_user_id": "{{_userId}}",
+            "audit_log_id": "{{auditLogId}}"
+          }
+        }
+        """;
+
+        using var httpDoc = JsonDocument.Parse(reorderedHttpJson);
+        Assert.Equal(persistedOutbox.Payload, SyncCanonicalJson.CanonicalizeJson(reorderedHttpJson));
+        Assert.Equal(persistedOutbox.Payload, SyncCanonicalJson.CanonicalizeJson(httpDoc.RootElement));
+        Assert.Equal(persistedOutbox.PayloadHash, SyncCanonicalJson.ComputeSha256HexFromJson(reorderedHttpJson));
+        Assert.Equal(persistedOutbox.PayloadHash, SyncCanonicalJson.ComputeSha256Hex(httpDoc.RootElement));
+
+        // 5. Raw integer enum values MUST be rejected during deserialization (allowIntegerValues: false).
+        var integerEnumJson = persistedOutbox.Payload.Replace("\"ADJUSTMENT_IN\"", "2", StringComparison.Ordinal);
+        Assert.Throws<JsonException>(() => SyncCanonicalJson.Deserialize<PostInventoryAdjustmentSyncPayloadV1>(integerEnumJson));
+    }
+
+    [Fact]
+    public void SyncCanonicalJson_NormalizesDecimalsAcrossTrailingZerosNegativeZeroAndSmallFractionsWithoutScientificNotation()
+    {
+        var typedA = new { Amount = 10m, Price = 12.5m, Discount = 0m, Micro = 0.000001m };
+        var typedB = new { Amount = 10.0000m, Price = 12.500m, Discount = -0.00m, Micro = 0.00000100m };
+
+        var canonicalA = SyncCanonicalJson.SerializeToCanonicalJson(typedA);
+        var canonicalB = SyncCanonicalJson.SerializeToCanonicalJson(typedB);
+
+        Assert.Equal("{\"amount\":10,\"discount\":0,\"micro\":0.000001,\"price\":12.5}", canonicalA);
+        Assert.Equal(canonicalA, canonicalB);
+        Assert.Equal(SyncCanonicalJson.ComputeSha256Hex(typedA), SyncCanonicalJson.ComputeSha256Hex(typedB));
+
+        const string rawVariantJson = """{ "price": 12.500, "micro": 1e-6, "discount": -0.00, "amount": 10.0000, "ignored": null }""";
+        using var rawDoc = JsonDocument.Parse(rawVariantJson);
+
+        Assert.Equal(canonicalA, SyncCanonicalJson.CanonicalizeJson(rawVariantJson));
+        Assert.Equal(canonicalA, SyncCanonicalJson.CanonicalizeJson(rawDoc.RootElement));
+        Assert.Equal(SyncCanonicalJson.ComputeSha256Hex(typedA), SyncCanonicalJson.ComputeSha256HexFromJson(rawVariantJson));
+        Assert.Equal(SyncCanonicalJson.ComputeSha256Hex(typedA), SyncCanonicalJson.ComputeSha256Hex(rawDoc.RootElement));
+    }
+
+    private static void AssertObjectKeysSortedRecursively(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var propertyNames = element.EnumerateObject().Select(p => p.Name).ToArray();
+            var expectedOrder = propertyNames.OrderBy(name => name, StringComparer.Ordinal).ToArray();
+            Assert.Equal(expectedOrder, propertyNames);
+
+            foreach (var property in element.EnumerateObject())
+            {
+                AssertObjectKeysSortedRecursively(property.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+            {
+                AssertObjectKeysSortedRecursively(item);
+            }
+        }
     }
 
     private SyncOutboxWriter CreateWriter() => new(

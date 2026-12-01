@@ -28,8 +28,8 @@ public interface ISyncOutboxWriter
 {
     /// <summary>
     /// Allocates the next contiguous <c>branch_sequence</c> for <paramref name="branchId"/>,
-    /// canonicalizes and hashes <paramref name="typedPayload"/>, and persists a <see cref="SyncOutbox"/> row
-    /// inside the caller's active transaction.
+    /// canonicalizes and hashes <paramref name="typedPayload"/> via <c>SyncCanonicalJson</c>,
+    /// and persists a <see cref="SyncOutbox"/> row inside the caller's active transaction.
     /// </summary>
     /// <returns>
     /// The generated <c>operation_id</c> when running in <see cref="ErpRuntimeMode.BranchLocal"/> mode,

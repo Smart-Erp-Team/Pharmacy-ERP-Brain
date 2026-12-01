@@ -15,7 +15,10 @@
 | [yassin.md](./yassin.md) | مهام مسودات الطلبات واستعلامات الفواتير (`YA-01`..`YA-09`, `YA-FINAL`) |
 | [ahmed-salah.md](./ahmed-salah.md) | مهام استعلامات المرتجعات، الـ Canonical Reads + توحيد Stage 1 Canonical (`API-DIFF-011`, `API-DIFF-012`, `DTO-DIFF-034`)، اختبارات العقود، وتصدير `/contracts/` (`AS-01`..`AS-09`, `AS-FINAL`) |
 
-> **القاعدة الذهبية للترتيب:** `Ahmed Hassan` ينفّذ `AH-01`..`AH-07` ويدمجهم في `stage2-dev` أولاً لفتح الموجة الثانية لـ `El-Hosseiny` و`Yassin` و`Ahmed Salah` بالتوازي بدون أي تعارض.
+> **القاعدة الذهبية للترتيب (مين يشتغل إمتى؟):**
+> 1. `Ahmed Hassan` يدمج **`AH-01`..`AH-07`** (وحتى `AH-13`) في `stage2-dev` أولاً لفتح الموجة الثانية للجميع.
+> 2. بعدها مباشرةً: **`Yassin`** (`YA-01`..`YA-FINAL`) و **`El-Hosseiny`** (`EH-01`..`EH-FINAL`) يكملوا شغلهم **بالكامل 100%** بدون انتظار أي شخص.
+> 3. **`Ahmed Salah`** يكمل **`AS-01`..`AS-07`** بدون انتظار أحد، وعند **`AS-08`** فقط ينتظر دمج `YA-08` و`EH-08` و`AH-12` في `stage2-dev` ليُصدر العقود النهائية (`66` Endpoint) ثم يكمل `AS-09` و`AS-FINAL`.
 
 ---
 
@@ -24,6 +27,15 @@
 > **تنبيه مهم:** سكربت التجهيز **لا يسطّب برنامج PostgreSQL نفسه**. تأكد أولاً من وجود:
 > 1. **.NET 10 SDK**
 > 2. **PostgreSQL 16+** متسطّب وشغال على `localhost:5432` مع إضافة مجلد `bin` للـ `PATH` (بحيث أمر `psql` يشتغل في الـ Terminal).
+
+**أمر التأكد السريع في PowerShell قبل تشغيل السكربت:**
+```powershell
+psql --version
+pg_isready -h localhost -p 5432
+```
+- **المتوقع:** `psql (PostgreSQL) 16+` و `localhost:5432 - accepting connections`.
+- **لو `psql` غير معروف (`not recognized`):** اعرف مكانه بـ `Get-ChildItem "C:\Program Files\PostgreSQL\*\bin\psql.exe"`، وأضف مجلد `bin` إلى **Environment Variables ← `Path`**، ثم **أغلق PowerShell وافتحه من جديد**.
+- **لو السيرفر مش شغال على `5432`:** افتح `services.msc` وشغّل خدمة `postgresql-x64-*`.
 
 بعد التأكد، افتح PowerShell جوا `apps/erp-backend/` ونفّذ الخطوات دي **بنفسك مرة واحدة** (السكربت يطلب باسورد `postgres` تفاعلياً، وممنوع تكتب الباسورد في شات الـ AI):
 
@@ -34,23 +46,28 @@ git pull --ff-only origin stage2-dev
 powershell -ExecutionPolicy Bypass -File .\setup-local-db.ps1
 ```
 
-السكربت تلقائياً هينشئ `erp_db`، يجهّز `erp_migrator` و`erp_app`، يطبّق الـ Migrations والـ RLS، ويحفظ `user-secrets` و`ERP_IT_POSTGRES` للاختبارات. بعد ما يخلص، افتح الـ AI Agent واكتبله يتحقق من البناء والاختبارات (**`767/767`**: `590` Unit + `177` Integration، `0 Warnings`).
+السكربت تلقائياً هينشئ `erp_db`، يجهّز `erp_migrator` و`erp_app`، يطبّق الـ Migrations والـ RLS، ويحفظ `user-secrets` و`ERP_IT_POSTGRES` للاختبارات.
+
+> **خطوة إجبارية بعد انتهاء السكربت:** **أغلق الـ IDE والـ Terminal وافتحهم تاني** حتى يرى تيرمنال الـ AI Agent متغير البيئة الجديد `ERP_IT_POSTGRES`. بعدها تقدر تشغّل مهمة التجهيز `*-01` أو تبدأ في مهامك مباشرة.
 
 ---
 
 ## 3. قواعد GitHub والفروع (الالتزام بها إجباري)
 
-- فرع **`main`** مجمّد على Stage 1 المستقرة (`767/767`, `48` endpoints) لخدمة الـ Frontend. **ممنوع تماماً** فتح أي PR من Stage 2 على `main`.
-- كل الشغل يتفرّع من **`stage2-dev`** ويرجع إليه عبر **Pull Request → `stage2-dev`**.
-- اسم فرع كل مهمة: `stage2/<dev>/<task-id>-<slug>` *(مثال: `stage2/yassin/ya-02-sales-order-and-invoice-dtos`)*.
-- **دورك قبل كل مهمة:**
-  ```powershell
-  git fetch origin
-  git switch stage2-dev
-  git pull --ff-only origin stage2-dev
-  git switch -c stage2/<dev>/<task-id>-<slug>
-  ```
-- **دورك بعد انتهاء الـ Agent:** راجع الشرح بالعربي و`git diff`، وبعدين انت اللي تعمل `git push` وتفتح PR على `stage2-dev` (الـ Agent ممنوع عليه الـ `push` لأسباب أمان).
+- فرع **`main`** مجمّد على Stage 1 المستقرة للخدمة المستمرة للـ Frontend. **ممنوع تماماً** فتح أي PR من Stage 2 على `main`.
+- كل الشغل يتفرّع من **`stage2-dev`** ويرجع إليه عبر **Pull Request → `base: stage2-dev`** فقط.
+- **مرونة الفروع والـ PRs (مهمة واحدة أو دفعة مهام معاً):**
+  - تقدر تشتغل على برانش واحد لمجموعة مهامك (أو لكل مهمة برانش)، مثل `stage2/<dev>/<batch-or-task-slug>` *(مثال: `stage2/yassin/sales-drafts` أو `stage2/yassin/ya-02-dtos`)*.
+  - **قبل البداية (من `stage2-dev`):**
+    ```powershell
+    git fetch origin
+    git switch stage2-dev
+    git pull --ff-only origin stage2-dev
+    git switch -c stage2/<dev>/<batch-or-task-slug>
+    ```
+  - **بعد نجاح كل مهمة من Agent 3 (لو هتكمل على نفس البرانش):** اعمل **`git add` و `git commit` محلياً** على نفس البرانش قبل بدء المهمة التالية — عشان الـ Working Tree يبقى نظيف و`Agent 3` يراجع `git diff` بتاع المهمة الجديدة فقط.
+  - **عند الرفع (كل كام مهمة أو بعد إنهاء مسارك):** راجع `git diff -- .` ثم اعمل `git push -u origin <your-branch>` وافتح **Pull Request** مع تغيير **`base:` إلى `stage2-dev`** *(الـ Agent ممنوع عليه `git push` لأسباب أمان)*.
+  - *(عند دمج أي PR يعدّل `ContractsArtifactSyncTests.cs` أو `openapi.v1.json`، اسحب آخر `stage2-dev` أولاً وأعد توليد الـ snapshot إذا لزم الأمر كما في القسم 4).*
 
 ---
 
@@ -104,19 +121,19 @@ powershell -ExecutionPolicy Bypass -File .\setup-local-db.ps1
 
 ## 6. برومتات جاهزة للنسخ (افتح Chat جديد لكل مهمة!)
 
-> **نصيحة مهمة:** افتح **محادثة جديدة (New Chat)** لكل مهمة عشان الـ Context يفضل نضيف ودقيق.
+> **نصيحة مهمة:** افتح **محادثة جديدة (New Chat)** لكل مهمة عشان الـ Context يفضل نضيف ودقيق. (`verify-task.ps1` والـ Build والاختبارات بتشتغل تلقائياً جوه `/execute-stage-task`).
 
-### أ) برومت التحقق بعد `setup-local-db.ps1` (المهمة `*-01`)
-```text
-/execute-stage-task نفذ المهمة <TASK-ID> من ملف docs/stage2-tasks/<your-file>.md وتأكد إن dotnet build و dotnet test شغالين 100% (767/767) واشرحلي إعدادات الداتابيز والـ RLS بالعربي.
-```
-*(مثال: `EH-01` من `docs/stage2-tasks/el-hosseiny.md`)*
-
-### ب) برومت تنفيذ أي مهمة تطوير (من `*-02` إلى ما قبل الأخيرة)
+### أ) البرومت القياسي لأي مهمة (`*-01` حتى ما قبل `*-FINAL`)
 ```text
 /execute-stage-task نفذ المهمة <TASK-ID> من ملف docs/stage2-tasks/<your-file>.md
 ```
-*(أمثلة: `AH-02` من `ahmed-hassan.md` · `YA-03` من `yassin.md` · `AS-05` من `ahmed-salah.md`)*
+*(أمثلة: `EH-01` أو `EH-02` من `el-hosseiny.md` · `YA-03` من `yassin.md` · `AS-05` من `ahmed-salah.md`)*
+
+### ب) برومت التشغيل المستمر بدون توقف (`Pre-approved` للمهام المصنّفة `HIGH Risk`)
+استخدمه لو عايز المهمة تكمّل للأخير بدون انتظارك تضغط `Proceed` (مع بقاء قفل المراجعة والأمان شغالين):
+```text
+/goal /execute-stage-task نفذ المهمة <TASK-ID> من ملف docs/stage2-tasks/<your-file>.md — عندك موافقة مسبقة (Pre-approved Proceed) لتخطي نقطة التوقف الخاصة بـ HIGH Risk والبدء فوراً بـ Agent 2 ثم Agent 3 بدون انتظار تأكيد يدوي مني، وتوقف فقط لو في Prerequisite ناقص (BLOCKED_PREREQUISITE) أو لو فشل الإصلاح بعد محاولتين Agent 3.
+```
 
 ### ج) برومت المراجعة المستقلة لأي فرع أو PR قبل الدمج (Read-Only)
 ```text

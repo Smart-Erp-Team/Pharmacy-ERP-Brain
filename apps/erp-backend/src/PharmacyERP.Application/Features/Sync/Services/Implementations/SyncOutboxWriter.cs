@@ -1,11 +1,10 @@
-using PharmacyERP.Application.Common.Utilities;
-
 namespace PharmacyERP.Application.Features.Sync.Services.Implementations;
 
 /// <summary>
 /// Allocates rollback-safe, strictly contiguous per-branch sequence numbers from
-/// <c>integration."SYNC_BRANCH_CURSOR"</c> and stages canonical, SHA-256-hashed sync payloads
-/// into <c>integration."SYNC_OUTBOX"</c> within the caller's active database transaction.
+/// <c>integration."SYNC_BRANCH_CURSOR"</c> and stages wire-aligned <see cref="SyncCanonicalJson"/>
+/// SHA-256-hashed sync payloads into <c>integration."SYNC_OUTBOX"</c> within the caller's active
+/// database transaction.
 /// </summary>
 public sealed class SyncOutboxWriter : ISyncOutboxWriter
 {
@@ -86,8 +85,10 @@ public sealed class SyncOutboxWriter : ISyncOutboxWriter
         var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, branchId, ct);
         var branchSequence = cursor.AllocateNextIssuedSequence();
 
-        var canonicalJson = CanonicalJsonHasher.SerializeToCanonicalJson(typedPayload);
-        var payloadHash = CanonicalJsonHasher.ComputeSha256Hex(typedPayload);
+        // Serialize once via SyncCanonicalJson (snake_case + string-only enums + sorted keys + normalized decimals)
+        // and hash the resulting canonical UTF-8 payload directly to avoid double serialization.
+        var canonicalJson = SyncCanonicalJson.SerializeToCanonicalJson(typedPayload);
+        var payloadHash = SyncCanonicalJson.ComputeSha256HexFromCanonicalJson(canonicalJson);
 
         var outboxEntry = SyncOutbox.Create(
             operationId: Guid.NewGuid(),

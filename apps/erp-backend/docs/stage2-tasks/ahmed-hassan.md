@@ -511,7 +511,7 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
 ### 2. Hard Prerequisites Checklist (BLOCKING GATE)
 - [ ] `AH-06` merged into `stage2-dev` and pulled locally.
 - [ ] `SyncOutbox`, `SyncBranchCursor`, and `SyncDependencyInjection.cs` exist.
-- [ ] `src/PharmacyERP.Application/Common/Interfaces/Integration/IAuditLogger.cs`, `src/PharmacyERP.Application/Features/Integration/Services/Implementations/AuditLogger.cs`, `src/PharmacyERP.Application/Features/Inventory/Services/Implementations/InventoryAdjustmentService.cs`, and `src/PharmacyERP.Application/Common/Utilities/CanonicalJsonHasher.cs` exist.
+- [ ] `src/PharmacyERP.Application/Common/Interfaces/Integration/IAuditLogger.cs`, `src/PharmacyERP.Application/Features/Integration/Services/Implementations/AuditLogger.cs`, and `src/PharmacyERP.Application/Features/Inventory/Services/Implementations/InventoryAdjustmentService.cs` exist (keep Stage 1 `src/PharmacyERP.Application/Common/Utilities/CanonicalJsonHasher.cs` untouched).
 
 > **BLOCKING GATE RULE:** *If ANY prerequisite above is missing or fails to compile, STOP immediately, refuse to implement this task, and inform the developer in Arabic which exact task/PR must be merged and pulled from `stage2-dev` first.*
 
@@ -559,8 +559,8 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
    public interface ISyncOutboxWriter
    {
        /// <summary>
-       /// On BranchLocal, allocates the next row-locked branch_sequence, computes the pinned
-       /// CanonicalJsonHasher SHA-256 hash over the typed payload, and queues a SYNC_OUTBOX row
+       /// On BranchLocal, allocates the next row-locked branch_sequence, computes the wire-aligned
+       /// SyncCanonicalJson SHA-256 hash over the typed payload, and queues a SYNC_OUTBOX row
        /// inside the caller's active transaction. No-op on Cloud runtime.
        /// </summary>
        Task<Guid?> EnqueueAsync<TPayload>(
@@ -572,11 +572,12 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
            CancellationToken ct = default);
    }
    ```
-5. **Implement `SyncOutboxWriter`** (`src/PharmacyERP.Application/Features/Sync/Services/Implementations/SyncOutboxWriter.cs`):
+5. **Create `SyncCanonicalJson` (`src/PharmacyERP.Application/Features/Sync/Contracts/SyncCanonicalJson.cs`) & Implement `SyncOutboxWriter` (`src/PharmacyERP.Application/Features/Sync/Services/Implementations/SyncOutboxWriter.cs`):**
+   - `SyncCanonicalJson` produces wire-aligned canonical JSON (`snake_case` keys, string-only enums with `allowIntegerValues: false`, omitted `null` properties, ordinal key sorting, normalized decimals) and SHA-256 hex digests while keeping Stage 1 `CanonicalJsonHasher.cs` 100% untouched.
    - If `_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal`, return `null` immediately (no-op on `Cloud`).
    - Require active tenant (`_tenantContext.OrganizationId`) and active transaction (`_unitOfWork.HasActiveTransaction`).
    - Call `_cursorRepo.GetOrCreateForUpdateAsync(organizationId, branchId, ct)` and `var sequence = cursor.AllocateNextIssuedSequence();`.
-   - Serialize canonical JSON via `CanonicalJsonHasher.SerializeToCanonicalJson(typedPayload)` and compute `payloadHash = CanonicalJsonHasher.ComputeSha256Hex(typedPayload)` (64-char lowercase hex).
+   - Serialize canonical JSON via `SyncCanonicalJson.SerializeToCanonicalJson(typedPayload)` and compute `payloadHash = SyncCanonicalJson.ComputeSha256HexFromCanonicalJson(canonicalJson)` (64-char lowercase hex).
    - Create `SyncOutbox.Create(Guid.NewGuid(), organizationId, branchId, operationType, aggregateId, sequence, payloadVersion, payloadHash, canonicalJson, _dateTimeProvider.UtcNow)` and add via `ISyncOutboxRepository.AddAsync(...)` (registering `ISyncOutboxWriter`, `ISyncBranchCursorRepository`, and minimal `ISyncOutboxRepository` in `SyncDependencyInjection.cs`, Scoped).
 6. **Create Versioned Immutable Self-Contained `v1` Sync Payloads (`src/PharmacyERP.Application/Features/Sync/Contracts/SyncPayloads.cs`):**
    - Place **100% self-contained immutable `*FactV1` C# records** here in Wave 1 with **ZERO dependency on Wave 2 HTTP DTOs (`YA-02`/`EH-02`)**, capturing every persisted `NOT NULL` DB column (and zero UI-only display fields such as `product_sku`, `product_name`, `uom_code`, `created_by_employee_name`, or `estimated_*`), matching `contracts/schemas/sync.json` verbatim:
@@ -766,7 +767,7 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
 ### 4. Mandatory Unit & Integration Tests
 - `tests/PharmacyERP.UnitTests/Application/Sync/SyncOutboxWriterTests.cs`:
   - `AuditLogger.LogWithIdAsync` persists `AuditLog` and returns its exact `AuditLogId`; `LogAsync` remains 100% backwards-compatible.
-  - `BranchLocal` allocates contiguous `branch_sequence` (`1, 2, 3`), stores exact `CanonicalJsonHasher.ComputeSha256Hex` hash, and persists `SyncOutbox`.
+  - `BranchLocal` allocates contiguous `branch_sequence` (`1, 2, 3`), stores exact `SyncCanonicalJson.ComputeSha256Hex` hash (`snake_case` + string-only enums), and persists `SyncOutbox`.
   - `Cloud` mode performs a clean no-op returning `null` with zero cursor mutation.
   - `InventoryAdjustmentService` captures the exact `AuditLogId` + `AfterData` into `SyncAuditFactDto` and emits `POST_INVENTORY_ADJUSTMENT` in `BranchLocal` mode when `ISyncOutboxWriter` is injected, and remains 100% compatible when omitted (`null`).
 - `tests/PharmacyERP.IntegrationTests/Persistence/SyncBranchCursorConcurrencyTests.cs` (`[SkipWhenPostgresUnavailableFact]`):
@@ -941,7 +942,7 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
 ### 4. Mandatory Unit & Integration Tests
 - `tests/PharmacyERP.UnitTests/Application/Sync/SyncValidatorAndPayloadHashTests.cs`:
   - Verify `SyncValidators` rejects empty batches, unsorted/duplicate sequences, malformed SHA-256 hashes, and empty retry reasons, asserting strict `snake_case` `ApiErrorDetailDto.Field` values (`organization_id`, `branch_id`, `operations[0].branch_sequence`, `operations[0].payload_hash`, `reason`, `since_cursor`, `limit`).
-  - Verify `CanonicalJsonHasher.ComputeSha256Hex` produces identical digests for `CompleteSalesOrderSyncPayloadV1` / `PostSalesReturnSyncPayloadV1` across re-ordered JSON properties and trailing-zero decimal variants (`10.0m` vs `10.0000m`), plus Arabic/Unicode strings.
+  - Verify `SyncCanonicalJson.ComputeSha256Hex` produces identical digests for `CompleteSalesOrderSyncPayloadV1` / `PostSalesReturnSyncPayloadV1` across re-ordered JSON properties and trailing-zero decimal variants (`10.0m` vs `10.0000m`), plus Arabic/Unicode strings.
 
 ### 5. Verification & Arabic Explanation Gate
 - Run `dotnet build PharmacyERP.sln --no-restore` (`0 Error(s), 0 Warning(s)`).
@@ -985,7 +986,7 @@ Create three persistence-ignorant entities under `src/PharmacyERP.Domain/Entitie
         - If a `CONFLICT` inbox row already exists at `expectedSequence` for another `operation_id`: halt batch, return `CONFLICT` (`QUEUE_HEAD_BLOCKED`, `ExpectedNextSequence = expectedSequence`).
      4. **Version & Canonical SHA-256 Hash verification (before applying business rows):**
         - Reject unsupported `PayloadVersion != 1` or Stage 3 unimplemented `OperationType`: persist `SYNC_INBOX` (`RECEIVED -> CONFLICT`, `result_code = CONFLICT`), audit, do NOT advance cursor, halt batch.
-        - Deserialize typed `v1` payload, recompute `CanonicalJsonHasher.ComputeSha256Hex(typedPayload)` and compare ordinally with `operation.PayloadHash`. On mismatch: persist `SYNC_INBOX` (`CONFLICT`), audit (`IDEMPOTENCY_MISMATCH`), do NOT advance cursor, halt batch.
+        - Deserialize typed `v1` payload via `SyncCanonicalJson.Deserialize`, recompute `SyncCanonicalJson.ComputeSha256Hex(typedPayload)` (and verify raw `JsonElement` parity via `SyncCanonicalJson.ComputeSha256Hex(operation.Payload)`) and compare ordinally with `operation.PayloadHash`. On mismatch: persist `SYNC_INBOX` (`CONFLICT`), audit (`IDEMPOTENCY_MISMATCH`), do NOT advance cursor, halt batch.
      5. **Exact Fact Application (NEVER recalculates FEFO, totals, prices, or tax!):**
         - `POST_INVENTORY_ADJUSTMENT`: upsert deterministic `InventoryBatch` (conflict if same `batch_id` arrives with conflicting non-identity attributes per §8.9.3), insert `InventoryTxn` (`DRAFT` -> lines -> `POSTED`) with exact branch IDs/timestamps, update `StockBalance` projection in deterministic `(LocationId, BatchId)` lock order, insert replicated `AUDIT_LOG` row via `new AuditLog(..., auditLogId: auditFact.AuditLogId)` preserving original `audit_log_id`, `before_data`, `after_data`, actor, trace, and timestamp.
         - `COMPLETE_SALES_ORDER`: insert exact `SalesOrder` (`COMPLETED`) + `SalesOrderLine`s + `SalesInvoice` (`ISSUED`/`PAID`) + `SalesInvoiceLine`s + `SalesPayment` + `InventoryTxn` (`SALE_ISSUE`, `DRAFT` -> lines -> `POSTED`) + deduct `StockBalance` projection + insert replicated `AUDIT_LOG` (with original `audit_log_id`, `before_data`, `after_data`) + enqueue Cloud `OUTBOX_EVENT`.
@@ -1036,7 +1037,7 @@ Create `ISyncRetryService` & `SyncRetryService` (`src/PharmacyERP.Application/Fe
      - Lock `SYNC_BRANCH_CURSOR` via `GetOrCreateForUpdateAsync(organizationId, inbox.BranchId, ct)`.
      - Verify `inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT` (`409 INVALID_STATE_TRANSITION` if `APPLIED`, `RECEIVED`, or `FAILED`).
      - Verify `inbox.BranchSequence == cursor.LastAppliedSequence + 1` (cannot skip or retry out-of-order; `409 INVALID_STATE_TRANSITION` otherwise).
-     - **Cannot edit or alter payload:** re-verify stored `inbox.Payload` against stored `inbox.PayloadHash` via `CanonicalJsonHasher`; if tampered/irreparable, audit failed retry attempt with `request.Reason`, keep `CONFLICT`, do NOT advance cursor, and return `SyncOperationResultDto` (`CONFLICT`, `IRREPARABLE_PAYLOAD_HASH_MISMATCH`).
+     - **Cannot edit or alter payload:** re-verify stored `inbox.Payload` against stored `inbox.PayloadHash` via `SyncCanonicalJson` (`ComputeSha256HexFromJson`); if tampered/irreparable, audit failed retry attempt with `request.Reason`, keep `CONFLICT`, do NOT advance cursor, and return `SyncOperationResultDto` (`CONFLICT`, `IRREPARABLE_PAYLOAD_HASH_MISMATCH`).
      - Transition `inbox.BeginAuthorizedRetry()` (`CONFLICT -> RECEIVED`, preserving immutable first `ResultCode = CONFLICT`).
      - Invoke `ISyncOperationApplier.ApplyExactFactAsync(...)` using the exact retained `inbox.Payload`, `inbox.PayloadVersion`, and `inbox.OperationId`.
      - **On Success:** call `inbox.MarkApplied()` (`ProcessingStatus = APPLIED`, `ResultCode` remains `CONFLICT`), `cursor.AdvanceAppliedSequence(inbox.BranchSequence)`, write `IAuditLogger.LogAsync(action: "SYNC_RETRY_SUCCEEDED", entitySchema: "integration", entityName: "SYNC_INBOX", entityId: inbox.OperationId, ...)` containing `request.Reason`, and commit atomically.
