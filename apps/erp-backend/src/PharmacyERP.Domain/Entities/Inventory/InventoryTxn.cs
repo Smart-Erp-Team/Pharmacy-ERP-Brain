@@ -68,9 +68,15 @@ public class InventoryTxn
         Guid? salesOrderId = null,
         Guid? salesReturnId = null,
         Guid? purchaseOrderId = null,
-        Guid? vendorReturnId = null)
+        Guid? vendorReturnId = null,
+        Guid? inventoryTxnId = null)
     {
         ValidateCreationParameters(organizationId, branchId, transactionNo, idempotencyKey, createdByEmployeeId);
+
+        if (inventoryTxnId.HasValue && inventoryTxnId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("InventoryTxnId cannot be empty when supplied.", nameof(inventoryTxnId));
+        }
 
         // A REVERSAL must always point at the transaction it undoes.
         if (transactionType == InventoryTransactionType.REVERSAL && (!reversesInventoryTxnId.HasValue || reversesInventoryTxnId.Value == Guid.Empty))
@@ -82,7 +88,7 @@ public class InventoryTxn
 
         return new InventoryTxn
         {
-            InventoryTxnId = Guid.NewGuid(),
+            InventoryTxnId = inventoryTxnId ?? Guid.NewGuid(),
             OrganizationId = organizationId,
             BranchId = branchId,
             TransactionNo = transactionNo,
@@ -121,7 +127,8 @@ public class InventoryTxn
         Guid? salesOrderId = null,
         Guid? salesReturnId = null,
         Guid? purchaseOrderId = null,
-        Guid? vendorReturnId = null)
+        Guid? vendorReturnId = null,
+        Guid? inventoryTxnId = null)
     {
         var currentUtc = now ?? DateTimeOffset.UtcNow;
 
@@ -139,7 +146,8 @@ public class InventoryTxn
             salesOrderId,
             salesReturnId,
             purchaseOrderId,
-            vendorReturnId);
+            vendorReturnId,
+            inventoryTxnId);
 
         postedTransaction.Status = InventoryTransactionStatus.POSTED;
         postedTransaction.PostedAt = currentUtc;
@@ -182,6 +190,44 @@ public class InventoryTxn
             quantityDeltaBase: quantityDeltaBase,
             unitCostBase: unitCostBase,
             transactionType: TransactionType);
+
+        Lines.Add(line);
+    }
+
+    /// <summary>
+    /// Creates and appends a sales-linked ledger line with optional explicit identifier for deterministic sync replay.
+    /// </summary>
+    public void AddLine(
+        Guid productId,
+        Guid locationId,
+        Guid batchId,
+        Guid productUomId,
+        decimal enteredQty,
+        decimal conversionSnapshot,
+        decimal quantityDeltaBase,
+        decimal unitCostBase,
+        Guid? salesOrderLineId,
+        Guid? salesReturnLineId = null,
+        Guid? inventoryTxnLineId = null)
+    {
+        EnsureDraft();
+
+        var line = InventoryTxnLine.Create(
+            organizationId: OrganizationId,
+            inventoryTxnId: InventoryTxnId,
+            branchId: BranchId,
+            productId: productId,
+            locationId: locationId,
+            batchId: batchId,
+            productUomId: productUomId,
+            enteredQty: enteredQty,
+            conversionSnapshot: conversionSnapshot,
+            quantityDeltaBase: quantityDeltaBase,
+            unitCostBase: unitCostBase,
+            transactionType: TransactionType,
+            salesOrderLineId: salesOrderLineId,
+            salesReturnLineId: salesReturnLineId,
+            inventoryTxnLineId: inventoryTxnLineId);
 
         Lines.Add(line);
     }

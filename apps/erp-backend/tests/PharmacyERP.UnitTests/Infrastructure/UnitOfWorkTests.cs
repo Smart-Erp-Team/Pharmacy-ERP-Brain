@@ -66,6 +66,7 @@ public class UnitOfWorkTests
         Assert.Contains("inventory.\"INVENTORY_BATCH\"", sql);
         Assert.DoesNotContain("STORAGE_LOCATION", sql);
         Assert.DoesNotContain("PRODUCT_BATCH", sql);
+        Assert.DoesNotContain("sales.\"SALES_ORDER\"", sql);
     }
 
     [Fact]
@@ -84,7 +85,7 @@ public class UnitOfWorkTests
             .ThenBy(t => t.Table, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(20, modelTables.Count);
+        Assert.Equal(31, modelTables.Count);
         Assert.Equal(modelTables, configuredTables);
     }
 }

@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Features.Identity.Common;
+
 namespace PharmacyERP.Application.Features.Identity.Services.Implementations;
 
 /// <summary>
@@ -260,7 +262,7 @@ public sealed class AuthService : IAuthService
             accessTokenResult.Token,
             accessTokenResult.ExpiresAt,
             refreshTokenText,
-            CurrentUserDtoMapper.From(user, effectiveBranchIds, ScopeNames(user.Role), effectiveBranchScope, _runtimeMode.CurrentMode),
+            CurrentUserDtoMapper.From(user, effectiveBranchIds, ScopeNames(user), effectiveBranchScope, _runtimeMode.CurrentMode),
             TokenType: "Bearer",
             Issuer: accessTokenResult.Issuer,
             Audience: accessTokenResult.Audience,
@@ -284,13 +286,6 @@ public sealed class AuthService : IAuthService
     private static byte[] HashToken(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
     private static string Base64UrlEncode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private static string[] ScopeNames(UserRole role) => role switch
-    {
-        // Blueprint §8.5: adhere strictly to the closed 13-scope vocabulary (no undocumented branch:admin/employee:admin).
-        UserRole.Admin => new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" },
-        // Blueprint §8.5/§9.1: Pharmacist is read-only on POS sales (excludes sales:write).
-        UserRole.Pharmacist => new[] { "inventory:read", "inventory:write", "sales:read" },
-        UserRole.Cashier => new[] { "inventory:read", "sales:read", "sales:write" },
-        _ => Array.Empty<string>()
-    };
+    private string[] ScopeNames(UserAccount user)
+        => IdentityScopeCatalog.For(user.Role, user.BranchScope, _runtimeMode.CurrentMode);
 }

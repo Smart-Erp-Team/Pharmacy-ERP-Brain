@@ -392,10 +392,20 @@ internal sealed class IdentityApiTestAuditLogger : IAuditLogger
     public Task LogAsync(string action, string entitySchema, string entityName, Guid entityId, object? beforeData,
         object? afterData, Guid? branchId = null, AuditActorType? actorTypeOverride = null,
         string? sourcePromptId = null, CancellationToken ct = default) => Task.CompletedTask;
+
+    public Task<Guid> LogWithIdAsync(string action, string entitySchema, string entityName, Guid entityId, object? beforeData,
+        object? afterData, Guid? branchId = null, AuditActorType? actorTypeOverride = null,
+        string? sourcePromptId = null, CancellationToken ct = default) => Task.FromResult(Guid.NewGuid());
 }
 
 internal sealed class IdentityApiTestOutboxService : IOutboxService
 {
     public Task EnqueueAsync<TPayload>(string eventType, Guid? branchId, TPayload payload, string schemaVersion = "1.0",
         CancellationToken ct = default) => Task.CompletedTask;
+}
+
+internal sealed class IdentityApiTestSyncOutboxWriter : ISyncOutboxWriter
+{
+    public Task<Guid?> EnqueueAsync<TPayload>(Guid branchId, SyncOperationType operationType, Guid aggregateId,
+        TPayload typedPayload, int payloadVersion = 1, CancellationToken ct = default) => Task.FromResult<Guid?>(Guid.NewGuid());
 }

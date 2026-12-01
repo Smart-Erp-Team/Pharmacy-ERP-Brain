@@ -2,8 +2,10 @@ namespace PharmacyERP.Api.Middleware;
 
 /// <summary>
 /// Enforces Cloud vs. BranchLocal deployment route boundaries at the HTTP pipeline edge,
-/// returning <c>404 NOT_FOUND</c> for Cloud-only endpoints on BranchLocal nodes and for
-/// BranchLocal-only stock mutations on Cloud nodes.
+/// returning <c>404 NOT_FOUND</c> for Cloud-only endpoints (organizations, branch enrollment,
+/// canonical feeds, offline sync, and Cloud-owned master/admin writes) on BranchLocal nodes and for
+/// BranchLocal-only operational mutations (stock adjustments, POS sales orders, and sales returns)
+/// on Cloud nodes.
 /// </summary>
 public class RuntimeModeGuardMiddleware
 {
@@ -24,7 +26,7 @@ public class RuntimeModeGuardMiddleware
         {
             if (currentMode == ErpRuntimeMode.Cloud && IsBranchLocalOnlyMutation(path, method))
             {
-                await WriteRouteNotAvailableAsync(context, "Branch-local stock mutations are forbidden on the Cloud runtime.");
+                await WriteRouteNotAvailableAsync(context, "Branch-local inventory and sales mutations are forbidden on the Cloud runtime.");
                 return;
             }
 
@@ -40,19 +42,27 @@ public class RuntimeModeGuardMiddleware
 
     private static bool IsBranchLocalOnlyMutation(string path, string method)
     {
+        // Read queries (GET/HEAD/OPTIONS) on inventory and sales endpoints remain accessible on both Cloud and BranchLocal.
         if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
         {
             return false;
         }
 
-        return path.StartsWith("/api/v1/inventory/adjustments", StringComparison.OrdinalIgnoreCase);
+        // Stock adjustments, POS sales orders, and sales returns mutate branch-local inventory and cash ledgers,
+        // so writes are restricted strictly to BranchLocal runtimes per Blueprint §6 & §8.9.9.
+        return path.StartsWith("/api/v1/inventory/adjustments", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/sales-orders", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/sales-returns", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsCloudOnlyEndpoint(string path, string method)
     {
+        // Endpoints owned exclusively by the Cloud hub across ALL HTTP verbs (provisioning,
+        // canonical read/write feeds except /canonical/capabilities, branch enrollment, and offline sync).
         if (path.StartsWith("/api/v1/organizations", StringComparison.OrdinalIgnoreCase) ||
             path.StartsWith("/api/v1/canonical/", StringComparison.OrdinalIgnoreCase) ||
-            path.StartsWith("/api/v1/branch-enrollment", StringComparison.OrdinalIgnoreCase))
+            path.StartsWith("/api/v1/branch-enrollment", StringComparison.OrdinalIgnoreCase) ||
+            path.StartsWith("/api/v1/sync", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }

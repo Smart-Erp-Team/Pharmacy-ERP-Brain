@@ -1,11 +1,12 @@
+using PharmacyERP.Infrastructure.Auth;
 using PharmacyERP.Infrastructure.BackgroundServices;
+using PharmacyERP.Infrastructure.Extensions;
 using PharmacyERP.Infrastructure.Persistence.Interceptors;
 using PharmacyERP.Infrastructure.Persistence.Seeding;
 using PharmacyERP.Infrastructure.Persistence.Security;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Catalog;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Identity;
-using PharmacyERP.Infrastructure.Auth;
 using PharmacyERP.Infrastructure.Persistence.UoW;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Inventory;
 
@@ -85,6 +86,12 @@ public static class DependencyInjection
 
         // Development Data Seeder
         services.AddScoped<DevDatabaseSeeder>();
+
+        // Stage 2 Modular Feature Registrations
+        services.AddSalesDraftInfrastructureServices();
+        services.AddSalesCheckoutAndReturnsInfrastructureServices();
+        services.AddSyncInfrastructureServices(configuration);
+        services.AddCanonicalStage2InfrastructureServices();
 
         return services;
     }

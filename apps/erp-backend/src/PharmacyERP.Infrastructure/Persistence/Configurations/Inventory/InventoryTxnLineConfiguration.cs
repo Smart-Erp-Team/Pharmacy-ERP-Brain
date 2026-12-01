@@ -36,6 +36,9 @@ public class InventoryTxnLineConfiguration : IEntityTypeConfiguration<InventoryT
         {
             t.HasCheckConstraint("CK_INVENTORY_TXN_LINE_positive_factors", "entered_qty > 0 AND conversion_snapshot > 0 AND quantity_delta_base <> 0 AND unit_cost_base >= 0");
             t.HasCheckConstraint("CK_INVENTORY_TXN_LINE_delta_math", "abs(quantity_delta_base) = round(entered_qty * conversion_snapshot, 4)");
+            t.HasCheckConstraint(
+                "CK_INVENTORY_TXN_LINE_single_source_line",
+                "((CASE WHEN sales_order_line_id IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN sales_return_line_id IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN purchase_order_line_id IS NOT NULL THEN 1 ELSE 0 END) + (CASE WHEN vendor_return_line_id IS NOT NULL THEN 1 ELSE 0 END)) <= 1");
         });
 
         // Composite Foreign Keys (Cross-Field Relational Integrity)
@@ -61,6 +64,20 @@ public class InventoryTxnLineConfiguration : IEntityTypeConfiguration<InventoryT
             .WithMany()
             .HasForeignKey(x => new { x.OrganizationId, x.ProductId, x.ProductUomId })
             .HasPrincipalKey(x => new { x.OrganizationId, x.ProductId, x.ProductUomId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SalesOrderLine>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.SalesOrderLineId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.OrderLineId, x.ProductId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SalesReturnLine>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.SalesReturnLineId, x.BranchId, x.ProductId, x.BatchId, x.LocationId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.ReturnLineId, x.BranchId, x.ProductId, x.BatchId, x.DestinationLocationId })
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

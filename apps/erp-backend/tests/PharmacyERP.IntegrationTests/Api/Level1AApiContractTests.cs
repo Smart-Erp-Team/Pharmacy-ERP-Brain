@@ -551,6 +551,7 @@ public sealed class Level1AApiContractTests : IClassFixture<WebApplicationFactor
                 services.RemoveAll<IBranchDefaultLocationSeeder>();
                 services.RemoveAll<IAuditLogger>();
                 services.RemoveAll<IOutboxService>();
+                services.RemoveAll<ISyncOutboxWriter>();
 
                 services.AddSingleton(store);
                 services.AddScoped<IOrganizationRepository>(sp => sp.GetRequiredService<IdentityApiTestStore>().OrganizationsRepo);
@@ -565,6 +566,7 @@ public sealed class Level1AApiContractTests : IClassFixture<WebApplicationFactor
                 services.AddScoped<IBranchDefaultLocationSeeder, IdentityApiTestBranchSeeder>();
                 services.AddScoped<IAuditLogger, IdentityApiTestAuditLogger>();
                 services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+                services.AddScoped<ISyncOutboxWriter, IdentityApiTestSyncOutboxWriter>();
 
                 extraServices?.Invoke(services);
             });

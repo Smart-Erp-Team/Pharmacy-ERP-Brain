@@ -68,7 +68,8 @@ public class InventoryTxnLine
         Guid? salesOrderLineId = null,
         Guid? salesReturnLineId = null,
         Guid? purchaseOrderLineId = null,
-        Guid? vendorReturnLineId = null)
+        Guid? vendorReturnLineId = null,
+        Guid? inventoryTxnLineId = null)
     {
         ValidateInputs(
             organizationId,
@@ -84,9 +85,14 @@ public class InventoryTxnLine
             unitCostBase,
             transactionType);
 
+        if (inventoryTxnLineId.HasValue && inventoryTxnLineId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("InventoryTxnLineId cannot be empty when supplied.", nameof(inventoryTxnLineId));
+        }
+
         return new InventoryTxnLine
         {
-            InventoryTxnLineId = Guid.NewGuid(),
+            InventoryTxnLineId = inventoryTxnLineId ?? Guid.NewGuid(),
             OrganizationId = organizationId,
             InventoryTxnId = inventoryTxnId,
             BranchId = branchId,

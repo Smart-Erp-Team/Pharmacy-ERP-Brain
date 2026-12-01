@@ -168,6 +168,27 @@ public static class DependencyInjection
                             return;
                         }
 
+                        var tokenType = principal.FindFirst("token_type")?.Value;
+                        var extractedRoles = JwtClaimValueExtractor.ExtractRoles(principal);
+                        var isServiceToken = string.Equals(tokenType, CanonicalReaderServiceTokenValidator.ServiceTokenType, StringComparison.Ordinal);
+                        var claimsCanonicalReader = extractedRoles.Any(role =>
+                                string.Equals(role, CanonicalReaderServiceTokenValidator.CanonicalReaderRole, StringComparison.OrdinalIgnoreCase))
+                            || principal.IsInRole(CanonicalReaderServiceTokenValidator.CanonicalReaderRole);
+
+                        // Short-lived .NET-issued CanonicalReader service tokens are not backed by a USER_ACCOUNT row
+                        // or security_stamp; evaluate them BEFORE the PlatformProvisioner exemption so mixed-role
+                        // or malformed service tokens can never bypass validation.
+                        if (isServiceToken || claimsCanonicalReader)
+                        {
+                            if (!CanonicalReaderServiceTokenValidator.TryValidate(principal, out var failureReason))
+                            {
+                                context.Fail(failureReason);
+                                return;
+                            }
+
+                            return;
+                        }
+
                         var isPlatformProvisioner = principal.IsInRole("PlatformProvisioner")
                             || principal.FindAll("roles").Any(claim => string.Equals(claim.Value, "PlatformProvisioner", StringComparison.Ordinal));
                         var orgClaim = principal.FindFirst("organization_id")?.Value;

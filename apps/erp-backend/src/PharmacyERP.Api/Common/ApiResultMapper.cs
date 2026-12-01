@@ -76,7 +76,11 @@ internal static class ApiResultMapper
         ErrorCode.UNAUTHORIZED => 401,
         ErrorCode.FORBIDDEN or ErrorCode.FORBIDDEN_BRANCH => 403,
         ErrorCode.NOT_FOUND => 404,
-        ErrorCode.CONFLICT or ErrorCode.INVALID_STATE_TRANSITION or ErrorCode.OUT_OF_STOCK or ErrorCode.IDEMPOTENCY_MISMATCH => 409,
+        ErrorCode.CONFLICT
+            or ErrorCode.INVALID_STATE_TRANSITION
+            or ErrorCode.OUT_OF_STOCK
+            or ErrorCode.IDEMPOTENCY_MISMATCH
+            or ErrorCode.SYNC_CURSOR_EXPIRED => 409,
         ErrorCode.VALIDATION_ERROR or ErrorCode.EXPIRY_POLICY_VIOLATION => 422,
         _ => 500
     };
