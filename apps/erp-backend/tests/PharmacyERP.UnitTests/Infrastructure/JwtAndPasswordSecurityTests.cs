@@ -84,7 +84,9 @@ public sealed class JwtAndPasswordSecurityTests
         var adminToken = generator.GenerateAccessToken(CreateUser(UserRole.Admin, BranchScope.ALL), branchIds);
         using var adminPayload = JsonDocument.Parse(JwksKeyProvider.Base64UrlDecode(adminToken.Token.Split('.')[1]));
         var adminScopes = adminPayload.RootElement.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.Equal(new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" }, adminScopes);
+        Assert.Equal(
+            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry" },
+            adminScopes);
         Assert.DoesNotContain("branch:admin", adminScopes);
         Assert.DoesNotContain("employee:admin", adminScopes);
         Assert.Equal("https://issuer.test", adminToken.Issuer);

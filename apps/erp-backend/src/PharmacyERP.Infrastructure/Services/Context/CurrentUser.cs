@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
+using PharmacyERP.Infrastructure.Auth;
 
 namespace PharmacyERP.Infrastructure.Services.Context;
 
@@ -38,12 +39,10 @@ public class CurrentUser : ICurrentUser
                 return null;
             }
 
-            foreach (var roleValue in ExtractClaimValues(Principal.FindAll("roles")))
+            var extractedRole = JwtClaimValueExtractor.ExtractRoles(Principal).FirstOrDefault();
+            if (!string.IsNullOrWhiteSpace(extractedRole))
             {
-                if (!string.IsNullOrWhiteSpace(roleValue))
-                {
-                    return roleValue;
-                }
+                return extractedRole;
             }
 
             return Principal.FindFirst(ClaimTypes.Role)?.Value ?? Principal.FindFirst("role")?.Value;
@@ -56,24 +55,12 @@ public class CurrentUser : ICurrentUser
     {
         get
         {
-            if (!IsAuthenticated || Principal == null)
+            if (!IsAuthenticated || Principal is null)
             {
                 return new HashSet<Guid>();
             }
 
-            var result = new HashSet<Guid>();
-            foreach (var claimValue in ExtractClaimValues(Principal.FindAll("branch_ids")))
-            {
-                foreach (var part in claimValue.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (Guid.TryParse(part, out var branchId))
-                    {
-                        result.Add(branchId);
-                    }
-                }
-            }
-
-            return result;
+            return JwtClaimValueExtractor.ExtractBranchIds(Principal);
         }
     }
 
@@ -81,25 +68,14 @@ public class CurrentUser : ICurrentUser
     {
         get
         {
-            if (!IsAuthenticated || Principal == null)
+            if (!IsAuthenticated || Principal is null)
             {
                 return new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             }
 
-            var scopeClaims = Principal.FindAll("scopes")
-                .Concat(Principal.FindAll("scope"))
-                .Concat(Principal.FindAll("scp"));
-            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var raw in ExtractClaimValues(scopeClaims))
-            {
-                foreach (var item in raw.Split(new[] { ' ', ',' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    result.Add(item);
-                }
-            }
-
-            return result;
+            return new HashSet<string>(
+                JwtClaimValueExtractor.ExtractScopes(Principal),
+                StringComparer.OrdinalIgnoreCase);
         }
     }
 
@@ -144,8 +120,11 @@ public class CurrentUser : ICurrentUser
             return false;
         }
 
+        // Org-wide Admin users and short-lived CanonicalReader service tokens with BranchScope == ALL
+        // are permitted to read across all branches inside their authenticated tenant.
         if (string.Equals(BranchScope, "ALL", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(Role, "Admin", StringComparison.OrdinalIgnoreCase))
+            (string.Equals(Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(Role, "CanonicalReader", StringComparison.OrdinalIgnoreCase)))
         {
             return true;
         }
@@ -157,46 +136,5 @@ public class CurrentUser : ICurrentUser
     {
         var value = Principal?.FindFirst(claimType)?.Value;
         return Guid.TryParse(value, out var parsed) ? parsed : null;
-    }
-
-    private static IEnumerable<string> ExtractClaimValues(IEnumerable<Claim> claims)
-    {
-        foreach (var claim in claims)
-        {
-            var value = claim.Value;
-            if (string.IsNullOrWhiteSpace(value))
-            {
-                continue;
-            }
-
-            // Support both unpacked individual claims from JwtBearer and raw JsonArray claim values.
-            if (value.StartsWith('[') && value.EndsWith(']'))
-            {
-                string[]? parsed = null;
-                try
-                {
-                    parsed = JsonSerializer.Deserialize<string[]>(value);
-                }
-                catch (JsonException)
-                {
-                    // Fall through to yield raw claim value.
-                }
-
-                if (parsed is not null)
-                {
-                    foreach (var item in parsed)
-                    {
-                        if (!string.IsNullOrWhiteSpace(item))
-                        {
-                            yield return item;
-                        }
-                    }
-
-                    continue;
-                }
-            }
-
-            yield return value;
-        }
     }
 }

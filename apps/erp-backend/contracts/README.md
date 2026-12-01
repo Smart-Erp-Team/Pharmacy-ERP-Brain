@@ -133,7 +133,7 @@ All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
   - `5` consecutive failed passwords lock the user for `15 minutes`.
   - On `POST /api/v1/auth/login`, inactive user/employee (`403 FORBIDDEN`, `"The user account is inactive."`) and active lockout (`403 FORBIDDEN`, `"The user account is locked."`) are checked **before** password verification.
   - Password creation/reset minimum length: **`12` characters** (`[MinLength(12)]`).
-- **Immediate Revocation (`IUserSecurityStampValidator`):** Every authenticated request validates `(organization_id, sub, security_stamp)` against active user state. Role/scope/branch changes, deactivation, password reset, and session revocation rotate `security_stamp`, immediately invalidating existing JWTs (`401 UNAUTHORIZED`). Only deployment `PlatformProvisioner` tokens (role `PlatformProvisioner`, empty `organization_id` and `sub`) bypass this check.
+- **Immediate Revocation (`IUserSecurityStampValidator`):** Every authenticated user request validates `(organization_id, sub, security_stamp)` against active user state. Role/scope/branch changes, deactivation, password reset, and session revocation rotate `security_stamp`, immediately invalidating existing JWTs (`401 UNAUTHORIZED`). Only deployment `PlatformProvisioner` tokens (role `PlatformProvisioner`, empty `organization_id` and `sub`) and strictly validated short-lived `.NET`-issued `CanonicalReader` service tokens (`token_type: "service"`, exclusive role `CanonicalReader`, non-empty `organization_id`, `branch_scope` of `ALL` or non-empty `ASSIGNED`, `canonical:read` without any write/admin scopes, `exp - iat <= 3600`) bypass this check.
 
 ### 2.2 `LoginResponse` vs Flat `GET /api/v1/auth/me`
 - `POST /api/v1/auth/login` and `POST /api/v1/auth/refresh` return **`LoginResponse`**:
@@ -150,7 +150,7 @@ All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
       "role": "Admin",
       "branch_scope": "ALL",
       "branch_ids": [],
-      "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"],
+      "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"],
       "runtime_mode": "Cloud"
     },
     "token_type": "Bearer",
@@ -160,7 +160,7 @@ All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
   }
   ```
 - `GET /api/v1/auth/me` returns **`CurrentUserDto`** directly at the root (flat object with the exact same 9 fields as `LoginResponse.user`, including the real `username` from the JWT `username` claim and `runtime_mode` from `IRuntimeModeProvider`).
-- **`BranchLocal` Scope Downgrade:** When running in `BranchLocal` mode, even an `ALL`-scope Org Admin receives `branch_scope: "ASSIGNED"`, `branch_ids: [ENROLLED_BRANCH_ID]`, and `runtime_mode: "BranchLocal"` identically in `LoginResponse.user` and `GET /api/v1/auth/me` (and matching claims in the JWT). Non-`ALL` users not assigned to `ENROLLED_BRANCH_ID` receive `403 FORBIDDEN_BRANCH` on login/refresh.
+- **`BranchLocal` Scope Downgrade:** When running in `BranchLocal` mode, even an `ALL`-scope Org Admin receives `branch_scope: "ASSIGNED"`, `branch_ids: [ENROLLED_BRANCH_ID]`, `runtime_mode: "BranchLocal"`, and omits `sync:retry` identically in `LoginResponse.user` and `GET /api/v1/auth/me` (and matching claims in the JWT). Non-`ALL` users not assigned to `ENROLLED_BRANCH_ID` receive `403 FORBIDDEN_BRANCH` on login/refresh.
 
 ### 2.3 Exact JWT Claims & Emitted Scopes per Role
 - **Header:** `{ "alg": "RS256", "kid": "<32-hex>", "typ": "JWT" }`
@@ -168,9 +168,10 @@ All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 
 | Role | Exact Emitted `scopes[]` (in JWT & `CurrentUserDto`) | Notes |
 | --- | --- | --- |
-| `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"]` | Strictly adheres to Blueprint §8.5 closed vocabulary (excludes undocumented `branch:admin`/`employee:admin`). |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read"]` | **Excludes `sales:write`** per Blueprint §8.5/§9.1; denied on `/employees` (`AdminOnly`). |
-| `Cashier` | `["inventory:read", "sales:read", "sales:write"]` | Read-only on catalog, branches, and stock balances/summary; denied (`403 FORBIDDEN`) on `/employees`, `/inventory/transactions`, `/canonical/inventory`, and all catalog/inventory writes. |
+| `Admin` (`Cloud` + `ALL`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` | Strictly adheres to Blueprint §8.5 closed vocabulary (excludes undocumented `branch:admin`/`employee:admin`). `sync:retry` is granted **only** when `branch_scope == "ALL"` and `runtime_mode == "Cloud"`. |
+| `Admin` (`ASSIGNED` or `BranchLocal`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Omits `sync:retry` because `/api/v1/sync/*` is Cloud-only and restricted to org-wide Admins. |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "return:read", "return:write"]` | **Excludes `sales:write`** per Blueprint §8.5/§9.1; includes `return:read`/`return:write`; denied on `/employees` (`AdminOnly`). |
+| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Read-only on catalog, branches, and stock balances/summary; authorized for POS sales and sales returns; denied (`403 FORBIDDEN`) on `/employees`, `/inventory/transactions`, `/canonical/inventory`, and all catalog/inventory writes. |
 
 ### 2.4 Hierarchical User Management Rules (`UserManagementAuthorizer.cs`)
 - Only `Admin` (`AdminOnly` policy) may call `/api/v1/users*`.
@@ -200,6 +201,9 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `GET/POST/PATCH /api/v1/inventory/locations*` | Allowed | Allowed |
 | `GET /api/v1/inventory/batches`, `/balances`, `/summary`, `/transactions` | Allowed | Allowed |
 | `POST /api/v1/inventory/adjustments` | **`404 NOT_FOUND`** | Allowed |
+| `GET /api/v1/sales-orders*`, `GET /api/v1/sales-invoices*`, `GET /api/v1/sales-returns*` | Allowed | Allowed |
+| `POST/PUT/PATCH/DELETE /api/v1/sales-orders*`, `POST/PUT/PATCH/DELETE /api/v1/sales-returns*` | **`404 NOT_FOUND`** | Allowed |
+| `GET/POST/PUT/PATCH/DELETE /api/v1/sync/*` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory`, `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | Allowed | **`404 NOT_FOUND`** |
 
 ### `GET /api/v1/canonical/capabilities` Payloads

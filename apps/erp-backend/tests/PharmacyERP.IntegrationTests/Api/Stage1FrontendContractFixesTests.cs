@@ -847,7 +847,9 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         var adminUserEl = adminRoot.GetProperty("user");
         Assert.Equal("Cloud", adminUserEl.GetProperty("runtime_mode").GetString());
         var adminScopes = adminUserEl.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.Equal(new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" }, adminScopes);
+        Assert.Equal(
+            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry" },
+            adminScopes);
         Assert.DoesNotContain("branch:admin", adminScopes);
         Assert.DoesNotContain("employee:admin", adminScopes);
 

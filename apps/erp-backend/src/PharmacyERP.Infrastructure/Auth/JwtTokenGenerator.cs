@@ -1,4 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
+using PharmacyERP.Application.Features.Identity.Common;
 
 namespace PharmacyERP.Infrastructure.Auth;
 
@@ -46,7 +47,7 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
             expires = now.AddHours(24);
         }
 
-        var scopes = GetScopes(user.Role);
+        var scopes = GetScopes(user);
         var header = new JwtHeader(_keys.CreateSigningCredentials())
         {
             ["typ"] = "JWT",
@@ -75,13 +76,6 @@ public sealed class JwtTokenGenerator : IJwtTokenGenerator
         return new GeneratedAccessToken(token, expires, _issuer, _audience, _keys.KeyId);
     }
 
-    private static string[] GetScopes(UserRole role) => role switch
-    {
-        // Blueprint §8.5: adhere strictly to the closed 13-scope vocabulary (no undocumented branch:admin/employee:admin).
-        UserRole.Admin => new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" },
-        // Blueprint §8.5/§9.1: Pharmacist is read-only on POS sales (excludes sales:write).
-        UserRole.Pharmacist => new[] { "inventory:read", "inventory:write", "sales:read" },
-        UserRole.Cashier => new[] { "inventory:read", "sales:read", "sales:write" },
-        _ => Array.Empty<string>()
-    };
+    private string[] GetScopes(UserAccount user)
+        => IdentityScopeCatalog.For(user.Role, user.BranchScope, _runtimeMode.CurrentMode);
 }
