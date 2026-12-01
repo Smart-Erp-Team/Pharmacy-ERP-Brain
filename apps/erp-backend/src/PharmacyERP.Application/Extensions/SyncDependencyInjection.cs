@@ -14,6 +14,9 @@ public static class SyncDependencyInjection
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<ISyncOutboxWriter, SyncOutboxWriter>();
+        services.AddScoped<IBranchSyncAuthenticator, BranchSyncAuthenticator>();
+        services.AddScoped<ISyncOperationApplier, SyncOperationApplier>();
+        services.AddScoped<ISyncPushService, SyncPushService>();
 
         return services;
     }

@@ -28,6 +28,7 @@ global using PharmacyERP.Application.Features.Inventory.Validators;
 global using PharmacyERP.Application.Features.Sync.Contracts;
 global using PharmacyERP.Application.Features.Sync.DTOs;
 global using PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
+global using PharmacyERP.Application.Features.Sync.Services.Interfaces;
 global using PharmacyERP.Application.Features.Sync.Validators;
 global using PharmacyERP.Domain.Entities.Catalog;
 global using PharmacyERP.Domain.Entities.Identity;

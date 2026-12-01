@@ -17,6 +17,7 @@ public static class SyncDependencyInjection
         services.AddScoped<ISyncOutboxRepository, SyncOutboxRepository>();
         services.AddScoped<ISyncInboxRepository, SyncInboxRepository>();
         services.AddScoped<ISyncSnapshotRepository, SyncSnapshotRepository>();
+        services.AddScoped<ISyncSalesFactRepository, SyncSalesFactRepository>();
 
         return services;
     }
