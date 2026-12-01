@@ -17,6 +17,7 @@ public static class SyncDependencyInjection
         services.AddScoped<IBranchSyncAuthenticator, BranchSyncAuthenticator>();
         services.AddScoped<ISyncOperationApplier, SyncOperationApplier>();
         services.AddScoped<ISyncPushService, SyncPushService>();
+        services.AddScoped<ISyncRetryService, SyncRetryService>();
 
         return services;
     }
