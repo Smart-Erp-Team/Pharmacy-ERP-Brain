@@ -372,17 +372,22 @@ public sealed class SyncPushServiceTests
         InventoryBatch? addedBatch = null;
 
         harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, productId, batchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryBatch?)null);
+            .Setup(r => r.GetByIdsAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch>());
         harness.BatchRepo
-            .Setup(r => r.GetOrCreateBatchAsync(
-                harness.OrganizationId, productId, "LOT-A1", expiresOn, manufacturedOn, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetOrCreateBatchesAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(),
+                It.IsAny<CancellationToken>()))
             .Callback(() => callSequence.Add("UpsertBatch"))
             .ReturnsAsync(() =>
             {
                 addedBatch = InventoryBatch.CreateDatedBatch(
                     harness.OrganizationId, productId, "LOT-A1", expiresOn, manufacturedOn, now: Now.AddMinutes(-2));
-                return addedBatch;
+                return new Dictionary<Guid, InventoryBatch> { [addedBatch.BatchId] = addedBatch };
             });
 
         harness.UnitOfWork
@@ -481,9 +486,7 @@ public sealed class SyncPushServiceTests
         var (payload, batch, stockBalance, orderId, invoiceId, paymentId, saleIssueTxnId, auditId) =
             BuildCompleteSalesOrderPayload(harness);
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, batch.ProductId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(batch);
+        harness.SeedExistingBatches(batch);
         harness.StockBalanceRepo
             .Setup(r => r.GetOrCreateForUpdateBatchAsync(
                 harness.OrganizationId,
@@ -574,9 +577,7 @@ public sealed class SyncPushServiceTests
         var (payload, parentInvoice, batch, destBalance, _, auditId) =
             BuildPostSalesReturnPayload(harness, includeRefund: true, includeScrap: false);
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, batch.ProductId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(batch);
+        harness.SeedExistingBatches(batch);
         harness.SalesFactRepo
             .Setup(r => r.GetSalesInvoiceForUpdateAsync(harness.OrganizationId, harness.BranchId, parentInvoice.InvoiceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(parentInvoice);
@@ -649,9 +650,7 @@ public sealed class SyncPushServiceTests
         var (payload, parentInvoice, batch, destBalance, _, _) =
             BuildPostSalesReturnPayload(harness, includeRefund: false, includeScrap: false);
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, batch.ProductId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(batch);
+        harness.SeedExistingBatches(batch);
         harness.SalesFactRepo
             .Setup(r => r.GetSalesInvoiceForUpdateAsync(harness.OrganizationId, harness.BranchId, parentInvoice.InvoiceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(parentInvoice);
@@ -688,9 +687,7 @@ public sealed class SyncPushServiceTests
         // Scrap location starts at 0 on-hand: if SCRAP_OUT ran before SALES_RETURN_IN, ApplyOutgoingStock would throw InsufficientStockException!
         Assert.Equal(0m, scrapBalance!.OnHandQtyBase);
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, batch.ProductId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(batch);
+        harness.SeedExistingBatches(batch);
         harness.SalesFactRepo
             .Setup(r => r.GetSalesInvoiceForUpdateAsync(harness.OrganizationId, harness.BranchId, parentInvoice.InvoiceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(parentInvoice);
@@ -761,9 +758,7 @@ public sealed class SyncPushServiceTests
         // 2. COMPLETE_SALES_ORDER
         var salesHarness = new SyncPushTestHarness();
         var (salesPayload, salesBatch, salesBalance, _, _, _, _, _) = BuildCompleteSalesOrderPayload(salesHarness);
-        salesHarness.BatchRepo
-            .Setup(r => r.GetByIdAsync(salesHarness.OrganizationId, salesBatch.ProductId, salesBatch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(salesBatch);
+        salesHarness.SeedExistingBatches(salesBatch);
         salesHarness.StockBalanceRepo
             .Setup(r => r.GetOrCreateForUpdateBatchAsync(
                 salesHarness.OrganizationId,
@@ -787,9 +782,7 @@ public sealed class SyncPushServiceTests
         var returnHarness = new SyncPushTestHarness();
         var (returnPayload, parentInvoice, returnBatch, returnBalance, _, _) =
             BuildPostSalesReturnPayload(returnHarness, includeRefund: true, includeScrap: false);
-        returnHarness.BatchRepo
-            .Setup(r => r.GetByIdAsync(returnHarness.OrganizationId, returnBatch.ProductId, returnBatch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(returnBatch);
+        returnHarness.SeedExistingBatches(returnBatch);
         returnHarness.SalesFactRepo
             .Setup(r => r.GetSalesInvoiceForUpdateAsync(returnHarness.OrganizationId, returnHarness.BranchId, parentInvoice.InvoiceId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(parentInvoice);
@@ -826,9 +819,7 @@ public sealed class SyncPushServiceTests
             SalesPayment = validPayload.SalesPayment with { AmountDue = 999.00m, CashTenderedAmount = 1000.00m, ChangeAmount = 1.00m }
         };
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, batch.ProductId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(batch);
+        harness.SeedExistingBatches(batch);
         harness.StockBalanceRepo
             .Setup(r => r.GetOrCreateForUpdateBatchAsync(
                 harness.OrganizationId,
@@ -1210,9 +1201,7 @@ public sealed class SyncPushServiceTests
             manufacturedOn: line.ManufacturedOn!.Value.AddDays(-30),
             now: Now.AddMonths(-1));
 
-        harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, line.ProductId, line.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(existingCloudBatch);
+        harness.SeedExistingBatches(existingCloudBatch);
 
         var op = CreateOperationItem(Guid.NewGuid(), 1, SyncOperationType.POST_INVENTORY_ADJUSTMENT, payload);
         var result = await harness.PushService.ProcessBatchAsync(
@@ -1381,7 +1370,7 @@ public sealed class SyncPushServiceTests
         var line = payload.InventoryTxn.Lines[0];
         harness.ConfigureAdjustmentSuccess(payload);
 
-        // Simulate cross-branch race: GetByIdAsync initially sees null, then idempotent GetOrCreateBatchAsync
+        // Simulate cross-branch race: GetByIdsAsync initially sees empty, then idempotent GetOrCreateBatchesAsync
         // hits ON CONFLICT DO NOTHING and returns the winning batch inserted by another branch with identical attributes.
         var winningBatch = InventoryBatch.CreateDatedBatch(
             harness.OrganizationId,
@@ -1392,12 +1381,17 @@ public sealed class SyncPushServiceTests
             now: Now.AddSeconds(-5));
 
         harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, line.ProductId, line.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryBatch?)null);
+            .Setup(r => r.GetByIdsAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch>());
         harness.BatchRepo
-            .Setup(r => r.GetOrCreateBatchAsync(
-                harness.OrganizationId, line.ProductId, line.BatchNumber, line.ExpiresOn, line.ManufacturedOn, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(winningBatch);
+            .Setup(r => r.GetOrCreateBatchesAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch> { [winningBatch.BatchId] = winningBatch });
 
         var op = CreateOperationItem(Guid.NewGuid(), 1, SyncOperationType.POST_INVENTORY_ADJUSTMENT, payload);
         var result = await harness.PushService.ProcessBatchAsync(
@@ -1409,7 +1403,13 @@ public sealed class SyncPushServiceTests
         Assert.Equal(SyncDeliveryOutcome.APPLIED, result.Value.Results[0].Status);
         Assert.Equal(1L, harness.Cursor.LastAppliedSequence);
         harness.BatchRepo.Verify(
-            r => r.GetOrCreateBatchAsync(harness.OrganizationId, line.ProductId, line.BatchNumber, line.ExpiresOn, line.ManufacturedOn, It.IsAny<CancellationToken>()),
+            r => r.GetByIdsAsync(harness.OrganizationId, It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(line.BatchId)), It.IsAny<CancellationToken>()),
+            Times.Once);
+        harness.BatchRepo.Verify(
+            r => r.GetOrCreateBatchesAsync(
+                harness.OrganizationId,
+                It.Is<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(reqs => reqs.Count == 1),
+                It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -1430,12 +1430,17 @@ public sealed class SyncPushServiceTests
             now: Now.AddSeconds(-5));
 
         harness.BatchRepo
-            .Setup(r => r.GetByIdAsync(harness.OrganizationId, line.ProductId, line.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((InventoryBatch?)null);
+            .Setup(r => r.GetByIdsAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<Guid>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch>());
         harness.BatchRepo
-            .Setup(r => r.GetOrCreateBatchAsync(
-                harness.OrganizationId, line.ProductId, line.BatchNumber, line.ExpiresOn, line.ManufacturedOn, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(conflictingWinningBatch);
+            .Setup(r => r.GetOrCreateBatchesAsync(
+                harness.OrganizationId,
+                It.IsAny<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch> { [conflictingWinningBatch.BatchId] = conflictingWinningBatch });
 
         var op = CreateOperationItem(Guid.NewGuid(), 1, SyncOperationType.POST_INVENTORY_ADJUSTMENT, payload);
         var result = await harness.PushService.ProcessBatchAsync(
@@ -1450,6 +1455,95 @@ public sealed class SyncPushServiceTests
         Assert.Single(harness.AddedInboxes);
         Assert.Equal(SyncProcessingStatus.CONFLICT, harness.AddedInboxes[0].ProcessingStatus);
         Assert.Equal(SyncResultCode.CONFLICT, harness.AddedInboxes[0].ResultCode);
+    }
+
+    [Fact]
+    public async Task ProcessBatchAsync_MultiBatchInventoryAdjustment_UsesSingleBatchedLookupAndUpsertWithoutNPlusOne()
+    {
+        var harness = new SyncPushTestHarness();
+        var productId = Guid.NewGuid();
+        var uomId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var exp1 = new DateOnly(2028, 3, 31);
+        var exp2 = new DateOnly(2028, 6, 30);
+        var exp3 = new DateOnly(2028, 9, 30);
+        var mfg = new DateOnly(2026, 1, 1);
+
+        var existingBatch = InventoryBatch.CreateDatedBatch(harness.OrganizationId, productId, "LOT-EX-1", exp1, mfg, now: Now.AddDays(-5));
+        harness.SeedExistingBatches(existingBatch);
+
+        var batchId2 = DeterministicBatchIdGenerator.Generate(harness.OrganizationId, productId, "LOT-NEW-2", exp2);
+        var batchId3 = DeterministicBatchIdGenerator.Generate(harness.OrganizationId, productId, "LOT-NEW-3", exp3);
+        var txnId = Guid.NewGuid();
+
+        var payload = new PostInventoryAdjustmentSyncPayloadV1(
+            InventoryTxn: new SyncInventoryTxnFactV1(
+                InventoryTxnId: txnId,
+                OrganizationId: harness.OrganizationId,
+                BranchId: harness.BranchId,
+                TransactionNo: "ADJ-MULTI-BATCH-001",
+                TransactionType: InventoryTransactionType.ADJUSTMENT_IN,
+                Status: InventoryTransactionStatus.POSTED,
+                ReasonCode: "STOCK_COUNT",
+                Note: "Multi-batch sync adjustment",
+                IdempotencyKey: "adj-multi-batch-1",
+                CreatedByEmployeeId: harness.EmployeeId,
+                ReversesInventoryTxnId: null,
+                SalesOrderId: null,
+                SalesReturnId: null,
+                CreatedAt: Now.AddMinutes(-2),
+                PostedAt: Now.AddMinutes(-1),
+                Lines: new[]
+                {
+                    new SyncInventoryTxnLineFactV1(Guid.NewGuid(), productId, locationId, existingBatch.BatchId, "LOT-EX-1", mfg, exp1, uomId, 3m, 1m, 3m, 10m),
+                    new SyncInventoryTxnLineFactV1(Guid.NewGuid(), productId, locationId, batchId2, "LOT-NEW-2", mfg, exp2, uomId, 4m, 1m, 4m, 12m),
+                    new SyncInventoryTxnLineFactV1(Guid.NewGuid(), productId, locationId, batchId3, "LOT-NEW-3", mfg, exp3, uomId, 5m, 1m, 5m, 15m)
+                }),
+            Audit: new SyncAuditFactDto(
+                AuditLogId: Guid.NewGuid(),
+                ActorUserId: harness.UserId,
+                ActorEmployeeId: harness.EmployeeId,
+                ActorType: AuditActorType.USER,
+                Action: "POST",
+                EntitySchema: "inventory",
+                EntityName: "INVENTORY_TXN",
+                EntityId: txnId,
+                SourcePromptId: null,
+                TraceId: "00-11111111111111111111111111111111-1111111111111111-01",
+                CreatedAt: Now.AddMinutes(-1),
+                BeforeData: null,
+                AfterData: "{\"transaction_no\":\"ADJ-MULTI-BATCH-001\"}"));
+
+        harness.ConfigureAdjustmentSuccess(payload);
+
+        var op = CreateOperationItem(Guid.NewGuid(), 1, SyncOperationType.POST_INVENTORY_ADJUSTMENT, payload);
+        var result = await harness.PushService.ProcessBatchAsync(
+            harness.EnrollmentToken,
+            new SyncOperationBatchRequest(harness.OrganizationId, harness.BranchId, new[] { op }));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(SyncDeliveryOutcome.APPLIED, result.Value!.Results[0].Status);
+
+        // Zero N+1 guarantee: exactly 1 GetByIdsAsync across all 3 batches, 1 GetOrCreateBatchesAsync for the 2 missing batches,
+        // and NEVER per-line GetByIdAsync / GetOrCreateBatchAsync calls.
+        harness.BatchRepo.Verify(
+            r => r.GetByIdsAsync(
+                harness.OrganizationId,
+                It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 3 && ids.Contains(existingBatch.BatchId) && ids.Contains(batchId2) && ids.Contains(batchId3)),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        harness.BatchRepo.Verify(
+            r => r.GetOrCreateBatchesAsync(
+                harness.OrganizationId,
+                It.Is<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(reqs => reqs.Count == 2),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        harness.BatchRepo.Verify(
+            r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.BatchRepo.Verify(
+            r => r.GetOrCreateBatchAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<DateOnly?>(), It.IsAny<DateOnly?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]
@@ -2052,6 +2146,7 @@ public sealed class SyncPushServiceTests
     {
         private readonly Dictionary<Guid, SyncInbox> _inboxesByOperationId = new();
         private readonly Dictionary<long, SyncInbox> _inboxesBySequence = new();
+        private readonly Dictionary<Guid, InventoryBatch> _existingBatchesById = new();
         private readonly List<SyncInbox> _pendingInboxes = new();
         private long _cursorSequenceAtTxBegin;
         private int _commitAttemptCount;
@@ -2099,19 +2194,47 @@ public sealed class SyncPushServiceTests
                 .Setup(r => r.GetOrCreateForUpdateAsync(OrganizationId, BranchId, It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Cursor);
 
-            // Default idempotent batch upsert returns a deterministic batch matching the request.
+            // Default batched lookup returns any seeded existing batches; default batched upsert creates missing deterministic batches.
             BatchRepo
-                .Setup(r => r.GetOrCreateBatchAsync(
+                .Setup(r => r.GetByIdsAsync(
                     OrganizationId,
-                    It.IsAny<Guid>(),
-                    It.IsAny<string>(),
-                    It.IsAny<DateOnly?>(),
-                    It.IsAny<DateOnly?>(),
+                    It.IsAny<IReadOnlyCollection<Guid>>(),
                     It.IsAny<CancellationToken>()))
-                .ReturnsAsync((Guid orgId, Guid productId, string batchNumber, DateOnly? expiresOn, DateOnly? manufacturedOn, CancellationToken _) =>
-                    expiresOn.HasValue
-                        ? InventoryBatch.CreateDatedBatch(orgId, productId, batchNumber, expiresOn.Value, manufacturedOn, now: Now)
-                        : InventoryBatch.CreateNonLotSystemBatch(orgId, productId, Now));
+                .ReturnsAsync((Guid _, IReadOnlyCollection<Guid> ids, CancellationToken _) =>
+                {
+                    var found = new Dictionary<Guid, InventoryBatch>();
+                    foreach (var id in ids)
+                    {
+                        if (_existingBatchesById.TryGetValue(id, out var batch))
+                        {
+                            found[id] = batch;
+                        }
+                    }
+
+                    return (IReadOnlyDictionary<Guid, InventoryBatch>)found;
+                });
+
+            BatchRepo
+                .Setup(r => r.GetOrCreateBatchesAsync(
+                    OrganizationId,
+                    It.IsAny<IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    Guid orgId,
+                    IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)> requests,
+                    CancellationToken _) =>
+                {
+                    var resolved = new Dictionary<Guid, InventoryBatch>();
+                    foreach (var req in requests)
+                    {
+                        var created = req.ExpiresOn.HasValue
+                            ? InventoryBatch.CreateDatedBatch(orgId, req.ProductId, req.BatchNumber, req.ExpiresOn.Value, req.ManufacturedOn, now: Now)
+                            : InventoryBatch.CreateNonLotSystemBatch(orgId, req.ProductId, Now);
+                        resolved[created.BatchId] = created;
+                    }
+
+                    return (IReadOnlyDictionary<Guid, InventoryBatch>)resolved;
+                });
 
             InboxRepo
                 .Setup(r => r.GetByOperationIdAsync(OrganizationId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -2198,6 +2321,14 @@ public sealed class SyncPushServiceTests
                 UnitOfWork.Object,
                 RuntimeMode.Object,
                 Clock.Object);
+        }
+
+        public void SeedExistingBatches(params InventoryBatch[] batches)
+        {
+            foreach (var batch in batches)
+            {
+                _existingBatchesById[batch.BatchId] = batch;
+            }
         }
 
         public void SeedInbox(SyncInbox inbox)

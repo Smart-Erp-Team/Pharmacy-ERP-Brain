@@ -540,7 +540,7 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
 
             await uow.BeginTransactionAsync();
             await outbox.EnqueueAsync("catalog.category.updated", null, new { Step = 2 });
-            await outbox.EnqueueAsync("catalog.product_uom.updated", null, new { Step = 3 });
+            await outbox.EnqueueAsync("catalog.uom.updated", null, new { Step = 3 });
             await outbox.EnqueueAsync("catalog.product.updated", null, new { Step = 4 });
             await uow.CommitTransactionAsync();
         }
@@ -807,6 +807,81 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
         var stockB = await verifyDb.StockBalances.AsNoTracking()
             .SingleAsync(b => b.OrganizationId == orgB.OrganizationId && b.LocationId == branchB.SellableLocation.LocationId && b.BatchId == batchBId);
         Assert.Equal(22m, stockB.OnHandQtyBase);
+    }
+
+    [SkipWhenPostgresUnavailableFact]
+    public async Task GetChanges_CrossBranchAllScopeUserRevocationAndUpdate_DeliveredToOtherEnrolledBranch()
+    {
+        var org = await SyncIntegrationTestSupport.SeedIsolatedOrganizationAsync(_factory.AdminConnectionString, "XID");
+        var branchA = await SyncIntegrationTestSupport.SeedBranchWithLocationsAsync(_factory.AdminConnectionString, org.OrganizationId, "XIDA");
+        var branchB = await SyncIntegrationTestSupport.SeedBranchWithLocationsAsync(_factory.AdminConnectionString, org.OrganizationId, "XIDB");
+
+        // Acting Org Admin and target BranchScope.ALL user both have home branch = Branch A.
+        var actingAdmin = await SyncIntegrationTestSupport.SeedUserAsync(
+            _factory.AdminConnectionString, org.OrganizationId, branchA.Branch.BranchId, UserRole.Admin, BranchScope.ALL, labelPrefix: "xid_actor");
+        var targetAllScopeUser = await SyncIntegrationTestSupport.SeedUserAsync(
+            _factory.AdminConnectionString, org.OrganizationId, branchA.Branch.BranchId, UserRole.Admin, BranchScope.ALL, labelPrefix: "xid_target");
+
+        using var client = _factory.CreateClient();
+        var branchBEnrollment = await SyncIntegrationTestSupport.EnrollBranchViaHttpAsync(
+            client, _factory.Services, actingAdmin.User, branchB.Branch.BranchId);
+
+        string cursorBeforeRevocation;
+        using (var bootResp = await SyncIntegrationTestSupport.SendSyncBootstrapAsync(
+            client, branchBEnrollment.Redemption.RuntimeCredential, branchB.Branch.BranchId))
+        {
+            Assert.Equal(HttpStatusCode.OK, bootResp.StatusCode);
+            var bootBody = await SyncIntegrationTestSupport.ReadJsonAsync<SyncBootstrapResponse>(bootResp);
+            Assert.Contains(bootBody.Users, user => user.UserId == targetAllScopeUser.User.UserId);
+            cursorBeforeRevocation = bootBody.Cursors.CloudHighWaterCursor;
+        }
+
+        // Revoke sessions and deactivate the Branch A-homed BranchScope.ALL user via real Cloud HTTP endpoints.
+        var actingAdminJwt = SyncIntegrationTestSupport.IssueRealJwt(_factory.Services, actingAdmin.User, Array.Empty<Guid>());
+
+        using (var revokeReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/users/{targetAllScopeUser.User.UserId}/revoke-sessions")
+        {
+            Content = new StringContent("{}", Encoding.UTF8, "application/json")
+        })
+        {
+            revokeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", actingAdminJwt);
+            revokeReq.Headers.Add("Idempotency-Key", $"revoke-{targetAllScopeUser.User.UserId:N}");
+
+            using var revokeResp = await client.SendAsync(revokeReq);
+            Assert.Equal(HttpStatusCode.NoContent, revokeResp.StatusCode);
+        }
+
+        using (var deactivateReq = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users/{targetAllScopeUser.User.UserId}")
+        {
+            Content = new StringContent("""{"is_active":false}""", Encoding.UTF8, "application/json")
+        })
+        {
+            deactivateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", actingAdminJwt);
+            deactivateReq.Headers.Add("Idempotency-Key", $"deactivate-{targetAllScopeUser.User.UserId:N}");
+
+            using var deactivateResp = await client.SendAsync(deactivateReq);
+            Assert.Equal(HttpStatusCode.OK, deactivateResp.StatusCode);
+        }
+
+        // Branch B MUST receive both cross-branch identity events despite OUTBOX_EVENT.branch_id == Branch A.
+        using var changesResp = await SyncIntegrationTestSupport.SendSyncChangesAsync(
+            client,
+            branchBEnrollment.Redemption.RuntimeCredential,
+            branchB.Branch.BranchId,
+            cursorBeforeRevocation,
+            limit: 50);
+
+        Assert.Equal(HttpStatusCode.OK, changesResp.StatusCode);
+        var changesBody = await SyncIntegrationTestSupport.ReadJsonAsync<SyncChangesResponse>(changesResp);
+
+        var revokedEvent = Assert.Single(changesBody.Items, item => item.EventType == "identity.user.sessions_revoked");
+        Assert.Equal(branchA.Branch.BranchId, revokedEvent.BranchId);
+        Assert.Equal(targetAllScopeUser.User.UserId, revokedEvent.Payload.GetProperty("UserId").GetGuid());
+
+        var updatedEvent = Assert.Single(changesBody.Items, item => item.EventType == "identity.user.updated");
+        Assert.Equal(branchA.Branch.BranchId, updatedEvent.BranchId);
+        Assert.Equal(targetAllScopeUser.User.UserId, updatedEvent.Payload.GetProperty("UserId").GetGuid());
+        Assert.False(updatedEvent.Payload.GetProperty("IsActive").GetBoolean());
     }
 
     private static async Task EnqueueIsolatedCatalogEventAsync(

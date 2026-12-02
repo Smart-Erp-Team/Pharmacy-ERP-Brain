@@ -396,6 +396,49 @@ public sealed class SyncPullServiceTests
     }
 
     [Fact]
+    public async Task GetChangesAsync_CrossBranchIdentityRevocationAndUpdateEvents_DeliveredToOtherBranchesWhileOtherBranchOperationalEventsStayFiltered()
+    {
+        var harness = new SyncPullTestHarness();
+        var otherBranchId = Guid.NewGuid();
+        var events = new[]
+        {
+            CreateOutboxEvent(harness.OrganizationId, otherBranchId, 41, "identity.user.updated", "{\"user_id\":\"u-1\",\"branch_scope\":\"ALL\",\"is_active\":false}"),
+            CreateOutboxEvent(harness.OrganizationId, otherBranchId, 42, "identity.user.password_reset", "{\"user_id\":\"u-1\"}"),
+            CreateOutboxEvent(harness.OrganizationId, otherBranchId, 43, "identity.user.sessions_revoked", "{\"user_id\":\"u-1\"}"),
+            CreateOutboxEvent(harness.OrganizationId, otherBranchId, 44, "inventory.location.created", "{\"location_code\":\"FOREIGN-LOC\"}"),
+            CreateOutboxEvent(harness.OrganizationId, otherBranchId, 45, "identity.branch.updated", "{\"name\":\"Foreign Branch\"}")
+        };
+
+        harness.SnapshotRepo
+            .Setup(repo => repo.GetOutboxWatermarkAsync(harness.OrganizationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SyncOutboxWatermark(HighWaterSequence: 45L, EarliestRetainedSequence: 1L));
+        harness.SnapshotRepo
+            .Setup(repo => repo.GetOutboxEventsAfterSequenceAsync(
+                harness.OrganizationId, 40L, 45L, 51, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(events);
+
+        var result = await harness.Service.GetChangesAsync(
+            harness.EnrollmentToken,
+            harness.BranchId,
+            SyncValidators.EncodeChangesCursor(40L),
+            limit: 50);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.Equal(new[] { 41L, 42L, 43L }, result.Value!.Items.Select(item => item.EventSequence).ToArray());
+        Assert.Equal(
+            new[]
+            {
+                "identity.user.updated",
+                "identity.user.password_reset",
+                "identity.user.sessions_revoked"
+            },
+            result.Value.Items.Select(item => item.EventType).ToArray());
+        Assert.Equal(SyncValidators.EncodeChangesCursor(45L), result.Value.NextCursor);
+        Assert.False(result.Value.HasMore);
+    }
+
+    [Fact]
     public async Task GetChangesAsync_CaughtUpBranch_ShortCircuitsWithoutQueryingEventsAndRollsBack()
     {
         var harness = new SyncPullTestHarness();

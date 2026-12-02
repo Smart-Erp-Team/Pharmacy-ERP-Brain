@@ -3,6 +3,10 @@ namespace PharmacyERP.Application.Features.Inventory.Interfaces;
 public interface IInventoryBatchRepository
 {
     Task<InventoryBatch?> GetByIdAsync(Guid organizationId, Guid productId, Guid batchId, CancellationToken ct = default);
+    Task<IReadOnlyDictionary<Guid, InventoryBatch>> GetByIdsAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> batchIds,
+        CancellationToken ct = default);
     Task<InventoryBatch> GetOrCreateBatchAsync(Guid organizationId, Guid productId, string batchNumber, DateOnly? expiresOn, DateOnly? manufacturedOn, CancellationToken ct = default);
     Task<IReadOnlyDictionary<Guid, InventoryBatch>> GetOrCreateBatchesAsync(
         Guid organizationId,

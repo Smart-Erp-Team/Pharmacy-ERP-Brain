@@ -26,6 +26,62 @@ public class InventoryBatchRepository : IInventoryBatchRepository
             .FirstOrDefaultAsync(b => b.OrganizationId == organizationId && b.ProductId == productId && b.BatchId == batchId, ct);
     }
 
+    /// <summary>
+    /// Batch-fetches existing <see cref="InventoryBatch"/> rows for <paramref name="batchIds"/> in a
+    /// single read-only query (checking tracked local entries first) to avoid per-line N+1 lookups.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<Guid, InventoryBatch>> GetByIdsAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> batchIds,
+        CancellationToken ct = default)
+    {
+        var result = new Dictionary<Guid, InventoryBatch>();
+        if (batchIds.Count == 0)
+        {
+            return result;
+        }
+
+        var distinctIds = batchIds
+            .Where(batchId => batchId != Guid.Empty)
+            .Distinct()
+            .ToArray();
+
+        if (distinctIds.Length == 0)
+        {
+            return result;
+        }
+
+        var missingFromLocal = new List<Guid>(distinctIds.Length);
+        foreach (var batchId in distinctIds)
+        {
+            var local = _context.InventoryBatches.Local.FirstOrDefault(
+                batch => batch.OrganizationId == organizationId && batch.BatchId == batchId);
+            if (local is not null)
+            {
+                result[local.BatchId] = local;
+            }
+            else
+            {
+                missingFromLocal.Add(batchId);
+            }
+        }
+
+        if (missingFromLocal.Count > 0)
+        {
+            var persistedBatches = await _context.InventoryBatches
+                .AsNoTracking()
+                .Where(batch => batch.OrganizationId == organizationId && missingFromLocal.Contains(batch.BatchId))
+                .ToListAsync(ct);
+
+            foreach (var batch in persistedBatches)
+            {
+                result[batch.BatchId] = batch;
+            }
+        }
+
+        return result;
+    }
+
     public async Task<InventoryBatch> GetOrCreateBatchAsync(
         Guid organizationId,
         Guid productId,

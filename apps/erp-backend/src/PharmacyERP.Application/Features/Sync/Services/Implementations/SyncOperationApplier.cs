@@ -1327,10 +1327,11 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         SyncOperationType operationType,
         CancellationToken ct)
     {
-        var seenBatchSpecs = new Dictionary<(Guid ProductId, Guid BatchId), (string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>();
-        var createdBatchesByKey = new Dictionary<(Guid ProductId, Guid BatchId), InventoryBatch>();
-        var createdAnyBatch = false;
+        var seenBatchSpecs = new Dictionary<(Guid ProductId, Guid BatchId), (Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>();
+        var orderedUniqueSpecs = new List<(Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>(lines.Count);
 
+        // Phase 1 (in-memory, zero DB round-trips): validate deterministic UUIDv5 batch identity and
+        // intra-operation attribute consistency across all lines before touching PostgreSQL.
         foreach (var line in lines)
         {
             if (line.ProductId == Guid.Empty || line.BatchId == Guid.Empty || string.IsNullOrWhiteSpace(line.BatchNumber))
@@ -1419,24 +1420,41 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                 continue;
             }
 
-            seenBatchSpecs[batchKey] = (line.BatchNumber, line.ExpiresOn, line.ManufacturedOn);
+            var batchSpec = (line.ProductId, line.BatchId, line.BatchNumber, line.ExpiresOn, line.ManufacturedOn);
+            seenBatchSpecs[batchKey] = batchSpec;
+            orderedUniqueSpecs.Add(batchSpec);
+        }
 
-            if (createdBatchesByKey.ContainsKey(batchKey))
-            {
-                continue;
-            }
+        if (orderedUniqueSpecs.Count == 0)
+        {
+            return (null, false);
+        }
 
-            var existingBatch = await _batchRepository.GetByIdAsync(organizationId, line.ProductId, line.BatchId, ct);
-            if (existingBatch is not null)
+        // Phase 2: Single batched lookup across all distinct BatchIds (eliminates per-line N+1 queries
+        // while holding the exclusive SYNC_BRANCH_CURSOR FOR UPDATE lock).
+        var distinctBatchIds = orderedUniqueSpecs
+            .Select(spec => spec.BatchId)
+            .Distinct()
+            .ToArray();
+
+        var existingBatchesById = await _batchRepository.GetByIdsAsync(organizationId, distinctBatchIds, ct)
+            ?? new Dictionary<Guid, InventoryBatch>();
+
+        var missingSpecs = new List<(Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>();
+
+        foreach (var spec in orderedUniqueSpecs)
+        {
+            if (existingBatchesById.TryGetValue(spec.BatchId, out var existingBatch))
             {
                 // Blueprint §8.9.3: reject if the same deterministic batch_id arrives with conflicting attributes.
-                if (!string.Equals(existingBatch.BatchNumber, line.BatchNumber, StringComparison.Ordinal)
-                    || existingBatch.ExpiresOn != line.ExpiresOn
-                    || existingBatch.ManufacturedOn != line.ManufacturedOn)
+                if (existingBatch.ProductId != spec.ProductId
+                    || !string.Equals(existingBatch.BatchNumber, spec.BatchNumber, StringComparison.Ordinal)
+                    || existingBatch.ExpiresOn != spec.ExpiresOn
+                    || existingBatch.ManufacturedOn != spec.ManufacturedOn)
                 {
                     return (SyncOperationApplyResult.Conflict(
                         "BATCH_ATTRIBUTE_CONFLICT",
-                        $"Existing batch '{line.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
+                        $"Existing batch '{spec.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
                         operationType), false);
                 }
 
@@ -1447,38 +1465,46 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             {
                 return (SyncOperationApplyResult.Conflict(
                     "REFERENCE_NOT_FOUND",
-                    $"Referenced inventory batch '{line.BatchId}' does not exist in Cloud for product '{line.ProductId}'.",
+                    $"Referenced inventory batch '{spec.BatchId}' does not exist in Cloud for product '{spec.ProductId}'.",
                     operationType), false);
             }
 
-            // Use idempotent batch upsert (INSERT ... ON CONFLICT DO NOTHING on PostgreSQL) so two branches
-            // concurrently introducing the exact same manufacturer lot succeed without a spurious 23505 conflict (§8.9.3).
-            var resolvedBatch = await _batchRepository.GetOrCreateBatchAsync(
-                organizationId,
-                line.ProductId,
-                line.BatchNumber,
-                line.ExpiresOn,
-                line.ManufacturedOn,
-                ct);
+            missingSpecs.Add(spec);
+        }
 
-            // Re-verify §8.9.3 deterministic identity and non-identity attribute parity on the persisted/winning row
+        if (missingSpecs.Count == 0)
+        {
+            return (null, false);
+        }
+
+        // Phase 3: Single batched idempotent upsert (PostgreSQL unnest + ON CONFLICT DO NOTHING) so two
+        // branches concurrently introducing the exact same manufacturer lots succeed without spurious 23505 conflicts (§8.9.3).
+        var upsertRequests = missingSpecs
+            .Select(spec => (spec.ProductId, spec.BatchNumber, spec.ExpiresOn, spec.ManufacturedOn))
+            .ToArray();
+
+        var upsertedBatchesById = await _batchRepository.GetOrCreateBatchesAsync(organizationId, upsertRequests, ct)
+            ?? new Dictionary<Guid, InventoryBatch>();
+
+        foreach (var spec in missingSpecs)
+        {
+            // Re-verify §8.9.3 deterministic identity and non-identity attribute parity on each persisted/winning row
             // so concurrent creation with conflicting attributes still surfaces deterministically as BATCH_ATTRIBUTE_CONFLICT.
-            if (resolvedBatch.BatchId != line.BatchId
-                || !string.Equals(resolvedBatch.BatchNumber, line.BatchNumber, StringComparison.Ordinal)
-                || resolvedBatch.ExpiresOn != line.ExpiresOn
-                || resolvedBatch.ManufacturedOn != line.ManufacturedOn)
+            if (!upsertedBatchesById.TryGetValue(spec.BatchId, out var resolvedBatch)
+                || resolvedBatch.BatchId != spec.BatchId
+                || resolvedBatch.ProductId != spec.ProductId
+                || !string.Equals(resolvedBatch.BatchNumber, spec.BatchNumber, StringComparison.Ordinal)
+                || resolvedBatch.ExpiresOn != spec.ExpiresOn
+                || resolvedBatch.ManufacturedOn != spec.ManufacturedOn)
             {
                 return (SyncOperationApplyResult.Conflict(
                     "BATCH_ATTRIBUTE_CONFLICT",
-                    $"Existing batch '{line.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
+                    $"Existing batch '{spec.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
                     operationType), false);
             }
-
-            createdBatchesByKey[batchKey] = resolvedBatch;
-            createdAnyBatch = true;
         }
 
-        return (null, createdAnyBatch);
+        return (null, true);
     }
 
     private async Task PersistReplicatedAuditLogAsync(

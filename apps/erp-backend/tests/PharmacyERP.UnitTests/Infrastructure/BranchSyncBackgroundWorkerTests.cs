@@ -829,6 +829,214 @@ public sealed class BranchSyncBackgroundWorkerTests
         cloudClientMock.Verify(client => client.GetBootstrapAsync(branchId, It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task ApplyChangePageAsync_SamePageCreatedThenUpdatedForLocationAndReorderRule_UpdatesTrackedEntityWithoutDuplicateKeyError()
+    {
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var categoryId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var locationId = Guid.NewGuid();
+        var reorderRuleId = Guid.NewGuid();
+        var dbName = $"sync_applier_same_page_create_update_{Guid.NewGuid():N}";
+        var nextCursor = SyncValidators.EncodeChangesCursor(14);
+
+        await SeedDatabaseAsync(dbName, orgId, db =>
+        {
+            SeedEnrolledBranch(db, orgId, branchId);
+            var category = ProductCategory.Create(orgId, "CAT-LOC", "General", null, null, categoryId);
+            var product = Product.Create(
+                orgId,
+                categoryId,
+                "SKU-LOC-01",
+                null,
+                "Ibuprofen 400mg",
+                null,
+                null,
+                "BOX",
+                0.14m,
+                null,
+                false,
+                0,
+                new[] { new InitialUomDefinition("BOX", "Box", 1m, 30m, true, true, true) },
+                productId);
+            db.ProductCategories.Add(category);
+            db.Products.Add(product);
+            db.SyncBranchCursors.Add(SyncBranchCursor.CreateInitial(orgId, branchId));
+        });
+
+        using var locCreatedPayload = JsonDocument.Parse(
+            $"{{\"location_id\":\"{locationId:D}\",\"branch_id\":\"{branchId:D}\",\"location_code\":\"SHELF-NEW\",\"name\":\"Initial Shelf\",\"location_type\":\"SELLABLE\",\"is_sellable\":true,\"is_active\":true}}");
+        using var locUpdatedPayload = JsonDocument.Parse(
+            $"{{\"location_id\":\"{locationId:D}\",\"branch_id\":\"{branchId:D}\",\"location_code\":\"SHELF-NEW\",\"name\":\"Renamed Shelf\",\"location_type\":\"QUARANTINE\",\"is_sellable\":false,\"is_active\":false}}");
+        using var ruleCreatedPayload = JsonDocument.Parse(
+            $"{{\"reorder_rule_id\":\"{reorderRuleId:D}\",\"branch_id\":\"{branchId:D}\",\"product_id\":\"{productId:D}\",\"reorder_point_base\":10,\"reorder_quantity_base\":50,\"max_quantity_base\":200,\"is_active\":true}}");
+        using var ruleUpdatedPayload = JsonDocument.Parse(
+            $"{{\"reorder_rule_id\":\"{reorderRuleId:D}\",\"branch_id\":\"{branchId:D}\",\"product_id\":\"{productId:D}\",\"reorder_point_base\":25,\"reorder_quantity_base\":75,\"max_quantity_base\":300,\"is_active\":false}}");
+
+        var changePage = new SyncChangesResponse(
+            orgId,
+            branchId,
+            nextCursor,
+            HasMore: false,
+            Items: new[]
+            {
+                new SyncChangeItemDto(Guid.NewGuid(), 11, "inventory.location.created", "1.0", branchId, locCreatedPayload.RootElement.Clone(), FixedNow),
+                new SyncChangeItemDto(Guid.NewGuid(), 12, "inventory.location.updated", "1.0", branchId, locUpdatedPayload.RootElement.Clone(), FixedNow.AddSeconds(1)),
+                new SyncChangeItemDto(Guid.NewGuid(), 13, "catalog.reorderrule.created", "1.0", branchId, ruleCreatedPayload.RootElement.Clone(), FixedNow.AddSeconds(2)),
+                new SyncChangeItemDto(Guid.NewGuid(), 14, "catalog.reorderrule.updated", "1.0", branchId, ruleUpdatedPayload.RootElement.Clone(), FixedNow.AddSeconds(3))
+            });
+
+        await using (var db = CreateInMemoryDbContext(dbName, orgId))
+        {
+            var tenant = new TenantContext();
+            var uow = new UnitOfWork(db, tenant);
+            var cursorRepo = new SyncBranchCursorRepository(db);
+            var applier = new BranchSyncApplier(
+                db,
+                uow,
+                tenant,
+                cursorRepo,
+                CreateDateTimeProvider(),
+                Mock.Of<ILogger<BranchSyncApplier>>());
+
+            var result = await applier.ApplyChangePageAsync(orgId, branchId, changePage, CancellationToken.None);
+
+            Assert.Equal(4, result.AppliedEventCount);
+            Assert.False(result.NeedsBootstrapRefresh);
+            Assert.Equal(nextCursor, result.AppliedCursor);
+        }
+
+        await using var verifyDb = CreateInMemoryDbContext(dbName, orgId);
+        var persistedLocation = await verifyDb.InventoryLocations.SingleAsync(l => l.LocationId == locationId);
+        Assert.Equal("Renamed Shelf", persistedLocation.Name);
+        Assert.Equal(LocationType.QUARANTINE, persistedLocation.LocationType);
+        Assert.False(persistedLocation.IsSellable);
+        Assert.False(persistedLocation.IsActive);
+
+        var persistedRule = await verifyDb.ProductReorderRules.SingleAsync(r => r.ReorderRuleId == reorderRuleId);
+        Assert.Equal(25m, persistedRule.ReorderPointBase);
+        Assert.Equal(75m, persistedRule.ReorderQuantityBase);
+        Assert.Equal(300m, persistedRule.MaxQuantityBase);
+        Assert.False(persistedRule.IsActive);
+    }
+
+    [Fact]
+    public async Task ApplyChangePageAsync_CrossBranchIdentityEvents_IgnoreMissingAssignedUsers_WhileTriggeringBootstrapForMissingAllScopeAndRotatingLocalUsers()
+    {
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var existingUserId = Guid.NewGuid();
+        var remoteAssignedUserId = Guid.NewGuid();
+        var remoteAllScopeUserId = Guid.NewGuid();
+        var dbName = $"sync_applier_cross_branch_identity_{Guid.NewGuid():N}";
+        Guid originalStamp = Guid.Empty;
+
+        await SeedDatabaseAsync(dbName, orgId, db =>
+        {
+            SeedEnrolledBranch(db, orgId, branchId);
+            var address = new Address("10 Nile St", null, "Cairo", "Cairo", "11511", "EG");
+            var employee = Employee.Create(orgId, branchId, "EMP-LOCAL", "Local Admin", null, null, "Admin", address, new DateOnly(2025, 1, 1));
+            var user = UserAccount.Create(orgId, employee.EmployeeId, "local.admin", "HASH-1", UserRole.Admin, BranchScope.ALL);
+            SetPrivateProperty(user, nameof(UserAccount.UserId), existingUserId);
+            originalStamp = user.SecurityStamp;
+
+            db.Employees.Add(employee);
+            db.UserAccounts.Add(user);
+            db.SyncBranchCursors.Add(SyncBranchCursor.CreateInitial(orgId, branchId));
+        });
+
+        // 1. Missing remote ASSIGNED user update + password_reset + sessions_revoked -> NO redundant bootstrap refresh.
+        using var remoteAssignedUpdate = JsonDocument.Parse(
+            $"{{\"user_id\":\"{remoteAssignedUserId:D}\",\"role\":\"Cashier\",\"branch_scope\":\"ASSIGNED\",\"is_active\":false}}");
+        using var remoteRevoke = JsonDocument.Parse($"{{\"user_id\":\"{remoteAssignedUserId:D}\"}}");
+        var remoteOnlyCursor = SyncValidators.EncodeChangesCursor(22);
+
+        await using (var db = CreateInMemoryDbContext(dbName, orgId))
+        {
+            var tenant = new TenantContext();
+            var uow = new UnitOfWork(db, tenant);
+            var applier = new BranchSyncApplier(db, uow, tenant, new SyncBranchCursorRepository(db), CreateDateTimeProvider(), Mock.Of<ILogger<BranchSyncApplier>>());
+
+            var result = await applier.ApplyChangePageAsync(
+                orgId,
+                branchId,
+                new SyncChangesResponse(
+                    orgId,
+                    branchId,
+                    remoteOnlyCursor,
+                    false,
+                    new[]
+                    {
+                        new SyncChangeItemDto(Guid.NewGuid(), 20, "identity.user.updated", "1.0", Guid.NewGuid(), remoteAssignedUpdate.RootElement.Clone(), FixedNow),
+                        new SyncChangeItemDto(Guid.NewGuid(), 21, "identity.user.password_reset", "1.0", Guid.NewGuid(), remoteRevoke.RootElement.Clone(), FixedNow),
+                        new SyncChangeItemDto(Guid.NewGuid(), 22, "identity.user.sessions_revoked", "1.0", Guid.NewGuid(), remoteRevoke.RootElement.Clone(), FixedNow)
+                    }),
+                CancellationToken.None);
+
+            Assert.False(result.NeedsBootstrapRefresh);
+            Assert.Equal(remoteOnlyCursor, result.AppliedCursor);
+        }
+
+        // 2. Missing BranchScope.ALL user update -> DOES trigger bootstrap refresh.
+        using var remoteAllScopeUpdate = JsonDocument.Parse(
+            $"{{\"user_id\":\"{remoteAllScopeUserId:D}\",\"role\":\"Admin\",\"branch_scope\":\"ALL\",\"is_active\":true}}");
+
+        await using (var db = CreateInMemoryDbContext(dbName, orgId))
+        {
+            var tenant = new TenantContext();
+            var uow = new UnitOfWork(db, tenant);
+            var applier = new BranchSyncApplier(db, uow, tenant, new SyncBranchCursorRepository(db), CreateDateTimeProvider(), Mock.Of<ILogger<BranchSyncApplier>>());
+
+            var result = await applier.ApplyChangePageAsync(
+                orgId,
+                branchId,
+                new SyncChangesResponse(
+                    orgId,
+                    branchId,
+                    SyncValidators.EncodeChangesCursor(23),
+                    false,
+                    new[]
+                    {
+                        new SyncChangeItemDto(Guid.NewGuid(), 23, "identity.user.updated", "1.0", Guid.NewGuid(), remoteAllScopeUpdate.RootElement.Clone(), FixedNow)
+                    }),
+                CancellationToken.None);
+
+            Assert.True(result.NeedsBootstrapRefresh);
+            Assert.Equal(remoteOnlyCursor, result.AppliedCursor);
+        }
+
+        // 3. Existing local user sessions_revoked -> rotates SecurityStamp immediately AND triggers bootstrap refresh.
+        using var localRevoke = JsonDocument.Parse($"{{\"user_id\":\"{existingUserId:D}\"}}");
+
+        await using (var db = CreateInMemoryDbContext(dbName, orgId))
+        {
+            var tenant = new TenantContext();
+            var uow = new UnitOfWork(db, tenant);
+            var applier = new BranchSyncApplier(db, uow, tenant, new SyncBranchCursorRepository(db), CreateDateTimeProvider(), Mock.Of<ILogger<BranchSyncApplier>>());
+
+            var result = await applier.ApplyChangePageAsync(
+                orgId,
+                branchId,
+                new SyncChangesResponse(
+                    orgId,
+                    branchId,
+                    SyncValidators.EncodeChangesCursor(24),
+                    false,
+                    new[]
+                    {
+                        new SyncChangeItemDto(Guid.NewGuid(), 24, "identity.user.sessions_revoked", "1.0", Guid.NewGuid(), localRevoke.RootElement.Clone(), FixedNow)
+                    }),
+                CancellationToken.None);
+
+            Assert.True(result.NeedsBootstrapRefresh);
+        }
+
+        await using var verifyDb = CreateInMemoryDbContext(dbName, orgId);
+        var updatedUser = await verifyDb.UserAccounts.SingleAsync(u => u.UserId == existingUserId);
+        Assert.NotEqual(originalStamp, updatedUser.SecurityStamp);
+    }
+
     private static void SeedEnrolledBranch(PharmacyDbContext db, Guid organizationId, Guid branchId)
     {
         var address = new Address("10 Tahrir Square", null, "Cairo", "Cairo", "11511", "EG");

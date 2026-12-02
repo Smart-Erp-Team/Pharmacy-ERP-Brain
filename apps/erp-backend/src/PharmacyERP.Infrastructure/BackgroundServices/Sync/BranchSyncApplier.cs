@@ -1154,8 +1154,10 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return null;
         }
 
-        var existing = await _dbContext.ProductReorderRules
-            .FirstOrDefaultAsync(rule => rule.OrganizationId == organizationId && rule.ReorderRuleId == reorderRuleId, ct);
+        var existing = _dbContext.ProductReorderRules.Local.FirstOrDefault(
+            rule => rule.OrganizationId == organizationId && rule.ReorderRuleId == reorderRuleId)
+            ?? await _dbContext.ProductReorderRules
+                .FirstOrDefaultAsync(rule => rule.OrganizationId == organizationId && rule.ReorderRuleId == reorderRuleId, ct);
 
         if (existing is null)
         {
@@ -1240,8 +1242,10 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return null;
         }
 
-        var existing = await _dbContext.InventoryLocations
-            .FirstOrDefaultAsync(location => location.OrganizationId == organizationId && location.LocationId == locationId, ct);
+        var existing = _dbContext.InventoryLocations.Local.FirstOrDefault(
+            location => location.OrganizationId == organizationId && location.LocationId == locationId)
+            ?? await _dbContext.InventoryLocations
+                .FirstOrDefaultAsync(location => location.OrganizationId == organizationId && location.LocationId == locationId, ct);
 
         if (existing is null)
         {
@@ -1403,8 +1407,17 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         if (existing is null)
         {
-            // Outbox payloads never carry PasswordHash/SecurityStamp; resnapshot via bootstrap.
-            return $"{eventType} requires bootstrap refresh for missing user {userId}.";
+            // For identity.user.created (scoped to this enrolled branch) or cross-branch identity.user.updated
+            // indicating BranchScope.ALL, trigger bootstrap refresh because outbox payloads omit PasswordHash/SecurityStamp.
+            // Remote-branch ASSIGNED users that do not exist locally are safely ignored without redundant bootstraps.
+            if (string.Equals(eventType, "identity.user.created", StringComparison.Ordinal)
+                || (TryGetEnum<BranchScope>(payload, "BranchScope", out var incomingBranchScope)
+                    && incomingBranchScope == BranchScope.ALL))
+            {
+                return $"{eventType} requires bootstrap refresh for missing user {userId}.";
+            }
+
+            return null;
         }
 
         if (TryGetEnum<UserRole>(payload, "Role", out var role))
@@ -1436,17 +1449,23 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         DateTimeOffset occurredAt,
         CancellationToken ct)
     {
-        if (TryGetGuid(payload, "UserId", out var userId))
+        if (!TryGetGuid(payload, "UserId", out var userId))
         {
-            var existing = await _dbContext.UserAccounts
-                .FirstOrDefaultAsync(user => user.OrganizationId == organizationId && user.UserId == userId, ct);
-
-            if (existing is not null)
-            {
-                // Rotate local SecurityStamp immediately to revoke existing local tokens even before bootstrap completes.
-                existing.RotateSecurityStamp(occurredAt);
-            }
+            return null;
         }
+
+        var existing = await _dbContext.UserAccounts
+            .FirstOrDefaultAsync(user => user.OrganizationId == organizationId && user.UserId == userId, ct);
+
+        if (existing is null)
+        {
+            // Cross-branch credential/session invalidation events are broadcast org-wide;
+            // ignore users that do not exist locally on this branch without triggering a redundant bootstrap.
+            return null;
+        }
+
+        // Rotate local SecurityStamp immediately to revoke existing local tokens even before bootstrap completes.
+        existing.RotateSecurityStamp(occurredAt);
 
         return $"{eventType} requires bootstrap refresh to synchronize updated credentials and security_stamp.";
     }

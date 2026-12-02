@@ -12,6 +12,13 @@ public sealed class SyncPullService : ISyncPullService
     private const string CursorExpiredErrorMessage =
         "The supplied sync cursor has expired. Perform a controlled branch resnapshot via /api/v1/sync/bootstrap.";
 
+    private static readonly HashSet<string> CrossBranchIdentityEventTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "identity.user.updated",
+        "identity.user.password_reset",
+        "identity.user.sessions_revoked"
+    };
+
     private static readonly string[] BranchLocalEchoEventPrefixes =
     [
         "inventory.adjustment.",
@@ -444,6 +451,14 @@ public sealed class SyncPullService : ISyncPullService
             return true;
         }
 
+        // Cross-branch identity security/lifecycle events (BranchScope.ALL or multi-branch staff whose
+        // home branch differs from enrolledBranchId) MUST reach every branch so deactivations, password
+        // resets, and session revocations propagate immediately without waiting for cursor expiry.
+        if (IsCrossBranchIdentityEvent(outboxEvent.EventType))
+        {
+            return true;
+        }
+
         // Never leak events belonging to another branch.
         if (outboxEvent.BranchId.Value != enrolledBranchId)
         {
@@ -454,6 +469,10 @@ public sealed class SyncPullService : ISyncPullService
         // permitting Cloud-authored branch reference updates (locations, reorder rules, identity).
         return !IsBranchLocalStockOrSalesEcho(outboxEvent.EventType);
     }
+
+    private static bool IsCrossBranchIdentityEvent(string? eventType)
+        => !string.IsNullOrWhiteSpace(eventType)
+            && CrossBranchIdentityEventTypes.Contains(eventType.Trim());
 
     private static bool IsBranchLocalStockOrSalesEcho(string? eventType)
     {
