@@ -135,6 +135,8 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
         Guid employeeId = _currentUser.EmployeeId.Value;
         string idempotencyKey = request.IdempotencyKey!.Trim();
         string? normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        var normalizedRequest = request with { IdempotencyKey = idempotencyKey };
+        var idempotencyPayload = new { SalesOrderId = salesOrderId, Request = normalizedRequest };
 
         // Retry loop recovers cleanly from optimistic row_version concurrency or PostgreSQL
         // serialization/deadlock errors (40001 / 40P01) by rolling back and re-reading fresh locks.
@@ -159,14 +161,14 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                     return Result<CompleteSalesOrderResultDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
                 }
 
-                // 8. Check idempotency inside the transaction (using the order's branch_id for scoping).
+                // 8. Check idempotency inside the transaction (scoping payload_hash by salesOrderId + trimmed IdempotencyKey).
                 try
                 {
-                    var idempotencyResult = await _idempotency.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
+                    var idempotencyResult = await _idempotency.CheckAsync<object, CompleteSalesOrderResultDto>(
                         IdempotencyScope,
                         idempotencyKey,
                         order.BranchId,
-                        request,
+                        idempotencyPayload,
                         ct);
 
                     if (idempotencyResult.IsReplay && idempotencyResult.ReplayedResponse is not null)
@@ -466,11 +468,11 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                     payloadVersion: SyncPayloadVersions.SupportedPayloadVersion,
                     ct: ct);
 
-                await _idempotency.PersistResponseAsync(
+                await _idempotency.PersistResponseAsync<object, CompleteSalesOrderResultDto>(
                     IdempotencyScope,
                     idempotencyKey,
                     order.BranchId,
-                    request,
+                    idempotencyPayload,
                     resultDto,
                     ct);
 
@@ -679,9 +681,14 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                 var resolvedBatch = batchesById.TryGetValue(line.BatchId, out var batchFromLookup)
                     ? batchFromLookup
                     : line.Batch;
-                string batchNumber = resolvedBatch != null && !string.IsNullOrWhiteSpace(resolvedBatch.BatchNumber)
-                    ? resolvedBatch.BatchNumber
-                    : DeterministicBatchIdGenerator.NonLotBatchNumber;
+
+                if (resolvedBatch is null || string.IsNullOrWhiteSpace(resolvedBatch.BatchNumber))
+                {
+                    throw new InvalidOperationException(
+                        $"InventoryBatch '{line.BatchId}' for SALE_ISSUE line was not found in organization '{order.OrganizationId}'.");
+                }
+
+                string batchNumber = resolvedBatch.BatchNumber;
 
                 return new SyncInventoryTxnLineFactV1(
                     InventoryTxnLineId: line.InventoryTxnLineId,

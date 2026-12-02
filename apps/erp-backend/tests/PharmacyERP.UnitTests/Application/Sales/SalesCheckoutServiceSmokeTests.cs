@@ -1,4 +1,5 @@
 using PharmacyERP.Application.Extensions;
+using PharmacyERP.Application.Features.Integration.Interfaces;
 
 namespace PharmacyERP.UnitTests.Application.Sales;
 
@@ -125,11 +126,17 @@ public sealed class SalesCheckoutServiceSmokeTests
         CompleteSalesOrderSyncPayloadV1? capturedSyncPayload = null;
         CompleteSalesOrderResultDto? capturedIdempotencyResponse = null;
 
+        var expectedIdempotencyHash = ComputeExpectedIdempotencyHash(order.SalesOrderId, request);
+
         _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order.SalesOrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        _idempotencyMock.Setup(x => x.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
-                "sales.orders.complete", "checkout-idem-001", BranchId, request, It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.CheckAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                "checkout-idem-001",
+                BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedIdempotencyHash),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IdempotencyCheckResult<CompleteSalesOrderResultDto> { IsReplay = false });
         _organizationRepoMock.Setup(x => x.GetByIdAsync(OrganizationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(organization);
@@ -209,14 +216,14 @@ public sealed class SalesCheckoutServiceSmokeTests
             .Callback<Guid, SyncOperationType, Guid, CompleteSalesOrderSyncPayloadV1, int, CancellationToken>(
                 (_, _, _, payload, _, _) => capturedSyncPayload = payload)
             .ReturnsAsync(syncOpId);
-        _idempotencyMock.Setup(x => x.PersistResponseAsync(
+        _idempotencyMock.Setup(x => x.PersistResponseAsync<object, CompleteSalesOrderResultDto>(
                 "sales.orders.complete",
                 "checkout-idem-001",
                 BranchId,
-                request,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedIdempotencyHash),
                 It.IsAny<CompleteSalesOrderResultDto>(),
                 It.IsAny<CancellationToken>()))
-            .Callback<string, string, Guid?, CompleteSalesOrderRequest, CompleteSalesOrderResultDto, CancellationToken>(
+            .Callback<string, string, Guid?, object, CompleteSalesOrderResultDto, CancellationToken>(
                 (_, _, _, _, resp, _) => capturedIdempotencyResponse = resp)
             .Returns(Task.CompletedTask);
         _unitOfWorkMock.Setup(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -527,11 +534,17 @@ public sealed class SalesCheckoutServiceSmokeTests
         var order = CreateDraftOrderWithSingleLine(Guid.NewGuid(), Guid.NewGuid(), 1m, 1m, 20m, 0m, 0m);
         var request = new CompleteSalesOrderRequest(20m, IdempotencyKey: "idem-mismatch");
 
+        var expectedHash = ComputeExpectedIdempotencyHash(order.SalesOrderId, request);
+
         _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order.SalesOrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        _idempotencyMock.Setup(x => x.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
-                "sales.orders.complete", "idem-mismatch", BranchId, request, It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.CheckAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                "idem-mismatch",
+                BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedHash),
+                It.IsAny<CancellationToken>()))
             .ThrowsAsync(new IntegrationDomainException("IDEMPOTENCY_MISMATCH"));
         _unitOfWorkMock.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
 
@@ -570,11 +583,17 @@ public sealed class SalesCheckoutServiceSmokeTests
             "SAL-CACHED",
             Array.Empty<CompletedSaleLineDto>());
 
+        var expectedHash = ComputeExpectedIdempotencyHash(order.SalesOrderId, request);
+
         _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order.SalesOrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        _idempotencyMock.Setup(x => x.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
-                "sales.orders.complete", "idem-replay", BranchId, request, It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.CheckAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                "idem-replay",
+                BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedHash),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IdempotencyCheckResult<CompleteSalesOrderResultDto>
             {
                 IsReplay = true,
@@ -611,14 +630,19 @@ public sealed class SalesCheckoutServiceSmokeTests
         var stockAttempt2 = StockBalance.CreateInitial(OrganizationId, LocationId, batch.BatchId, 10m, 4m, FixedUtcNow);
 
         var request = new CompleteSalesOrderRequest(20m, IdempotencyKey: "idem-retry");
+        var expectedHash = ComputeExpectedIdempotencyHash(orderAttempt1.SalesOrderId, request);
 
         _currentUserMock.SetupGet(x => x.Role).Returns(UserRole.Admin.ToString());
         _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _checkoutRepoMock.SetupSequence(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, orderAttempt1.SalesOrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(orderAttempt1)
             .ReturnsAsync(orderAttempt2);
-        _idempotencyMock.Setup(x => x.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
-                "sales.orders.complete", "idem-retry", BranchId, request, It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.CheckAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                "idem-retry",
+                BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedHash),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IdempotencyCheckResult<CompleteSalesOrderResultDto> { IsReplay = false });
         _organizationRepoMock.Setup(x => x.GetByIdAsync(OrganizationId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(organization);
@@ -652,8 +676,13 @@ public sealed class SalesCheckoutServiceSmokeTests
                 BranchId, SyncOperationType.COMPLETE_SALES_ORDER, orderAttempt1.SalesOrderId,
                 It.IsAny<CompleteSalesOrderSyncPayloadV1>(), 1, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Guid.NewGuid());
-        _idempotencyMock.Setup(x => x.PersistResponseAsync(
-                "sales.orders.complete", "idem-retry", BranchId, request, It.IsAny<CompleteSalesOrderResultDto>(), It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.PersistResponseAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                "idem-retry",
+                BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedHash),
+                It.IsAny<CompleteSalesOrderResultDto>(),
+                It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         _unitOfWorkMock.SetupSequence(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>()))
@@ -730,6 +759,227 @@ public sealed class SalesCheckoutServiceSmokeTests
         _unitOfWorkMock.Verify(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
     }
 
+    [Fact]
+    public async Task CompleteOrderAsync_SameIdempotencyKeyAndAmountOnDifferentSalesOrderId_ProducesDifferentPayloadHashAndReturns409IdempotencyMismatch()
+    {
+        var product = CreateProductWithBaseAndBoxUoms(out var baseUom, out _);
+        var organization = CreateOrganization();
+        var batch = InventoryBatch.CreateNonLotSystemBatch(OrganizationId, product.ProductId, FixedUtcNow);
+        var stock = StockBalance.CreateInitial(OrganizationId, LocationId, batch.BatchId, 10m, 4m, FixedUtcNow);
+
+        var order1 = CreateDraftOrderWithSingleLine(product.ProductId, baseUom.ProductUomId, 2m, 1m, 10m, 0m, 0m);
+        var orderLine1 = order1.Lines.Single();
+        var order2 = CreateDraftOrderWithSingleLine(product.ProductId, baseUom.ProductUomId, 2m, 1m, 10m, 0m, 0m);
+
+        var requestWithWhitespaceKey = new CompleteSalesOrderRequest(20m, IdempotencyKey: "  shared-checkout-key  ");
+        var requestWithTrimmedKey = new CompleteSalesOrderRequest(20m, IdempotencyKey: "shared-checkout-key");
+
+        // Verify trimmed IdempotencyKey normalizes to the exact same canonical hash for the same order,
+        // while changing salesOrderId with identical request body produces a different hash.
+        string order1HashTrimmed = ComputeExpectedIdempotencyHash(order1.SalesOrderId, requestWithTrimmedKey);
+        string order1HashUntrimmed = ComputeExpectedIdempotencyHash(order1.SalesOrderId, requestWithWhitespaceKey);
+        string order2HashTrimmed = ComputeExpectedIdempotencyHash(order2.SalesOrderId, requestWithTrimmedKey);
+        Assert.Equal(order1HashTrimmed, order1HashUntrimmed);
+        Assert.NotEqual(order1HashTrimmed, order2HashTrimmed);
+
+        var inMemoryIdempotencyRepo = new InMemoryIdempotencyRepository();
+        var realIdempotencyService = new IdempotencyService(
+            inMemoryIdempotencyRepo,
+            _tenantContextMock.Object,
+            _dateTimeProviderMock.Object);
+
+        _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _unitOfWorkMock.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _unitOfWorkMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(3);
+        _unitOfWorkMock.Setup(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order1.SalesOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order1);
+        _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order2.SalesOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order2);
+        _organizationRepoMock.Setup(x => x.GetByIdAsync(OrganizationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(organization);
+        _fefoServiceMock.Setup(x => x.AllocateAsync(
+                OrganizationId, BranchId, organization.TimeZoneId, It.IsAny<IReadOnlyList<FefoLineDemand>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<FefoAllocationResult>.Success(new FefoAllocationResult([
+                new FefoAllocationSlice(orderLine1.OrderLineId, product.ProductId, LocationId, batch.BatchId, 2m, stock)
+            ])));
+        _productUomRepoMock.Setup(x => x.GetActiveBaseUomsByProductIdsAsync(
+                OrganizationId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([baseUom]);
+        _inventoryBatchRepoMock.Setup(x => x.GetByIdsAsync(
+                OrganizationId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch> { [batch.BatchId] = batch });
+        _checkoutRepoMock.Setup(x => x.AddCheckoutArtifactsAsync(It.IsAny<SalesInvoice>(), It.IsAny<SalesPayment>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _inventoryTxnRepoMock.Setup(x => x.AddAsync(It.IsAny<InventoryTxn>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _auditLoggerMock.Setup(x => x.LogWithIdAsync(
+                "COMPLETE", "sales", "SALES_ORDER", order1.SalesOrderId,
+                It.IsAny<object?>(), It.IsAny<object?>(), BranchId, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Guid.NewGuid());
+        _outboxMock.Setup(x => x.EnqueueAsync(
+                "sales.order.completed", BranchId, It.IsAny<CompleteSalesOrderResultDto>(), "1.0", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _syncOutboxWriterMock.Setup(x => x.EnqueueAsync(
+                BranchId, SyncOperationType.COMPLETE_SALES_ORDER, order1.SalesOrderId,
+                It.IsAny<CompleteSalesOrderSyncPayloadV1>(), 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Guid.NewGuid());
+
+        var sut = new SalesCheckoutService(
+            _checkoutRepoMock.Object,
+            _fefoServiceMock.Object,
+            _organizationRepoMock.Object,
+            _productUomRepoMock.Object,
+            _inventoryTxnRepoMock.Object,
+            _inventoryBatchRepoMock.Object,
+            _unitOfWorkMock.Object,
+            _tenantContextMock.Object,
+            _currentUserMock.Object,
+            _runtimeModeMock.Object,
+            _dateTimeProviderMock.Object,
+            realIdempotencyService,
+            _outboxMock.Object,
+            _auditLoggerMock.Object,
+            _syncOutboxWriterMock.Object);
+
+        // 1. Complete order1 with untrimmed key.
+        var firstResult = await sut.CompleteOrderAsync(order1.SalesOrderId, requestWithWhitespaceKey);
+        Assert.True(firstResult.IsSuccess);
+        Assert.Single(inMemoryIdempotencyRepo.Records);
+        Assert.Equal(order1HashTrimmed, inMemoryIdempotencyRepo.Records[0].PayloadHash);
+
+        // 2. Replay order1 with trimmed key -> succeeds as replay (200 OK) without re-executing FEFO.
+        var replayResult = await sut.CompleteOrderAsync(order1.SalesOrderId, requestWithTrimmedKey);
+        Assert.True(replayResult.IsSuccess);
+        Assert.Equal(firstResult.Value!.InvoiceId, replayResult.Value!.InvoiceId);
+
+        // 3. Reuse the exact same key and CashTenderedAmount on a DIFFERENT salesOrderId -> 409 IDEMPOTENCY_MISMATCH.
+        var crossOrderResult = await sut.CompleteOrderAsync(order2.SalesOrderId, requestWithTrimmedKey);
+        Assert.False(crossOrderResult.IsSuccess);
+        Assert.Equal(ErrorCode.IDEMPOTENCY_MISMATCH, crossOrderResult.ErrorCode);
+        Assert.Equal(SalesOrderStatus.DRAFT, order2.OrderStatus);
+        _fefoServiceMock.Verify(
+            x => x.AllocateAsync(
+                It.IsAny<Guid>(),
+                It.IsAny<Guid>(),
+                It.IsAny<string>(),
+                It.IsAny<IReadOnlyList<FefoLineDemand>>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        _unitOfWorkMock.Verify(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CompleteOrderAsync_OrderWithEmptyLines_Returns422ValidationErrorAndRollsBack()
+    {
+        var emptyOrder = SalesOrder.CreateDraft(
+            OrganizationId,
+            BranchId,
+            EmployeeId,
+            "ORD-EMPTY-001",
+            OrderChannel.POS,
+            "EGP",
+            "order-empty-idem-1",
+            FixedUtcNow.AddMinutes(-5));
+        var request = new CompleteSalesOrderRequest(50m, IdempotencyKey: "idem-empty-lines");
+
+        SetupBeginOrderIdempotencyNoReplay(emptyOrder, request);
+        _unitOfWorkMock.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var result = await CreateSut().CompleteOrderAsync(emptyOrder.SalesOrderId, request);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.VALIDATION_ERROR, result.ErrorCode);
+        Assert.NotNull(result.ErrorDetails);
+        var detail = Assert.Single(result.ErrorDetails);
+        Assert.Equal("lines", detail.Field);
+        _unitOfWorkMock.Verify(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _fefoServiceMock.VerifyNoOtherCalls();
+        _inventoryTxnRepoMock.VerifyNoOtherCalls();
+        _auditLoggerMock.VerifyNoOtherCalls();
+        _outboxMock.VerifyNoOtherCalls();
+        _syncOutboxWriterMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CompleteOrderAsync_MissingBatchMetadataFromRepository_ThrowsInvalidOperationExceptionWithoutNonLotFallbackAndRollsBack()
+    {
+        var product = CreateProductWithBaseAndBoxUoms(out var baseUom, out _);
+        var order = CreateDraftOrderWithSingleLine(product.ProductId, baseUom.ProductUomId, 1m, 1m, 20m, 0m, 0m);
+        var orderLine = order.Lines.Single();
+        var organization = CreateOrganization();
+        var missingBatchId = Guid.NewGuid();
+        var stock = StockBalance.CreateInitial(OrganizationId, LocationId, missingBatchId, 5m, 10m, FixedUtcNow);
+        var request = new CompleteSalesOrderRequest(20m, IdempotencyKey: "idem-missing-batch");
+
+        SetupBeginOrderIdempotencyNoReplay(order, request);
+        _organizationRepoMock.Setup(x => x.GetByIdAsync(OrganizationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(organization);
+        _fefoServiceMock.Setup(x => x.AllocateAsync(
+                OrganizationId, BranchId, organization.TimeZoneId, It.IsAny<IReadOnlyList<FefoLineDemand>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<FefoAllocationResult>.Success(new FefoAllocationResult([
+                new FefoAllocationSlice(orderLine.OrderLineId, product.ProductId, LocationId, missingBatchId, 1m, stock)
+            ])));
+        _productUomRepoMock.Setup(x => x.GetActiveBaseUomsByProductIdsAsync(
+                OrganizationId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([baseUom]);
+        // Simulate missing batch metadata in GetByIdsAsync (and stock.Batch is null).
+        _inventoryBatchRepoMock.Setup(x => x.GetByIdsAsync(
+                OrganizationId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, InventoryBatch>());
+        _checkoutRepoMock.Setup(x => x.AddCheckoutArtifactsAsync(It.IsAny<SalesInvoice>(), It.IsAny<SalesPayment>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _inventoryTxnRepoMock.Setup(x => x.AddAsync(It.IsAny<InventoryTxn>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _unitOfWorkMock.Setup(x => x.SaveChangesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(3);
+        _auditLoggerMock.Setup(x => x.LogWithIdAsync(
+                "COMPLETE", "sales", "SALES_ORDER", order.SalesOrderId,
+                It.IsAny<object?>(), It.IsAny<object?>(), BranchId, null, null, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Guid.NewGuid());
+        _outboxMock.Setup(x => x.EnqueueAsync(
+                "sales.order.completed", BranchId, It.IsAny<CompleteSalesOrderResultDto>(), "1.0", It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        _unitOfWorkMock.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => CreateSut().CompleteOrderAsync(order.SalesOrderId, request));
+
+        Assert.Contains(missingBatchId.ToString(), ex.Message, StringComparison.Ordinal);
+        _unitOfWorkMock.Verify(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _unitOfWorkMock.Verify(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _syncOutboxWriterMock.VerifyNoOtherCalls();
+    }
+
+    private sealed class InMemoryIdempotencyRepository : IIdempotencyRepository
+    {
+        public List<IdempotencyRecord> Records { get; } = [];
+
+        public Task AcquireLockAsync(Guid organizationId, Guid? branchId, string operationScope, string idempotencyKey, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task AcquireGlobalLockAsync(string operationScope, string idempotencyKey, CancellationToken ct = default)
+            => Task.CompletedTask;
+
+        public Task<IdempotencyRecord?> GetAsync(Guid organizationId, Guid? branchId, string operationScope, string idempotencyKey, CancellationToken ct = default)
+            => Task.FromResult(Records.FirstOrDefault(r =>
+                r.OrganizationId == organizationId
+                && r.BranchId == branchId
+                && string.Equals(r.OperationScope, operationScope, StringComparison.Ordinal)
+                && string.Equals(r.IdempotencyKey, idempotencyKey, StringComparison.Ordinal)));
+
+        public Task<IdempotencyRecord?> FindByScopeAndKeyAsync(string operationScope, string idempotencyKey, CancellationToken ct = default)
+            => Task.FromResult(Records.FirstOrDefault(r =>
+                string.Equals(r.OperationScope, operationScope, StringComparison.Ordinal)
+                && string.Equals(r.IdempotencyKey, idempotencyKey, StringComparison.Ordinal)));
+
+        public Task AddAsync(IdempotencyRecord record, CancellationToken ct = default)
+        {
+            Records.Add(record);
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class FakePostgresTransientException : Exception
     {
         public string SqlState { get; }
@@ -741,13 +991,25 @@ public sealed class SalesCheckoutServiceSmokeTests
         }
     }
 
+    private static string ComputeExpectedIdempotencyHash(Guid salesOrderId, CompleteSalesOrderRequest request)
+    {
+        var normalizedRequest = request with { IdempotencyKey = request.IdempotencyKey!.Trim() };
+        var idempotencyPayload = new { SalesOrderId = salesOrderId, Request = normalizedRequest };
+        return CanonicalJsonHasher.ComputeSha256Hex(idempotencyPayload);
+    }
+
     private void SetupBeginOrderIdempotencyNoReplay(SalesOrder order, CompleteSalesOrderRequest request)
     {
+        var expectedHash = ComputeExpectedIdempotencyHash(order.SalesOrderId, request);
         _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order.SalesOrderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
-        _idempotencyMock.Setup(x => x.CheckAsync<CompleteSalesOrderRequest, CompleteSalesOrderResultDto>(
-                "sales.orders.complete", request.IdempotencyKey!.Trim(), order.BranchId, request, It.IsAny<CancellationToken>()))
+        _idempotencyMock.Setup(x => x.CheckAsync<object, CompleteSalesOrderResultDto>(
+                "sales.orders.complete",
+                request.IdempotencyKey!.Trim(),
+                order.BranchId,
+                It.Is<object>(payload => CanonicalJsonHasher.ComputeSha256Hex(payload) == expectedHash),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IdempotencyCheckResult<CompleteSalesOrderResultDto> { IsReplay = false });
     }
 
