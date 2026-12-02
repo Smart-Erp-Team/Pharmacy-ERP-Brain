@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 48 live HTTP endpoints** (47 controller actions across 13 controllers + `GET /.well-known/jwks.json`), 76 component schemas, Bearer JWT security, and `Idempotency-Key` headers. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 52 live HTTP endpoints** (51 controller actions across 14 controllers + `GET /.well-known/jwks.json`), 97 component schemas, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -19,7 +19,7 @@
 All controllers, middlewares (`ExceptionHandlingMiddleware`, `RuntimeModeGuardMiddleware`), and auth handlers (`ApiErrorAuthorizationMiddlewareResultHandler`, `JwtBearerEvents`) share `DependencyInjection.ApiJsonSerializerOptions`:
 - **Property Naming Policy:** `JsonNamingPolicy.SnakeCaseLower` — **all JSON request and response properties are strictly `snake_case`** (`organization_code`, `branch_id`, `sale_unit_price`, `on_hand_qty_base`, `last_login_at`, `trace_id`). Sending `camelCase` fails validation because `organizationCode` does not match `organization_code`.
 - **Property Name Case Insensitivity:** `PropertyNameCaseInsensitive = true` (matches `snake_case` case-insensitively, e.g., `branch_id`, not `branchId`).
-- **Query Parameters:** **All query parameters across all 13 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, etc.).
+- **Query Parameters:** **All query parameters across all 14 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
 - **Route Parameters:** Route GUID segments (`{id}`, `{branchId}`, `{productId}`, `{uomId}`) are positional path segments (names are OpenAPI/routing metadata only).
 - **Null Serialization:** Default `JsonIgnoreCondition.Never` — nullable properties are always serialized explicitly as `"field": null` (e.g., `"next_cursor": null`, `"barcode": null`, `"last_login_at": null`).
 - **Timestamps & Dates:**
@@ -43,6 +43,8 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `InventoryTransactionStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` *(no `REVERSED`)* | `InventoryTxnDto.status` |
 | `CatalogConfigurationAction` | `"CreateProduct"`, `"UpdateProduct"`, `"AddUom"`, `"UpdateUom"`, `"DeactivateUom"` *(PascalCase)* | `CanonicalProductConfigurationRequest.action` |
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
+| `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"` *(Stage 2 accepts only the first 3)* | `SyncOperationItemRequest.operation_type` |
+| `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
 | `ErrorCode` | `"MALFORMED_REQUEST"`, `"UNAUTHORIZED"`, `"FORBIDDEN"`, `"FORBIDDEN_BRANCH"`, `"NOT_FOUND"`, `"CONFLICT"`, `"INVALID_STATE_TRANSITION"`, `"OUT_OF_STOCK"`, `"IDEMPOTENCY_MISMATCH"`, `"VALIDATION_ERROR"`, `"EXPIRY_POLICY_VIOLATION"`, `"SYNC_CURSOR_EXPIRED"` *(plus `"INTERNAL_SERVER_ERROR"` for 500s)* | `ApiErrorEnvelopeDto.error.code` |
 | `AuditActorType` *(DB-only)* | `"USER"`, `"SYSTEM"`, `"AI_ASSISTED"` | Internal audit log only (not emitted on HTTP DTOs) |
 | `CanonicalWriteStatuses` *(const)* | `"APPLIED"` *(emitted on canonical write success)* | `CanonicalWriteResultDto.status` |
@@ -212,7 +214,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 48 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 52 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -264,6 +266,10 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 46 | Canonical | `POST /api/v1/canonical/configuration/products` | `Admin,Pharmacist` | Cloud | Header/Body | `201`/`200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 47 | Canonical | `PUT /api/v1/canonical/configuration/reorder-rules` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 48 | Canonical | `GET /api/v1/canonical/inventory` | `Admin,Pharmacist` + branch | Cloud | None | `200` `PagedResult<CanonicalInventoryItemDto>` | `401`, `403`, `404`, `422` |
+| 49 | Sync | `POST /api/v1/sync/operations` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | Operation ID + seq | `200` `SyncOperationBatchResponse` | `400`, `401`, `403`, `404`, `422` |
+| 50 | Sync | `POST /api/v1/sync/operations/{operationId}/retry` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncOperationResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 51 | Sync | `GET /api/v1/sync/bootstrap` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncBootstrapResponse` | `401`, `403`, `404`, `422` |
+| 52 | Sync | `GET /api/v1/sync/changes` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncChangesResponse` | `401`, `403`, `404`, `409`, `422` |
 
 ---
 
@@ -603,3 +609,33 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Query Params:** `organization_id` (`Guid?`; if provided and `!= tenant`, returns `403 FORBIDDEN`), `branch_id` (**required** non-empty `Guid`), `product_id` (`Guid?`), `updated_since` (`DateTimeOffset?`), `cursor` (`long?`, non-negative integer offset), `limit` (`int`, default `100`, clamped `1..1000`).
 - **Response (`200 OK`):** `PagedResult<CanonicalInventoryItemDto>`. Each item has `schema: "canonical.InventoryItem"`, `version: "1.0"`, `organization_id`, `branch_id`, `product_id`, `location_id`, `base_uom_code`, `quantity_on_hand_base`, `available_quantity_base`, `average_unit_cost_base`, `reorder_point_base`, `lots[]` (`batch_id`, `batch_number`, `quantity_on_hand_base`, `available_quantity_base`, `manufactured_on`, `expires_on`, `quality_status`), `updated_at`. *(Zero `reserved_quantity` field; availability uses `Organization.TimeZoneId`.)*
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404` (branch not found or BranchLocal), `422` (empty `branch_id`).
+
+---
+
+### 5.9 Offline Synchronization Endpoints (Stage 2)
+
+#### 49. `POST /api/v1/sync/operations`
+- **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
+- **Request (`SyncOperationBatchRequest`):**
+  - `organization_id` (`Guid`, must match enrolled credential's organization -> `403 FORBIDDEN` on mismatch), `branch_id` (`Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH` on mismatch), `operations` (`SyncOperationItemRequest[]`, `1..100` items strictly ascending by `branch_sequence`: `operation_id`, `branch_sequence`, `operation_type: SyncOperationType`, `payload_version`, `payload_hash` 64-char lowercase SHA-256 hex, `payload` JSON object, `created_at`).
+- **Response (`200 OK`):** `SyncOperationBatchResponse` (`organization_id`, `branch_id`, `highest_contiguous_applied_sequence`, `results: SyncOperationResultDto[]` with `status: "APPLIED" | "ALREADY_APPLIED" | "CONFLICT" | "FAILED"`, `expected_next_sequence`, `conflict_code`, `message`, `details`).
+- **Errors:** `400 MALFORMED_REQUEST`, `401 UNAUTHORIZED` (missing/invalid/expired enrollment credential), `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (BranchLocal), `422 VALIDATION_ERROR`.
+
+#### 50. `POST /api/v1/sync/operations/{operationId}/retry`
+- **Auth:** **`SyncAdminOnly`** policy — Bearer JWT with role `Admin` **and** scope `sync:retry` (plus branch scope check). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
+- **Route Params:** `operationId` (`Guid`).
+- **Request (`RetrySyncOperationRequest`):** `reason` (`string`, trimmed length `3..500`).
+- **Response (`200 OK`):** `SyncOperationResultDto` (`APPLIED` on success or `CONFLICT` with details if deterministic conflict persists; preserves immutable stored payload and records operator audit trail).
+- **Errors:** `400 MALFORMED_REQUEST`, `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `409 INVALID_STATE_TRANSITION` (not in `CONFLICT` status or not head-of-line `LastAppliedSequence + 1`), `422 VALIDATION_ERROR`.
+
+#### 51. `GET /api/v1/sync/bootstrap`
+- **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
+- **Query Params:** `branch_id` (**required** non-empty `Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH`).
+- **Response (`200 OK`):** `SyncBootstrapResponse` (`organization_id`, `branch_id`, `organization`, `branch`, `employees`, `users`, `user_branch_accesses`, `categories`, `products`, `product_uoms`, `reorder_rules`, `locations`, `cursors: SyncBootstrapCursorDto`). Explicitly excludes stock balances, batches, and inventory/sales ledgers.
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `422 VALIDATION_ERROR`.
+
+#### 52. `GET /api/v1/sync/changes`
+- **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
+- **Query Params:** `branch_id` (**required** non-empty `Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH`), `since_cursor` (`string?`, opaque Base64Url v1 cursor token), `limit` (`int`, default `100`, clamped `1..200`).
+- **Response (`200 OK`):** `SyncChangesResponse` (`organization_id`, `branch_id`, `next_cursor`, `has_more`, `items: SyncChangeItemDto[]`).
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN_BRANCH`, `404 NOT_FOUND`, **`409 SYNC_CURSOR_EXPIRED`** (cursor older than retained outbox window -> client must trigger controlled resnapshot via `GET /api/v1/sync/bootstrap`), `422 VALIDATION_ERROR`.

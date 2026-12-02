@@ -305,14 +305,19 @@ public sealed class BranchService : IBranchService
                 return IdentityResults.Failure<RedeemBranchEnrollmentResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidEnrollmentToken);
             }
             var now = _clock.UtcNow;
-            try { enrollment.Redeem(now); }
+            var credential = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            var expiry = now.AddHours(24);
+            try
+            {
+                // Persist the 32-byte SHA-256 hash of runtime_credential and its expiry atomically on redemption
+                // so Cloud sync endpoints can authenticate X-Branch-Enrollment-Token without storing cleartext tokens.
+                enrollment.Redeem(now, HashToken(credential), expiry);
+            }
             catch (EnrollmentTokenInvalidOrExpiredException)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<RedeemBranchEnrollmentResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidEnrollmentToken);
             }
-            var credential = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-            var expiry = now.AddHours(24);
             await _audit.LogAsync("branch.enrollment.redeemed", "identity", "BRANCH_ENROLLMENT", enrollment.EnrollmentId,
                 null, new { enrollment.BranchId, enrollment.UsedAt }, enrollment.BranchId, actorTypeOverride: AuditActorType.SYSTEM, ct: ct);
             await _outbox.EnqueueAsync("identity.branch.enrolled", enrollment.BranchId,
