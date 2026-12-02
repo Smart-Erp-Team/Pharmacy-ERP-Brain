@@ -1,3 +1,4 @@
+using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Sales;
 
 namespace PharmacyERP.Infrastructure.Extensions;
@@ -12,6 +13,7 @@ public static class CanonicalStage2DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<ISalesReturnQueryRepository, SalesReturnQueryRepository>();
+        services.AddScoped<ICanonicalStage2Repository, CanonicalStage2Repository>();
         return services;
     }
 }

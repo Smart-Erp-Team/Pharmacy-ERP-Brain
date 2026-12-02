@@ -20,6 +20,7 @@ global using PharmacyERP.Application.Features.Identity.Interfaces;
 global using PharmacyERP.Application.Features.Identity.Services.Interfaces;
 global using PharmacyERP.Application.Features.Integration.DTOs;
 global using PharmacyERP.Application.Features.Integration.Interfaces;
+global using PharmacyERP.Application.Features.Integration.Repositories.Interfaces;
 global using PharmacyERP.Application.Features.Integration.Services.Interfaces;
 global using PharmacyERP.Application.Features.Integration.Utilities;
 global using PharmacyERP.Application.Features.Inventory.DTOs;
