@@ -13,6 +13,8 @@ public static class SalesCheckoutAndReturnsDependencyInjection
         ArgumentNullException.ThrowIfNull(services);
 
         services.AddScoped<IFefoAllocationRepository, FefoAllocationRepository>();
+        services.AddScoped<ISalesCheckoutRepository, SalesCheckoutRepository>();
+        services.AddScoped<ISalesReturnWriteRepository, SalesReturnWriteRepository>();
 
         return services;
     }
