@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 namespace PharmacyERP.Application.Extensions;
 
@@ -11,6 +12,9 @@ public static class SalesCheckoutAndReturnsDependencyInjection
     public static IServiceCollection AddSalesCheckoutAndReturnsApplicationServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IFefoAllocationService, FefoAllocationService>();
+
         return services;
     }
 }
