@@ -6164,6 +6164,247 @@
         }
       }
     },
+    "/api/v1/sales-returns": {
+      "get": {
+        "tags": [
+          "SalesReturns"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invoice_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 1
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnSummaryDtoPagedResult"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnSummaryDtoPagedResult"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnSummaryDtoPagedResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-returns/{id}": {
+      "get": {
+        "tags": [
+          "SalesReturns"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReturnDetailDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/users": {
       "get": {
         "tags": [
@@ -8943,6 +9184,12 @@
         },
         "additionalProperties": false
       },
+      "PaymentMethod": {
+        "enum": [
+          "CASH"
+        ],
+        "type": "string"
+      },
       "ProductCategoryDto": {
         "type": "object",
         "properties": {
@@ -9259,6 +9506,331 @@
             "type": "string"
           },
           "idempotency_key": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReturnDisposition": {
+        "enum": [
+          "RESTOCK",
+          "QUARANTINE",
+          "SCRAP"
+        ],
+        "type": "string"
+      },
+      "SalesRefundStatus": {
+        "enum": [
+          "NOT_REFUNDED",
+          "PARTIALLY_REFUNDED",
+          "REFUNDED"
+        ],
+        "type": "string"
+      },
+      "SalesReturnDetailDto": {
+        "type": "object",
+        "properties": {
+          "return_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_no": {
+            "type": "string",
+            "nullable": true
+          },
+          "return_no": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnStatus"
+              }
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "received_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_by_employee_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "approved_by_employee_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "approved_by_employee_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "refund_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesRefundStatus"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnLineDetailDto"
+            }
+          },
+          "stock_movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnStockMovementDto"
+            }
+          },
+          "refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnRefundSummaryDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesReturnLineDetailDto": {
+        "type": "object",
+        "properties": {
+          "return_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_sku": {
+            "type": "string",
+            "nullable": true
+          },
+          "product_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "destination_location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination_location_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "disposition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDisposition"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesReturnRefundSummaryDto": {
+        "type": "object",
+        "properties": {
+          "refund_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "processed_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "processed_by_employee_name": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "refunded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesReturnStatus": {
+        "enum": [
+          "DRAFT",
+          "POSTED",
+          "CANCELLED"
+        ],
+        "type": "string"
+      },
+      "SalesReturnStockMovementDto": {
+        "type": "object",
+        "properties": {
+          "inventory_txn_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transaction_no": {
+            "type": "string"
+          },
+          "transaction_type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryTransactionType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryTransactionStatus"
+              }
+            ]
+          },
+          "posted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesReturnSummaryDto": {
+        "type": "object",
+        "properties": {
+          "return_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_no": {
+            "type": "string",
+            "nullable": true
+          },
+          "return_no": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnStatus"
+              }
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "refund_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesRefundStatus"
+              }
+            ]
+          },
+          "received_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approved_by_employee_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesReturnSummaryDtoPagedResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesReturnSummaryDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "page_size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "total_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "next_cursor": {
             "type": "string",
             "nullable": true
           }
@@ -9812,6 +10384,9 @@
     },
     {
       "name": "ReorderRules"
+    },
+    {
+      "name": "SalesReturns"
     },
     {
       "name": "Users"

@@ -6,7 +6,7 @@ namespace PharmacyERP.IntegrationTests.Api;
 /// <summary>
 /// Automated Stage 1 contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (47 controller actions + <c>GET /.well-known/jwks.json</c> = 48 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (49 controller actions + <c>GET /.well-known/jwks.json</c> = 50 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -91,7 +91,11 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/canonical/products", "get"),
         ("/api/v1/canonical/configuration/products", "post"),
         ("/api/v1/canonical/configuration/reorder-rules", "put"),
-        ("/api/v1/canonical/inventory", "get")
+        ("/api/v1/canonical/inventory", "get"),
+
+        // Sales Returns Read (2)
+        ("/api/v1/sales-returns", "get"),
+        ("/api/v1/sales-returns/{id}", "get")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
@@ -135,7 +139,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             JsonNode.DeepEquals(liveNode, artifactNode),
             "contracts/openapi.v1.json has drifted from live /swagger/v1/swagger.json. Regenerate it before committing.");
 
-        // 2. Verify 100% of the 48 live endpoints exist with zero omissions and zero phantom operations
+        // 2. Verify 100% of the 50 live endpoints exist with zero omissions and zero phantom operations
         using var doc = JsonDocument.Parse(artifactRawJson);
         var paths = doc.RootElement.GetProperty("paths");
 
@@ -206,7 +210,11 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             typeof(InventoryTransactionType),
             typeof(InventoryTransactionStatus),
             typeof(CatalogConfigurationAction),
-            typeof(ErpRuntimeMode)
+            typeof(ErpRuntimeMode),
+            typeof(SalesReturnStatus),
+            typeof(SalesRefundStatus),
+            typeof(ReturnDisposition),
+            typeof(PaymentMethod)
         })
         {
             var enumSchema = schemas.GetProperty(enumType.Name);
