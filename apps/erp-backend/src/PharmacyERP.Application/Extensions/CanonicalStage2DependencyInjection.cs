@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using PharmacyERP.Application.Features.Integration.Services.Implementations;
 using PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 namespace PharmacyERP.Application.Extensions;
@@ -13,6 +14,7 @@ public static class CanonicalStage2DependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<ISalesReturnQueryService, SalesReturnQueryService>();
+        services.AddScoped<ICanonicalStage2Service, CanonicalStage2Service>();
         return services;
     }
 }
