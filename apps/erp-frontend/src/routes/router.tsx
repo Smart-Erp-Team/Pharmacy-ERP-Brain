@@ -20,7 +20,13 @@ import { PublicOnlyRoute } from './PublicOnlyRoute';
 import { RoleGate } from './RoleGate';
 import { RuntimeGate } from './RuntimeGate';
 import { ScopeGate } from './ScopeGate';
-import { PATHS } from './paths';
+import { StageGate } from './StageGate';
+import {
+  PATHS,
+  buildSalesInvoiceDetailPath,
+  buildSalesOrderDetailPath,
+  buildSalesReturnDetailPath,
+} from './paths';
 import { AppShell } from '../layouts/AppShell';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { DashboardPage } from '../features/dashboard/pages/DashboardPage';
@@ -30,6 +36,12 @@ import { EmployeesPage } from '../features/employees/pages/EmployeesPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
 import { ProductsPage } from '../features/products/pages/ProductsPage';
 import { InventoryPage } from '../features/inventory/pages/InventoryPage';
+import { SalesOrdersPage } from '../features/sales/pages/SalesOrdersPage';
+import { SalesOrderDetailPage } from '../features/sales/pages/SalesOrderDetailPage';
+import { SalesInvoicesPage } from '../features/sales/pages/SalesInvoicesPage';
+import { SalesInvoiceDetailPage } from '../features/sales/pages/SalesInvoiceDetailPage';
+import { SalesReturnsPage } from '../features/sales/pages/SalesReturnsPage';
+import { SalesReturnDetailPage } from '../features/sales/pages/SalesReturnDetailPage';
 import { ForbiddenPage } from '../features/errors/pages/ForbiddenPage';
 import { NotFoundPage } from '../features/errors/pages/NotFoundPage';
 import type { PermissionScope, Role, RuntimeMode } from '../types/api';
@@ -39,6 +51,7 @@ const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
 const USER_ADMIN_SCOPE: readonly PermissionScope[] = ['user:admin'];
 const INVENTORY_READ_SCOPE: readonly PermissionScope[] = ['inventory:read'];
+const SALES_READ_SCOPE: readonly PermissionScope[] = ['sales:read'];
 
 export const routes: RouteObject[] = [
   {
@@ -122,6 +135,114 @@ export const routes: RouteObject[] = [
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_ORDERS,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesOrdersPage
+                    ordersPath={PATHS.SALES_ORDERS}
+                    buildOrderDetailPath={buildSalesOrderDetailPath}
+                    buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_ORDER_DETAIL,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesOrderDetailPage
+                    ordersPath={PATHS.SALES_ORDERS}
+                    buildOrderDetailPath={buildSalesOrderDetailPath}
+                    buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_INVOICES,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesInvoicesPage
+                    invoicesPath={PATHS.SALES_INVOICES}
+                    buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                    returnsPath={PATHS.SALES_RETURNS}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_INVOICE_DETAIL,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesInvoiceDetailPage
+                    invoicesPath={PATHS.SALES_INVOICES}
+                    returnsPath={PATHS.SALES_RETURNS}
+                    buildOrderDetailPath={buildSalesOrderDetailPath}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_RETURNS,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesReturnsPage
+                    returnsPath={PATHS.SALES_RETURNS}
+                    buildReturnDetailPath={buildSalesReturnDetailPath}
+                    invoicesPath={PATHS.SALES_INVOICES}
+                    buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
+        ),
+      },
+      {
+        path: PATHS.SALES_RETURN_DETAIL,
+        element: (
+          <StageGate minStage={2} homePath={PATHS.HOME}>
+            <RoleGate allowedRoles={ALL_ROLES}>
+              <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+                <ScopeGate requiredScopes={SALES_READ_SCOPE}>
+                  <SalesReturnDetailPage
+                    returnsPath={PATHS.SALES_RETURNS}
+                    buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                  />
+                </ScopeGate>
+              </RuntimeGate>
+            </RoleGate>
+          </StageGate>
         ),
       },
       {

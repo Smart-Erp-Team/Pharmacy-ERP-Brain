@@ -17,6 +17,13 @@ import {
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
 import {
+  INVENTORY_BALANCES_KEY,
+  INVENTORY_CACHE_ROOT,
+  INVENTORY_SUMMARY_KEY,
+  INVENTORY_TRANSACTIONS_KEY,
+  invalidateInventoryAfterSalesMutation,
+} from '../../../lib/inventoryCache';
+import {
   INITIAL_BALANCES,
   INITIAL_BATCHES,
   INITIAL_LOCATIONS,
@@ -1220,5 +1227,107 @@ describe('useInventoryMutations hooks', () => {
     await waitFor(() => {
       expect(result.current.transactions.data?.total_count).toBe(5);
     });
+  });
+});
+
+describe('inventoryKeys shared cache synchronization', () => {
+  it('reuses canonical INVENTORY_*_KEY prefixes and invalidates cached balanceList, summary, and transactionList queries on sales mutations', async () => {
+    expect(inventoryKeys.all).toEqual(INVENTORY_CACHE_ROOT);
+    expect(inventoryKeys.all).toEqual(['inventory']);
+    expect(inventoryKeys.balances()).toEqual(INVENTORY_BALANCES_KEY);
+    expect(inventoryKeys.balances()).toEqual(['inventory', 'balances']);
+    expect(inventoryKeys.summaries()).toEqual(INVENTORY_SUMMARY_KEY);
+    expect(inventoryKeys.summaries()).toEqual(['inventory', 'summary']);
+    expect(inventoryKeys.transactions()).toEqual(INVENTORY_TRANSACTIONS_KEY);
+    expect(inventoryKeys.transactions()).toEqual(['inventory', 'transactions']);
+
+    const queryClient = createTestQueryClient();
+
+    const balanceListKey = inventoryKeys.balanceList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      page: 1,
+      page_size: 25,
+    });
+    const allBalanceListKey = inventoryKeys.allBalanceList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    const summaryKey = inventoryKeys.summary({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+    });
+    const transactionListKey = inventoryKeys.transactionList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      page: 1,
+      page_size: 25,
+    });
+    const allTransactionListKey = inventoryKeys.allTransactionList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    const locationListKey = inventoryKeys.locationList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    const batchListKey = inventoryKeys.batchList({
+      product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+    });
+
+    queryClient.setQueryData(balanceListKey, {
+      items: INITIAL_BALANCES,
+      page: 1,
+      page_size: 25,
+      total_count: INITIAL_BALANCES.length,
+      next_cursor: null,
+    });
+    queryClient.setQueryData(allBalanceListKey, INITIAL_BALANCES);
+    queryClient.setQueryData(summaryKey, {
+      organization_id: ORGANIZATION_ID,
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      base_uom_code: 'TAB',
+      total_on_hand_qty_base: 400,
+      total_available_qty_base: 350,
+      weighted_average_unit_cost_base: 7.13,
+      locations_and_lots: [],
+    });
+    queryClient.setQueryData(transactionListKey, {
+      items: INITIAL_TRANSACTIONS,
+      page: 1,
+      page_size: 25,
+      total_count: INITIAL_TRANSACTIONS.length,
+      next_cursor: null,
+    });
+    queryClient.setQueryData(allTransactionListKey, INITIAL_TRANSACTIONS);
+    queryClient.setQueryData(locationListKey, {
+      items: INITIAL_LOCATIONS,
+      page: 1,
+      page_size: 25,
+      total_count: INITIAL_LOCATIONS.length,
+      next_cursor: null,
+    });
+    queryClient.setQueryData(batchListKey, {
+      items: INITIAL_BATCHES,
+      page: 1,
+      page_size: 25,
+      total_count: INITIAL_BATCHES.length,
+      next_cursor: null,
+    });
+
+    await invalidateInventoryAfterSalesMutation(queryClient);
+
+    expect(queryClient.getQueryState(balanceListKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(allBalanceListKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(queryClient.getQueryState(summaryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(transactionListKey)?.isInvalidated).toBe(
+      true
+    );
+    expect(
+      queryClient.getQueryState(allTransactionListKey)?.isInvalidated
+    ).toBe(true);
+
+    expect(queryClient.getQueryState(locationListKey)?.isInvalidated).toBe(
+      false
+    );
+    expect(queryClient.getQueryState(batchListKey)?.isInvalidated).toBe(false);
   });
 });

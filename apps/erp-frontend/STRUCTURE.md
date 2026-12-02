@@ -21,7 +21,8 @@ src/
 │   ├── PublicOnlyRoute.tsx        sends an already-authenticated user away from /login
 │   ├── RoleGate.tsx               role gate → renders the 403 screen
 │   ├── RuntimeGate.tsx            runtime gate (Cloud / BranchLocal) → renders the 403 screen
-│   └── ScopeGate.tsx              permission scope gate → renders the 403 screen
+│   ├── ScopeGate.tsx              permission scope gate → renders the 403 screen
+│   └── StageGate.tsx              (planned - Stage 2 /canonical/capabilities gate)
 │
 ├── layouts/                       the application shell
 │   ├── AppShell.tsx               sidebar + topbar + <Outlet />
@@ -62,6 +63,11 @@ src/
 │   ├── errors/                    the 403 and 404 screens
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx
 │   ├── sales/                     (planned) Stage 2: POS cashier checkout, invoices, sales returns & refunds
+│   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`
+│   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`
+│   │   ├── components/            `orders/`, `invoices/`, `returns/`, `checkout/`
+│   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
 │   ├── purchasing/                (planned) Stage 3: suppliers, purchase orders, one-step receiving, payments & vendor returns
 │   ├── products/                  Stage 1: catalog, categories, pricing, barcodes, UOMs, reorder rules
 │   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`)
@@ -97,7 +103,10 @@ src/
 │   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates
 │   │   ├── identityNormalizers.ts           Stage 1 identity & branch enrollment runtime contract normalizers
 │   │   ├── catalogInventoryNormalizers.ts   Stage 1 catalog & inventory runtime contract normalizers
+│   │   ├── salesNormalizers.ts              (planned - Stage 2 sales, invoices & returns runtime normalizers)
+│   │   ├── posSessionStorage.ts             (planned - dedicated sessionStorage module for unsaved POS cart & pending Idempotency-Key attempts; auth tokens remain exclusively in lib/auth/tokenStorage.ts)
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
+│   ├── inventoryCache.ts          (planned - shared inventory cache-invalidation keys/helper imported by inventory and sales)
 │   ├── queryClient.ts             the single QueryClient and its defaults
 │   ├── schemas/
 │   │   └── addressSchema.ts       shared 6-field AddressDto Zod schema and DTO normalizers
@@ -120,6 +129,8 @@ src/
 │   ├── userHandlers.ts            Stage 1 mock handlers for user accounts & security actions
 │   ├── productHandlers.ts         Stage 1 Slice 3 mock handlers for categories, products, UOMs & reorder rules
 │   ├── inventoryHandlers.ts       Stage 1 Slice 4 mock handlers for locations, batches, balances, ledger & adjustments
+│   ├── salesSeed.ts               (planned - Stage 2 POS mocks)
+│   ├── salesHandlers.ts           (planned - Stage 2 POS mocks)
 │   └── browser.ts                 the dev worker started in main.tsx
 │
 ├── hooks/                         generic custom hooks, shared by several features
@@ -165,16 +176,18 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | An API function                                                  | `features/<feature>/api/<feature>Api.ts`                                                                                      |
 | A Zod validation schema                                          | `features/<feature>/schemas/<name>Schema.ts`                                                                                  |
 | The Axios instance                                               | `lib/api/client.ts`                                                                                                           |
-| The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                      |
-| Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/pagination.ts` |
-| The QueryClient                                                  | `lib/queryClient.ts`                                                                                                          |
-| Token storage and permissions                                    | `lib/auth/`                                                                                                                   |
-| The session-end registry (transport → app shell)                 | `lib/auth/sessionEvents.ts`                                                                                                   |
-| `useAuth`                                                        | `hooks/useAuth.ts`                                                                                                            |
-| A generic custom hook (shared by several features, no API calls) | `hooks/use<Name>.ts`                                                                                                          |
-| A Zustand store                                                  | `stores/<name>Store.ts`                                                                                                       |
-| A route, a protected route, a path constant                      | `routes/`                                                                                                                     |
-| A route guard (role, runtime, or scope)                          | `routes/RoleGate.tsx`, `routes/RuntimeGate.tsx`, `routes/ScopeGate.tsx`                                                       |
+| The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                                                     |
+| POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (planned — dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                   |
+| Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/salesNormalizers.ts` (planned), `lib/api/pagination.ts` |
+| Shared inventory cache-invalidation keys/helper                  | `lib/inventoryCache.ts` (planned — shared by `inventory` and `sales`)                                                                                        |
+| The QueryClient                                                  | `lib/queryClient.ts`                                                                                                                                         |
+| Token storage and permissions                                    | `lib/auth/`                                                                                                                                                  |
+| The session-end registry (transport → app shell)                 | `lib/auth/sessionEvents.ts`                                                                                                                                  |
+| `useAuth`                                                        | `hooks/useAuth.ts`                                                                                                                                           |
+| A generic custom hook (shared by several features, no API calls) | `hooks/use<Name>.ts`                                                                                                                                         |
+| A Zustand store                                                  | `stores/<name>Store.ts`                                                                                                                                      |
+| A route, a protected route, a path constant                      | `routes/`                                                                                                                                                    |
+| A route guard (role, runtime, scope, or stage)                   | `routes/RoleGate.tsx`, `routes/RuntimeGate.tsx`, `routes/ScopeGate.tsx`, `routes/StageGate.tsx` (planned)                                                    |
 | The 403 and 404 screens                                          | `features/errors/pages/ForbiddenPage.tsx`, `NotFoundPage.tsx`                                                                 |
 | A layout                                                         | `layouts/`                                                                                                                    |
 | A frontend-only type                                             | `types/ui.ts`, or next to the component that uses it                                                                          |
@@ -254,6 +267,7 @@ A feature may import from another feature ONLY through that feature's public bar
 | `inventory`       | `products`      |
 | `inventory`       | `employees`     |
 | `sales`           | `products`      |
+| `sales`           | `branches`      |
 | `purchasing`      | `products`      |
 
 Any other pair needs the developer's approval and a new row in this table.

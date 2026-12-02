@@ -4140,6 +4140,1732 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/sales-orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List sales orders (paginated)
+     * @description Paginated search over POS sales orders within authorized branches. Policy SalesReadAccess (Admin, Pharmacist, Cashier). Out-of-range page (< 1) or page_size (outside 1..200) returns 422 VALIDATION_ERROR.
+     */
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          status?: components['schemas']['SalesOrderStatus'];
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesOrderSummaryDtoPagedResult'];
+            'application/json': components['schemas']['SalesOrderSummaryDtoPagedResult'];
+            'text/json': components['schemas']['SalesOrderSummaryDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Create a POS draft sales order
+     * @description Creates a non-posting DRAFT POS sales order in BranchLocal mode with server-authoritative catalog pricing and tax snapshots (zero stock reservation or mutation). Policy PosCashierOrAdmin (Cashier, Admin) + branch scope.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateSalesOrderRequest'];
+          'text/json': components['schemas']['CreateSalesOrderRequest'];
+          'application/*+json': components['schemas']['CreateSalesOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description URI of the newly created sales order (/api/v1/sales-orders/{sales_order_id}). */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesOrderDto'];
+            'application/json': components['schemas']['SalesOrderDto'];
+            'text/json': components['schemas']['SalesOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-orders/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get sales order detail by ID
+     * @description Returns a sales order with all line snapshots (preserving deactivated products, UOMs, and employees). Policy SalesReadAccess + branch scope.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesOrderDto'];
+            'application/json': components['schemas']['SalesOrderDto'];
+            'text/json': components['schemas']['SalesOrderDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-orders/{id}/lines': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Replace lines on a DRAFT sales order
+     * @description Atomically replaces all lines of a DRAFT sales order using current active sellable catalog prices and tax rates (zero stock mutation). Rejects COMPLETED or CANCELLED orders with 409 INVALID_STATE_TRANSITION. Policy PosCashierOrAdmin + branch scope.
+     */
+    put: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ReplaceSalesOrderLinesRequest'];
+          'text/json': components['schemas']['ReplaceSalesOrderLinesRequest'];
+          'application/*+json': components['schemas']['ReplaceSalesOrderLinesRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesOrderDto'];
+            'application/json': components['schemas']['SalesOrderDto'];
+            'text/json': components['schemas']['SalesOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-orders/{id}/complete': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Complete POS checkout atomically (FEFO + full CASH payment + invoice)
+     * @description Atomically completes a DRAFT sales order in BranchLocal mode with FEFO batch allocation (expires_on > org business date), base-UOM SALE_ISSUE inventory ledger posting, immutable SALES_INVOICE issuance, full CASH SALES_PAYMENT settlement, audit log, outbox, and SYNC_OUTBOX queueing. Returns 409 OUT_OF_STOCK with affected lines[i].quantity details on stock shortage. Policy PosCashierOrAdmin + branch scope.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CompleteSalesOrderRequest'];
+          'text/json': components['schemas']['CompleteSalesOrderRequest'];
+          'application/*+json': components['schemas']['CompleteSalesOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CompleteSalesOrderResultDto'];
+            'application/json': components['schemas']['CompleteSalesOrderResultDto'];
+            'text/json': components['schemas']['CompleteSalesOrderResultDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Cancel a DRAFT sales order
+     * @description Transitions a DRAFT sales order to CANCELLED in BranchLocal mode with zero stock reversal and zero invoice/payment creation. Rejects COMPLETED or CANCELLED orders with 409 INVALID_STATE_TRANSITION. Policy PosCashierOrAdmin + branch scope.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CancelSalesOrderRequest'];
+          'text/json': components['schemas']['CancelSalesOrderRequest'];
+          'application/*+json': components['schemas']['CancelSalesOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesOrderDto'];
+            'application/json': components['schemas']['SalesOrderDto'];
+            'text/json': components['schemas']['SalesOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-invoices': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List issued sales invoices (paginated)
+     * @description Paginated search over immutable sales invoices within authorized branches. Policy SalesReadAccess (Admin, Pharmacist, Cashier). Out-of-range page (< 1) or page_size (outside 1..200) returns 422 VALIDATION_ERROR.
+     */
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          invoice_no?: string;
+          payment_status?: components['schemas']['SalesPaymentStatus'];
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesInvoiceSummaryDtoPagedResult'];
+            'application/json': components['schemas']['SalesInvoiceSummaryDtoPagedResult'];
+            'text/json': components['schemas']['SalesInvoiceSummaryDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-invoices/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get issued sales invoice detail by ID
+     * @description Returns an issued sales invoice with all immutable line price/tax/cost snapshots, cash payments, refunds, and current settlement totals (preserving deactivated products, UOMs, and employees). Policy SalesReadAccess + branch scope.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesInvoiceDto'];
+            'application/json': components['schemas']['SalesInvoiceDto'];
+            'text/json': components['schemas']['SalesInvoiceDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-returns': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List sales returns (paginated)
+     * @description Paginated search over sales returns within authorized branches. Policy SalesReadAccess (Admin, Pharmacist, Cashier). Out-of-range page (< 1) or page_size (outside 1..200) returns 422 VALIDATION_ERROR.
+     */
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          invoice_id?: string;
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesReturnSummaryDtoPagedResult'];
+            'application/json': components['schemas']['SalesReturnSummaryDtoPagedResult'];
+            'text/json': components['schemas']['SalesReturnSummaryDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    /**
+     * Post an atomic sales return and cash refund
+     * @description Atomically posts a sales return in BranchLocal mode at the original invoice branch within the 14-day Organization IANA timezone window. Enforces distinct active Admin/Pharmacist approver when supplied, server-derived original SALE_ISSUE batch/location splits, RESTOCK/QUARANTINE/SCRAP dispositions (dual SALES_RETURN_IN + SCRAP_OUT with zero ending scrap balance), proportional cent-residual cash refund, invoice settlement update, audit log, outbox, and SYNC_OUTBOX queueing. Policy SalesReturnWriteAccess (Cashier, Pharmacist, Admin).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateSalesReturnRequest'];
+          'text/json': components['schemas']['CreateSalesReturnRequest'];
+          'application/*+json': components['schemas']['CreateSalesReturnRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description URI of the newly created sales return (/api/v1/sales-returns/{return_id}). */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesReturnDto'];
+            'application/json': components['schemas']['SalesReturnDto'];
+            'text/json': components['schemas']['SalesReturnDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sales-returns/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get sales return detail by ID
+     * @description Returns enriched sales return details including lines, linked SALES_RETURN_IN/SCRAP_OUT stock movements, refunds, and deactivated product/employee/location names. Policy SalesReadAccess + branch scope.
+     */
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SalesReturnDetailDto'];
+            'application/json': components['schemas']['SalesReturnDetailDto'];
+            'text/json': components['schemas']['SalesReturnDetailDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/operations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Push ordered offline branch operations to Cloud
+     * @description Cloud-only enrolled-branch push ingestion endpoint authenticated via X-Branch-Enrollment-Token (verified against BRANCH_ENROLLMENT.runtime_credential_hash). Replays exact branch-posted facts in contiguous branch_sequence order with SHA-256 verification and head-of-line conflict blocking.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header: {
+          /** @description Redeemed enrolled branch runtime credential verified against identity.BRANCH_ENROLLMENT.runtime_credential_hash. */
+          'X-Branch-Enrollment-Token': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SyncOperationBatchRequest'];
+          'text/json': components['schemas']['SyncOperationBatchRequest'];
+          'application/*+json': components['schemas']['SyncOperationBatchRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncOperationBatchResponse'];
+            'application/json': components['schemas']['SyncOperationBatchResponse'];
+            'text/json': components['schemas']['SyncOperationBatchResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/operations/{operationId}/retry': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Retry a head-of-line conflicted sync operation
+     * @description Cloud-only authorized retry for a CONFLICT SYNC_INBOX entry at last_applied_sequence + 1. Reprocesses the exact immutable stored payload without alteration while preserving the first terminal result_code. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          operationId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['RetrySyncOperationRequest'];
+          'text/json': components['schemas']['RetrySyncOperationRequest'];
+          'application/*+json': components['schemas']['RetrySyncOperationRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncOperationResultDto'];
+            'application/json': components['schemas']['SyncOperationResultDto'];
+            'text/json': components['schemas']['SyncOperationResultDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/bootstrap': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Download enrolled branch reference bootstrap snapshot
+     * @description Cloud-only enrolled-branch bootstrap snapshot authenticated via X-Branch-Enrollment-Token. Delivers organization, branch, authorized users/employees, catalog, UOM prices, tax rates, reorder rules, locations, and initial cursors. Explicitly excludes stock balances, inventory transactions, and opening balances.
+     */
+    get: {
+      parameters: {
+        query: {
+          branch_id: string;
+        };
+        header: {
+          /** @description Redeemed enrolled branch runtime credential verified against identity.BRANCH_ENROLLMENT.runtime_credential_hash. */
+          'X-Branch-Enrollment-Token': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncBootstrapResponse'];
+            'application/json': components['schemas']['SyncBootstrapResponse'];
+            'text/json': components['schemas']['SyncBootstrapResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/changes': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Pull incremental Cloud-to-Branch reference changes
+     * @description Cloud-only enrolled-branch incremental pull feed authenticated via X-Branch-Enrollment-Token. Ordered strictly by commit-ordered OUTBOX_EVENT.event_sequence with opaque Base64Url since_cursor/next_cursor. Returns 409 SYNC_CURSOR_EXPIRED when the cursor falls behind retention floor.
+     */
+    get: {
+      parameters: {
+        query: {
+          branch_id: string;
+          /** @description Opaque Base64Url JSON cursor ({ "v": 1, "seq": <long> }) from a previous bootstrap or changes response. */
+          since_cursor?: string;
+          limit?: number;
+        };
+        header: {
+          /** @description Redeemed enrolled branch runtime credential verified against identity.BRANCH_ENROLLMENT.runtime_credential_hash. */
+          'X-Branch-Enrollment-Token': string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncChangesResponse'];
+            'application/json': components['schemas']['SyncChangesResponse'];
+            'text/json': components['schemas']['SyncChangesResponse'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict (SYNC_CURSOR_EXPIRED) */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/sales': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read canonical sales invoices feed (non-PII)
+     * @description Cloud-only read-only canonical sales invoice feed backed by unified CanonicalOutboxCursor (keyset -> OUTBOX_EVENT.event_sequence). Policy CanonicalRead (Admin, Pharmacist, CanonicalReader).
+     */
+    get: {
+      parameters: {
+        query?: {
+          organization_id?: string;
+          branch_id?: string;
+          from_date?: string;
+          to_date?: string;
+          updated_since?: string;
+          /** @description Opaque Base64Url CanonicalOutboxCursor string. */
+          cursor?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalSaleDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalSaleDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalSaleDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read canonical sales orders feed (non-PII)
+     * @description Cloud-only read-only canonical sales orders feed backed by unified CanonicalOutboxCursor (keyset -> OUTBOX_EVENT.event_sequence). Policy CanonicalRead (Admin, Pharmacist, CanonicalReader).
+     */
+    get: {
+      parameters: {
+        query?: {
+          organization_id?: string;
+          branch_id?: string;
+          from_date?: string;
+          to_date?: string;
+          updated_since?: string;
+          /** @description Opaque Base64Url CanonicalOutboxCursor string. */
+          cursor?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalSalesOrderDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalSalesOrderDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalSalesOrderDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/returns': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Read canonical sales returns feed (non-PII)
+     * @description Cloud-only read-only canonical sales returns feed backed by unified CanonicalOutboxCursor (keyset -> OUTBOX_EVENT.event_sequence). Policy CanonicalRead (Admin, Pharmacist, CanonicalReader).
+     */
+    get: {
+      parameters: {
+        query?: {
+          organization_id?: string;
+          branch_id?: string;
+          from_date?: string;
+          to_date?: string;
+          updated_since?: string;
+          /** @description Opaque Base64Url CanonicalOutboxCursor string. */
+          cursor?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalSaleReturnDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalSaleReturnDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalSaleReturnDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5007,6 +6733,997 @@ export interface components {
     };
     /** @enum {string} */
     UserRole: 'Admin' | 'Pharmacist' | 'Cashier';
+    /** @enum {string} */
+    OrderChannel: 'POS';
+    /** @enum {string} */
+    SalesOrderStatus: 'DRAFT' | 'COMPLETED' | 'CANCELLED';
+    /** @enum {string} */
+    SalesInvoiceStatus: 'ISSUED';
+    /** @enum {string} */
+    SalesPaymentStatus: 'PAID' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
+    /** @enum {string} */
+    PaymentMethod: 'CASH';
+    /** @enum {string} */
+    SalesReturnStatus: 'DRAFT' | 'POSTED' | 'CANCELLED';
+    /** @enum {string} */
+    SalesRefundStatus: 'NOT_REFUNDED' | 'PARTIALLY_REFUNDED' | 'REFUNDED';
+    /** @enum {string} */
+    ReturnDisposition: 'RESTOCK' | 'QUARANTINE' | 'SCRAP';
+    /**
+     * @description Closed Blueprint §8.9.11 DB CHECK vocabulary; Stage 2 handlers accept strictly COMPLETE_SALES_ORDER, POST_SALES_RETURN, and POST_INVENTORY_ADJUSTMENT.
+     * @enum {string}
+     */
+    SyncOperationType:
+      | 'COMPLETE_SALES_ORDER'
+      | 'POST_SALES_RETURN'
+      | 'POST_INVENTORY_ADJUSTMENT'
+      | 'RECEIVE_PURCHASE_ORDER'
+      | 'CANCEL_REMAINING_PURCHASE_ORDER'
+      | 'POST_VENDOR_RETURN';
+    /** @enum {string} */
+    SyncProcessingStatus: 'RECEIVED' | 'APPLIED' | 'CONFLICT' | 'FAILED';
+    /** @enum {string} */
+    SyncResultCode: 'APPLIED' | 'CONFLICT' | 'FAILED';
+    /** @enum {string} */
+    SyncDeliveryOutcome: 'APPLIED' | 'ALREADY_APPLIED' | 'CONFLICT' | 'FAILED';
+    SalesOrderLineRequest: {
+      /** Format: uuid */
+      product_id: string;
+      /** Format: uuid */
+      product_uom_id: string;
+      /** Format: double */
+      entered_qty: number;
+    };
+    CreateSalesOrderRequest: {
+      /** Format: uuid */
+      branch_id: string;
+      lines: components['schemas']['SalesOrderLineRequest'][];
+      /** @description Optional when the Idempotency-Key HTTP header is provided (max 100 characters). */
+      idempotency_key?: string | null;
+    };
+    ReplaceSalesOrderLinesRequest: {
+      lines: components['schemas']['SalesOrderLineRequest'][];
+      /** @description Optional when the Idempotency-Key HTTP header is provided (max 100 characters). */
+      idempotency_key?: string | null;
+    };
+    CancelSalesOrderRequest: {
+      reason?: string | null;
+      /** @description Optional when the Idempotency-Key HTTP header is provided (max 100 characters). */
+      idempotency_key?: string | null;
+    };
+    SalesOrderLineDto: {
+      /** Format: uuid */
+      order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string | null;
+      product_name?: string | null;
+      /** Format: uuid */
+      product_uom_id?: string;
+      uom_code?: string | null;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount_snapshot?: number;
+      /** Format: double */
+      line_total?: number;
+    };
+    SalesOrderDto: {
+      /** Format: uuid */
+      sales_order_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      created_by_employee_name?: string | null;
+      order_no?: string;
+      channel?: components['schemas']['OrderChannel'];
+      order_status?: components['schemas']['SalesOrderStatus'];
+      currency_code?: string;
+      /** Format: double */
+      estimated_subtotal?: number;
+      /** Format: double */
+      estimated_discount_total?: number;
+      /** Format: double */
+      estimated_tax_total?: number;
+      /** Format: double */
+      estimated_grand_total?: number;
+      idempotency_key?: string;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      completed_at?: string | null;
+      lines?: components['schemas']['SalesOrderLineDto'][];
+    };
+    SalesOrderSummaryDto: {
+      /** Format: uuid */
+      sales_order_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      order_no?: string;
+      channel?: components['schemas']['OrderChannel'];
+      order_status?: components['schemas']['SalesOrderStatus'];
+      currency_code?: string;
+      /** Format: double */
+      estimated_grand_total?: number;
+      /** Format: int32 */
+      line_count?: number;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      completed_at?: string | null;
+    };
+    SalesOrderSummaryDtoPagedResult: {
+      items?: components['schemas']['SalesOrderSummaryDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    CompleteSalesOrderRequest: {
+      /** Format: double */
+      cash_tendered_amount: number;
+      /** @default CASH */
+      method: components['schemas']['PaymentMethod'];
+      note?: string | null;
+      /** @description Optional when the Idempotency-Key HTTP header is provided (max 100 characters). */
+      idempotency_key?: string | null;
+    };
+    SalesPaymentDto: {
+      /** Format: uuid */
+      payment_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      /** Format: double */
+      amount_due?: number;
+      /** Format: double */
+      cash_tendered_amount?: number;
+      /** Format: double */
+      change_amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      paid_at?: string;
+      note?: string | null;
+    };
+    CompletedSaleLineDto: {
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      source_order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      net_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      unit_cost_snapshot?: number;
+    };
+    CompleteSalesOrderResultDto: {
+      /** Format: uuid */
+      sales_order_id?: string;
+      order_no?: string;
+      order_status?: components['schemas']['SalesOrderStatus'];
+      /** Format: date-time */
+      completed_at?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      invoice_no?: string;
+      invoice_status?: components['schemas']['SalesInvoiceStatus'];
+      payment_status?: components['schemas']['SalesPaymentStatus'];
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      discount_total?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      grand_total?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      refunded_amount?: number;
+      /** Format: date-time */
+      issued_at?: string;
+      payment?: components['schemas']['SalesPaymentDto'];
+      /** Format: uuid */
+      inventory_txn_id?: string;
+      inventory_txn_no?: string;
+      lines?: components['schemas']['CompletedSaleLineDto'][];
+    };
+    SalesInvoiceLineDto: {
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      source_order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string | null;
+      product_name?: string | null;
+      /** Format: uuid */
+      product_uom_id?: string;
+      uom_code?: string | null;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      net_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      unit_cost_snapshot?: number;
+    };
+    SalesInvoicePaymentSummaryDto: {
+      /** Format: uuid */
+      payment_id?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      received_by_employee_name?: string | null;
+      /** Format: double */
+      amount_due?: number;
+      /** Format: double */
+      cash_tendered_amount?: number;
+      /** Format: double */
+      change_amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      /** Format: date-time */
+      paid_at?: string;
+      note?: string | null;
+    };
+    SalesInvoiceRefundSummaryDto: {
+      /** Format: uuid */
+      refund_id?: string;
+      /** Format: uuid */
+      sales_return_id?: string;
+      /** Format: uuid */
+      processed_by_employee_id?: string;
+      processed_by_employee_name?: string | null;
+      /** Format: double */
+      amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      /** Format: date-time */
+      refunded_at?: string;
+    };
+    SalesInvoiceDto: {
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      sales_order_id?: string;
+      invoice_no?: string;
+      status?: components['schemas']['SalesInvoiceStatus'];
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      discount_total?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      grand_total?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      refunded_amount?: number;
+      payment_status?: components['schemas']['SalesPaymentStatus'];
+      /** Format: date-time */
+      issued_at?: string;
+      lines?: components['schemas']['SalesInvoiceLineDto'][];
+      payments?: components['schemas']['SalesInvoicePaymentSummaryDto'][];
+      refunds?: components['schemas']['SalesInvoiceRefundSummaryDto'][];
+    };
+    SalesInvoiceSummaryDto: {
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      sales_order_id?: string;
+      invoice_no?: string;
+      status?: components['schemas']['SalesInvoiceStatus'];
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      discount_total?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      grand_total?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      refunded_amount?: number;
+      payment_status?: components['schemas']['SalesPaymentStatus'];
+      /** Format: date-time */
+      issued_at?: string;
+    };
+    SalesInvoiceSummaryDtoPagedResult: {
+      items?: components['schemas']['SalesInvoiceSummaryDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    SalesReturnLineRequest: {
+      /** Format: uuid */
+      invoice_line_id: string;
+      /** Format: double */
+      quantity_base: number;
+      disposition: components['schemas']['ReturnDisposition'];
+    };
+    CreateSalesReturnRequest: {
+      /** Format: uuid */
+      invoice_id: string;
+      reason_code: string;
+      lines: components['schemas']['SalesReturnLineRequest'][];
+      /** Format: uuid */
+      approved_by_employee_id?: string | null;
+      /** @default CASH */
+      refund_method: components['schemas']['PaymentMethod'];
+      /** @default true */
+      issue_cash_refund: boolean;
+      /** @description Optional when the Idempotency-Key HTTP header is provided (max 100 characters). */
+      idempotency_key?: string | null;
+    };
+    SalesReturnLineDto: {
+      /** Format: uuid */
+      return_line_id?: string;
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      destination_location_id?: string;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      refund_amount?: number;
+      disposition?: components['schemas']['ReturnDisposition'];
+    };
+    SalesRefundDto: {
+      /** Format: uuid */
+      refund_id?: string;
+      /** Format: uuid */
+      sales_return_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      processed_by_employee_id?: string;
+      /** Format: double */
+      amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      refunded_at?: string;
+    };
+    SalesReturnDto: {
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      return_no?: string;
+      status?: components['schemas']['SalesReturnStatus'];
+      reason_code?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      /** Format: uuid */
+      approved_by_employee_id?: string | null;
+      /** Format: double */
+      refund_amount?: number;
+      refund_status?: components['schemas']['SalesRefundStatus'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      received_at?: string;
+      /** Format: uuid */
+      return_stock_txn_id?: string | null;
+      /** Format: uuid */
+      scrap_out_txn_id?: string | null;
+      refund?: components['schemas']['SalesRefundDto'] | null;
+      lines?: components['schemas']['SalesReturnLineDto'][];
+    };
+    SalesReturnSummaryDto: {
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      invoice_no?: string | null;
+      return_no?: string;
+      status?: components['schemas']['SalesReturnStatus'];
+      reason_code?: string;
+      /** Format: double */
+      refund_amount?: number;
+      refund_status?: components['schemas']['SalesRefundStatus'];
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      /** Format: uuid */
+      approved_by_employee_id?: string | null;
+      /** Format: date-time */
+      received_at?: string;
+    };
+    SalesReturnSummaryDtoPagedResult: {
+      items?: components['schemas']['SalesReturnSummaryDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    SalesReturnLineDetailDto: {
+      /** Format: uuid */
+      return_line_id?: string;
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string | null;
+      product_name?: string | null;
+      /** Format: uuid */
+      batch_id?: string;
+      batch_number?: string | null;
+      /** Format: uuid */
+      destination_location_id?: string;
+      destination_location_code?: string | null;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      refund_amount?: number;
+      disposition?: components['schemas']['ReturnDisposition'];
+    };
+    SalesReturnStockMovementDto: {
+      /** Format: uuid */
+      inventory_txn_id?: string;
+      transaction_no?: string;
+      transaction_type?: components['schemas']['InventoryTransactionType'];
+      status?: components['schemas']['InventoryTransactionStatus'];
+      /** Format: date-time */
+      posted_at?: string | null;
+    };
+    SalesReturnRefundSummaryDto: {
+      /** Format: uuid */
+      refund_id?: string;
+      /** Format: uuid */
+      processed_by_employee_id?: string;
+      processed_by_employee_name?: string | null;
+      /** Format: double */
+      amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      /** Format: date-time */
+      refunded_at?: string;
+    };
+    SalesReturnDetailDto: {
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      invoice_no?: string | null;
+      return_no?: string;
+      status?: components['schemas']['SalesReturnStatus'];
+      reason_code?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      received_by_employee_name?: string | null;
+      /** Format: uuid */
+      approved_by_employee_id?: string | null;
+      approved_by_employee_name?: string | null;
+      /** Format: double */
+      refund_amount?: number;
+      refund_status?: components['schemas']['SalesRefundStatus'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      received_at?: string;
+      lines?: components['schemas']['SalesReturnLineDetailDto'][];
+      stock_movements?: components['schemas']['SalesReturnStockMovementDto'][];
+      refunds?: components['schemas']['SalesReturnRefundSummaryDto'][];
+    };
+    SyncOperationItemRequest: {
+      /** Format: uuid */
+      operation_id: string;
+      /** Format: int64 */
+      branch_sequence: number;
+      operation_type: components['schemas']['SyncOperationType'];
+      /** Format: int32 */
+      payload_version: number;
+      payload_hash: string;
+      /** @description Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1). */
+      payload: {
+        [key: string]: unknown;
+      };
+      /** Format: date-time */
+      created_at: string;
+    };
+    SyncOperationBatchRequest: {
+      /** Format: uuid */
+      organization_id: string;
+      /** Format: uuid */
+      branch_id: string;
+      operations: components['schemas']['SyncOperationItemRequest'][];
+    };
+    SyncOperationResultDto: {
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: int64 */
+      branch_sequence?: number;
+      status?: components['schemas']['SyncDeliveryOutcome'];
+      /** Format: int64 */
+      expected_next_sequence?: number | null;
+      conflict_code?: string | null;
+      message?: string | null;
+      details?: components['schemas']['ApiErrorDetailDto'][];
+    };
+    SyncOperationBatchResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: int64 */
+      highest_contiguous_applied_sequence?: number;
+      results?: components['schemas']['SyncOperationResultDto'][];
+    };
+    RetrySyncOperationRequest: {
+      reason: string;
+    };
+    OrganizationBootstrapDto: {
+      /** Format: uuid */
+      organization_id?: string;
+      organization_code?: string;
+      name?: string;
+      base_currency?: string;
+      time_zone_id?: string;
+      address?: components['schemas']['AddressDto'];
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BranchBootstrapDto: {
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      branch_code?: string;
+      name?: string;
+      address?: components['schemas']['AddressDto'];
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapEmployeeDto: {
+      /** Format: uuid */
+      employee_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      employee_no?: string;
+      full_name?: string;
+      email?: string | null;
+      phone?: string | null;
+      job_title?: string;
+      address?: components['schemas']['AddressDto'];
+      /** Format: date */
+      hired_on?: string;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapUserAccountDto: {
+      /** Format: uuid */
+      user_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      employee_id?: string;
+      username?: string;
+      password_hash?: string;
+      /** Format: uuid */
+      security_stamp?: string;
+      role?: components['schemas']['UserRole'];
+      branch_scope?: components['schemas']['BranchScope'];
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapUserBranchAccessDto: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      user_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+    };
+    BootstrapCategoryDto: {
+      /** Format: uuid */
+      category_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      parent_category_id?: string | null;
+      code?: string;
+      name?: string;
+      description?: string | null;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapProductDto: {
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      category_id?: string;
+      sku?: string;
+      barcode?: string | null;
+      name?: string;
+      generic_name?: string | null;
+      brand_name?: string | null;
+      base_uom_code?: string;
+      /** Format: double */
+      tax_rate?: number;
+      image_url?: string | null;
+      lot_tracking_required?: boolean;
+      /** Format: int32 */
+      expiry_alert_days?: number;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapProductUomDto: {
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      uom_code?: string;
+      display_name?: string;
+      /** Format: double */
+      conversion_to_base?: number;
+      /** Format: double */
+      sale_unit_price?: number | null;
+      is_base?: boolean;
+      is_sellable?: boolean;
+      is_purchasable?: boolean;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapReorderRuleDto: {
+      /** Format: uuid */
+      reorder_rule_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: double */
+      reorder_point_base?: number;
+      /** Format: double */
+      reorder_quantity_base?: number;
+      /** Format: double */
+      max_quantity_base?: number | null;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapLocationDto: {
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      location_code?: string;
+      name?: string;
+      location_type?: components['schemas']['LocationType'];
+      is_sellable?: boolean;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    SyncBootstrapCursorDto: {
+      /** Format: int64 */
+      last_issued_sequence?: number;
+      /** Format: int64 */
+      last_applied_sequence?: number;
+      last_applied_cloud_cursor?: string;
+      cloud_high_water_cursor?: string;
+    };
+    /** @description Reference bootstrap snapshot for an enrolled branch. Explicitly excludes stock balances, inventory transactions, and opening balances. */
+    SyncBootstrapResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      organization?: components['schemas']['OrganizationBootstrapDto'];
+      branch?: components['schemas']['BranchBootstrapDto'];
+      employees?: components['schemas']['BootstrapEmployeeDto'][];
+      users?: components['schemas']['BootstrapUserAccountDto'][];
+      user_branch_accesses?: components['schemas']['BootstrapUserBranchAccessDto'][];
+      categories?: components['schemas']['BootstrapCategoryDto'][];
+      products?: components['schemas']['BootstrapProductDto'][];
+      product_uoms?: components['schemas']['BootstrapProductUomDto'][];
+      reorder_rules?: components['schemas']['BootstrapReorderRuleDto'][];
+      locations?: components['schemas']['BootstrapLocationDto'][];
+      cursors?: components['schemas']['SyncBootstrapCursorDto'];
+    };
+    SyncChangeItemDto: {
+      /** Format: uuid */
+      event_id?: string;
+      /** Format: int64 */
+      event_sequence?: number;
+      event_type?: string;
+      schema_version?: string;
+      /** Format: uuid */
+      branch_id?: string | null;
+      payload?: {
+        [key: string]: unknown;
+      };
+      /** Format: date-time */
+      occurred_at?: string;
+    };
+    SyncChangesResponse: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      next_cursor?: string;
+      has_more?: boolean;
+      items?: components['schemas']['SyncChangeItemDto'][];
+    };
+    CanonicalSaleLineDto: {
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      base_uom_code?: string;
+      /** Format: uuid */
+      entered_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_entered?: number;
+      /** Format: double */
+      unit_price_base?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      net_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      unit_cost_base_snapshot?: number;
+    };
+    CanonicalSaleDto: {
+      schema?: string;
+      version?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      order_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      invoice_no?: string;
+      status?: components['schemas']['SalesInvoiceStatus'];
+      payment_status?: components['schemas']['SalesPaymentStatus'];
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      discount_total?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      grand_total?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      refunded_amount?: number;
+      /** Format: date-time */
+      issued_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+      lines?: components['schemas']['CanonicalSaleLineDto'][];
+    };
+    CanonicalSaleDtoPagedResult: {
+      items?: components['schemas']['CanonicalSaleDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    CanonicalSalesOrderLineDto: {
+      /** Format: uuid */
+      order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      base_uom_code?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount_snapshot?: number;
+      /** Format: double */
+      line_total?: number;
+    };
+    CanonicalSalesOrderDto: {
+      schema?: string;
+      version?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      order_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      order_no?: string;
+      channel?: components['schemas']['OrderChannel'];
+      order_status?: components['schemas']['SalesOrderStatus'];
+      currency_code?: string;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      completed_at?: string | null;
+      lines?: components['schemas']['CanonicalSalesOrderLineDto'][];
+    };
+    CanonicalSalesOrderDtoPagedResult: {
+      items?: components['schemas']['CanonicalSalesOrderDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    CanonicalSaleReturnLineDto: {
+      /** Format: uuid */
+      return_line_id?: string;
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      destination_location_id?: string;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      refund_amount?: number;
+      disposition?: components['schemas']['ReturnDisposition'];
+    };
+    CanonicalSaleReturnDto: {
+      schema?: string;
+      version?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      return_no?: string;
+      status?: components['schemas']['SalesReturnStatus'];
+      reason_code?: string;
+      /** Format: double */
+      refund_amount?: number;
+      refund_status?: components['schemas']['SalesRefundStatus'];
+      /** Format: date-time */
+      received_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+      lines?: components['schemas']['CanonicalSaleReturnLineDto'][];
+    };
+    CanonicalSaleReturnDtoPagedResult: {
+      items?: components['schemas']['CanonicalSaleReturnDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
   };
   responses: never;
   parameters: never;

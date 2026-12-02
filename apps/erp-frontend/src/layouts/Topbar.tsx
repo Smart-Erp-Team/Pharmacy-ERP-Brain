@@ -1,6 +1,7 @@
 import { useLocation } from 'react-router-dom';
 import { Badge } from '../components/ui/Badge';
 import { useAuth } from '../hooks/useAuth';
+import { PATHS } from '../routes/paths';
 import { BranchContextControl } from './BranchContextControl';
 import { NAV_GROUPS } from './navItems';
 
@@ -12,10 +13,15 @@ export function Topbar() {
   const location = useLocation();
   const { organizationCode, runtime } = useAuth();
 
+  const allNavItems = NAV_GROUPS.flatMap((group) => group.items);
   const currentLabel =
-    NAV_GROUPS.flatMap((group) => group.items).find(
-      (item) => item.path === location.pathname
-    )?.label ?? 'Workspace';
+    allNavItems.find((item) => item.path === location.pathname)?.label ??
+    allNavItems.find(
+      (item) =>
+        item.path !== PATHS.HOME &&
+        location.pathname.startsWith(`${item.path}/`)
+    )?.label ??
+    'Workspace';
 
   return (
     <header className="border-border bg-surface flex h-[66px] items-center justify-between border-b px-8">

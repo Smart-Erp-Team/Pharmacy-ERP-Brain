@@ -1,0 +1,111 @@
+import { Link } from 'react-router-dom';
+import { Badge } from '../../../../components/ui/Badge';
+import { Card, CardHeader } from '../../../../components/ui/Card';
+import type { NormalizedSalesReturnDetail } from '../../../../types/api';
+import {
+  formatCurrencyAmount,
+  formatDateTime,
+  getRefundStatusBadgeVariant,
+  getReturnStatusBadgeVariant,
+} from './returnDisplay';
+
+export interface SalesReturnHeaderCardProps {
+  detail: NormalizedSalesReturnDetail;
+  buildInvoiceDetailPath: (id: string) => string;
+}
+
+export function SalesReturnHeaderCard({
+  detail,
+  buildInvoiceDetailPath,
+}: SalesReturnHeaderCardProps) {
+  const approverDisplay =
+    detail.approved_by_employee_name ??
+    detail.approved_by_employee_id ??
+    'Not specified';
+
+  return (
+    <Card>
+      <CardHeader
+        title="Return summary"
+        description={`Return ${detail.return_no} linked to original invoice ${detail.invoice_no ?? detail.invoice_id}.`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={getReturnStatusBadgeVariant(detail.status)} dot>
+              {detail.status}
+            </Badge>
+            <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
+              {detail.refund_status}
+            </Badge>
+          </div>
+        }
+      />
+      <dl className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Original Invoice
+          </dt>
+          <dd className="text-body font-semibold">
+            <Link
+              to={buildInvoiceDetailPath(detail.invoice_id)}
+              className="text-primary hover:underline"
+            >
+              {detail.invoice_no ?? detail.invoice_id}
+            </Link>
+          </dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Reason Code
+          </dt>
+          <dd className="text-body text-text font-semibold">
+            {detail.reason_code}
+          </dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Received At
+          </dt>
+          <dd className="text-body text-text">
+            {formatDateTime(detail.received_at)}
+          </dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Total Refund Amount
+          </dt>
+          <dd className="text-body text-text font-semibold tabular-nums">
+            {formatCurrencyAmount(detail.refund_amount)}
+          </dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Received By
+          </dt>
+          <dd className="text-body text-text">
+            {detail.received_by_employee_name ?? detail.received_by_employee_id}
+          </dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Approved By
+          </dt>
+          <dd className="text-body text-text">{approverDisplay}</dd>
+        </div>
+
+        <div className="flex flex-col gap-1">
+          <dt className="text-caption text-text-muted font-semibold uppercase">
+            Branch ID
+          </dt>
+          <dd className="text-body-sm text-text-secondary font-mono">
+            {detail.branch_id}
+          </dd>
+        </div>
+      </dl>
+    </Card>
+  );
+}

@@ -1,0 +1,513 @@
+// @vitest-environment jsdom
+import type { ReactElement } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
+import {
+  handlers,
+  resetMockAuth,
+  resetMockCapabilities,
+  resetMockSales,
+  setMockCapabilities,
+} from '../../../mocks/handlers';
+import { MOCK_BRANCH_IDS, MOCK_SALES_IDS } from '../../../mocks/salesSeed';
+import { useAuthStore } from '../../../stores/authStore';
+import type {
+  NormalizedSalesInvoiceSummary,
+  PagedResult,
+} from '../../../types/api';
+import { authService } from '../../auth/api/authService';
+import { SalesInvoiceDetailPage } from './SalesInvoiceDetailPage';
+import { SalesInvoicesPage } from './SalesInvoicesPage';
+
+const server = setupServer(...handlers);
+
+let activeQueryClient: QueryClient | null = null;
+
+function createTestQueryClient(): QueryClient {
+  const client = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false },
+    },
+  });
+  activeQueryClient = client;
+  return client;
+}
+
+function renderInvoicesRoute(
+  ui: ReactElement,
+  initialEntry = '/sales-invoices'
+) {
+  const queryClient = createTestQueryClient();
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[initialEntry]}>
+        <Routes>
+          <Route path="/sales-invoices" element={ui} />
+          <Route
+            path="/sales-invoices/:id"
+            element={
+              <SalesInvoiceDetailPage
+                invoicesPath="/sales-invoices"
+                returnsPath="/sales-returns"
+                buildOrderDetailPath={(id) => `/sales-orders/${id}`}
+              />
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
+}
+
+function formatUtcDaysAgo(daysAgo: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - daysAgo);
+  return date.toISOString().slice(0, 10);
+}
+
+async function signInAs(username: string): Promise<void> {
+  const loginRes = await authService.login({
+    organization_code: 'MEDCARE',
+    username,
+    password: 'password123',
+  });
+  useAuthStore.setState({
+    currentUser: loginRes.user,
+    organizationCode: 'MEDCARE',
+    activeBranchId:
+      loginRes.user.branch_scope === 'ALL'
+        ? null
+        : (loginRes.user.branch_ids[0] ?? null),
+    isAuthenticated: true,
+    isInitializing: false,
+    initError: null,
+  });
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+
+beforeEach(() => {
+  resetMockCapabilities();
+  resetMockAuth();
+  resetMockSales();
+  tokenStorage.clearTokens();
+  useAuthStore.setState({
+    currentUser: null,
+    organizationCode: null,
+    activeBranchId: null,
+    isAuthenticated: false,
+    isInitializing: false,
+    initError: null,
+  });
+});
+
+afterEach(() => {
+  server.resetHandlers();
+  tokenStorage.clearTokens();
+  if (activeQueryClient) {
+    activeQueryClient.clear();
+    activeQueryClient = null;
+  }
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+afterAll(() => server.close());
+
+describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
+  it('supports list filters (invoice_no, branch_id, payment_status, date range), clear filters, and empty/error retry states on Cloud', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />
+    );
+
+    expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+    expect(screen.getByText('INV-MED-ALX-0001')).toBeTruthy();
+
+    const invoiceInput = screen.getByLabelText(/invoice number/i);
+    await user.type(invoiceInput, 'INV-MED-DT-0001');
+
+    await waitFor(() => {
+      expect(screen.queryByText('INV-MED-ALX-0001')).toBeNull();
+    });
+    expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /clear filters/i }));
+    await waitFor(() => {
+      expect(screen.getByText('INV-MED-ALX-0001')).toBeTruthy();
+    });
+
+    const branchSelect = screen.getByLabelText(/^branch$/i);
+    await user.selectOptions(branchSelect, MOCK_BRANCH_IDS.ALEXANDRIA);
+    await waitFor(() => {
+      expect(screen.queryByText('INV-MED-DT-0001')).toBeNull();
+    });
+    expect(screen.getByText('INV-MED-ALX-0001')).toBeTruthy();
+    expect(screen.getByText('INV-MED-ALX-0002')).toBeTruthy();
+
+    const statusSelect = screen.getByLabelText(/payment status/i);
+    await user.selectOptions(statusSelect, 'REFUNDED');
+    await waitFor(() => {
+      expect(screen.queryByText('INV-MED-ALX-0001')).toBeNull();
+    });
+    expect(screen.getByText('INV-MED-ALX-0002')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /clear filters/i }));
+    await waitFor(() => {
+      expect(screen.getByText('INV-MED-DT-0003')).toBeTruthy();
+    });
+
+    const fromDateInput = screen.getByLabelText(/from date/i);
+    const toDateInput = screen.getByLabelText(/to date/i);
+    await user.type(fromDateInput, formatUtcDaysAgo(10));
+    await user.type(toDateInput, formatUtcDaysAgo(0));
+
+    await waitFor(() => {
+      expect(screen.queryByText('INV-MED-DT-0003')).toBeNull();
+    });
+    expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
+
+    await user.type(invoiceInput, 'NON-EXISTENT-999');
+    expect(await screen.findByText(/no matching sales invoices/i)).toBeTruthy();
+
+    const clearButtons = screen.getAllByRole('button', {
+      name: /clear filters/i,
+    });
+    expect(clearButtons.length).toBeGreaterThanOrEqual(2);
+    await user.click(clearButtons[1]);
+    expect(await screen.findByText('INV-MED-DT-0003')).toBeTruthy();
+
+    server.use(
+      http.get(
+        '*/api/v1/sales-invoices',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Temporary invoice register outage.',
+                details: [],
+                trace_id: 'trace-inv-500',
+              },
+            },
+            { status: 500 }
+          ),
+        { once: true }
+      )
+    );
+
+    await user.selectOptions(statusSelect, 'PAID');
+    expect(
+      await screen.findByText(/temporary invoice register outage/i)
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    expect(await screen.findByText('INV-MED-DT-0002')).toBeTruthy();
+  });
+
+  it('navigates to page 2 with ERP 1-based pagination and resets to page 1 when filters change', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+
+    const requestedPages: number[] = [];
+    server.use(
+      http.get('*/api/v1/sales-invoices', ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get('page') ?? '1');
+        requestedPages.push(page);
+
+        const items: NormalizedSalesInvoiceSummary[] =
+          page === 2
+            ? [
+                {
+                  invoice_id: '99999999-aaaa-4111-8111-000000000026',
+                  branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+                  sales_order_id: MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID,
+                  invoice_no: 'INV-PAGE2-0026',
+                  status: 'ISSUED',
+                  currency_code: 'EGP',
+                  subtotal: 120,
+                  discount_total: 0,
+                  tax_total: 0,
+                  grand_total: 120,
+                  paid_amount: 120,
+                  refunded_amount: 0,
+                  payment_status: 'PAID',
+                  issued_at: '2026-11-30T10:00:00Z',
+                },
+              ]
+            : [
+                {
+                  invoice_id: '99999999-aaaa-4111-8111-000000000001',
+                  branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+                  sales_order_id: MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID,
+                  invoice_no: 'INV-PAGE1-0001',
+                  status: 'ISSUED',
+                  currency_code: 'EGP',
+                  subtotal: 200,
+                  discount_total: 0,
+                  tax_total: 0,
+                  grand_total: 200,
+                  paid_amount: 200,
+                  refunded_amount: 0,
+                  payment_status: 'PAID',
+                  issued_at: '2026-12-01T10:00:00Z',
+                },
+              ];
+
+        const payload: PagedResult<NormalizedSalesInvoiceSummary> = {
+          items,
+          page,
+          page_size: 25,
+          total_count: 26,
+          next_cursor: page === 1 ? '2' : null,
+        };
+
+        return HttpResponse.json(payload, { status: 200 });
+      })
+    );
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />
+    );
+
+    expect(await screen.findByText('INV-PAGE1-0001')).toBeTruthy();
+    expect(screen.getByText('Page 1')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /next page/i }));
+
+    expect(await screen.findByText('INV-PAGE2-0026')).toBeTruthy();
+    expect(screen.getByText('Page 2')).toBeTruthy();
+    expect(requestedPages).toContain(2);
+
+    await user.selectOptions(screen.getByLabelText(/payment status/i), 'PAID');
+    expect(await screen.findByText('INV-PAGE1-0001')).toBeTruthy();
+    expect(screen.getByText('Page 1')).toBeTruthy();
+  });
+
+  it('displays historical snapshot values without fetching catalog and renders payments & refunds breakdown', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+
+    let catalogProductsFetched = false;
+    server.use(
+      http.get('*/api/v1/products*', () => {
+        catalogProductsFetched = true;
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 25,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'INV-MED-DT-0001' })
+    ).toBeTruthy();
+
+    expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeTruthy();
+    expect(screen.getByText('MED-AUG-1000')).toBeTruthy();
+    expect(screen.getByText('2 BOX')).toBeTruthy();
+    expect(screen.getByText('Panadol Extra 500mg')).toBeTruthy();
+    expect(screen.getByText('EGP 57.75')).toBeTruthy();
+
+    expect(screen.getByText('EGP 195.75')).toBeTruthy();
+    expect(screen.getByText('Full cash POS checkout')).toBeTruthy();
+    expect(screen.getByText('EGP 400.00')).toBeTruthy();
+    expect(screen.getByText('EGP 66.25')).toBeTruthy();
+    expect(screen.getAllByText('Youssef Adel').length).toBeGreaterThanOrEqual(
+      2
+    );
+    expect(
+      screen
+        .getByRole('link', { name: MOCK_SALES_IDS.RETURN_DT_RESTOCK })
+        .getAttribute('href')
+    ).toBe(`/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}`);
+    expect(
+      screen
+        .getByRole('link', { name: /view source order/i })
+        .getAttribute('href')
+    ).toBe(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL}`);
+    expect(screen.queryByRole('link', { name: /create return/i })).toBeNull();
+
+    await user.click(screen.getByRole('link', { name: /back to invoices/i }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sales Invoices' })
+    ).toBeTruthy();
+
+    cleanup();
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_EXPIRED_WINDOW}`
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'INV-MED-DT-0003' })
+    ).toBeTruthy();
+    expect(screen.getByText('Discontinued Cough Syrup')).toBeTruthy();
+    expect(screen.getByText('MED-OLD-01')).toBeTruthy();
+    expect(screen.getByText('1 BOTTLE')).toBeTruthy();
+    expect(screen.getAllByText('EGP 45.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/no refunds recorded/i)).toBeTruthy();
+    expect(catalogProductsFetched).toBe(false);
+  });
+
+  it('shows Create Return link on BranchLocal with return:write and hides it on Cloud or without return:write', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    await signInAs('pharmacist');
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'INV-MED-DT-0002' })
+    ).toBeTruthy();
+    const createReturnLink = screen.getByRole('link', {
+      name: /create return/i,
+    });
+    expect(createReturnLink.getAttribute('href')).toBe(
+      `/sales-returns?invoiceId=${encodeURIComponent(MOCK_SALES_IDS.INVOICE_DT_PAID)}`
+    );
+
+    cleanup();
+
+    // Missing return:write on BranchLocal hides Create Return
+    useAuthStore.setState((prev) => ({
+      ...prev,
+      currentUser: prev.currentUser
+        ? {
+            ...prev.currentUser,
+            scopes: ['inventory:read', 'sales:read'],
+          }
+        : null,
+    }));
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'INV-MED-DT-0002' })
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /create return/i })).toBeNull();
+
+    cleanup();
+
+    // Cloud runtime hides Create Return even when return:write is present
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('pharmacist');
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'INV-MED-DT-0002' })
+    ).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /create return/i })).toBeNull();
+  });
+
+  it('renders 403 FORBIDDEN_BRANCH and 404 NOT_FOUND error views cleanly', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('cashier');
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_ALX_PAID}`
+    );
+
+    expect(await screen.findByTestId('invoice-forbidden-error')).toBeTruthy();
+    expect(
+      screen.getByText(/403 Forbidden — Branch access restricted/i)
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: /back to invoices/i })
+        .getAttribute('href')
+    ).toBe('/sales-invoices');
+
+    cleanup();
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />,
+      '/sales-invoices/22222222-aaaa-4111-8111-999999999999'
+    );
+
+    expect(await screen.findByTestId('invoice-not-found-error')).toBeTruthy();
+    expect(screen.getByText(/404 — Sales invoice not found/i)).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: /back to invoices/i })
+        .getAttribute('href')
+    ).toBe('/sales-invoices');
+  });
+});

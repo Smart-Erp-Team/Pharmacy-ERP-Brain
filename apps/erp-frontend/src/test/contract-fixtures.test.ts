@@ -8,6 +8,9 @@ import type {
   LocationType,
   NormalizedCurrentUser,
   NormalizedLoginResponse,
+  NormalizedSalesInvoice,
+  NormalizedSalesOrder,
+  NormalizedSalesReturn,
   OrganizationDto,
   ProductDto,
   StockBalanceDto,
@@ -17,6 +20,11 @@ import {
   normalizeCurrentUser,
   normalizeLoginResponse,
 } from '../lib/api/normalizers';
+import {
+  normalizeSalesInvoice,
+  normalizeSalesOrder,
+  normalizeSalesReturn,
+} from '../lib/api/salesNormalizers';
 
 import branchFixture from '@contracts/fixtures/branch.json';
 import organizationFixture from '@contracts/fixtures/organization.json';
@@ -24,6 +32,9 @@ import productFixture from '@contracts/fixtures/product.json';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import authTokenPairFixture from '@contracts/fixtures/auth-token-pair.json';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
+import salesOrderDraftFixture from '@contracts/fixtures/sales-order-draft.json';
+import salesInvoiceCompletedFixture from '@contracts/fixtures/sales-invoice-completed.json';
+import salesReturnFixture from '@contracts/fixtures/sales-return.json';
 
 const LOCATION_TYPES: readonly LocationType[] = [
   'SELLABLE',
@@ -129,5 +140,69 @@ describe('Stage 1 Contract Fixtures Type & Runtime Conformance', () => {
     expect(ctx.branch_scope).toBe('ALL');
     expect(ctx.runtime_mode).toBe('Cloud');
     expect(ctx.scopes).toContain('user:admin');
+  });
+});
+
+describe('Stage 2 Contract Fixtures Type & Runtime Conformance', () => {
+  it('sales-order-draft.json validates via normalizeSalesOrder', () => {
+    const order: NormalizedSalesOrder = normalizeSalesOrder(
+      salesOrderDraftFixture,
+      'sales-order-draft.json'
+    );
+
+    expect(order.sales_order_id).toBe('22222222-9999-4111-8111-000000000003');
+    expect(order.order_no).toBe('POS-MED-DT-0003');
+    expect(order.channel).toBe('POS');
+    expect(order.order_status).toBe('DRAFT');
+    expect(order.currency_code).toBe('EGP');
+    expect(order.estimated_subtotal).toBe(3028.0);
+    expect(order.estimated_tax_total).toBe(404.6);
+    expect(order.estimated_grand_total).toBe(3432.6);
+    expect(order.completed_at).toBeNull();
+    expect(order.lines).toHaveLength(2);
+    expect(order.lines[0]?.uom_code).toBe('BOX');
+    expect(order.lines[0]?.quantity_base).toBe(14);
+    expect(order.lines[1]?.tax_rate_snapshot).toBe(0.14);
+  });
+
+  it('sales-invoice-completed.json validates via normalizeSalesInvoice', () => {
+    const invoice: NormalizedSalesInvoice = normalizeSalesInvoice(
+      salesInvoiceCompletedFixture,
+      'sales-invoice-completed.json'
+    );
+
+    expect(invoice.invoice_id).toBe('22222222-aaaa-4111-8111-000000000001');
+    expect(invoice.invoice_no).toBe('INV-MED-DT-0001');
+    expect(invoice.status).toBe('ISSUED');
+    expect(invoice.payment_status).toBe('PAID');
+    expect(invoice.grand_total).toBe(336.0);
+    expect(invoice.paid_amount).toBe(336.0);
+    expect(invoice.refunded_amount).toBe(0.0);
+    expect(invoice.lines).toHaveLength(2);
+    expect(invoice.payments).toHaveLength(1);
+    expect(invoice.payments[0]?.method).toBe('CASH');
+    expect(invoice.payments[0]?.cash_tendered_amount).toBe(400.0);
+    expect(invoice.payments[0]?.change_amount).toBe(64.0);
+    expect(invoice.refunds).toEqual([]);
+  });
+
+  it('sales-return.json validates via normalizeSalesReturn', () => {
+    const salesReturn: NormalizedSalesReturn = normalizeSalesReturn(
+      salesReturnFixture,
+      'sales-return.json'
+    );
+
+    expect(salesReturn.return_id).toBe('22222222-eeee-4111-8111-000000000001');
+    expect(salesReturn.return_no).toBe('RET-MED-DT-0001');
+    expect(salesReturn.status).toBe('POSTED');
+    expect(salesReturn.refund_status).toBe('REFUNDED');
+    expect(salesReturn.refund_amount).toBe(138.0);
+    expect(salesReturn.scrap_out_txn_id).toBeNull();
+    expect(salesReturn.refund).not.toBeNull();
+    expect(salesReturn.refund?.amount).toBe(138.0);
+    expect(salesReturn.refund?.method).toBe('CASH');
+    expect(salesReturn.lines).toHaveLength(1);
+    expect(salesReturn.lines[0]?.quantity_base).toBe(14);
+    expect(salesReturn.lines[0]?.disposition).toBe('RESTOCK');
   });
 });

@@ -1,0 +1,344 @@
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest';
+import type { UseFormSetError } from 'react-hook-form';
+import { ApiClientError } from '../../../lib/api/client';
+import type { ProductUom, SalesOrder } from '../../../types/api';
+import {
+  applyCancelOrderApiError,
+  applySalesOrderLinesApiError,
+  formatSalesOrderQueryError,
+} from './salesOrderErrorMapper';
+import {
+  CANCEL_REASON_MAX_LENGTH,
+  MAX_ORDER_LINES,
+  cancelSalesOrderFormSchema,
+  computeRepricingDiffs,
+  filterSellableProductUoms,
+  formatCurrencyAmount,
+  parsePositiveNumber,
+  salesOrderLinesFormSchema,
+  toCancelSalesOrderPayload,
+  toCreateSalesOrderPayload,
+  toReplaceSalesOrderLinesPayload,
+  type CancelSalesOrderFormValues,
+  type SalesOrderLineFormValues,
+  type SalesOrderLinesFormValues,
+} from './salesOrderSchema';
+
+function makeValidLine(index = 0): SalesOrderLineFormValues {
+  return {
+    product_id: `11111111-6666-4111-8111-${String(index + 1).padStart(12, '0')}`,
+    product_uom_id: `11111111-7777-4111-8111-${String(index + 1).padStart(12, '0')}`,
+    entered_qty: '2',
+    product_name: `Product ${index + 1}`,
+    product_sku: `SKU-${index + 1}`,
+    uom_code: 'BOX',
+    unit_price_preview: 50,
+  };
+}
+
+function makeOrderSnapshot(overrides: Partial<SalesOrder> = {}): SalesOrder {
+  return {
+    sales_order_id: '22222222-9999-4111-8111-000000000003',
+    organization_id: '11111111-1111-4111-8111-111111111101',
+    branch_id: '11111111-2222-4111-8111-000000000001',
+    created_by_employee_id: '11111111-3333-4111-8111-000000000008',
+    created_by_employee_name: 'Youssef Adel',
+    order_no: 'POS-MED-DT-0003',
+    channel: 'POS',
+    order_status: 'DRAFT',
+    currency_code: 'EGP',
+    estimated_subtotal: 138,
+    estimated_discount_total: 0,
+    estimated_tax_total: 0,
+    estimated_grand_total: 138,
+    idempotency_key: 'seed-key',
+    created_at: '2026-11-30T10:00:00Z',
+    completed_at: null,
+    lines: [
+      {
+        order_line_id: 'line-1',
+        product_id: 'prod-1',
+        product_sku: 'SKU-1',
+        product_name: 'Augmentin 1g',
+        product_uom_id: 'uom-box',
+        uom_code: 'BOX',
+        entered_qty: 1,
+        conversion_snapshot: 14,
+        quantity_base: 14,
+        unit_price_snapshot: 138,
+        discount_amount: 0,
+        tax_rate_snapshot: 0,
+        tax_amount_snapshot: 0,
+        line_total: 138,
+      },
+    ],
+    ...overrides,
+  };
+}
+
+describe('salesOrderSchema', () => {
+  it('filters product UOMs strictly to is_active && is_sellable && sale_unit_price !== null', () => {
+    const baseUom: ProductUom = {
+      product_uom_id: 'uom-valid',
+      product_id: 'prod-1',
+      uom_code: 'BOX',
+      display_name: 'Box of 14',
+      conversion_to_base: 14,
+      sale_unit_price: 138,
+      is_base: false,
+      is_sellable: true,
+      is_purchasable: true,
+      is_active: true,
+      updated_at: '2026-11-25T10:00:00+00:00',
+    };
+
+    const uoms: ProductUom[] = [
+      baseUom,
+      {
+        ...baseUom,
+        product_uom_id: 'uom-inactive',
+        uom_code: 'OLD',
+        is_active: false,
+      },
+      {
+        ...baseUom,
+        product_uom_id: 'uom-non-sellable',
+        uom_code: 'CASE',
+        is_sellable: false,
+      },
+      {
+        ...baseUom,
+        product_uom_id: 'uom-null-price',
+        uom_code: 'TAB',
+        sale_unit_price: null,
+      },
+      {
+        ...baseUom,
+        product_uom_id: 'uom-zero-price-valid',
+        uom_code: 'SAMPLE',
+        sale_unit_price: 0,
+      },
+    ];
+
+    const sellable = filterSellableProductUoms(uoms);
+    expect(sellable.map((u) => u.product_uom_id)).toEqual([
+      'uom-valid',
+      'uom-zero-price-valid',
+    ]);
+  });
+
+  it('enforces 1-200 order line bounds and positive numeric entered_qty', () => {
+    // 0 lines rejected
+    expect(salesOrderLinesFormSchema.safeParse({ lines: [] }).success).toBe(
+      false
+    );
+
+    // 1 line accepted
+    expect(
+      salesOrderLinesFormSchema.safeParse({ lines: [makeValidLine(0)] }).success
+    ).toBe(true);
+
+    // 200 lines accepted
+    const maxLines = Array.from({ length: MAX_ORDER_LINES }, (_, idx) =>
+      makeValidLine(idx)
+    );
+    expect(
+      salesOrderLinesFormSchema.safeParse({ lines: maxLines }).success
+    ).toBe(true);
+
+    // 201 lines rejected
+    const overMaxLines = [...maxLines, makeValidLine(200)];
+    expect(
+      salesOrderLinesFormSchema.safeParse({ lines: overMaxLines }).success
+    ).toBe(false);
+
+    // Invalid quantities rejected
+    for (const invalidQty of ['', '0', '-1', '-0', 'abc', '1e3']) {
+      const result = salesOrderLinesFormSchema.safeParse({
+        lines: [{ ...makeValidLine(0), entered_qty: invalidQty }],
+      });
+      expect(result.success).toBe(false);
+    }
+
+    // Positive decimal accepted
+    expect(parsePositiveNumber('1.5')).toBe(1.5);
+    expect(parsePositiveNumber('0')).toBeNull();
+    expect(formatCurrencyAmount(null)).toBe('Unavailable');
+  });
+
+  it('serializes CreateSalesOrderRequest and ReplaceSalesOrderLinesRequest with native JSON numbers', () => {
+    const formValues: SalesOrderLinesFormValues = {
+      lines: [
+        { ...makeValidLine(0), entered_qty: '2.5' },
+        { ...makeValidLine(1), entered_qty: '3' },
+      ],
+    };
+
+    const createPayload = toCreateSalesOrderPayload(' branch-1 ', formValues);
+    expect(createPayload).toEqual({
+      branch_id: 'branch-1',
+      lines: [
+        {
+          product_id: formValues.lines[0]?.product_id,
+          product_uom_id: formValues.lines[0]?.product_uom_id,
+          entered_qty: 2.5,
+        },
+        {
+          product_id: formValues.lines[1]?.product_id,
+          product_uom_id: formValues.lines[1]?.product_uom_id,
+          entered_qty: 3,
+        },
+      ],
+    });
+    expect(typeof createPayload.lines[0]?.entered_qty).toBe('number');
+
+    const replacePayload = toReplaceSalesOrderLinesPayload(formValues);
+    expect(replacePayload.lines).toHaveLength(2);
+    expect(replacePayload.lines[1]?.entered_qty).toBe(3);
+  });
+
+  it('validates optional cancellation reason up to 500 chars', () => {
+    expect(cancelSalesOrderFormSchema.safeParse({ reason: '' }).success).toBe(
+      true
+    );
+    expect(toCancelSalesOrderPayload({ reason: '   ' })).toBeUndefined();
+    expect(toCancelSalesOrderPayload({ reason: ' Customer left ' })).toEqual({
+      reason: 'Customer left',
+    });
+    expect(
+      cancelSalesOrderFormSchema.safeParse({
+        reason: 'x'.repeat(CANCEL_REASON_MAX_LENGTH + 1),
+      }).success
+    ).toBe(false);
+  });
+
+  it('computes repricing diffs when server unit prices or totals change', () => {
+    const previous = makeOrderSnapshot();
+    const unchanged = makeOrderSnapshot();
+    expect(computeRepricingDiffs(previous, unchanged).hasChanges).toBe(false);
+
+    const repriced = makeOrderSnapshot({
+      estimated_subtotal: 152,
+      estimated_grand_total: 152,
+      lines: [
+        {
+          ...previous.lines[0]!,
+          unit_price_snapshot: 152,
+          line_total: 152,
+        },
+      ],
+    });
+
+    const diff = computeRepricingDiffs(previous, repriced);
+    expect(diff.hasChanges).toBe(true);
+    expect(diff.previousGrandTotal).toBe(138);
+    expect(diff.updatedGrandTotal).toBe(152);
+    expect(diff.grandTotalDelta).toBe(14);
+    expect(diff.lineDeltas).toHaveLength(1);
+    expect(diff.lineDeltas[0]).toMatchObject({
+      previousUnitPrice: 138,
+      updatedUnitPrice: 152,
+    });
+  });
+});
+
+describe('salesOrderErrorMapper', () => {
+  it('maps 422 VALIDATION_ERROR details to RHF line fields and surfaces banners for 409/403/404', () => {
+    const setLinesError = vi.fn<UseFormSetError<SalesOrderLinesFormValues>>();
+
+    const validationErr = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Order validation failed.',
+        trace_id: 'trace-422',
+        details: [
+          {
+            field: 'lines[0].entered_qty',
+            issue: 'Quantity must be positive.',
+          },
+          {
+            field: 'lines[1].product_uom_id',
+            issue: 'Product UOM is not sellable.',
+          },
+        ],
+      },
+      422
+    );
+
+    const validationBanner = applySalesOrderLinesApiError(
+      validationErr,
+      setLinesError
+    );
+    expect(validationBanner).toBeNull();
+    expect(setLinesError).toHaveBeenCalledWith('lines.0.entered_qty', {
+      type: 'server',
+      message: 'Quantity must be positive.',
+    });
+    expect(setLinesError).toHaveBeenCalledWith('lines.1.product_uom_id', {
+      type: 'server',
+      message: 'Product UOM is not sellable.',
+    });
+
+    const conflictErr = new ApiClientError(
+      {
+        code: 'INVALID_STATE_TRANSITION',
+        message: 'Cannot replace lines on a COMPLETED sales order.',
+        trace_id: 'trace-409',
+      },
+      409
+    );
+    expect(applySalesOrderLinesApiError(conflictErr, setLinesError)).toContain(
+      'Cannot replace lines on a COMPLETED sales order. (Trace: trace-409)'
+    );
+
+    const setCancelError = vi.fn<UseFormSetError<CancelSalesOrderFormValues>>();
+    const cancelValidation = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid reason.',
+        details: [{ field: 'reason', issue: 'Reason too long.' }],
+      },
+      422
+    );
+    expect(
+      applyCancelOrderApiError(cancelValidation, setCancelError)
+    ).toBeNull();
+    expect(setCancelError).toHaveBeenCalledWith('reason', {
+      type: 'server',
+      message: 'Reason too long.',
+    });
+
+    const forbidden = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'FORBIDDEN_BRANCH',
+          message: 'Not allowed for branch.',
+          trace_id: 'trace-403',
+        },
+        403
+      )
+    );
+    expect(forbidden).toEqual({
+      title: 'Branch access restricted',
+      message: 'Not allowed for branch. (Trace: trace-403)',
+      retryable: false,
+    });
+
+    const notFound = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'NOT_FOUND',
+          message: 'Sales order was not found.',
+          trace_id: 'trace-404',
+        },
+        404
+      )
+    );
+    expect(notFound).toEqual({
+      title: 'Sales order not found',
+      message: 'Sales order was not found. (Trace: trace-404)',
+      retryable: false,
+    });
+  });
+});

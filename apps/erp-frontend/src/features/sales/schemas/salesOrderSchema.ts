@@ -1,0 +1,390 @@
+import { z } from 'zod';
+import type { BadgeVariant } from '../../../components/ui/Badge';
+import { DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import type { CartItem } from '../../../stores/cartStore';
+import type {
+  Branch,
+  CancelSalesOrderRequest,
+  CreateSalesOrderRequest,
+  ProductUom,
+  ReplaceSalesOrderLinesRequest,
+  SalesOrder,
+  SalesOrderLine,
+  SalesOrderLineRequest,
+  SalesOrderStatus,
+} from '../../../types/api';
+
+export const MIN_ORDER_LINES = 1;
+export const MAX_ORDER_LINES = 200;
+export const CANCEL_REASON_MAX_LENGTH = 500;
+export const SALES_ORDERS_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+
+export type OrderStatusFilter = 'ALL' | SalesOrderStatus;
+
+export const ORDER_STATUS_FILTER_OPTIONS = [
+  { value: 'ALL', label: 'All statuses' },
+  { value: 'DRAFT', label: 'Draft' },
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+] as const;
+
+export function parseOrderStatusFilter(value: string): OrderStatusFilter {
+  if (value === 'DRAFT' || value === 'COMPLETED' || value === 'CANCELLED') {
+    return value;
+  }
+  return 'ALL';
+}
+
+const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+
+/**
+ * Parses a positive finite numeric string into a native JSON `number`.
+ * Rejects empty strings, zero, negative values, `-0`, `NaN`, and `Infinity`.
+ */
+export function parsePositiveNumber(value: string): number | null {
+  const trimmed = value.trim();
+  if (!POSITIVE_DECIMAL_PATTERN.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  return parsed;
+}
+
+/**
+ * Strictly filters catalog UOMs for POS selling per Stage 2 contract rules:
+ * only active, sellable UOMs with a non-null `sale_unit_price`.
+ */
+export function filterSellableProductUoms(
+  uoms: readonly ProductUom[]
+): ProductUom[] {
+  return uoms.filter(
+    (uom) =>
+      uom.is_active &&
+      uom.is_sellable &&
+      uom.sale_unit_price !== null &&
+      Number.isFinite(uom.sale_unit_price)
+  );
+}
+
+/**
+ * Formats a currency amount for display without ever substituting unavailable
+ * values with `0` (`DESIGN.md §8`).
+ */
+export function formatCurrencyAmount(
+  amount: number | null | undefined,
+  currencyCode = 'EGP'
+): string {
+  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
+    return 'Unavailable';
+  }
+  const normalized = Object.is(amount, -0) ? 0 : amount;
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(normalized);
+  return currencyCode ? `${formatted} ${currencyCode}` : formatted;
+}
+
+export function formatQuantityDisplay(
+  value: number | null | undefined
+): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'Unavailable';
+  }
+  const normalized = Object.is(value, -0) ? 0 : value;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 4,
+  }).format(normalized);
+}
+
+export function formatOrderTimestamp(iso: string | null | undefined): string {
+  if (!iso) {
+    return 'Unavailable';
+  }
+  const parsed = Date.parse(iso);
+  if (Number.isNaN(parsed)) {
+    return iso;
+  }
+  return new Intl.DateTimeFormat('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(new Date(parsed));
+}
+
+export function getOrderStatusBadgeVariant(
+  status: SalesOrderStatus
+): BadgeVariant {
+  switch (status) {
+    case 'COMPLETED':
+      return 'success';
+    case 'DRAFT':
+      return 'warning';
+    case 'CANCELLED':
+      return 'neutral';
+  }
+}
+
+export const salesOrderLineFormSchema = z.object({
+  product_id: z.string().trim().min(1, 'Product is required'),
+  product_uom_id: z.string().trim().min(1, 'Sellable unit is required'),
+  entered_qty: z
+    .string()
+    .trim()
+    .min(1, 'Quantity is required')
+    .refine(
+      (value) => parsePositiveNumber(value) !== null,
+      'Quantity must be a valid number greater than 0'
+    ),
+  product_name: z.string().optional(),
+  product_sku: z.string().nullable().optional(),
+  uom_code: z.string().nullable().optional(),
+  unit_price_preview: z.number().nullable().optional(),
+});
+
+export type SalesOrderLineFormValues = z.infer<typeof salesOrderLineFormSchema>;
+
+export const salesOrderLinesFormSchema = z.object({
+  lines: z
+    .array(salesOrderLineFormSchema)
+    .min(MIN_ORDER_LINES, 'At least 1 order line is required')
+    .max(
+      MAX_ORDER_LINES,
+      `A sales order cannot exceed ${MAX_ORDER_LINES} lines`
+    ),
+});
+
+export type SalesOrderLinesFormValues = z.infer<
+  typeof salesOrderLinesFormSchema
+>;
+
+export const cancelSalesOrderFormSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(
+      CANCEL_REASON_MAX_LENGTH,
+      `Reason must be at most ${CANCEL_REASON_MAX_LENGTH} characters`
+    ),
+});
+
+export type CancelSalesOrderFormValues = z.infer<
+  typeof cancelSalesOrderFormSchema
+>;
+
+export function toSalesOrderLineRequests(
+  values: SalesOrderLinesFormValues
+): SalesOrderLineRequest[] {
+  return values.lines.map((line) => ({
+    product_id: line.product_id.trim(),
+    product_uom_id: line.product_uom_id.trim(),
+    entered_qty: parsePositiveNumber(line.entered_qty) ?? 0,
+  }));
+}
+
+export function toCreateSalesOrderPayload(
+  branchId: string,
+  values: SalesOrderLinesFormValues
+): CreateSalesOrderRequest {
+  return {
+    branch_id: branchId.trim(),
+    lines: toSalesOrderLineRequests(values),
+  };
+}
+
+export function toReplaceSalesOrderLinesPayload(
+  values: SalesOrderLinesFormValues
+): ReplaceSalesOrderLinesRequest {
+  return {
+    lines: toSalesOrderLineRequests(values),
+  };
+}
+
+export function toCancelSalesOrderPayload(
+  values: CancelSalesOrderFormValues
+): CancelSalesOrderRequest | undefined {
+  const trimmed = values.reason.trim();
+  return trimmed.length > 0 ? { reason: trimmed } : undefined;
+}
+
+export function cartItemsToOrderLineValues(
+  items: readonly CartItem[]
+): SalesOrderLineFormValues[] {
+  return items.map((item) => ({
+    product_id: item.productId,
+    product_uom_id: item.productUomId,
+    entered_qty: String(item.quantity),
+    product_name: item.productName,
+    product_sku: item.sku,
+    uom_code: item.uomName,
+    unit_price_preview: item.unitPrice,
+  }));
+}
+
+export function orderLinesToFormValues(
+  lines: readonly SalesOrderLine[]
+): SalesOrderLineFormValues[] {
+  return lines.map((line) => ({
+    product_id: line.product_id,
+    product_uom_id: line.product_uom_id,
+    entered_qty: String(line.entered_qty),
+    product_name: line.product_name ?? line.product_id,
+    product_sku: line.product_sku,
+    uom_code: line.uom_code,
+    unit_price_preview: line.unit_price_snapshot,
+  }));
+}
+
+export interface PickedCatalogLineInput {
+  readonly productId: string;
+  readonly productUomId: string;
+  readonly productName: string;
+  readonly sku: string | null;
+  readonly uomCode: string;
+  readonly quantity: number;
+  readonly unitPrice: number | null;
+}
+
+export function findMatchingOrderLineIndex(
+  lines: readonly SalesOrderLineFormValues[],
+  productId: string,
+  productUomId: string
+): number {
+  return lines.findIndex(
+    (line) =>
+      line.product_id === productId && line.product_uom_id === productUomId
+  );
+}
+
+export function toOrderLineFormValue(
+  picked: PickedCatalogLineInput,
+  existingLine?: SalesOrderLineFormValues | null
+): SalesOrderLineFormValues {
+  const existingQty = existingLine
+    ? (parsePositiveNumber(existingLine.entered_qty) ?? 0)
+    : 0;
+  return {
+    product_id: picked.productId,
+    product_uom_id: picked.productUomId,
+    entered_qty: String(existingQty + picked.quantity),
+    product_name: picked.productName,
+    product_sku: picked.sku,
+    uom_code: picked.uomCode,
+    unit_price_preview: picked.unitPrice,
+  };
+}
+
+export function toCartItemSnapshot(picked: PickedCatalogLineInput): CartItem {
+  return {
+    productId: picked.productId,
+    productUomId: picked.productUomId,
+    productName: picked.productName,
+    uomName: picked.uomCode,
+    sku: picked.sku ?? '',
+    quantity: picked.quantity,
+    unitPrice: picked.unitPrice,
+  };
+}
+
+export function buildBranchLookup(branches: readonly Branch[]) {
+  const active = branches.filter((branch) => branch.is_active);
+  const nameById = new Map<string, string>();
+  const filterOptions: Array<{ value: string; label: string }> = [
+    { value: '', label: 'All branches' },
+  ];
+  for (const branch of active) {
+    const label = `${branch.name} (${branch.branch_code})`;
+    nameById.set(branch.branch_id, label);
+    filterOptions.push({ value: branch.branch_id, label });
+  }
+  return { active, nameById, filterOptions };
+}
+
+export interface RepricingLineDelta {
+  readonly key: string;
+  readonly productName: string;
+  readonly uomCode: string;
+  readonly previousUnitPrice: number;
+  readonly updatedUnitPrice: number;
+  readonly previousLineTotal: number | null;
+  readonly updatedLineTotal: number;
+}
+
+export interface RepricingSummary {
+  readonly hasChanges: boolean;
+  readonly currencyCode: string;
+  readonly previousGrandTotal: number;
+  readonly updatedGrandTotal: number;
+  readonly grandTotalDelta: number;
+  readonly lineDeltas: readonly RepricingLineDelta[];
+}
+
+function lineCompositeKey(productId: string, productUomId: string): string {
+  return `${productId}:${productUomId}`;
+}
+
+function roundMoneyDelta(value: number): number {
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+/**
+ * Compares server-returned pricing on an updated draft order against the prior
+ * order snapshot (and optional catalog preview prices for newly added lines)
+ * so the cashier sees any repricing delta before checkout.
+ */
+export function computeRepricingDiffs(
+  previousOrder: SalesOrder,
+  updatedOrder: SalesOrder,
+  previewUnitPrices?: ReadonlyMap<string, number | null>
+): RepricingSummary {
+  const prevByKey = new Map<string, SalesOrderLine>();
+  for (const line of previousOrder.lines) {
+    prevByKey.set(lineCompositeKey(line.product_id, line.product_uom_id), line);
+  }
+
+  const lineDeltas: RepricingLineDelta[] = [];
+
+  for (const nextLine of updatedOrder.lines) {
+    const key = lineCompositeKey(nextLine.product_id, nextLine.product_uom_id);
+    const prevLine = prevByKey.get(key);
+    const baselineUnitPrice =
+      prevLine?.unit_price_snapshot ?? previewUnitPrices?.get(key) ?? null;
+
+    if (
+      baselineUnitPrice !== null &&
+      Math.abs(nextLine.unit_price_snapshot - baselineUnitPrice) > 1e-6
+    ) {
+      lineDeltas.push({
+        key,
+        productName: nextLine.product_name ?? nextLine.product_id,
+        uomCode: nextLine.uom_code ?? nextLine.product_uom_id,
+        previousUnitPrice: baselineUnitPrice,
+        updatedUnitPrice: nextLine.unit_price_snapshot,
+        previousLineTotal: prevLine ? prevLine.line_total : null,
+        updatedLineTotal: nextLine.line_total,
+      });
+    }
+  }
+
+  const grandTotalDelta = roundMoneyDelta(
+    updatedOrder.estimated_grand_total - previousOrder.estimated_grand_total
+  );
+
+  const hasChanges = lineDeltas.length > 0 || Math.abs(grandTotalDelta) > 1e-6;
+
+  return {
+    hasChanges,
+    currencyCode: updatedOrder.currency_code,
+    previousGrandTotal: previousOrder.estimated_grand_total,
+    updatedGrandTotal: updatedOrder.estimated_grand_total,
+    grandTotalDelta,
+    lineDeltas,
+  };
+}

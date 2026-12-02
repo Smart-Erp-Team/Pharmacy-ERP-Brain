@@ -11,23 +11,29 @@
 import type {
   AddressDto,
   BranchScope,
+  CanonicalCapabilitiesDto,
   ErpRuntimeMode,
+  ErpStage,
   ErrorCode,
   NormalizedAddress,
   NormalizedApiErrorBody,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
+  NormalizedCanonicalCapabilities,
   NormalizedCurrentUser,
   NormalizedLoginResponse,
   PermissionScope,
+  Stage1PermissionScope,
   UserRole,
 } from '../../types/api';
 
 export type {
+  CanonicalCapabilitiesDto,
   NormalizedAddress,
   NormalizedApiErrorBody,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
+  NormalizedCanonicalCapabilities,
   NormalizedCurrentUser,
   NormalizedLoginResponse,
 };
@@ -72,12 +78,21 @@ export const ERP_RUNTIME_MODES = [
   'BranchLocal',
 ] as const satisfies readonly ErpRuntimeMode[];
 
-export const PERMISSION_SCOPES = [
+export const ERP_STAGES = [1, 2] as const satisfies readonly ErpStage[];
+
+export const STAGE1_PERMISSION_SCOPES = [
   'user:admin',
   'inventory:read',
   'inventory:write',
   'sales:read',
   'sales:write',
+] as const satisfies readonly Stage1PermissionScope[];
+
+export const PERMISSION_SCOPES = [
+  ...STAGE1_PERMISSION_SCOPES,
+  'return:read',
+  'return:write',
+  'sync:retry',
 ] as const satisfies readonly PermissionScope[];
 
 export const ERROR_CODES = [
@@ -92,6 +107,7 @@ export const ERROR_CODES = [
   'IDEMPOTENCY_MISMATCH',
   'VALIDATION_ERROR',
   'EXPIRY_POLICY_VIOLATION',
+  'SYNC_CURSOR_EXPIRED',
   'INTERNAL_SERVER_ERROR',
 ] as const satisfies readonly ErrorCode[];
 
@@ -109,6 +125,14 @@ export function isErpRuntimeMode(value: unknown): value is ErpRuntimeMode {
   return (
     typeof value === 'string' &&
     ERP_RUNTIME_MODES.some((mode) => mode === value)
+  );
+}
+
+export function isErpStage(value: unknown): value is ErpStage {
+  return (
+    typeof value === 'number' &&
+    Number.isInteger(value) &&
+    ERP_STAGES.some((stage) => stage === value)
   );
 }
 
@@ -399,7 +423,7 @@ export function normalizeCurrentUser(
         throw new ContractValidationError(
           formatValidationMessage(
             `scopes[${index}]`,
-            'must be a valid Stage 1 PermissionScope',
+            'must be a valid PermissionScope',
             endpoint
           ),
           endpoint
@@ -492,5 +516,86 @@ export function normalizeAddress(raw: unknown, endpoint?: string): AddressDto {
     region: requireNullableString(raw, 'region', endpoint),
     postal_code: requireNullableString(raw, 'postal_code', endpoint),
     country_code: requireString(raw, 'country_code', endpoint),
+  };
+}
+
+/**
+ * Validates and normalizes a `CanonicalCapabilitiesDto` payload returned by
+ * `GET /api/v1/canonical/capabilities` across Stage 1 and Stage 2 (`Cloud` or
+ * `BranchLocal`).
+ */
+export function normalizeCanonicalCapabilities(
+  raw: unknown,
+  endpoint?: string
+): CanonicalCapabilitiesDto {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'CanonicalCapabilitiesDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  const rawStage = requireInteger(raw, 'stage', endpoint);
+  if (!isErpStage(rawStage)) {
+    throw new ContractValidationError(
+      formatValidationMessage('stage', 'must be 1 or 2', endpoint),
+      endpoint
+    );
+  }
+
+  const runtime_mode = requireEnum(
+    raw,
+    'runtime_mode',
+    isErpRuntimeMode,
+    endpoint
+  );
+
+  const supported_reads = requireArray(
+    raw,
+    'supported_reads',
+    (item, index) => {
+      if (typeof item !== 'string' || item.trim().length === 0) {
+        throw new ContractValidationError(
+          formatValidationMessage(
+            `supported_reads[${index}]`,
+            'must be a non-empty string',
+            endpoint
+          ),
+          endpoint
+        );
+      }
+      return item;
+    },
+    endpoint
+  );
+
+  const supported_writes = requireArray(
+    raw,
+    'supported_writes',
+    (item, index) => {
+      if (typeof item !== 'string' || item.trim().length === 0) {
+        throw new ContractValidationError(
+          formatValidationMessage(
+            `supported_writes[${index}]`,
+            'must be a non-empty string',
+            endpoint
+          ),
+          endpoint
+        );
+      }
+      return item;
+    },
+    endpoint
+  );
+
+  return {
+    stage: rawStage,
+    runtime_mode,
+    supported_reads,
+    supported_writes,
   };
 }

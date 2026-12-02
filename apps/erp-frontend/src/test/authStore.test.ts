@@ -1,3 +1,4 @@
+/** @vitest-environment jsdom */
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -7,8 +8,10 @@ import { authService } from '../features/auth/api/authService';
 import { handlers, resetMockAuth } from '../mocks/handlers';
 import { IDEMPOTENCY_KEY_HEADER } from '../lib/api/idempotency';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
+import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { useAuthStore } from '../stores/authStore';
+import { useCartStore, type CartItem } from '../stores/cartStore';
 
 const server = setupServer(...handlers);
 
@@ -17,8 +20,15 @@ afterAll(() => server.close());
 
 beforeEach(() => {
   server.resetHandlers();
+  window.sessionStorage.clear();
   resetMockAuth();
   tokenStorage.clearTokens();
+  posSessionStorage.clearAllPosSessionStorage();
+  useCartStore.setState({
+    userId: null,
+    branchId: null,
+    items: [],
+  });
   useAuthStore.setState({
     currentUser: null,
     organizationCode: null,
@@ -331,5 +341,230 @@ describe('authStore (Stage 1)', () => {
     useAuthStore.getState().syncCurrentUser(admin);
     expect(useAuthStore.getState().currentUser?.role).toBe('Admin');
     expect(useAuthStore.getState().activeBranchId).toBe(branchB);
+  });
+});
+
+describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
+  const BRANCH_DT = '11111111-2222-4111-8111-000000000001';
+  const BRANCH_NS = '11111111-2222-4111-8111-000000000002';
+
+  const SAMPLE_CART_ITEM: CartItem = {
+    productId: '22222222-1111-4111-8111-000000000001',
+    productUomId: '33333333-1111-4111-8111-000000000001',
+    productName: 'Amoxicillin 500mg',
+    uomName: 'Box',
+    sku: 'AMX-500',
+    quantity: 2,
+    unitPrice: 45.5,
+  };
+
+  function seedCartAndPendingAttempt(userId: string, branchId: string) {
+    useCartStore.getState().setScope(userId, branchId);
+    useCartStore.getState().addItem(SAMPLE_CART_ITEM);
+    posSessionStorage.setPendingAttempt(
+      {
+        branchId,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      },
+      'idem-stage2-attempt-key'
+    );
+  }
+
+  it('preserves unsaved cart snapshot and pending idempotency attempt across Refresh', async () => {
+    const loginResult = await authService.login({
+      organization_code: 'MEDCARE',
+      username: 'sarah.pharm@medcare.test',
+      password: 'password123',
+    });
+    const userId = loginResult.user.user_id;
+
+    seedCartAndPendingAttempt(userId, BRANCH_DT);
+
+    // Simulate page refresh wiping in-memory Zustand stores while sessionStorage persists
+    useAuthStore.setState({
+      currentUser: null,
+      organizationCode: null,
+      activeBranchId: null,
+      isAuthenticated: false,
+      isInitializing: true,
+      initError: null,
+    });
+    useCartStore.setState({ userId: null, branchId: null, items: [] });
+
+    await useAuthStore.getState().initialize();
+
+    const authState = useAuthStore.getState();
+    expect(authState.isAuthenticated).toBe(true);
+    expect(authState.currentUser?.user_id).toBe(userId);
+    expect(authState.activeBranchId).toBe(BRANCH_DT);
+
+    expect(useCartStore.getState().hydrateFromSession(userId, BRANCH_DT)).toBe(
+      true
+    );
+    expect(useCartStore.getState().items).toEqual([SAMPLE_CART_ITEM]);
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })?.idempotencyKey
+    ).toBe('idem-stage2-attempt-key');
+  });
+
+  it('resetSession() clears cart store and all POS sessionStorage entries', () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    useAuthStore.setState({
+      currentUser: admin,
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    seedCartAndPendingAttempt(admin.user_id, BRANCH_DT);
+
+    useAuthStore.getState().resetSession();
+
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(useCartStore.getState().userId).toBeNull();
+    expect(useCartStore.getState().branchId).toBeNull();
+    expect(
+      posSessionStorage.readCartSnapshot(admin.user_id, BRANCH_DT)
+    ).toBeNull();
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })
+    ).toBeNull();
+  });
+
+  it('logout() clears cart store and all POS sessionStorage entries', async () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    tokenStorage.setTokens('test_token', 'test_refresh_token');
+    tokenStorage.setOrganizationCode('MEDCARE');
+    useAuthStore.setState({
+      currentUser: admin,
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    seedCartAndPendingAttempt(admin.user_id, BRANCH_DT);
+
+    server.use(
+      http.post(
+        '*/api/v1/auth/logout',
+        () => new HttpResponse(null, { status: 204 })
+      )
+    );
+
+    await useAuthStore.getState().logout();
+
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(
+      posSessionStorage.readCartSnapshot(admin.user_id, BRANCH_DT)
+    ).toBeNull();
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })
+    ).toBeNull();
+  });
+
+  it('setActiveBranch() clears cart and POS sessionStorage only when the active branch actually changes', () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    useAuthStore.setState({
+      currentUser: admin,
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    seedCartAndPendingAttempt(admin.user_id, BRANCH_DT);
+
+    // Selecting the SAME branch keeps cart and pending attempt intact
+    useAuthStore.getState().setActiveBranch(BRANCH_DT);
+    expect(useCartStore.getState().items).toHaveLength(1);
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })?.idempotencyKey
+    ).toBe('idem-stage2-attempt-key');
+
+    // Switching to a DIFFERENT branch clears cart and POS sessionStorage
+    useAuthStore.getState().setActiveBranch(BRANCH_NS);
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_NS);
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(
+      posSessionStorage.readCartSnapshot(admin.user_id, BRANCH_DT)
+    ).toBeNull();
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })
+    ).toBeNull();
+  });
+
+  it('syncCurrentUser() clears cart and POS sessionStorage when reconciling to a different activeBranchId', () => {
+    const pharmacist = normalizeCurrentUser(authTokenPairFixture.user);
+    useAuthStore.setState({
+      currentUser: {
+        ...pharmacist,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT, BRANCH_NS],
+      },
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_NS,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    seedCartAndPendingAttempt(pharmacist.user_id, BRANCH_NS);
+
+    // Reconciling where BRANCH_NS is still allowed preserves cart & pending attempt
+    useAuthStore.getState().syncCurrentUser({
+      ...pharmacist,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_DT, BRANCH_NS],
+    });
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_NS);
+    expect(useCartStore.getState().items).toHaveLength(1);
+
+    // Reconciling away from BRANCH_NS to BRANCH_DT clears cart & pending attempt
+    useAuthStore.getState().syncCurrentUser({
+      ...pharmacist,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_DT],
+    });
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT);
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(
+      posSessionStorage.readCartSnapshot(pharmacist.user_id, BRANCH_NS)
+    ).toBeNull();
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_NS,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+      })
+    ).toBeNull();
   });
 });

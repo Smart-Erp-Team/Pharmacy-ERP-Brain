@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { getVisibleNavGroups, isNavItemVisible, NAV_GROUPS } from './navItems';
-import type { PermissionScope, Role, RuntimeMode } from '../types/api';
+import type {
+  ErpStage,
+  PermissionScope,
+  Role,
+  RuntimeMode,
+} from '../types/api';
 
 const ALL_ITEMS = NAV_GROUPS.flatMap((group) => group.items);
 
@@ -16,6 +21,9 @@ const overviewItem = findItem('Overview');
 const branchEnrollmentItem = findItem('Branch Enrollment');
 const branchesItem = findItem('Branches');
 const employeesItem = findItem('Employees');
+const salesOrdersItem = findItem('Sales Orders');
+const salesInvoicesItem = findItem('Sales Invoices');
+const salesReturnsItem = findItem('Sales Returns');
 
 const ADMIN_SCOPES: readonly PermissionScope[] = [
   'user:admin',
@@ -40,10 +48,11 @@ const CASHIER_SCOPES: readonly PermissionScope[] = [
 const getVisibleLabels = (
   roles: readonly Role[],
   scopes: readonly PermissionScope[],
-  runtime: RuntimeMode | null
+  runtime: RuntimeMode | null,
+  stage?: ErpStage | null
 ): string[] =>
-  getVisibleNavGroups(NAV_GROUPS, { roles, scopes, runtime }).flatMap((group) =>
-    group.items.map((item) => item.label)
+  getVisibleNavGroups(NAV_GROUPS, { roles, scopes, runtime, stage }).flatMap(
+    (group) => group.items.map((item) => item.label)
   );
 
 describe('Navigation visibility', () => {
@@ -172,6 +181,88 @@ describe('Navigation visibility', () => {
     expect(scopedOutGroups.map((group) => group.title)).toEqual([
       'Workspace',
       'Organization & Identity',
+    ]);
+  });
+
+  it('hides Stage 2 sales nav items when stage is omitted, null, or 1', () => {
+    for (const item of [salesOrdersItem, salesInvoicesItem, salesReturnsItem]) {
+      expect(
+        isNavItemVisible(item, {
+          roles: ['Admin'],
+          scopes: ADMIN_SCOPES,
+          runtime: 'Cloud',
+        })
+      ).toBe(false);
+      expect(
+        isNavItemVisible(item, {
+          roles: ['Admin'],
+          scopes: ADMIN_SCOPES,
+          runtime: 'BranchLocal',
+          stage: null,
+        })
+      ).toBe(false);
+      expect(
+        isNavItemVisible(item, {
+          roles: ['Cashier'],
+          scopes: CASHIER_SCOPES,
+          runtime: 'BranchLocal',
+          stage: 1,
+        })
+      ).toBe(false);
+    }
+  });
+
+  it('shows Stage 2 sales nav items when stage is 2 with sales:read across roles and runtimes, and hides them without sales:read', () => {
+    for (const runtime of ['Cloud', 'BranchLocal'] as const) {
+      for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+        for (const item of [
+          salesOrdersItem,
+          salesInvoicesItem,
+          salesReturnsItem,
+        ]) {
+          expect(
+            isNavItemVisible(item, {
+              roles: [role],
+              scopes: ['sales:read'],
+              runtime,
+              stage: 2,
+            })
+          ).toBe(true);
+          expect(
+            isNavItemVisible(item, {
+              roles: [role],
+              scopes: ['inventory:read'],
+              runtime,
+              stage: 2,
+            })
+          ).toBe(false);
+        }
+      }
+    }
+
+    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
+      'Overview',
+      'Products',
+      'Inventory',
+      'Sales Orders',
+      'Sales Invoices',
+      'Sales Returns',
+      'Branch Enrollment',
+      'Branches',
+      'Employees',
+      'User Accounts',
+    ]);
+
+    expect(
+      getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', 2)
+    ).toEqual([
+      'Overview',
+      'Products',
+      'Inventory',
+      'Sales Orders',
+      'Sales Invoices',
+      'Sales Returns',
+      'Branches',
     ]);
   });
 });

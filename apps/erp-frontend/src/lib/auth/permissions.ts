@@ -1,19 +1,28 @@
 /**
- * Pharmacy ERP — Roles, Scopes, Runtime and Branch Permissions (Stage 1)
+ * Pharmacy ERP — Roles, Scopes, Runtime and Branch Permissions (Stage 1 + Stage 2)
  *
  * The single place where every permission decision is made (skill `routing-auth`).
  * Two authoritative sources come from the flat `CurrentUserDto` (`/auth/me`):
  * - `role`   → who the user is (Admin | Pharmacist | Cashier)
- * - `scopes` → what the user may do (the Stage 1 closed 5-scope PermissionScope vocabulary)
+ * - `scopes` → what the user may do (Stage 1 closed 5-scope vocabulary +
+ *              Stage 2 `return:read`, `return:write`, and Cloud Org Admin `sync:retry`)
  * Plus the deployment context: `runtime_mode` (Cloud | BranchLocal) and branch scope.
  */
 
-import { ERP_RUNTIME_MODES, USER_ROLES, isUserRole } from '../api/normalizers';
+import {
+  ERP_RUNTIME_MODES,
+  PERMISSION_SCOPES,
+  STAGE1_PERMISSION_SCOPES,
+  USER_ROLES,
+  isUserRole,
+} from '../api/normalizers';
 import type {
   BranchScope,
   CurrentUser,
   ErpRuntimeMode,
+  ErpStage,
   PermissionScope,
+  Stage1PermissionScope,
   UserRole,
 } from '../../types/api';
 
@@ -21,11 +30,19 @@ export const VALID_ROLES: readonly UserRole[] = USER_ROLES;
 
 export const VALID_RUNTIMES: readonly ErpRuntimeMode[] = ERP_RUNTIME_MODES;
 
+export const STAGE1_VALID_SCOPES: readonly Stage1PermissionScope[] =
+  STAGE1_PERMISSION_SCOPES;
+
+export const VALID_SCOPES: readonly PermissionScope[] = PERMISSION_SCOPES;
+
 /**
- * Exact emitted JWT `scopes[]` per role (Stage 1 closed 5-scope vocabulary,
- * contracts/FRONTEND.md §3.3).
+ * Exact emitted JWT `scopes[]` per role for Stage 1 (closed 5-scope vocabulary,
+ * `contracts/FRONTEND.md §3.3`). Preserved verbatim for Stage 1 parity.
  */
-export const ROLE_PERMISSIONS: Record<UserRole, readonly PermissionScope[]> = {
+export const ROLE_PERMISSIONS: Record<
+  UserRole,
+  readonly Stage1PermissionScope[]
+> = {
   Admin: [
     'user:admin',
     'inventory:read',
@@ -36,6 +53,58 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly PermissionScope[]> = {
   Pharmacist: ['inventory:read', 'inventory:write', 'sales:read'],
   Cashier: ['inventory:read', 'sales:read', 'sales:write'],
 } as const;
+
+/**
+ * Emitted JWT `scopes[]` per role once Stage 2 activates (`contracts/FRONTEND.md §9`).
+ * Note: `sync:retry` is emitted exclusively for `Admin` with `branch_scope === 'ALL'`
+ * on the `Cloud` runtime (`AH-06`).
+ */
+export const STAGE2_ROLE_PERMISSIONS: Record<
+  UserRole,
+  readonly PermissionScope[]
+> = {
+  Admin: [
+    ...ROLE_PERMISSIONS.Admin,
+    'return:read',
+    'return:write',
+    'sync:retry',
+  ],
+  Pharmacist: [...ROLE_PERMISSIONS.Pharmacist, 'return:read', 'return:write'],
+  Cashier: [...ROLE_PERMISSIONS.Cashier, 'return:read', 'return:write'],
+} as const;
+
+export interface RolePermissionContext {
+  readonly stage?: ErpStage;
+  readonly runtime?: ErpRuntimeMode;
+  readonly branchScope?: BranchScope;
+}
+
+/**
+ * Returns the expected emitted JWT scopes for a role given the active stage and
+ * optional runtime / branch scope context (`contracts/FRONTEND.md §§3.3, 9`).
+ */
+export function getExpectedRolePermissions(
+  role: UserRole,
+  context: RolePermissionContext = {}
+): readonly PermissionScope[] {
+  const stage = context.stage ?? 1;
+  if (stage === 1) {
+    return ROLE_PERMISSIONS[role];
+  }
+
+  const stage2Scopes = STAGE2_ROLE_PERMISSIONS[role];
+  if (role !== 'Admin') {
+    return stage2Scopes;
+  }
+
+  const canReceiveSyncRetry =
+    (context.runtime === undefined || context.runtime === 'Cloud') &&
+    (context.branchScope === undefined || context.branchScope === 'ALL');
+
+  return canReceiveSyncRetry
+    ? stage2Scopes
+    : stage2Scopes.filter((scope) => scope !== 'sync:retry');
+}
 
 export function isValidRole(role: string): role is UserRole {
   return isUserRole(role);
@@ -102,6 +171,61 @@ export function isAllowedBranch(
   if (!currentUser) return false;
   if (currentUser.branch_scope === 'ALL') return true;
   return currentUser.branch_ids.includes(branchId);
+}
+
+/**
+ * Stage 2 sales read check (`GET /sales-orders*`, `/sales-invoices*`, `/sales-returns*`).
+ * Allowed on both `Cloud` and `BranchLocal` whenever `sales:read` is present.
+ */
+export function canReadSales(
+  scopes: readonly PermissionScope[] | undefined
+): boolean {
+  return hasPermission(scopes, 'sales:read');
+}
+
+/**
+ * Stage 2 POS sales-order write check (`POST /sales-orders`, `PUT .../lines`,
+ * `POST .../complete`, `POST .../cancel`). Strictly `BranchLocal` + `sales:write`.
+ */
+export function canWriteSalesOrders(
+  runtime: ErpRuntimeMode | null | undefined,
+  scopes: readonly PermissionScope[] | undefined
+): boolean {
+  return (
+    isAllowedRuntime(runtime, ['BranchLocal']) &&
+    hasPermission(scopes, 'sales:write')
+  );
+}
+
+/**
+ * Stage 2 sales return creation check (`POST /sales-returns`).
+ * Strictly `BranchLocal` + `return:write`.
+ */
+export function canCreateSalesReturn(
+  runtime: ErpRuntimeMode | null | undefined,
+  scopes: readonly PermissionScope[] | undefined
+): boolean {
+  return (
+    isAllowedRuntime(runtime, ['BranchLocal']) &&
+    hasPermission(scopes, 'return:write')
+  );
+}
+
+/**
+ * Stage 2 offline sync retry check (`POST /sync/operations/{operationId}/retry`).
+ * Strictly `Cloud` + `Admin` role + `branch_scope === 'ALL'` + `sync:retry` scope.
+ */
+export function canRetrySync(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['Cloud']) &&
+    currentUser.role === 'Admin' &&
+    currentUser.branch_scope === 'ALL' &&
+    hasPermission(currentUser.scopes, 'sync:retry')
+  );
 }
 
 /**
