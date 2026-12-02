@@ -8,10 +8,14 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${POSTGRES_DB:-erp_db}
+      ERP_MIGRATOR_PASSWORD: ${ERP_MIGRATOR_PASSWORD:-DevMigratorPass123!}
+      ERP_APP_PASSWORD: ${ERP_APP_PASSWORD:-DevAppPass123!}
     ports:
       - "5432:5432"
     volumes:
       - erp_db_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+      - ../apps/erp-backend/src/PharmacyERP.Infrastructure/Persistence/Security/provision_db_roles.sql:/opt/sql/provision_db_roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-erp_db}"]
       interval: 5s
@@ -20,7 +24,23 @@ services:
     networks:
       - pharmacy-net
 
-  # 2. AI Brain Derived Intelligence Database (PostgreSQL)
+  # 2. One-off EF Core Database Migrator
+  erp-migrator:
+    build:
+      context: ..
+      dockerfile: apps/erp-backend/Dockerfile
+      target: migrator
+    container_name: pharmacy-erp-migrator
+    restart: "no"
+    environment:
+      ERP_MIGRATOR_CONNECTION: Host=erp_db;Port=5432;Database=${POSTGRES_DB:-erp_db};Username=erp_migrator;Password=${ERP_MIGRATOR_PASSWORD:-DevMigratorPass123!};
+    depends_on:
+      erp_db:
+        condition: service_healthy
+    networks:
+      - pharmacy-net
+
+  # 3. AI Brain Derived Intelligence Database (PostgreSQL)
   brain_db:
     image: postgres:16-alpine
     container_name: pharmacy-brain-db
@@ -41,7 +61,7 @@ services:
     networks:
       - pharmacy-net
 
-  # 3. Event Bus and Cache (Redis)
+  # 4. Event Bus and Cache (Redis)
   redis:
     image: redis:alpine
     container_name: pharmacy-redis
@@ -56,25 +76,29 @@ services:
     networks:
       - pharmacy-net
 
-  # 4. .NET 10 ERP Backend API
+  # 5. .NET 10 ERP Backend API (uses least-privilege erp_app role)
   erp-backend:
     build:
       context: ..
       dockerfile: apps/erp-backend/Dockerfile
+      target: final
     container_name: pharmacy-backend
     restart: unless-stopped
     environment:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
-      ConnectionStrings__DefaultConnection: Host=erp_db;Port=5432;Database=${POSTGRES_DB:-erp_db};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres};
+      ERP_RUNTIME_MODE: ${ERP_RUNTIME_MODE:-Cloud}
+      ConnectionStrings__DefaultConnection: Host=erp_db;Port=5432;Database=${POSTGRES_DB:-erp_db};Username=erp_app;Password=${ERP_APP_PASSWORD:-DevAppPass123!};
     depends_on:
       erp_db:
         condition: service_healthy
+      erp-migrator:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
     networks:
       - pharmacy-net
 
-  # 5. React + Vite Frontend
+  # 6. React + Vite Frontend
   erp-frontend:
     build:
       context: ..
@@ -86,7 +110,7 @@ services:
     networks:
       - pharmacy-net
 
-  # 6. AI Brain HTTP Service
+  # 7. AI Brain HTTP Service
   brain_api:
     build:
       context: ../apps/brain
@@ -113,7 +137,7 @@ services:
     networks:
       - pharmacy-net
 
-  # 7. Central Nginx API Gateway
+  # 8. Central Nginx API Gateway
   gateway:
     image: nginx:alpine
     container_name: pharmacy-gateway
