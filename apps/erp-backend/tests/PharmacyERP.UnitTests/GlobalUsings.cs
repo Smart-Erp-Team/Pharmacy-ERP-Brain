@@ -33,6 +33,9 @@ global using PharmacyERP.Application.Features.Integration.Services.Implementatio
 global using PharmacyERP.Application.Features.Inventory.Interfaces;
 global using PharmacyERP.Application.Features.Inventory.Services.Implementations;
 global using PharmacyERP.Application.Features.Sales.DTOs;
+global using PharmacyERP.Application.Features.Sales.Repositories.Interfaces;
+global using PharmacyERP.Application.Features.Sales.Services.Implementations;
+global using PharmacyERP.Application.Features.Sales.Services.Interfaces;
 global using PharmacyERP.Application.Features.Sales.Validators;
 global using PharmacyERP.Application.Features.Sync.Contracts;
 global using PharmacyERP.Application.Features.Sync.DTOs;
@@ -51,4 +54,5 @@ global using PharmacyERP.Infrastructure.Auth;
 global using PharmacyERP.Infrastructure.Persistence.Database;
 global using PharmacyERP.Infrastructure.Persistence.Repositories.Catalog;
 global using PharmacyERP.Infrastructure.Persistence.Repositories.Identity;
+global using PharmacyERP.Infrastructure.Persistence.Repositories.Sales;
 global using PharmacyERP.Infrastructure.Services.Context;
