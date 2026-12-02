@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using PharmacyERP.Application.Features.Sync.Services.Interfaces;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 
 namespace PharmacyERP.Infrastructure.Extensions;
@@ -12,6 +14,9 @@ public static class SyncDependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
+
+        var minRetainedEventSequence = Math.Max(0L, configuration.GetValue<long>("Sync:MinRetainedEventSequence", 0L));
+        services.Replace(ServiceDescriptor.Singleton(new SyncPullOptions(minRetainedEventSequence)));
 
         services.AddScoped<ISyncBranchCursorRepository, SyncBranchCursorRepository>();
         services.AddScoped<ISyncOutboxRepository, SyncOutboxRepository>();
