@@ -213,10 +213,11 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
         }
 
         int totalCount = await query.CountAsync(ct);
+        int skip = (int)Math.Min((long)(safePage - 1) * safePageSize, int.MaxValue);
         var items = await query
             .OrderByDescending(order => order.CreatedAt)
             .ThenByDescending(order => order.SalesOrderId)
-            .Skip((safePage - 1) * safePageSize)
+            .Skip(skip)
             .Take(safePageSize)
             .Select(order => new SalesOrderSummaryDto(
                 order.SalesOrderId,
