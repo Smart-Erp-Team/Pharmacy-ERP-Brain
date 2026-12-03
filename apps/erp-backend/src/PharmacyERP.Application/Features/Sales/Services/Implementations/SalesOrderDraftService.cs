@@ -5,6 +5,7 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
 {
     public const string CreateScope = "sales.orders.create";
     public const string ReplaceLinesScope = "sales.orders.replace-lines";
+    public const string CancelScope = "sales.orders.cancel";
 
     private readonly ISalesOrderDraftRepository _draftRepo;
     private readonly IBranchRepository _branchRepo;
@@ -125,6 +126,113 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    public async Task<Result<SalesOrderDto>> CancelDraftAsync(Guid salesOrderId, CancelSalesOrderRequest request, CancellationToken ct = default)
+    {
+        var errors = SalesOrderValidators.ValidateCancel(request);
+        if (errors.Count > 0) return Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, errors);
+        var guard = CheckContext(null);
+        if (guard is not null) return guard;
+        if (salesOrderId == Guid.Empty) return Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+
+        Guid organizationId = _tenantContext.OrganizationId!.Value;
+        string key = request.IdempotencyKey!.Trim();
+        var normalized = request with { IdempotencyKey = key };
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var order = await _draftRepo.GetForUpdateWithLinesAsync(organizationId, salesOrderId, ct);
+            if (order is null) return await RollbackFailureAsync(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+            if (!_currentUser.CanAccessBranch(order.BranchId))
+                return await RollbackFailureAsync(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+            if (_runtimeMode.EnrolledBranchId.HasValue && _runtimeMode.EnrolledBranchId.Value != order.BranchId)
+                return await RollbackFailureAsync(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+
+            var check = await CheckIdempotency(CancelScope, key, order.BranchId, normalized, ct);
+            if (check is not null) return check;
+            if (order.OrderStatus != SalesOrderStatus.DRAFT)
+                return await RollbackFailureAsync(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
+
+            var before = Map(order, new Dictionary<Guid, Product>(), new Dictionary<Guid, ProductUom>());
+            order.Cancel();
+            var after = Map(order, new Dictionary<Guid, Product>(), new Dictionary<Guid, ProductUom>());
+            await _auditLogger.LogAsync("CANCEL", "sales", "SALES_ORDER", order.SalesOrderId,
+                before, new { order = after, reason = request.Reason }, order.BranchId, ct: ct);
+            await _idempotency.PersistResponseAsync(CancelScope, key, order.BranchId, normalized, after, ct);
+            await _unitOfWork.CommitTransactionAsync(ct);
+            return Result<SalesOrderDto>.Success(after);
+        }
+        catch (IntegrationDomainException exception) when (IsIdempotencyMismatch(exception))
+        {
+            return await RollbackFailureAsync(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<Result<PagedResult<SalesOrderSummaryDto>>> GetOrdersAsync(SalesOrderQueryFilter filter, CancellationToken ct = default)
+    {
+        var paginationErrors = SalesOrderValidators.ValidatePagination(filter.Page, filter.PageSize);
+        var dateErrors = SalesOrderValidators.ValidateDateRange(filter.FromDate, filter.ToDate);
+        var errors = paginationErrors.Concat(dateErrors).ToArray();
+        if (errors.Length > 0)
+            return Result<PagedResult<SalesOrderSummaryDto>>.Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, errors);
+
+        var guard = CheckReadContext();
+        if (guard is not null) return Result<PagedResult<SalesOrderSummaryDto>>.Failure(guard.ErrorCode!.Value, guard.ErrorMessage!, guard.ErrorDetails);
+        if (filter.BranchId.HasValue && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+            return Result<PagedResult<SalesOrderSummaryDto>>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+
+        Guid organizationId = _tenantContext.OrganizationId!.Value;
+        IReadOnlyCollection<Guid>? allowedBranchIds = string.Equals(_currentUser.BranchScope, "ALL", StringComparison.Ordinal)
+            ? null : _currentUser.AuthorizedBranchIds;
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var result = await _draftRepo.GetPagedAsync(organizationId, allowedBranchIds, filter, ct);
+            return Result<PagedResult<SalesOrderSummaryDto>>.Success(result);
+        }
+        finally
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    public async Task<Result<SalesOrderDto>> GetOrderByIdAsync(Guid salesOrderId, CancellationToken ct = default)
+    {
+        var guard = CheckReadContext();
+        if (guard is not null) return guard;
+        if (salesOrderId == Guid.Empty) return Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+        Guid organizationId = _tenantContext.OrganizationId!.Value;
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var dto = await _draftRepo.GetDetailByIdAsync(organizationId, salesOrderId, ct);
+            if (dto is null) return Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+            if (!_currentUser.CanAccessBranch(dto.BranchId))
+                return Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+            return Result<SalesOrderDto>.Success(dto);
+        }
+        finally
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    private Result<SalesOrderDto>? CheckReadContext()
+    {
+        if (!_currentUser.IsAuthenticated || !_tenantContext.IsTenantBound
+            || !_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId == Guid.Empty)
+            return Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        if (_currentUser.Role != UserRole.Admin.ToString()
+            && _currentUser.Role != UserRole.Pharmacist.ToString()
+            && _currentUser.Role != UserRole.Cashier.ToString())
+            return Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+        return null;
     }
 
     private Result<SalesOrderDto>? CheckContext(Guid? branchId)
