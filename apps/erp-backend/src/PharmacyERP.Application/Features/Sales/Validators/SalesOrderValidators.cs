@@ -124,6 +124,17 @@ public static class SalesOrderValidators
         return errors;
     }
 
+    /// <summary>Validates the optional trimmed invoice number search term.</summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateInvoiceNo(string? invoiceNo)
+    {
+        if (invoiceNo?.Trim().Length > 40)
+        {
+            return [new ApiErrorDetailDto("invoice_no", "Invoice number search cannot exceed 40 characters.")];
+        }
+
+        return Array.Empty<ApiErrorDetailDto>();
+    }
+
     private static void ValidateIdempotencyKey(string? idempotencyKey, List<ApiErrorDetailDto> errors)
     {
         if (string.IsNullOrWhiteSpace(idempotencyKey))

@@ -39,6 +39,7 @@ public sealed class SalesInvoiceQueryService : ISalesInvoiceQueryService
 
         var validationErrors = SalesOrderValidators.ValidatePagination(filter.Page, filter.PageSize)
             .Concat(SalesOrderValidators.ValidateDateRange(filter.FromDate, filter.ToDate))
+            .Concat(SalesOrderValidators.ValidateInvoiceNo(filter.InvoiceNo))
             .ToArray();
         if (validationErrors.Length > 0)
         {

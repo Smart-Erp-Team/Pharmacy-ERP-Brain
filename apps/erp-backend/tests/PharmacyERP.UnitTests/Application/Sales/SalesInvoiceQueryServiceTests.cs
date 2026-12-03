@@ -119,6 +119,24 @@ public sealed class SalesInvoiceQueryServiceTests
             It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public async Task GetInvoicesAsync_RejectsInvoiceNumberLongerThan40CharactersAfterTrim()
+    {
+        var service = CreateService(out var unitOfWork, out var repository);
+        string invoiceNo = $" {new string('X', 41)} ";
+
+        var result = await service.GetInvoicesAsync(new SalesInvoiceQueryFilter(null, invoiceNo, null, null, null));
+
+        Assert.Equal(ErrorCode.VALIDATION_ERROR, result.ErrorCode);
+        Assert.Equal("invoice_no", Assert.Single(result.ErrorDetails!).Field);
+        unitOfWork.Verify(unit => unit.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+        repository.Verify(repo => repo.GetPagedAsync(
+            It.IsAny<Guid>(),
+            It.IsAny<IReadOnlyCollection<Guid>?>(),
+            It.IsAny<SalesInvoiceQueryFilter>(),
+            It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     [Theory]
     [InlineData(false, true)]
     [InlineData(true, false)]

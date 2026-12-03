@@ -154,9 +154,10 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             if (order.OrderStatus != SalesOrderStatus.DRAFT)
                 return await RollbackFailureAsync(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
 
-            var before = Map(order, new Dictionary<Guid, Product>(), new Dictionary<Guid, ProductUom>());
+            var displayData = await LoadDisplayDataAsync(organizationId, order, ct);
+            var before = Map(order, displayData.Products, displayData.Uoms, displayData.EmployeeNames);
             order.Cancel();
-            var after = Map(order, new Dictionary<Guid, Product>(), new Dictionary<Guid, ProductUom>());
+            var after = Map(order, displayData.Products, displayData.Uoms, displayData.EmployeeNames);
             await _auditLogger.LogAsync("CANCEL", "sales", "SALES_ORDER", order.SalesOrderId,
                 before, new { order = after, reason = request.Reason }, order.BranchId, ct: ct);
             await _idempotency.PersistResponseAsync(CancelScope, key, order.BranchId, normalized, after, ct);
@@ -291,14 +292,33 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
                 line.EnteredQty, uom.ConversionToBase, uom.SaleUnitPrice!.Value, 0m, product.TaxRate, now);
         }).ToList();
 
-    private static SalesOrderDto Map(SalesOrder order, IReadOnlyDictionary<Guid, Product> products, IReadOnlyDictionary<Guid, ProductUom> uoms)
+    private async Task<(Dictionary<Guid, Product> Products, Dictionary<Guid, ProductUom> Uoms, IReadOnlyDictionary<Guid, string> EmployeeNames)> LoadDisplayDataAsync(
+        Guid organizationId,
+        SalesOrder order,
+        CancellationToken ct)
+    {
+        Guid[] productIds = order.Lines.Select(line => line.ProductId).Distinct().ToArray();
+        Guid[] productUomIds = order.Lines.Select(line => line.ProductUomId).Distinct().ToArray();
+        Guid[] employeeIds = [order.CreatedByEmployeeId];
+        var products = (await _productRepo.GetByIdsAsync(organizationId, productIds, ct)).ToDictionary(product => product.ProductId);
+        var uoms = (await _productUomRepo.GetByIdsAsync(organizationId, productUomIds, ct)).ToDictionary(uom => uom.ProductUomId);
+        var employeeNames = await _draftRepo.GetEmployeeNamesByIdsAsync(organizationId, employeeIds, ct);
+        return (products, uoms, employeeNames);
+    }
+
+    private static SalesOrderDto Map(
+        SalesOrder order,
+        IReadOnlyDictionary<Guid, Product> products,
+        IReadOnlyDictionary<Guid, ProductUom> uoms,
+        IReadOnlyDictionary<Guid, string>? employeeNames = null)
     {
         var lines = order.Lines.Select(line => new SalesOrderLineDto(line.OrderLineId, line.ProductId,
             products.GetValueOrDefault(line.ProductId)?.Sku, products.GetValueOrDefault(line.ProductId)?.Name,
             line.ProductUomId, uoms.GetValueOrDefault(line.ProductUomId)?.UomCode, line.EnteredQty,
             line.ConversionSnapshot, line.QuantityBase, line.UnitPriceSnapshot, line.DiscountAmount,
             line.TaxRateSnapshot, line.TaxAmountSnapshot, line.LineTotal)).ToArray();
-        return new(order.SalesOrderId, order.OrganizationId, order.BranchId, order.CreatedByEmployeeId, null,
+        return new(order.SalesOrderId, order.OrganizationId, order.BranchId, order.CreatedByEmployeeId,
+            employeeNames?.GetValueOrDefault(order.CreatedByEmployeeId),
             order.OrderNo, order.Channel, order.OrderStatus, order.CurrencyCode,
             lines.Sum(line => Math.Round(line.EnteredQty * line.UnitPriceSnapshot - line.DiscountAmount, 2, MidpointRounding.AwayFromZero)), lines.Sum(line => line.DiscountAmount),
             lines.Sum(line => line.TaxAmountSnapshot), lines.Sum(line => line.LineTotal), order.IdempotencyKey,

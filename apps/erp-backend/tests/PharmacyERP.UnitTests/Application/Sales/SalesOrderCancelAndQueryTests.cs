@@ -7,6 +7,7 @@ public sealed class SalesOrderCancelAndQueryTests
     private static readonly Guid OrgId = Guid.NewGuid();
     private static readonly Guid BranchId = Guid.NewGuid();
     private static readonly Guid EmployeeId = Guid.NewGuid();
+    private static readonly Guid CategoryId = Guid.NewGuid();
     private static readonly DateTimeOffset Now = new(2026, 6, 15, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -26,6 +27,41 @@ public sealed class SalesOrderCancelAndQueryTests
             It.IsAny<object?>(), It.IsAny<object?>(), BranchId, It.IsAny<AuditActorType?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
         idem.Verify(x => x.PersistResponseAsync(SalesOrderDraftService.CancelScope, "cancel-1", BranchId,
             It.Is<CancelSalesOrderRequest>(request => request.IdempotencyKey == "cancel-1"), It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CancelDraftAsync_PreservesInactiveProductUomAndEmployeeLabelsInResponseAndAudit()
+    {
+        var product = Product.Create(OrgId, CategoryId, "SKU-CANCEL", null, "Cancellation Product", null, null, "TAB", 0m, null, false, 0,
+            [new InitialUomDefinition("TAB", "Tablet", 1m, 10m, true, true, true),
+             new InitialUomDefinition("BOX", "Box", 2m, 20m, false, true, true)]);
+        product.SetActiveState(false);
+        var uom = product.Uoms.Single(value => value.UomCode == "BOX");
+        uom.Deactivate();
+        var sut = CreateService(out _, out var repo, out _, out var audit, product);
+        var order = NewOrder();
+        order.ReplaceLines([SalesOrderLine.Create(OrgId, order.SalesOrderId, product.ProductId, uom.ProductUomId,
+            1m, uom.ConversionToBase, uom.SaleUnitPrice!.Value, 0m, 0m, Now)]);
+        repo.Setup(x => x.GetForUpdateWithLinesAsync(OrgId, order.SalesOrderId, It.IsAny<CancellationToken>())).ReturnsAsync(order);
+
+        var result = await sut.CancelDraftAsync(order.SalesOrderId, new CancelSalesOrderRequest("duplicate entry", "cancel-labels"));
+
+        Assert.True(result.IsSuccess);
+        var line = Assert.Single(result.Value!.Lines);
+        Assert.Equal("SKU-CANCEL", line.ProductSku);
+        Assert.Equal("Cancellation Product", line.ProductName);
+        Assert.Equal("BOX", line.UomCode);
+        Assert.Equal("Yassin Tester", result.Value.CreatedByEmployeeName);
+
+        var auditAfterData = Assert.Single(audit.Invocations, invocation => invocation.Method.Name == "LogAsync").Arguments[5];
+        var auditedOrder = Assert.IsType<SalesOrderDto>(auditAfterData!.GetType().GetProperty("order")!.GetValue(auditAfterData));
+        Assert.Equal("SKU-CANCEL", Assert.Single(auditedOrder.Lines).ProductSku);
+        Assert.Equal("Cancellation Product", Assert.Single(auditedOrder.Lines).ProductName);
+        Assert.Equal("BOX", Assert.Single(auditedOrder.Lines).UomCode);
+        Assert.Equal("Yassin Tester", auditedOrder.CreatedByEmployeeName);
+        repo.Verify(x => x.GetEmployeeNamesByIdsAsync(OrgId,
+            It.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 1 && ids.Contains(EmployeeId)),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -149,17 +185,23 @@ public sealed class SalesOrderCancelAndQueryTests
         null, order.OrderNo, OrderChannel.POS, status, "EGP", 0, 0, 0, 0, order.IdempotencyKey, Now, null, Array.Empty<SalesOrderLineDto>());
 
     private static SalesOrderDraftService CreateService(out Mock<IUnitOfWork> unit, out Mock<ISalesOrderDraftRepository> repo,
-        out Mock<IIdempotencyService> idem, out Mock<IAuditLogger> audit, bool canAccessBranch = true)
+        out Mock<IIdempotencyService> idem, out Mock<IAuditLogger> audit, Product? displayProduct = null, bool canAccessBranch = true)
     {
         unit = new Mock<IUnitOfWork>();
         unit.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         unit.Setup(x => x.CommitTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         unit.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         repo = new Mock<ISalesOrderDraftRepository>();
+        repo.Setup(x => x.GetEmployeeNamesByIdsAsync(OrgId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyDictionary<Guid, string>)new Dictionary<Guid, string> { [EmployeeId] = "Yassin Tester" });
         var branchRepo = new Mock<IBranchRepository>();
         var orgRepo = new Mock<IOrganizationRepository>();
         var productRepo = new Mock<IProductRepository>();
+        productRepo.Setup(x => x.GetByIdsAsync(OrgId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<Product>)(displayProduct is null ? Array.Empty<Product>() : [displayProduct]));
         var uomRepo = new Mock<IProductUomRepository>();
+        uomRepo.Setup(x => x.GetByIdsAsync(OrgId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<ProductUom>)(displayProduct is null ? Array.Empty<ProductUom>() : displayProduct.Uoms.ToArray()));
         var tenant = new Mock<ITenantContext>();
         tenant.SetupGet(x => x.IsTenantBound).Returns(true);
         tenant.SetupGet(x => x.OrganizationId).Returns(OrgId);

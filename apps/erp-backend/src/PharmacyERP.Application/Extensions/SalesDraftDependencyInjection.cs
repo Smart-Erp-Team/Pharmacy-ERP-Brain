@@ -13,6 +13,7 @@ public static class SalesDraftDependencyInjection
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddScoped<ISalesOrderDraftService, SalesOrderDraftService>();
+        services.AddScoped<ISalesInvoiceQueryService, SalesInvoiceQueryService>();
         return services;
     }
 }

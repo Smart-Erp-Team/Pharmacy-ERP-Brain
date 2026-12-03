@@ -65,6 +65,23 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, string>> GetEmployeeNamesByIdsAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> employeeIds,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await _context.Employees
+            .AsNoTracking()
+            .Where(employee => employee.OrganizationId == organizationId && employeeIds.Contains(employee.EmployeeId))
+            .ToDictionaryAsync(employee => employee.EmployeeId, employee => employee.FullName, ct);
+    }
+
+    /// <inheritdoc />
     public async Task<SalesOrderDto?> GetDetailByIdAsync(
         Guid organizationId,
         Guid salesOrderId,
