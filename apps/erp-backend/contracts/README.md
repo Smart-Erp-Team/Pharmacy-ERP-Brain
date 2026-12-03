@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 52 live HTTP endpoints** (51 controller actions across 14 controllers + `GET /.well-known/jwks.json`), 97 component schemas, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 54 live HTTP endpoints** (53 controller actions across 16 controllers + `GET /.well-known/jwks.json`), 113 component schemas, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -19,7 +19,7 @@
 All controllers, middlewares (`ExceptionHandlingMiddleware`, `RuntimeModeGuardMiddleware`), and auth handlers (`ApiErrorAuthorizationMiddlewareResultHandler`, `JwtBearerEvents`) share `DependencyInjection.ApiJsonSerializerOptions`:
 - **Property Naming Policy:** `JsonNamingPolicy.SnakeCaseLower` — **all JSON request and response properties are strictly `snake_case`** (`organization_code`, `branch_id`, `sale_unit_price`, `on_hand_qty_base`, `last_login_at`, `trace_id`). Sending `camelCase` fails validation because `organizationCode` does not match `organization_code`.
 - **Property Name Case Insensitivity:** `PropertyNameCaseInsensitive = true` (matches `snake_case` case-insensitively, e.g., `branch_id`, not `branchId`).
-- **Query Parameters:** **All query parameters across all 14 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
+- **Query Parameters:** **All query parameters across all 16 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
 - **Route Parameters:** Route GUID segments (`{id}`, `{branchId}`, `{productId}`, `{uomId}`) are positional path segments (names are OpenAPI/routing metadata only).
 - **Null Serialization:** Default `JsonIgnoreCondition.Never` — nullable properties are always serialized explicitly as `"field": null` (e.g., `"next_cursor": null`, `"barcode": null`, `"last_login_at": null`).
 - **Timestamps & Dates:**
@@ -45,6 +45,13 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
 | `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"` *(Stage 2 accepts only the first 3)* | `SyncOperationItemRequest.operation_type` |
 | `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
+| `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method` |
+| `SalesOrderStatus` | `"DRAFT"`, `"COMPLETED"`, `"CANCELLED"` | `CompleteSalesOrderResultDto.order_status` |
+| `SalesInvoiceStatus` | `"ISSUED"` | `CompleteSalesOrderResultDto.invoice_status` |
+| `SalesPaymentStatus` | `"PAID"`, `"PARTIALLY_REFUNDED"`, `"REFUNDED"` | `CompleteSalesOrderResultDto.payment_status` |
+| `SalesReturnStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` | `SalesReturnDto.status` |
+| `SalesRefundStatus` | `"NOT_REFUNDED"`, `"PARTIALLY_REFUNDED"`, `"REFUNDED"` | `SalesReturnDto.refund_status` |
+| `ReturnDisposition` | `"RESTOCK"`, `"QUARANTINE"`, `"SCRAP"` | `SalesReturnLineRequest.disposition`, `SalesReturnLineDto.disposition` |
 | `ErrorCode` | `"MALFORMED_REQUEST"`, `"UNAUTHORIZED"`, `"FORBIDDEN"`, `"FORBIDDEN_BRANCH"`, `"NOT_FOUND"`, `"CONFLICT"`, `"INVALID_STATE_TRANSITION"`, `"OUT_OF_STOCK"`, `"IDEMPOTENCY_MISMATCH"`, `"VALIDATION_ERROR"`, `"EXPIRY_POLICY_VIOLATION"`, `"SYNC_CURSOR_EXPIRED"` *(plus `"INTERNAL_SERVER_ERROR"` for 500s)* | `ApiErrorEnvelopeDto.error.code` |
 | `AuditActorType` *(DB-only)* | `"USER"`, `"SYSTEM"`, `"AI_ASSISTED"` | Internal audit log only (not emitted on HTTP DTOs) |
 | `CanonicalWriteStatuses` *(const)* | `"APPLIED"` *(emitted on canonical write success)* | `CanonicalWriteResultDto.status` |
@@ -90,7 +97,7 @@ Every error response (including `[Authorize]` 401/403, `RuntimeModeGuardMiddlewa
 - **`422 VALIDATION_ERROR`**: Valid JSON syntax with wrong JSON value type (e.g., string for GUID/number, integer for string-only enum), failed `[Required]`/`[StringLength]`/`[MinLength]`/`[EmailAddress]`, or application/domain validator failure.
 
 ### 1.5 `201 Created` + `Location` Header Rules
-All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Location` header:
+All 12 resource-creation `POST` endpoints return **`201 Created`** with a `Location` header:
 1. `POST /api/v1/organizations` -> `/api/v1/organizations/{organization_id}`
 2. `POST /api/v1/branches` -> `/api/v1/branches/{branch_id}`
 3. `POST /api/v1/branches/{branchId}/enrollment-tokens` -> `/api/v1/branches/{branchId}/enrollment-tokens`
@@ -102,9 +109,10 @@ All 11 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 9. `POST /api/v1/inventory/locations` -> `/api/v1/inventory/locations/{location_id}`
 10. `POST /api/v1/inventory/adjustments` -> `/api/v1/inventory/transactions/{inventory_txn_id}`
 11. `POST /api/v1/canonical/configuration/products` -> **`201 Created`** (`Location: /api/v1/products/{id}` or `/api/v1/products/{product_id}/uoms/{uom_id}`) when `action` is `CreateProduct` or `AddUom`; **`200 OK`** when `action` is `UpdateProduct`, `UpdateUom`, or `DeactivateUom`.
+12. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
 
 ### 1.6 `Idempotency-Key` Protocol Rules
-- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 17 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
+- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 19 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
 - **Header-Only Idempotent Endpoints (2):** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` have no request body, so the `Idempotency-Key` HTTP header is **required**.
 - **Exempt Endpoints:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Validation & Replay:**
@@ -214,7 +222,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 52 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 54 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -270,6 +278,8 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 50 | Sync | `POST /api/v1/sync/operations/{operationId}/retry` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncOperationResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 51 | Sync | `GET /api/v1/sync/bootstrap` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncBootstrapResponse` | `401`, `403`, `404`, `422` |
 | 52 | Sync | `GET /api/v1/sync/changes` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncChangesResponse` | `401`, `403`, `404`, `409`, `422` |
+| 53 | Sales | `POST /api/v1/sales-orders/{id}/complete` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `CompleteSalesOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 54 | Sales Returns | `POST /api/v1/sales-returns` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesReturnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 
 ---
 
@@ -639,3 +649,32 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Query Params:** `branch_id` (**required** non-empty `Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH`), `since_cursor` (`string?`, opaque Base64Url v1 cursor token), `limit` (`int`, default `100`, clamped `1..200`).
 - **Response (`200 OK`):** `SyncChangesResponse` (`organization_id`, `branch_id`, `next_cursor`, `has_more`, `items: SyncChangeItemDto[]`).
 - **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN_BRANCH`, `404 NOT_FOUND`, **`409 SYNC_CURSOR_EXPIRED`** (cursor older than retained outbox window -> client must trigger controlled resnapshot via `GET /api/v1/sync/bootstrap`), `422 VALIDATION_ERROR`.
+
+---
+
+### 5.10 POS Sales Checkout & Sales Returns (Stage 2)
+
+#### 53. `POST /api/v1/sales-orders/{id}/complete`
+- **Auth:** **`PosCashierOrAdmin`** policy (`Cashier` or `Admin`; **`Pharmacist` receives `403 FORBIDDEN`**) + branch scope (`_currentUser.CanAccessBranch`). **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` characters (trimmed HTTP header takes precedence).
+- **Route Params:** `id` (`Guid`, sales order ID).
+- **Request (`CompleteSalesOrderRequest`):**
+  - `cash_tendered_amount`: `decimal`, required (`> 0`, max `2` decimal places, and must be `>= grand_total`).
+  - `method`: `PaymentMethod`, optional (default `"CASH"`; only `"CASH"` is accepted).
+  - `note`: `string?`, optional, maxLength `500`.
+  - `idempotency_key`: `string?`, optional in body when `Idempotency-Key` header is provided, maxLength `100`.
+- **Response (`200 OK`):** `CompleteSalesOrderResultDto` (`sales_order_id`, `order_no`, `order_status: "COMPLETED"`, `completed_at`, `invoice_id`, `invoice_no`, `invoice_status: "ISSUED"`, `payment_status: "PAID"`, `currency_code`, `subtotal`, `discount_total`, `tax_total`, `grand_total`, `paid_amount`, `refunded_amount`, `issued_at`, `payment: SalesPaymentDto`, `inventory_txn_id`, `inventory_txn_no`, `lines: CompletedSaleLineDto[]`). Allocates sellable non-expired stock deterministically via FEFO, posts a base-UOM `SALE_ISSUE` inventory transaction, and computes all totals, taxes, discounts, and change server-side.
+- **Errors:** `400 MALFORMED_REQUEST` (null body or missing `Idempotency-Key`), `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (order missing or `Cloud` runtime guard), `409 OUT_OF_STOCK` / `INVALID_STATE_TRANSITION` (order not `DRAFT`) / `CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (e.g., `cash_tendered_amount`, `method`, `note`, `idempotency_key`).
+
+#### 54. `POST /api/v1/sales-returns`
+- **Auth:** **`SalesReturnWriteAccess`** policy (`Cashier`, `Pharmacist`, or `Admin`) + branch scope (including `BranchLocal` original-branch check). **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` characters (trimmed HTTP header takes precedence).
+- **Request (`CreateSalesReturnRequest`):**
+  - `invoice_id`: `Guid`, non-empty required (must be within the 14-day return window evaluated in the organization's IANA timezone).
+  - `reason_code`: `string`, required, maxLength `40`.
+  - `lines`: `SalesReturnLineRequest[]`, required (`1..200` items, distinct `invoice_line_id` per request): each has `invoice_line_id` (non-empty `Guid`), `quantity_base` (`decimal > 0`, max `4` decimal places, `<=` remaining returnable quantity), `disposition` (`ReturnDisposition`: `"RESTOCK" | "QUARANTINE" | "SCRAP"`).
+  - `approved_by_employee_id`: `Guid?`, optional (must be non-empty when supplied, distinct from receiving employee, and an active `Admin` or `Pharmacist` authorized for the invoice branch).
+  - `refund_method`: `PaymentMethod`, optional (default `"CASH"`; only `"CASH"` is accepted).
+  - `issue_cash_refund`: `bool`, optional (default `true`).
+  - `idempotency_key`: `string?`, optional in body when `Idempotency-Key` header is provided, maxLength `100`.
+- **Response (`201 Created`, `Location: /api/v1/sales-returns/{return_id}`):** `SalesReturnDto` (`return_id`, `organization_id`, `branch_id`, `invoice_id`, `return_no`, `status: "POSTED"`, `reason_code`, `received_by_employee_id`, `approved_by_employee_id`, `refund_amount`, `refund_status`, `idempotency_key`, `received_at`, `return_stock_txn_id`, `scrap_out_txn_id`, `refund: SalesRefundDto?`, `lines: SalesReturnLineDto[]`). Batch splits, destination locations, and refund amounts are strictly resolved server-side.
+- **Errors:** `400 MALFORMED_REQUEST` (null body or missing `Idempotency-Key`), `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (invoice missing or `Cloud` runtime guard), `409 INVALID_STATE_TRANSITION` / `CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (e.g., expired 14-day return window, self-approval, invalid approver, `lines[0].quantity_base`, `reason_code`, `idempotency_key`).
+
