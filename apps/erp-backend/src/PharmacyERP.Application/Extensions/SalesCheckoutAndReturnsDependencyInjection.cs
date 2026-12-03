@@ -17,6 +17,7 @@ public static class SalesCheckoutAndReturnsDependencyInjection
         services.AddScoped<ISalesCheckoutService, SalesCheckoutService>();
         services.AddScoped<SalesReturnPolicyEvaluator>();
         services.AddScoped<SalesReturnAllocationAndRefundCalculator>();
+        services.AddScoped<ISalesReturnService, SalesReturnService>();
 
         return services;
     }
