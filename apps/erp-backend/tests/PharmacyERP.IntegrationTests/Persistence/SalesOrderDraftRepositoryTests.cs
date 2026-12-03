@@ -170,6 +170,13 @@ public sealed class SalesOrderDraftRepositoryTests : IClassFixture<CustomWebAppl
                     filter with { PageSize = 500 });
                 Assert.Equal(200, cappedPage.PageSize);
 
+                var distantPage = await repository.GetPagedAsync(
+                    organizationId,
+                    null,
+                    filter with { Page = int.MaxValue });
+                Assert.Empty(distantPage.Items);
+                Assert.Equal(int.MaxValue, distantPage.Page);
+
                 var allowedPage = await repository.GetPagedAsync(
                     organizationId,
                     Array.Empty<Guid>(),

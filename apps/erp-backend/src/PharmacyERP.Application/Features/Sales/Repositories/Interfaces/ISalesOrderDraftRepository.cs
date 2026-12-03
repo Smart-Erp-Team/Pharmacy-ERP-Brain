@@ -14,6 +14,11 @@ public interface ISalesOrderDraftRepository
 
     void RemoveLines(IEnumerable<SalesOrderLine> lines);
 
+    Task<IReadOnlyDictionary<Guid, string>> GetEmployeeNamesByIdsAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> employeeIds,
+        CancellationToken ct = default);
+
     Task<SalesOrderDto?> GetDetailByIdAsync(
         Guid organizationId,
         Guid salesOrderId,

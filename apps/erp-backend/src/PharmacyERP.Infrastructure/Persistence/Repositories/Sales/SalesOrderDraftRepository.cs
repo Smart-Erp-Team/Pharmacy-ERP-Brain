@@ -65,6 +65,23 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
     }
 
     /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<Guid, string>> GetEmployeeNamesByIdsAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> employeeIds,
+        CancellationToken ct = default)
+    {
+        if (employeeIds.Count == 0)
+        {
+            return new Dictionary<Guid, string>();
+        }
+
+        return await _context.Employees
+            .AsNoTracking()
+            .Where(employee => employee.OrganizationId == organizationId && employeeIds.Contains(employee.EmployeeId))
+            .ToDictionaryAsync(employee => employee.EmployeeId, employee => employee.FullName, ct);
+    }
+
+    /// <inheritdoc />
     public async Task<SalesOrderDto?> GetDetailByIdAsync(
         Guid organizationId,
         Guid salesOrderId,
@@ -196,10 +213,11 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
         }
 
         int totalCount = await query.CountAsync(ct);
+        int skip = (int)Math.Min((long)(safePage - 1) * safePageSize, int.MaxValue);
         var items = await query
             .OrderByDescending(order => order.CreatedAt)
             .ThenByDescending(order => order.SalesOrderId)
-            .Skip((safePage - 1) * safePageSize)
+            .Skip(skip)
             .Take(safePageSize)
             .Select(order => new SalesOrderSummaryDto(
                 order.SalesOrderId,

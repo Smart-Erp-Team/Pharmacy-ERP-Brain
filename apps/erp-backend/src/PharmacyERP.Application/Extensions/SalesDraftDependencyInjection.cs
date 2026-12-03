@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 namespace PharmacyERP.Application.Extensions;
 
@@ -11,6 +12,8 @@ public static class SalesDraftDependencyInjection
     public static IServiceCollection AddSalesDraftApplicationServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<ISalesOrderDraftService, SalesOrderDraftService>();
+        services.AddScoped<ISalesInvoiceQueryService, SalesInvoiceQueryService>();
         return services;
     }
 }
