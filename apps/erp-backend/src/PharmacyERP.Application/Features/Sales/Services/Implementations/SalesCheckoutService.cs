@@ -154,8 +154,15 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                     return Result<CompleteSalesOrderResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
                 }
 
-                // 7. Enforce branch scope against the locked order's branch.
+                // 7. Enforce branch scope and BranchLocal enrolled-branch boundary against the locked order's branch.
                 if (!_currentUser.CanAccessBranch(order.BranchId))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CompleteSalesOrderResultDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+                }
+
+                if (_runtimeMode.CurrentMode == ErpRuntimeMode.BranchLocal
+                    && (!_runtimeMode.EnrolledBranchId.HasValue || order.BranchId != _runtimeMode.EnrolledBranchId.Value))
                 {
                     await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                     return Result<CompleteSalesOrderResultDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
@@ -303,7 +310,7 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                     ct);
 
                 var baseUomIdByProductId = (activeBaseUoms ?? Array.Empty<ProductUom>())
-                    .Where(uom => uom.IsBase && uom.IsActive)
+                    .Where(uom => uom.IsBase && uom.IsActive && uom.ConversionToBase == 1m)
                     .GroupBy(uom => uom.ProductId)
                     .ToDictionary(group => group.Key, group => group.First().ProductUomId);
 

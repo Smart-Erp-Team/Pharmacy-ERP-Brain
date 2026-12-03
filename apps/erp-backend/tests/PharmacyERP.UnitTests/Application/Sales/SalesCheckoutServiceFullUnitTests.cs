@@ -454,6 +454,34 @@ public sealed class SalesCheckoutServiceFullUnitTests
     }
 
     [Fact]
+    public async Task CompleteOrderAsync_BranchLocalEnrolledBranchMismatchOrNull_Returns403ForbiddenBranchAndRollsBack()
+    {
+        var order = CreateDraftOrderWithSingleLine(Guid.NewGuid(), Guid.NewGuid(), 1m, 1m, 50m, 0m, 0m, branchId: OtherBranchId);
+        var request = new CompleteSalesOrderRequest(50m, IdempotencyKey: "idem-enrolled-branch-mismatch");
+
+        _unitOfWorkMock.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        _checkoutRepoMock.Setup(x => x.GetOrderForCheckoutUpdateAsync(OrganizationId, order.SalesOrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+        _currentUserMock.Setup(x => x.CanAccessBranch(OtherBranchId)).Returns(true);
+        _unitOfWorkMock.Setup(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+
+        // Case A: User token grants access to OtherBranchId, but BranchLocal node is enrolled to BranchId.
+        var mismatchResult = await CreateSut().CompleteOrderAsync(order.SalesOrderId, request);
+        Assert.False(mismatchResult.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN_BRANCH, mismatchResult.ErrorCode);
+
+        // Case B: BranchLocal node has null EnrolledBranchId.
+        _runtimeModeMock.SetupGet(x => x.EnrolledBranchId).Returns((Guid?)null);
+        var nullEnrolledResult = await CreateSut().CompleteOrderAsync(order.SalesOrderId, request);
+        Assert.False(nullEnrolledResult.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN_BRANCH, nullEnrolledResult.ErrorCode);
+
+        _unitOfWorkMock.Verify(x => x.RollbackTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _idempotencyMock.VerifyNoOtherCalls();
+        _fefoRepoMock.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task CompleteOrderAsync_MissingTenantOrEmployee_Returns401WithoutOpeningTransaction()
     {
         var request = new CompleteSalesOrderRequest(50m, IdempotencyKey: "idem-unauth");
