@@ -1,3 +1,6 @@
+using PharmacyERP.Application.Features.Sales.Repositories.Interfaces;
+using PharmacyERP.Infrastructure.Persistence.Repositories.Sales;
+
 namespace PharmacyERP.Infrastructure.Extensions;
 
 /// <summary>
@@ -9,6 +12,7 @@ public static class SalesDraftDependencyInjection
     public static IServiceCollection AddSalesDraftInfrastructureServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<ISalesOrderDraftRepository, SalesOrderDraftRepository>();
         return services;
     }
 }
