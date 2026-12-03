@@ -32,6 +32,7 @@ public sealed class SalesCheckoutServiceSmokeTests
     public SalesCheckoutServiceSmokeTests()
     {
         _runtimeModeMock.SetupGet(x => x.CurrentMode).Returns(ErpRuntimeMode.BranchLocal);
+        _runtimeModeMock.SetupGet(x => x.EnrolledBranchId).Returns(BranchId);
         _tenantContextMock.SetupGet(x => x.OrganizationId).Returns(OrganizationId);
         _currentUserMock.SetupGet(x => x.EmployeeId).Returns(EmployeeId);
         _currentUserMock.SetupGet(x => x.UserId).Returns(UserId);
