@@ -23,6 +23,7 @@ public class CanonicalCatalogService : ICanonicalCatalogService
     private readonly IOutboxService _outboxService;
     private readonly INonLotBatchInitializer _nonLotBatchInitializer;
     private readonly IProductInventoryUsageChecker _usageChecker;
+    private readonly ICanonicalStage2Repository? _canonicalStage2Repository;
 
     public CanonicalCatalogService(
         IProductRepository productRepository,
@@ -39,7 +40,8 @@ public class CanonicalCatalogService : ICanonicalCatalogService
         IAuditLogger auditLogger,
         IOutboxService outboxService,
         INonLotBatchInitializer nonLotBatchInitializer,
-        IProductInventoryUsageChecker usageChecker)
+        IProductInventoryUsageChecker usageChecker,
+        ICanonicalStage2Repository? canonicalStage2Repository = null)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -56,38 +58,48 @@ public class CanonicalCatalogService : ICanonicalCatalogService
         _outboxService = outboxService;
         _nonLotBatchInitializer = nonLotBatchInitializer;
         _usageChecker = usageChecker;
+        _canonicalStage2Repository = canonicalStage2Repository;
     }
 
-    public async Task<Result<CanonicalProductFeedPageDto>> GetCanonicalProductsFeedAsync(
+    public async Task<Result<PagedResult<CanonicalProductDto>>> GetCanonicalProductsFeedAsync(
         DateTimeOffset? updatedSince,
         string? cursor,
-        int limit = 50,
+        int limit = 100,
         CancellationToken ct = default)
     {
-        if (!_tenantContext.OrganizationId.HasValue)
-            return Result<CanonicalProductFeedPageDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        // Defense-in-depth Cloud check matching Stage 2 canonical endpoints.
+        if (!IsCloudRuntimeMode())
+            return Result<PagedResult<CanonicalProductDto>>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
 
-        if (!IsAuthorized())
-            return Result<CanonicalProductFeedPageDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+        if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
+            return Result<PagedResult<CanonicalProductDto>>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+
+        if (!IsReadAuthorized())
+            return Result<PagedResult<CanonicalProductDto>>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
 
         var orgId = _tenantContext.OrganizationId.Value;
-        DateTimeOffset? cursorUpdatedAt = null;
-        Guid? cursorProductId = null;
+        CanonicalOutboxCursor? decodedCursor = null;
 
         if (!string.IsNullOrWhiteSpace(cursor))
         {
-            if (!TryDecodeCursor(cursor, out var decodedTime, out var decodedId))
+            if (!CanonicalOutboxCursor.TryDecode(cursor, out var parsedCursor)
+                || !IsProductsCompatibleCursor(parsedCursor))
             {
-                return Result<CanonicalProductFeedPageDto>.Failure(
+                return Result<PagedResult<CanonicalProductDto>>.Failure(
                     ErrorCode.VALIDATION_ERROR,
                     "Invalid cursor format.",
                     new[] { new ApiErrorDetailDto("cursor", "Invalid cursor format.") });
             }
 
-            cursorUpdatedAt = decodedTime;
-            cursorProductId = decodedId;
+            decodedCursor = parsedCursor;
         }
 
+        if (_canonicalStage2Repository is null)
+        {
+            throw new InvalidOperationException("ICanonicalStage2Repository is required for canonical product feed queries.");
+        }
+
+        var resolvedLimit = Math.Clamp(limit, 1, 1000);
         var ownsTransaction = !_unitOfWork.HasActiveTransaction;
 
         try
@@ -97,25 +109,14 @@ public class CanonicalCatalogService : ICanonicalCatalogService
                 await _unitOfWork.BeginTransactionAsync(ct);
             }
 
-            var resolvedLimit = limit <= 0 ? 50 : Math.Min(limit, 1000);
-            var (products, hasNextPage) = await _productRepository.GetCanonicalFeedKeysetPageAsync(
+            var page = await _canonicalStage2Repository.GetUnifiedCanonicalProductsPageAsync(
                 orgId,
                 updatedSince,
-                cursorUpdatedAt,
-                cursorProductId,
+                decodedCursor,
                 resolvedLimit,
                 ct);
 
-            var items = products.Select(MapToCanonicalDto).ToList();
-
-            string? nextCursor = null;
-            if (hasNextPage && items.Count > 0)
-            {
-                var lastItem = items[^1];
-                nextCursor = EncodeCursor(lastItem.UpdatedAt, lastItem.Id);
-            }
-
-            return Result<CanonicalProductFeedPageDto>.Success(new CanonicalProductFeedPageDto(items, nextCursor));
+            return Result<PagedResult<CanonicalProductDto>>.Success(page);
         }
         finally
         {
@@ -136,7 +137,7 @@ public class CanonicalCatalogService : ICanonicalCatalogService
         if (!IsCloudRuntimeMode())
             return Result<CanonicalWriteResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
 
-        if (!IsAuthorized())
+        if (!IsWriteAuthorized())
             return Result<CanonicalWriteResultDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
 
         var validationErrors = ValidateProductConfigurationRequest(request);
@@ -558,7 +559,7 @@ public class CanonicalCatalogService : ICanonicalCatalogService
 
             var resultDto = new CanonicalWriteResultDto(
                 request.RequestId,
-                CanonicalWriteStatuses.Applied,
+                CanonicalWriteStatuses.Succeeded,
                 targetEntityId,
                 entityType,
                 _dateTimeProvider.UtcNow);
@@ -596,7 +597,7 @@ public class CanonicalCatalogService : ICanonicalCatalogService
         if (!IsCloudRuntimeMode())
             return Result<CanonicalWriteResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
 
-        if (!IsAuthorized())
+        if (!IsWriteAuthorized())
             return Result<CanonicalWriteResultDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
 
         if (!_currentUser.CanAccessBranch(request.BranchId))
@@ -708,7 +709,7 @@ public class CanonicalCatalogService : ICanonicalCatalogService
 
             var resultDto = new CanonicalWriteResultDto(
                 request.RequestId,
-                CanonicalWriteStatuses.Applied,
+                CanonicalWriteStatuses.Succeeded,
                 targetEntityId,
                 "PRODUCT_REORDER_RULE",
                 _dateTimeProvider.UtcNow);
@@ -739,88 +740,23 @@ public class CanonicalCatalogService : ICanonicalCatalogService
     private bool IsCloudRuntimeMode() =>
         _runtimeModeProvider.CurrentMode == ErpRuntimeMode.Cloud;
 
-    private bool IsAuthorized() =>
+    private bool IsReadAuthorized() =>
+        string.Equals(_currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(_currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(_currentUser.Role, "CanonicalReader", StringComparison.OrdinalIgnoreCase);
+
+    private bool IsWriteAuthorized() =>
         string.Equals(_currentUser.Role, "Admin", StringComparison.OrdinalIgnoreCase) ||
         string.Equals(_currentUser.Role, "Pharmacist", StringComparison.OrdinalIgnoreCase);
 
-    private static string EncodeCursor(DateTimeOffset updatedAt, Guid productId)
-    {
-        var raw = $"{updatedAt.UtcTicks}:{productId:N}";
-        var bytes = Encoding.UTF8.GetBytes(raw);
-        return Convert.ToBase64String(bytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-    }
-
-    private static bool TryDecodeCursor(string cursor, out DateTimeOffset updatedAt, out Guid productId)
-    {
-        updatedAt = default;
-        productId = default;
-
-        if (string.IsNullOrWhiteSpace(cursor))
-            return false;
-
-        if (cursor.Contains('+') || cursor.Contains('/') || cursor.Contains('='))
-            return false;
-
-        try
-        {
-            var padded = cursor.Replace('-', '+').Replace('_', '/');
-            switch (padded.Length % 4)
-            {
-                case 2: padded += "=="; break;
-                case 3: padded += "="; break;
-                case 1: return false;
-            }
-
-            var bytes = Convert.FromBase64String(padded);
-            var raw = Encoding.UTF8.GetString(bytes);
-            var parts = raw.Split(':');
-            if (parts.Length != 2)
-                return false;
-
-            if (!long.TryParse(parts[0], out var ticks))
-                return false;
-
-            if (!Guid.TryParse(parts[1], out productId))
-                return false;
-
-            updatedAt = new DateTimeOffset(ticks, TimeSpan.Zero);
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static CanonicalProductDto MapToCanonicalDto(Product product) =>
-        new(
-            OrganizationId: product.OrganizationId,
-            Id: product.ProductId,
-            Sku: product.Sku,
-            Barcode: product.Barcode,
-            Name: product.Name,
-            CategoryId: product.CategoryId,
-            CategoryName: product.Category?.Name ?? string.Empty,
-            BaseUomCode: product.BaseUomCode,
-            TaxRate: product.TaxRate,
-            LotTrackingRequired: product.LotTrackingRequired,
-            IsActive: product.IsActive,
-            SupportedConversions: product.Uoms.Select(uom => new CanonicalUomConversionDto(
-                ProductUomId: uom.ProductUomId,
-                UomCode: uom.UomCode,
-                DisplayName: uom.DisplayName,
-                ConversionToBase: uom.ConversionToBase,
-                SaleUnitPrice: uom.SaleUnitPrice,
-                IsBase: uom.IsBase,
-                IsSellable: uom.IsSellable,
-                IsPurchasable: uom.IsPurchasable,
-                IsActive: uom.IsActive
-            )).ToList(),
-            UpdatedAt: product.UpdatedAt
-        );
+    private static bool IsProductsCompatibleCursor(CanonicalOutboxCursor cursor) =>
+        cursor.IsSequence ||
+        (cursor.IsKeyset &&
+         cursor.Timestamp.HasValue &&
+         cursor.PrimaryId.HasValue &&
+         cursor.PrimaryId.Value != Guid.Empty &&
+         !cursor.SecondaryId.HasValue &&
+         cursor.HighWaterEventSeq.HasValue);
 
     private static List<ApiErrorDetailDto> ValidateProductConfigurationRequest(CanonicalProductConfigurationRequest request)
     {

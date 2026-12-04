@@ -8,10 +8,10 @@ public interface ICanonicalCatalogService
     /// <summary>
     /// Retrieves a page of canonical product representations supporting optional updatedSince and cursor-based paging.
     /// </summary>
-    Task<Result<CanonicalProductFeedPageDto>> GetCanonicalProductsFeedAsync(
+    Task<Result<PagedResult<CanonicalProductDto>>> GetCanonicalProductsFeedAsync(
         DateTimeOffset? updatedSince,
         string? cursor,
-        int limit = 50,
+        int limit = 100,
         CancellationToken ct = default);
 
     /// <summary>

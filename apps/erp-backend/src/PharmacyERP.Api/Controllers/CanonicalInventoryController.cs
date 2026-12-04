@@ -16,7 +16,7 @@ public class CanonicalInventoryController : ControllerBase
     }
 
     [HttpGet]
-    [Authorize(Roles = "Admin,Pharmacist")]
+    [Authorize(Policy = AuthorizationPolicyNames.CanonicalRead)]
     [ProducesResponseType(typeof(PagedResult<CanonicalInventoryItemDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
@@ -27,7 +27,7 @@ public class CanonicalInventoryController : ControllerBase
         [FromQuery(Name = "branch_id")] Guid branchId,
         [FromQuery(Name = "product_id")] Guid? productId,
         [FromQuery(Name = "updated_since")] DateTimeOffset? updatedSince,
-        [FromQuery(Name = "cursor")] long? cursor,
+        [FromQuery(Name = "cursor")] string? cursor,
         [FromQuery(Name = "limit")] int limit = 100,
         CancellationToken ct = default)
     {
