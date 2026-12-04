@@ -88,7 +88,40 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
         if (categoryId.HasValue)
         {
-            query = query.Where(p => p.CategoryId == categoryId.Value);
+            // Include the category itself and all descendants (any depth). The visited set (Add) doubles as cycle protection.
+            var orgCategories = await _dbContext.ProductCategories
+                .AsNoTracking()
+                .Where(c => c.OrganizationId == organizationId)
+                .Select(c => new { c.CategoryId, c.ParentCategoryId })
+                .ToListAsync(ct);
+
+            var childrenByParent = orgCategories
+                .Where(c => c.ParentCategoryId.HasValue)
+                .GroupBy(c => c.ParentCategoryId!.Value)
+                .ToDictionary(g => g.Key, g => g.Select(x => x.CategoryId).ToList());
+
+            var targetCategoryIds = new HashSet<Guid> { categoryId.Value };
+            var queue = new Queue<Guid>();
+            queue.Enqueue(categoryId.Value);
+
+            while (queue.Count > 0)
+            {
+                var current = queue.Dequeue();
+                if (!childrenByParent.TryGetValue(current, out var children))
+                {
+                    continue;
+                }
+
+                foreach (var childId in children)
+                {
+                    if (targetCategoryIds.Add(childId))
+                    {
+                        queue.Enqueue(childId);
+                    }
+                }
+            }
+
+            query = query.Where(p => targetCategoryIds.Contains(p.CategoryId));
         }
 
         if (!string.IsNullOrWhiteSpace(search))
