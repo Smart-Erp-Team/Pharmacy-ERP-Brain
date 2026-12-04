@@ -4,9 +4,9 @@ using System.Text.Json.Nodes;
 namespace PharmacyERP.IntegrationTests.Api;
 
 /// <summary>
-/// Automated Stage 2 contract-completeness and drift tests ensuring:
+/// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (52 controller actions + <c>GET /.well-known/jwks.json</c> = 53 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (60 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -95,8 +95,22 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/canonical/sales", "get"),
         ("/api/v1/canonical/orders", "get"),
         ("/api/v1/canonical/returns", "get"),
+        // Offline Sync (4)
+        ("/api/v1/sync/operations", "post"),
+        ("/api/v1/sync/operations/{operationId}/retry", "post"),
+        ("/api/v1/sync/bootstrap", "get"),
+        ("/api/v1/sync/changes", "get"),
 
-        // Sales Returns Read (2)
+        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (9)
+        ("/api/v1/sales-orders", "post"),
+        ("/api/v1/sales-orders", "get"),
+        ("/api/v1/sales-orders/{id}", "get"),
+        ("/api/v1/sales-orders/{id}/lines", "put"),
+        ("/api/v1/sales-orders/{id}/cancel", "post"),
+        ("/api/v1/sales-invoices", "get"),
+        ("/api/v1/sales-invoices/{id}", "get"),
+        ("/api/v1/sales-orders/{id}/complete", "post"),
+        ("/api/v1/sales-returns", "post"),
         ("/api/v1/sales-returns", "get"),
         ("/api/v1/sales-returns/{id}", "get")
     ];
@@ -142,7 +156,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             JsonNode.DeepEquals(liveNode, artifactNode),
             "contracts/openapi.v1.json has drifted from live /swagger/v1/swagger.json. Regenerate it before committing.");
 
-        // 2. Verify 100% of the 53 live endpoints exist with zero omissions and zero phantom operations
+        // 2. Verify 100% of the 66 live endpoints exist with zero omissions and zero phantom operations
         using var doc = JsonDocument.Parse(artifactRawJson);
         var paths = doc.RootElement.GetProperty("paths");
 
@@ -214,14 +228,16 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             typeof(InventoryTransactionStatus),
             typeof(CatalogConfigurationAction),
             typeof(ErpRuntimeMode),
-            typeof(SalesReturnStatus),
-            typeof(SalesRefundStatus),
-            typeof(ReturnDisposition),
-            typeof(PaymentMethod),
+            typeof(SyncOperationType),
+            typeof(SyncDeliveryOutcome),
             typeof(OrderChannel),
+            typeof(PaymentMethod),
             typeof(SalesOrderStatus),
             typeof(SalesInvoiceStatus),
-            typeof(SalesPaymentStatus)
+            typeof(SalesPaymentStatus),
+            typeof(SalesReturnStatus),
+            typeof(SalesRefundStatus),
+            typeof(ReturnDisposition)
         })
         {
             var enumSchema = schemas.GetProperty(enumType.Name);
@@ -238,6 +254,43 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.True(schemas.TryGetProperty("ApiErrorEnvelopeDto", out _));
         Assert.True(schemas.TryGetProperty("JwksDocument", out _));
         Assert.True(schemas.TryGetProperty("JwkKey", out _));
+
+        // 6. Verify enrolled-branch sync routes require X-Branch-Enrollment-Token with empty security: []
+        //    and /retry uses global Bearer JWT security without X-Branch-Enrollment-Token.
+        foreach (var (syncPath, syncMethod) in new[]
+        {
+            ("/api/v1/sync/operations", "post"),
+            ("/api/v1/sync/bootstrap", "get"),
+            ("/api/v1/sync/changes", "get")
+        })
+        {
+            var syncOp = paths.GetProperty(syncPath).GetProperty(syncMethod);
+            Assert.True(syncOp.TryGetProperty("security", out var opSecurity));
+            Assert.Equal(JsonValueKind.Array, opSecurity.ValueKind);
+            Assert.Equal(0, opSecurity.GetArrayLength());
+
+            var tokenHeaders = syncOp.GetProperty("parameters")
+                .EnumerateArray()
+                .Where(param =>
+                    string.Equals(param.GetProperty("in").GetString(), "header", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(param.GetProperty("name").GetString(), "X-Branch-Enrollment-Token", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            var tokenHeader = Assert.Single(tokenHeaders);
+            Assert.Equal("X-Branch-Enrollment-Token", tokenHeader.GetProperty("name").GetString());
+            Assert.True(tokenHeader.GetProperty("required").GetBoolean());
+            Assert.Equal("string", tokenHeader.GetProperty("schema").GetProperty("type").GetString());
+        }
+
+        var retryOp = paths.GetProperty("/api/v1/sync/operations/{operationId}/retry").GetProperty("post");
+        Assert.False(retryOp.TryGetProperty("security", out _));
+        Assert.Contains(doc.RootElement.GetProperty("security").EnumerateArray(), req => req.TryGetProperty("Bearer", out _));
+        if (retryOp.TryGetProperty("parameters", out var retryParams))
+        {
+            Assert.DoesNotContain(
+                retryParams.EnumerateArray(),
+                param => string.Equals(param.GetProperty("name").GetString(), "X-Branch-Enrollment-Token", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]
@@ -326,6 +379,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=erp_test_unused;Username=erp_app;Password=test-only");
             builder.UseSetting("Outbox:WorkerEnabled", "false");
+            builder.UseSetting("Sync:WorkerEnabled", "false");
             builder.UseSetting("ERP_RUNTIME_MODE", runtimeMode);
             if (enrolledBranchId.HasValue)
             {

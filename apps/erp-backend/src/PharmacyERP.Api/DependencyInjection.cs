@@ -244,6 +244,7 @@ public static class DependencyInjection
                 [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
             options.OperationFilter<IdempotencyKeyHeaderOperationFilter>();
+            options.OperationFilter<BranchEnrollmentHeaderOperationFilter>();
             options.DocumentFilter<Stage1OpenApiDocumentFilter>();
         });
         return services;

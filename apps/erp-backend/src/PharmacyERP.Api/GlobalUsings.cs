@@ -25,5 +25,6 @@ global using PharmacyERP.Application.Features.Inventory.Services.Interfaces;
 global using PharmacyERP.Application.Features.Sales.DTOs;
 global using PharmacyERP.Application.Features.Sales.Services.Interfaces;
 global using PharmacyERP.Application.Features.Sync.DTOs;
+global using PharmacyERP.Application.Features.Sync.Services.Interfaces;
 global using PharmacyERP.Domain.Enums;
 global using PharmacyERP.Infrastructure.Auth;
