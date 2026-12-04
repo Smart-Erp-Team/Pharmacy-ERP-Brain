@@ -41,6 +41,7 @@ import {
   MOCK_PRODUCT_UOM_IDS,
   MOCK_SALES_IDS,
 } from '../../../mocks/salesSeed';
+import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import type {
   CompleteSalesOrderRequest,
@@ -95,7 +96,7 @@ function createQueryWrapper(queryClient: QueryClient) {
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 
-beforeEach(() => {
+beforeEach(async () => {
   resetMockCapabilities();
   resetMockAuth();
   resetMockSales();
@@ -103,6 +104,7 @@ beforeEach(() => {
   tokenStorage.clearTokens();
   useAuthStore.setState(initialAuthState, true);
   setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  await loginMockSalesUser('cashier');
 });
 
 afterEach(() => {
@@ -182,8 +184,10 @@ describe('salesOrdersApi wire contract & normalization', () => {
       MOCK_BRANCH_IDS.DOWNTOWN
     );
     expect(listUrl.searchParams.get('status')).toBe('DRAFT');
-    expect(listUrl.searchParams.get('from_date')).toBe('2020-01-01');
-    expect(listUrl.searchParams.get('to_date')).toBe('2099-12-31');
+    expect(listUrl.searchParams.get('from_date')).toBe('2020-01-01T00:00:00Z');
+    expect(listUrl.searchParams.get('to_date')).toBe(
+      '2099-12-31T23:59:59.999999Z'
+    );
     expect(listUrl.searchParams.get('page')).toBe('1');
     expect(listUrl.searchParams.get('page_size')).toBe('10');
 

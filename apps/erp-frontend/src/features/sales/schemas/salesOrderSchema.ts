@@ -75,7 +75,7 @@ export function filterSellableProductUoms(
  */
 export function formatCurrencyAmount(
   amount: number | null | undefined,
-  currencyCode = 'EGP'
+  currencyCode?: string
 ): string {
   if (amount === null || amount === undefined || !Number.isFinite(amount)) {
     return 'Unavailable';
@@ -146,6 +146,7 @@ export const salesOrderLineFormSchema = z.object({
   product_sku: z.string().nullable().optional(),
   uom_code: z.string().nullable().optional(),
   unit_price_preview: z.number().nullable().optional(),
+  tax_rate_preview: z.number().optional(),
 });
 
 export type SalesOrderLineFormValues = z.infer<typeof salesOrderLineFormSchema>;
@@ -249,6 +250,7 @@ export interface PickedCatalogLineInput {
   readonly uomCode: string;
   readonly quantity: number;
   readonly unitPrice: number | null;
+  readonly taxRate?: number;
 }
 
 export function findMatchingOrderLineIndex(
@@ -277,6 +279,7 @@ export function toOrderLineFormValue(
     product_sku: picked.sku,
     uom_code: picked.uomCode,
     unit_price_preview: picked.unitPrice,
+    tax_rate_preview: picked.taxRate,
   };
 }
 
@@ -310,7 +313,9 @@ export interface RepricingLineDelta {
   readonly key: string;
   readonly productName: string;
   readonly uomCode: string;
-  readonly previousUnitPrice: number;
+  readonly previousUnitPrice: number | null;
+  readonly previousTaxRate: number | null;
+  readonly updatedTaxRate: number;
   readonly updatedUnitPrice: number;
   readonly previousLineTotal: number | null;
   readonly updatedLineTotal: number;
@@ -342,30 +347,43 @@ function roundMoneyDelta(value: number): number {
 export function computeRepricingDiffs(
   previousOrder: SalesOrder,
   updatedOrder: SalesOrder,
-  previewUnitPrices?: ReadonlyMap<string, number | null>
+  submittedLines: readonly SalesOrderLineFormValues[] = []
 ): RepricingSummary {
   const prevByKey = new Map<string, SalesOrderLine>();
   for (const line of previousOrder.lines) {
     prevByKey.set(lineCompositeKey(line.product_id, line.product_uom_id), line);
   }
 
+  const previews = new Map(
+    submittedLines.map((line) => [
+      lineCompositeKey(line.product_id, line.product_uom_id),
+      line,
+    ])
+  );
   const lineDeltas: RepricingLineDelta[] = [];
 
   for (const nextLine of updatedOrder.lines) {
     const key = lineCompositeKey(nextLine.product_id, nextLine.product_uom_id);
     const prevLine = prevByKey.get(key);
+    const preview = previews.get(key);
     const baselineUnitPrice =
-      prevLine?.unit_price_snapshot ?? previewUnitPrices?.get(key) ?? null;
-
-    if (
+      prevLine?.unit_price_snapshot ?? preview?.unit_price_preview ?? null;
+    const baselineTaxRate =
+      prevLine?.tax_rate_snapshot ?? preview?.tax_rate_preview ?? null;
+    const priceChanged =
       baselineUnitPrice !== null &&
-      Math.abs(nextLine.unit_price_snapshot - baselineUnitPrice) > 1e-6
-    ) {
+      nextLine.unit_price_snapshot !== baselineUnitPrice;
+    const taxChanged =
+      baselineTaxRate !== null &&
+      nextLine.tax_rate_snapshot !== baselineTaxRate;
+    if (priceChanged || taxChanged) {
       lineDeltas.push({
         key,
         productName: nextLine.product_name ?? nextLine.product_id,
         uomCode: nextLine.uom_code ?? nextLine.product_uom_id,
-        previousUnitPrice: baselineUnitPrice,
+        previousUnitPrice: priceChanged ? baselineUnitPrice : null,
+        previousTaxRate: taxChanged ? baselineTaxRate : null,
+        updatedTaxRate: nextLine.tax_rate_snapshot,
         updatedUnitPrice: nextLine.unit_price_snapshot,
         previousLineTotal: prevLine ? prevLine.line_total : null,
         updatedLineTotal: nextLine.line_total,
@@ -377,10 +395,8 @@ export function computeRepricingDiffs(
     updatedOrder.estimated_grand_total - previousOrder.estimated_grand_total
   );
 
-  const hasChanges = lineDeltas.length > 0 || Math.abs(grandTotalDelta) > 1e-6;
-
   return {
-    hasChanges,
+    hasChanges: lineDeltas.length > 0,
     currencyCode: updatedOrder.currency_code,
     previousGrandTotal: previousOrder.estimated_grand_total,
     updatedGrandTotal: updatedOrder.estimated_grand_total,

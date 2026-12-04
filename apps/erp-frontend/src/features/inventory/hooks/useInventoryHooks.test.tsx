@@ -115,7 +115,6 @@ afterAll(() => server.close());
 describe('inventoryHandlers Stage 1 MEDCARE seed invariants', () => {
   it('exposes verbatim inventory-balance.json, DAMAGED location, FEFO/expired/NON-LOT batches, and POSTED ledger history', () => {
     expect(ORGANIZATION_ID).toBe('11111111-1111-4111-8111-111111111101');
-    expect(INITIAL_LOCATIONS).toHaveLength(6);
     expect(INITIAL_LOCATIONS.map((loc) => loc.location_code)).toEqual([
       'MAIN-SELLABLE',
       'QUAR-01',
@@ -123,6 +122,8 @@ describe('inventoryHandlers Stage 1 MEDCARE seed invariants', () => {
       'SCRAP-01',
       'OLD-BIN',
       'ALX-SELL-01',
+      'ALX-QUAR-01',
+      'ALX-SCRAP-01',
     ]);
     expect(
       INITIAL_LOCATIONS.find(

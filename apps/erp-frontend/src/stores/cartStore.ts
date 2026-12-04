@@ -49,6 +49,11 @@ export interface CartState {
   removeItem: (productId: Uuid, productUomId: Uuid) => void;
   hydrateFromSession: (userId: Uuid, branchId: Uuid) => boolean;
   clearCart: () => void;
+  clearSubmittedCart: (
+    userId: Uuid,
+    branchId: Uuid,
+    submitted: readonly CartItem[]
+  ) => boolean;
 }
 
 function normalizeScopeId(id: Uuid | null): Uuid | null {
@@ -264,6 +269,28 @@ export const useCartStore = create<CartState>()((set, get) => ({
       items: [],
     });
     return false;
+  },
+
+  clearSubmittedCart: (userId, branchId, submitted) => {
+    const current = get();
+    const active = current.userId === userId && current.branchId === branchId;
+    const items = active
+      ? current.items
+      : posSessionStorage.readCartSnapshot(userId, branchId)?.items;
+    const matches =
+      items?.length === submitted.length &&
+      items.every((line, index) => {
+        const saved = submitted[index];
+        return (
+          saved &&
+          isSameCartLine(line, saved.productId, saved.productUomId) &&
+          line.quantity === saved.quantity
+        );
+      });
+    if (!matches) return false;
+    posSessionStorage.clearCartSnapshot(userId, branchId);
+    if (active) set({ items: [] });
+    return active;
   },
 
   clearCart: () => {

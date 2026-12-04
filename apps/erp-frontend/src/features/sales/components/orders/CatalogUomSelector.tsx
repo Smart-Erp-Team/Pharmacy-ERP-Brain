@@ -15,12 +15,14 @@ import {
 
 export interface CatalogUomSelectorProps {
   product: Product;
+  currencyCode?: string;
   onAddLine: (line: PickedCatalogLineInput) => void;
   onCancelSelection: () => void;
 }
 
 export function CatalogUomSelector({
   product,
+  currencyCode,
   onAddLine,
   onCancelSelection,
 }: CatalogUomSelectorProps) {
@@ -58,6 +60,7 @@ export function CatalogUomSelector({
       uomCode: chosen.uom_code,
       quantity: qty,
       unitPrice: chosen.sale_unit_price,
+      taxRate: product.tax_rate,
     });
     setQuantityInput('1');
   };
@@ -89,7 +92,7 @@ export function CatalogUomSelector({
 
   const uomOptions = sellableUoms.map((uom) => ({
     value: uom.product_uom_id,
-    label: `${uom.display_name} (${uom.uom_code}) — ${formatCurrencyAmount(uom.sale_unit_price)}`,
+    label: `${uom.display_name} (${uom.uom_code}) — ${formatCurrencyAmount(uom.sale_unit_price, currencyCode)}`,
   }));
 
   return (

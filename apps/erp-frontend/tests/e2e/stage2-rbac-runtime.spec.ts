@@ -9,7 +9,6 @@ import {
   AUGMENTIN_NAME,
   SEEDED_INVOICE_DT_PAID_NO,
   SEEDED_ORDER_DT_DRAFT_NO,
-  STAGE2_AUTH_SESSION_KEY,
   STAGE2_USERS,
   addCatalogLineInPos,
   loginStage2User,
@@ -90,7 +89,7 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     expect(errors).toEqual([]);
   });
 
-  test('branch switch isolates active branch orders and clears unsaved POS cart', async ({
+  test('a simulated multi-branch UI clears the cart on switch and respects the cashier session', async ({
     page,
   }) => {
     const errors = trackUncaughtErrors(page);
@@ -112,9 +111,6 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     await loginAsWorkspaceUser(page, '/login', {
       username: STAGE2_USERS.Cashier,
     });
-    await page.evaluate((key: string) => {
-      window.sessionStorage.removeItem(key);
-    }, STAGE2_AUTH_SESSION_KEY);
 
     const lnk = (name: string) => page.getByRole('link', { name });
     await lnk('Sales Orders').click();
@@ -135,7 +131,8 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     await expect(page.getByText('POS cart is empty')).toBeVisible();
 
     await page.getByRole('tab', { name: 'Orders History' }).click();
-    await expect(lnk('POS-MED-ALX-0001')).toBeVisible();
+    await expect(page.getByText('Branch access restricted')).toBeVisible();
+    await expect(lnk('POS-MED-ALX-0001')).toBeHidden();
     await expect(lnk('POS-MED-DT-0001')).toBeHidden();
 
     await branchSelect.selectOption(BRANCH_DT_ID);

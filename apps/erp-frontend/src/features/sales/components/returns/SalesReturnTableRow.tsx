@@ -1,10 +1,10 @@
+import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import {
   formatCurrencyAmount,
-  formatDateTime,
   getRefundStatusBadgeVariant,
   getReturnStatusBadgeVariant,
 } from './returnDisplay';
@@ -37,7 +37,7 @@ export function SalesReturnTableRow({
           {item.invoice_no ?? item.invoice_id}
         </Link>
       </TableCell>
-      <TableCell>{formatDateTime(item.received_at)}</TableCell>
+      <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
       <TableCell>{branchLabel ?? item.branch_id}</TableCell>
       <TableCell>{item.reason_code}</TableCell>
       <TableCell>

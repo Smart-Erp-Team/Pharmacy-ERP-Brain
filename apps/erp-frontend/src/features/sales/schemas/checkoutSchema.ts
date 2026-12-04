@@ -267,20 +267,18 @@ export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
 
 /**
  * Evaluates repricing deltas after saving updated draft lines, returning `null`
- * when no pricing or grand-total changes occurred.
+ * when unit prices and tax rates match their baselines.
  */
 export function evaluateSavedDraftRepricing(
   previousOrder: SalesOrder,
   updatedOrder: SalesOrder,
   submittedValues: SalesOrderLinesFormValues
 ): RepricingSummary | null {
-  const previewMap = new Map<string, number | null>(
-    submittedValues.lines.map((line) => [
-      `${line.product_id}:${line.product_uom_id}`,
-      line.unit_price_preview ?? null,
-    ])
+  const diff = computeRepricingDiffs(
+    previousOrder,
+    updatedOrder,
+    submittedValues.lines
   );
-  const diff = computeRepricingDiffs(previousOrder, updatedOrder, previewMap);
   return diff.hasChanges ? diff : null;
 }
 

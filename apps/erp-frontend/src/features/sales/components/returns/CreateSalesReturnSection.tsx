@@ -57,6 +57,7 @@ export function CreateSalesReturnSection({
       <div className="p-4">
         {!normalizedInvoiceId ? (
           <ReturnInvoicePicker
+            key={activeBranchId}
             branchId={activeBranchId}
             invoicesPath={invoicesPath}
             buildInvoiceDetailPath={buildInvoiceDetailPath}

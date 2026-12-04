@@ -28,13 +28,14 @@ import { setMockSalesProductPrice } from '../../../mocks/salesHandlers';
 import {
   ADMIN_MOCK_USER,
   CASHIER_MOCK_USER,
+  createInitialSalesDataset,
   MOCK_BRANCH_IDS,
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
   MOCK_SALES_IDS,
   PHARMACIST_MOCK_USER,
-  resolveMockUserForCapabilities,
 } from '../../../mocks/salesSeed';
+import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import { useCartStore } from '../../../stores/cartStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
@@ -56,13 +57,13 @@ const ORDERS_PROPS = {
   buildInvoiceDetailPath: (id: string) => `/sales-invoices/${id}`,
 };
 
-function seedUserSession(
+async function seedUserSession(
   baseUser: CurrentUser,
   runtimeMode: ErpRuntimeMode,
   activeBranchId: string | null
 ) {
-  const caps = setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
-  const resolved = resolveMockUserForCapabilities(baseUser, caps);
+  setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
+  const resolved = await loginMockSalesUser(baseUser.username);
   useAuthStore.setState({
     currentUser: resolved,
     organizationCode: 'MEDCARE',
@@ -117,7 +118,7 @@ afterAll(() => server.close());
 
 describe('SalesOrdersPage & SalesOrderDetailPage', () => {
   it('enforces Cloud read-only mode and Pharmacist read-only mode without New Draft controls', async () => {
-    seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
 
     expect(await screen.findByText(/Read-only sales orders/i)).toBeTruthy();
@@ -131,7 +132,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     cleanup();
 
     // Pharmacist on BranchLocal is also read-only (lacks sales:write)
-    seedUserSession(
+    await seedUserSession(
       PHARMACIST_MOCK_USER,
       'BranchLocal',
       MOCK_BRANCH_IDS.DOWNTOWN
@@ -143,7 +144,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
   it('supports loading skeleton, error retry, Orders History filters, empty state, and 1-based pagination', async () => {
     const user = userEvent.setup();
-    seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
 
     let failFirst = true;
     server.use(
@@ -235,7 +236,11 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
   it('creates a BranchLocal Cashier draft with strict sellable UOM filtering, persists cart across refresh, clears cart on save, and opens detail route', async () => {
     const user = userEvent.setup();
-    seedUserSession(CASHIER_MOCK_USER, 'BranchLocal', MOCK_BRANCH_IDS.DOWNTOWN);
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
 
     const mixedUoms: ProductUom[] = [
       {
@@ -323,6 +328,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       .map((opt) => opt.textContent ?? '');
     expect(optionTexts).toHaveLength(1);
     expect(optionTexts[0]).toContain('Box of 14 (BOX)');
+    expect(optionTexts[0]).not.toContain('EGP');
     expect(optionTexts.join(' ')).not.toContain('Wholesale Case');
     expect(optionTexts.join(' ')).not.toContain('Unpriced Tablet');
     expect(optionTexts.join(' ')).not.toContain('Archived Pack');
@@ -332,6 +338,9 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.type(qtyInput, '2');
     await user.click(screen.getByRole('button', { name: /Add line/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
+
+    expect(screen.queryByText(/276\.00 EGP/)).toBeNull();
+    expect(screen.getAllByText('276.00').length).toBeGreaterThan(0);
 
     // Simulate browser refresh: reset in-memory Zustand state (keeping sessionStorage) and remount
     firstMount.unmount();
@@ -350,8 +359,30 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       expect(hydratedInput.value).toBe('2');
     }
 
-    // Save Draft -> clears cartStore and navigates to /sales-orders/:id
+    let releaseSave = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    server.use(
+      http.post('*/api/v1/sales-orders', async () => {
+        await saveGate;
+      })
+    );
+    // Save Draft -> locks cart controls until the server confirms.
     await user.click(screen.getByRole('button', { name: /Save Draft/i }));
+    try {
+      expect(hydratedInput.matches(':disabled')).toBe(true);
+      expect(
+        screen.getByLabelText(/Search catalog/i).matches(':disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: /Remove Augmentin/i })
+          .matches(':disabled')
+      ).toBe(true);
+    } finally {
+      releaseSave();
+    }
 
     expect(
       await screen.findByRole('heading', { name: /POS-MED-DT-/i })
@@ -360,9 +391,41 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(screen.getAllByText(/276\.00 EGP/).length).toBeGreaterThanOrEqual(1);
   });
 
+  it('uses the saved draft currency for catalog previews and line prices', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    const orderId = MOCK_SALES_IDS.ORDER_DT_DRAFT;
+    const draft = createInitialSalesDataset().orders.find(
+      (order) => order.sales_order_id === orderId
+    );
+    if (!draft) throw new Error('Expected the seeded draft');
+    server.use(
+      http.get(`*/api/v1/sales-orders/${orderId}`, () =>
+        HttpResponse.json({ ...draft, currency_code: 'SAR' })
+      )
+    );
+    renderSalesRoutes(`/sales-orders/${orderId}`);
+    await screen.findByRole('heading', { name: draft.order_no });
+    expect(screen.getAllByText('138.00 SAR').length).toBeGreaterThan(0);
+    await user.type(screen.getByLabelText(/Search catalog/i), 'MED-AUG-1000');
+    const list = await screen.findByRole('list', { name: /Catalog products/i });
+    await user.click(
+      await within(list).findByRole('button', { name: /^Select$/i })
+    );
+    const units = await screen.findByLabelText(/Sellable unit for Augmentin/i);
+    expect(
+      within(units).getByRole('option', { name: /Box of 14.*138\.00 SAR/i })
+    ).toBeTruthy();
+    expect(screen.queryByText(/EGP/)).toBeNull();
+  });
+
   it('isolates POS cart and order history when switching active branch', async () => {
     const user = userEvent.setup();
-    const resolved = seedUserSession(
+    const resolved = await seedUserSession(
       ADMIN_MOCK_USER,
       'BranchLocal',
       MOCK_BRANCH_IDS.DOWNTOWN
@@ -403,13 +466,18 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: /Orders History/i }));
-    expect(await screen.findByText('POS-MED-ALX-0002')).toBeTruthy();
+    expect(await screen.findByText('Branch access restricted')).toBeTruthy();
+    expect(screen.queryByText('POS-MED-ALX-0002')).toBeNull();
     expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
   });
 
   it('edits a draft order, highlights server repricing deltas, enables Wave 4 checkout CTA when clean, and cancels via modal with Escape support', async () => {
     const user = userEvent.setup();
-    seedUserSession(CASHIER_MOCK_USER, 'BranchLocal', MOCK_BRANCH_IDS.DOWNTOWN);
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
 
     renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
 
@@ -475,9 +543,70 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     ).toBeNull();
   });
 
+  it('locks draft lines during save and preserves the submitted values after failure', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    let releaseSave = () => {};
+    const saveGate = new Promise<void>((resolve) => {
+      releaseSave = resolve;
+    });
+    server.use(
+      http.put(
+        '*/api/v1/sales-orders/:id/lines',
+        async () => {
+          await saveGate;
+          return HttpResponse.error();
+        },
+        { once: true }
+      )
+    );
+    renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+    const qty = await screen.findByLabelText(/Quantity for Augmentin/i);
+    await user.clear(qty);
+    await user.type(qty, '3');
+    const save = screen.getByRole('button', { name: /Save Line Changes/i });
+    await user.click(save);
+    try {
+      expect(qty.matches(':disabled')).toBe(true);
+      expect(
+        screen.getByLabelText(/Search catalog/i).matches(':disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: /Remove Augmentin/i })
+          .matches(':disabled')
+      ).toBe(true);
+    } finally {
+      releaseSave();
+    }
+    await screen.findByText(/Could not update draft lines/i);
+    expect(qty.matches(':disabled')).toBe(false);
+    expect(screen.getByDisplayValue('3')).toBe(qty);
+    await user.clear(qty);
+    await user.type(qty, '4');
+    await user.click(save);
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: /Proceed to Cash Checkout/i })
+          .matches(':disabled')
+      ).toBe(false)
+    );
+    expect(screen.getByDisplayValue('4')).toBeTruthy();
+    expect(screen.queryByText(/Server repricing detected/i)).toBeNull();
+  });
+
   it('maps 403 FORBIDDEN_BRANCH, 404 NOT_FOUND, 409 INVALID_STATE_TRANSITION, and 422 VALIDATION_ERROR cleanly', async () => {
     const user = userEvent.setup();
-    seedUserSession(CASHIER_MOCK_USER, 'BranchLocal', MOCK_BRANCH_IDS.DOWNTOWN);
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
 
     // 403 FORBIDDEN_BRANCH
     renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_ALX_DRAFT}`);

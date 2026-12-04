@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { getResponse, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
 import {
@@ -26,15 +26,17 @@ import {
 } from '../../../mocks/handlers';
 import {
   ADMIN_MOCK_USER,
+  createInitialSalesDataset,
   MOCK_BRANCH_IDS,
   MOCK_SALES_EMPLOYEE_IDS,
   MOCK_SALES_IDS,
   PHARMACIST_MOCK_USER,
-  resolveMockUserForCapabilities,
 } from '../../../mocks/salesSeed';
+import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser, ErpRuntimeMode } from '../../../types/api';
+import { getSalesReturnById, listSalesReturns } from '../api/salesReturnsApi';
 import { SalesReturnDetailPage } from './SalesReturnDetailPage';
 import { SalesReturnsPage } from './SalesReturnsPage';
 
@@ -50,16 +52,16 @@ const ROUTE_PROPS = {
     `/sales-invoices/${encodeURIComponent(id)}`,
 };
 
-function signInMockUser(
+async function signInMockUser(
   baseUser: CurrentUser,
   runtimeMode: ErpRuntimeMode,
   activeBranchId: string | null = MOCK_BRANCH_IDS.DOWNTOWN
-): CurrentUser {
-  const capabilities = setMockCapabilities({
+): Promise<CurrentUser> {
+  setMockCapabilities({
     stage: 2,
     runtime_mode: runtimeMode,
   });
-  const resolved = resolveMockUserForCapabilities(baseUser, capabilities);
+  const resolved = await loginMockSalesUser(baseUser.username);
   useAuthStore.setState({
     currentUser: resolved,
     organizationCode: 'MEDCARE',
@@ -123,7 +125,10 @@ afterAll(() => server.close());
 describe('SalesReturnsPage & SalesReturnDetailPage', () => {
   it('allows Pharmacist (return:write without sales:write) to create a partial return in quantity_base from ?invoiceId without calling /employees, then navigates to detail view', async () => {
     const user = userEvent.setup();
-    const pharmacist = signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    const pharmacist = await signInMockUser(
+      PHARMACIST_MOCK_USER,
+      'BranchLocal'
+    );
     expect(pharmacist.scopes).toContain('return:write');
     expect(pharmacist.scopes).not.toContain('sales:write');
 
@@ -168,9 +173,61 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(requestedUrls.some((url) => url.includes('/employees'))).toBe(false);
   });
 
+  it('resumes a committed return after a lost reply and refresh with exactly one cash refund', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    const invoiceId = MOCK_SALES_IDS.INVOICE_DT_PAID;
+    const path = [`/sales-returns?invoiceId=${invoiceId}`];
+    const attempts: { key: string | null; body: string }[] = [];
+    server.use(
+      http.post('*/api/v1/sales-returns', async ({ request }) => {
+        attempts.push({
+          key: request.headers.get('Idempotency-Key'),
+          body: await request.clone().text(),
+        });
+        if (attempts.length === 1) {
+          const committed = await getResponse(handlers, request.clone());
+          if (!committed?.ok) throw new Error('Return did not commit');
+          return HttpResponse.error();
+        }
+      })
+    );
+    const first = renderSalesReturnsApp(path);
+    await user.type(
+      await screen.findByLabelText(/Reason code/i),
+      'RETURN_RECOVERY'
+    );
+    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '7');
+    await user.click(
+      screen.getByRole('button', { name: /Post sales return/i })
+    );
+    await screen.findByText('Pending sales return');
+    const committed = await listSalesReturns({ invoice_id: invoiceId });
+    expect(committed.items).toHaveLength(1);
+    first.unmount();
+    first.queryClient.clear();
+    renderSalesReturnsApp(path);
+    const retry = await screen.findByRole('button', {
+      name: /Retry original return/i,
+    });
+    expect(
+      screen.queryByRole('button', { name: /Post sales return/i })
+    ).toBeNull();
+    expect(attempts).toHaveLength(1);
+    await user.click(retry);
+    await screen.findByRole('heading', { name: /RET-MED-DT-/i });
+    expect(attempts[0]?.key).toBeTruthy();
+    expect(attempts).toEqual([attempts[0], attempts[0]]);
+    const after = await listSalesReturns({ invoice_id: invoiceId });
+    expect(after.items).toEqual(committed.items);
+    const detail = await getSalesReturnById(after.items[0].return_id);
+    expect(detail.refunds).toHaveLength(1);
+    expect(detail.stock_movements).toHaveLength(1);
+  });
+
   it('supports RESTOCK, QUARANTINE, and SCRAP dispositions and renders SALES_RETURN_IN + SCRAP_OUT movements on the detail page', async () => {
     const user = userEvent.setup();
-    signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
@@ -236,7 +293,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
   it('handles issue_cash_refund: false in both the create form and detail view', async () => {
     const user = userEvent.setup();
-    signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
@@ -274,7 +331,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
   it('maps server 422 field errors (lines[0].quantity_base), 14-day window alert, and 403 approver errors', async () => {
     const user = userEvent.setup();
-    signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     // 1. Over-returning remaining qty on INVOICE_DT_PARTIAL_RETURN -> lines[0].quantity_base inline error
     renderSalesReturnsApp([
@@ -334,7 +391,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
   it('allows picking an active branch invoice when opened without ?invoiceId', async () => {
     const user = userEvent.setup();
-    signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     renderSalesReturnsApp(['/sales-returns']);
 
@@ -354,9 +411,87 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.getByText(/^Sold: 2 BOX \(28 base units\)/i)).toBeDefined();
   });
 
+  it('pages through branch invoices, resets on branch change and starts a return for invoice 26', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(ADMIN_MOCK_USER, 'BranchLocal');
+    const invoices = createInitialSalesDataset().invoices;
+    const downtown = invoices.find(
+      (item) => item.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+    );
+    const alex = invoices.find(
+      (item) => item.branch_id === MOCK_BRANCH_IDS.ALEXANDRIA
+    );
+    if (!downtown || !alex) throw new Error('Missing branch invoice fixtures');
+    const downtownInvoices = [
+      ...Array.from({ length: 25 }, (_, index) => ({
+        ...downtown,
+        invoice_id: crypto.randomUUID(),
+        invoice_no: `INV-NEW-${index + 1}`,
+      })),
+      downtown,
+    ];
+    const requests: string[] = [];
+    server.use(
+      http.get('*/api/v1/sales-invoices', ({ request }) => {
+        const query = new URL(request.url).searchParams;
+        const branch = query.get('branch_id');
+        const page = Number(query.get('page'));
+        const size = Number(query.get('page_size'));
+        requests.push(`${branch}/${page}/${size}`);
+        const rows = downtownInvoices
+          .concat(alex)
+          .filter((item) => item.branch_id === branch);
+        return HttpResponse.json({
+          items: rows.slice((page - 1) * size, page * size),
+          page,
+          page_size: size,
+          total_count: rows.length,
+          next_cursor: null,
+        });
+      })
+    );
+    renderSalesReturnsApp(['/sales-returns']);
+    await user.click(
+      await screen.findByRole('button', { name: /New sales return/i })
+    );
+    const picker = () =>
+      within(screen.getByRole('region', { name: 'Branch invoices' }));
+    await screen.findByText('INV-NEW-25');
+    expect(picker().queryByText(downtown.invoice_no)).toBeNull();
+    await user.click(picker().getByRole('button', { name: 'Next page' }));
+    await screen.findByRole('row', { name: new RegExp(downtown.invoice_no) });
+    expect(picker().getByRole('button', { name: 'Next page' })).toHaveProperty(
+      'disabled',
+      true
+    );
+    await user.click(picker().getByRole('button', { name: 'Previous page' }));
+    await screen.findByText('INV-NEW-25');
+    await user.click(picker().getByRole('button', { name: 'Next page' }));
+    await screen.findByText('Page 2');
+    act(() => useAuthStore.setState({ activeBranchId: alex.branch_id }));
+    await screen.findByRole('row', {
+      name: new RegExp(alex.invoice_no + '.*Select invoice'),
+    });
+    expect(picker().queryByText(downtown.invoice_no)).toBeNull();
+    expect(requests).toContain(`${alex.branch_id}/1/25`);
+    expect(requests).not.toContain(`${alex.branch_id}/2/25`);
+    act(() => useAuthStore.setState({ activeBranchId: downtown.branch_id }));
+    await screen.findByText('INV-NEW-25');
+    await user.click(picker().getByRole('button', { name: 'Next page' }));
+    const row = await screen.findByRole('row', {
+      name: new RegExp(downtown.invoice_no),
+    });
+    await user.click(
+      within(row).getByRole('button', { name: /Select invoice/i })
+    );
+    expect(await screen.findByLabelText(/Reason code/i)).toBeDefined();
+    expect(screen.getByText(/^Sold: 2 BOX \(28 base units\)/i)).toBeDefined();
+    expect(requests).toContain(`${downtown.branch_id}/2/25`);
+  });
+
   it('hides the create form on Cloud while showing read-only history, branch filter (ALL), detail link, and 1-based pagination', async () => {
     const user = userEvent.setup();
-    signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
 
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
@@ -441,7 +576,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
   });
 
   it('renders FORBIDDEN_BRANCH and NOT_FOUND errors with retry on SalesReturnDetailPage', async () => {
-    signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     // Downtown-only Pharmacist opening an Alexandria return -> 403 FORBIDDEN_BRANCH
     renderSalesReturnsApp([

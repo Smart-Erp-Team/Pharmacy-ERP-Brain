@@ -9,6 +9,7 @@
  * Contains zero React code.
  */
 
+import { salesDateRange } from '../../../lib/api/salesDateRange';
 import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
 import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
@@ -50,8 +51,6 @@ export async function listSalesInvoices(
   const endpoint = '/sales-invoices';
   const branchId = params.branch_id?.trim();
   const invoiceNo = params.invoice_no?.trim();
-  const fromDate = params.from_date?.trim();
-  const toDate = params.to_date?.trim();
 
   const queryParams: ListSalesInvoicesParams = {
     ...buildPaginationQueryParams({
@@ -63,8 +62,7 @@ export async function listSalesInvoices(
     ...(params.payment_status !== undefined
       ? { payment_status: params.payment_status }
       : {}),
-    ...(fromDate ? { from_date: fromDate } : {}),
-    ...(toDate ? { to_date: toDate } : {}),
+    ...salesDateRange(params.from_date, params.to_date),
   };
 
   const { data } = await apiClient.get<unknown>(endpoint, {

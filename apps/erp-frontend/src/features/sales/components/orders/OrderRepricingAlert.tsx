@@ -1,3 +1,4 @@
+import { formatTaxRatePercent } from '../invoices/invoiceFormatters';
 import { Alert } from '../../../../components/ui/Alert';
 import {
   formatCurrencyAmount,
@@ -40,11 +41,27 @@ export function OrderRepricingAlert({ repricing }: OrderRepricingAlertProps) {
                 <span className="text-text font-semibold">
                   {delta.productName} ({delta.uomCode})
                 </span>
-                : unit price changed from{' '}
-                {formatCurrencyAmount(delta.previousUnitPrice, currencyCode)} to{' '}
-                <span className="text-text font-semibold">
-                  {formatCurrencyAmount(delta.updatedUnitPrice, currencyCode)}
-                </span>{' '}
+                {delta.previousUnitPrice !== null && (
+                  <span>
+                    {' '}
+                    — Unit price changed from{' '}
+                    {formatCurrencyAmount(
+                      delta.previousUnitPrice,
+                      currencyCode
+                    )}{' '}
+                    to{' '}
+                    {formatCurrencyAmount(delta.updatedUnitPrice, currencyCode)}
+                    .
+                  </span>
+                )}
+                {delta.previousTaxRate !== null && (
+                  <span>
+                    {' '}
+                    — Tax rate changed from{' '}
+                    {formatTaxRatePercent(delta.previousTaxRate)} to{' '}
+                    {formatTaxRatePercent(delta.updatedTaxRate)}.
+                  </span>
+                )}{' '}
                 (line total:{' '}
                 {formatCurrencyAmount(delta.updatedLineTotal, currencyCode)}).
               </li>

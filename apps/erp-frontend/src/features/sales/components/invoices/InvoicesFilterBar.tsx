@@ -71,13 +71,13 @@ export function InvoicesFilterBar({
           onChange={(event) => onPaymentStatusChange(event.target.value)}
         />
         <Input
-          label="From date"
+          label="From date (UTC)"
           type="date"
           value={fromDate}
           onChange={(event) => onFromDateChange(event.target.value)}
         />
         <Input
-          label="To date"
+          label="To date (UTC)"
           type="date"
           value={toDate}
           onChange={(event) => onToDateChange(event.target.value)}

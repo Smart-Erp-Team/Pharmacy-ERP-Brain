@@ -37,8 +37,8 @@ import {
   MOCK_SALES_IDS,
   MOCK_SALES_LOCATION_IDS,
   PHARMACIST_MOCK_USER,
-  resolveMockUserForCapabilities,
 } from '../../../mocks/salesSeed';
+import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import type { CreateSalesReturnRequest } from '../../../types/api';
 import {
@@ -80,15 +80,14 @@ function createQueryWrapper(queryClient: QueryClient) {
   };
 }
 
-function setActivePharmacist(runtimeMode: 'Cloud' | 'BranchLocal'): void {
-  const capabilities = setMockCapabilities({
+async function setActivePharmacist(
+  runtimeMode: 'Cloud' | 'BranchLocal'
+): Promise<void> {
+  setMockCapabilities({
     stage: 2,
     runtime_mode: runtimeMode,
   });
-  const pharmacist = resolveMockUserForCapabilities(
-    PHARMACIST_MOCK_USER,
-    capabilities
-  );
+  const pharmacist = await loginMockSalesUser(PHARMACIST_MOCK_USER.username);
   useAuthStore.setState({
     currentUser: pharmacist,
     organizationCode: 'MEDCARE',
@@ -101,7 +100,7 @@ function setActivePharmacist(runtimeMode: 'Cloud' | 'BranchLocal'): void {
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
 
-beforeEach(() => {
+beforeEach(async () => {
   resetMockSales();
   resetMockCapabilities();
   resetMockAuth();
@@ -109,6 +108,7 @@ beforeEach(() => {
   posSessionStorage.clearAllPosSessionStorage();
   window.sessionStorage.clear();
   useAuthStore.setState(initialAuthState, true);
+  await loginMockSalesUser(PHARMACIST_MOCK_USER.username);
 });
 
 afterEach(() => {
@@ -186,7 +186,7 @@ describe('salesReturnsApi wire contract & DTO separation', () => {
     expect(listUrl.searchParams.get('invoice_id')).toBe(
       MOCK_SALES_IDS.INVOICE_DT_PAID
     );
-    expect(listUrl.searchParams.get('from_date')).toBe('2026-11-01');
+    expect(listUrl.searchParams.get('from_date')).toBe('2026-11-01T00:00:00Z');
     expect(listUrl.searchParams.has('to_date')).toBe(false);
     expect(listUrl.searchParams.get('page')).toBe('2');
     expect(listUrl.searchParams.get('page_size')).toBe('10');
@@ -445,7 +445,7 @@ describe('salesReturnsApi wire contract & DTO separation', () => {
 
 describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validation & cache invalidation', () => {
   it('allows Pharmacist (return:write without sales:write) to post returns on BranchLocal and read detail', async () => {
-    setActivePharmacist('BranchLocal');
+    await setActivePharmacist('BranchLocal');
 
     const actor = useAuthStore.getState().currentUser;
     expect(actor?.role).toBe('Pharmacist');
@@ -507,6 +507,7 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
 
     // 1. Cloud runtime: reads succeed, write fails with 404 NOT_FOUND and clears pending attempt
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await loginMockSalesUser('admin@medcare.test');
     expect(getMockCapabilities().runtime_mode).toBe('Cloud');
 
     const { result: cloudListHook } = renderHook(() => useSalesReturnsQuery(), {
@@ -558,7 +559,7 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
     ).toBeNull();
 
     // 2. BranchLocal runtime with Downtown-only Pharmacist: Downtown reads succeed, Alexandria reads/writes -> 403 FORBIDDEN_BRANCH
-    setActivePharmacist('BranchLocal');
+    await setActivePharmacist('BranchLocal');
     queryClient.clear();
 
     const { result: localListHook } = renderHook(
@@ -736,6 +737,18 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
       { wrapper: createQueryWrapper(clientAfterRefresh) }
     );
 
+    for (const override of [undefined, 'different-key']) {
+      await expect(
+        act(async () =>
+          hookAfterRefresh.current.mutateAsync({
+            branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+            payload: { ...payload, reason_code: 'CHANGED' },
+            idempotencyKey: override,
+          })
+        )
+      ).rejects.toThrow(/pending/i);
+    }
+    expect(replayedHeaders).toEqual([]);
     const replayed = await act(async () =>
       hookAfterRefresh.current.mutateAsync({
         branchId: MOCK_BRANCH_IDS.DOWNTOWN,
@@ -784,7 +797,7 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
   });
 
   it('rejects returns outside the 14-day window (422), self-approval (422), and ineligible approvers (403), clearing pending attempts on definitive 4xx', async () => {
-    setActivePharmacist('BranchLocal');
+    await setActivePharmacist('BranchLocal');
     const queryClient = createTestQueryClient();
     const { result: mutationHook } = renderHook(
       () => useCreateSalesReturnMutation(),

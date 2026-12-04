@@ -158,7 +158,21 @@ describe('salesInvoicesApi & useSalesInvoices hooks', () => {
       page_size: 201,
     });
 
-    expect(requestedUrls).toHaveLength(2);
+    const instant = '2026-11-01T01:15:00.123456+02:00';
+    await listSalesInvoices({ from_date: instant });
+    expect(new URL(requestedUrls[2]).searchParams.get('from_date')).toBe(
+      instant
+    );
+    for (const invalid of [
+      '2026-02-30',
+      '2026-11-01T01:15:00',
+      '2026-11-01T01:15Z',
+    ]) {
+      await expect(listSalesInvoices({ from_date: invalid })).rejects.toThrow(
+        /valid UTC date/i
+      );
+    }
+    expect(requestedUrls).toHaveLength(3);
 
     const populatedUrl = new URL(requestedUrls[0] ?? '');
     expect(populatedUrl.searchParams.get('branch_id')).toBe(
@@ -168,8 +182,12 @@ describe('salesInvoicesApi & useSalesInvoices hooks', () => {
     expect(populatedUrl.searchParams.get('payment_status')).toBe(
       'PARTIALLY_REFUNDED'
     );
-    expect(populatedUrl.searchParams.get('from_date')).toBe('2026-11-01');
-    expect(populatedUrl.searchParams.get('to_date')).toBe('2026-12-02');
+    expect(populatedUrl.searchParams.get('from_date')).toBe(
+      '2026-11-01T00:00:00Z'
+    );
+    expect(populatedUrl.searchParams.get('to_date')).toBe(
+      '2026-12-02T23:59:59.999999Z'
+    );
     expect(populatedUrl.searchParams.get('page')).toBe('2');
     expect(populatedUrl.searchParams.get('page_size')).toBe('10');
 

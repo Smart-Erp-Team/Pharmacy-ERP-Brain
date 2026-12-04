@@ -1,13 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
-import { useCreateSalesReturnMutation } from '../../hooks/useSalesReturns';
-import { applySalesReturnFormApiError } from '../../schemas/salesReturnErrorMapper';
+import { useSalesReturnSubmission } from '../../hooks/useSalesReturnSubmission';
 import {
   createDefaultSalesReturnFormValues,
   createDefaultSalesReturnLine,
@@ -16,6 +14,7 @@ import {
   toCreateSalesReturnPayload,
   type SalesReturnFormValues,
 } from '../../schemas/salesReturnSchema';
+import { PendingSalesReturn } from './PendingSalesReturn';
 import { ReturnFormMetadataFields } from './ReturnFormMetadataFields';
 import { ReturnInvoiceContextBar } from './ReturnInvoiceContextBar';
 import { SalesReturnLinesFieldList } from './SalesReturnLinesFieldList';
@@ -35,10 +34,6 @@ export function CreateSalesReturnForm({
   onChangeInvoice,
   onCancel,
 }: CreateSalesReturnFormProps) {
-  const navigate = useNavigate();
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const createReturnMutation = useCreateSalesReturnMutation();
-
   const {
     control,
     register,
@@ -52,6 +47,11 @@ export function CreateSalesReturnForm({
     mode: 'onTouched',
   });
 
+  const { submit, pending, submitError, isPending } = useSalesReturnSubmission(
+    invoice,
+    buildReturnDetailPath,
+    setError
+  );
   const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
 
   useEffect(() => {
@@ -74,7 +74,7 @@ export function CreateSalesReturnForm({
     );
   }
 
-  const isBusy = isSubmitting || createReturnMutation.isPending;
+  const isBusy = isSubmitting || isPending;
 
   const handleAddLine = () => {
     const usedIds = new Set(fields.map((field) => field.invoice_line_id));
@@ -86,19 +86,19 @@ export function CreateSalesReturnForm({
     }
   };
 
-  const onValidSubmit = handleSubmit(async (values) => {
-    setSubmitError(null);
-    try {
-      const created = await createReturnMutation.mutateAsync({
-        branchId: invoice.branch_id,
-        payload: toCreateSalesReturnPayload(values),
-      });
-      navigate(buildReturnDetailPath(created.return_id));
-    } catch (error: unknown) {
-      setSubmitError(applySalesReturnFormApiError(error, setError));
-    }
-  });
-
+  if (pending)
+    return (
+      <PendingSalesReturn
+        attempt={pending}
+        invoice={invoice}
+        error={submitError}
+        busy={isBusy}
+        onRetry={submit}
+      />
+    );
+  const onValidSubmit = handleSubmit((values) =>
+    submit(toCreateSalesReturnPayload(values))
+  );
   return (
     <form onSubmit={onValidSubmit} className="flex flex-col gap-4" noValidate>
       <ReturnInvoiceContextBar

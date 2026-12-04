@@ -14,7 +14,6 @@ export interface Stage2CapabilitiesConfig {
 }
 
 export const STAGE2_CAPABILITIES_KEY = 'erp.msw.capabilities';
-export const STAGE2_AUTH_SESSION_KEY = 'erp.msw.auth-session';
 
 export const STAGE2_USERS: Readonly<Record<Stage2Persona, string>> = {
   Admin: 'admin@medcare.test',

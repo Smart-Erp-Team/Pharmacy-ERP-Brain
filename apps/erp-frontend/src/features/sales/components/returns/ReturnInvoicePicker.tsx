@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import {
   Table,
@@ -10,6 +12,10 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import {
+  DEFAULT_PAGE_SIZE,
+  hasNextNumberedPage,
+} from '../../../../lib/api/pagination';
 import { useSalesInvoicesQuery } from '../../hooks/useSalesInvoices';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { ReturnInvoicePickerRow } from './ReturnInvoicePickerRow';
@@ -30,8 +36,13 @@ export function ReturnInvoicePicker({
   onSelectInvoice,
 }: ReturnInvoicePickerProps) {
   const normalizedBranchId = branchId.trim();
+  const [page, setPage] = useState(1);
   const invoicesQuery = useSalesInvoicesQuery(
-    { branch_id: normalizedBranchId || undefined, page: 1, page_size: 25 },
+    {
+      branch_id: normalizedBranchId || undefined,
+      page,
+      page_size: DEFAULT_PAGE_SIZE,
+    },
     { enabled: Boolean(normalizedBranchId) }
   );
 
@@ -80,8 +91,10 @@ export function ReturnInvoicePicker({
     );
   }
 
-  const invoices = invoicesQuery.data?.items ?? [];
-  if (invoices.length === 0) {
+  const pageData = invoicesQuery.data;
+  const invoices = pageData.items;
+  const hasNextPage = hasNextNumberedPage(pageData);
+  if (invoices.length === 0 && page === 1) {
     return (
       <EmptyState
         title="No invoices found for this branch"
@@ -99,10 +112,7 @@ export function ReturnInvoicePicker({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-body-sm text-text-secondary">
-        Select an issued invoice from the active branch to start a return.
-      </p>
+    <section aria-label="Branch invoices" className="flex flex-col gap-3">
       <Table>
         <TableHeader>
           <TableRow>
@@ -125,6 +135,16 @@ export function ReturnInvoicePicker({
           ))}
         </TableBody>
       </Table>
-    </div>
+      {invoices.length === 0 && <p>No invoices on this page.</p>}
+      {(page > 1 || hasNextPage) && (
+        <Pagination
+          page={page}
+          pageSize={pageData.page_size}
+          itemCount={pageData.total_count}
+          hasNextPage={hasNextPage}
+          onPageChange={setPage}
+        />
+      )}
+    </section>
   );
 }

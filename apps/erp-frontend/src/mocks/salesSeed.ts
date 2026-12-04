@@ -22,7 +22,6 @@ import type {
   CanonicalCapabilitiesDto,
   ErpRuntimeMode,
   ErpStage,
-  InventoryLocation,
   NormalizedCurrentUser,
   PermissionScope,
   Product,
@@ -32,17 +31,11 @@ import type {
   SalesReturn,
   SalesReturnDetail,
   SalesReturnLine,
-  StockBalance,
   UserRole,
 } from '../types/api';
 import { MOCK_BRANCH_IDS } from './branchHandlers';
 import { INITIAL_EMPLOYEES } from './employeeHandlers';
-import {
-  INITIAL_BALANCES,
-  INITIAL_LOCATIONS,
-  MOCK_BATCH_IDS,
-  MOCK_LOCATION_IDS,
-} from './inventoryHandlers';
+import { MOCK_BATCH_IDS, MOCK_LOCATION_IDS } from './inventoryHandlers';
 import {
   INITIAL_PRODUCTS,
   MOCK_PRODUCT_IDS,
@@ -547,37 +540,7 @@ export function findSalesEmployee(
 // Stage 2 Destination Locations (Stage 1 Downtown/Alexandria + ALX Return Bays)
 // ---------------------------------------------------------------------------
 
-export const MOCK_SALES_LOCATION_IDS = {
-  ...MOCK_LOCATION_IDS,
-  ALX_QUAR_01: '11111111-9999-4111-8111-000000000007',
-  ALX_SCRAP_01: '11111111-9999-4111-8111-000000000008',
-} as const;
-
-export const INITIAL_SALES_LOCATIONS: readonly InventoryLocation[] = [
-  ...INITIAL_LOCATIONS,
-  {
-    location_id: MOCK_SALES_LOCATION_IDS.ALX_QUAR_01,
-    organization_id: ORGANIZATION_ID,
-    branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
-    location_code: 'ALX-QUAR-01',
-    name: 'Alexandria Quarantine Cage',
-    location_type: 'QUARANTINE',
-    is_sellable: false,
-    is_active: true,
-    updated_at: '2026-11-25T10:00:00+00:00',
-  },
-  {
-    location_id: MOCK_SALES_LOCATION_IDS.ALX_SCRAP_01,
-    organization_id: ORGANIZATION_ID,
-    branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
-    location_code: 'ALX-SCRAP-01',
-    name: 'Alexandria Disposal & Scrap Bin',
-    location_type: 'SCRAP',
-    is_sellable: false,
-    is_active: true,
-    updated_at: '2026-11-25T10:00:00+00:00',
-  },
-];
+export const MOCK_SALES_LOCATION_IDS = MOCK_LOCATION_IDS;
 
 // ---------------------------------------------------------------------------
 // Coherent Seeded Stage 2 POS Dataset IDs & Structures
@@ -667,8 +630,6 @@ export interface StoredSalesReturnRecord {
 
 export interface MockSalesDataset {
   catalog: Product[];
-  locations: InventoryLocation[];
-  stockBalances: StockBalance[];
   orders: SalesOrder[];
   invoices: SalesInvoice[];
   returns: StoredSalesReturnRecord[];
@@ -684,10 +645,6 @@ export function cloneProduct(product: Product): Product {
     ...product,
     uoms: product.uoms.map(cloneUom),
   };
-}
-
-export function cloneStockBalance(balance: StockBalance): StockBalance {
-  return { ...balance };
 }
 
 export function cloneSalesOrder(order: SalesOrder): SalesOrder {
@@ -1755,8 +1712,6 @@ export function createInitialSalesDataset(): MockSalesDataset {
 
   return {
     catalog: INITIAL_PRODUCTS.map(cloneProduct),
-    locations: INITIAL_SALES_LOCATIONS.map((location) => ({ ...location })),
-    stockBalances: INITIAL_BALANCES.map(cloneStockBalance),
     orders,
     invoices,
     returns,

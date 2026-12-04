@@ -7,10 +7,10 @@
  *  - `useCreateSalesReturnMutation` (`POST /sales-returns`)
  *
  * Mutation durability:
- *  - Persists pending `Idempotency-Key` attempts in `posSessionStorage` keyed by
- *    `(branchId, 'sales-returns:create', payload.invoice_id, JSON.stringify(payload))`.
- *  - Clears the pending attempt on success and on definitive non-retryable 4xx
- *    `ApiClientError` responses (`400`, `403`, `404`, `409`, `422`).
+ *  - Stores one pending request per branch and invoice, including its exact body
+ *    and key. Changed requests cannot replace an unresolved attempt.
+ *  - Clears the attempt on success or definitive rejection; a replay conflict
+ *    or loss of access cannot confirm the result of an earlier request.
  *  - Preserves the pending attempt across network/timeout/5xx drops so retrying
  *    after a drop or browser refresh replays the identical `Idempotency-Key`
  *    without double-refunding or double-restocking.
@@ -24,6 +24,7 @@ import {
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { ApiClientError } from '../../../lib/api/client';
+import { createIdempotencyKey } from '../../../lib/api/idempotency';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { invalidateInventoryAfterSalesMutation } from '../../../lib/inventoryCache';
 import type {
@@ -44,16 +45,29 @@ import { salesKeys } from './salesKeys';
 
 export const CREATE_SALES_RETURN_OPERATION = 'sales-returns:create' as const;
 
+export function salesReturnAttemptScope(branchId: string, invoiceId: string) {
+  return {
+    branchId,
+    operation: CREATE_SALES_RETURN_OPERATION,
+    entityId: invoiceId,
+  };
+}
+
 const DEFINITIVE_NON_RETRYABLE_STATUSES: ReadonlySet<number> = new Set([
   400, 403, 404, 409, 422,
 ]);
 
-function isDefinitiveNonRetryableError(error: unknown): boolean {
-  return (
-    error instanceof ApiClientError &&
-    error.status !== undefined &&
-    DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status)
-  );
+function isDefinitiveRejection(error: unknown, replay: boolean): boolean {
+  if (!(error instanceof ApiClientError) || error.status === undefined)
+    return false;
+  if (
+    replay &&
+    (error.status === 403 ||
+      error.status === 404 ||
+      error.code === 'IDEMPOTENCY_MISMATCH')
+  )
+    return false;
+  return DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status);
 }
 
 export interface UseSalesReturnsQueryOptions {
@@ -64,6 +78,7 @@ export interface CreateSalesReturnVariables {
   branchId: Uuid;
   payload: CreateSalesReturnRequest;
   idempotencyKey?: string;
+  retryPendingKey?: string;
 }
 
 export function useSalesReturnsQuery(
@@ -103,31 +118,52 @@ export function useCreateSalesReturnMutation(): UseMutationResult<
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
+    mutationFn: async ({
       branchId,
       payload,
       idempotencyKey,
-    }: CreateSalesReturnVariables): Promise<NormalizedSalesReturn> => {
+      retryPendingKey,
+    }) => {
+      const scope = salesReturnAttemptScope(branchId, payload.invoice_id);
+      const pending = posSessionStorage.getPendingAttempt(scope);
+      const signature = JSON.stringify(payload);
       const explicitKey = idempotencyKey?.trim();
-      const resolvedKey =
-        explicitKey && explicitKey.length > 0
-          ? explicitKey
-          : posSessionStorage.getOrCreatePendingAttempt({
-              branchId,
-              operation: CREATE_SALES_RETURN_OPERATION,
-              entityId: payload.invoice_id,
-              signature: JSON.stringify(payload),
-            }).idempotencyKey;
-
-      return createSalesReturn(payload, { idempotencyKey: resolvedKey });
+      if (
+        (retryPendingKey && pending?.idempotencyKey !== retryPendingKey) ||
+        (pending &&
+          (pending.signature !== signature ||
+            (explicitKey && explicitKey !== pending.idempotencyKey)))
+      ) {
+        throw new Error(
+          'Resolve the pending sales return before posting another.'
+        );
+      }
+      const attempt =
+        pending ??
+        posSessionStorage.setPendingAttempt(
+          { ...scope, signature },
+          explicitKey || createIdempotencyKey()
+        );
+      const clearThisAttempt = () => {
+        if (
+          posSessionStorage.getPendingAttempt(scope)?.idempotencyKey ===
+          attempt.idempotencyKey
+        ) {
+          posSessionStorage.clearPendingAttempt(scope);
+        }
+      };
+      try {
+        const result = await createSalesReturn(payload, {
+          idempotencyKey: attempt.idempotencyKey,
+        });
+        clearThisAttempt();
+        return result;
+      } catch (error) {
+        if (isDefinitiveRejection(error, Boolean(pending))) clearThisAttempt();
+        throw error;
+      }
     },
     onSuccess: async (_data, variables) => {
-      posSessionStorage.clearPendingAttempt({
-        branchId: variables.branchId,
-        operation: CREATE_SALES_RETURN_OPERATION,
-        entityId: variables.payload.invoice_id,
-      });
-
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: salesKeys.returns.lists(),
@@ -140,15 +176,6 @@ export function useCreateSalesReturnMutation(): UseMutationResult<
         }),
         invalidateInventoryAfterSalesMutation(queryClient),
       ]);
-    },
-    onError: (error, variables) => {
-      if (isDefinitiveNonRetryableError(error)) {
-        posSessionStorage.clearPendingAttempt({
-          branchId: variables.branchId,
-          operation: CREATE_SALES_RETURN_OPERATION,
-          entityId: variables.payload.invoice_id,
-        });
-      }
     },
   });
 }

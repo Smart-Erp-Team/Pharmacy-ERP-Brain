@@ -1,10 +1,8 @@
 import { Link } from 'react-router-dom';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { SalesOrderSummary } from '../../../../types/api';
-import {
-  formatCurrencyAmount,
-  formatOrderTimestamp,
-} from '../../schemas/salesOrderSchema';
+import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
+import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { OrderStatusBadge } from './OrderStatusBadge';
 
 export interface OrdersTableRowProps {
@@ -39,7 +37,7 @@ export function OrdersTableRow({
         {formatCurrencyAmount(order.estimated_grand_total, order.currency_code)}
       </TableCell>
       <TableCell className="text-text-secondary">
-        {formatOrderTimestamp(order.created_at)}
+        {formatUtcTimestamp(order.created_at)}
       </TableCell>
       <TableCell numeric>
         <Link

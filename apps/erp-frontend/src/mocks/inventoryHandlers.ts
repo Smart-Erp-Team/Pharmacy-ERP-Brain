@@ -59,6 +59,8 @@ export const MOCK_LOCATION_IDS = {
   SCRAP_01: '11111111-9999-4111-8111-000000000004',
   OLD_BIN: '11111111-9999-4111-8111-000000000005',
   ALX_SELL_01: '11111111-9999-4111-8111-000000000006',
+  ALX_QUAR_01: '11111111-9999-4111-8111-000000000007',
+  ALX_SCRAP_01: '11111111-9999-4111-8111-000000000008',
 } as const;
 
 export const MOCK_BATCH_IDS = {
@@ -141,6 +143,28 @@ export const INITIAL_LOCATIONS: readonly InventoryLocation[] = [
     name: 'Alexandria Main Dispensary Shelf',
     location_type: 'SELLABLE',
     is_sellable: true,
+    is_active: true,
+    updated_at: '2026-11-25T10:00:00+00:00',
+  },
+  {
+    location_id: MOCK_LOCATION_IDS.ALX_QUAR_01,
+    organization_id: ORGANIZATION_ID,
+    branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
+    location_code: 'ALX-QUAR-01',
+    name: 'Alexandria Quarantine Cage',
+    location_type: 'QUARANTINE',
+    is_sellable: false,
+    is_active: true,
+    updated_at: '2026-11-25T10:00:00+00:00',
+  },
+  {
+    location_id: MOCK_LOCATION_IDS.ALX_SCRAP_01,
+    organization_id: ORGANIZATION_ID,
+    branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
+    location_code: 'ALX-SCRAP-01',
+    name: 'Alexandria Disposal & Scrap Bin',
+    location_type: 'SCRAP',
+    is_sellable: false,
     is_active: true,
     updated_at: '2026-11-25T10:00:00+00:00',
   },
@@ -479,13 +503,34 @@ export function resetMockInventory(): void {
   txnCounter = 3;
 }
 
+export function snapshotMockBalances(): StockBalance[] {
+  return mockBalances.map(cloneBalance);
+}
+
+export function getMockInventoryLocations(): readonly InventoryLocation[] {
+  return mockLocations;
+}
+
+export function findMockInventoryBatch(batchId: string) {
+  return mockBatches.find((batch) => batch.batch_id === batchId);
+}
+
+export function commitMockStock(
+  balances: StockBalance[],
+  transactions: InventoryTxn[] = []
+): void {
+  mockBalances = balances;
+  mockTransactions = [...transactions, ...mockTransactions];
+}
+
 function createMockUuid(segment: string): string {
   idCounter += 1;
   return `11111111-${segment}-4111-8111-${String(idCounter).padStart(12, '0')}`;
 }
 
-function nextTransactionNo(): string {
-  txnCounter += 1;
+export function nextTransactionNo(): string {
+  // Numbers 10 through 12 belong to preloaded sales return movements.
+  txnCounter = txnCounter === 9 ? 13 : txnCounter + 1;
   return `TXN-2026-${String(txnCounter).padStart(6, '0')}`;
 }
 

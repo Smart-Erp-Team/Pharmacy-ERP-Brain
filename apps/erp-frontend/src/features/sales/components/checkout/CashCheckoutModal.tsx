@@ -5,7 +5,6 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { Modal } from '../../../../components/ui/Modal';
 import { posSessionStorage } from '../../../../lib/api/posSessionStorage';
-import { useCartStore } from '../../../../stores/cartStore';
 import type {
   NormalizedCompleteSalesOrderResult,
   SalesOrder,
@@ -85,7 +84,6 @@ export function CashCheckoutModal({
         idempotencyKey: explicitKey,
       });
       if (explicitKey) posSessionStorage.clearPendingAttempt(scope);
-      useCartStore.getState().clearCart();
       setPendingAttempt(null);
       setReceipt(completed);
       toast.success(`Invoice ${completed.invoice_no} issued.`);

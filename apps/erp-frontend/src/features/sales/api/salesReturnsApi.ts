@@ -13,6 +13,7 @@
  *  - Converts every `ContractValidationError` into `ApiClientError('INVALID_RESPONSE')`.
  */
 
+import { salesDateRange } from '../../../lib/api/salesDateRange';
 import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
 import {
   buildMutationConfig,
@@ -66,8 +67,6 @@ export async function listSalesReturns(
   const endpoint = '/sales-returns';
   const branchId = params.branch_id?.trim();
   const invoiceId = params.invoice_id?.trim();
-  const fromDate = params.from_date?.trim();
-  const toDate = params.to_date?.trim();
 
   const queryParams: ListSalesReturnsParams = {
     ...buildPaginationQueryParams({
@@ -76,8 +75,7 @@ export async function listSalesReturns(
     }),
     ...(branchId ? { branch_id: branchId } : {}),
     ...(invoiceId ? { invoice_id: invoiceId } : {}),
-    ...(fromDate ? { from_date: fromDate } : {}),
-    ...(toDate ? { to_date: toDate } : {}),
+    ...salesDateRange(params.from_date, params.to_date),
   };
 
   const { data } = await apiClient.get<unknown>(endpoint, {

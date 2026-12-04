@@ -10,10 +10,14 @@ import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
 import { CatalogUomSelector } from './CatalogUomSelector';
 
 export interface CatalogProductPickerProps {
+  currencyCode?: string;
   onAddLine: (line: PickedCatalogLineInput) => void;
 }
 
-export function CatalogProductPicker({ onAddLine }: CatalogProductPickerProps) {
+export function CatalogProductPicker({
+  currencyCode,
+  onAddLine,
+}: CatalogProductPickerProps) {
   const [searchInput, setSearchInput] = useState<string>('');
   const [submittedSearch, setSubmittedSearch] = useState<string>('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -120,6 +124,7 @@ export function CatalogProductPicker({ onAddLine }: CatalogProductPickerProps) {
         <CatalogUomSelector
           key={selectedProduct.product_id}
           product={selectedProduct}
+          currencyCode={currencyCode}
           onAddLine={(line) => {
             onAddLine(line);
             setSelectedProduct(null);

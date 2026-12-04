@@ -3,7 +3,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { useShallow } from 'zustand/react/shallow';
 import {
   calculateCartPreview,
   useCartStore,
@@ -39,23 +38,9 @@ export function PosCartPanel({
 }: PosCartPanelProps) {
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const {
-    items,
-    addItem,
-    updateQuantity,
-    removeItem,
-    hydrateFromSession,
-    clearCart,
-  } = useCartStore(
-    useShallow((s) => ({
-      items: s.items,
-      addItem: s.addItem,
-      updateQuantity: s.updateQuantity,
-      removeItem: s.removeItem,
-      hydrateFromSession: s.hydrateFromSession,
-      clearCart: s.clearCart,
-    }))
-  );
+  const items = useCartStore((state) => state.items);
+  const { addItem, updateQuantity, removeItem, hydrateFromSession, clearCart } =
+    useCartStore.getState();
   const createMutation = useCreateSalesOrderMutation();
   const { control, register, handleSubmit, setError, reset, formState } =
     useForm<SalesOrderLinesFormValues>({
@@ -93,9 +78,10 @@ export function PosCartPanel({
       const created = await createMutation.mutateAsync({
         payload: toCreateSalesOrderPayload(branchId, values),
       });
-      clearCart();
-      reset({ lines: [] });
       toast.success(`Draft order ${created.order_no} saved.`);
+      if (!useCartStore.getState().clearSubmittedCart(userId, branchId, items))
+        return;
+      reset({ lines: [] });
       navigate(buildOrderDetailPath(created.sales_order_id));
     } catch (error: unknown) {
       setSubmitError(
@@ -109,9 +95,10 @@ export function PosCartPanel({
   };
 
   const preview = calculateCartPreview(items);
+  const pending = formState.isSubmitting || createMutation.isPending;
 
   return (
-    <div className="flex flex-col gap-4">
+    <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
       <CatalogPickerCard
         title="Add Catalog Products"
         description={`Active branch: ${branchLabel}. Only active sellable units with configured sale prices are shown.`}
@@ -125,7 +112,7 @@ export function PosCartPanel({
         submitError={submitError}
         lineCount={preview.lineCount}
         estimatedSubtotal={preview.estimatedSubtotal}
-        pending={formState.isSubmitting || createMutation.isPending}
+        pending={pending}
         canSubmit={fields.length > 0 && Boolean(branchId)}
         onSubmit={handleSubmit(onSubmit)}
         onClearCart={() => {
@@ -144,6 +131,6 @@ export function PosCartPanel({
           remove(index);
         }}
       />
-    </div>
+    </fieldset>
   );
 }

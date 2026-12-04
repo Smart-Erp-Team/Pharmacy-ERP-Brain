@@ -27,7 +27,7 @@ export interface PosCartLineRowProps {
 export function PosCartLineRow({
   index,
   line,
-  currencyCode = 'EGP',
+  currencyCode,
   register,
   qtyError,
   uomError,

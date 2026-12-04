@@ -8,6 +8,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import {
   normalizeApiErrorEnvelope,
@@ -15,6 +16,11 @@ import {
   normalizeCurrentUser,
   normalizeLoginResponse,
 } from '../lib/api/normalizers';
+import {
+  normalizeStockBalance,
+  normalizeInventoryTxn,
+  normalizeInventorySummary,
+} from '../lib/api/catalogInventoryNormalizers';
 import { parsePagedResult } from '../lib/api/pagination';
 import {
   normalizeCompleteSalesOrderResult,
@@ -78,6 +84,24 @@ async function apiFetch(
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
+}
+
+async function readInventoryLedger(token: string) {
+  const path = '/inventory/transactions?branch_id=' + MOCK_BRANCH_IDS.DOWNTOWN;
+  const response = await apiFetch(path, { token });
+  expect(response.status).toBe(200);
+  return parsePagedResult(await response.json(), path, (item) =>
+    normalizeInventoryTxn(item)
+  ).items;
+}
+
+async function readDowntownBalances(token: string) {
+  const path = '/inventory/balances?branch_id=' + MOCK_BRANCH_IDS.DOWNTOWN;
+  const response = await apiFetch(path, { token });
+  expect(response.status).toBe(200);
+  return parsePagedResult(await response.json(), path, (item) =>
+    normalizeStockBalance(item)
+  ).items;
 }
 
 async function loginAs(username: string): Promise<{
@@ -259,6 +283,29 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
 });
 
 describe('Stage 2 Runtime Guard, RBAC & Branch Isolation', () => {
+  it('requires the current mock session even if the UI has a signed-in user', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const endpoint = '/sales-orders';
+    expect((await apiFetch(endpoint)).status).toBe(401);
+    const cashier = await loginAs('cashier');
+    useAuthStore.setState({ currentUser: cashier.user });
+    expect((await apiFetch(endpoint)).status).toBe(401);
+    expect((await apiFetch(endpoint, { token: 'invalid' })).status).toBe(401);
+    expect(
+      (await apiFetch(endpoint, { token: cashier.accessToken })).status
+    ).toBe(200);
+    resetMockAuth();
+    const revoked = await apiFetch(endpoint, {
+      method: 'POST',
+      token: cashier.accessToken,
+      body: {},
+    });
+    expect(revoked.status).toBe(401);
+    expect(normalizeApiErrorEnvelope(await revoked.json())?.error.code).toBe(
+      'UNAUTHORIZED'
+    );
+  });
+
   it('returns 404 NOT_FOUND on all 5 POS write routes when runtime_mode === Cloud', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     const { accessToken } = await loginAs('cashier');
@@ -402,6 +449,97 @@ describe('Stage 2 Runtime Guard, RBAC & Branch Isolation', () => {
     expect(
       normalizeApiErrorEnvelope(await deniedReturn.json())?.error.code
     ).toBe('FORBIDDEN');
+  });
+});
+
+describe('Stage 2 sales history date filters', () => {
+  it('includes both ends of the selected UTC day and excludes adjacent days on all three lists', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const { accessToken: token } = await loginAs('cashier');
+    const day = new Date().toISOString().slice(0, 10);
+    const start = Date.parse(day + 'T00:00:00Z');
+    const next = start + 86400000;
+    const records = [];
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      for (const instant of [start - 1, start, next - 1, next]) {
+        vi.setSystemTime(instant);
+        const post = async (path: string, body: unknown) => {
+          const response = await apiFetch(path, {
+            token,
+            method: 'POST',
+            idempotencyKey: `${instant}-${path}`,
+            body,
+          });
+          expect(response.ok).toBe(true);
+          const result: unknown = await response.json();
+          return result;
+        };
+        const order = normalizeSalesOrder(
+          await post('/sales-orders', {
+            branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+            lines: [
+              {
+                product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+                product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+                entered_qty: 1,
+              },
+            ],
+          })
+        );
+        const receipt = normalizeCompleteSalesOrderResult(
+          await post(`/sales-orders/${order.sales_order_id}/complete`, {
+            method: 'CASH',
+            cash_tendered_amount: 300,
+          })
+        );
+        const returned = normalizeSalesReturn(
+          await post('/sales-returns', {
+            invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+            reason_code: 'DAY_BOUNDARY',
+            lines: [
+              {
+                invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+                quantity_base: 1,
+                disposition: 'RESTOCK',
+              },
+            ],
+          })
+        );
+        records.push({
+          'sales-orders': { sales_order_id: order.sales_order_id },
+          'sales-invoices': { invoice_id: receipt.invoice_id },
+          'sales-returns': { return_id: returned.return_id },
+        });
+      }
+      for (const endpoint of [
+        'sales-orders',
+        'sales-invoices',
+        'sales-returns',
+      ] as const) {
+        const query = new URLSearchParams({
+          from_date: day + 'T00:00:00Z',
+          to_date: day + 'T23:59:59.999999Z',
+        });
+        const response = await apiFetch(`/${endpoint}?${query}`, { token });
+        expect(response.status).toBe(200);
+        const body: unknown = await response.json();
+        for (const [index, record] of records.entries()) {
+          const expected = {
+            items: expect.arrayContaining([
+              expect.objectContaining(record[endpoint]),
+            ]),
+          };
+          if (index === 1 || index === 2) expect(body).toMatchObject(expected);
+          else expect(body).not.toMatchObject(expected);
+        }
+        expect(
+          (await apiFetch(`/${endpoint}?from_date=${day}`, { token })).status
+        ).toBe(422);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
@@ -588,6 +726,53 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
     );
   });
 
+  it('uses a posted inventory adjustment on the next checkout', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const { accessToken: token } = await loginAs('admin@medcare.test');
+    const branchId = MOCK_BRANCH_IDS.DOWNTOWN;
+    const productId = MOCK_PRODUCT_IDS.VITAMIN_D3;
+    const batchId = MOCK_BATCH_IDS.VITAMIN_D3_NON_LOT;
+    setMockSalesStock(branchId, productId, batchId, 0);
+    const checkout = () =>
+      apiFetch('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT + '/complete', {
+        method: 'POST',
+        token,
+        idempotencyKey: 'checkout-after-delivery',
+        body: { method: 'CASH', cash_tendered_amount: 300 },
+      });
+    expect((await checkout()).status).toBe(409);
+    const adjustment = await apiFetch('/inventory/adjustments', {
+      method: 'POST',
+      token,
+      idempotencyKey: 'receive-stock-for-sale',
+      body: {
+        branch_id: branchId,
+        transaction_type: 'ADJUSTMENT_IN',
+        reason_code: 'COUNT',
+        note: null,
+        lines: [
+          {
+            product_id: productId,
+            product_uom_id: MOCK_PRODUCT_UOM_IDS.VITAMIN_D3_BOTTLE,
+            location_id: MOCK_LOCATION_IDS.MAIN_SELLABLE,
+            entered_qty: 3,
+            unit_cost_entered: 65,
+          },
+        ],
+      },
+    });
+    expect(adjustment.status).toBe(201);
+    expect((await checkout()).status).toBe(200);
+    const rows = await readDowntownBalances(token);
+    expect(
+      rows.find(
+        (row) =>
+          row.batch_id === batchId &&
+          row.location_id === MOCK_LOCATION_IDS.MAIN_SELLABLE
+      )?.available_qty_base
+    ).toBe(2);
+  });
+
   it('validates cash payment, reports all short lines on 409 OUT_OF_STOCK with atomic rollback, and allocates FEFO on checkout', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     const { accessToken } = await loginAs('cashier');
@@ -626,6 +811,8 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
       0
     );
 
+    const beforeFailure = await readDowntownBalances(accessToken);
+    const ledgerBefore = await readInventoryLedger(accessToken);
     const outOfStockRes = await apiFetch(
       `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}/complete`,
       {
@@ -642,6 +829,9 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
       'lines[0].quantity',
       'lines[1].quantity',
     ]);
+
+    expect(await readDowntownBalances(accessToken)).toEqual(beforeFailure);
+    expect(await readInventoryLedger(accessToken)).toEqual(ledgerBefore);
 
     // Order remains DRAFT after failed checkout
     const stillDraftRes = await apiFetch(
@@ -676,7 +866,7 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
     expect(receipt.payment.change_amount).toBe(25.2);
 
     // FEFO check: LOT_2602 dropped from 70 -> 56; LOT_2601 stayed 280
-    const balancesAfter = getMockSalesStockBalances(MOCK_BRANCH_IDS.DOWNTOWN);
+    const balancesAfter = await readDowntownBalances(accessToken);
     const lot2602 = balancesAfter.find(
       (b) => b.batch_id === MOCK_BATCH_IDS.MEDCARE_LOT_2602
     );
@@ -708,6 +898,30 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
       MOCK_BRANCH_IDS.DOWNTOWN
     ).find((b) => b.batch_id === MOCK_BATCH_IDS.MEDCARE_LOT_2602);
     expect(lot2602AfterRetry?.available_qty_base).toBe(56);
+
+    const issues = (await readInventoryLedger(accessToken)).filter(
+      (txn) => txn.inventory_txn_id === receipt.inventory_txn_id
+    );
+    expect(issues).toHaveLength(1);
+    expect(issues[0]).toMatchObject({
+      transaction_type: 'SALE_ISSUE',
+      transaction_no: receipt.inventory_txn_no,
+    });
+    expect(issues[0]?.lines.map((line) => line.quantity_delta_base)).toEqual([
+      -14, -1,
+    ]);
+    const summary = await apiFetch(
+      '/inventory/summary?branch_id=' +
+        MOCK_BRANCH_IDS.DOWNTOWN +
+        '&product_id=' +
+        MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      { token: accessToken }
+    );
+    expect(
+      normalizeInventorySummary(await summary.json()).locations_and_lots.find(
+        (row) => row.batch_id === MOCK_BATCH_IDS.MEDCARE_LOT_2602
+      )?.available_qty_base
+    ).toBe(56);
 
     // Issued invoice is immediately retrievable via GET /sales-invoices/:id
     const invoiceRes = await apiFetch(`/sales-invoices/${receipt.invoice_id}`, {
@@ -919,7 +1133,22 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
     expect(detail.approved_by_employee_name).toBe('Sarah Nabil');
 
     // SCRAP location ending on_hand === 0; QUARANTINE has on_hand 1 & available 0
-    const dtBalances = getMockSalesStockBalances(MOCK_BRANCH_IDS.DOWNTOWN);
+    const ledger = await readInventoryLedger(cashier.accessToken);
+    const receiptTxn = ledger.find(
+      (txn) => txn.inventory_txn_id === createdReturn.return_stock_txn_id
+    );
+    const scrapTxn = ledger.find(
+      (txn) => txn.inventory_txn_id === createdReturn.scrap_out_txn_id
+    );
+    expect(receiptTxn?.transaction_type).toBe('SALES_RETURN_IN');
+    expect(receiptTxn?.lines.map((line) => line.quantity_delta_base)).toEqual([
+      1, 1,
+    ]);
+    expect(scrapTxn?.transaction_type).toBe('SCRAP_OUT');
+    expect(scrapTxn?.lines.map((line) => line.quantity_delta_base)).toEqual([
+      -1,
+    ]);
+    const dtBalances = await readDowntownBalances(cashier.accessToken);
     const scrapRow = dtBalances.find(
       (b) =>
         b.location_id === MOCK_LOCATION_IDS.SCRAP_01 &&
@@ -961,9 +1190,7 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
     expect(residualReturn.scrap_out_txn_id).toBeNull();
     expect(residualReturn.refund_amount).toBe(266.14); // 9.86 + 266.14 === 276.00 exact!
 
-    const restockAfter = getMockSalesStockBalances(
-      MOCK_BRANCH_IDS.DOWNTOWN
-    ).find(
+    const restockAfter = (await readDowntownBalances(cashier.accessToken)).find(
       (b) =>
         b.location_id === MOCK_LOCATION_IDS.MAIN_SELLABLE &&
         b.batch_id === MOCK_BATCH_IDS.MEDCARE_LOT_2602

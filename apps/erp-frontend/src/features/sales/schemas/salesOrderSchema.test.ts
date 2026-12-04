@@ -213,7 +213,46 @@ describe('salesOrderSchema', () => {
     ).toBe(false);
   });
 
-  it('computes repricing diffs when server unit prices or totals change', () => {
+  it('formats estimates without a guessed currency and uses the supplied order currency', () => {
+    expect(formatCurrencyAmount(100)).toBe('100.00');
+    expect(formatCurrencyAmount(100, 'SAR')).toBe('100.00 SAR');
+    expect(formatCurrencyAmount(null, 'SAR')).toBe('Unavailable');
+  });
+
+  it('ignores quantity and line composition changes and detects a changed tax rate', () => {
+    const previous = makeOrderSnapshot();
+    const [line] = previous.lines;
+    const updated = makeOrderSnapshot({
+      estimated_grand_total: 276,
+      lines: [{ ...line, entered_qty: 2, quantity_base: 28, line_total: 276 }],
+    });
+    expect(computeRepricingDiffs(previous, updated).hasChanges).toBe(false);
+    const added = {
+      ...line,
+      product_id: 'new-product',
+      order_line_id: 'new-line',
+    };
+    const expanded = makeOrderSnapshot({
+      estimated_grand_total: 276,
+      lines: [line, added],
+    });
+    expect(computeRepricingDiffs(previous, expanded).hasChanges).toBe(false);
+    expect(computeRepricingDiffs(expanded, previous).hasChanges).toBe(false);
+    const taxed = makeOrderSnapshot({
+      estimated_grand_total: 157.32,
+      lines: [
+        {
+          ...line,
+          tax_rate_snapshot: 0.14,
+          tax_amount_snapshot: 19.32,
+          line_total: 157.32,
+        },
+      ],
+    });
+    expect(computeRepricingDiffs(previous, taxed).lineDeltas).toHaveLength(1);
+  });
+
+  it('computes repricing diffs when server unit prices change', () => {
     const previous = makeOrderSnapshot();
     const unchanged = makeOrderSnapshot();
     expect(computeRepricingDiffs(previous, unchanged).hasChanges).toBe(false);

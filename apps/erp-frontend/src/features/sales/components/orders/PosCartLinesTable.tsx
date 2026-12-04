@@ -37,7 +37,7 @@ export function PosCartLinesTable({
   errors,
   externalLineErrors,
   register,
-  currencyCode = 'EGP',
+  currencyCode,
   emptyTitle,
   emptyDescription,
   minLines = 0,

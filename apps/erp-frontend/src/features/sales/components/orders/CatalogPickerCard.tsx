@@ -4,12 +4,14 @@ import { CatalogProductPicker } from './CatalogProductPicker';
 
 export interface CatalogPickerCardProps {
   title: string;
+  currencyCode?: string;
   description: string;
   onAddLine: (line: PickedCatalogLineInput) => void;
 }
 
 export function CatalogPickerCard({
   title,
+  currencyCode,
   description,
   onAddLine,
 }: CatalogPickerCardProps) {
@@ -17,7 +19,10 @@ export function CatalogPickerCard({
     <Card>
       <CardHeader title={title} description={description} />
       <div className="p-4">
-        <CatalogProductPicker onAddLine={onAddLine} />
+        <CatalogProductPicker
+          currencyCode={currencyCode}
+          onAddLine={onAddLine}
+        />
       </div>
     </Card>
   );

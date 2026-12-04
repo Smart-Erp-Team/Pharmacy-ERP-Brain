@@ -87,9 +87,10 @@ export function OrderLinesEditor({
       : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
+    <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
       <CatalogPickerCard
         title="Add Product to Draft"
+        currencyCode={order.currency_code}
         description="Search active catalog items and select a sellable unit to append to this draft."
         onAddLine={handleAddLine}
       />
@@ -142,6 +143,6 @@ export function OrderLinesEditor({
           </div>
         </form>
       </Card>
-    </div>
+    </fieldset>
   );
 }

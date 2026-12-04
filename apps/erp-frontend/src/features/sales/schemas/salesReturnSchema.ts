@@ -135,6 +135,49 @@ export const salesReturnFormSchema = z
 
 export type SalesReturnFormValues = z.infer<typeof salesReturnFormSchema>;
 
+const storedReturnRequest = z
+  .object({
+    invoice_id: UUID_SCHEMA,
+    reason_code: z.string().min(1),
+    lines: z
+      .array(
+        z
+          .object({
+            invoice_line_id: UUID_SCHEMA,
+            quantity_base: z.number().finite().positive(),
+            disposition: z.enum(SALES_RETURN_DISPOSITIONS),
+          })
+          .strict()
+      )
+      .min(1),
+    approved_by_employee_id: UUID_SCHEMA.nullish(),
+    refund_method: z.literal('CASH').optional(),
+    issue_cash_refund: z.boolean().optional(),
+    idempotency_key: z.string().nullish(),
+  })
+  .strict();
+
+function isStoredReturnRequest(
+  value: unknown
+): value is CreateSalesReturnRequest {
+  return storedReturnRequest.safeParse(value).success;
+}
+
+export function parsePendingReturn(
+  signature: string,
+  invoiceId: string
+): CreateSalesReturnRequest | null {
+  try {
+    const value: unknown = JSON.parse(signature);
+    // Keep the original field order and omitted fields for an exact replay.
+    return isStoredReturnRequest(value) && value.invoice_id === invoiceId
+      ? value
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 export function createDefaultSalesReturnLine(
   invoiceLineId = ''
 ): SalesReturnLineFormValues {

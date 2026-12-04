@@ -64,7 +64,7 @@ export function OrdersFilterBar({
       <div className="min-w-[155px]">
         <Input
           type="date"
-          label="From date"
+          label="From date (UTC)"
           value={fromDate}
           onChange={(event) => onFromDateChange(event.target.value)}
         />
@@ -73,7 +73,7 @@ export function OrdersFilterBar({
       <div className="min-w-[155px]">
         <Input
           type="date"
-          label="To date"
+          label="To date (UTC)"
           value={toDate}
           onChange={(event) => onToDateChange(event.target.value)}
         />

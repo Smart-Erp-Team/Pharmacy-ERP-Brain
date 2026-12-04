@@ -12,6 +12,7 @@
  * Pure async transport layer: no React, no state, no toasts, no navigation.
  */
 
+import { salesDateRange } from '../../../lib/api/salesDateRange';
 import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
 import {
   buildMutationConfig,
@@ -70,8 +71,6 @@ export async function listSalesOrders(
 ): Promise<PagedResult<NormalizedSalesOrderSummary>> {
   const endpoint = '/sales-orders';
   const branchId = params.branch_id?.trim();
-  const fromDate = params.from_date?.trim();
-  const toDate = params.to_date?.trim();
 
   const queryParams: ListSalesOrdersParams = {
     ...buildPaginationQueryParams({
@@ -80,8 +79,7 @@ export async function listSalesOrders(
     }),
     ...(branchId ? { branch_id: branchId } : {}),
     ...(params.status !== undefined ? { status: params.status } : {}),
-    ...(fromDate ? { from_date: fromDate } : {}),
-    ...(toDate ? { to_date: toDate } : {}),
+    ...salesDateRange(params.from_date, params.to_date),
   };
 
   const { data } = await apiClient.get<unknown>(endpoint, {

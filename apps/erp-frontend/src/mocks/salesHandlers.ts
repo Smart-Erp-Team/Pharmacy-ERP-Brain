@@ -16,6 +16,7 @@
  */
 
 import { http, HttpResponse } from 'msw';
+import { isSalesTimestamp } from '../lib/api/salesDateRange';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../lib/api/idempotency';
 import { isPlainRecord } from '../lib/api/normalizers';
 import {
@@ -29,12 +30,13 @@ import {
   isSalesOrderStatus,
   isSalesReturnDisposition,
 } from '../lib/api/salesNormalizers';
-import { useAuthStore } from '../stores/authStore';
 import type {
   CompletedSaleLine,
   CompleteSalesOrderResult,
   ErrorCode,
   InventoryLocation,
+  InventoryTxn,
+  InventoryTxnLine,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
   NormalizedCurrentUser,
@@ -64,14 +66,20 @@ import type {
   StockBalance,
 } from '../types/api';
 import { MOCK_BRANCH_IDS } from './branchHandlers';
+import {
+  commitMockStock,
+  findMockInventoryBatch,
+  getMockInventoryLocations,
+  nextTransactionNo,
+  resetMockInventory,
+  snapshotMockBalances,
+} from './inventoryHandlers';
 import { mockPayloadSignature } from './mockWrites';
 import {
-  ADMIN_MOCK_USER,
   cloneSalesInvoice,
   cloneSalesOrder,
   cloneSalesReturn,
   cloneSalesReturnDetail,
-  cloneStockBalance,
   createInitialSalesDataset,
   daysBetweenBusinessDates,
   findSalesEmployee,
@@ -109,7 +117,6 @@ let idCounter = 100;
 let orderSeqCounter = 10;
 let invoiceSeqCounter = 10;
 let returnSeqCounter = 10;
-let txnSeqCounter = 20;
 
 export function resetMockSales(): void {
   dataset = createInitialSalesDataset();
@@ -118,7 +125,7 @@ export function resetMockSales(): void {
   orderSeqCounter = 10;
   invoiceSeqCounter = 10;
   returnSeqCounter = 10;
-  txnSeqCounter = 20;
+  resetMockInventory();
 }
 
 /**
@@ -158,7 +165,7 @@ export function setMockSalesStock(
   onHandQtyBase: number
 ): void {
   const businessDate = toOrgBusinessDate(new Date());
-  dataset.stockBalances = dataset.stockBalances.map((balance) => {
+  const updated = snapshotMockBalances().map((balance) => {
     if (
       balance.branch_id !== branchId ||
       balance.product_id !== productId ||
@@ -166,7 +173,7 @@ export function setMockSalesStock(
     ) {
       return balance;
     }
-    const location = dataset.locations.find(
+    const location = getMockInventoryLocations().find(
       (loc) => loc.location_id === balance.location_id
     );
     const sellable = isBalanceSellable(balance, location, businessDate);
@@ -178,6 +185,7 @@ export function setMockSalesStock(
       row_version: balance.row_version + 1,
     };
   });
+  commitMockStock(updated);
 }
 
 /**
@@ -185,9 +193,9 @@ export function setMockSalesStock(
  * so tests can assert RESTOCK / QUARANTINE / SCRAP / SALE_ISSUE stock effects.
  */
 export function getMockSalesStockBalances(branchId?: string): StockBalance[] {
-  return dataset.stockBalances
-    .filter((balance) => (branchId ? balance.branch_id === branchId : true))
-    .map(cloneStockBalance);
+  return snapshotMockBalances().filter(
+    (balance) => !branchId || balance.branch_id === branchId
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -217,9 +225,27 @@ function nextReturnNo(branchId: string): string {
   return `RET-${branchCode}-${String(returnSeqCounter).padStart(4, '0')}`;
 }
 
-function nextTxnNo(): string {
-  txnSeqCounter += 1;
-  return `TXN-2026-${String(txnSeqCounter).padStart(6, '0')}`;
+function stockMovementLine(
+  line: Pick<
+    SalesOrderLine,
+    'product_id' | 'product_uom_id' | 'conversion_snapshot'
+  >,
+  split: SaleIssueBatchSplit,
+  quantityDelta: number,
+  locationId = split.location_id
+): InventoryTxnLine {
+  return {
+    inventory_txn_line_id: nextUuid('acdc'),
+    product_id: line.product_id,
+    product_uom_id: line.product_uom_id,
+    location_id: locationId,
+    batch_id: split.batch_id,
+    batch_number: split.batch_number,
+    entered_qty: Math.abs(quantityDelta) / line.conversion_snapshot,
+    conversion_snapshot: line.conversion_snapshot,
+    quantity_delta_base: quantityDelta,
+    unit_cost_base: split.unit_cost_base,
+  };
 }
 
 function createErrorResponse(
@@ -252,38 +278,8 @@ function hasAtMostTwoDecimals(value: number): boolean {
   return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 }
 
-function isValidIsoDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return false;
-  }
-  const [y, m, d] = value.split('-').map(Number);
-  const parsed = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
-  return (
-    parsed.getUTCFullYear() === y &&
-    parsed.getUTCMonth() === (m ?? 1) - 1 &&
-    parsed.getUTCDate() === d
-  );
-}
-
-function parseTimestampBoundary(
-  raw: string,
-  isEndBound: boolean
-): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return null;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    if (!isValidIsoDate(trimmed)) {
-      return null;
-    }
-    const iso = isEndBound
-      ? `${trimmed}T23:59:59.999Z`
-      : `${trimmed}T00:00:00.000Z`;
-    return Date.parse(iso);
-  }
-  const parsedMs = Date.parse(trimmed);
-  return Number.isNaN(parsedMs) ? null : parsedMs;
+function parseTimestampBoundary(raw: string): number | null {
+  return isSalesTimestamp(raw) ? Date.parse(raw) : null;
 }
 
 function parseIntegerParam(raw: string | null, fallback: number) {
@@ -378,70 +374,22 @@ type ActorResolution =
   | { ok: false; response: Response };
 
 function resolveRequestActor(request: Request): ActorResolution {
-  const authHeader = request.headers.get('Authorization');
-  const storeUser = useAuthStore.getState().currentUser;
-
-  if (authHeader !== null) {
-    const trimmed = authHeader.trim();
-    if (!trimmed.startsWith('Bearer ')) {
-      return {
-        ok: false,
-        response: createErrorResponse(
-          401,
-          'UNAUTHORIZED',
-          'Missing or invalid Bearer authorization header.',
-          'mock-trace-sales-unauthorized'
-        ),
-      };
-    }
-    const token = trimmed.slice('Bearer '.length).trim();
-    const session = readMockAuthSession();
-    if (session && session.access_token === token) {
-      return {
-        ok: true,
-        actor: resolveMockUserForCapabilities(
-          session.baseUser,
-          getMockCapabilities()
-        ),
-      };
-    }
-    if (storeUser) {
-      return { ok: true, actor: storeUser };
-    }
+  const session = readMockAuthSession();
+  if (
+    !session ||
+    request.headers.get('Authorization') !== 'Bearer ' + session.access_token
+  ) {
     return {
       ok: false,
       response: createErrorResponse(
         401,
         'UNAUTHORIZED',
-        'Access token is invalid or expired.',
+        'A valid sales session is required.',
         'mock-trace-sales-unauthorized'
       ),
     };
   }
-
-  if (storeUser) {
-    return { ok: true, actor: storeUser };
-  }
-
-  // Fallback for isolated unit tests calling MSW without setting auth state.
-  return {
-    ok: true,
-    actor: {
-      ...ADMIN_MOCK_USER,
-      branch_scope: 'ALL',
-      branch_ids: [],
-      scopes: [
-        'user:admin',
-        'inventory:read',
-        'inventory:write',
-        'sales:read',
-        'sales:write',
-        'return:read',
-        'return:write',
-      ],
-      runtime_mode: getMockCapabilities().runtime_mode,
-    },
-  };
+  return { ok: true, actor: resolveMockUserForCapabilities(session.baseUser) };
 }
 
 function isActorAuthorizedForBranch(
@@ -845,7 +793,7 @@ function findBranchDestinationLocation(
   originalLocationId: string
 ): InventoryLocation | undefined {
   if (disposition === 'RESTOCK') {
-    const original = dataset.locations.find(
+    const original = getMockInventoryLocations().find(
       (loc) =>
         loc.location_id === originalLocationId &&
         loc.branch_id === branchId &&
@@ -856,7 +804,7 @@ function findBranchDestinationLocation(
     if (original) {
       return original;
     }
-    return dataset.locations.find(
+    return getMockInventoryLocations().find(
       (loc) =>
         loc.branch_id === branchId &&
         loc.location_type === 'SELLABLE' &&
@@ -865,14 +813,14 @@ function findBranchDestinationLocation(
     );
   }
   if (disposition === 'QUARANTINE') {
-    return dataset.locations.find(
+    return getMockInventoryLocations().find(
       (loc) =>
         loc.branch_id === branchId &&
         loc.location_type === 'QUARANTINE' &&
         loc.is_active
     );
   }
-  return dataset.locations.find(
+  return getMockInventoryLocations().find(
     (loc) =>
       loc.branch_id === branchId &&
       loc.location_type === 'SCRAP' &&
@@ -938,6 +886,7 @@ function applyReturnStockDelta(
   }
 
   const initialOnHand = roundAwayFromZero(Math.max(0, params.qtyDeltaBase), 4);
+  const batch = findMockInventoryBatch(params.batchId);
   const newBalance: StockBalance = {
     organization_id: ORGANIZATION_ID,
     branch_id: params.branchId,
@@ -951,20 +900,18 @@ function applyReturnStockDelta(
     is_location_sellable: params.location.is_sellable,
     batch_id: params.batchId,
     batch_number: params.batchNumber,
-    manufactured_on: null,
-    expires_on: null,
-    quality_status: 'AVAILABLE',
+    manufactured_on: batch?.manufactured_on ?? null,
+    expires_on: batch?.expires_on ?? null,
+    quality_status: batch?.quality_status ?? 'AVAILABLE',
     on_hand_qty_base: initialOnHand,
-    available_qty_base:
-      params.location.location_type === 'SELLABLE' &&
-      params.location.is_sellable &&
-      params.location.is_active
-        ? initialOnHand
-        : 0,
+    available_qty_base: 0,
     average_unit_cost: params.unitCostBase,
     updated_at: params.now,
     row_version: 1,
   };
+  if (isBalanceSellable(newBalance, params.location, params.businessDate)) {
+    newBalance.available_qty_base = initialOnHand;
+  }
   stockBalances.push(newBalance);
 }
 
@@ -1157,22 +1104,22 @@ export const salesHandlers = [
 
     let fromMs: number | null = null;
     if (rawFromDate) {
-      fromMs = parseTimestampBoundary(rawFromDate, false);
+      fromMs = parseTimestampBoundary(rawFromDate);
       if (fromMs === null) {
         details.push({
           field: 'from_date',
-          issue: 'from_date must be a valid ISO date or timestamp.',
+          issue: 'from_date must be a valid date-time with a time zone.',
         });
       }
     }
 
     let toMs: number | null = null;
     if (rawToDate) {
-      toMs = parseTimestampBoundary(rawToDate, true);
+      toMs = parseTimestampBoundary(rawToDate);
       if (toMs === null) {
         details.push({
           field: 'to_date',
-          issue: 'to_date must be a valid ISO date or timestamp.',
+          issue: 'to_date must be a valid date-time with a time zone.',
         });
       }
     }
@@ -1463,8 +1410,9 @@ export const salesHandlers = [
       }
 
       // Atomic FEFO stock check & allocation on a working clone.
-      const businessDate = toOrgBusinessDate(new Date());
-      const workingBalances = dataset.stockBalances.map(cloneStockBalance);
+      const now = new Date().toISOString();
+      const businessDate = toOrgBusinessDate(now);
+      const workingBalances = snapshotMockBalances();
       const shortageDetails: NormalizedApiErrorDetail[] = [];
       const allocatedSplitsByLineIndex = new Map<
         number,
@@ -1485,7 +1433,7 @@ export const salesHandlers = [
             ) {
               return false;
             }
-            const loc = dataset.locations.find(
+            const loc = getMockInventoryLocations().find(
               (item) => item.location_id === balance.location_id
             );
             return isBalanceSellable(balance, loc, businessDate);
@@ -1528,6 +1476,7 @@ export const salesHandlers = [
             4
           );
           lot.row_version += 1;
+          lot.updated_at = now;
           remaining = roundAwayFromZero(remaining - take, 4);
 
           splits.push({
@@ -1554,13 +1503,6 @@ export const salesHandlers = [
         );
       }
 
-      // Single atomic commit.
-      const now = new Date().toISOString();
-      for (const lot of workingBalances) {
-        lot.updated_at = now;
-      }
-      dataset.stockBalances = workingBalances;
-
       const completedOrder: SalesOrder = {
         ...current,
         order_status: 'COMPLETED',
@@ -1574,7 +1516,7 @@ export const salesHandlers = [
       const invoiceNo = nextInvoiceNo(current.branch_id);
       const paymentId = nextUuid('cccc');
       const inventoryTxnId = nextUuid('dddd');
-      const inventoryTxnNo = nextTxnNo();
+      const inventoryTxnNo = nextTransactionNo();
       const grandTotal = current.estimated_grand_total;
       const changeAmount = roundAwayFromZero(
         cashTenderedAmount - grandTotal,
@@ -1583,6 +1525,7 @@ export const salesHandlers = [
 
       const invoiceLines: SalesInvoiceLine[] = [];
       const completedLines: CompletedSaleLine[] = [];
+      const issueLines: InventoryTxnLine[] = [];
 
       for (let i = 0; i < current.lines.length; i += 1) {
         const orderLine = current.lines[i];
@@ -1606,6 +1549,11 @@ export const salesHandlers = [
         const invoiceLineId = nextUuid('bbbb');
 
         dataset.saleIssueSplits.set(invoiceLineId, splits);
+        for (const split of splits) {
+          issueLines.push(
+            stockMovementLine(orderLine, split, -split.quantity_base)
+          );
+        }
 
         invoiceLines.push({
           invoice_line_id: invoiceLineId,
@@ -1719,6 +1667,23 @@ export const salesHandlers = [
         lines: completedLines,
       };
 
+      commitMockStock(workingBalances, [
+        {
+          inventory_txn_id: inventoryTxnId,
+          transaction_no: inventoryTxnNo,
+          transaction_type: 'SALE_ISSUE',
+          organization_id: ORGANIZATION_ID,
+          branch_id: current.branch_id,
+          status: 'POSTED',
+          created_by_employee_id: auth.actor.employee_id,
+          reason_code: 'SALE',
+          note,
+          posted_at: now,
+          reverses_inventory_txn_id: null,
+          idempotency_key: idempotency.value.effectiveKey,
+          lines: issueLines,
+        },
+      ]);
       storeIdempotencyResponse(idempotency.value, 200, result);
       return HttpResponse.json(result, { status: 200 });
     }
@@ -1870,22 +1835,22 @@ export const salesHandlers = [
 
     let fromMs: number | null = null;
     if (rawFromDate) {
-      fromMs = parseTimestampBoundary(rawFromDate, false);
+      fromMs = parseTimestampBoundary(rawFromDate);
       if (fromMs === null) {
         details.push({
           field: 'from_date',
-          issue: 'from_date must be a valid ISO date or timestamp.',
+          issue: 'from_date must be a valid date-time with a time zone.',
         });
       }
     }
 
     let toMs: number | null = null;
     if (rawToDate) {
-      toMs = parseTimestampBoundary(rawToDate, true);
+      toMs = parseTimestampBoundary(rawToDate);
       if (toMs === null) {
         details.push({
           field: 'to_date',
-          issue: 'to_date must be a valid ISO date or timestamp.',
+          issue: 'to_date must be a valid date-time with a time zone.',
         });
       }
     }
@@ -2298,7 +2263,7 @@ export const salesHandlers = [
     }
 
     // Work on cloned stock balances and cloned batch splits for atomicity.
-    const workingBalances = dataset.stockBalances.map(cloneStockBalance);
+    const workingBalances = snapshotMockBalances();
     const workingSplits = new Map<string, SaleIssueBatchSplit[]>();
     for (const [lineId, splits] of dataset.saleIssueSplits.entries()) {
       workingSplits.set(
@@ -2307,9 +2272,10 @@ export const salesHandlers = [
       );
     }
 
+    const receiptLines: InventoryTxnLine[] = [];
+    const scrapLines: InventoryTxnLine[] = [];
     const createLines: SalesReturnLine[] = [];
     const detailLines: SalesReturnLineDetail[] = [];
-    let hasScrapLine = false;
 
     for (const entry of parsedLines) {
       const { invoiceLine, quantityBase, disposition } = entry;
@@ -2426,7 +2392,6 @@ export const salesHandlers = [
 
         // Transaction 2: SCRAP_OUT (-qty leaving scrap location ending balance at 0)
         if (disposition === 'SCRAP') {
-          hasScrapLine = true;
           applyReturnStockDelta(workingBalances, {
             branchId: invoice.branch_id,
             product: catalogProduct,
@@ -2442,6 +2407,24 @@ export const salesHandlers = [
           });
         }
 
+        receiptLines.push(
+          stockMovementLine(
+            invoiceLine,
+            slice.split,
+            slice.qty,
+            destLocation.location_id
+          )
+        );
+        if (disposition === 'SCRAP') {
+          scrapLines.push(
+            stockMovementLine(
+              invoiceLine,
+              slice.split,
+              -slice.qty,
+              destLocation.location_id
+            )
+          );
+        }
         const returnLineId = nextUuid('eeee');
         createLines.push({
           return_line_id: returnLineId,
@@ -2478,16 +2461,12 @@ export const salesHandlers = [
         )
       : 0;
 
-    // Commit stock balances & splits.
-    dataset.stockBalances = workingBalances;
-    dataset.saleIssueSplits = workingSplits;
-
     const returnId = nextUuid('eeee');
     const returnNo = nextReturnNo(invoice.branch_id);
     const returnStockTxnId = nextUuid('dddd');
-    const returnStockTxnNo = nextTxnNo();
-    const scrapOutTxnId = hasScrapLine ? nextUuid('dddd') : null;
-    const scrapOutTxnNo = hasScrapLine ? nextTxnNo() : null;
+    const returnStockTxnNo = nextTransactionNo();
+    const scrapOutTxnId = scrapLines.length > 0 ? nextUuid('dddd') : null;
+    const scrapOutTxnNo = scrapOutTxnId !== null ? nextTransactionNo() : null;
 
     const stockMovements: SalesReturnStockMovement[] = [
       {
@@ -2508,6 +2487,18 @@ export const salesHandlers = [
       });
     }
 
+    const transactions: InventoryTxn[] = stockMovements.map((movement) => ({
+      ...movement,
+      organization_id: ORGANIZATION_ID,
+      branch_id: invoice.branch_id,
+      created_by_employee_id: auth.actor.employee_id,
+      reason_code: reasonCode,
+      note: null,
+      reverses_inventory_txn_id: null,
+      idempotency_key: idempotency.value.effectiveKey,
+      lines:
+        movement.transaction_type === 'SCRAP_OUT' ? scrapLines : receiptLines,
+    }));
     const receivedByName = resolveEmployeeDisplayName(auth.actor.employee_id);
     let refundDto: SalesRefund | null = null;
     const detailRefunds: SalesReturnRefundSummary[] = [];
@@ -2609,6 +2600,8 @@ export const salesHandlers = [
 
     dataset.returns = [{ createDto, detailDto }, ...dataset.returns];
     const locationHeader = `/api/v1/sales-returns/${createDto.return_id}`;
+    dataset.saleIssueSplits = workingSplits;
+    commitMockStock(workingBalances, transactions);
     storeIdempotencyResponse(idempotency.value, 201, createDto, locationHeader);
 
     return HttpResponse.json(cloneSalesReturn(createDto), {
@@ -2636,22 +2629,22 @@ export const salesHandlers = [
 
     let fromMs: number | null = null;
     if (rawFromDate) {
-      fromMs = parseTimestampBoundary(rawFromDate, false);
+      fromMs = parseTimestampBoundary(rawFromDate);
       if (fromMs === null) {
         details.push({
           field: 'from_date',
-          issue: 'from_date must be a valid ISO date or timestamp.',
+          issue: 'from_date must be a valid date-time with a time zone.',
         });
       }
     }
 
     let toMs: number | null = null;
     if (rawToDate) {
-      toMs = parseTimestampBoundary(rawToDate, true);
+      toMs = parseTimestampBoundary(rawToDate);
       if (toMs === null) {
         details.push({
           field: 'to_date',
-          issue: 'to_date must be a valid ISO date or timestamp.',
+          issue: 'to_date must be a valid date-time with a time zone.',
         });
       }
     }

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { http, HttpResponse } from 'msw';
+import { getResponse, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
 import {
@@ -36,13 +36,16 @@ import {
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
   MOCK_SALES_IDS,
-  resolveMockUserForCapabilities,
 } from '../../../mocks/salesSeed';
+import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import { useCartStore } from '../../../stores/cartStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser, ErpRuntimeMode } from '../../../types/api';
-import { listSalesInvoices } from '../api/salesInvoicesApi';
+import {
+  getSalesInvoiceById,
+  listSalesInvoices,
+} from '../api/salesInvoicesApi';
 import { completeSalesOrder, createSalesOrder } from '../api/salesOrdersApi';
 import { SalesInvoiceDetailPage } from './SalesInvoiceDetailPage';
 import { SalesOrderDetailPage } from './SalesOrderDetailPage';
@@ -63,13 +66,13 @@ const INVOICE_DETAIL_PROPS = {
   buildOrderDetailPath: (id: string) => `/sales-orders/${id}`,
 };
 
-function seedCashierSession(
+async function seedCashierSession(
   baseUser: CurrentUser = CASHIER_MOCK_USER,
   runtimeMode: ErpRuntimeMode = 'BranchLocal',
   activeBranchId: string | null = MOCK_BRANCH_IDS.DOWNTOWN
 ) {
-  const caps = setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
-  const resolved = resolveMockUserForCapabilities(baseUser, caps);
+  setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
+  const resolved = await loginMockSalesUser(baseUser.username);
   useAuthStore.setState({
     currentUser: resolved,
     organizationCode: 'MEDCARE',
@@ -124,11 +127,11 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
-  it('completes 336.00 total with 400.00 cash -> 64.00 preview, clears useCartStore, renders authoritative server receipt, and navigates to /sales-invoices/:id', async () => {
+  it('completes 336.00 total with 400.00 cash -> 64.00 preview, preserves an unrelated unsaved cart, renders authoritative server receipt, and navigates to /sales-invoices/:id', async () => {
     const user = userEvent.setup();
-    const cashier = seedCashierSession();
+    const cashier = await seedCashierSession();
 
-    // Seed local POS cart to verify clearCart() in onSuccess
+    // This local cart belongs to a different sale.
     useCartStore.getState().setScope(cashier.user_id, MOCK_BRANCH_IDS.DOWNTOWN);
     useCartStore.getState().addItem({
       productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
@@ -188,9 +191,16 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       within(dialog).getByRole('button', { name: /Complete Cash Checkout/i })
     );
 
-    // Authoritative server receipt + cartStore cleared
+    const draftCart = [
+      { productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA, quantity: 1 },
+    ];
     const receiptView = await screen.findByTestId('checkout-receipt-view');
-    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(useCartStore.getState().items).toMatchObject(draftCart);
+    useCartStore.setState(initialCartState, true);
+    useCartStore
+      .getState()
+      .hydrateFromSession(cashier.user_id, MOCK_BRANCH_IDS.DOWNTOWN);
+    expect(useCartStore.getState().items).toMatchObject(draftCart);
     expect(within(receiptView).getByText(/INV-MED-DT-/i)).toBeTruthy();
     expect(within(receiptView).getByText('336.00 EGP')).toBeTruthy();
     expect(within(receiptView).getByText('400.00 EGP')).toBeTruthy();
@@ -209,7 +219,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
 
   it('rejects underpayment and > 2 decimal places client-side, supports Exact Amount quick fill, and maps 422 server field errors', async () => {
     const user = userEvent.setup();
-    seedCashierSession();
+    await seedCashierSession();
 
     let completeRequestCount = 0;
     server.events.on('request:start', ({ request }) => {
@@ -300,7 +310,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
 
   it('blocks Proceed to Cash Checkout and F2 shortcut while draft lines have unsaved edits', async () => {
     const user = userEvent.setup();
-    seedCashierSession();
+    await seedCashierSession();
 
     renderCheckoutRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
     expect(
@@ -350,7 +360,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
 
   it('maps multi-line 409 OUT_OF_STOCK shortages onto OrderLinesEditor while preserving the draft with zero invoices and zero stock movement', async () => {
     const user = userEvent.setup();
-    seedCashierSession();
+    await seedCashierSession();
 
     // Force shortage on BOTH lines of ORDER_DT_DRAFT (line 0: Augmentin needs 14; line 1: Vitamin D3 needs 1)
     setMockSalesStock(
@@ -439,22 +449,25 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
 
   it('recovers a pending Idempotency-Key attempt across a network drop and simulated page Refresh without duplicating invoices or payments', async () => {
     const user = userEvent.setup();
-    seedCashierSession();
+    await seedCashierSession();
 
     const invoicesBefore = await listSalesInvoices({
       branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
     });
     const seenCompleteKeys: string[] = [];
     let dropFirstNetworkResponse = true;
+    const stockBefore = getMockSalesStockBalances(MOCK_BRANCH_IDS.DOWNTOWN);
 
     server.use(
       http.post(
         `*/api/v1/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}/complete`,
-        ({ request }) => {
+        async ({ request }) => {
           const key = request.headers.get('Idempotency-Key') ?? '';
           seenCompleteKeys.push(key);
           if (dropFirstNetworkResponse) {
             dropFirstNetworkResponse = false;
+            const committed = await getResponse(handlers, request.clone());
+            if (!committed?.ok) throw new Error('Checkout did not commit');
             return HttpResponse.error();
           }
           return undefined;
@@ -496,6 +509,10 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     });
     expect(savedAttempt?.idempotencyKey).toBe(seenCompleteKeys[0]);
 
+    const stockAfterCommit = getMockSalesStockBalances(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    expect(stockAfterCommit).not.toEqual(stockBefore);
     // Simulate browser Refresh: unmount React tree & create brand-new QueryClient
     mount1.unmount();
     mount1.queryClient.clear();
@@ -551,11 +568,18 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     });
     expect(invoicesAfter.total_count).toBe(invoicesBefore.total_count + 1);
     expect(invoicesAfter.items[0]?.invoice_id).toBe(replayed.invoice_id);
+    const invoice = await getSalesInvoiceById(replayed.invoice_id);
+    expect(invoice.payments.map((payment) => payment.payment_id)).toEqual([
+      replayed.payment.payment_id,
+    ]);
+    expect(getMockSalesStockBalances(MOCK_BRANCH_IDS.DOWNTOWN)).toEqual(
+      stockAfterCommit
+    );
   });
 
   it('supports F2 global shortcut (with preventDefault) outside editable controls, ignores F2 inside inputs/textareas/selects/contentEditable, and closes on Escape', async () => {
     const user = userEvent.setup();
-    seedCashierSession();
+    await seedCashierSession();
 
     renderCheckoutRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
     expect(

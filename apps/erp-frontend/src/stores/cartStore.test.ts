@@ -122,6 +122,25 @@ describe('useCartStore', () => {
     expect(posSessionStorage.readCartSnapshot(USER_ID, BRANCH_DT)).toBeNull();
   });
 
+  it('clears only the submitted cart when an old save completes after edits or switching branch', () => {
+    const cart = useCartStore.getState();
+    cart.setScope(USER_ID, BRANCH_DT);
+    cart.addItem(AMOX_BOX);
+    const submitted = useCartStore.getState().items;
+    cart.updateQuantity(AMOX_BOX.productId, AMOX_BOX.productUomId, 4);
+    expect(cart.clearSubmittedCart(USER_ID, BRANCH_DT, submitted)).toBe(false);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(4);
+    const updated = useCartStore.getState().items;
+    cart.setScope(USER_ID, BRANCH_NS);
+    cart.addItem(AMOX_STRIP);
+    expect(cart.clearSubmittedCart(USER_ID, BRANCH_DT, updated)).toBe(false);
+    expect(useCartStore.getState().items).toEqual([AMOX_STRIP]);
+    expect(posSessionStorage.readCartSnapshot(USER_ID, BRANCH_DT)).toBeNull();
+    expect(
+      posSessionStorage.readCartSnapshot(USER_ID, BRANCH_NS)?.items
+    ).toEqual([AMOX_STRIP]);
+  });
+
   it('survives a simulated page Refresh for matching userId + branchId and isolates other scopes', () => {
     useCartStore.getState().setScope(USER_ID, BRANCH_DT);
     useCartStore.getState().addItem(AMOX_BOX);

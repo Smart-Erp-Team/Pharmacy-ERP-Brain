@@ -69,16 +69,16 @@ export function SalesReturnsFilterBar({
         />
 
         <Input
-          label="From date"
-          aria-label="From date"
+          label="From date (UTC)"
+          aria-label="From date (UTC)"
           type="date"
           value={fromDate}
           onChange={(event) => onFromDateChange(event.target.value)}
         />
 
         <Input
-          label="To date"
-          aria-label="To date"
+          label="To date (UTC)"
+          aria-label="To date (UTC)"
           type="date"
           value={toDate}
           onChange={(event) => onToDateChange(event.target.value)}
