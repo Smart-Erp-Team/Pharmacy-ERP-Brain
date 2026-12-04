@@ -6,7 +6,7 @@ namespace PharmacyERP.IntegrationTests.Api;
 /// <summary>
 /// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (60 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (65 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -101,7 +101,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sync/bootstrap", "get"),
         ("/api/v1/sync/changes", "get"),
 
-        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (9)
+        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (11)
         ("/api/v1/sales-orders", "post"),
         ("/api/v1/sales-orders", "get"),
         ("/api/v1/sales-orders/{id}", "get"),

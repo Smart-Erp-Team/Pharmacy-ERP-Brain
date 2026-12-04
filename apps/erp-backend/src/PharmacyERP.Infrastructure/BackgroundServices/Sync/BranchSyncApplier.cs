@@ -51,8 +51,17 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         if (snapshot.Organization is null)
             throw new ArgumentException("Snapshot Organization payload is required.", nameof(snapshot));
 
+        if (snapshot.Organization.OrganizationId != snapshot.OrganizationId)
+            throw new ArgumentException("Snapshot Organization.OrganizationId does not match snapshot OrganizationId.", nameof(snapshot));
+
         if (snapshot.Branch is null)
             throw new ArgumentException("Snapshot Branch payload is required.", nameof(snapshot));
+
+        if (snapshot.Branch.OrganizationId != snapshot.OrganizationId)
+            throw new ArgumentException("Snapshot Branch.OrganizationId does not match snapshot OrganizationId.", nameof(snapshot));
+
+        if (snapshot.Branch.BranchId != snapshot.BranchId)
+            throw new ArgumentException("Snapshot Branch.BranchId does not match snapshot BranchId.", nameof(snapshot));
 
         if (snapshot.Cursors is null)
             throw new ArgumentException("Snapshot Cursors payload is required.", nameof(snapshot));

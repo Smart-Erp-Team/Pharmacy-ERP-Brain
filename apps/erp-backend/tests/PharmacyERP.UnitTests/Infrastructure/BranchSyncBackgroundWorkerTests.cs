@@ -1037,6 +1037,44 @@ public sealed class BranchSyncBackgroundWorkerTests
         Assert.NotEqual(originalStamp, updatedUser.SecurityStamp);
     }
 
+    [Fact]
+    public async Task BranchSyncApplier_ApplyBootstrapAsync_RejectsMismatchedOrganizationOrBranchIds()
+    {
+        var dbName = $"sync-bootstrap-mismatch-{Guid.NewGuid():N}";
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var baseSnapshot = BuildBootstrapSnapshot(orgId, branchId, remoteBranchId: null, highWaterCursor: string.Empty);
+
+        await using var db = CreateInMemoryDbContext(dbName, orgId);
+        var tenant = new TenantContext();
+        var uow = new UnitOfWork(db, tenant);
+        var applier = new BranchSyncApplier(
+            db,
+            uow,
+            tenant,
+            new SyncBranchCursorRepository(db),
+            CreateDateTimeProvider(),
+            Mock.Of<ILogger<BranchSyncApplier>>());
+
+        var orgMismatch = baseSnapshot with
+        {
+            Organization = baseSnapshot.Organization with { OrganizationId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(orgMismatch, CancellationToken.None));
+
+        var branchOrgMismatch = baseSnapshot with
+        {
+            Branch = baseSnapshot.Branch with { OrganizationId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(branchOrgMismatch, CancellationToken.None));
+
+        var branchIdMismatch = baseSnapshot with
+        {
+            Branch = baseSnapshot.Branch with { BranchId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(branchIdMismatch, CancellationToken.None));
+    }
+
     private static void SeedEnrolledBranch(PharmacyDbContext db, Guid organizationId, Guid branchId)
     {
         var address = new Address("10 Tahrir Square", null, "Cairo", "Cairo", "11511", "EG");

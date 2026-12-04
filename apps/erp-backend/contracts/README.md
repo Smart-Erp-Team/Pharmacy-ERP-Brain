@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **66 live HTTP endpoints** (65 API operations across 17 controllers + `GET /.well-known/jwks.json`), 143 component schemas, Stage 2 sales drafts, checkout and invoice reads, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **66 live HTTP endpoints** (65 API operations across 18 controllers + `GET /.well-known/jwks.json`), 143 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns, offline sync, and canonical Stage 2 reads, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -19,7 +19,7 @@
 All controllers, middlewares (`ExceptionHandlingMiddleware`, `RuntimeModeGuardMiddleware`), and auth handlers (`ApiErrorAuthorizationMiddlewareResultHandler`, `JwtBearerEvents`) share `DependencyInjection.ApiJsonSerializerOptions`:
 - **Property Naming Policy:** `JsonNamingPolicy.SnakeCaseLower` — **all JSON request and response properties are strictly `snake_case`** (`organization_code`, `branch_id`, `sale_unit_price`, `on_hand_qty_base`, `last_login_at`, `trace_id`). Sending `camelCase` fails validation because `organizationCode` does not match `organization_code`.
 - **Property Name Case Insensitivity:** `PropertyNameCaseInsensitive = true` (matches `snake_case` case-insensitively, e.g., `branch_id`, not `branchId`).
-- **Query Parameters:** **All query parameters across all 16 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
+- **Query Parameters:** **All query parameters across all 18 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
 - **Route Parameters:** Route GUID segments (`{id}`, `{branchId}`, `{productId}`, `{uomId}`) are positional path segments (names are OpenAPI/routing metadata only).
 - **Null Serialization:** Default `JsonIgnoreCondition.Never` — nullable properties are always serialized explicitly as `"field": null` (e.g., `"next_cursor": null`, `"barcode": null`, `"last_login_at": null`).
 - **Timestamps & Dates:**
@@ -98,7 +98,7 @@ Every error response (including `[Authorize]` 401/403, `RuntimeModeGuardMiddlewa
 - **`422 VALIDATION_ERROR`**: Valid JSON syntax with wrong JSON value type (e.g., string for GUID/number, integer for string-only enum), failed `[Required]`/`[StringLength]`/`[MinLength]`/`[EmailAddress]`, or application/domain validator failure.
 
 ### 1.5 `201 Created` + `Location` Header Rules
-All 12 resource-creation `POST` endpoints return **`201 Created`** with a `Location` header:
+All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Location` header:
 1. `POST /api/v1/organizations` -> `/api/v1/organizations/{organization_id}`
 2. `POST /api/v1/branches` -> `/api/v1/branches/{branch_id}`
 3. `POST /api/v1/branches/{branchId}/enrollment-tokens` -> `/api/v1/branches/{branchId}/enrollment-tokens`
@@ -110,10 +110,11 @@ All 12 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 9. `POST /api/v1/inventory/locations` -> `/api/v1/inventory/locations/{location_id}`
 10. `POST /api/v1/inventory/adjustments` -> `/api/v1/inventory/transactions/{inventory_txn_id}`
 11. `POST /api/v1/canonical/configuration/products` -> **`201 Created`** (`Location: /api/v1/products/{id}` or `/api/v1/products/{product_id}/uoms/{uom_id}`) when `action` is `CreateProduct` or `AddUom`; **`200 OK`** when `action` is `UpdateProduct`, `UpdateUom`, or `DeactivateUom`.
-12. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
+12. `POST /api/v1/sales-orders` -> `/api/v1/sales-orders/{sales_order_id}`
+13. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
 
 ### 1.6 `Idempotency-Key` Protocol Rules
-- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 19 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
+- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 25 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
 - **Header-Only Idempotent Endpoints (2):** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` have no request body, so the `Idempotency-Key` HTTP header is **required**.
 - **Exempt Endpoints:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Validation & Replay:**
@@ -222,7 +223,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 54 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 66 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -280,6 +281,18 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 52 | Sync | `GET /api/v1/sync/changes` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncChangesResponse` | `401`, `403`, `404`, `409`, `422` |
 | 53 | Sales | `POST /api/v1/sales-orders/{id}/complete` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `CompleteSalesOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 54 | Sales Returns | `POST /api/v1/sales-returns` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesReturnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 55 | Sales | `POST /api/v1/sales-orders` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesOrderDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 56 | Sales | `GET /api/v1/sales-orders` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesOrderSummaryDto>` | `401`, `403`, `422` |
+| 57 | Sales | `GET /api/v1/sales-orders/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesOrderDto` | `401`, `403`, `404` |
+| 58 | Sales | `PUT /api/v1/sales-orders/{id}/lines` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 59 | Sales | `POST /api/v1/sales-orders/{id}/cancel` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 60 | Sales Invoices | `GET /api/v1/sales-invoices` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesInvoiceSummaryDto>` | `401`, `403`, `422` |
+| 61 | Sales Invoices | `GET /api/v1/sales-invoices/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesInvoiceDto` | `401`, `403`, `404` |
+| 62 | Sales Returns | `GET /api/v1/sales-returns` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesReturnSummaryDto>` | `401`, `403`, `422` |
+| 63 | Sales Returns | `GET /api/v1/sales-returns/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesReturnDetailDto` | `401`, `403`, `404` |
+| 64 | Canonical | `GET /api/v1/canonical/sales` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleDto>` | `401`, `403`, `404`, `422` |
+| 65 | Canonical | `GET /api/v1/canonical/orders` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSalesOrderDto>` | `401`, `403`, `404`, `422` |
+| 66 | Canonical | `GET /api/v1/canonical/returns` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleReturnDto>` | `401`, `403`, `404`, `422` |
 
 ---
 
@@ -719,4 +732,34 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Auth:** `SalesReadAccess`.
 - **Response (`200 OK`):** `SalesInvoiceDto`, including historical invoice snapshots, payments and refunds.
 - **Errors:** `401`, `403`, `404`.
+
+### 5.12 Sales Return Queries & Canonical Stage 2 Feeds (Stage 2)
+
+#### 62. `GET /api/v1/sales-returns`
+- **Auth:** `SalesReadAccess`. **Runtime:** Both (`Cloud` & `BranchLocal`). **Query Params:** `branch_id`, `invoice_id`, `from_date`, `to_date`, `page`, `page_size`.
+- **Response (`200 OK`):** `PagedResult<SalesReturnSummaryDto>`.
+- **Errors:** `401`, `403`, `422`.
+
+#### 63. `GET /api/v1/sales-returns/{id}`
+- **Auth:** `SalesReadAccess`. **Runtime:** Both (`Cloud` & `BranchLocal`).
+- **Response (`200 OK`):** `SalesReturnDetailDto`, including returned lines, linked stock ledger movements, and refund snapshot.
+- **Errors:** `401`, `403`, `404`.
+
+#### 64. `GET /api/v1/canonical/sales`
+- **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`) + branch access. **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
+- **Query Params:** `organization_id` (`Guid?`; `403 FORBIDDEN` on mismatch), `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`).
+- **Response (`200 OK`):** `PagedResult<CanonicalSaleDto>` (`schema: "canonical.Sale"`, `version: "1.0"`).
+- **Errors:** `401`, `403`, `404`, `422`.
+
+#### 65. `GET /api/v1/canonical/orders`
+- **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`) + branch access. **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
+- **Query Params:** `organization_id` (`Guid?`; `403 FORBIDDEN` on mismatch), `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`).
+- **Response (`200 OK`):** `PagedResult<CanonicalSalesOrderDto>` (`schema: "canonical.SalesOrder"`, `version: "1.0"`).
+- **Errors:** `401`, `403`, `404`, `422`.
+
+#### 66. `GET /api/v1/canonical/returns`
+- **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`) + branch access. **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
+- **Query Params:** `organization_id` (`Guid?`; `403 FORBIDDEN` on mismatch), `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`).
+- **Response (`200 OK`):** `PagedResult<CanonicalSaleReturnDto>` (`schema: "canonical.SaleReturn"`, `version: "1.0"`).
+- **Errors:** `401`, `403`, `404`, `422`.
 
