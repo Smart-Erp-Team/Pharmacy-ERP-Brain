@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 54 live HTTP endpoints** (53 controller actions across 16 controllers + `GET /.well-known/jwks.json`), 113 component schemas, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 61 live HTTP endpoints** (60 controller actions across 17 controllers + `GET /.well-known/jwks.json`), 128 component schemas, Stage 2 sales drafts, checkout and invoice reads, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -45,6 +45,7 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
 | `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"` *(Stage 2 accepts only the first 3)* | `SyncOperationItemRequest.operation_type` |
 | `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
+| `OrderChannel` | `"POS"` | `SalesOrderDto.channel`, `SalesOrderSummaryDto.channel` |
 | `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method` |
 | `SalesOrderStatus` | `"DRAFT"`, `"COMPLETED"`, `"CANCELLED"` | `CompleteSalesOrderResultDto.order_status` |
 | `SalesInvoiceStatus` | `"ISSUED"` | `CompleteSalesOrderResultDto.invoice_status` |
@@ -677,4 +678,46 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
   - `idempotency_key`: `string?`, optional in body when `Idempotency-Key` header is provided, maxLength `100`.
 - **Response (`201 Created`, `Location: /api/v1/sales-returns/{return_id}`):** `SalesReturnDto` (`return_id`, `organization_id`, `branch_id`, `invoice_id`, `return_no`, `status: "POSTED"`, `reason_code`, `received_by_employee_id`, `approved_by_employee_id`, `refund_amount`, `refund_status`, `idempotency_key`, `received_at`, `return_stock_txn_id`, `scrap_out_txn_id`, `refund: SalesRefundDto?`, `lines: SalesReturnLineDto[]`). Batch splits, destination locations, and refund amounts are strictly resolved server-side.
 - **Errors:** `400 MALFORMED_REQUEST` (null body or missing `Idempotency-Key`), `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (invoice missing or `Cloud` runtime guard), `409 INVALID_STATE_TRANSITION` / `CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (e.g., expired 14-day return window, self-approval, invalid approver, `lines[0].quantity_base`, `reason_code`, `idempotency_key`).
+
+### 5.11 Sales Order Drafts & Invoice Queries (Stage 2)
+
+All list query parameters below use explicit `snake_case` names. Pagination defaults to `page=1` and `page_size=25`; invalid `page < 1` or `page_size` outside `1..200` returns `422 VALIDATION_ERROR`.
+
+#### 55. `POST /api/v1/sales-orders`
+- **Auth:** `PosCashierOrAdmin` (`Cashier` or `Admin`). **Runtime:** `BranchLocal` only (`Cloud` returns `404 NOT_FOUND`). **Idempotency:** A trimmed HTTP `Idempotency-Key` takes precedence over body `idempotency_key`; if both are empty, return `400 MALFORMED_REQUEST`; keys longer than 100 characters return `422`.
+- **Request (`CreateSalesOrderRequest`):** `branch_id`, `lines[]` (`product_id`, `product_uom_id`, `entered_qty`), optional `idempotency_key`. The server resolves prices, taxes and totals; drafts do not reserve or mutate stock.
+- **Response (`201 Created`):** `SalesOrderDto` with `Location: /api/v1/sales-orders/{sales_order_id}`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 56. `GET /api/v1/sales-orders`
+- **Auth:** `SalesReadAccess`. **Query Params:** `branch_id`, `status`, `from_date`, `to_date`, `page`, `page_size`.
+- **Response (`200 OK`):** `PagedResult<SalesOrderSummaryDto>`.
+- **Errors:** `401`, `403`, `422`.
+
+#### 57. `GET /api/v1/sales-orders/{id}`
+- **Auth:** `SalesReadAccess`.
+- **Response (`200 OK`):** `SalesOrderDto`.
+- **Errors:** `401`, `403`, `404`.
+
+#### 58. `PUT /api/v1/sales-orders/{id}/lines`
+- **Auth:** `PosCashierOrAdmin`. **Runtime:** `BranchLocal` only. **Idempotency:** Trimmed HTTP header precedence; both header and body key empty returns `400 MALFORMED_REQUEST`.
+- **Request (`ReplaceSalesOrderLinesRequest`):** full replacement `lines[]` and optional `idempotency_key`.
+- **Response (`200 OK`):** Updated `SalesOrderDto`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 59. `POST /api/v1/sales-orders/{id}/cancel`
+- **Auth:** `PosCashierOrAdmin`. **Runtime:** `BranchLocal` only. **Idempotency:** Trimmed HTTP header precedence; both header and body key empty returns `400 MALFORMED_REQUEST`.
+- **Request (`CancelSalesOrderRequest`):** optional `reason` and `idempotency_key`.
+- **Response (`200 OK`):** Cancelled `SalesOrderDto`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 60. `GET /api/v1/sales-invoices`
+- **Auth:** `SalesReadAccess`. **Query Params:** `branch_id`, `invoice_no`, `payment_status`, `from_date`, `to_date`, `page`, `page_size`.
+- **Response (`200 OK`):** `PagedResult<SalesInvoiceSummaryDto>`.
+- **Errors:** `401`, `403`, `422`.
+
+#### 61. `GET /api/v1/sales-invoices/{id}`
+- **Auth:** `SalesReadAccess`.
+- **Response (`200 OK`):** `SalesInvoiceDto`, including historical invoice snapshots, payments and refunds.
+- **Errors:** `401`, `403`, `404`.
 
