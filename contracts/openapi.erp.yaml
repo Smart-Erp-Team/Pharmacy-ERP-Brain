@@ -1,9 +1,9 @@
 # =============================================================================
-# Pharmacy ERP — Stage 1 (Live) + Stage 2 (Target) OpenAPI Contract (3.0.4)
+# Pharmacy ERP — Stage 1 (Live) + Stage 2 (Live) OpenAPI Contract (3.0.4)
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 18 appended endpoints (11 erp-pos, 4 sync, 3 canonical)
+# Stage 2 (x-stage: 2): 18 active Stage 2 endpoints (11 erp-pos, 4 sync, 3 canonical)
 #   and Stage 2 DTO/enum schemas derived verbatim from the 4 reconciled Stage 2
 #   backend task specs (ahmed-hassan.md, el-hosseiny.md, yassin.md, ahmed-salah.md).
 # Total: 66 endpoints.
@@ -862,7 +862,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CanonicalCapabilitiesDto'
       security: []
-      x-stage: 1
+      x-stage: 2
+      x-surface: canonical
       x-runtime: Both
       x-roles: []
   /api/v1/canonical/products:
@@ -884,20 +885,20 @@ paths:
         schema:
           type: integer
           format: int32
-          default: 50
+          default: 100
       responses:
         '200':
           description: OK
           content:
             text/plain:
               schema:
-                $ref: '#/components/schemas/CanonicalProductFeedPageDto'
+                $ref: '#/components/schemas/CanonicalProductDtoPagedResult'
             application/json:
               schema:
-                $ref: '#/components/schemas/CanonicalProductFeedPageDto'
+                $ref: '#/components/schemas/CanonicalProductDtoPagedResult'
             text/json:
               schema:
-                $ref: '#/components/schemas/CanonicalProductFeedPageDto'
+                $ref: '#/components/schemas/CanonicalProductDtoPagedResult'
         '401':
           description: Unauthorized
           content:
@@ -946,7 +947,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 1
+      x-stage: 2
+      x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
@@ -1074,7 +1076,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 1
+      x-stage: 2
+      x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
@@ -1190,7 +1193,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 1
+      x-stage: 2
+      x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
@@ -1223,8 +1227,7 @@ paths:
       - name: cursor
         in: query
         schema:
-          type: integer
-          format: int64
+          type: string
       - name: limit
         in: query
         schema:
@@ -1292,7 +1295,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 1
+      x-stage: 2
+      x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
@@ -6702,13 +6706,22 @@ components:
         version:
           type: string
       additionalProperties: false
-    CanonicalProductFeedPageDto:
+    CanonicalProductDtoPagedResult:
       type: object
       properties:
         items:
           type: array
           items:
             $ref: '#/components/schemas/CanonicalProductDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
         next_cursor:
           type: string
           nullable: true
