@@ -1,8 +1,8 @@
-# PharmacyERP — Stage 1 (Live) + Stage 2 (Target) Frontend ↔ Backend Integration Guide
+# PharmacyERP — Stage 1 (Live) + Stage 2 (Live) Frontend ↔ Backend Integration Guide
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 18 Target Endpoints):** Appended verbatim from the 4 reconciled Stage 2 backend specs (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` live Stage 1 + `18` target Stage 2).
+> - **Stage 2 (`x-stage: 2`, 18 Live Endpoints):** Appended verbatim from the 4 reconciled Stage 2 backend specs (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` live Stage 1 + `18` live Stage 2).
 > - **ZERO Stage 3 Purchasing Scope:** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) is excluded.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Target) OpenAPI 3.0.4 specification — **66 total endpoints** (**48 live Stage 1** + **18 target Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **66 total endpoints** (**48 live Stage 1** + **18 live Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
 | [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`) + Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` appended in `canonical.json`). |
 | [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 untouched Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`). |
 
@@ -133,7 +133,7 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
   - Query params: `page` (default `1`, min `1`), `page_size` (default `25`, `1..200`). Out-of-range values return **`422 VALIDATION_ERROR`**.
   - Applies to: `GET /branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, `/inventory/batches`, `/inventory/balances`, `/inventory/transactions`.
 - **Unpaginated ERP List:** `GET /api/v1/products/{id}/uoms` returns raw `ProductUomDto[]` (`include_inactive` defaults to `false`).
-- **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `50`, `1..1000`, returns `CanonicalProductFeedPageDto`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
+- **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalProductDto>`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
 
 ### 5.3 `Idempotency-Key` Rules
 - **17 body-bearing mutating endpoints:** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
@@ -262,13 +262,13 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 
 ---
 
-## 9. Stage 2 Activation Deltas (Effective When `stage2-dev` Launches)
+## 9. Stage 2 Activation Status (Live on `stage2-dev`)
 
-All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 backend (`main`) today**. When `stage2-dev` launches, the following 4 Stage 1 → Stage 2 evolutions take effect on the live API:
+All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 backend (`main`) today**. The following 4 Stage 1 → Stage 2 evolutions are active in the current live API:
 
-| # | Contract Area | Live Stage 1 (`main`) Behavior | Effective When `stage2-dev` Launches |
+| # | Contract Area | Stage 1 Baseline Behavior | Live Stage 2 (`stage2-dev`) |
 | :---: | :--- | :--- | :--- |
 | **1** | **Error Codes** (`ApiErrorEnvelopeDto.error.code`) | 11 `ErrorCode` values + `INTERNAL_SERVER_ERROR` | Adds **`"SYNC_CURSOR_EXPIRED"`** (`HTTP 409 Conflict`) for expired pull cursors on `GET /api/v1/sync/changes` (`AH-01`, `AH-06`). |
 | **2** | **`GET /api/v1/canonical/capabilities`** | `stage: 1`; `Cloud`: `2` reads (`products`, `inventory`), `2` writes (`configuration.products`, `configuration.reorder-rules`); `BranchLocal`: `[]` / `[]` | **`stage: 2`**; `Cloud`: **`5` reads** (`products`, `inventory`, `sales`, `orders`, `returns`), `2` writes (unchanged — zero Stage 2 canonical writes); `BranchLocal`: stays `[]` / `[]` (`AS-07`). |
-| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `CanonicalProductFeedPageDto` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 5 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only (`AS-05`..`AS-07`). |
+| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `PagedResult<CanonicalProductDto>` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 5 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only (`AS-05`..`AS-07`). |
 | **4** | **Emitted JWT `scopes[]`** (`LoginResponse.user.scopes` & `GET /api/v1/auth/me`) | `Admin` (5), `Pharmacist` (3), `Cashier` (3) | Adds **`"return:read"`** and **`"return:write"`** to `Admin`, `Pharmacist`, and `Cashier`, plus **`"sync:retry"`** exclusively for `Admin` (`BranchScope.ALL` on `Cloud` only) (`AH-06`). |

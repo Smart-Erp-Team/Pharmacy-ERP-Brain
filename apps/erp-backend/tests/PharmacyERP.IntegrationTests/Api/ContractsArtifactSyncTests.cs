@@ -6,7 +6,7 @@ namespace PharmacyERP.IntegrationTests.Api;
 /// <summary>
 /// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (60 controller actions + <c>GET /.well-known/jwks.json</c> = 61 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (60 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -86,13 +86,15 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/inventory/transactions", "get"),
         ("/api/v1/inventory/adjustments", "post"),
 
-        // Canonical Discovery, Catalog & Inventory (5)
+        // Canonical Discovery, Catalog, Inventory & Stage 2 Sales Feeds (8)
         ("/api/v1/canonical/capabilities", "get"),
         ("/api/v1/canonical/products", "get"),
         ("/api/v1/canonical/configuration/products", "post"),
         ("/api/v1/canonical/configuration/reorder-rules", "put"),
         ("/api/v1/canonical/inventory", "get"),
-
+        ("/api/v1/canonical/sales", "get"),
+        ("/api/v1/canonical/orders", "get"),
+        ("/api/v1/canonical/returns", "get"),
         // Offline Sync (4)
         ("/api/v1/sync/operations", "post"),
         ("/api/v1/sync/operations/{operationId}/retry", "post"),
@@ -108,7 +110,9 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sales-invoices", "get"),
         ("/api/v1/sales-invoices/{id}", "get"),
         ("/api/v1/sales-orders/{id}/complete", "post"),
-        ("/api/v1/sales-returns", "post")
+        ("/api/v1/sales-returns", "post"),
+        ("/api/v1/sales-returns", "get"),
+        ("/api/v1/sales-returns/{id}", "get")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
@@ -152,7 +156,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             JsonNode.DeepEquals(liveNode, artifactNode),
             "contracts/openapi.v1.json has drifted from live /swagger/v1/swagger.json. Regenerate it before committing.");
 
-        // 2. Verify 100% of the 54 live endpoints exist with zero omissions and zero phantom operations
+        // 2. Verify 100% of the 66 live endpoints exist with zero omissions and zero phantom operations
         using var doc = JsonDocument.Parse(artifactRawJson);
         var paths = doc.RootElement.GetProperty("paths");
 
@@ -324,7 +328,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // Validate live Cloud and BranchLocal /api/v1/canonical/capabilities responses against schema contract
         foreach (var (mode, expectedReadsCount, expectedWritesCount) in new[]
         {
-            ("Cloud", 2, 2),
+            ("Cloud", 5, 2),
             ("BranchLocal", 0, 0)
         })
         {
@@ -341,7 +345,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 .ToArray();
 
             Assert.Equal(requiredCapProps, livePropNames);
-            Assert.Equal(1, liveDoc.RootElement.GetProperty("stage").GetInt32());
+            Assert.Equal(2, liveDoc.RootElement.GetProperty("stage").GetInt32());
             Assert.Contains(liveDoc.RootElement.GetProperty("runtime_mode").GetString()!, allowedModes);
             Assert.Equal(mode, liveDoc.RootElement.GetProperty("runtime_mode").GetString());
             Assert.Equal(expectedReadsCount, liveDoc.RootElement.GetProperty("supported_reads").GetArrayLength());

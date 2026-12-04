@@ -7,6 +7,7 @@ public static class CanonicalWriteStatuses
 {
     public const string Applied = "APPLIED";
     public const string Success = "SUCCESS";
+    public const string Succeeded = "succeeded";
 }
 
 /// <summary>

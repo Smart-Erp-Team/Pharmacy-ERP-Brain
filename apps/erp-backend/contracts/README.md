@@ -1,4 +1,4 @@
-# PharmacyERP Stage 1 — Authoritative Live API & Wire Contract
+# PharmacyERP Stage 2 (Canonical Integration & Baseline) — Authoritative Live API & Wire Contract
 
 > **Source of Truth Notice:** Every route, header, query parameter, JSON field, enum value, validation bound, status code, RBAC rule, and runtime-mode guard in this handbook is extracted directly from the **live C# implementation** in `apps/erp-backend/src/` and verified automatically against `/swagger/v1/swagger.json` by `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`.
 
@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **all 61 live HTTP endpoints** (60 controller actions across 17 controllers + `GET /.well-known/jwks.json`), 128 component schemas, Stage 2 sales drafts, checkout and invoice reads, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **66 live HTTP endpoints** (65 API operations across 17 controllers + `GET /.well-known/jwks.json`), 143 component schemas, Stage 2 sales drafts, checkout and invoice reads, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -55,7 +55,7 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `ReturnDisposition` | `"RESTOCK"`, `"QUARANTINE"`, `"SCRAP"` | `SalesReturnLineRequest.disposition`, `SalesReturnLineDto.disposition` |
 | `ErrorCode` | `"MALFORMED_REQUEST"`, `"UNAUTHORIZED"`, `"FORBIDDEN"`, `"FORBIDDEN_BRANCH"`, `"NOT_FOUND"`, `"CONFLICT"`, `"INVALID_STATE_TRANSITION"`, `"OUT_OF_STOCK"`, `"IDEMPOTENCY_MISMATCH"`, `"VALIDATION_ERROR"`, `"EXPIRY_POLICY_VIOLATION"`, `"SYNC_CURSOR_EXPIRED"` *(plus `"INTERNAL_SERVER_ERROR"` for 500s)* | `ApiErrorEnvelopeDto.error.code` |
 | `AuditActorType` *(DB-only)* | `"USER"`, `"SYSTEM"`, `"AI_ASSISTED"` | Internal audit log only (not emitted on HTTP DTOs) |
-| `CanonicalWriteStatuses` *(const)* | `"APPLIED"` *(emitted on canonical write success)* | `CanonicalWriteResultDto.status` |
+| `CanonicalWriteStatuses` *(const)* | `"succeeded"` *(emitted on canonical write success)* | `CanonicalWriteResultDto.status` |
 
 ### 1.3 Trace Propagation Headers (`TraceparentMiddleware.cs`)
 - Incoming `traceparent` (W3C) or fallback `X-Trace-Id` is propagated; if omitted, a W3C `00-<32hex>-<16hex>-01` value is generated.
@@ -128,9 +128,8 @@ All 12 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
   - Uniform bounds: `page >= 1`, `1 <= page_size <= 200`. Out-of-range values return **`422 VALIDATION_ERROR`** (`field: "page"` / `"page_size"`).
 - **Unpaginated ERP List Endpoint (Live Quirk):**
   - `GET /api/v1/products/{id}/uoms` returns raw `ProductUomDto[]` (defaults `include_inactive=false`). All other ERP list endpoints — including `GET /api/v1/inventory/balances` — return `PagedResult<T>`.
-- **Canonical Lists (Divergent Shapes):**
-  - `GET /api/v1/canonical/products`: keyset cursor (`cursor` = opaque Base64Url `UtcTicks:ProductIdN`, `limit` default `50`, clamped `1..1000`, invalid `<= 0` falls back to `50`), returns `CanonicalProductFeedPageDto` (`{ "items": CanonicalProductDto[], "next_cursor": string | null }`).
-  - `GET /api/v1/canonical/inventory`: integer offset cursor (`cursor` = `long?` row offset, `limit` default `100`, clamped `1..1000`, invalid `<= 0` falls back to `100`), returns `PagedResult<CanonicalInventoryItemDto>` (`next_cursor` is stringified next offset or `null`).
+- **Canonical Lists (Unified Stage 2 Protocol):**
+  - All 5 canonical read endpoints (`GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`) return `PagedResult<T>` (`limit` default `100`, clamped `1..1000`) and use opaque unpadded Base64Url `CanonicalOutboxCursor` (`m: "ks"` keyset initial scan handing off to `m: "seq"` durable `OUTBOX_EVENT.event_sequence` tailing).
 
 ---
 
@@ -200,7 +199,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | --- | :---: | :---: |
 | `GET /.well-known/jwks.json` | Allowed | Allowed |
 | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /me` | Allowed | Allowed *(branch-locked to `ENROLLED_BRANCH_ID`)* |
-| `GET /api/v1/canonical/capabilities` | Allowed *(returns `reads: 2, writes: 2`)* | Allowed *(returns `reads: [], writes: []`)* |
+| `GET /api/v1/canonical/capabilities` | Allowed *(returns `stage: 2, reads: 5, writes: 2`)* | Allowed *(returns `stage: 2, reads: [], writes: []`)* |
 | `POST /api/v1/organizations` | Allowed | **`404 NOT_FOUND`** |
 | `POST /api/v1/branch-enrollment` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/branches`, `GET /api/v1/branches/{id}` | Allowed | Allowed |
@@ -215,11 +214,11 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `GET /api/v1/sales-orders*`, `GET /api/v1/sales-invoices*`, `GET /api/v1/sales-returns*` | Allowed | Allowed |
 | `POST/PUT/PATCH/DELETE /api/v1/sales-orders*`, `POST/PUT/PATCH/DELETE /api/v1/sales-returns*` | **`404 NOT_FOUND`** | Allowed |
 | `GET/POST/PUT/PATCH/DELETE /api/v1/sync/*` | Allowed | **`404 NOT_FOUND`** |
-| `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory`, `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | Allowed | **`404 NOT_FOUND`** |
+| `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | Allowed | **`404 NOT_FOUND`** |
 
 ### `GET /api/v1/canonical/capabilities` Payloads
-- **`Cloud`:** `{ "stage": 1, "runtime_mode": "Cloud", "supported_reads": ["products", "inventory"], "supported_writes": ["configuration.products", "configuration.reorder-rules"] }`
-- **`BranchLocal`:** `{ "stage": 1, "runtime_mode": "BranchLocal", "supported_reads": [], "supported_writes": [] }`
+- **`Cloud`:** `{ "stage": 2, "runtime_mode": "Cloud", "supported_reads": ["products", "inventory", "sales", "orders", "returns"], "supported_writes": ["configuration.products", "configuration.reorder-rules"] }`
+- **`BranchLocal`:** `{ "stage": 2, "runtime_mode": "BranchLocal", "supported_reads": [], "supported_writes": [] }`
 
 ---
 
@@ -271,7 +270,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 42 | Inventory | `GET /api/v1/inventory/transactions` | `Admin,Pharmacist` + branch | Both | None | `200` `PagedResult<InventoryTxnDto>` | `401`, `403`, `422` |
 | 43 | Inventory | `POST /api/v1/inventory/adjustments` | `Admin,Pharmacist` + branch | **BranchLocal** | Header/Body | `201` `InventoryTxnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 44 | Canonical | `GET /api/v1/canonical/capabilities` | Public | Both | None | `200` `CanonicalCapabilitiesDto` | — |
-| 45 | Canonical | `GET /api/v1/canonical/products` | `Admin,Pharmacist` | Cloud | None | `200` `CanonicalProductFeedPageDto` | `401`, `403`, `404`, `422` |
+| 45 | Canonical | `GET /api/v1/canonical/products` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) | Cloud | None | `200` `PagedResult<CanonicalProductDto>` | `401`, `403`, `404`, `422` |
 | 46 | Canonical | `POST /api/v1/canonical/configuration/products` | `Admin,Pharmacist` | Cloud | Header/Body | `201`/`200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 47 | Canonical | `PUT /api/v1/canonical/configuration/reorder-rules` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 48 | Canonical | `GET /api/v1/canonical/inventory` | `Admin,Pharmacist` + branch | Cloud | None | `200` `PagedResult<CanonicalInventoryItemDto>` | `401`, `403`, `404`, `422` |
@@ -588,12 +587,12 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 #### 44. `GET /api/v1/canonical/capabilities`
 - **Auth:** Public (`[AllowAnonymous]`). **Runtime:** Both.
-- **Response (`200 OK`):** `CanonicalCapabilitiesDto` (`stage: 1`, `runtime_mode: "Cloud" | "BranchLocal"`, `supported_reads: string[]`, `supported_writes: string[]`).
+- **Response (`200 OK`):** `CanonicalCapabilitiesDto` (`stage: 2`, `runtime_mode: "Cloud" | "BranchLocal"`, `supported_reads: string[]`, `supported_writes: string[]`).
 
 #### 45. `GET /api/v1/canonical/products`
-- **Auth:** `Admin,Pharmacist`. **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
-- **Query Params:** `updated_since` (`DateTimeOffset?`, inclusive `>=`), `cursor` (`string?`, opaque Base64Url keyset cursor), `limit` (`int`, default `50`, clamped `1..1000`).
-- **Response (`200 OK`):** `CanonicalProductFeedPageDto` (`{ "items": CanonicalProductDto[], "next_cursor": string | null }`). Each item has `schema: "canonical.Product"`, `version: "1.0"`, `organization_id`, `id`, `sku`, `barcode`, `name`, `category_id`, `category_name`, `base_uom_code`, `tax_rate`, `lot_tracking_required`, `is_active`, `supported_conversions: CanonicalUomConversionDto[]`, `updated_at`.
+- **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`). **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
+- **Query Params:** `updated_since` (`DateTimeOffset?`, inclusive `>=`), `cursor` (`string?`, opaque Base64Url `CanonicalOutboxCursor` `ks`/`seq`), `limit` (`int`, default `100`, clamped `1..1000`).
+- **Response (`200 OK`):** `PagedResult<CanonicalProductDto>` (`items`, `page`, `page_size`, `total_count`, `next_cursor`). Each item has `schema: "canonical.Product"`, `version: "1.0"`, `organization_id`, `id`, `sku`, `barcode`, `name`, `category_id`, `category_name`, `base_uom_code`, `tax_rate`, `lot_tracking_required`, `is_active`, `supported_conversions: CanonicalUomConversionDto[]`, `updated_at`.
 - **Errors:** `401`, `403`, `404` (BranchLocal), `422` (invalid `cursor`).
 
 #### 46. `POST /api/v1/canonical/configuration/products`
@@ -606,18 +605,18 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
     - `AddUom`: requires `product_id`, `uom_code`, `display_name`, `conversion_to_base`; optional `sale_unit_price`, `is_base` (default `false`), `is_sellable` (default `false`), `is_purchasable` (default `true`).
     - `UpdateUom`: requires `product_id`, `product_uom_id`; optional `display_name`, `conversion_to_base`, `sale_unit_price`, `is_sellable`, `is_purchasable`, `is_active`.
     - `DeactivateUom`: requires `product_id`, `product_uom_id` (cannot deactivate base UOM -> `409 CONFLICT`).
-- **Response:** **`201 Created`** (`Location` header) for `CreateProduct`/`AddUom`; **`200 OK`** for `UpdateProduct`/`UpdateUom`/`DeactivateUom`. Body: `CanonicalWriteResultDto` (`request_id`, `status: "APPLIED"`, `target_entity_id`, `entity_type: "PRODUCT" | "PRODUCT_UOM"`, `executed_at`).
+- **Response:** **`201 Created`** (`Location` header) for `CreateProduct`/`AddUom`; **`200 OK`** for `UpdateProduct`/`UpdateUom`/`DeactivateUom`. Body: `CanonicalWriteResultDto` (`request_id`, `status: "succeeded"`, `target_entity_id`, `entity_type: "PRODUCT" | "PRODUCT_UOM"`, `executed_at`).
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
 
 #### 47. `PUT /api/v1/canonical/configuration/reorder-rules`
 - **Auth:** `Admin,Pharmacist` + branch access. **Runtime:** `Cloud`-only. **Idempotency:** Header or body.
 - **Request (`CanonicalReorderRuleConfigurationRequest`):** `request_id` (non-empty `Guid`), `source_prompt_id` (req, <=100), `idempotency_key` (optional in body when header provided, <=100), `branch_id` (non-empty `Guid`), `product_id` (non-empty `Guid`), `reorder_point_base` (`>= 0`), `reorder_quantity_base` (`>= 0`), `max_quantity_base` (`decimal?`, `>= reorder_point_base`), `is_active` (`bool`, default `true`).
-- **Response (`200 OK`):** `CanonicalWriteResultDto` (`request_id`, `status: "APPLIED"`, `target_entity_id`, `entity_type: "PRODUCT_REORDER_RULE"`, `executed_at`).
+- **Response (`200 OK`):** `CanonicalWriteResultDto` (`request_id`, `status: "succeeded"`, `target_entity_id`, `entity_type: "PRODUCT_REORDER_RULE"`, `executed_at`).
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
 
 #### 48. `GET /api/v1/canonical/inventory`
-- **Auth:** `Admin,Pharmacist` (**`Cashier` receives `403 FORBIDDEN`**, matching `/api/v1/canonical/products`) + branch access. **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
-- **Query Params:** `organization_id` (`Guid?`; if provided and `!= tenant`, returns `403 FORBIDDEN`), `branch_id` (**required** non-empty `Guid`), `product_id` (`Guid?`), `updated_since` (`DateTimeOffset?`), `cursor` (`long?`, non-negative integer offset), `limit` (`int`, default `100`, clamped `1..1000`).
+- **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`) + branch access (`Cashier` receives `403 FORBIDDEN`). **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
+- **Query Params:** `organization_id` (`Guid?`; if provided and `!= tenant`, returns `403 FORBIDDEN`), `branch_id` (**required** non-empty `Guid`), `product_id` (`Guid?`), `updated_since` (`DateTimeOffset?`), `cursor` (`string?`, opaque Base64Url `CanonicalOutboxCursor` `(product_id, location_id)` `ks`/`seq`), `limit` (`int`, default `100`, clamped `1..1000`).
 - **Response (`200 OK`):** `PagedResult<CanonicalInventoryItemDto>`. Each item has `schema: "canonical.InventoryItem"`, `version: "1.0"`, `organization_id`, `branch_id`, `product_id`, `location_id`, `base_uom_code`, `quantity_on_hand_base`, `available_quantity_base`, `average_unit_cost_base`, `reorder_point_base`, `lots[]` (`batch_id`, `batch_number`, `quantity_on_hand_base`, `available_quantity_base`, `manufactured_on`, `expires_on`, `quality_status`), `updated_at`. *(Zero `reserved_quantity` field; availability uses `Organization.TimeZoneId`.)*
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404` (branch not found or BranchLocal), `422` (empty `branch_id`).
 

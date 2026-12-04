@@ -4,6 +4,8 @@ using System.Text;
 using Moq;
 using PharmacyERP.Application.Features.Catalog.DTOs;
 using PharmacyERP.Application.Features.Catalog.Interfaces;
+using PharmacyERP.Application.Features.Integration.Repositories.Interfaces;
+using PharmacyERP.Application.Features.Integration.Utilities;
 using PharmacyERP.Application.Features.Inventory.DTOs;
 using PharmacyERP.Application.Features.Inventory.Interfaces;
 using PharmacyERP.Infrastructure.Auth;
@@ -252,7 +254,8 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal(HttpStatusCode.OK, cloudCapResp.StatusCode);
         using var cloudCapDoc = JsonDocument.Parse(await cloudCapResp.Content.ReadAsStringAsync());
         Assert.Equal("Cloud", cloudCapDoc.RootElement.GetProperty("runtime_mode").GetString());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
+        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
+        Assert.Equal(5, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
         Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
 
         // Start BranchLocal runtime for the same store
@@ -757,13 +760,16 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
 
         var stockRepoMock = new Mock<IStockBalanceRepository>();
         var txnRepoMock = new Mock<IInventoryTxnRepository>();
+        var canonicalStage2RepoMock = new Mock<ICanonicalStage2Repository>();
 
         await using var cloudFactory = CreateTestFactory(store, extraServices: services =>
         {
             services.RemoveAll<IStockBalanceRepository>();
             services.RemoveAll<IInventoryTxnRepository>();
+            services.RemoveAll<ICanonicalStage2Repository>();
             services.AddScoped(_ => stockRepoMock.Object);
             services.AddScoped(_ => txnRepoMock.Object);
+            services.AddScoped(_ => canonicalStage2RepoMock.Object);
         });
         var keyProvider = cloudFactory.Services.GetRequiredService<JwksKeyProvider>();
         using var cloudClient = cloudFactory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -826,6 +832,22 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
             .ReturnsAsync(allBalances);
         stockRepoMock.Setup(r => r.GetCanonicalInventoryPageAsync(orgId, branchId, null, null, 0, 100, It.IsAny<CancellationToken>()))
             .ReturnsAsync((allBalances, 1, false));
+        canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalInventoryPageAsync(
+                orgId,
+                branchId,
+                null,
+                null,
+                It.IsAny<DateOnly>(),
+                null,
+                100,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalInventoryItemDto>(
+                Array.Empty<CanonicalInventoryItemDto>(),
+                Page: 1,
+                PageSize: 100,
+                TotalCount: 0,
+                NextCursor: CanonicalOutboxCursor.ForSequence(0).Encode()));
         txnRepoMock.Setup(r => r.GetPagedAsync(orgId, branchId, null, null, null, null, 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PagedResult<InventoryTxn>(Array.Empty<InventoryTxn>(), 1, 25, 0));
 

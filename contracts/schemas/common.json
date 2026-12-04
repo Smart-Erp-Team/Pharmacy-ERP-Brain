@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharmacy-erp.local/contracts/schemas/common.json",
-  "title": "Pharmacy ERP \u2014 Shared Contract Primitives (Stage 1)",
+  "title": "Pharmacy ERP \u2014 Shared Contract Primitives (Stage 1 + Stage 2)",
   "description": "Shared primitives, enums, error envelope, and pagination envelope matching apps/erp-backend/contracts/openapi.v1.json 100% verbatim. Strict snake_case and native JSON numbers everywhere.",
   "$defs": {
     "Uuid": {
@@ -41,9 +41,10 @@
         "IDEMPOTENCY_MISMATCH",
         "VALIDATION_ERROR",
         "EXPIRY_POLICY_VIOLATION",
+        "SYNC_CURSOR_EXPIRED",
         "INTERNAL_SERVER_ERROR"
       ],
-      "description": "Exact Stage 1 ErrorCode enum values plus INTERNAL_SERVER_ERROR for HTTP 500."
+      "description": "Exact Stage 1 + Stage 2 ErrorCode enum values plus INTERNAL_SERVER_ERROR for HTTP 500."
     },
     "PermissionScope": {
       "type": "string",
@@ -52,9 +53,12 @@
         "inventory:read",
         "inventory:write",
         "sales:read",
-        "sales:write"
+        "sales:write",
+        "return:read",
+        "return:write",
+        "sync:retry"
       ],
-      "description": "Exact Stage 1 emitted JWT scopes vocabulary (Admin: all 5; Pharmacist: inventory:read, inventory:write, sales:read; Cashier: inventory:read, sales:read, sales:write)."
+      "description": "Stage 2 scopes extend the Stage 1 JWT vocabulary with sales-return reads/writes and sync retry."
     },
     "PagedResult": {
       "type": "object",
