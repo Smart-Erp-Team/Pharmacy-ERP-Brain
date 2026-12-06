@@ -1,18 +1,38 @@
-"""Pure recommendation engine (BB-14). Implements `brain.ports.RecommendationEngine`.
+"""Pure reorder-rule recommendation engine (BB-14). Implements `brain.ports.RecommendationEngine`.
 
 D-52: the suggestion is a reorder rule for one branch and product, written through
-PUT /api/v1/canonical/configuration/reorder-rules after a human approves it. D-55 formula, all in base units:
+PUT /api/v1/canonical/configuration/reorder-rules after a human approves it. Only that branch's stock is
+used (D-53) and the lead time is the configured one (D-54). D-55 formula, all in base units:
 
-    safety_stock     = ceil(z * sigma_daily * sqrt(lead_time))     sigma known
-                     = ceil(safety_stock_days * demand_per_day)    sigma unknown (D-21 fallback)
+    safety_stock     = ceil(z * sigma_daily * sqrt(lead_time))     sigma known (method "sigma")
+                     = ceil(safety_stock_days * demand_per_day)    sigma unknown or negative (D-21 fallback,
+                                                                   method "days_of_mean_demand")
     reorder_point    = ceil(demand_per_day * lead_time + safety_stock)
     reorder_quantity = ceil(demand_per_day * order_cycle_days), rounded up to pack_multiple
+                       (an unknown, zero or negative pack size means 1)
 
-A suggestion is made only when the branch has no rule yet or the new reorder point moves by at least
-min_change_ratio; otherwise RULE_UNCHANGED. An unusual_demand risk gives a review_anomaly suggestion.
-Draft purchase orders (create_purchase_order, D-21) wait for ERP Stage 3 and are never produced here.
+Order of outcomes, first match wins:
 
-No database, no HTTP, no clock, no randomness. Quantities are Decimal; no float enters the arithmetic.
+1. an unusual_demand risk: a review_anomaly recommendation, no rule;
+2. missing or unusable stock, lead time or forecast: INVENTORY_UNAVAILABLE, LEAD_TIME_UNKNOWN,
+   FORECAST_MISSING in that order, never a guess (N-07);
+3. stale sales data (the risk carries DATA_STALE): DATA_STALE, so no ERP rule is built on old demand;
+4. demand per day zero or less: NO_DEMAND;
+5. the current reorder point within min_change_ratio of the new one, judged on the exact ratio (recorded
+   to four decimals), or a current reorder point of 0 with a new one of 0: RULE_UNCHANGED, with the full
+   calculation kept so the decision can be checked. Only the reorder point is compared;
+6. otherwise an upsert_reorder_rule suggestion with the rule and its calculation.
+
+Negative available stock is real ERP data: used and recorded as reported. The rule does not depend on it.
+`max_quantity_base` is always empty; a min/max formula is a later decision. The calculation carries a
+`safety_stock` rule trace with the method, z and safety-stock days used, so an empty sigma_daily is
+explained and the safety stock can be recomputed; a pack size below 1 that was replaced by 1 is recorded
+there too. Draft purchase orders (create_purchase_order, D-21) wait for ERP Stage 3 and are never
+produced here.
+
+Invalid params and an empty rule version raise ConfigInvalid (detail RECOMMENDATION_PARAMS_INVALID);
+missing data never raises. No database, no HTTP, no clock, no randomness, and decimal arithmetic in a fixed
+context: same inputs and params, same output. No float enters the arithmetic.
 """
 
 from __future__ import annotations

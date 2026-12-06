@@ -1,4 +1,4 @@
-# Brain layer contracts (internal): v1.1.0-proposed
+# Brain layer contracts (internal): v1.2.0-proposed
 
 **Date:** 21 Oct 2026. **Owner:** Ibrahim (contracts kit owner, D-02). **Status:** proposed; becomes v1.0.0 with the rest of `contracts/` once the owners in `CODEOWNERS` approve.
 
@@ -17,6 +17,16 @@ This file covers everything **inside** the Brain that the wire contracts in `con
 > Stage 3 and are being revised task by task; the verified gaps are in `docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md`.
 > In this repository the paths `contracts/schemas/brain`, `contracts/openapi`, `contracts/internal` and
 > `contracts/fixtures/*/brain` are under `contracts/ai-output/`.
+>
+> **v1.2 (6 Dec 2026): reorder-rule engine (BB-14).** Additive; every v1.1 document stays valid and `brain_ports.py` /
+> `brain/ports.py` are unchanged. (1) A negative available quantity is real ERP data and is accepted as reported
+> (D-53): `ReorderRuleCalculation.available` and the reorder-rule `calculation.available` of
+> `recommendation.schema.json` have no lower bound, and `insight.schema.json` `metrics.available` is a number of any
+> sign or null. The draft-purchase-order calculation (Stage 3) keeps its non-negative bound. (2) The reorder-rule
+> calculation has an optional `rules` trace (`{rule, matched, inputs, output}`, the same shape as the risk
+> calculation's). Its `safety_stock` rule records the method, z (`service_level_z`) and `safety_stock_days` used, so
+> an empty `sigma_daily` is explained and the safety stock can be recomputed (D-55). Fixtures:
+> `reorder_rule_negative_stock.json` and `negative_stock_insight.json` under `fixtures/valid/brain/`.
 
 ---
 

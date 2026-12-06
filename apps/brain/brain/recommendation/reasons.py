@@ -8,6 +8,9 @@
 * `has_no_demand`: demand per day is zero or less, so there is nothing to order (NO_DEMAND). Checked only
   when every input is present.
 
+Precedence: a missing input, then stale data, then zero demand, so each product has one kind of reason.
+RULE_UNCHANGED is decided by the engine after the calculation (D-55).
+
 Pure functions of `RecommendationInputs`; no database, no clock. Every code is a value of
 `insight.schema.json` `unavailable_reasons`.
 """

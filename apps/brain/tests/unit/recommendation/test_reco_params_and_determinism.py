@@ -36,6 +36,16 @@ def test_params_of_wrong_type_raise_type_error() -> None:
         ENGINE.recommend(rec_inputs(), 42)
 
 
+def test_params_accepted_as_rule_config_mapping() -> None:
+    mapping: Mapping[str, Any] = {"order_cycle_days": 14, "min_change_ratio": 0.1}
+    result = ENGINE.recommend(rec_inputs(), mapping)
+    assert result.reorder_rule is not None
+    assert result.reorder_rule.reorder_quantity_base == Decimal("340")  # 24 * 14 = 336 -> pack 10
+    assert result == ENGINE.recommend(
+        rec_inputs(), RecommendationRuleParams.model_validate(mapping)
+    )
+
+
 def test_empty_rule_version_raises_config_invalid() -> None:
     with pytest.raises(ConfigInvalid) as raised:
         ReorderRuleEngine("")
