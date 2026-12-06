@@ -1,0 +1,43 @@
+{
+  "$schema_ref": "schemas/brain/insight_list.schema.json",
+  "document": {
+    "items": [
+      {
+        "id": "f0000000-0000-4000-8000-000000000003",
+        "insight_type": "stockout_risk",
+        "entity_type": "product",
+        "entity_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+        "branch_id": "d0000000-0000-4000-8000-0000000000b1",
+        "severity": "high",
+        "confidence": 0.8,
+        "generated_at": "2026-12-06T11:00:00Z",
+        "data_as_of": "2026-12-06T10:16:33Z",
+        "freshness": "fresh",
+        "metrics": {
+          "available": -3,
+          "demand_per_day": 24,
+          "days_of_cover": 0,
+          "lead_time_days": 5
+        },
+        "factors": [
+          {
+            "code": "stock_below_zero",
+            "text": "The ERP reports less than zero available at this branch (-3 units)."
+          }
+        ],
+        "explanation": {
+          "text": "Amoxicillin is already out of stock at this branch; the ERP reports -3 units available.",
+          "source": "template"
+        },
+        "recommendation": null,
+        "unavailable_reasons": [],
+        "sources": {
+          "rule_version": "risk-rules-v1",
+          "forecast_id": "a1000000-0000-4000-8000-000000000001",
+          "model_version": "lgbm-global-2026-10-12",
+          "anomaly_event_id": null
+        }
+      }
+    ]
+  }
+}

@@ -22,7 +22,7 @@ The Brain contracts now live in [`contracts/ai-output/`](../../contracts/ai-outp
 | Package | Task | What it does |
 | --- | --- | --- |
 | `brain/risk/` | BB-13 | Stock-out risk per branch and product (D-22, D-52): days of cover against a configured lead time (D-54), anomaly upgrade; negative stock is high risk; reason codes when inputs are missing (N-07), and NO_DEMAND as "no risk", not "not assessable"; an unusual-demand result from open anomalies |
-| `brain/recommendation/` | BB-14 | Reorder-rule suggestion per branch and product (D-55): reorder point and quantity, suggested only when the ERP rule should change |
+| `brain/recommendation/` | BB-14 | Reorder-rule suggestion per branch and product (D-52, D-55): reorder point and quantity from demand, variability (or the D-21 safety-stock-days fallback), configured lead time (D-54) and pack size; no maximum quantity yet. Suggested only when the reorder point moves by at least the minimum change, judged on the exact ratio, otherwise RULE_UNCHANGED with the calculation kept. Reason codes when inputs are missing (N-07), DATA_STALE for stale sales data, NO_DEMAND for zero demand; negative stock used as reported; an unusual-demand risk asks for a review. The calculation carries a `safety_stock` rule trace (method, z, safety-stock days) so every number can be recomputed |
 
 Tests: `tests/unit/` (engines), `tests/contract/` (every `contracts/ai-output` fixture against its schema).
 Still to build before they run end to end: migration `0009` (`branch_id`), the Canonical client and daily

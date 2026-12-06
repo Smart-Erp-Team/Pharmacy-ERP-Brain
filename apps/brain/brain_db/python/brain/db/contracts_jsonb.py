@@ -233,12 +233,13 @@ class ReorderRuleCalculation(_Strict):
     safety_stock_method: Literal["sigma", "days_of_mean_demand"]
     order_cycle_days: int = Field(ge=1)
     pack_multiple: int = Field(ge=1)
-    available: Decimal = Field(ge=0)
+    available: Decimal                                # ERP value as reported; negative is real data (D-53)
     current_reorder_point: Optional[Decimal] = Field(default=None, ge=0)
     reorder_point: Decimal = Field(ge=0)
     reorder_quantity: Decimal = Field(gt=0)
     change_ratio: Optional[Decimal] = None            # |new - current| / current; None when no current rule
     min_change_ratio: Decimal = Field(ge=0)
+    rules: List[RuleTrace] = Field(default_factory=list)  # e.g. safety_stock with z and safety-stock days
 
 
 class ReorderRuleArguments(_Strict):
