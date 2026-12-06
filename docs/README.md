@@ -7,7 +7,7 @@ Project documents for the AI Brain. They were written in the team workspace befo
 When two documents disagree, the earlier one in this list wins:
 
 1. `BLUEPRINT_FINAL.md`: final MVP blueprint (21 Oct 2026)
-2. `decisions/DECISIONS_2026-10-21_ERD.md` (D-27 to D-51), which extends the blueprint's decision register
+2. `decisions/DECISIONS_2026-12-06_ERP_ALIGNMENT.md` (D-52 to D-55), then `decisions/DECISIONS_2026-10-21_ERD.md` (D-27 to D-51), which extend the blueprint's decision register
 3. `decisions/DECISIONS_v1.md` (D-01 to D-22; rows marked superseded there no longer apply)
 4. `apps/brain/brain_db/docs/MVP_DECISIONS_AND_CONTRACTS.md`
 5. the Brain contracts kit (`contracts/ai-output/`, proposed)
@@ -26,6 +26,7 @@ When two documents disagree, the earlier one in this list wins:
 | `decisions/CHANGES_2026-10-21.md`, `decisions/IMPACT_2026-10-21_*.md` | What each decision changed, with the checks run at the time |
 | `decisions/CROSS_DOCUMENT_CONSISTENCY_AUDIT.md` | 17 Oct audit; source of the F-xx conflict references used in `DECISIONS_v1.md` |
 | `architecture/ERP-Brain-Architecture-Blueprint.md` | Architecture blueprint v1.1 (17 Oct). Background only: where it mentions Redis Streams, ERP events or an event consumer, `BLUEPRINT_FINAL.md` replaces it |
+| `decisions/DECISIONS_2026-12-06_ERP_ALIGNMENT.md` | Branch-level reorder-rule direction for risk and recommendations (D-52 to D-55) |
 | `decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md` | Brain vs live ERP (Stage 1 and 2) contract gaps, verified 6 Dec 2026, and the pending direction decision |
 | `CONTRACT-QUESTIONS.md` | Frontend contract questions (already in the repository; not part of the Brain set) |
 
@@ -52,6 +53,8 @@ These labels come from commit `a06db63` ("Stage 6: brain_db under version contro
 | D-6b | `apps/brain/brain/ports.py` is a verbatim copy of `contracts/internal/brain_ports.py` with SHA-256 `695bb0c3d2ee93fa4f214ef7e6f2f0e675573e70485db1b7bfc26cac532a1dcf`; `brain-ci` fails if the file's hash differs | Commit message of `a06db63`; `.github/workflows/ci.yml` |
 | D-6b | The Brain contracts kit needs its own contracts pull request with `/contracts/` owner sign-off | The path table above (no other source found) |
 | D-6c | `.github/workflows/ci.yml` changes the `brain-ci` job only. The database superuser is used in one setup step only (a server version check, then `CREATE ROLE bb_admin`, `CREATE ROLE brain_migrator` and `CREATE DATABASE brain_it`); everything after it runs as `bb_admin` or `brain_migrator`. `bb_admin` and `CREATEROLE` are CI-only: `brain-ci` fails if either appears in `infrastructure/` or `.env.example`, and 13 escalation attempts as `bb_admin` must be refused | Commit message of `a06db63`; `.github/workflows/ci.yml` |
+
+Since 6 Dec 2026 the source of `ports.py` is `contracts/ai-output/internal/brain_ports.py` (v1.1.0-proposed, D-52 to D-55) and the hash checked by `brain-ci` is `601ed1434814b05e15b5f9b3f4d6e8eb9e4cbfc9b32d261f099998a98156152e`.
 
 ## What these documents do not prove
 

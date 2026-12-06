@@ -1,6 +1,6 @@
 # Brain vs live ERP contract alignment (6 Dec 2026)
 
-**Status:** gaps verified; direction for risk and recommendations **pending Ibrahim's decision** (section 3).
+**Status:** gaps verified. Direction decided by Ibrahim on 6 Dec 2026: **option A** (D-52 in `DECISIONS_2026-12-06_ERP_ALIGNMENT.md`).
 **Input:** an alignment review of `apps/brain/` against the ERP contracts (GAP-01 to GAP-07).
 **Checked against:** `main` at `8aaf8f0`: `contracts/openapi.erp.yaml`, `contracts/schemas/{canonical,common,auth}.json`,
 `contracts/README.md`, `apps/brain/brain/ports.py`, `apps/brain/brain_db/ddl/brain_db_mvp.sql`. The `stage2-dev`
@@ -28,7 +28,7 @@ Risk (D-22) compares days of cover with the supplier lead time, and no ERP stage
 time. Until then the only honest source is a per-tenant configured value (`rule_config`), stored as configured,
 never shown as measured.
 
-## 3. Pending decision: direction for risk and recommendations
+## 3. Decision: direction for risk and recommendations (option A chosen, D-52)
 
 | Option | Grain | Recommendation output | Schema impact |
 | --- | --- | --- | --- |
@@ -36,8 +36,7 @@ never shown as measured.
 | B | Branch and product | Draft PO, blocked (`NO_SUPPLIER`) until Stage 3 | Same `branch_id` migration; no new tool |
 | C | Organization (D-48 stays) | None against the live ERP | None |
 
-This file is updated with the chosen option, and a decision row is added to the register, before any
-contract, port or migration changes.
+Option A was chosen on 6 Dec 2026 and recorded as D-52 to D-55.
 
 ## 4. Change order after the decision
 

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "ActionProposal",
-  "description": "idempotency_key = id (D-09); expires_at = created_at + 24 h (D-10). proposed_by=rules works offline (D-18).",
+  "description": "idempotency_key = id (D-09); expires_at = created_at + 24 h (D-10). proposed_by=rules works offline (D-18). Tools: upsert_reorder_rule (D-52, live ERP) and create_purchase_order (ERP Stage 3).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,13 +24,16 @@
       "$ref": "../common/defs.schema.json#/$defs/uuid"
     },
     "tool_name": {
-      "const": "create_purchase_order"
+      "enum": [
+        "upsert_reorder_rule",
+        "create_purchase_order"
+      ]
     },
     "tool_version": {
       "const": "1.0"
     },
     "arguments": {
-      "$ref": "create_purchase_order_args.schema.json"
+      "type": "object"
     },
     "arguments_sha256": {
       "$ref": "../common/defs.schema.json#/$defs/sha256"
@@ -87,5 +90,39 @@
     "expires_at": {
       "$ref": "../common/defs.schema.json#/$defs/instant"
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "tool_name": {
+            "const": "upsert_reorder_rule"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "arguments": {
+            "$ref": "upsert_reorder_rule_args.schema.json"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "tool_name": {
+            "const": "create_purchase_order"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "arguments": {
+            "$ref": "create_purchase_order_args.schema.json"
+          }
+        }
+      }
+    }
+  ]
 }

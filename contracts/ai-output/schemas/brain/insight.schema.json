@@ -9,6 +9,7 @@
     "insight_type",
     "entity_type",
     "entity_id",
+    "branch_id",
     "severity",
     "confidence",
     "generated_at",
@@ -36,6 +37,10 @@
     },
     "entity_id": {
       "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "branch_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid",
+      "description": "Branch of the assessment (D-52)."
     },
     "severity": {
       "$ref": "../common/defs.schema.json#/$defs/severity"
@@ -168,7 +173,8 @@
           "FORECAST_MISSING",
           "HISTORY_INSUFFICIENT",
           "DATA_STALE",
-          "COVERED_BY_OPEN_PO"
+          "COVERED_BY_OPEN_PO",
+          "RULE_UNCHANGED"
         ]
       },
       "uniqueItems": true

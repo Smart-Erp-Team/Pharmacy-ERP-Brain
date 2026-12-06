@@ -1,4 +1,4 @@
-# Brain layer contracts (internal): v1.0.0-proposed
+# Brain layer contracts (internal): v1.1.0-proposed
 
 **Date:** 21 Oct 2026. **Owner:** Ibrahim (contracts kit owner, D-02). **Status:** proposed; becomes v1.0.0 with the rest of `contracts/` once the owners in `CODEOWNERS` approve.
 
@@ -7,6 +7,16 @@ This file covers everything **inside** the Brain that the wire contracts in `con
 **Precedence** (unchanged): `docs/BLUEPRINT_FINAL.md` → `docs/decisions/DECISIONS_v1.md` → `brain_db/docs/MVP_DECISIONS_AND_CONTRACTS.md` → `contracts/` (this file, then the schemas) → `brain_db/docs/`. Nothing here re-decides something those documents already decided; every rule cites its source.
 
 **Decisions** D-27 to D-48 (21 Oct) are applied throughout (D-46 tenant registry and per-tenant credentials, D-47 row-level security, D-48 organization-level grain). Items that still wait for Ibrahim are tagged **[pending N-xx]** (questions in `docs/decisions/ERD_DB_APPROVAL_QUESTIONS.md` §D); search for the tag when an answer arrives.
+
+> **v1.1 (6 Dec 2026): live-ERP alignment.** D-52 to D-55 (`docs/decisions/DECISIONS_2026-12-06_ERP_ALIGNMENT.md`) win over
+> this file where they differ. Risk and recommendations are computed per **branch and product**; the recommendation
+> is a **reorder rule** written through `PUT /api/v1/canonical/configuration/reorder-rules` (tool
+> `upsert_reorder_rule`); draft purchase orders wait for ERP Stage 3. The engines take a `BranchStock` instead of an
+> `InventorySnapshot`, and the lead time is configured per tenant until the ERP serves one. Sections that still
+> describe organization inventory (7.13), `BRANCH_DECISION_REQUIRED` or the draft-PO write path (9) are kept for
+> Stage 3 and are being revised task by task; the verified gaps are in `docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md`.
+> In this repository the paths `contracts/schemas/brain`, `contracts/openapi`, `contracts/internal` and
+> `contracts/fixtures/*/brain` are under `contracts/ai-output/`.
 
 ---
 
@@ -309,7 +319,7 @@ Mandatory tests per job: **run twice** (same DB state), **crash mid-way** (re-ru
 | ID | Conflict | Status |
 |---|---|---|
 | C-1 | `contracts_jsonb.canonical_json` turns numbers into strings (`110` → `"110"`), so `sha256_hex` does **not** reproduce `fixtures/hash/golden_vectors.json`. D-13 requires RFC 8785 | open → BB-17 |
-| C-2 | `contracts_jsonb.RecommendationCalculation` ≠ `recommendation.schema.json` `calculation` | open → BB-14 (schema wins) |
+| C-2 | `contracts_jsonb.RecommendationCalculation` ≠ `recommendation.schema.json` `calculation` | **resolved** 6 Dec 2026 (schema wins; `ReorderRuleCalculation` added for D-55) |
 | C-3 | `contracts_jsonb.ActionResult` ≠ `action_result.schema.json` | open → BB-18 (schema wins) |
 | C-4 | DB blocked rule proposals | **resolved** (D-29, generator) |
 | C-5 | `arguments_sha256` comment said "sorted-key JSON" | **resolved** (RFC 8785 wording) |

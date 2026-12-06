@@ -7,8 +7,10 @@
         "recommendation_type": "create_purchase_order",
         "status": "active",
         "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+        "branch_id": "d0000000-0000-4000-8000-0000000000b1",
         "supplier_id": "c0ffee00-0000-4000-8000-000000000001",
         "suggested_quantity": 110,
+        "reorder_rule": null,
         "calculation": {
           "rule_version": "rec-rules-v1",
           "forecast_demand": 120,
