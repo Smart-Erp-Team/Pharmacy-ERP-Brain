@@ -7,8 +7,11 @@ Rules (D-22, D-52 to D-54, N-07 recommended answer):
   < lead_time + margin_days, otherwise low. A high open anomaly raises it one level when enabled.
 * Missing stock, lead time or forecast gives NO stockout_risk result (the database refuses such a row,
   `ck_risk_assessment__stockout_inputs`); `not_assessable_reasons` gives the job the reason codes.
-* Zero forecast demand cannot run out: no stockout_risk result, reason NO_DEMAND (decision recorded in the
-  PR for BB-13; the database cannot store an infinite days_of_cover).
+* Negative available stock is real ERP data: the branch is already out, so severity is high and days of
+  cover 0; the negative value is kept in the trace.
+* Zero forecast demand cannot run out: no stockout_risk result, and `no_risk_reasons` gives NO_DEMAND, apart
+  from the not-assessable reasons (the database cannot store an infinite days_of_cover).
+* Order: a missing input, then negative stock, then zero demand, then D-22.
 * A missing forecast confidence is treated as "low" (the most cautious confidence).
 
 No database, no HTTP, no clock, no randomness: same inputs and params, same output.
@@ -32,7 +35,12 @@ from brain.db.contracts_jsonb import RiskCalculation, RiskRuleParams, RuleTrace
 from pydantic import ValidationError
 
 from brain.ports import ConfigInvalid, RiskInputs, RiskResult, Severity
-from brain.risk.reasons import ReasonCode, demand_after_policy, not_assessable_reasons
+from brain.risk.reasons import (
+    ReasonCode,
+    demand_after_policy,
+    no_risk_reasons,
+    not_assessable_reasons,
+)
 
 _LEVELS: tuple[Severity, ...] = ("low", "medium", "high")
 _CENTI = Decimal("0.01")
@@ -92,7 +100,7 @@ class StockoutRiskEngine:
         return results
 
     def _stockout(self, inputs: RiskInputs, p: RiskRuleParams) -> RiskResult | None:
-        if not_assessable_reasons(inputs):
+        if not_assessable_reasons(inputs) or no_risk_reasons(inputs, p):
             return None
         assert inputs.stock is not None and inputs.lead_time_days is not None
         available = inputs.stock.available
@@ -149,7 +157,10 @@ class StockoutRiskEngine:
             RuleTrace(
                 rule="high_anomaly_upgrade",
                 matched=upgrade,
-                inputs={"enabled": p.upgrade_on_high_anomaly},
+                inputs={
+                    "enabled": p.upgrade_on_high_anomaly,
+                    "anomaly_severity": None if anomaly is None else anomaly.severity,
+                },
                 output=None,
             )
         )

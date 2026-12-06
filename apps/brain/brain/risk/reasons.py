@@ -1,4 +1,4 @@
-"""Reason codes for the risk engine (N-07): why a stock-out result cannot be produced.
+"""Reason codes for the risk engine (N-07): why a stock-out result cannot be produced, or is not needed.
 
 Pure functions of `RiskInputs`; no database, no clock. Every code is a value of `insight.schema.json`
 `unavailable_reasons`.
@@ -42,18 +42,33 @@ def demand_after_policy(inputs: RiskInputs, params: RiskRuleParams | None) -> De
 
 
 def not_assessable_reasons(inputs: RiskInputs) -> list[ReasonCode]:
-    """Reason codes (insight.schema.json `unavailable_reasons`) why no stockout_risk result is produced.
+    """Missing or unusable inputs, in the fixed order INVENTORY_UNAVAILABLE, LEAD_TIME_UNKNOWN, FORECAST_MISSING.
 
-    Empty when a stockout_risk result can be computed. The job step counts the product as
-    `products_not_assessable` with these codes (N-07).
+    Non-empty means no stockout_risk result: the database refuses such a row
+    (`ck_risk_assessment__stockout_inputs`) and the engine never guesses. The job step counts the product as
+    `products_not_assessable` with these codes (N-07). Missing inputs win over negative stock and zero demand.
     """
     reasons: list[ReasonCode] = []
     if not _stock_usable(inputs):
         reasons.append("INVENTORY_UNAVAILABLE")
-    if inputs.lead_time_days is None:
+    if inputs.lead_time_days is None or inputs.lead_time_days < 0:
         reasons.append("LEAD_TIME_UNKNOWN")
     if inputs.forecast_id is None or inputs.demand_per_day is None:
         reasons.append("FORECAST_MISSING")
-    elif not reasons and demand_after_policy(inputs, None) <= 0:
-        reasons.append("NO_DEMAND")
     return reasons
+
+
+def no_risk_reasons(inputs: RiskInputs, params: RiskRuleParams) -> list[ReasonCode]:
+    """["NO_DEMAND"] when every input is present, stock is not negative and demand per day is zero or less.
+
+    Demand is taken after `params.bound_policy`, so pass the same params given to the engine: with the
+    upper policy a zero central forecast can still mean demand. A product with this reason cannot run out:
+    it gets no stockout_risk result, but it is not counted as not assessable. Negative stock wins over zero
+    demand: the branch is already out.
+    """
+    if not_assessable_reasons(inputs):
+        return []
+    assert inputs.stock is not None
+    if inputs.stock.available < 0:
+        return []
+    return ["NO_DEMAND"] if demand_after_policy(inputs, params) <= 0 else []

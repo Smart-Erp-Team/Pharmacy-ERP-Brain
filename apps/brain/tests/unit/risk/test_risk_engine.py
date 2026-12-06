@@ -80,7 +80,6 @@ def test_medium_anomaly_does_not_upgrade() -> None:
         ({"lead_time_days": None}, "LEAD_TIME_UNKNOWN"),
         ({"forecast_id": None}, "FORECAST_MISSING"),
         ({"demand_per_day": None}, "FORECAST_MISSING"),
-        ({"demand_per_day": Decimal("0")}, "NO_DEMAND"),
     ],
 )
 def test_missing_input_gives_reason_and_no_stockout_row(overrides: dict, reason: str) -> None:  # type: ignore[type-arg]
