@@ -67,19 +67,24 @@ public sealed class Stage2SecuritySqlTests
         Assert.Contains("IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'sales') THEN", grantsSql);
         Assert.Contains("GRANT USAGE ON SCHEMA sales TO erp_app;", grantsSql);
         Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA sales TO erp_app;", grantsSql);
+        Assert.Contains("REVOKE UPDATE, DELETE ON sales.\"SALES_INVOICE_LINE\" FROM erp_app;", grantsSql);
+        Assert.Contains("REVOKE UPDATE, DELETE ON sales.\"SALES_PAYMENT\" FROM erp_app;", grantsSql);
+        Assert.Contains("REVOKE UPDATE, DELETE ON sales.\"SALES_REFUND\" FROM erp_app;", grantsSql);
+        Assert.Contains("REVOKE DELETE ON sales.\"SALES_INVOICE\" FROM erp_app;", grantsSql);
 
         Assert.Contains("IF to_regclass('integration.\"SYNC_OUTBOX\"') IS NOT NULL THEN", grantsSql);
         Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE ON integration.\"SYNC_OUTBOX\" TO erp_app;", grantsSql);
 
         Assert.Contains("IF to_regclass('integration.\"SYNC_INBOX\"') IS NOT NULL THEN", grantsSql);
-        Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE ON integration.\"SYNC_INBOX\" TO erp_app;", grantsSql);
+        Assert.Contains("REVOKE ALL ON integration.\"SYNC_INBOX\" FROM erp_app;", grantsSql);
+        Assert.Contains("GRANT SELECT, INSERT, UPDATE ON integration.\"SYNC_INBOX\" TO erp_app;", grantsSql);
 
         Assert.Contains("IF to_regclass('integration.\"SYNC_BRANCH_CURSOR\"') IS NOT NULL THEN", grantsSql);
         Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE ON integration.\"SYNC_BRANCH_CURSOR\" TO erp_app;", grantsSql);
     }
 
     [Fact]
-    public void SalesImmutabilityAndSourceConstraintSql_DefinesAndDropsAllFiveFunctionsAndEightTriggers()
+    public void SalesImmutabilityAndSourceConstraintSql_DefinesAndDropsAllSevenFunctionsAndTenTriggers()
     {
         var createSql = SalesImmutabilityAndSourceConstraintSql.CreateFunctionsAndTriggersSql;
         var dropSql = SalesImmutabilityAndSourceConstraintSql.DropFunctionsAndTriggersSql;
@@ -90,6 +95,8 @@ public sealed class Stage2SecuritySqlTests
             "sales.fn_prevent_immutable_sales_record_mutation()",
             "sales.fn_prevent_posted_sales_return_mutation()",
             "integration.fn_prevent_sync_inbox_result_code_mutation()",
+            "sales.fn_prevent_post_commit_sales_invoice_line_insert()",
+            "sales.fn_prevent_post_commit_sales_return_line_insert()",
             "inventory.fn_verify_txn_line_source_ownership()"
         };
 
@@ -102,6 +109,8 @@ public sealed class Stage2SecuritySqlTests
             ("trg_prevent_posted_sales_return_mutation", "sales.\"SALES_RETURN\""),
             ("trg_prevent_posted_sales_return_line_mutation", "sales.\"SALES_RETURN_LINE\""),
             ("trg_prevent_sync_inbox_result_code_mutation", "integration.\"SYNC_INBOX\""),
+            ("trg_prevent_post_commit_sales_invoice_line_insert", "sales.\"SALES_INVOICE_LINE\""),
+            ("trg_prevent_post_commit_sales_return_line_insert", "sales.\"SALES_RETURN_LINE\""),
             ("trg_verify_txn_line_source_ownership", "inventory.\"INVENTORY_TXN_LINE\"")
         };
 
@@ -118,13 +127,22 @@ public sealed class Stage2SecuritySqlTests
             Assert.Contains($"DROP TRIGGER IF EXISTS {triggerName} ON {tableName};", dropSql);
         }
 
-        // Verify posted return line trigger fires only on UPDATE/DELETE so CreatePosted inserts succeed cleanly.
+        // Verify SYNC_INBOX blocks both UPDATE and DELETE.
+        Assert.Contains("BEFORE UPDATE OR DELETE ON integration.\"SYNC_INBOX\"", createSql);
+
+        // Verify posted return line BEFORE trigger fires only on UPDATE/DELETE while post-commit guard uses AFTER INSERT trigger.
         Assert.Contains("BEFORE UPDATE OR DELETE ON sales.\"SALES_RETURN_LINE\"", createSql);
         Assert.DoesNotContain("BEFORE INSERT OR UPDATE OR DELETE ON sales.\"SALES_RETURN_LINE\"", createSql);
+        Assert.Contains("CREATE TRIGGER trg_prevent_post_commit_sales_invoice_line_insert", createSql);
+        Assert.Contains("CREATE TRIGGER trg_prevent_post_commit_sales_return_line_insert", createSql);
 
         // Verify source ownership trigger is a deferred constraint trigger.
         Assert.Contains("CREATE CONSTRAINT TRIGGER trg_verify_txn_line_source_ownership", createSql);
         Assert.Contains("DEFERRABLE INITIALLY DEFERRED", createSql);
+
+        // Verify InventoryLedgerImmutabilitySql checks NEW.inventory_txn_id on UPDATE and scopes by organization_id.
+        Assert.Contains("NEW.inventory_txn_id IS DISTINCT FROM OLD.inventory_txn_id", InventoryLedgerImmutabilitySql.CreateFunctionAndTriggerSql);
+        Assert.Contains("organization_id = NEW.organization_id", InventoryLedgerImmutabilitySql.CreateFunctionAndTriggerSql);
 
         // Verify DropFunctionsAndTriggersSql drops every trigger before dropping any function.
         var lastDropTriggerIndex = dropSql.LastIndexOf("DROP TRIGGER IF EXISTS", StringComparison.Ordinal);

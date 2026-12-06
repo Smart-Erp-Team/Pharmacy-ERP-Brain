@@ -59,6 +59,10 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
             .IsUnique()
             .HasFilter("transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL");
 
+        builder.HasIndex(x => new { x.OrganizationId, x.ReversesInventoryTxnId }, "IX_INVENTORY_TXN_org_reverses_txn")
+            .IsUnique()
+            .HasFilter("reverses_inventory_txn_id IS NOT NULL AND status <> 'CANCELLED'");
+
         // Check Constraints
         builder.ToTable(t =>
         {

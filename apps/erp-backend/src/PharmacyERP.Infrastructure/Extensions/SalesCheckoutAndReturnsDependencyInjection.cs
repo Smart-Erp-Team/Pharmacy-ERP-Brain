@@ -1,3 +1,5 @@
+using PharmacyERP.Infrastructure.Persistence.Repositories.Sales;
+
 namespace PharmacyERP.Infrastructure.Extensions;
 
 /// <summary>
@@ -9,6 +11,11 @@ public static class SalesCheckoutAndReturnsDependencyInjection
     public static IServiceCollection AddSalesCheckoutAndReturnsInfrastructureServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+
+        services.AddScoped<IFefoAllocationRepository, FefoAllocationRepository>();
+        services.AddScoped<ISalesCheckoutRepository, SalesCheckoutRepository>();
+        services.AddScoped<ISalesReturnWriteRepository, SalesReturnWriteRepository>();
+
         return services;
     }
 }

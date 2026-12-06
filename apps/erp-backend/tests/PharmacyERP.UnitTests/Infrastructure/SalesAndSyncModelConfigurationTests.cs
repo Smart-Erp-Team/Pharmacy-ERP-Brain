@@ -603,6 +603,7 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SalesOrder), new[] { "OrganizationId", "BranchId", "OrderNo" }, true, null, null },
         { typeof(SalesOrder), new[] { "OrganizationId", "BranchId", "IdempotencyKey" }, true, null, null },
         { typeof(SalesOrder), new[] { "OrganizationId", "BranchId", "OrderStatus", "CreatedAt" }, false, null, null },
+        { typeof(SalesOrder), new[] { "OrganizationId", "BranchId", "CreatedAt", "SalesOrderId" }, false, null, "IX_SALES_ORDER_org_branch_created_at_order_id" },
 
         // SalesInvoice
         { typeof(SalesInvoice), new[] { "OrganizationId", "BranchId", "InvoiceNo" }, true, null, null },
@@ -621,6 +622,7 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SalesReturn), new[] { "OrganizationId", "BranchId", "ReturnNo" }, true, null, null },
         { typeof(SalesReturn), new[] { "OrganizationId", "BranchId", "IdempotencyKey" }, true, null, null },
         { typeof(SalesReturn), new[] { "OrganizationId", "BranchId", "ReceivedAt", "ReturnId" }, false, null, null },
+        { typeof(SalesReturn), new[] { "OrganizationId", "ReceivedAt", "ReturnId" }, false, null, "IX_SALES_RETURN_org_received_at_return_id" },
 
         // SalesReturnLine
         { typeof(SalesReturnLine), new[] { "OrganizationId", "InvoiceLineId", "BatchId" }, false, null, null },
@@ -636,10 +638,12 @@ public class SalesAndSyncModelConfigurationTests
         // SyncInbox
         { typeof(SyncInbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, true, null, null },
 
-        // Updated Stage 1: InventoryTxn partial unique sales indexes
+        // Updated Stage 1: InventoryTxn partial unique sales & reversal indexes
         { typeof(InventoryTxn), new[] { "OrganizationId", "SalesOrderId" }, true, "transaction_type = 'SALE_ISSUE' AND sales_order_id IS NOT NULL", "IX_INVENTORY_TXN_org_sales_order_sale_issue" },
         { typeof(InventoryTxn), new[] { "OrganizationId", "SalesReturnId" }, true, "transaction_type = 'SALES_RETURN_IN' AND sales_return_id IS NOT NULL", "IX_INVENTORY_TXN_org_sales_return_in" },
         { typeof(InventoryTxn), new[] { "OrganizationId", "SalesReturnId" }, true, "transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL", "IX_INVENTORY_TXN_org_sales_return_scrap_out" },
+        { typeof(InventoryTxn), new[] { "OrganizationId", "ReversesInventoryTxnId" }, true, "reverses_inventory_txn_id IS NOT NULL AND status <> 'CANCELLED'", "IX_INVENTORY_TXN_org_reverses_txn" },
+        { typeof(InventoryTxnLine), new[] { "OrganizationId", "BranchId", "LocationId", "BatchId" }, false, null, "IX_INVENTORY_TXN_LINE_org_branch_loc_batch" },
 
         // Updated Stage 1: BranchEnrollment runtime credential partial unique index
         { typeof(BranchEnrollment), new[] { "RuntimeCredentialHash" }, true, "runtime_credential_hash IS NOT NULL", null }

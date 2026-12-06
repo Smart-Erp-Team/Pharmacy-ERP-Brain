@@ -2,13 +2,13 @@ namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 
 /// <summary>
 /// PostgreSQL trigger functions and triggers enforcing Stage 2 financial document immutability,
-/// terminal sync inbox result-code immutability, and deferred inventory transaction source-line
-/// ownership integrity across Sales and Inventory tables.
+/// terminal sync inbox result-code and delete immutability, post-commit sales line insert protection,
+/// and deferred inventory transaction source-line ownership integrity across Sales and Inventory tables.
 /// </summary>
 public static class SalesImmutabilityAndSourceConstraintSql
 {
     /// <summary>
-    /// Creates all 5 Stage 2 trigger functions and 8 triggers idempotently.
+    /// Creates all 7 Stage 2 trigger functions and 10 triggers idempotently.
     /// </summary>
     public const string CreateFunctionsAndTriggersSql = @"
 CREATE OR REPLACE FUNCTION sales.fn_prevent_sales_invoice_mutation()
@@ -92,9 +92,54 @@ $$ LANGUAGE plpgsql;
 CREATE OR REPLACE FUNCTION integration.fn_prevent_sync_inbox_result_code_mutation()
 RETURNS TRIGGER AS $$
 BEGIN
+    IF TG_OP = 'DELETE' THEN
+        RAISE EXCEPTION 'integration.SYNC_INBOX is immutable. DELETE operations are strictly forbidden.';
+    END IF;
+
     -- Allow initial NULL -> terminal transition, but forbid mutating or clearing a terminal result_code.
     IF OLD.result_code IS NOT NULL AND NEW.result_code IS DISTINCT FROM OLD.result_code THEN
         RAISE EXCEPTION 'integration.SYNC_INBOX.result_code is terminal once set and cannot be changed from % to %.', OLD.result_code, NEW.result_code;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION sales.fn_prevent_post_commit_sales_invoice_line_insert()
+RETURNS TRIGGER AS $$
+DECLARE
+    parent_xmin BIGINT;
+BEGIN
+    SELECT xmin::text::bigint INTO parent_xmin
+    FROM sales.""SALES_INVOICE""
+    WHERE organization_id = NEW.organization_id
+      AND invoice_id = NEW.invoice_id;
+
+    IF NOT FOUND OR parent_xmin IS DISTINCT FROM NEW.xmin::text::bigint THEN
+        RAISE EXCEPTION 'Cannot insert sales.SALES_INVOICE_LINE into an already-committed SALES_INVOICE %.', NEW.invoice_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION sales.fn_prevent_post_commit_sales_return_line_insert()
+RETURNS TRIGGER AS $$
+DECLARE
+    parent_status VARCHAR(20);
+    parent_xmin BIGINT;
+BEGIN
+    SELECT status, xmin::text::bigint INTO parent_status, parent_xmin
+    FROM sales.""SALES_RETURN""
+    WHERE organization_id = NEW.organization_id
+      AND return_id = NEW.return_id;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Parent sales.SALES_RETURN % was not found for SALES_RETURN_LINE %.', NEW.return_id, NEW.return_line_id;
+    END IF;
+
+    IF parent_status = 'POSTED' AND parent_xmin IS DISTINCT FROM NEW.xmin::text::bigint THEN
+        RAISE EXCEPTION 'Cannot insert sales.SALES_RETURN_LINE into an already-committed POSTED SALES_RETURN %.', NEW.return_id;
     END IF;
 
     RETURN NEW;
@@ -203,8 +248,21 @@ FOR EACH ROW EXECUTE FUNCTION sales.fn_prevent_posted_sales_return_mutation();
 
 DROP TRIGGER IF EXISTS trg_prevent_sync_inbox_result_code_mutation ON integration.""SYNC_INBOX"";
 CREATE TRIGGER trg_prevent_sync_inbox_result_code_mutation
-BEFORE UPDATE ON integration.""SYNC_INBOX""
+BEFORE UPDATE OR DELETE ON integration.""SYNC_INBOX""
 FOR EACH ROW EXECUTE FUNCTION integration.fn_prevent_sync_inbox_result_code_mutation();
+
+-- Immediate AFTER INSERT triggers compare parent/child xmin at row-insert time (before any subsequent
+-- settlement projection UPDATE on the parent in the same transaction) so committed headers cannot
+-- receive extra lines after COMMIT (GA-017).
+DROP TRIGGER IF EXISTS trg_prevent_post_commit_sales_invoice_line_insert ON sales.""SALES_INVOICE_LINE"";
+CREATE TRIGGER trg_prevent_post_commit_sales_invoice_line_insert
+AFTER INSERT ON sales.""SALES_INVOICE_LINE""
+FOR EACH ROW EXECUTE FUNCTION sales.fn_prevent_post_commit_sales_invoice_line_insert();
+
+DROP TRIGGER IF EXISTS trg_prevent_post_commit_sales_return_line_insert ON sales.""SALES_RETURN_LINE"";
+CREATE TRIGGER trg_prevent_post_commit_sales_return_line_insert
+AFTER INSERT ON sales.""SALES_RETURN_LINE""
+FOR EACH ROW EXECUTE FUNCTION sales.fn_prevent_post_commit_sales_return_line_insert();
 
 -- Deferred constraint trigger verifies parent transaction / source line ownership at COMMIT
 -- regardless of EF Core statement ordering within the transaction.
@@ -216,10 +274,12 @@ FOR EACH ROW EXECUTE FUNCTION inventory.fn_verify_txn_line_source_ownership();
 ";
 
     /// <summary>
-    /// Drops all 8 Stage 2 triggers first, then drops all 5 Stage 2 trigger functions.
+    /// Drops all 10 Stage 2 triggers first, then drops all 7 Stage 2 trigger functions.
     /// </summary>
     public const string DropFunctionsAndTriggersSql = @"
 DROP TRIGGER IF EXISTS trg_verify_txn_line_source_ownership ON inventory.""INVENTORY_TXN_LINE"";
+DROP TRIGGER IF EXISTS trg_prevent_post_commit_sales_return_line_insert ON sales.""SALES_RETURN_LINE"";
+DROP TRIGGER IF EXISTS trg_prevent_post_commit_sales_invoice_line_insert ON sales.""SALES_INVOICE_LINE"";
 DROP TRIGGER IF EXISTS trg_prevent_sync_inbox_result_code_mutation ON integration.""SYNC_INBOX"";
 DROP TRIGGER IF EXISTS trg_prevent_posted_sales_return_line_mutation ON sales.""SALES_RETURN_LINE"";
 DROP TRIGGER IF EXISTS trg_prevent_posted_sales_return_mutation ON sales.""SALES_RETURN"";
@@ -229,6 +289,8 @@ DROP TRIGGER IF EXISTS trg_prevent_sales_invoice_line_mutation ON sales.""SALES_
 DROP TRIGGER IF EXISTS trg_prevent_sales_invoice_mutation ON sales.""SALES_INVOICE"";
 
 DROP FUNCTION IF EXISTS inventory.fn_verify_txn_line_source_ownership();
+DROP FUNCTION IF EXISTS sales.fn_prevent_post_commit_sales_return_line_insert();
+DROP FUNCTION IF EXISTS sales.fn_prevent_post_commit_sales_invoice_line_insert();
 DROP FUNCTION IF EXISTS integration.fn_prevent_sync_inbox_result_code_mutation();
 DROP FUNCTION IF EXISTS sales.fn_prevent_posted_sales_return_mutation();
 DROP FUNCTION IF EXISTS sales.fn_prevent_immutable_sales_record_mutation();

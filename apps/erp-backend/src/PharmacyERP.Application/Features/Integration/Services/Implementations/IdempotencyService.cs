@@ -107,6 +107,21 @@ public class IdempotencyService : IIdempotencyService
         return new IdempotencyCheckResult<TResponse> { IsReplay = false };
     }
 
+    public async Task AcquireGlobalLockAsync(string operationScope, string idempotencyKey, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(operationScope))
+        {
+            throw new IntegrationDomainException("OperationScope is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            throw new IntegrationDomainException("IdempotencyKey is required.");
+        }
+
+        await _repository.AcquireGlobalLockAsync(operationScope, idempotencyKey, ct);
+    }
+
     public async Task PersistResponseAsync<TRequest, TResponse>(
         string operationScope, string idempotencyKey, Guid? branchId, TRequest requestPayload, TResponse responseBody, CancellationToken ct = default)
     {

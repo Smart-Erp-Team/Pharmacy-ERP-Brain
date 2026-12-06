@@ -229,6 +229,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<PharmacyERP.Api
         }
 
         builder.UseSetting("Outbox:WorkerEnabled", "false");
+        builder.UseSetting("Sync:WorkerEnabled", "false");
         builder.ConfigureLogging(logging => logging.ClearProviders());
     }
 

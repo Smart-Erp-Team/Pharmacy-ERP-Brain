@@ -48,6 +48,7 @@ public sealed class SalesReturnConfiguration : IEntityTypeConfiguration<SalesRet
         builder.HasIndex(salesReturn => new { salesReturn.OrganizationId, salesReturn.BranchId, salesReturn.ReturnNo }).IsUnique();
         builder.HasIndex(salesReturn => new { salesReturn.OrganizationId, salesReturn.BranchId, salesReturn.IdempotencyKey }).IsUnique();
         builder.HasIndex(salesReturn => new { salesReturn.OrganizationId, salesReturn.BranchId, salesReturn.ReceivedAt, salesReturn.ReturnId });
+        builder.HasIndex(salesReturn => new { salesReturn.OrganizationId, salesReturn.ReceivedAt, salesReturn.ReturnId }, "IX_SALES_RETURN_org_received_at_return_id");
 
         builder.HasOne(salesReturn => salesReturn.Invoice)
             .WithMany(invoice => invoice.Returns)

@@ -11,6 +11,8 @@ public interface IUserAccountRepository
         TimeSpan lockoutDuration,
         CancellationToken ct = default);
     Task<UserAccount?> GetByIdWithAccessAsync(Guid organizationId, Guid userId, CancellationToken ct = default);
+    Task<UserAccount?> GetByIdWithAccessReadOnlyAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
+        => GetByIdWithAccessAsync(organizationId, userId, ct);
     Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default);
     Task<bool> ExistsByUsernameAsync(Guid organizationId, string normalizedUsername, CancellationToken ct = default);
     Task<bool> ExistsForEmployeeAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default);

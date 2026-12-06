@@ -18,19 +18,123 @@ public sealed class DevDatabaseSeeder
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        if (await IsAlreadySeededAsync(ct))
+        if (!await IsAlreadySeededAsync(ct))
         {
-            _logger.LogInformation("Development seed data already exists; skipping.");
+            _logger.LogInformation("Seeding realistic multi-tenant Stage 1 development data into erp_db...");
+
+            await SeedMedCareTenantAsync(ct);
+            await SeedAlNourTenantAsync(ct);
+            await SeedGreenLeafTenantAsync(ct);
+
+            _logger.LogInformation("Stage 1 development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+        }
+        else
+        {
+            _logger.LogInformation("Stage 1 development seed data already exists; skipping Stage 1.");
+            await EnsureScrapLocationsAsync(ct);
+        }
+
+        if (await IsStage2AlreadySeededAsync(ct))
+        {
+            _logger.LogInformation("Stage 2 development seed data already exists; skipping Stage 2.");
             return;
         }
 
-        _logger.LogInformation("Seeding realistic multi-tenant development data into erp_db...");
+        _logger.LogInformation("Seeding realistic multi-tenant Stage 2 sales and sync development data into erp_db...");
 
-        await SeedMedCareTenantAsync(ct);
-        await SeedAlNourTenantAsync(ct);
-        await SeedGreenLeafTenantAsync(ct);
+        await SeedStage2MedCareAsync(ct);
+        await SeedStage2AlNourAsync(ct);
+        await SeedStage2SyncCursorsOnlyAsync(DevSeedConstants.GreenLeafOrgId, "GREENLEAF", ct);
 
-        _logger.LogInformation("Development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+        _logger.LogInformation("Stage 2 development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+    }
+
+    /// <summary>
+    /// Idempotently backfills <see cref="DevSeedConstants.ScrapCode"/> (<see cref="LocationType.SCRAP"/>)
+    /// across existing Stage 1 / Stage 2 seeded dev tenants when upgrading an older local database (GA-029).
+    /// </summary>
+    private async Task EnsureScrapLocationsAsync(CancellationToken ct)
+    {
+        var targets = new (Guid OrganizationId, string OrgCode)[]
+        {
+            (DevSeedConstants.MedCareOrgId, "MEDCARE"),
+            (DevSeedConstants.AlNourOrgId, "ALNOUR"),
+            (DevSeedConstants.GreenLeafOrgId, "GREENLEAF")
+        };
+
+        foreach (var (orgId, orgCode) in targets)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+            var now = DateTimeOffset.UtcNow;
+
+            tenantContext.SetTenant(orgId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                var orgExists = await db.Organizations
+                    .AsNoTracking()
+                    .AnyAsync(o => o.OrganizationId == orgId, ct);
+                if (!orgExists)
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    continue;
+                }
+
+                var branches = await db.Branches
+                    .AsNoTracking()
+                    .Where(b => b.OrganizationId == orgId)
+                    .Select(b => new { b.BranchId, b.BranchCode })
+                    .ToListAsync(ct);
+
+                var existingScrapBranches = await db.InventoryLocations
+                    .AsNoTracking()
+                    .Where(l => l.OrganizationId == orgId && l.LocationCode == DevSeedConstants.ScrapCode)
+                    .Select(l => l.BranchId)
+                    .ToListAsync(ct);
+
+                var existingSet = existingScrapBranches.ToHashSet();
+                var addedCount = 0;
+
+                foreach (var branch in branches)
+                {
+                    if (existingSet.Contains(branch.BranchId))
+                    {
+                        continue;
+                    }
+
+                    var scrapLocation = InventoryLocation.Create(
+                        orgId,
+                        branch.BranchId,
+                        DevSeedConstants.ScrapCode,
+                        "Scrap & Disposal Bay",
+                        LocationType.SCRAP,
+                        isSellable: false,
+                        now);
+                    var locationId = DevSeedConstants.DeterministicGuid($"{orgCode}:loc:{branch.BranchCode}:{DevSeedConstants.ScrapCode}");
+                    SetPrivateProperty(scrapLocation, nameof(InventoryLocation.LocationId), locationId);
+                    await db.InventoryLocations.AddAsync(scrapLocation, ct);
+                    addedCount++;
+                }
+
+                if (addedCount > 0)
+                {
+                    await unitOfWork.SaveChangesAsync(ct);
+                    await unitOfWork.CommitTransactionAsync(ct);
+                }
+                else
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                }
+            }
+            catch
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
     }
 
     private async Task<bool> IsAlreadySeededAsync(CancellationToken ct)
@@ -47,6 +151,28 @@ public sealed class DevDatabaseSeeder
             return await db.Organizations
                 .AsNoTracking()
                 .AnyAsync(o => o.OrganizationCode == DevSeedConstants.FlagshipOrganizationCode, ct);
+        }
+        finally
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<bool> IsStage2AlreadySeededAsync(CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+
+        // Explicit transaction + system bypass so FORCE RLS allows checking Stage 2 sentinel presence safely.
+        tenantContext.AllowSystemBypass();
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            return await db.SalesOrders
+                .AsNoTracking()
+                .AnyAsync(o => o.OrderNo == DevSeedConstants.MedCarePosOrder1No, ct);
         }
         finally
         {
@@ -428,7 +554,7 @@ public sealed class DevDatabaseSeeder
 
             await unitOfWork.SaveChangesAsync(ct);
 
-            // 6. Inventory Locations (4 per branch)
+            // 6. Inventory Locations (5 per branch, including MAIN-SCRAP for SCRAP returns)
             var locationsByBranch = new Dictionary<Guid, Dictionary<string, InventoryLocation>>();
             foreach (var b in branches)
             {
@@ -438,7 +564,8 @@ public sealed class DevDatabaseSeeder
                     (DevSeedConstants.MainSellableCode, "Main Dispensing Shelves", LocationType.SELLABLE, true),
                     (DevSeedConstants.BackroomBulkCode, "Backroom Bulk Storage", LocationType.SELLABLE, true),
                     (DevSeedConstants.ColdChainCode, "Cold Chain Refrigerator (2-8C)", LocationType.SELLABLE, true),
-                    (DevSeedConstants.QuarantineCode, "Quarantine & Expired Bay", LocationType.QUARANTINE, false)
+                    (DevSeedConstants.QuarantineCode, "Quarantine & Expired Bay", LocationType.QUARANTINE, false),
+                    (DevSeedConstants.ScrapCode, "Scrap & Disposal Bay", LocationType.SCRAP, false)
                 };
 
                 foreach (var locSpec in specs)
@@ -830,6 +957,942 @@ public sealed class DevDatabaseSeeder
             throw;
         }
     }
+
+    private async Task SeedStage2MedCareAsync(CancellationToken ct)
+    {
+        var completedOrders = new SeedStage2CompletedOrderSpec[]
+        {
+            new(
+                SalesOrderId: DevSeedConstants.MedCarePosOrder1Id,
+                OrderNo: DevSeedConstants.MedCarePosOrder1No,
+                OrderIdempotencyKey: "dev-seed:MEDCARE:MED-DT:pos-0001",
+                InvoiceId: DevSeedConstants.MedCareInvoice1Id,
+                InvoiceNo: DevSeedConstants.MedCareInvoice1No,
+                PaymentId: DevSeedConstants.MedCarePayment1Id,
+                PaymentIdempotencyKey: "dev-seed:MEDCARE:MED-DT:pay-0001",
+                SaleTxnId: DevSeedConstants.MedCareSaleTxn1Id,
+                SaleTxnNo: DevSeedConstants.MedCareSaleTxn1No,
+                SaleTxnIdempotencyKey: "dev-seed:MEDCARE:MED-DT:sal-0001",
+                EmployeeNo: "MED-EMP-008",
+                TimestampOffset: TimeSpan.FromDays(-3),
+                CashTenderedAmount: 600.00m,
+                Note: "Seeded POS cash sale with multi-UOM + 14% VAT dermocosmetic item",
+                Lines:
+                [
+                    new(DevSeedConstants.MedCarePosOrder1Line1Id, DevSeedConstants.MedCareInvoice1Line1Id, "MED-AUG-1000", "BOX", 2m),
+                    new(DevSeedConstants.MedCarePosOrder1Line2Id, DevSeedConstants.MedCareInvoice1Line2Id, "MED-BEP-030G", "TUBE", 2m)
+                ]),
+            new(
+                SalesOrderId: DevSeedConstants.MedCarePosOrder2Id,
+                OrderNo: DevSeedConstants.MedCarePosOrder2No,
+                OrderIdempotencyKey: "dev-seed:MEDCARE:MED-DT:pos-0002",
+                InvoiceId: DevSeedConstants.MedCareInvoice2Id,
+                InvoiceNo: DevSeedConstants.MedCareInvoice2No,
+                PaymentId: DevSeedConstants.MedCarePayment2Id,
+                PaymentIdempotencyKey: "dev-seed:MEDCARE:MED-DT:pay-0002",
+                SaleTxnId: DevSeedConstants.MedCareSaleTxn2Id,
+                SaleTxnNo: DevSeedConstants.MedCareSaleTxn2No,
+                SaleTxnIdempotencyKey: "dev-seed:MEDCARE:MED-DT:sal-0002",
+                EmployeeNo: "MED-EMP-008",
+                TimestampOffset: TimeSpan.FromDays(-1),
+                CashTenderedAmount: 3400.00m,
+                Note: "Seeded POS cash sale with near-expiry OTC + NON-LOT medical device",
+                Lines:
+                [
+                    new(DevSeedConstants.MedCarePosOrder2Line1Id, DevSeedConstants.MedCareInvoice2Line1Id, "MED-PAN-500X", "STRIP", 3m),
+                    new(DevSeedConstants.MedCarePosOrder2Line2Id, DevSeedConstants.MedCareInvoice2Line2Id, "MED-OMR-M3BP", "UNIT", 1m)
+                ])
+        };
+
+        var draftOrders = new SeedStage2DraftOrderSpec[]
+        {
+            new(
+                SalesOrderId: DevSeedConstants.MedCarePosOrder3DraftId,
+                OrderNo: DevSeedConstants.MedCarePosOrder3DraftNo,
+                OrderIdempotencyKey: "dev-seed:MEDCARE:MED-DT:pos-0003",
+                EmployeeNo: "MED-EMP-008",
+                TimestampOffset: TimeSpan.FromHours(-2),
+                Lines:
+                [
+                    new(DevSeedConstants.MedCarePosOrder3DraftLine1Id, "MED-ZYR-010", "BOX", 1m),
+                    new(DevSeedConstants.MedCarePosOrder3DraftLine2Id, "MED-ACC-STRP", "BOX", 1m)
+                ])
+        };
+
+        var returns = new SeedStage2ReturnSpec[]
+        {
+            new(
+                ReturnId: DevSeedConstants.MedCareReturn1Id,
+                ReturnNo: DevSeedConstants.MedCareReturn1No,
+                ReturnIdempotencyKey: "dev-seed:MEDCARE:MED-DT:ret-0001",
+                RefundId: DevSeedConstants.MedCareRefund1Id,
+                RefundIdempotencyKey: "dev-seed:MEDCARE:MED-DT:ref-0001",
+                ReturnInTxnId: DevSeedConstants.MedCareReturnInTxn1Id,
+                ReturnInTxnNo: DevSeedConstants.MedCareReturnInTxn1No,
+                ReturnInTxnIdempotencyKey: "dev-seed:MEDCARE:MED-DT:rin-0001",
+                TargetInvoiceId: DevSeedConstants.MedCareInvoice1Id,
+                ReceivedByEmployeeNo: "MED-EMP-008",
+                ApprovedByEmployeeNo: "MED-EMP-005",
+                TimestampOffset: TimeSpan.FromDays(-2),
+                ReasonCode: "CUSTOMER_EXCHANGE",
+                Lines:
+                [
+                    new(DevSeedConstants.MedCareReturn1Line1Id, DevSeedConstants.MedCareInvoice1Line1Id, 14m, ReturnDisposition.RESTOCK)
+                ])
+        };
+
+        await SeedStage2TenantAsync(
+            DevSeedConstants.MedCareOrgId,
+            "MEDCARE",
+            DevSeedConstants.MedCareDowntownBranchId,
+            completedOrders,
+            draftOrders,
+            returns,
+            ct);
+    }
+
+    private async Task SeedStage2AlNourAsync(CancellationToken ct)
+    {
+        var completedOrders = new SeedStage2CompletedOrderSpec[]
+        {
+            new(
+                SalesOrderId: DevSeedConstants.AlNourPosOrder1Id,
+                OrderNo: DevSeedConstants.AlNourPosOrder1No,
+                OrderIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:pos-0001",
+                InvoiceId: DevSeedConstants.AlNourInvoice1Id,
+                InvoiceNo: DevSeedConstants.AlNourInvoice1No,
+                PaymentId: DevSeedConstants.AlNourPayment1Id,
+                PaymentIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:pay-0001",
+                SaleTxnId: DevSeedConstants.AlNourSaleTxn1Id,
+                SaleTxnNo: DevSeedConstants.AlNourSaleTxn1No,
+                SaleTxnIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:sal-0001",
+                EmployeeNo: "AN-EMP-001",
+                TimestampOffset: TimeSpan.FromDays(-3),
+                CashTenderedAmount: 250.00m,
+                Note: "Seeded Al-Nour Heliopolis cash sale",
+                Lines:
+                [
+                    new(DevSeedConstants.AlNourPosOrder1Line1Id, DevSeedConstants.AlNourInvoice1Line1Id, "AN-ZIT-500", "BOX", 2m)
+                ]),
+            new(
+                SalesOrderId: DevSeedConstants.AlNourPosOrder2Id,
+                OrderNo: DevSeedConstants.AlNourPosOrder2No,
+                OrderIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:pos-0002",
+                InvoiceId: DevSeedConstants.AlNourInvoice2Id,
+                InvoiceNo: DevSeedConstants.AlNourInvoice2No,
+                PaymentId: DevSeedConstants.AlNourPayment2Id,
+                PaymentIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:pay-0002",
+                SaleTxnId: DevSeedConstants.AlNourSaleTxn2Id,
+                SaleTxnNo: DevSeedConstants.AlNourSaleTxn2No,
+                SaleTxnIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:sal-0002",
+                EmployeeNo: "AN-EMP-001",
+                TimestampOffset: TimeSpan.FromDays(-1),
+                CashTenderedAmount: 3800.00m,
+                Note: "Seeded Al-Nour Heliopolis cash sale with NON-LOT device + strip UOM",
+                Lines:
+                [
+                    new(DevSeedConstants.AlNourPosOrder2Line1Id, DevSeedConstants.AlNourInvoice2Line1Id, "AN-BRN-IRT", "UNIT", 1m),
+                    new(DevSeedConstants.AlNourPosOrder2Line2Id, DevSeedConstants.AlNourInvoice2Line2Id, "AN-FLG-500", "STRIP", 2m)
+                ])
+        };
+
+        var returns = new SeedStage2ReturnSpec[]
+        {
+            new(
+                ReturnId: DevSeedConstants.AlNourReturn1Id,
+                ReturnNo: DevSeedConstants.AlNourReturn1No,
+                ReturnIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:ret-0001",
+                RefundId: DevSeedConstants.AlNourRefund1Id,
+                RefundIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:ref-0001",
+                ReturnInTxnId: DevSeedConstants.AlNourReturnInTxn1Id,
+                ReturnInTxnNo: DevSeedConstants.AlNourReturnInTxn1No,
+                ReturnInTxnIdempotencyKey: "dev-seed:ALNOUR:AN-HEL:rin-0001",
+                TargetInvoiceId: DevSeedConstants.AlNourInvoice1Id,
+                ReceivedByEmployeeNo: "AN-EMP-002",
+                ApprovedByEmployeeNo: "AN-EMP-001",
+                TimestampOffset: TimeSpan.FromDays(-1),
+                ReasonCode: "DAMAGED_PACKAGING",
+                Lines:
+                [
+                    new(DevSeedConstants.AlNourReturn1Line1Id, DevSeedConstants.AlNourInvoice1Line1Id, 3m, ReturnDisposition.QUARANTINE)
+                ])
+        };
+
+        await SeedStage2TenantAsync(
+            DevSeedConstants.AlNourOrgId,
+            "ALNOUR",
+            DevSeedConstants.AlNourHeliopolisBranchId,
+            completedOrders,
+            [],
+            returns,
+            ct);
+    }
+
+    private async Task SeedStage2SyncCursorsOnlyAsync(Guid orgId, string orgCode, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+
+        tenantContext.SetTenant(orgId);
+        await unitOfWork.BeginTransactionAsync(ct);
+
+        try
+        {
+            var branchIds = await db.Branches
+                .AsNoTracking()
+                .Where(b => b.OrganizationId == orgId)
+                .Select(b => b.BranchId)
+                .ToListAsync(ct);
+
+            var existingCursorBranchIds = await db.SyncBranchCursors
+                .AsNoTracking()
+                .Where(c => c.OrganizationId == orgId)
+                .Select(c => c.BranchId)
+                .ToHashSetAsync(ct);
+
+            int createdCount = 0;
+            foreach (var branchId in branchIds)
+            {
+                if (existingCursorBranchIds.Add(branchId))
+                {
+                    db.SyncBranchCursors.Add(SyncBranchCursor.CreateInitial(orgId, branchId));
+                    createdCount++;
+                }
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+            await unitOfWork.CommitTransactionAsync(ct);
+
+            _logger.LogInformation(
+                "Seeded Stage 2 sync branch cursors for {OrgCode}: {CursorsCreated} initialized.",
+                orgCode, createdCount);
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private async Task SeedStage2TenantAsync(
+        Guid orgId,
+        string orgCode,
+        Guid branchId,
+        IReadOnlyList<SeedStage2CompletedOrderSpec> completedOrders,
+        IReadOnlyList<SeedStage2DraftOrderSpec> draftOrders,
+        IReadOnlyList<SeedStage2ReturnSpec> returns,
+        CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+        var clock = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>();
+
+        tenantContext.SetTenant(orgId);
+        await unitOfWork.BeginTransactionAsync(ct);
+
+        try
+        {
+            var now = clock.UtcNow;
+
+            var organization = await db.Organizations
+                .AsNoTracking()
+                .SingleAsync(o => o.OrganizationId == orgId, ct);
+            var orgBusinessDate = clock.GetOrganizationBusinessDate(organization.TimeZoneId);
+
+            var allOrgBranchIds = await db.Branches
+                .AsNoTracking()
+                .Where(b => b.OrganizationId == orgId)
+                .Select(b => b.BranchId)
+                .ToListAsync(ct);
+
+            var employeesByNo = await db.Employees
+                .AsNoTracking()
+                .Where(e => e.OrganizationId == orgId)
+                .ToDictionaryAsync(e => e.EmployeeNo, StringComparer.Ordinal, ct);
+
+            var usersByEmployeeId = await db.UserAccounts
+                .AsNoTracking()
+                .Where(u => u.OrganizationId == orgId)
+                .ToDictionaryAsync(u => u.EmployeeId, ct);
+
+            var products = await db.Products
+                .AsNoTracking()
+                .Include(p => p.Uoms)
+                .Where(p => p.OrganizationId == orgId)
+                .ToListAsync(ct);
+
+            var productMap = products.ToDictionary(
+                p => p.Sku,
+                p => (
+                    Product: p,
+                    BaseUom: p.Uoms.Single(u => u.IsBase),
+                    UomsByCode: p.Uoms.ToDictionary(u => u.UomCode, StringComparer.Ordinal)),
+                StringComparer.Ordinal);
+            var baseUomByProductId = products.ToDictionary(p => p.ProductId, p => p.Uoms.Single(u => u.IsBase));
+
+            var locations = await db.InventoryLocations
+                .AsNoTracking()
+                .Where(l => l.OrganizationId == orgId && l.BranchId == branchId)
+                .ToListAsync(ct);
+            var locationsByCode = locations.ToDictionary(l => l.LocationCode, StringComparer.Ordinal);
+            var locationsById = locations.ToDictionary(l => l.LocationId);
+
+            var batchesById = await db.InventoryBatches
+                .AsNoTracking()
+                .Where(b => b.OrganizationId == orgId)
+                .ToDictionaryAsync(b => b.BatchId, ct);
+
+            var branchLocationIds = locations.Select(l => l.LocationId).ToArray();
+            var trackedBalances = await db.StockBalances
+                .AsTracking()
+                .Where(sb => sb.OrganizationId == orgId && branchLocationIds.Contains(sb.LocationId))
+                .ToListAsync(ct);
+            var balances = trackedBalances.ToDictionary(sb => (sb.LocationId, sb.BatchId));
+
+            // Track planned deductions in memory so FEFO cost snapshots can be resolved before Step 1
+            // without mutating tracked StockBalance entities prior to Step 3.
+            var plannedRemainingByKey = balances.ToDictionary(kvp => kvp.Key, kvp => kvp.Value.OnHandQtyBase);
+            var soldAllocationsByOrderLineId = new Dictionary<Guid, List<(Guid LocationId, Guid BatchId, decimal QtyBase, decimal UnitCostBase)>>();
+
+            List<(Guid LocationId, Guid BatchId, decimal QtyBase, decimal UnitCostBase)> PlanFefoAllocations(Guid productId, decimal requiredQtyBase)
+            {
+                var candidates = balances.Values
+                    .Where(bal =>
+                    {
+                        if (!locationsById.TryGetValue(bal.LocationId, out var loc)
+                            || !loc.IsActive
+                            || !loc.IsSellable
+                            || loc.LocationType != LocationType.SELLABLE)
+                        {
+                            return false;
+                        }
+
+                        if (!batchesById.TryGetValue(bal.BatchId, out var batch)
+                            || batch.ProductId != productId
+                            || batch.QualityStatus != BatchQualityStatus.AVAILABLE
+                            || (batch.ExpiresOn.HasValue && batch.ExpiresOn.Value <= orgBusinessDate))
+                        {
+                            return false;
+                        }
+
+                        return plannedRemainingByKey.GetValueOrDefault((bal.LocationId, bal.BatchId), 0m) > 0m;
+                    })
+                    .OrderBy(bal => batchesById[bal.BatchId].ExpiresOn.HasValue ? 0 : 1)
+                    .ThenBy(bal => batchesById[bal.BatchId].ExpiresOn ?? DateOnly.MaxValue)
+                    .ThenBy(bal => bal.BatchId)
+                    .ThenBy(bal => bal.LocationId)
+                    .ToList();
+
+                decimal remainingNeed = requiredQtyBase;
+                var slices = new List<(Guid LocationId, Guid BatchId, decimal QtyBase, decimal UnitCostBase)>();
+
+                foreach (var candidate in candidates)
+                {
+                    if (remainingNeed <= 0m)
+                    {
+                        break;
+                    }
+
+                    var key = (candidate.LocationId, candidate.BatchId);
+                    decimal available = plannedRemainingByKey[key];
+                    decimal take = Math.Min(available, remainingNeed);
+                    if (take <= 0m)
+                    {
+                        continue;
+                    }
+
+                    plannedRemainingByKey[key] = available - take;
+                    remainingNeed -= take;
+                    slices.Add((candidate.LocationId, candidate.BatchId, take, candidate.AverageUnitCost));
+                }
+
+                if (remainingNeed > 0m)
+                {
+                    throw new InvalidOperationException(
+                        $"Insufficient sellable FEFO stock in {orgCode} branch {branchId} for product {productId}; short by {remainingNeed} base units.");
+                }
+
+                return slices;
+            }
+
+            // Step 1: Insert SalesOrders (COMPLETED & DRAFT), SalesInvoices, and SalesPayments -> SaveChangesAsync().
+            var invoicesById = new Dictionary<Guid, SalesInvoice>();
+            var invoiceLinesById = new Dictionary<Guid, SalesInvoiceLine>();
+            var pendingAuditLogs = new List<AuditLog>();
+            var traceId = $"dev-seed-{orgCode.ToLowerInvariant()}-stage2-2026";
+
+            foreach (var spec in completedOrders)
+            {
+                var emp = employeesByNo[spec.EmployeeNo];
+                var user = usersByEmployeeId[emp.EmployeeId];
+                var timestamp = now.Add(spec.TimestampOffset);
+
+                var order = SalesOrder.CreateDraft(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    createdByEmployeeId: emp.EmployeeId,
+                    orderNo: spec.OrderNo,
+                    channel: OrderChannel.POS,
+                    currencyCode: organization.BaseCurrency,
+                    idempotencyKey: spec.OrderIdempotencyKey,
+                    createdAt: timestamp,
+                    salesOrderId: spec.SalesOrderId);
+
+                var orderLines = new List<SalesOrderLine>(spec.Lines.Count);
+                var invoiceLines = new List<SalesInvoiceLine>(spec.Lines.Count);
+
+                foreach (var lineSpec in spec.Lines)
+                {
+                    var (product, _, uomsByCode) = productMap[lineSpec.Sku];
+                    var uom = uomsByCode[lineSpec.UomCode];
+                    decimal salePrice = uom.SaleUnitPrice
+                        ?? throw new InvalidOperationException($"UOM '{uom.UomCode}' on '{lineSpec.Sku}' has no SaleUnitPrice.");
+
+                    var orderLine = SalesOrderLine.Create(
+                        organizationId: orgId,
+                        salesOrderId: order.SalesOrderId,
+                        productId: product.ProductId,
+                        productUomId: uom.ProductUomId,
+                        enteredQty: lineSpec.EnteredQty,
+                        conversionSnapshot: uom.ConversionToBase,
+                        unitPriceSnapshot: salePrice,
+                        discountAmount: 0m,
+                        taxRateSnapshot: product.TaxRate,
+                        createdAt: timestamp,
+                        updatedAt: timestamp,
+                        orderLineId: lineSpec.OrderLineId);
+
+                    orderLines.Add(orderLine);
+
+                    var allocations = PlanFefoAllocations(product.ProductId, orderLine.QuantityBase);
+                    soldAllocationsByOrderLineId[orderLine.OrderLineId] = allocations;
+
+                    decimal totalLineCost = allocations.Sum(slice => slice.QtyBase * slice.UnitCostBase);
+                    decimal unitCostSnapshot = Math.Round(totalLineCost / orderLine.QuantityBase, 4, MidpointRounding.AwayFromZero);
+                    decimal netAmount = Math.Round(orderLine.EnteredQty * orderLine.UnitPriceSnapshot - orderLine.DiscountAmount, 2, MidpointRounding.AwayFromZero);
+
+                    var invoiceLine = SalesInvoiceLine.Create(
+                        organizationId: orgId,
+                        invoiceId: spec.InvoiceId,
+                        sourceOrderLineId: orderLine.OrderLineId,
+                        productId: orderLine.ProductId,
+                        productUomId: orderLine.ProductUomId,
+                        enteredQty: orderLine.EnteredQty,
+                        conversionSnapshot: orderLine.ConversionSnapshot,
+                        quantityBase: orderLine.QuantityBase,
+                        unitPriceSnapshot: orderLine.UnitPriceSnapshot,
+                        discountAmount: orderLine.DiscountAmount,
+                        taxRateSnapshot: orderLine.TaxRateSnapshot,
+                        netAmount: netAmount,
+                        taxAmount: orderLine.TaxAmountSnapshot,
+                        lineTotal: orderLine.LineTotal,
+                        unitCostSnapshot: unitCostSnapshot,
+                        invoiceLineId: lineSpec.InvoiceLineId);
+
+                    invoiceLines.Add(invoiceLine);
+                    invoiceLinesById[invoiceLine.InvoiceLineId] = invoiceLine;
+                }
+
+                order.ReplaceLines(orderLines);
+                order.MarkCompleted(timestamp);
+
+                var invoice = SalesInvoice.Issue(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    salesOrderId: order.SalesOrderId,
+                    invoiceNo: spec.InvoiceNo,
+                    currencyCode: organization.BaseCurrency,
+                    lines: invoiceLines,
+                    issuedAt: timestamp,
+                    invoiceId: spec.InvoiceId,
+                    createdAt: timestamp,
+                    updatedAt: timestamp);
+
+                var payment = SalesPayment.CreateCashPayment(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    invoiceId: invoice.InvoiceId,
+                    receivedByEmployeeId: emp.EmployeeId,
+                    amountDue: invoice.GrandTotal,
+                    cashTenderedAmount: spec.CashTenderedAmount,
+                    idempotencyKey: spec.PaymentIdempotencyKey,
+                    paidAt: timestamp,
+                    note: spec.Note,
+                    method: PaymentMethod.CASH,
+                    paymentId: spec.PaymentId);
+
+                db.SalesOrders.Add(order);
+                db.SalesInvoices.Add(invoice);
+                db.SalesPayments.Add(payment);
+                invoicesById[invoice.InvoiceId] = invoice;
+
+                pendingAuditLogs.Add(new AuditLog(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    actorUserId: user.UserId,
+                    actorEmployeeId: emp.EmployeeId,
+                    actorType: AuditActorType.SYSTEM,
+                    action: "COMPLETE",
+                    entitySchema: "sales",
+                    entityName: "SALES_ORDER",
+                    entityId: order.SalesOrderId,
+                    beforeData: null,
+                    afterData: JsonSerializer.Serialize(new
+                    {
+                        order.OrderNo,
+                        OrderStatus = order.OrderStatus.ToString(),
+                        invoice.InvoiceNo,
+                        invoice.GrandTotal,
+                        payment.CashTenderedAmount,
+                        payment.ChangeAmount
+                    }),
+                    traceId: traceId,
+                    createdAt: timestamp));
+            }
+
+            foreach (var draftSpec in draftOrders)
+            {
+                var emp = employeesByNo[draftSpec.EmployeeNo];
+                var user = usersByEmployeeId[emp.EmployeeId];
+                var timestamp = now.Add(draftSpec.TimestampOffset);
+
+                var draftOrder = SalesOrder.CreateDraft(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    createdByEmployeeId: emp.EmployeeId,
+                    orderNo: draftSpec.OrderNo,
+                    channel: OrderChannel.POS,
+                    currencyCode: organization.BaseCurrency,
+                    idempotencyKey: draftSpec.OrderIdempotencyKey,
+                    createdAt: timestamp,
+                    salesOrderId: draftSpec.SalesOrderId);
+
+                var draftLines = draftSpec.Lines.Select(lineSpec =>
+                {
+                    var (product, _, uomsByCode) = productMap[lineSpec.Sku];
+                    var uom = uomsByCode[lineSpec.UomCode];
+                    decimal salePrice = uom.SaleUnitPrice
+                        ?? throw new InvalidOperationException($"UOM '{uom.UomCode}' on '{lineSpec.Sku}' has no SaleUnitPrice.");
+
+                    return SalesOrderLine.Create(
+                        organizationId: orgId,
+                        salesOrderId: draftOrder.SalesOrderId,
+                        productId: product.ProductId,
+                        productUomId: uom.ProductUomId,
+                        enteredQty: lineSpec.EnteredQty,
+                        conversionSnapshot: uom.ConversionToBase,
+                        unitPriceSnapshot: salePrice,
+                        discountAmount: 0m,
+                        taxRateSnapshot: product.TaxRate,
+                        createdAt: timestamp,
+                        updatedAt: timestamp,
+                        orderLineId: lineSpec.OrderLineId);
+                }).ToList();
+
+                draftOrder.ReplaceLines(draftLines);
+                db.SalesOrders.Add(draftOrder);
+
+                pendingAuditLogs.Add(new AuditLog(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    actorUserId: user.UserId,
+                    actorEmployeeId: emp.EmployeeId,
+                    actorType: AuditActorType.SYSTEM,
+                    action: "CREATE",
+                    entitySchema: "sales",
+                    entityName: "SALES_ORDER",
+                    entityId: draftOrder.SalesOrderId,
+                    beforeData: null,
+                    afterData: JsonSerializer.Serialize(new
+                    {
+                        draftOrder.OrderNo,
+                        OrderStatus = draftOrder.OrderStatus.ToString(),
+                        EstimatedGrandTotal = draftLines.Sum(l => l.LineTotal)
+                    }),
+                    traceId: traceId,
+                    createdAt: timestamp));
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+
+            // Step 2: Insert SalesReturns, SalesReturnLines, SalesRefunds & update Invoice settlement projection -> SaveChangesAsync().
+            var returnStockEntriesByReturnId = new Dictionary<Guid, List<(SalesReturnLine ReturnLine, decimal UnitCostBase)>>();
+
+            foreach (var retSpec in returns)
+            {
+                var invoice = invoicesById[retSpec.TargetInvoiceId];
+                var receivedBy = employeesByNo[retSpec.ReceivedByEmployeeNo];
+                var approvedBy = employeesByNo[retSpec.ApprovedByEmployeeNo];
+                var receivedByUser = usersByEmployeeId[receivedBy.EmployeeId];
+                var timestamp = now.Add(retSpec.TimestampOffset);
+
+                var returnLines = new List<SalesReturnLine>();
+                var stockEntries = new List<(SalesReturnLine ReturnLine, decimal UnitCostBase)>();
+
+                foreach (var retLineSpec in retSpec.Lines)
+                {
+                    var invoiceLine = invoiceLinesById[retLineSpec.TargetInvoiceLineId];
+                    var origAllocations = soldAllocationsByOrderLineId[invoiceLine.SourceOrderLineId];
+
+                    decimal remainingToReturn = retLineSpec.QuantityBase;
+                    decimal totalLineRefund = Math.Round(
+                        invoiceLine.LineTotal * (retLineSpec.QuantityBase / invoiceLine.QuantityBase),
+                        2,
+                        MidpointRounding.AwayFromZero);
+
+                    var plannedSlices = new List<(Guid LocationId, Guid BatchId, decimal QtyBase, decimal UnitCostBase)>();
+                    foreach (var alloc in origAllocations)
+                    {
+                        if (remainingToReturn <= 0m)
+                        {
+                            break;
+                        }
+
+                        decimal take = Math.Min(alloc.QtyBase, remainingToReturn);
+                        if (take <= 0m)
+                        {
+                            continue;
+                        }
+
+                        remainingToReturn -= take;
+                        plannedSlices.Add((alloc.LocationId, alloc.BatchId, take, alloc.UnitCostBase));
+                    }
+
+                    if (remainingToReturn > 0m)
+                    {
+                        throw new InvalidOperationException(
+                            $"Return quantity {retLineSpec.QuantityBase} exceeds sold quantity on invoice line {invoiceLine.InvoiceLineId}.");
+                    }
+
+                    decimal allocatedRefundSoFar = 0m;
+                    for (int sliceIdx = 0; sliceIdx < plannedSlices.Count; sliceIdx++)
+                    {
+                        var slice = plannedSlices[sliceIdx];
+                        bool isLastSlice = sliceIdx == plannedSlices.Count - 1;
+                        decimal sliceRefund = isLastSlice
+                            ? totalLineRefund - allocatedRefundSoFar
+                            : Math.Round(totalLineRefund * (slice.QtyBase / retLineSpec.QuantityBase), 2, MidpointRounding.AwayFromZero);
+                        allocatedRefundSoFar += sliceRefund;
+
+                        Guid destLocationId = retLineSpec.Disposition switch
+                        {
+                            ReturnDisposition.RESTOCK => slice.LocationId,
+                            ReturnDisposition.QUARANTINE => locationsByCode[DevSeedConstants.QuarantineCode].LocationId,
+                            _ => throw new InvalidOperationException($"Unsupported seed disposition '{retLineSpec.Disposition}'.")
+                        };
+
+                        Guid returnLineId = plannedSlices.Count == 1
+                            ? retLineSpec.ReturnLineId
+                            : DevSeedConstants.DeterministicGuid($"{orgCode}:sales-return-line:{retSpec.ReturnNo}:{retLineSpec.ReturnLineId}:{sliceIdx}");
+
+                        var returnLine = SalesReturnLine.Create(
+                            organizationId: orgId,
+                            returnId: retSpec.ReturnId,
+                            invoiceId: invoice.InvoiceId,
+                            branchId: branchId,
+                            invoiceLineId: invoiceLine.InvoiceLineId,
+                            productId: invoiceLine.ProductId,
+                            batchId: slice.BatchId,
+                            destinationLocationId: destLocationId,
+                            quantityBase: slice.QtyBase,
+                            refundAmount: sliceRefund,
+                            disposition: retLineSpec.Disposition,
+                            returnLineId: returnLineId);
+
+                        returnLines.Add(returnLine);
+                        stockEntries.Add((returnLine, slice.UnitCostBase));
+                    }
+                }
+
+                var salesReturn = SalesReturn.CreatePosted(
+                    organizationId: orgId,
+                    invoiceId: invoice.InvoiceId,
+                    branchId: branchId,
+                    receivedByEmployeeId: receivedBy.EmployeeId,
+                    approvedByEmployeeId: approvedBy.EmployeeId,
+                    returnNo: retSpec.ReturnNo,
+                    reasonCode: retSpec.ReasonCode,
+                    idempotencyKey: retSpec.ReturnIdempotencyKey,
+                    receivedAt: timestamp,
+                    lines: returnLines,
+                    returnId: retSpec.ReturnId);
+
+                var salesRefund = SalesRefund.CreateCashRefund(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    salesReturnId: salesReturn.ReturnId,
+                    invoiceId: invoice.InvoiceId,
+                    processedByEmployeeId: receivedBy.EmployeeId,
+                    amount: salesReturn.RefundAmount,
+                    idempotencyKey: retSpec.RefundIdempotencyKey,
+                    refundedAt: timestamp,
+                    method: PaymentMethod.CASH,
+                    refundId: retSpec.RefundId);
+
+                invoice.ApplyRefund(salesReturn.RefundAmount, timestamp);
+
+                db.SalesReturns.Add(salesReturn);
+                db.SalesRefunds.Add(salesRefund);
+                returnStockEntriesByReturnId[salesReturn.ReturnId] = stockEntries;
+
+                pendingAuditLogs.Add(new AuditLog(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    actorUserId: receivedByUser.UserId,
+                    actorEmployeeId: receivedBy.EmployeeId,
+                    actorType: AuditActorType.SYSTEM,
+                    action: "POST_RETURN",
+                    entitySchema: "sales",
+                    entityName: "SALES_RETURN",
+                    entityId: salesReturn.ReturnId,
+                    beforeData: null,
+                    afterData: JsonSerializer.Serialize(new
+                    {
+                        salesReturn.ReturnNo,
+                        Status = salesReturn.Status.ToString(),
+                        salesReturn.ReasonCode,
+                        salesReturn.RefundAmount,
+                        InvoicePaymentStatus = invoice.PaymentStatus.ToString()
+                    }),
+                    traceId: traceId,
+                    createdAt: timestamp));
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+
+            // Step 3: Insert InventoryTxns as DRAFT with normalized base-UOM lines + StockBalance updates -> SaveChangesAsync().
+            // CRITICAL: Save DRAFT header + lines first so PostgreSQL BEFORE INSERT line trigger validates parent status = 'DRAFT'.
+            var draftInventoryTxns = new List<(InventoryTxn Txn, DateTimeOffset PostedAt, Guid ActorUserId, Guid ActorEmployeeId)>();
+
+            foreach (var spec in completedOrders)
+            {
+                var emp = employeesByNo[spec.EmployeeNo];
+                var user = usersByEmployeeId[emp.EmployeeId];
+                var timestamp = now.Add(spec.TimestampOffset);
+
+                var saleIssueTxn = InventoryTxn.CreateDraft(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    transactionNo: spec.SaleTxnNo,
+                    transactionType: InventoryTransactionType.SALE_ISSUE,
+                    idempotencyKey: spec.SaleTxnIdempotencyKey,
+                    createdByEmployeeId: emp.EmployeeId,
+                    now: timestamp,
+                    reasonCode: null,
+                    note: spec.Note,
+                    reversesInventoryTxnId: null,
+                    salesOrderId: spec.SalesOrderId,
+                    salesReturnId: null,
+                    purchaseOrderId: null,
+                    vendorReturnId: null,
+                    inventoryTxnId: spec.SaleTxnId);
+
+                foreach (var lineSpec in spec.Lines)
+                {
+                    var (product, baseUom, _) = productMap[lineSpec.Sku];
+                    var slices = soldAllocationsByOrderLineId[lineSpec.OrderLineId];
+
+                    foreach (var slice in slices)
+                    {
+                        var balance = balances[(slice.LocationId, slice.BatchId)];
+                        decimal outCost = balance.ApplyOutgoingStock(slice.QtyBase, timestamp);
+
+                        saleIssueTxn.AddLine(
+                            productId: product.ProductId,
+                            locationId: slice.LocationId,
+                            batchId: slice.BatchId,
+                            productUomId: baseUom.ProductUomId,
+                            enteredQty: slice.QtyBase,
+                            conversionSnapshot: 1m,
+                            quantityDeltaBase: -slice.QtyBase,
+                            unitCostBase: outCost,
+                            salesOrderLineId: lineSpec.OrderLineId);
+                    }
+                }
+
+                db.InventoryTxns.Add(saleIssueTxn);
+                draftInventoryTxns.Add((saleIssueTxn, timestamp, user.UserId, emp.EmployeeId));
+            }
+
+            foreach (var retSpec in returns)
+            {
+                var emp = employeesByNo[retSpec.ReceivedByEmployeeNo];
+                var user = usersByEmployeeId[emp.EmployeeId];
+                var timestamp = now.Add(retSpec.TimestampOffset);
+
+                var returnInTxn = InventoryTxn.CreateDraft(
+                    organizationId: orgId,
+                    branchId: branchId,
+                    transactionNo: retSpec.ReturnInTxnNo,
+                    transactionType: InventoryTransactionType.SALES_RETURN_IN,
+                    idempotencyKey: retSpec.ReturnInTxnIdempotencyKey,
+                    createdByEmployeeId: emp.EmployeeId,
+                    now: timestamp,
+                    reasonCode: retSpec.ReasonCode,
+                    note: $"Stock return in from {retSpec.ReturnNo}",
+                    reversesInventoryTxnId: null,
+                    salesOrderId: null,
+                    salesReturnId: retSpec.ReturnId,
+                    purchaseOrderId: null,
+                    vendorReturnId: null,
+                    inventoryTxnId: retSpec.ReturnInTxnId);
+
+                foreach (var (returnLine, unitCostBase) in returnStockEntriesByReturnId[retSpec.ReturnId])
+                {
+                    var key = (returnLine.DestinationLocationId, returnLine.BatchId);
+                    if (!balances.TryGetValue(key, out var balance))
+                    {
+                        // Quarantine or secondary destination bays may not yet have a StockBalance row for this batch.
+                        balance = StockBalance.Create(orgId, returnLine.DestinationLocationId, returnLine.BatchId, timestamp);
+                        balances[key] = balance;
+                        db.StockBalances.Add(balance);
+                    }
+
+                    balance.ApplyIncomingStock(returnLine.QuantityBase, unitCostBase, timestamp);
+                    var baseUom = baseUomByProductId[returnLine.ProductId];
+
+                    returnInTxn.AddLine(
+                        productId: returnLine.ProductId,
+                        locationId: returnLine.DestinationLocationId,
+                        batchId: returnLine.BatchId,
+                        productUomId: baseUom.ProductUomId,
+                        enteredQty: returnLine.QuantityBase,
+                        conversionSnapshot: 1m,
+                        quantityDeltaBase: returnLine.QuantityBase,
+                        unitCostBase: unitCostBase,
+                        salesOrderLineId: null,
+                        salesReturnLineId: returnLine.ReturnLineId);
+                }
+
+                db.InventoryTxns.Add(returnInTxn);
+                draftInventoryTxns.Add((returnInTxn, timestamp, user.UserId, emp.EmployeeId));
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+
+            // Step 4: Post every Stage 2 InventoryTxn atomically -> SaveChangesAsync().
+            foreach (var (txn, postedAt, actorUserId, actorEmployeeId) in draftInventoryTxns)
+            {
+                txn.Post(postedAt);
+
+                pendingAuditLogs.Add(new AuditLog(
+                    organizationId: orgId,
+                    branchId: txn.BranchId,
+                    actorUserId: actorUserId,
+                    actorEmployeeId: actorEmployeeId,
+                    actorType: AuditActorType.SYSTEM,
+                    action: "POST",
+                    entitySchema: "inventory",
+                    entityName: "INVENTORY_TXN",
+                    entityId: txn.InventoryTxnId,
+                    beforeData: null,
+                    afterData: JsonSerializer.Serialize(new
+                    {
+                        txn.TransactionNo,
+                        TransactionType = txn.TransactionType.ToString(),
+                        Status = txn.Status.ToString(),
+                        LineCount = txn.Lines.Count
+                    }),
+                    traceId: traceId,
+                    createdAt: postedAt));
+            }
+
+            await unitOfWork.SaveChangesAsync(ct);
+
+            // Step 5: Initialize SyncBranchCursors for all tenant branches (if absent) & persist AuditLogs -> Commit.
+            var existingCursorBranchIds = await db.SyncBranchCursors
+                .AsNoTracking()
+                .Where(c => c.OrganizationId == orgId)
+                .Select(c => c.BranchId)
+                .ToHashSetAsync(ct);
+
+            foreach (var orgBranchId in allOrgBranchIds)
+            {
+                if (existingCursorBranchIds.Add(orgBranchId))
+                {
+                    db.SyncBranchCursors.Add(SyncBranchCursor.CreateInitial(orgId, orgBranchId));
+                }
+            }
+
+            db.AuditLogs.AddRange(pendingAuditLogs);
+
+            await unitOfWork.SaveChangesAsync(ct);
+            await unitOfWork.CommitTransactionAsync(ct);
+
+            _logger.LogInformation(
+                "Seeded Stage 2 tenant '{OrgCode}': {CompletedOrders} completed orders, {DraftOrders} draft orders, {Returns} returns, {LedgerTxns} inventory transactions.",
+                orgCode, completedOrders.Count, draftOrders.Count, returns.Count, draftInventoryTxns.Count);
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    private sealed record SeedStage2OrderLineSpec(
+        Guid OrderLineId,
+        Guid InvoiceLineId,
+        string Sku,
+        string UomCode,
+        decimal EnteredQty);
+
+    private sealed record SeedStage2CompletedOrderSpec(
+        Guid SalesOrderId,
+        string OrderNo,
+        string OrderIdempotencyKey,
+        Guid InvoiceId,
+        string InvoiceNo,
+        Guid PaymentId,
+        string PaymentIdempotencyKey,
+        Guid SaleTxnId,
+        string SaleTxnNo,
+        string SaleTxnIdempotencyKey,
+        string EmployeeNo,
+        TimeSpan TimestampOffset,
+        decimal CashTenderedAmount,
+        string? Note,
+        IReadOnlyList<SeedStage2OrderLineSpec> Lines);
+
+    private sealed record SeedStage2DraftLineSpec(
+        Guid OrderLineId,
+        string Sku,
+        string UomCode,
+        decimal EnteredQty);
+
+    private sealed record SeedStage2DraftOrderSpec(
+        Guid SalesOrderId,
+        string OrderNo,
+        string OrderIdempotencyKey,
+        string EmployeeNo,
+        TimeSpan TimestampOffset,
+        IReadOnlyList<SeedStage2DraftLineSpec> Lines);
+
+    private sealed record SeedStage2ReturnLineSpec(
+        Guid ReturnLineId,
+        Guid TargetInvoiceLineId,
+        decimal QuantityBase,
+        ReturnDisposition Disposition);
+
+    private sealed record SeedStage2ReturnSpec(
+        Guid ReturnId,
+        string ReturnNo,
+        string ReturnIdempotencyKey,
+        Guid RefundId,
+        string RefundIdempotencyKey,
+        Guid ReturnInTxnId,
+        string ReturnInTxnNo,
+        string ReturnInTxnIdempotencyKey,
+        Guid TargetInvoiceId,
+        string ReceivedByEmployeeNo,
+        string ApprovedByEmployeeNo,
+        TimeSpan TimestampOffset,
+        string ReasonCode,
+        IReadOnlyList<SeedStage2ReturnLineSpec> Lines);
 
     private static void SetPrivateProperty<TEntity, TValue>(TEntity entity, string propertyName, TValue value)
     {

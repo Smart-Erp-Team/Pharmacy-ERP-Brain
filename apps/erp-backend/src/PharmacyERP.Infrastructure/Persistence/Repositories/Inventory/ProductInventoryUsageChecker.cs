@@ -21,25 +21,96 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
 
     public async Task<bool> HasInventoryUsageAsync(Guid organizationId, Guid productId, Guid? productUomId = null, CancellationToken ct = default)
     {
+        if (productUomId.HasValue)
+        {
+            // When guarding a specific UOM conversion factor, check stock only if it is the product's base UOM
+            // and always check document lines referencing that specific UOM across inventory and sales (GA-005).
+            var isBaseUom = await _context.ProductUoms
+                .AsNoTracking()
+                .AnyAsync(u => u.OrganizationId == organizationId
+                            && u.ProductId == productId
+                            && u.ProductUomId == productUomId.Value
+                            && u.IsBase, ct);
+
+            if (isBaseUom)
+            {
+                var hasBaseStock = await _context.StockBalances
+                    .AsNoTracking()
+                    .AnyAsync(sb => sb.OrganizationId == organizationId
+                                 && sb.Batch.ProductId == productId
+                                 && sb.OnHandQtyBase > 0, ct);
+                if (hasBaseStock)
+                {
+                    return true;
+                }
+            }
+
+            var hasTxnUsage = await _context.InventoryTxnLines
+                .AsNoTracking()
+                .AnyAsync(l => l.OrganizationId == organizationId
+                            && l.ProductId == productId
+                            && l.ProductUomId == productUomId.Value
+                            && l.InventoryTxn.Status == InventoryTransactionStatus.POSTED, ct);
+            if (hasTxnUsage)
+            {
+                return true;
+            }
+
+            var hasInvoiceUsage = await _context.SalesInvoiceLines
+                .AsNoTracking()
+                .AnyAsync(l => l.OrganizationId == organizationId
+                            && l.ProductId == productId
+                            && l.ProductUomId == productUomId.Value, ct);
+            if (hasInvoiceUsage)
+            {
+                return true;
+            }
+
+            return await _context.SalesOrderLines
+                .AsNoTracking()
+                .AnyAsync(l => l.OrganizationId == organizationId
+                            && l.ProductId == productId
+                            && l.ProductUomId == productUomId.Value
+                            && l.SalesOrder.OrderStatus != SalesOrderStatus.CANCELLED, ct);
+        }
+
         // 1. Check active stock balance
         var hasStock = await _context.StockBalances
+            .AsNoTracking()
             .AnyAsync(sb => sb.OrganizationId == organizationId
                          && sb.Batch.ProductId == productId
                          && sb.OnHandQtyBase > 0, ct);
 
-        if (hasStock) return true;
-
-        // 2. Check posted inventory transaction lines
-        var query = _context.InventoryTxnLines
-            .Where(l => l.OrganizationId == organizationId
-                     && l.ProductId == productId
-                     && l.InventoryTxn.Status == InventoryTransactionStatus.POSTED);
-
-        if (productUomId.HasValue)
+        if (hasStock)
         {
-            query = query.Where(l => l.ProductUomId == productUomId.Value);
+            return true;
         }
 
-        return await query.AnyAsync(ct);
+        // 2. Check posted inventory transaction lines
+        var hasPostedTxn = await _context.InventoryTxnLines
+            .AsNoTracking()
+            .AnyAsync(l => l.OrganizationId == organizationId
+                        && l.ProductId == productId
+                        && l.InventoryTxn.Status == InventoryTransactionStatus.POSTED, ct);
+        if (hasPostedTxn)
+        {
+            return true;
+        }
+
+        // 3. Check issued sales invoice lines
+        var hasSalesInvoice = await _context.SalesInvoiceLines
+            .AsNoTracking()
+            .AnyAsync(l => l.OrganizationId == organizationId && l.ProductId == productId, ct);
+        if (hasSalesInvoice)
+        {
+            return true;
+        }
+
+        // 4. Check non-cancelled sales order lines
+        return await _context.SalesOrderLines
+            .AsNoTracking()
+            .AnyAsync(l => l.OrganizationId == organizationId
+                        && l.ProductId == productId
+                        && l.SalesOrder.OrderStatus != SalesOrderStatus.CANCELLED, ct);
     }
 }

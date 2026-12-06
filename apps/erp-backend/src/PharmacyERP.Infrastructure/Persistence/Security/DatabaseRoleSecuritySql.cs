@@ -92,6 +92,22 @@ BEGIN
         IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'sales') THEN
             GRANT USAGE ON SCHEMA sales TO erp_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA sales TO erp_app;
+
+            IF to_regclass('sales.""SALES_INVOICE_LINE""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_INVOICE_LINE"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_PAYMENT""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_PAYMENT"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_REFUND""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_REFUND"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_INVOICE""') IS NOT NULL THEN
+                REVOKE DELETE ON sales.""SALES_INVOICE"" FROM erp_app;
+            END IF;
         END IF;
 
         IF to_regclass('integration.""SYNC_OUTBOX""') IS NOT NULL THEN
@@ -99,7 +115,8 @@ BEGIN
         END IF;
 
         IF to_regclass('integration.""SYNC_INBOX""') IS NOT NULL THEN
-            GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_INBOX"" TO erp_app;
+            REVOKE ALL ON integration.""SYNC_INBOX"" FROM erp_app;
+            GRANT SELECT, INSERT, UPDATE ON integration.""SYNC_INBOX"" TO erp_app;
         END IF;
 
         IF to_regclass('integration.""SYNC_BRANCH_CURSOR""') IS NOT NULL THEN

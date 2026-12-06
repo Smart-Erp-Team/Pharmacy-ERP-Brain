@@ -1,4 +1,4 @@
-﻿namespace PharmacyERP.Infrastructure.Persistence.Configurations.Integration;
+namespace PharmacyERP.Infrastructure.Persistence.Configurations.Integration;
 
 public class IdempotencyRecordConfiguration : IEntityTypeConfiguration<IdempotencyRecord>
 {
@@ -16,6 +16,10 @@ public class IdempotencyRecordConfiguration : IEntityTypeConfiguration<Idempoten
                .IsUnique()
                .HasFilter("branch_id IS NULL");
 
+        builder.HasIndex(x => new { x.OperationScope, x.IdempotencyKey }, "IX_IDEMPOTENCY_RECORD_global_org_create")
+               .IsUnique()
+               .HasFilter("operation_scope = 'identity.organization.create'");
+
         builder.Property(x => x.IdempotencyRecordId).HasColumnName("idempotency_record_id");
         builder.Property(x => x.OrganizationId).HasColumnName("organization_id");
         builder.Property(x => x.BranchId).HasColumnName("branch_id");
@@ -24,6 +28,12 @@ public class IdempotencyRecordConfiguration : IEntityTypeConfiguration<Idempoten
         builder.Property(x => x.PayloadHash).HasColumnName("payload_hash").HasColumnType("char(64)").HasMaxLength(64).IsFixedLength().IsRequired();
         builder.Property(x => x.ResponseBody).HasColumnName("response_body").HasColumnType("jsonb").IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
+
+        builder.HasOne<Organization>()
+               .WithMany()
+               .HasForeignKey(x => x.OrganizationId)
+               .HasPrincipalKey(o => o.OrganizationId)
+               .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Branch)
                .WithMany()

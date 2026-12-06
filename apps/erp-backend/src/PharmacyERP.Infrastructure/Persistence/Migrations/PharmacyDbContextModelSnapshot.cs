@@ -987,6 +987,10 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("branch_id IS NOT NULL");
 
+                    b.HasIndex(new[] { "OperationScope", "IdempotencyKey" }, "IX_IDEMPOTENCY_RECORD_global_org_create")
+                        .IsUnique()
+                        .HasFilter("operation_scope = 'identity.organization.create'");
+
                     b.ToTable("IDEMPOTENCY_RECORD", "integration");
                 });
 
@@ -1486,8 +1490,6 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "CreatedByEmployeeId");
 
-                    b.HasIndex("OrganizationId", "ReversesInventoryTxnId");
-
                     b.HasIndex("OrganizationId", "BranchId", "SalesOrderId");
 
                     b.HasIndex("OrganizationId", "BranchId", "SalesReturnId");
@@ -1499,6 +1501,10 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "BranchId", "TransactionType", "IdempotencyKey")
                         .IsUnique();
+
+                    b.HasIndex(new[] { "OrganizationId", "ReversesInventoryTxnId" }, "IX_INVENTORY_TXN_org_reverses_txn")
+                        .IsUnique()
+                        .HasFilter("reverses_inventory_txn_id IS NOT NULL AND status <> 'CANCELLED'");
 
                     b.HasIndex(new[] { "OrganizationId", "SalesOrderId" }, "IX_INVENTORY_TXN_org_sales_order_sale_issue")
                         .IsUnique()
@@ -1591,8 +1597,6 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasKey("InventoryTxnLineId");
 
-                    b.HasIndex("OrganizationId", "BranchId", "LocationId");
-
                     b.HasIndex("OrganizationId", "InventoryTxnId", "BranchId");
 
                     b.HasIndex("OrganizationId", "ProductId", "BatchId");
@@ -1604,6 +1608,8 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                     b.HasIndex("OrganizationId", "BranchId", "ProductId", "InventoryTxnId");
 
                     b.HasIndex("OrganizationId", "SalesReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId");
+
+                    b.HasIndex(new[] { "OrganizationId", "BranchId", "LocationId", "BatchId" }, "IX_INVENTORY_TXN_LINE_org_branch_loc_batch");
 
                     b.ToTable("INVENTORY_TXN_LINE", "inventory", t =>
                         {
@@ -1919,6 +1925,8 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "BranchId", "OrderStatus", "CreatedAt");
 
+                    b.HasIndex(new[] { "OrganizationId", "BranchId", "CreatedAt", "SalesOrderId" }, "IX_SALES_ORDER_org_branch_created_at_order_id");
+
                     b.ToTable("SALES_ORDER", "sales", t =>
                         {
                             t.HasCheckConstraint("CK_SALES_ORDER_channel", "channel IN ('POS')");
@@ -2230,6 +2238,8 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "BranchId", "ReceivedAt", "ReturnId");
 
+                    b.HasIndex(new[] { "OrganizationId", "ReceivedAt", "ReturnId" }, "IX_SALES_RETURN_org_received_at_return_id");
+
                     b.ToTable("SALES_RETURN", "sales", t =>
                         {
                             t.HasCheckConstraint("CK_SALES_RETURN_distinct_approver", "approved_by_employee_id IS NULL OR approved_by_employee_id <> received_by_employee_id");
@@ -2328,6 +2338,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Catalog.ProductCategory", b =>
                 {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PharmacyERP.Domain.Entities.Catalog.ProductCategory", "Parent")
                         .WithMany("Children")
                         .HasForeignKey("OrganizationId", "ParentCategoryId")
@@ -2452,6 +2468,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.AuditLog", b =>
                 {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PharmacyERP.Domain.Entities.Identity.Employee", "ActorEmployee")
                         .WithMany()
                         .HasForeignKey("OrganizationId", "ActorEmployeeId")
@@ -2479,6 +2501,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.IdempotencyRecord", b =>
                 {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
                     b.HasOne("PharmacyERP.Domain.Entities.Identity.Branch", "Branch")
                         .WithMany()
                         .HasForeignKey("OrganizationId", "BranchId")

@@ -1,4 +1,4 @@
-﻿namespace PharmacyERP.Infrastructure.Persistence.Configurations.Integration;
+namespace PharmacyERP.Infrastructure.Persistence.Configurations.Integration;
 
 public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 {
@@ -31,6 +31,12 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.Property(x => x.AfterData).HasColumnName("after_data").HasColumnType("jsonb");
         builder.Property(x => x.TraceId).HasColumnName("trace_id").HasMaxLength(100).IsRequired();
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
+
+        builder.HasOne<Organization>()
+               .WithMany()
+               .HasForeignKey(x => x.OrganizationId)
+               .HasPrincipalKey(o => o.OrganizationId)
+               .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasOne(x => x.Branch)
                .WithMany()

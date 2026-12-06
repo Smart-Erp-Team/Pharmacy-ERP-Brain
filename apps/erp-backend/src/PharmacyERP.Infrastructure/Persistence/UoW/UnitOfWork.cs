@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.EntityFrameworkCore.Storage;
 
 namespace PharmacyERP.Infrastructure.Persistence.UoW;
@@ -21,14 +22,22 @@ public class UnitOfWork : IUnitOfWork
 
     public bool HasActiveTransaction => _currentTransaction != null;
 
-    public async Task BeginTransactionAsync(CancellationToken ct = default)
+    public Task BeginTransactionAsync(CancellationToken ct = default)
+        => BeginTransactionCoreAsync(isolationLevel: null, ct);
+
+    public Task BeginTransactionAsync(IsolationLevel isolationLevel, CancellationToken ct = default)
+        => BeginTransactionCoreAsync(isolationLevel, ct);
+
+    private async Task BeginTransactionCoreAsync(IsolationLevel? isolationLevel, CancellationToken ct)
     {
         if (_currentTransaction != null)
         {
             throw new InvalidOperationException("A transaction is already active in this UnitOfWork.");
         }
 
-        _currentTransaction = await _dbContext.Database.BeginTransactionAsync(ct);
+        _currentTransaction = isolationLevel.HasValue && _dbContext.Database.IsRelational()
+            ? await _dbContext.Database.BeginTransactionAsync(isolationLevel.Value, ct)
+            : await _dbContext.Database.BeginTransactionAsync(ct);
 
         if (_dbContext.Database.IsRelational())
         {
@@ -75,7 +84,18 @@ public class UnitOfWork : IUnitOfWork
         }
         catch
         {
-            await RollbackTransactionAsync(CancellationToken.None);
+            try
+            {
+                await RollbackTransactionAsync(CancellationToken.None);
+            }
+            catch (InvalidOperationException)
+            {
+                // CommitAsync failures (e.g. deferred PostgreSQL constraint triggers) leave NpgsqlTransaction
+                // already completed/aborted; dispose cleanly so the original database exception propagates.
+                await DisposeTransactionAsync();
+                _dbContext.ChangeTracker.Clear();
+            }
+
             throw;
         }
         finally

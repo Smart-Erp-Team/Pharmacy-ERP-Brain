@@ -21,15 +21,17 @@ public sealed class AuthService : IAuthService
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
     private readonly IRuntimeModeProvider _runtimeMode;
+    private readonly IUserSecurityStampValidator? _securityStampValidator;
 
     public AuthService(IOrganizationRepository organizations, IUserAccountRepository users, IUserRefreshTokenRepository tokens,
         IPasswordHasherService passwords, IJwtTokenGenerator jwt, IUnitOfWork unitOfWork, IAuditLogger audit,
         IOutboxService outbox, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock,
-        IRuntimeModeProvider runtimeMode)
+        IRuntimeModeProvider runtimeMode,
+        IUserSecurityStampValidator? securityStampValidator = null)
     {
         _organizations = organizations; _users = users; _tokens = tokens; _passwords = passwords; _jwt = jwt;
         _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _tenant = tenant; _currentUser = currentUser;
-        _clock = clock; _runtimeMode = runtimeMode;
+        _clock = clock; _runtimeMode = runtimeMode; _securityStampValidator = securityStampValidator;
     }
 
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -43,12 +45,11 @@ public sealed class AuthService : IAuthService
         {
             organization = await _organizations.GetActiveByCodeAsync(request.OrganizationCode, ct);
         }
-        catch
+        finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            _tenant.ClearSystemBypass();
         }
-        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         if (organization is null)
             return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidCredentials);
 
@@ -84,6 +85,10 @@ public sealed class AuthService : IAuthService
                 await _audit.LogAsync("auth.login.failed", "identity", "USER_ACCOUNT", user.UserId,
                     null, new { AccessFailedCount = failedCount, LockoutEnd = lockoutEnd }, branchId: user.Employee.BranchId, ct: ct);
                 await _unitOfWork.CommitTransactionAsync(ct);
+                if (lockoutEnd.HasValue && lockoutEnd.Value > now)
+                {
+                    _securityStampValidator?.Invalidate(organization.OrganizationId, user.UserId);
+                }
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidCredentials);
             }
 
@@ -123,12 +128,11 @@ public sealed class AuthService : IAuthService
         {
             discoveredOrganizationId = await _tokens.FindOrganizationIdByTokenHashAsync(tokenHash, ct);
         }
-        catch
+        finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            _tenant.ClearSystemBypass();
         }
-        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         if (discoveredOrganizationId is null)
             return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidRefreshToken);
 
@@ -156,9 +160,13 @@ public sealed class AuthService : IAuthService
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidRefreshToken);
             }
 
+            var organization = await _organizations.GetByIdAsync(discoveredOrganizationId.Value, ct);
             var isTokenAndAccountActive = refreshToken.IsActive(now)
                 && refreshToken.UserAccount.IsActive
-                && refreshToken.UserAccount.Employee.IsActive;
+                && refreshToken.UserAccount.Employee.IsActive
+                && !(refreshToken.UserAccount.LockoutEnd > now)
+                && organization is not null
+                && organization.IsActive;
             if (!isTokenAndAccountActive)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
