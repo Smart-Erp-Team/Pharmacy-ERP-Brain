@@ -1,5 +1,5 @@
 /**
- * Pharmacy ERP — Shared Contract Primitives (Stage 1).
+ * Pharmacy ERP — Shared Contract Primitives (Stage 1 + Stage 2).
  *
  * Source of truth: /contracts/openapi.erp.yaml (components.schemas) and
  * /contracts/schemas/common.json.
@@ -38,18 +38,21 @@ export type BranchScope = Schemas['BranchScope'];
 export type ErpRuntimeMode = Schemas['ErpRuntimeMode'];
 
 // ---------------------------------------------------------------------------
-// Stage 1 closed vocabularies (contracts/schemas/common.json)
+// Stage 1 + Stage 2 closed vocabularies (contracts/schemas/common.json)
 // ---------------------------------------------------------------------------
 
-/** Exact Stage 1 emitted JWT scopes vocabulary */
+/** Stage 1 + Stage 2 emitted JWT scopes vocabulary */
 export type PermissionScope =
   | 'user:admin'
   | 'inventory:read'
   | 'inventory:write'
   | 'sales:read'
-  | 'sales:write';
+  | 'sales:write'
+  | 'return:read'
+  | 'return:write'
+  | 'sync:retry';
 
-/** Exact Stage 1 ErrorCode enum values plus INTERNAL_SERVER_ERROR for HTTP 500 */
+/** Stage 1 + Stage 2 ErrorCode enum values plus INTERNAL_SERVER_ERROR for HTTP 500 */
 export type ErrorCode =
   | 'MALFORMED_REQUEST'
   | 'UNAUTHORIZED'
@@ -62,6 +65,7 @@ export type ErrorCode =
   | 'IDEMPOTENCY_MISMATCH'
   | 'VALIDATION_ERROR'
   | 'EXPIRY_POLICY_VIOLATION'
+  | 'SYNC_CURSOR_EXPIRED'
   | 'INTERNAL_SERVER_ERROR';
 
 // ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ public class InventoryQueryService : IInventoryQueryService
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly IOrganizationRepository? _organizationRepo;
+    private readonly IProductRepository? _productRepo;
 
     public InventoryQueryService(
         IStockBalanceRepository stockRepo,
@@ -23,7 +24,8 @@ public class InventoryQueryService : IInventoryQueryService
         ITenantContext tenantContext,
         ICurrentUser currentUser,
         IDateTimeProvider dateTimeProvider,
-        IOrganizationRepository? organizationRepo = null)
+        IOrganizationRepository? organizationRepo = null,
+        IProductRepository? productRepo = null)
     {
         _stockRepo = stockRepo;
         _txnRepo = txnRepo;
@@ -33,6 +35,7 @@ public class InventoryQueryService : IInventoryQueryService
         _currentUser = currentUser;
         _dateTimeProvider = dateTimeProvider;
         _organizationRepo = organizationRepo;
+        _productRepo = productRepo;
     }
 
     public async Task<Result<PagedResult<InventoryBatchDto>>> GetBatchesAsync(
@@ -45,6 +48,9 @@ public class InventoryQueryService : IInventoryQueryService
     {
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
             return Result<PagedResult<InventoryBatchDto>>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+
+        if (!IsOperationalReader())
+            return Result<PagedResult<InventoryBatchDto>>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
 
         var pageErrors = ValidatePagination(page, pageSize);
         if (pageErrors.Count > 0)
@@ -100,6 +106,9 @@ public class InventoryQueryService : IInventoryQueryService
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
             return Result<PagedResult<StockBalanceDto>>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
 
+        if (!IsOperationalReader())
+            return Result<PagedResult<StockBalanceDto>>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+
         var validationErrors = new List<ApiErrorDetailDto>();
         if (branchId == Guid.Empty)
             validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId is required."));
@@ -146,6 +155,9 @@ public class InventoryQueryService : IInventoryQueryService
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
             return Result<InventorySummaryDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
 
+        if (!IsOperationalReader())
+            return Result<InventorySummaryDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+
         var validationErrors = new List<ApiErrorDetailDto>();
         if (branchId == Guid.Empty)
             validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId is required."));
@@ -167,6 +179,16 @@ public class InventoryQueryService : IInventoryQueryService
                 await _unitOfWork.BeginTransactionAsync(ct);
             }
 
+            string? baseUomCode = null;
+            if (_productRepo != null)
+            {
+                var product = await _productRepo.GetByIdReadOnlyAsync(orgId, productId, ct);
+                if (product == null)
+                    return Result<InventorySummaryDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.ProductNotFound);
+
+                baseUomCode = product.BaseUomCode;
+            }
+
             var timeZoneId = await ResolveOrganizationTimeZoneIdAsync(orgId, ct);
             var balances = await _stockRepo.GetBalancesWithDetailsAsync(orgId, branchId, productId, null, null, ct);
             var businessDate = _dateTimeProvider.GetOrganizationBusinessDate(timeZoneId);
@@ -179,10 +201,17 @@ public class InventoryQueryService : IInventoryQueryService
                 ? balanceDtos.Sum(dto => dto.OnHandQtyBase * dto.AverageUnitCost) / totalOnHand
                 : 0m;
 
-            string baseUomCode = balanceDtos.FirstOrDefault()?.BaseUomCode ?? "PCS";
+            baseUomCode ??= balanceDtos.FirstOrDefault()?.BaseUomCode ?? "PCS";
 
             return Result<InventorySummaryDto>.Success(new InventorySummaryDto(
-                orgId, branchId, productId, baseUomCode, totalOnHand, totalAvailable, Math.Round(weightedAverageCost, 4), balanceDtos));
+                orgId,
+                branchId,
+                productId,
+                baseUomCode,
+                totalOnHand,
+                totalAvailable,
+                Math.Round(weightedAverageCost, 4, MidpointRounding.AwayFromZero),
+                balanceDtos));
         }
         finally
         {
@@ -294,6 +323,10 @@ public class InventoryQueryService : IInventoryQueryService
     private bool IsAdminOrPharmacist() =>
         string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal)
         || string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal);
+
+    private bool IsOperationalReader() =>
+        IsAdminOrPharmacist()
+        || string.Equals(_currentUser.Role, UserRole.Cashier.ToString(), StringComparison.Ordinal);
 
     private static InventoryTxnDto MapToTxnDto(InventoryTxn transaction) =>
         new(

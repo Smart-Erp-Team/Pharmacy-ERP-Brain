@@ -13,6 +13,8 @@ public class CanonicalInventoryService : ICanonicalInventoryService
     private readonly ITenantContext _tenantContext;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IOrganizationRepository? _organizationRepository;
+    private readonly IRuntimeModeProvider? _runtimeModeProvider;
+    private readonly ICanonicalStage2Repository? _canonicalStage2Repository;
 
     public CanonicalInventoryService(
         ICurrentUser currentUser,
@@ -21,7 +23,9 @@ public class CanonicalInventoryService : ICanonicalInventoryService
         IDateTimeProvider dateTimeProvider,
         ITenantContext tenantContext,
         IUnitOfWork unitOfWork,
-        IOrganizationRepository? organizationRepository = null)
+        IOrganizationRepository? organizationRepository = null,
+        IRuntimeModeProvider? runtimeModeProvider = null,
+        ICanonicalStage2Repository? canonicalStage2Repository = null)
     {
         _currentUser = currentUser;
         _stockBalanceRepository = stockBalanceRepository;
@@ -30,6 +34,8 @@ public class CanonicalInventoryService : ICanonicalInventoryService
         _tenantContext = tenantContext;
         _unitOfWork = unitOfWork;
         _organizationRepository = organizationRepository;
+        _runtimeModeProvider = runtimeModeProvider;
+        _canonicalStage2Repository = canonicalStage2Repository;
     }
 
     public async Task<Result<PagedResult<CanonicalInventoryItemDto>>> GetCanonicalInventoryAsync(
@@ -37,10 +43,18 @@ public class CanonicalInventoryService : ICanonicalInventoryService
         Guid branchId,
         Guid? productId,
         DateTimeOffset? updatedSince,
-        long? cursor,
+        string? cursor,
         int pageSize,
         CancellationToken ct)
     {
+        // Defense-in-depth Cloud check matching Stage 2 canonical endpoints.
+        if (_runtimeModeProvider is not null && _runtimeModeProvider.CurrentMode != ErpRuntimeMode.Cloud)
+        {
+            return Result<PagedResult<CanonicalInventoryItemDto>>.Failure(
+                ErrorCode.NOT_FOUND,
+                ErrorMessages.CloudOnlyOperationUnavailable);
+        }
+
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
         {
             return Result<PagedResult<CanonicalInventoryItemDto>>.Failure(
@@ -48,9 +62,8 @@ public class CanonicalInventoryService : ICanonicalInventoryService
                 ErrorMessages.Unauthorized);
         }
 
-        // D-06 & #26: match /api/v1/canonical/products by denying Cashier access to canonical inventory costs.
-        if (!string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal)
-            && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal))
+        // Allow Admin, Pharmacist, and CanonicalReader; deny Cashier/others to protect cost fields.
+        if (!IsReadAuthorized(_currentUser.Role))
         {
             return Result<PagedResult<CanonicalInventoryItemDto>>.Failure(
                 ErrorCode.FORBIDDEN,
@@ -73,8 +86,22 @@ public class CanonicalInventoryService : ICanonicalInventoryService
                 new[] { new ApiErrorDetailDto("branch_id", ErrorMessages.InvalidBranchId) });
         }
 
-        var resolvedPageSize = pageSize <= 0 ? 100 : Math.Min(pageSize, 1000);
-        var offset = cursor.HasValue && cursor.Value > 0 ? (int)Math.Min(cursor.Value, int.MaxValue) : 0;
+        CanonicalOutboxCursor? decodedCursor = null;
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            if (!CanonicalOutboxCursor.TryDecode(cursor, out var parsedCursor)
+                || !IsInventoryCompatibleCursor(parsedCursor))
+            {
+                return Result<PagedResult<CanonicalInventoryItemDto>>.Failure(
+                    ErrorCode.VALIDATION_ERROR,
+                    "Invalid cursor format.",
+                    new[] { new ApiErrorDetailDto("cursor", "Invalid cursor format.") });
+            }
+
+            decodedCursor = parsedCursor;
+        }
+
+        var resolvedPageSize = Math.Clamp(pageSize, 1, 1000);
 
         // Explicit read transaction ensures TenantRlsConnectionInterceptor sets the tenant GUC for PostgreSQL FORCE RLS.
         var ownsTransaction = !_unitOfWork.HasActiveTransaction;
@@ -108,6 +135,23 @@ public class CanonicalInventoryService : ICanonicalInventoryService
             var timeZoneId = string.IsNullOrWhiteSpace(organization?.TimeZoneId) ? "UTC" : organization.TimeZoneId;
             var businessDate = _dateTimeProvider.GetOrganizationBusinessDate(timeZoneId);
 
+            if (_canonicalStage2Repository is not null)
+            {
+                var unifiedPage = await _canonicalStage2Repository.GetUnifiedCanonicalInventoryPageAsync(
+                    tenantOrganizationId,
+                    branchId,
+                    productId,
+                    updatedSince,
+                    businessDate,
+                    decodedCursor,
+                    resolvedPageSize,
+                    ct);
+
+                return Result<PagedResult<CanonicalInventoryItemDto>>.Success(unifiedPage);
+            }
+
+            // Fallback path retained only for legacy Stage 1 unit tests that omit ICanonicalStage2Repository.
+            const int offset = 0;
             var (balances, totalGroups, hasMore) = await _stockBalanceRepository.GetCanonicalInventoryPageAsync(
                 tenantOrganizationId, branchId, productId, updatedSince, offset, resolvedPageSize, ct);
 
@@ -179,4 +223,19 @@ public class CanonicalInventoryService : ICanonicalInventoryService
             }
         }
     }
+
+    private static bool IsReadAuthorized(string? role)
+        => string.Equals(role, "Admin", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, "Pharmacist", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(role, "CanonicalReader", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsInventoryCompatibleCursor(CanonicalOutboxCursor cursor)
+        => cursor.IsSequence
+            || (cursor.IsKeyset
+                && !cursor.Timestamp.HasValue
+                && cursor.PrimaryId.HasValue
+                && cursor.PrimaryId.Value != Guid.Empty
+                && cursor.SecondaryId.HasValue
+                && cursor.SecondaryId.Value != Guid.Empty
+                && cursor.HighWaterEventSeq.HasValue);
 }

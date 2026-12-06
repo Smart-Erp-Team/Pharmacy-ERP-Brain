@@ -1,0 +1,123 @@
+import { useEffect } from 'react';
+import { Alert } from '../../../../components/ui/Alert';
+import { posSessionStorage } from '../../../../lib/api/posSessionStorage';
+import type { SalesOrder } from '../../../../types/api';
+import {
+  CHECKOUT_OPERATION,
+  isEditableKeyboardTarget,
+} from '../../schemas/checkoutSchema';
+import type { RepricingSummary } from '../../schemas/salesOrderSchema';
+import { CashCheckoutModal } from './CashCheckoutModal';
+import { CheckoutPendingAttemptBanner } from './CheckoutPendingAttemptBanner';
+
+export interface OrderCheckoutSectionProps {
+  order: SalesOrder;
+  canWrite: boolean;
+  isDraftEditable: boolean;
+  hasUnsavedLineEdits: boolean;
+  isCheckoutModalOpen: boolean;
+  isCancelModalOpen: boolean;
+  repricing: RepricingSummary | null;
+  outOfStockBanner: string | null;
+  buildInvoiceDetailPath: (id: string) => string;
+  onOpenCheckoutModal: () => void;
+  onCloseCheckoutModal: () => void;
+  onOutOfStock: (
+    lineErrors: ReadonlyMap<number, string>,
+    bannerMessage: string | null
+  ) => void;
+  onRefetchOrder: () => void;
+}
+
+export function OrderCheckoutSection({
+  order,
+  canWrite,
+  isDraftEditable,
+  hasUnsavedLineEdits,
+  isCheckoutModalOpen,
+  isCancelModalOpen,
+  repricing,
+  outOfStockBanner,
+  buildInvoiceDetailPath,
+  onOpenCheckoutModal,
+  onCloseCheckoutModal,
+  onOutOfStock,
+  onRefetchOrder,
+}: OrderCheckoutSectionProps) {
+  const canTriggerShortcut =
+    isDraftEditable &&
+    !hasUnsavedLineEdits &&
+    !isCheckoutModalOpen &&
+    !isCancelModalOpen;
+
+  useEffect(() => {
+    if (!canTriggerShortcut) {
+      return undefined;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.key !== 'F2' ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      ) {
+        return;
+      }
+      if (
+        isEditableKeyboardTarget(event.target) ||
+        isEditableKeyboardTarget(document.activeElement)
+      ) {
+        return;
+      }
+      event.preventDefault();
+      onOpenCheckoutModal();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [canTriggerShortcut, onOpenCheckoutModal]);
+
+  const pagePendingAttempt =
+    !isCheckoutModalOpen && canWrite
+      ? posSessionStorage.getPendingAttempt({
+          branchId: order.branch_id,
+          operation: CHECKOUT_OPERATION,
+          entityId: order.sales_order_id,
+        })
+      : null;
+
+  return (
+    <>
+      {!isCheckoutModalOpen && outOfStockBanner ? (
+        <Alert variant="danger" title="Insufficient sellable stock">
+          {outOfStockBanner} Adjust the highlighted line quantities below and
+          save line changes before retrying checkout.
+        </Alert>
+      ) : null}
+
+      {pagePendingAttempt ? (
+        <CheckoutPendingAttemptBanner
+          attempt={pagePendingAttempt}
+          currencyCode={order.currency_code}
+          actionLabel="Resume Cash Checkout"
+          onAction={onOpenCheckoutModal}
+        />
+      ) : null}
+
+      {isCheckoutModalOpen ? (
+        <CashCheckoutModal
+          open
+          order={order}
+          repricing={repricing}
+          buildInvoiceDetailPath={buildInvoiceDetailPath}
+          onClose={onCloseCheckoutModal}
+          onOutOfStock={onOutOfStock}
+          onRefetchOrder={onRefetchOrder}
+        />
+      ) : null}
+    </>
+  );
+}

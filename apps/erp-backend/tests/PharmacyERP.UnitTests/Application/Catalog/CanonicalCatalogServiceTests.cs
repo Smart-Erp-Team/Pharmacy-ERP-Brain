@@ -23,6 +23,7 @@ public class CanonicalCatalogServiceTests
     private readonly Mock<IOutboxService> _outboxServiceMock = new();
     private readonly Mock<INonLotBatchInitializer> _nonLotBatchInitializerMock = new();
     private readonly Mock<IProductInventoryUsageChecker> _usageCheckerMock = new();
+    private readonly Mock<ICanonicalStage2Repository> _canonicalStage2RepoMock = new();
 
     private readonly DateTimeOffset _fixedTime = new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly CanonicalCatalogService _service;
@@ -64,7 +65,8 @@ public class CanonicalCatalogServiceTests
             _auditLoggerMock.Object,
             _outboxServiceMock.Object,
             _nonLotBatchInitializerMock.Object,
-            _usageCheckerMock.Object);
+            _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
     }
 
     private Product CreateSampleProduct(string sku = "PAN-500", string name = "Panadol 500mg", bool lotTracking = false)
@@ -92,15 +94,24 @@ public class CanonicalCatalogServiceTests
             initialUoms);
     }
 
-    private static string EncodeCursorBase64Url(DateTimeOffset time, Guid id)
-    {
-        var raw = $"{time.UtcTicks}:{id:N}";
-        var bytes = Encoding.UTF8.GetBytes(raw);
-        return Convert.ToBase64String(bytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
-    }
+    private static CanonicalProductDto CreateSampleCanonicalProductDto(Guid orgId, string sku = "PAN-500", string name = "Panadol 500mg", DateTimeOffset? updatedAt = null)
+        => new(
+            OrganizationId: orgId,
+            Id: Guid.NewGuid(),
+            Sku: sku,
+            Barcode: "1234567890123",
+            Name: name,
+            CategoryId: Guid.NewGuid(),
+            CategoryName: "Analgesics",
+            BaseUomCode: "BOX",
+            TaxRate: 0.14m,
+            LotTrackingRequired: false,
+            IsActive: true,
+            SupportedConversions: new[]
+            {
+                new CanonicalUomConversionDto(Guid.NewGuid(), "BOX", "Box of 10", 1m, 25.50m, true, true, true, true)
+            },
+            UpdatedAt: updatedAt ?? new DateTimeOffset(2026, 11, 1, 12, 0, 0, TimeSpan.Zero));
 
     private static object? GetPropValue(object? obj, string propName)
     {
@@ -139,7 +150,7 @@ public class CanonicalCatalogServiceTests
         var result = await _service.ConfigureProductAsync(request);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(CanonicalWriteStatuses.Applied, result.Value!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, result.Value!.Status);
         Assert.Equal("PRODUCT", result.Value.EntityType);
         Assert.Equal(_fixedTime, result.Value.ExecutedAt);
 
@@ -333,7 +344,7 @@ public class CanonicalCatalogServiceTests
         var result = await _service.ConfigureReorderRuleAsync(request);
 
         Assert.True(result.IsSuccess);
-        Assert.Equal(CanonicalWriteStatuses.Applied, result.Value!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, result.Value!.Status);
         Assert.Equal("PRODUCT_REORDER_RULE", result.Value.EntityType);
         Assert.Equal(_fixedTime, result.Value.ExecutedAt);
 
@@ -608,12 +619,13 @@ public class CanonicalCatalogServiceTests
     [Fact]
     public async Task GetCanonicalProductsFeedAsync_ReturnsGenuinelyUrlSafeBase64UrlCursor()
     {
-        var p1 = CreateSampleProduct("P1", "Product 1");
-        var p2 = CreateSampleProduct("P2", "Product 2");
+        var dto1 = CreateSampleCanonicalProductDto(_orgId, "P1", "Product 1", _fixedTime);
+        var dto2 = CreateSampleCanonicalProductDto(_orgId, "P2", "Product 2", _fixedTime);
+        var encodedCursor = CanonicalOutboxCursor.ForKeyset(_fixedTime, dto2.Id, 15).Encode();
 
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, 2, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product> { p1, p2 }, true));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, 2, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(new[] { dto1, dto2 }, 1, 2, 3, encodedCursor));
 
         var result = await _service.GetCanonicalProductsFeedAsync(null, null, 2);
 
@@ -631,13 +643,14 @@ public class CanonicalCatalogServiceTests
     }
 
     [Fact]
-    public async Task GetCanonicalProductsFeedAsync_RejectsPaddedOrStandardBase64Cursor_WithValidationError()
+    public async Task GetCanonicalProductsFeedAsync_RejectsPaddedOrStandardBase64Cursor_AndInventoryShapedCursor_WithValidationError()
     {
         // 1. Standard Base64 containing '='
-        var standardPadded = Convert.ToBase64String(Encoding.UTF8.GetBytes("638976456000000000:00000000-0000-0000-0000-000000000001"));
+        var standardPadded = Convert.ToBase64String(Encoding.UTF8.GetBytes("{\"m\":\"seq\",\"seq\":5}"));
         var res1 = await _service.GetCanonicalProductsFeedAsync(null, standardPadded);
         Assert.False(res1.IsSuccess);
         Assert.Equal(ErrorCode.VALIDATION_ERROR, res1.ErrorCode);
+        Assert.Contains(res1.ErrorDetails!, d => d.Field == "cursor");
 
         // 2. Standard Base64 containing '+'
         var withPlus = "abc+def";
@@ -650,23 +663,53 @@ public class CanonicalCatalogServiceTests
         var res3 = await _service.GetCanonicalProductsFeedAsync(null, withSlash);
         Assert.False(res3.IsSuccess);
         Assert.Equal(ErrorCode.VALIDATION_ERROR, res3.ErrorCode);
+
+        // 4. Inventory-shaped (id, id2) cursor rejected on /products
+        var inventoryCursor = CanonicalOutboxCursor.ForKeyset(null, Guid.NewGuid(), 10, Guid.NewGuid()).Encode();
+        var res4 = await _service.GetCanonicalProductsFeedAsync(null, inventoryCursor);
+        Assert.False(res4.IsSuccess);
+        Assert.Equal(ErrorCode.VALIDATION_ERROR, res4.ErrorCode);
+        Assert.Contains(res4.ErrorDetails!, d => d.Field == "cursor");
     }
 
     [Fact]
-    public async Task GetCanonicalProductsFeedAsync_Base64UrlCursor_RoundTripsCorrectly()
+    public async Task GetCanonicalProductsFeedAsync_Base64UrlCursor_RoundTripsKeysetAndSequenceCorrectly()
     {
         var time = new DateTimeOffset(2026, 11, 1, 15, 30, 45, 123, TimeSpan.Zero);
         var id = Guid.NewGuid();
-        var cursor = EncodeCursorBase64Url(time, id);
+        var keysetCursor = CanonicalOutboxCursor.ForKeyset(time, id, 12).Encode();
 
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, time, id, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+                _orgId,
+                null,
+                It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == time && c.PrimaryId == id && !c.SecondaryId.HasValue && c.HighWaterEventSeq == 12),
+                50,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0, CanonicalOutboxCursor.ForSequence(12).Encode()));
 
-        var result = await _service.GetCanonicalProductsFeedAsync(null, cursor, 50);
+        var keysetResult = await _service.GetCanonicalProductsFeedAsync(null, keysetCursor, 50);
 
-        Assert.True(result.IsSuccess);
-        _productRepoMock.Verify(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, time, id, 50, It.IsAny<CancellationToken>()), Times.Once);
+        Assert.True(keysetResult.IsSuccess);
+        _canonicalStage2RepoMock.Verify(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId,
+            null,
+            It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == time && c.PrimaryId == id && c.HighWaterEventSeq == 12),
+            50,
+            It.IsAny<CancellationToken>()), Times.Once);
+
+        var seqCursor = CanonicalOutboxCursor.ForSequence(42).Encode();
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+                _orgId,
+                null,
+                It.Is<CanonicalOutboxCursor>(c => c.IsSequence && c.EventSequence == 42),
+                50,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0, seqCursor));
+
+        var seqResult = await _service.GetCanonicalProductsFeedAsync(null, seqCursor, 50);
+        Assert.True(seqResult.IsSuccess);
     }
 
     // =========================================================================
@@ -827,12 +870,44 @@ public class CanonicalCatalogServiceTests
         Assert.Equal(ErrorCode.FORBIDDEN, writeResult.ErrorCode);
     }
 
+    [Fact]
+    public async Task CanonicalService_AllowsCanonicalReaderOnRead_AndRejectsOnWrites()
+    {
+        _currentUserMock.Setup(u => u.Role).Returns("CanonicalReader");
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, 100, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 100, 0, CanonicalOutboxCursor.ForSequence(0).Encode()));
+
+        var readResult = await _service.GetCanonicalProductsFeedAsync(null, null);
+        Assert.True(readResult.IsSuccess);
+
+        var productWriteRequest = new CanonicalProductConfigurationRequest(
+            RequestId: Guid.NewGuid(), SourcePromptId: "prompt-reader", IdempotencyKey: "k-reader-p",
+            Action: CatalogConfigurationAction.UpdateProduct, ProductId: Guid.NewGuid(), Name: "Name"
+        );
+        var productWriteResult = await _service.ConfigureProductAsync(productWriteRequest);
+        Assert.False(productWriteResult.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN, productWriteResult.ErrorCode);
+
+        var reorderWriteRequest = new CanonicalReorderRuleConfigurationRequest(
+            RequestId: Guid.NewGuid(), SourcePromptId: "prompt-reader-rr", IdempotencyKey: "k-reader-rr",
+            BranchId: _branchId, ProductId: Guid.NewGuid(), ReorderPointBase: 10m, ReorderQuantityBase: 20m, MaxQuantityBase: 50m
+        );
+        var reorderWriteResult = await _service.ConfigureReorderRuleAsync(reorderWriteRequest);
+        Assert.False(reorderWriteResult.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN, reorderWriteResult.ErrorCode);
+    }
+
     [Theory]
     [InlineData(ErpRuntimeMode.BranchLocal)]
     [InlineData((ErpRuntimeMode)999)]
-    public async Task CanonicalService_RejectsNonCloudRuntimeMode_ForWrites(ErpRuntimeMode mode)
+    public async Task CanonicalService_RejectsNonCloudRuntimeMode_ForReadsAndWrites(ErpRuntimeMode mode)
     {
         _runtimeModeMock.Setup(r => r.CurrentMode).Returns(mode);
+
+        var readResult = await _service.GetCanonicalProductsFeedAsync(null, null);
+        Assert.False(readResult.IsSuccess);
+        Assert.Equal(ErrorCode.NOT_FOUND, readResult.ErrorCode);
 
         var productRequest = new CanonicalProductConfigurationRequest(
             RequestId: Guid.NewGuid(), SourcePromptId: "prompt-mode", IdempotencyKey: "k-mode",
@@ -1089,79 +1164,44 @@ public class CanonicalCatalogServiceTests
     // =========================================================================
 
     [Fact]
-    public async Task GetCanonicalProductsFeedAsync_MapsAllFieldsCorrectly_IncludingConstantsAndUoms()
+    public async Task GetCanonicalProductsFeedAsync_DelegatesToUnifiedRepository_AndReturnsPagedResult()
     {
-        var product = CreateSampleProduct("PAN-500", "Panadol 500mg", lotTracking: true);
-        var uomList = product.Uoms.ToList();
-        uomList[1].Deactivate();
+        var dto = CreateSampleCanonicalProductDto(_orgId, "PAN-500", "Panadol 500mg", _fixedTime);
+        var seqCursor = CanonicalOutboxCursor.ForSequence(10).Encode();
 
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product> { product }, false));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(new[] { dto }, 1, 50, 1, seqCursor));
 
         var result = await _service.GetCanonicalProductsFeedAsync(null, null, 50);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
-        Assert.Single(result.Value.Items);
-
-        var dto = result.Value.Items[0];
-        Assert.Equal("canonical.Product", dto.Schema);
-        Assert.Equal("1.0", dto.Version);
-        Assert.Equal(_orgId, dto.OrganizationId);
-        Assert.Equal(product.ProductId, dto.Id);
-        Assert.Equal("PAN-500", dto.Sku);
-        Assert.Equal("1234567890123", dto.Barcode);
-        Assert.Equal("Panadol 500mg", dto.Name);
-        Assert.Equal(product.CategoryId, dto.CategoryId);
-        Assert.Equal("BOX", dto.BaseUomCode);
-        Assert.Equal(0.14m, dto.TaxRate);
-        Assert.True(dto.LotTrackingRequired);
-        Assert.True(dto.IsActive);
-        Assert.Equal(2, dto.SupportedConversions.Count);
-
-        var baseUom = dto.SupportedConversions.Single(u => u.IsBase);
-        Assert.Equal("BOX", baseUom.UomCode);
-        Assert.Equal(1m, baseUom.ConversionToBase);
-        Assert.Equal(25.50m, baseUom.SaleUnitPrice);
-        Assert.True(baseUom.IsActive);
-
-        var secondaryUom = dto.SupportedConversions.Single(u => !u.IsBase);
-        Assert.Equal("STRIP", secondaryUom.UomCode);
-        Assert.Equal(0.5m, secondaryUom.ConversionToBase);
-        Assert.False(secondaryUom.IsActive);
-    }
-
-    [Fact]
-    public async Task GetCanonicalProductsFeedAsync_ReturnsNullNextCursor_WhenHasNextPageIsFalse()
-    {
-        var p1 = CreateSampleProduct("P1", "Product 1");
-
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product> { p1 }, false));
-
-        var result = await _service.GetCanonicalProductsFeedAsync(null, null, 50);
-
-        Assert.True(result.IsSuccess);
-        Assert.Null(result.Value!.NextCursor);
+        Assert.Equal(1, result.Value.Page);
+        Assert.Equal(50, result.Value.PageSize);
+        Assert.Equal(1, result.Value.TotalCount);
+        Assert.Equal(seqCursor, result.Value.NextCursor);
+        var returnedDto = Assert.Single(result.Value.Items);
+        Assert.Equal(dto.Id, returnedDto.Id);
+        Assert.Equal("canonical.Product", returnedDto.Schema);
+        Assert.Equal("1.0", returnedDto.Version);
     }
 
     [Theory]
-    [InlineData(0, 50)]
-    [InlineData(-10, 50)]
+    [InlineData(0, 1)]
+    [InlineData(-10, 1)]
     [InlineData(2000, 1000)]
     public async Task GetCanonicalProductsFeedAsync_ClampsLimitCorrectly(int inputLimit, int expectedResolvedLimit)
     {
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, expectedResolvedLimit, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, expectedResolvedLimit, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, expectedResolvedLimit, 0, CanonicalOutboxCursor.ForSequence(0).Encode()));
 
         var result = await _service.GetCanonicalProductsFeedAsync(null, null, inputLimit);
 
         Assert.True(result.IsSuccess);
-        _productRepoMock.Verify(r => r.GetCanonicalFeedKeysetPageAsync(
-            _orgId, null, null, null, expectedResolvedLimit, It.IsAny<CancellationToken>()), Times.Once);
+        _canonicalStage2RepoMock.Verify(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId, null, null, expectedResolvedLimit, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -1170,16 +1210,26 @@ public class CanonicalCatalogServiceTests
         var since = DateTimeOffset.UtcNow.AddDays(-3);
         var cursorTime = DateTimeOffset.UtcNow.AddDays(-1);
         var cursorId = Guid.NewGuid();
-        var cursor = EncodeCursorBase64Url(cursorTime, cursorId);
+        var cursor = CanonicalOutboxCursor.ForKeyset(cursorTime, cursorId, 7).Encode();
 
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, since, cursorTime, cursorId, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+                _orgId,
+                since,
+                It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == cursorTime.ToUniversalTime() && c.PrimaryId == cursorId && c.HighWaterEventSeq == 7),
+                50,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0, CanonicalOutboxCursor.ForSequence(7).Encode()));
 
         var result = await _service.GetCanonicalProductsFeedAsync(since, cursor, 50);
 
         Assert.True(result.IsSuccess);
-        _productRepoMock.Verify(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, since, cursorTime, cursorId, 50, It.IsAny<CancellationToken>()), Times.Once);
+        _canonicalStage2RepoMock.Verify(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId,
+            since,
+            It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == cursorTime.ToUniversalTime() && c.PrimaryId == cursorId && c.HighWaterEventSeq == 7),
+            50,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // =========================================================================
@@ -1463,7 +1513,7 @@ public class CanonicalCatalogServiceTests
     [Fact]
     public async Task ConfigureProductAsync_IdempotentReplay_ReturnsStoredResponseWithoutReExecution()
     {
-        var cachedResult = new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Applied, Guid.NewGuid(), "PRODUCT", _fixedTime);
+        var cachedResult = new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Succeeded, Guid.NewGuid(), "PRODUCT", _fixedTime);
         _idempotencyServiceMock
             .Setup(i => i.CheckAsync<CanonicalProductConfigurationRequest, CanonicalWriteResultDto>(
                 "canonical.configuration.products", "idem-replay-001", null, It.IsAny<CanonicalProductConfigurationRequest>(), It.IsAny<CancellationToken>()))
@@ -1515,7 +1565,7 @@ public class CanonicalCatalogServiceTests
     [Fact]
     public async Task ConfigureReorderRuleAsync_IdempotentReplay_ReturnsStoredResponseWithoutReExecution()
     {
-        var cachedResult = new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Applied, Guid.NewGuid(), "PRODUCT_REORDER_RULE", _fixedTime);
+        var cachedResult = new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Succeeded, Guid.NewGuid(), "PRODUCT_REORDER_RULE", _fixedTime);
         _idempotencyServiceMock
             .Setup(i => i.CheckAsync<CanonicalReorderRuleConfigurationRequest, CanonicalWriteResultDto>(
                 "canonical.configuration.reorder-rules", "idem-rule-replay", _branchId, It.IsAny<CanonicalReorderRuleConfigurationRequest>(), It.IsAny<CancellationToken>()))
@@ -1575,56 +1625,64 @@ public class CanonicalCatalogServiceTests
     [Fact]
     public async Task GetCanonicalProductsFeedAsync_ReturnsEmptyResult_WhenNoProductsMatch()
     {
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        var seqCursor = CanonicalOutboxCursor.ForSequence(0).Encode();
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0, seqCursor));
 
         var result = await _service.GetCanonicalProductsFeedAsync(null, null, 50);
 
         Assert.True(result.IsSuccess);
         Assert.Empty(result.Value!.Items);
-        Assert.Null(result.Value.NextCursor);
+        Assert.Equal(seqCursor, result.Value.NextCursor);
     }
 
     [Fact]
     public async Task GetCanonicalProductsFeedAsync_HandlesPaginationAcrossFirstMiddleAndLastPages()
     {
-        var p1 = CreateSampleProduct("SKU-1", "Product 1");
-        var p2 = CreateSampleProduct("SKU-2", "Product 2");
+        var dto1 = CreateSampleCanonicalProductDto(_orgId, "SKU-1", "Product 1", _fixedTime);
+        var dto2 = CreateSampleCanonicalProductDto(_orgId, "SKU-2", "Product 2", _fixedTime.AddSeconds(1));
+        var page1Cursor = CanonicalOutboxCursor.ForKeyset(dto1.UpdatedAt, dto1.Id, 20).Encode();
+        var terminalSeqCursor = CanonicalOutboxCursor.ForSequence(20).Encode();
 
-        // Page 1: returns p1, hasNextPage = true
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, null, null, 1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product> { p1 }, true));
+        // Page 1: returns p1 with keyset cursor
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(_orgId, null, null, 1, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(new[] { dto1 }, 1, 1, 2, page1Cursor));
 
         var page1 = await _service.GetCanonicalProductsFeedAsync(null, null, 1);
         Assert.True(page1.IsSuccess);
         Assert.Single(page1.Value!.Items);
-        Assert.NotNull(page1.Value.NextCursor);
+        Assert.Equal(page1Cursor, page1.Value.NextCursor);
 
-        // Page 2: returns p2, hasNextPage = false (last page)
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, null, p1.UpdatedAt, p1.ProductId, 1, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product> { p2 }, false));
+        // Page 2: returns p2 with terminal sequence cursor
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+                _orgId,
+                null,
+                It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == dto1.UpdatedAt && c.PrimaryId == dto1.Id && c.HighWaterEventSeq == 20),
+                1,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(new[] { dto2 }, 1, 1, 2, terminalSeqCursor));
 
         var page2 = await _service.GetCanonicalProductsFeedAsync(null, page1.Value.NextCursor, 1);
         Assert.True(page2.IsSuccess);
         Assert.Single(page2.Value!.Items);
-        Assert.Null(page2.Value.NextCursor); // Last page has null next cursor
+        Assert.Equal(terminalSeqCursor, page2.Value.NextCursor);
     }
 
     [Theory]
     [InlineData("not-base64-at-all!@#")]
-    [InlineData("YWJj")] // "abc" in base64, missing colon separator
-    [InlineData("bm90LWEtdmFsaWQtdGlja3M6bm90LWEtZ3VpZA")] // valid base64url but invalid ticks and guid
+    [InlineData("YWJj")] // "abc" in base64, not JSON
+    [InlineData("bm90LWEtdmFsaWQtdGlja3M6bm90LWEtZ3VpZA")] // valid base64url but non-JSON
     public async Task GetCanonicalProductsFeedAsync_RejectsCorruptedOrTamperedCursor_WithValidationError(string corruptedCursor)
     {
         var result = await _service.GetCanonicalProductsFeedAsync(null, corruptedCursor, 50);
 
         Assert.False(result.IsSuccess);
         Assert.Equal(ErrorCode.VALIDATION_ERROR, result.ErrorCode);
-        _productRepoMock.Verify(r => r.GetCanonicalFeedKeysetPageAsync(
-            It.IsAny<Guid>(), It.IsAny<DateTimeOffset?>(), It.IsAny<DateTimeOffset?>(), It.IsAny<Guid?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _canonicalStage2RepoMock.Verify(r => r.GetUnifiedCanonicalProductsPageAsync(
+            It.IsAny<Guid>(), It.IsAny<DateTimeOffset?>(), It.IsAny<CanonicalOutboxCursor?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -1633,16 +1691,26 @@ public class CanonicalCatalogServiceTests
         var since = DateTimeOffset.UtcNow.AddDays(-7);
         var cursorTime = DateTimeOffset.UtcNow.AddDays(-2);
         var cursorId = Guid.NewGuid();
-        var cursor = EncodeCursorBase64Url(cursorTime, cursorId);
+        var cursor = CanonicalOutboxCursor.ForKeyset(cursorTime, cursorId, 9).Encode();
 
-        _productRepoMock
-            .Setup(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, since, cursorTime, cursorId, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+                _orgId,
+                since,
+                It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == cursorTime.ToUniversalTime() && c.PrimaryId == cursorId && c.HighWaterEventSeq == 9),
+                50,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0, CanonicalOutboxCursor.ForSequence(9).Encode()));
 
         var result = await _service.GetCanonicalProductsFeedAsync(since, cursor, 50);
 
         Assert.True(result.IsSuccess);
-        _productRepoMock.Verify(r => r.GetCanonicalFeedKeysetPageAsync(_orgId, since, cursorTime, cursorId, 50, It.IsAny<CancellationToken>()), Times.Once);
+        _canonicalStage2RepoMock.Verify(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId,
+            since,
+            It.Is<CanonicalOutboxCursor>(c => c.IsKeyset && c.Timestamp == cursorTime.ToUniversalTime() && c.PrimaryId == cursorId && c.HighWaterEventSeq == 9),
+            50,
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -1693,15 +1761,16 @@ public class CanonicalCatalogServiceTests
             .Callback(() => hasActive = false)
             .Returns(Task.CompletedTask);
 
-        _productRepoMock.Setup(r => r.GetCanonicalFeedKeysetPageAsync(
-            _orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock.Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId, null, null, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0));
 
         var service = new CanonicalCatalogService(
             _productRepoMock.Object, _categoryRepoMock.Object, _uomRepoMock.Object, _reorderRuleRepoMock.Object,
             _branchRepoMock.Object, uowMock.Object, _tenantContextMock.Object, _currentUserMock.Object,
             _runtimeModeMock.Object, _dateTimeProviderMock.Object, _idempotencyServiceMock.Object,
-            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object);
+            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
 
         var result = await service.GetCanonicalProductsFeedAsync(null, null, 50);
 
@@ -1717,15 +1786,16 @@ public class CanonicalCatalogServiceTests
         var uowMock = new Mock<IUnitOfWork>();
         uowMock.Setup(u => u.HasActiveTransaction).Returns(true);
 
-        _productRepoMock.Setup(r => r.GetCanonicalFeedKeysetPageAsync(
-            _orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
-            .ReturnsAsync((new List<Product>(), false));
+        _canonicalStage2RepoMock.Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId, null, null, 50, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalProductDto>(Array.Empty<CanonicalProductDto>(), 1, 50, 0));
 
         var service = new CanonicalCatalogService(
             _productRepoMock.Object, _categoryRepoMock.Object, _uomRepoMock.Object, _reorderRuleRepoMock.Object,
             _branchRepoMock.Object, uowMock.Object, _tenantContextMock.Object, _currentUserMock.Object,
             _runtimeModeMock.Object, _dateTimeProviderMock.Object, _idempotencyServiceMock.Object,
-            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object);
+            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
 
         var result = await service.GetCanonicalProductsFeedAsync(null, null, 50);
 
@@ -1743,7 +1813,8 @@ public class CanonicalCatalogServiceTests
             _productRepoMock.Object, _categoryRepoMock.Object, _uomRepoMock.Object, _reorderRuleRepoMock.Object,
             _branchRepoMock.Object, uowMock.Object, _tenantContextMock.Object, _currentUserMock.Object,
             _runtimeModeMock.Object, _dateTimeProviderMock.Object, _idempotencyServiceMock.Object,
-            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object);
+            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
 
         // Invalid cursor triggers in-memory validation failure
         var result = await service.GetCanonicalProductsFeedAsync(null, "invalid-cursor-not-base64", 50);
@@ -1767,15 +1838,16 @@ public class CanonicalCatalogServiceTests
             .Callback(() => hasActive = false)
             .Returns(Task.CompletedTask);
 
-        _productRepoMock.Setup(r => r.GetCanonicalFeedKeysetPageAsync(
-            _orgId, null, null, null, 50, It.IsAny<CancellationToken>()))
+        _canonicalStage2RepoMock.Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId, null, null, 50, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Keyset query error"));
 
         var service = new CanonicalCatalogService(
             _productRepoMock.Object, _categoryRepoMock.Object, _uomRepoMock.Object, _reorderRuleRepoMock.Object,
             _branchRepoMock.Object, uowMock.Object, _tenantContextMock.Object, _currentUserMock.Object,
             _runtimeModeMock.Object, _dateTimeProviderMock.Object, _idempotencyServiceMock.Object,
-            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object);
+            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.GetCanonicalProductsFeedAsync(null, null, 50));
 
@@ -1802,15 +1874,16 @@ public class CanonicalCatalogServiceTests
             .Callback(() => hasActive = false)
             .Returns(Task.CompletedTask);
 
-        _productRepoMock.Setup(r => r.GetCanonicalFeedKeysetPageAsync(
-            _orgId, null, null, null, 50, cts.Token))
+        _canonicalStage2RepoMock.Setup(r => r.GetUnifiedCanonicalProductsPageAsync(
+            _orgId, null, null, 50, cts.Token))
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
         var service = new CanonicalCatalogService(
             _productRepoMock.Object, _categoryRepoMock.Object, _uomRepoMock.Object, _reorderRuleRepoMock.Object,
             _branchRepoMock.Object, uowMock.Object, _tenantContextMock.Object, _currentUserMock.Object,
             _runtimeModeMock.Object, _dateTimeProviderMock.Object, _idempotencyServiceMock.Object,
-            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object);
+            _auditLoggerMock.Object, _outboxServiceMock.Object, _nonLotBatchInitializerMock.Object, _usageCheckerMock.Object,
+            _canonicalStage2RepoMock.Object);
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.GetCanonicalProductsFeedAsync(null, null, 50, cts.Token));
 

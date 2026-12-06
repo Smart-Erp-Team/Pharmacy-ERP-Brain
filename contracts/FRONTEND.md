@@ -1,9 +1,9 @@
-# PharmacyERP — Stage 1 (Live) + Stage 2 (Target) Frontend ↔ Backend Integration Guide
+# PharmacyERP — Stage 1 (Live) + Stage 2 (Live) Frontend ↔ Backend Integration Guide
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 18 Target Endpoints):** Appended verbatim from the 4 reconciled Stage 2 backend specs (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` live Stage 1 + `18` target Stage 2).
-> - **ZERO Stage 3 Purchasing Scope:** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) is excluded.
+> - **Stage 2 (`x-stage: 2`, 18 Live Endpoints):** Appended verbatim from the 4 reconciled Stage 2 backend specs (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` live Stage 1 + `18` live Stage 2).
+> - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
 
 ---
 
@@ -11,9 +11,9 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Target) OpenAPI 3.0.4 specification — **66 total endpoints** (**48 live Stage 1** + **18 target Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
-| [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`) + Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` appended in `canonical.json`). |
-| [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 untouched Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`). |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **66 total endpoints** (**48 live Stage 1** + **18 live Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
+| [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
 - Generate frontend TypeScript types into `apps/erp-frontend/src/types/generated` directly from `openapi.erp.yaml` and `schemas/*.json`. Never hand-write divergent DTO types.
 
@@ -27,7 +27,7 @@ Enforced by `RuntimeModeGuardMiddleware` **before authentication and authorizati
 | --- | :---: | :---: | --- |
 | `GET /.well-known/jwks.json` | ✅ | ✅ | Public RS256 JWKS (`application/jwk-set+json`) |
 | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /api/v1/auth/me` | ✅ | ✅ | **Auth IS allowed on `BranchLocal`** (branch-locked to `ENROLLED_BRANCH_ID`) |
-| `GET /api/v1/canonical/capabilities` | ✅ | ✅ | Public. `Cloud`: `reads: 2, writes: 2`; `BranchLocal`: `reads: [], writes: []` |
+| `GET /api/v1/canonical/capabilities` | ✅ | ✅ | Public. `Cloud`: `stage: 2, reads: 5, writes: 2`; `BranchLocal`: `stage: 2, reads: [], writes: []` |
 | `POST /api/v1/organizations` | ✅ | ❌ (`404`) | `PlatformProvisionerOnly` |
 | `POST /api/v1/branch-enrollment` | ✅ | ❌ (`404`) | Public single-use enrollment token redemption |
 | `GET /api/v1/branches`, `GET /api/v1/branches/{id}` | ✅ | ✅ | All 3 roles within authorized branches |
@@ -36,11 +36,13 @@ Enforced by `RuntimeModeGuardMiddleware` **before authentication and authorizati
 | `POST/PATCH /api/v1/users*`, `POST /api/v1/users/{id}/password-reset`, `POST /api/v1/users/{id}/revoke-sessions`, `POST/PATCH /api/v1/employees*` | ✅ | ❌ (`404`) | Cloud administration only |
 | `GET /api/v1/product-categories*`, `GET /api/v1/products*`, `GET /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | ✅ | ✅ | All 3 roles (reorder rule requires branch access) |
 | `POST/PATCH /api/v1/product-categories*`, `POST/PATCH /api/v1/products*`, `PUT /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | ✅ | ❌ (`404`) | `Admin,Pharmacist` on Cloud |
-| `GET/POST/PATCH /api/v1/inventory/locations*` | ✅ | ✅ | Reads: all 3 roles; Writes: `Admin,Pharmacist` |
-| `GET /api/v1/inventory/batches`, `/balances`, `/summary` | ✅ | ✅ | All 3 roles (`batches` is org-scoped; `balances`/`summary` branch-scoped) |
+| `GET /api/v1/inventory/locations` | ✅ | ✅ | Reads: all 3 roles (`Admin`, `Pharmacist`, `Cashier`) |
+| `POST/PATCH /api/v1/inventory/locations*` | ✅ | ❌ (`404`) | **`Cloud`-only** (`GA-018`); `Admin,Pharmacist` + branch access (replicated one-way to `BranchLocal`) |
+| `GET /api/v1/inventory/batches`, `/balances`, `/summary` | ✅ | ✅ | All 3 operational roles (`CanonicalReader` rejected with `403 FORBIDDEN`) |
 | `GET /api/v1/inventory/transactions` | ✅ | ✅ | `Admin,Pharmacist` only (`Cashier` -> `403 FORBIDDEN`) |
 | `POST /api/v1/inventory/adjustments` | ❌ (`404`) | ✅ | **`BranchLocal`-only**; `Admin,Pharmacist` + branch access |
-| `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory`, `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | ✅ | ❌ (`404`) | External/Brain boundary; `Admin,Pharmacist` only (`Cashier` -> `403 FORBIDDEN`) |
+| `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory` | ✅ | ❌ (`404`) | External/Brain boundary; `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) |
+| `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | ✅ | ❌ (`404`) | External/Brain boundary; `Admin,Pharmacist` only (`Cashier` -> `403 FORBIDDEN`) |
 
 ---
 
@@ -61,7 +63,7 @@ Both endpoints return `LoginResponse`:
     "role": "Admin",
     "branch_scope": "ALL",
     "branch_ids": [],
-    "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"],
+    "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"],
     "runtime_mode": "Cloud"
   },
   "token_type": "Bearer",
@@ -82,13 +84,13 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 
 - **`BranchLocal` Scope Downgrade:** In `BranchLocal` mode, even an `ALL`-scope Org Admin receives `branch_scope: "ASSIGNED"`, `branch_ids: [ENROLLED_BRANCH_ID]`, and `runtime_mode: "BranchLocal"` in both `LoginResponse.user` and `GET /api/v1/auth/me`. Non-`ALL` users without access to `ENROLLED_BRANCH_ID` receive `403 FORBIDDEN_BRANCH` on login/refresh.
 
-### 3.3 Exact Emitted JWT `scopes[]` per Role (Stage 1 Closed Vocabulary)
+### 3.3 Exact Emitted JWT `scopes[]` per Role (Stage 2 Live Closed Vocabulary)
 
 | Role | Exact Emitted `scopes[]` | Important Notes |
 | --- | --- | --- |
-| `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"]` | Does **not** emit `branch:admin` or `employee:admin`. |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read"]` | **Excludes `sales:write`**; denied (`403`) on `/employees`. |
-| `Cashier` | `["inventory:read", "sales:read", "sales:write"]` | Denied (`403`) on `/employees`, `/inventory/transactions`, `/canonical/inventory`, and all catalog/inventory writes. |
+| `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` *(Cloud + `ALL`)* · omits `"sync:retry"` on `ASSIGNED` / `BranchLocal` | Does **not** emit `branch:admin` or `employee:admin`; `"sync:retry"` is exclusive to Org Admin (`ALL`) on `Cloud`. |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "return:read", "return:write"]` | **Excludes `sales:write`**; denied (`403`) on `/employees`. |
+| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Denied (`403`) on `/employees`, `/inventory/transactions`, `/canonical/*`, and all catalog/inventory writes. |
 
 ---
 
@@ -107,12 +109,13 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 | `GET /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | ✅ | ✅ | ✅ | Direct `ReorderRuleDto` (no `{ rule }` wrapper) + branch access |
 | `PUT /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | ✅ | ✅ | ❌ (`403`) | `Cloud`-only + branch access |
 | `GET /api/v1/inventory/locations` | ✅ | ✅ | ✅ | Branch access required (`branch_id` required query param) |
-| `POST/PATCH /api/v1/inventory/locations*` | ✅ | ✅ | ❌ (`403`) | Both runtimes + branch access |
+| `POST/PATCH /api/v1/inventory/locations*` | ✅ | ✅ | ❌ (`403`) | **`Cloud`-only** (`404` on `BranchLocal`) + branch access |
 | `GET /api/v1/inventory/batches` | ✅ | ✅ | ✅ | Org-scoped (no `branch_id` filter) |
 | `GET /api/v1/inventory/balances`, `GET /api/v1/inventory/summary` | ✅ | ✅ | ✅ | Branch access required (`balances` is `PagedResult<StockBalanceDto>` with `row_version`) |
 | `GET /api/v1/inventory/transactions` | ✅ | ✅ | ❌ (`403`) | Protects `unit_cost_base`; branch access required |
 | `POST /api/v1/inventory/adjustments` | ✅ | ✅ | ❌ (`403`) | **`BranchLocal`-only** (`Cloud` returns `404`); supports `OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `REVERSAL` |
-| `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory`, `POST/PUT /api/v1/canonical/configuration/*` | ✅ | ✅ | ❌ (`403`) | `Cloud`-only; external/Brain contract |
+| `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory` | ✅ | ✅ | ❌ (`403`) | `Cloud`-only; `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) |
+| `POST/PUT /api/v1/canonical/configuration/*` | ✅ | ✅ | ❌ (`403`) | `Cloud`-only; `Admin,Pharmacist` only |
 
 ---
 
@@ -133,10 +136,10 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
   - Query params: `page` (default `1`, min `1`), `page_size` (default `25`, `1..200`). Out-of-range values return **`422 VALIDATION_ERROR`**.
   - Applies to: `GET /branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, `/inventory/batches`, `/inventory/balances`, `/inventory/transactions`.
 - **Unpaginated ERP List:** `GET /api/v1/products/{id}/uoms` returns raw `ProductUomDto[]` (`include_inactive` defaults to `false`).
-- **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `50`, `1..1000`, returns `CanonicalProductFeedPageDto`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
+- **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalProductDto>`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
 
 ### 5.3 `Idempotency-Key` Rules
-- **17 body-bearing mutating endpoints:** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
+- **25 body-bearing mutating endpoints (`20` Stage 1 + `5` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
 - **2 bodyless mutating endpoints:** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` **require** the `Idempotency-Key` HTTP header.
 - **Exempt:** `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Responses:**
@@ -184,10 +187,11 @@ Every error response returns `ApiErrorEnvelopeDto`:
 | `OUT_OF_STOCK` | **409** | `ADJUSTMENT_OUT` or outbound `REVERSAL` exceeding `on_hand_qty_base`. |
 | `IDEMPOTENCY_MISMATCH` | **409** | Same `Idempotency-Key` reused with a different payload. Generate a fresh key for a new request. |
 | `VALIDATION_ERROR` | **422** | Field, type, enum, pagination, or domain invariant validation failure. Map `details[].field` to form controls. |
-| `EXPIRY_POLICY_VIOLATION` | **422** | Expiry/shelf-life policy violation. |
+| `EXPIRY_POLICY_VIOLATION` | **422** | Expiry/shelf-life policy violation (including returning expired stock with `RESTOCK`). |
+| `SYNC_CURSOR_EXPIRED` | **409** | Pull cursor `since_cursor` on `GET /api/v1/sync/changes` fell behind Cloud's retention floor; trigger `/sync/bootstrap`. |
 | `INTERNAL_SERVER_ERROR` | **500** | Unhandled server exception. Retry safely with the same `Idempotency-Key`. |
 
-*(Note: `410 GONE` does not exist in Stage 1.)*
+*(Note: `410 GONE` does not exist in Stage 1 or Stage 2.)*
 
 ---
 
@@ -262,13 +266,13 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 
 ---
 
-## 9. Stage 2 Activation Deltas (Effective When `stage2-dev` Launches)
+## 9. Stage 2 Activation Status (Live on `stage2-dev`)
 
-All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 backend (`main`) today**. When `stage2-dev` launches, the following 4 Stage 1 → Stage 2 evolutions take effect on the live API:
+All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 backend (`main`) today**. The following 4 Stage 1 → Stage 2 evolutions are active in the current live API:
 
-| # | Contract Area | Live Stage 1 (`main`) Behavior | Effective When `stage2-dev` Launches |
+| # | Contract Area | Stage 1 Baseline Behavior | Live Stage 2 (`stage2-dev`) |
 | :---: | :--- | :--- | :--- |
 | **1** | **Error Codes** (`ApiErrorEnvelopeDto.error.code`) | 11 `ErrorCode` values + `INTERNAL_SERVER_ERROR` | Adds **`"SYNC_CURSOR_EXPIRED"`** (`HTTP 409 Conflict`) for expired pull cursors on `GET /api/v1/sync/changes` (`AH-01`, `AH-06`). |
 | **2** | **`GET /api/v1/canonical/capabilities`** | `stage: 1`; `Cloud`: `2` reads (`products`, `inventory`), `2` writes (`configuration.products`, `configuration.reorder-rules`); `BranchLocal`: `[]` / `[]` | **`stage: 2`**; `Cloud`: **`5` reads** (`products`, `inventory`, `sales`, `orders`, `returns`), `2` writes (unchanged — zero Stage 2 canonical writes); `BranchLocal`: stays `[]` / `[]` (`AS-07`). |
-| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `CanonicalProductFeedPageDto` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 5 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only (`AS-05`..`AS-07`). |
+| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `PagedResult<CanonicalProductDto>` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 5 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only (`AS-05`..`AS-07`). |
 | **4** | **Emitted JWT `scopes[]`** (`LoginResponse.user.scopes` & `GET /api/v1/auth/me`) | `Admin` (5), `Pharmacist` (3), `Cashier` (3) | Adds **`"return:read"`** and **`"return:write"`** to `Admin`, `Pharmacist`, and `Cashier`, plus **`"sync:retry"`** exclusively for `Admin` (`BranchScope.ALL` on `Cloud` only) (`AH-06`). |

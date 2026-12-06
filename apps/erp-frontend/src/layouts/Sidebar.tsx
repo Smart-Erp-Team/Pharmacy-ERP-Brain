@@ -2,6 +2,7 @@ import { NavLink } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { Badge } from '../components/ui/Badge';
 import { useAuth } from '../hooks/useAuth';
+import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import { describeBranchScope } from '../lib/auth/permissions';
 import { getVisibleNavGroups, NAV_GROUPS } from './navItems';
 
@@ -19,8 +20,17 @@ export function Sidebar() {
     scopes,
     logout,
   } = useAuth();
+  const capabilitiesQuery = useCapabilitiesQuery();
+  const stage = capabilitiesQuery.isError
+    ? null
+    : (capabilitiesQuery.data?.stage ?? null);
 
-  const groups = getVisibleNavGroups(NAV_GROUPS, { roles, scopes, runtime });
+  const groups = getVisibleNavGroups(NAV_GROUPS, {
+    roles,
+    scopes,
+    runtime,
+    stage,
+  });
   const username = currentUser?.username ?? 'Unavailable';
   const roleLabel = roles.length > 0 ? roles.join(', ') : 'Unavailable';
   const branchLabel =

@@ -41,8 +41,11 @@ public static class DependencyInjection
         services.AddSingleton<IDevRequestErrorLogWriter, FileDevRequestErrorLogWriter>();
         services.AddCors();
         services.AddOptions<CorsOptions>()
-            .Configure<IConfiguration>((options, configuration) =>
+            .Configure<IConfiguration, IServiceProvider>((options, configuration, serviceProvider) =>
             {
+                var environment = serviceProvider.GetService<IHostEnvironment>();
+                var isDevelopment = environment?.IsDevelopment() == true;
+
                 options.AddPolicy(DefaultCorsPolicyName, policy =>
                 {
                     var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()?
@@ -50,20 +53,30 @@ public static class DependencyInjection
                         .Select(origin => origin.Trim())
                         .ToArray();
 
-                    if (allowedOrigins is null
+                    var hasWildcardOrEmpty = allowedOrigins is null
                         || allowedOrigins.Length == 0
-                        || allowedOrigins.Any(origin => string.Equals(origin, "*", StringComparison.Ordinal)))
+                        || allowedOrigins.Any(origin => string.Equals(origin, "*", StringComparison.Ordinal));
+
+                    if (hasWildcardOrEmpty)
                     {
-                        policy
-                            .SetIsOriginAllowed(_ => true)
-                            .AllowAnyHeader()
-                            .AllowAnyMethod()
-                            .AllowCredentials();
+                        if (isDevelopment)
+                        {
+                            policy
+                                .SetIsOriginAllowed(_ => true)
+                                .AllowAnyHeader()
+                                .AllowAnyMethod()
+                                .AllowCredentials();
+                        }
+                        else
+                        {
+                            // Fail closed outside Development when AllowedOrigins is missing, empty, or contains "*".
+                            policy.SetIsOriginAllowed(_ => false);
+                        }
                     }
                     else
                     {
                         policy
-                            .WithOrigins(allowedOrigins)
+                            .WithOrigins(allowedOrigins!)
                             .AllowAnyHeader()
                             .AllowAnyMethod()
                             .AllowCredentials();
@@ -168,6 +181,27 @@ public static class DependencyInjection
                             return;
                         }
 
+                        var tokenType = principal.FindFirst("token_type")?.Value;
+                        var extractedRoles = JwtClaimValueExtractor.ExtractRoles(principal);
+                        var isServiceToken = string.Equals(tokenType, CanonicalReaderServiceTokenValidator.ServiceTokenType, StringComparison.Ordinal);
+                        var claimsCanonicalReader = extractedRoles.Any(role =>
+                                string.Equals(role, CanonicalReaderServiceTokenValidator.CanonicalReaderRole, StringComparison.OrdinalIgnoreCase))
+                            || principal.IsInRole(CanonicalReaderServiceTokenValidator.CanonicalReaderRole);
+
+                        // Short-lived .NET-issued CanonicalReader service tokens are not backed by a USER_ACCOUNT row
+                        // or security_stamp; evaluate them BEFORE the PlatformProvisioner exemption so mixed-role
+                        // or malformed service tokens can never bypass validation.
+                        if (isServiceToken || claimsCanonicalReader)
+                        {
+                            if (!CanonicalReaderServiceTokenValidator.TryValidate(principal, out var failureReason))
+                            {
+                                context.Fail(failureReason);
+                                return;
+                            }
+
+                            return;
+                        }
+
                         var isPlatformProvisioner = principal.IsInRole("PlatformProvisioner")
                             || principal.FindAll("roles").Any(claim => string.Equals(claim.Value, "PlatformProvisioner", StringComparison.Ordinal));
                         var orgClaim = principal.FindFirst("organization_id")?.Value;
@@ -223,6 +257,10 @@ public static class DependencyInjection
                 [new OpenApiSecuritySchemeReference("Bearer", document)] = []
             });
             options.OperationFilter<IdempotencyKeyHeaderOperationFilter>();
+            options.OperationFilter<BranchEnrollmentHeaderOperationFilter>();
+            options.OperationFilter<CreatedResponseLocationHeaderOperationFilter>();
+            options.OperationFilter<Stage2ContractOperationFilter>();
+            options.SchemaFilter<Stage2ContractSchemaFilter>();
             options.DocumentFilter<Stage1OpenApiDocumentFilter>();
         });
         return services;

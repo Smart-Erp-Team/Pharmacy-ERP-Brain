@@ -46,11 +46,35 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
         builder.HasIndex(x => new { x.OrganizationId, x.BranchId, x.TransactionType, x.IdempotencyKey }).IsUnique();
         builder.HasIndex(x => new { x.OrganizationId, x.BranchId, x.PostedAt, x.InventoryTxnId });
 
+        // Partial unique indexes enforce at-most-one ledger posting per sales order or sales return movement type.
+        builder.HasIndex(x => new { x.OrganizationId, x.SalesOrderId }, "IX_INVENTORY_TXN_org_sales_order_sale_issue")
+            .IsUnique()
+            .HasFilter("transaction_type = 'SALE_ISSUE' AND sales_order_id IS NOT NULL");
+
+        builder.HasIndex(x => new { x.OrganizationId, x.SalesReturnId }, "IX_INVENTORY_TXN_org_sales_return_in")
+            .IsUnique()
+            .HasFilter("transaction_type = 'SALES_RETURN_IN' AND sales_return_id IS NOT NULL");
+
+        builder.HasIndex(x => new { x.OrganizationId, x.SalesReturnId }, "IX_INVENTORY_TXN_org_sales_return_scrap_out")
+            .IsUnique()
+            .HasFilter("transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL");
+
+        builder.HasIndex(x => new { x.OrganizationId, x.ReversesInventoryTxnId }, "IX_INVENTORY_TXN_org_reverses_txn")
+            .IsUnique()
+            .HasFilter("reverses_inventory_txn_id IS NOT NULL AND status <> 'CANCELLED'");
+
         // Check Constraints
         builder.ToTable(t =>
         {
             t.HasCheckConstraint("CK_INVENTORY_TXN_status", "status IN ('DRAFT', 'POSTED', 'CANCELLED')");
             t.HasCheckConstraint("CK_INVENTORY_TXN_type", "transaction_type IN ('OPENING_BALANCE', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'SALE_ISSUE', 'SALES_RETURN_IN', 'PURCHASE_RECEIPT', 'VENDOR_RETURN_OUT', 'SCRAP_OUT', 'REVERSAL')");
+            t.HasCheckConstraint(
+                "CK_INVENTORY_TXN_source_links",
+                "(transaction_type = 'SALE_ISSUE' AND sales_order_id IS NOT NULL AND sales_return_id IS NULL AND purchase_order_id IS NULL AND vendor_return_id IS NULL) " +
+                "OR (transaction_type IN ('SALES_RETURN_IN', 'SCRAP_OUT') AND sales_return_id IS NOT NULL AND sales_order_id IS NULL AND purchase_order_id IS NULL AND vendor_return_id IS NULL) " +
+                "OR (transaction_type = 'PURCHASE_RECEIPT' AND purchase_order_id IS NOT NULL AND sales_order_id IS NULL AND sales_return_id IS NULL AND vendor_return_id IS NULL) " +
+                "OR (transaction_type = 'VENDOR_RETURN_OUT' AND vendor_return_id IS NOT NULL AND sales_order_id IS NULL AND sales_return_id IS NULL AND purchase_order_id IS NULL) " +
+                "OR (transaction_type IN ('OPENING_BALANCE', 'ADJUSTMENT_IN', 'ADJUSTMENT_OUT', 'REVERSAL') AND sales_order_id IS NULL AND sales_return_id IS NULL AND purchase_order_id IS NULL AND vendor_return_id IS NULL)");
         });
 
         // Composite Foreign Keys
@@ -70,6 +94,20 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
             .WithMany()
             .HasForeignKey(x => new { x.OrganizationId, x.ReversesInventoryTxnId })
             .HasPrincipalKey(x => new { x.OrganizationId, x.InventoryTxnId })
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SalesOrder>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.BranchId, x.SalesOrderId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.BranchId, x.SalesOrderId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<SalesReturn>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.BranchId, x.SalesReturnId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.BranchId, x.ReturnId })
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

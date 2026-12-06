@@ -1,3 +1,6 @@
+using System.Reflection;
+using Microsoft.Extensions.DependencyInjection;
+
 namespace PharmacyERP.Application.Features.Identity.Services.Implementations;
 
 /// <summary>
@@ -6,6 +9,7 @@ namespace PharmacyERP.Application.Features.Identity.Services.Implementations;
 /// </summary>
 public sealed class OrganizationProvisioningService : IOrganizationProvisioningService
 {
+    private const string CreateOrganizationScope = "identity.organization.create";
     private readonly IOrganizationRepository _organizations;
     private readonly IBranchRepository _branches;
     private readonly IEmployeeRepository _employees;
@@ -20,15 +24,17 @@ public sealed class OrganizationProvisioningService : IOrganizationProvisioningS
     private readonly ITenantContext _tenant;
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
+    private readonly IServiceScopeFactory? _scopeFactory;
 
     public OrganizationProvisioningService(IOrganizationRepository organizations, IBranchRepository branches,
         IEmployeeRepository employees, IUserAccountRepository users, IGenericRepository<OutboxEventCursor> cursors,
         IPasswordHasherService passwords, IBranchDefaultLocationSeeder locationSeeder, IUnitOfWork unitOfWork,
-        IAuditLogger audit, IOutboxService outbox, IIdempotencyService idempotency, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock)
+        IAuditLogger audit, IOutboxService outbox, IIdempotencyService idempotency, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock,
+        IServiceScopeFactory? scopeFactory = null)
     {
         _organizations = organizations; _branches = branches; _employees = employees; _users = users; _cursors = cursors;
         _passwords = passwords; _locationSeeder = locationSeeder; _unitOfWork = unitOfWork; _audit = audit;
-        _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock;
+        _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; _scopeFactory = scopeFactory;
     }
 
     public async Task<Result<OrganizationDto>> CreateAsync(CreateOrganizationRequest request, CancellationToken ct = default)
@@ -68,43 +74,21 @@ public sealed class OrganizationProvisioningService : IOrganizationProvisioningS
             return IdentityResults.ValidationFailure<OrganizationDto>(exception);
         }
 
+        // Probe globally under the database's explicit system-bypass setting, then use tenant RLS for writes.
+        var discoveryResult = await ProbeExistingOrganizationOrReplayAsync(idempotencyKey, normalizedRequest, ct);
+        if (discoveryResult is not null)
+        {
+            return discoveryResult;
+        }
+
+        _tenant.SetTenant(organization.OrganizationId);
+        await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            // Probe globally under the database's explicit system-bypass setting, then use tenant RLS for writes.
-            _tenant.AllowSystemBypass();
-            await _unitOfWork.BeginTransactionAsync(ct);
-            bool exists;
-            try
-            {
-                try
-                {
-                    var idempotencyCheck = await _idempotency.CheckGlobalAsync<CreateOrganizationRequest, OrganizationDto>(
-                        "identity.organization.create", idempotencyKey, normalizedRequest, ct);
-                    if (idempotencyCheck.IsReplay && idempotencyCheck.ReplayedResponse is not null)
-                    {
-                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                        return Result<OrganizationDto>.Success(idempotencyCheck.ReplayedResponse);
-                    }
-                }
-                catch (IntegrationDomainException ex) when (string.Equals(ex.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
-                {
-                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                    return IdentityResults.Failure<OrganizationDto>(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
-                }
+            // Re-acquire the same global advisory lock inside the write transaction so concurrent
+            // creates sharing an Idempotency-Key serialize cleanly across the discovery/write boundary.
+            await _idempotency.AcquireGlobalLockAsync(CreateOrganizationScope, idempotencyKey, ct);
 
-                exists = await _organizations.ExistsByCodeAsync(normalizedRequest.OrganizationCode, ct);
-            }
-            catch
-            {
-                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                throw;
-            }
-            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            if (exists)
-                return IdentityResults.Failure<OrganizationDto>(ErrorCode.CONFLICT, ErrorMessages.DuplicateOrganizationCode);
-
-            _tenant.SetTenant(organization.OrganizationId);
-            await _unitOfWork.BeginTransactionAsync(ct);
             await _organizations.AddAsync(organization, ct);
             await _cursors.AddAsync(new OutboxEventCursor(organization.OrganizationId), ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -129,17 +113,123 @@ public sealed class OrganizationProvisioningService : IOrganizationProvisioningS
                 employee.EmployeeId,
                 admin.UserId,
                 EnrollmentSetupState: "PENDING");
-            await _idempotency.PersistResponseAsync("identity.organization.create", idempotencyKey, null, normalizedRequest, dto, ct);
+            await _idempotency.PersistResponseAsync(CreateOrganizationScope, idempotencyKey, null, normalizedRequest, dto, ct);
 
             await _unitOfWork.CommitTransactionAsync(ct);
 
             return Result<OrganizationDto>.Success(dto);
+        }
+        catch (Exception ex) when (IsUniqueConstraintViolation(ex))
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+
+            // A concurrent request committed between discovery and write lock acquisition;
+            // re-probe in a fresh unbound scope under system bypass to replay the committed OrganizationDto or return 409.
+            var replayOrConflict = await ProbeInFreshScopeAsync(idempotencyKey, normalizedRequest, ct);
+            if (replayOrConflict is not null)
+            {
+                return replayOrConflict;
+            }
+
+            throw;
         }
         catch
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             throw;
         }
+    }
+
+    private Task<Result<OrganizationDto>?> ProbeInFreshScopeAsync(
+        string idempotencyKey,
+        CreateOrganizationRequest normalizedRequest,
+        CancellationToken ct)
+    {
+        if (_scopeFactory is null)
+        {
+            return ProbeExistingOrganizationOrReplayAsync(idempotencyKey, normalizedRequest, ct);
+        }
+
+        return ProbeWithScopeAsync(_scopeFactory, idempotencyKey, normalizedRequest, ct);
+    }
+
+    private static async Task<Result<OrganizationDto>?> ProbeWithScopeAsync(
+        IServiceScopeFactory scopeFactory,
+        string idempotencyKey,
+        CreateOrganizationRequest normalizedRequest,
+        CancellationToken ct)
+    {
+        using var scope = scopeFactory.CreateScope();
+        var tenant = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var idempotency = scope.ServiceProvider.GetRequiredService<IIdempotencyService>();
+        var organizations = scope.ServiceProvider.GetRequiredService<IOrganizationRepository>();
+
+        return await ProbeExistingOrganizationOrReplayCoreAsync(
+            tenant, unitOfWork, idempotency, organizations, idempotencyKey, normalizedRequest, ct);
+    }
+
+    private Task<Result<OrganizationDto>?> ProbeExistingOrganizationOrReplayAsync(
+        string idempotencyKey,
+        CreateOrganizationRequest normalizedRequest,
+        CancellationToken ct)
+        => ProbeExistingOrganizationOrReplayCoreAsync(
+            _tenant, _unitOfWork, _idempotency, _organizations, idempotencyKey, normalizedRequest, ct);
+
+    private static async Task<Result<OrganizationDto>?> ProbeExistingOrganizationOrReplayCoreAsync(
+        ITenantContext tenant,
+        IUnitOfWork unitOfWork,
+        IIdempotencyService idempotency,
+        IOrganizationRepository organizations,
+        string idempotencyKey,
+        CreateOrganizationRequest normalizedRequest,
+        CancellationToken ct)
+    {
+        tenant.AllowSystemBypass();
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            try
+            {
+                var idempotencyCheck = await idempotency.CheckGlobalAsync<CreateOrganizationRequest, OrganizationDto>(
+                    CreateOrganizationScope, idempotencyKey, normalizedRequest, ct);
+                if (idempotencyCheck.IsReplay && idempotencyCheck.ReplayedResponse is not null)
+                {
+                    return Result<OrganizationDto>.Success(idempotencyCheck.ReplayedResponse);
+                }
+            }
+            catch (IntegrationDomainException ex) when (string.Equals(ex.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
+            {
+                return IdentityResults.Failure<OrganizationDto>(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
+            }
+
+            if (await organizations.ExistsByCodeAsync(normalizedRequest.OrganizationCode, ct))
+            {
+                return IdentityResults.Failure<OrganizationDto>(ErrorCode.CONFLICT, ErrorMessages.DuplicateOrganizationCode);
+            }
+
+            return null;
+        }
+        finally
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            tenant.ClearSystemBypass();
+        }
+    }
+
+    private static bool IsUniqueConstraintViolation(Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            var sqlStateProperty = current.GetType().GetProperty("SqlState", BindingFlags.Instance | BindingFlags.Public);
+            if (sqlStateProperty is not null &&
+                string.Equals(sqlStateProperty.GetValue(current)?.ToString(), "23505", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
 

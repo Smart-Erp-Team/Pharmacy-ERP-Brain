@@ -240,6 +240,38 @@ public class CatalogRepositoriesTests
     }
 
     [Fact]
+    public async Task ProductRepository_GetPagedAsync_CategoryFilter_IncludesDescendantCategories()
+    {
+        var orgId = Guid.NewGuid();
+        var tenantContext = new TenantContext();
+        tenantContext.SetTenant(orgId);
+
+        await using var context = CreateInMemoryContext(tenantContext);
+        var repository = new ProductRepository(context);
+
+        var parent = ProductCategory.Create(orgId, "PAR", "Parent", null, null);
+        var child = ProductCategory.Create(orgId, "CHD", "Child", null, parent.CategoryId);
+        var grandchild = ProductCategory.Create(orgId, "GCH", "Grandchild", null, child.CategoryId);
+        var unrelated = ProductCategory.Create(orgId, "OTH", "Other", null, null);
+        await context.ProductCategories.AddRangeAsync(parent, child, grandchild, unrelated);
+
+        await repository.AddAsync(Product.Create(orgId, parent.CategoryId, "SKU-P", null, "P", null, null, "TAB", 0.14m, null, false, 0, new[] { CreateBaseUom() }));
+        await repository.AddAsync(Product.Create(orgId, child.CategoryId, "SKU-C", null, "C", null, null, "TAB", 0.14m, null, false, 0, new[] { CreateBaseUom() }));
+        await repository.AddAsync(Product.Create(orgId, grandchild.CategoryId, "SKU-G", null, "G", null, null, "TAB", 0.14m, null, false, 0, new[] { CreateBaseUom() }));
+        await repository.AddAsync(Product.Create(orgId, unrelated.CategoryId, "SKU-O", null, "O", null, null, "TAB", 0.14m, null, false, 0, new[] { CreateBaseUom() }));
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var fromParent = await repository.GetPagedAsync(orgId, parent.CategoryId, false, null, 1, 10);
+        Assert.Equal(3, fromParent.TotalCount);
+        Assert.Equal(new[] { "SKU-C", "SKU-G", "SKU-P" }, fromParent.Items.Select(p => p.Sku).OrderBy(s => s).ToArray());
+
+        var fromChild = await repository.GetPagedAsync(orgId, child.CategoryId, false, null, 1, 10);
+        Assert.Equal(2, fromChild.TotalCount);
+        Assert.Equal(new[] { "SKU-C", "SKU-G" }, fromChild.Items.Select(p => p.Sku).OrderBy(s => s).ToArray());
+    }
+
+    [Fact]
     public async Task ProductRepository_GetPagedAsync_EnforcesMaxPageSize_AndDefaultsInvalidPageAndPageSize()
     {
         var orgId = Guid.NewGuid();

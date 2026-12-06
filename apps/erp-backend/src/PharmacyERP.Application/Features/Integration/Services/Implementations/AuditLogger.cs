@@ -28,22 +28,36 @@ public class AuditLogger : IAuditLogger
         _dateTimeProvider = dateTimeProvider;
     }
 
-    public async Task LogAsync(
-         string action, string entitySchema, string entityName, Guid entityId,
-         object? beforeData, object? afterData, Guid? branchId = null,
-         AuditActorType? actorTypeOverride = null, string? sourcePromptId = null, CancellationToken ct = default)
+    /// <summary>
+    /// Serializes an audit before/after payload using the exact JSON formatting persisted in
+    /// <c>integration."AUDIT_LOG"</c>, enabling sync payload builders to capture identical snapshots.
+    /// </summary>
+    public static string? SerializeAuditPayload(object? data)
+        => data != null ? JsonSerializer.Serialize(data, AuditJsonOptions) : null;
+
+    public Task LogAsync(
+        string action, string entitySchema, string entityName, Guid entityId,
+        object? beforeData, object? afterData, Guid? branchId = null,
+        AuditActorType? actorTypeOverride = null, string? sourcePromptId = null, CancellationToken ct = default)
+        => LogWithIdAsync(action, entitySchema, entityName, entityId, beforeData, afterData, branchId, actorTypeOverride, sourcePromptId, ct);
+
+    public async Task<Guid> LogWithIdAsync(
+        string action, string entitySchema, string entityName, Guid entityId,
+        object? beforeData, object? afterData, Guid? branchId = null,
+        AuditActorType? actorTypeOverride = null, string? sourcePromptId = null, CancellationToken ct = default)
     {
         if (!_tenantContext.OrganizationId.HasValue)
             throw new InvalidOperationException("OrganizationId is required for audit logs.");
 
         var organizationId = _tenantContext.OrganizationId.Value;
         var actorType = actorTypeOverride ?? (_currentUser.IsAuthenticated ? AuditActorType.USER : AuditActorType.SYSTEM);
-        var beforeJson = beforeData != null ? JsonSerializer.Serialize(beforeData, AuditJsonOptions) : null;
-        var afterJson = afterData != null ? JsonSerializer.Serialize(afterData, AuditJsonOptions) : null;
+        var beforeJson = SerializeAuditPayload(beforeData);
+        var afterJson = SerializeAuditPayload(afterData);
 
         var logEntry = new AuditLog(organizationId, branchId, _currentUser.UserId, _currentUser.EmployeeId, actorType, action,
             entitySchema, entityName, entityId, beforeJson, afterJson, _currentUser.TraceId, _dateTimeProvider.UtcNow, sourcePromptId);
 
         await _repository.AddAsync(logEntry, ct);
+        return logEntry.AuditLogId;
     }
 }

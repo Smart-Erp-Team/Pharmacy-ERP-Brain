@@ -11,7 +11,12 @@
 
 import { PATHS } from '../routes/paths';
 import { hasAllPermissions, hasAnyRole } from '../lib/auth/permissions';
-import type { PermissionScope, Role, RuntimeMode } from '../types/api';
+import type {
+  ErpStage,
+  PermissionScope,
+  Role,
+  RuntimeMode,
+} from '../types/api';
 
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
 const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
@@ -23,6 +28,7 @@ export interface NavItem {
   roles: readonly Role[];
   runtimes: readonly RuntimeMode[];
   scopes: readonly PermissionScope[];
+  minStage?: ErpStage;
 }
 
 export interface NavGroup {
@@ -59,6 +65,30 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
         scopes: ['inventory:read'],
+      },
+      {
+        label: 'Sales Orders',
+        path: PATHS.SALES_ORDERS,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['sales:read'],
+        minStage: 2,
+      },
+      {
+        label: 'Sales Invoices',
+        path: PATHS.SALES_INVOICES,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['sales:read'],
+        minStage: 2,
+      },
+      {
+        label: 'Sales Returns',
+        path: PATHS.SALES_RETURNS,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['sales:read'],
+        minStage: 2,
       },
       {
         label: 'Branch Enrollment',
@@ -101,11 +131,13 @@ export interface NavContext {
   roles: readonly Role[];
   scopes: readonly PermissionScope[];
   runtime: RuntimeMode | null;
+  stage?: ErpStage | null;
 }
 
 /**
  * A navigation entry is visible when the session may open it: the runtime owns
- * the route, the user holds one of the roles, and the scopes cover it.
+ * the route, the server stage satisfies any `minStage` requirement, the user
+ * holds one of the roles, and the scopes cover it.
  * An unknown runtime hides the entry, exactly like the RuntimeGate does.
  */
 export const isNavItemVisible = (
@@ -114,6 +146,16 @@ export const isNavItemVisible = (
 ): boolean => {
   if (!context.runtime) {
     return false;
+  }
+
+  if (item.minStage !== undefined) {
+    if (
+      context.stage === undefined ||
+      context.stage === null ||
+      context.stage < item.minStage
+    ) {
+      return false;
+    }
   }
 
   if (!item.runtimes.includes(context.runtime)) {

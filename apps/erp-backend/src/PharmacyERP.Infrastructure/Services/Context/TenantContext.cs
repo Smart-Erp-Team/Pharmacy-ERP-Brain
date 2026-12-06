@@ -38,4 +38,10 @@ public class TenantContext : ITenantContext
         IsSystemBypassAllowed = true;
         IsSystemBypassEnabled = true;
     }
+
+    public void ClearSystemBypass()
+    {
+        IsSystemBypassAllowed = false;
+        IsSystemBypassEnabled = false;
+    }
 }

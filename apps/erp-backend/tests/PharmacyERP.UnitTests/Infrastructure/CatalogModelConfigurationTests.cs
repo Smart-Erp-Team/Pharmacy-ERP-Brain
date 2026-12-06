@@ -425,7 +425,7 @@ public class CatalogModelConfigurationTests
     }
 
     [Theory]
-    [InlineData(typeof(ProductCategory), 1)]
+    [InlineData(typeof(ProductCategory), 2)]
     [InlineData(typeof(Product), 1)]
     [InlineData(typeof(ProductUom), 1)]
     [InlineData(typeof(ProductReorderRule), 2)]

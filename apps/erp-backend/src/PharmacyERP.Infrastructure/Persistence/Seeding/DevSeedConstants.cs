@@ -45,6 +45,74 @@ internal static class DevSeedConstants
     public const string BackroomBulkCode = "BACKROOM-BULK";
     public const string ColdChainCode = "COLD-CHAIN";
     public const string QuarantineCode = "MAIN-QUARANTINE";
+    public const string ScrapCode = "MAIN-SCRAP";
+
+    // Stage 2 Document Numbers & Deterministic Keys — Tenant 1: MedCare Downtown
+    public const string MedCarePosOrder1No = "POS-MED-DT-0001";
+    public const string MedCarePosOrder2No = "POS-MED-DT-0002";
+    public const string MedCarePosOrder3DraftNo = "POS-MED-DT-0003";
+    public const string MedCareInvoice1No = "INV-MED-DT-0001";
+    public const string MedCareInvoice2No = "INV-MED-DT-0002";
+    public const string MedCareSaleTxn1No = "SAL-MED-DT-0001";
+    public const string MedCareSaleTxn2No = "SAL-MED-DT-0002";
+    public const string MedCareReturn1No = "RET-MED-DT-0001";
+    public const string MedCareReturnInTxn1No = "RIN-MED-DT-0001";
+
+    public static readonly Guid MedCarePosOrder1Id = DeterministicGuid("MEDCARE:sales-order:POS-MED-DT-0001");
+    public static readonly Guid MedCarePosOrder1Line1Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0001:1");
+    public static readonly Guid MedCarePosOrder1Line2Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0001:2");
+    public static readonly Guid MedCareInvoice1Id = DeterministicGuid("MEDCARE:sales-invoice:INV-MED-DT-0001");
+    public static readonly Guid MedCareInvoice1Line1Id = DeterministicGuid("MEDCARE:sales-invoice-line:INV-MED-DT-0001:1");
+    public static readonly Guid MedCareInvoice1Line2Id = DeterministicGuid("MEDCARE:sales-invoice-line:INV-MED-DT-0001:2");
+    public static readonly Guid MedCarePayment1Id = DeterministicGuid("MEDCARE:sales-payment:INV-MED-DT-0001");
+    public static readonly Guid MedCareSaleTxn1Id = DeterministicGuid("MEDCARE:inventory-txn:SAL-MED-DT-0001");
+    public static readonly Guid MedCareReturn1Id = DeterministicGuid("MEDCARE:sales-return:RET-MED-DT-0001");
+    public static readonly Guid MedCareReturn1Line1Id = DeterministicGuid("MEDCARE:sales-return-line:RET-MED-DT-0001:1");
+    public static readonly Guid MedCareRefund1Id = DeterministicGuid("MEDCARE:sales-refund:RET-MED-DT-0001");
+    public static readonly Guid MedCareReturnInTxn1Id = DeterministicGuid("MEDCARE:inventory-txn:RIN-MED-DT-0001");
+
+    public static readonly Guid MedCarePosOrder2Id = DeterministicGuid("MEDCARE:sales-order:POS-MED-DT-0002");
+    public static readonly Guid MedCarePosOrder2Line1Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0002:1");
+    public static readonly Guid MedCarePosOrder2Line2Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0002:2");
+    public static readonly Guid MedCareInvoice2Id = DeterministicGuid("MEDCARE:sales-invoice:INV-MED-DT-0002");
+    public static readonly Guid MedCareInvoice2Line1Id = DeterministicGuid("MEDCARE:sales-invoice-line:INV-MED-DT-0002:1");
+    public static readonly Guid MedCareInvoice2Line2Id = DeterministicGuid("MEDCARE:sales-invoice-line:INV-MED-DT-0002:2");
+    public static readonly Guid MedCarePayment2Id = DeterministicGuid("MEDCARE:sales-payment:INV-MED-DT-0002");
+    public static readonly Guid MedCareSaleTxn2Id = DeterministicGuid("MEDCARE:inventory-txn:SAL-MED-DT-0002");
+
+    public static readonly Guid MedCarePosOrder3DraftId = DeterministicGuid("MEDCARE:sales-order:POS-MED-DT-0003");
+    public static readonly Guid MedCarePosOrder3DraftLine1Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0003:1");
+    public static readonly Guid MedCarePosOrder3DraftLine2Id = DeterministicGuid("MEDCARE:sales-order-line:POS-MED-DT-0003:2");
+
+    // Stage 2 Document Numbers & Deterministic Keys — Tenant 2: Al-Nour Heliopolis
+    public const string AlNourPosOrder1No = "POS-AN-HEL-0001";
+    public const string AlNourPosOrder2No = "POS-AN-HEL-0002";
+    public const string AlNourInvoice1No = "INV-AN-HEL-0001";
+    public const string AlNourInvoice2No = "INV-AN-HEL-0002";
+    public const string AlNourSaleTxn1No = "SAL-AN-HEL-0001";
+    public const string AlNourSaleTxn2No = "SAL-AN-HEL-0002";
+    public const string AlNourReturn1No = "RET-AN-HEL-0001";
+    public const string AlNourReturnInTxn1No = "RIN-AN-HEL-0001";
+
+    public static readonly Guid AlNourPosOrder1Id = DeterministicGuid("ALNOUR:sales-order:POS-AN-HEL-0001");
+    public static readonly Guid AlNourPosOrder1Line1Id = DeterministicGuid("ALNOUR:sales-order-line:POS-AN-HEL-0001:1");
+    public static readonly Guid AlNourInvoice1Id = DeterministicGuid("ALNOUR:sales-invoice:INV-AN-HEL-0001");
+    public static readonly Guid AlNourInvoice1Line1Id = DeterministicGuid("ALNOUR:sales-invoice-line:INV-AN-HEL-0001:1");
+    public static readonly Guid AlNourPayment1Id = DeterministicGuid("ALNOUR:sales-payment:INV-AN-HEL-0001");
+    public static readonly Guid AlNourSaleTxn1Id = DeterministicGuid("ALNOUR:inventory-txn:SAL-AN-HEL-0001");
+    public static readonly Guid AlNourReturn1Id = DeterministicGuid("ALNOUR:sales-return:RET-AN-HEL-0001");
+    public static readonly Guid AlNourReturn1Line1Id = DeterministicGuid("ALNOUR:sales-return-line:RET-AN-HEL-0001:1");
+    public static readonly Guid AlNourRefund1Id = DeterministicGuid("ALNOUR:sales-refund:RET-AN-HEL-0001");
+    public static readonly Guid AlNourReturnInTxn1Id = DeterministicGuid("ALNOUR:inventory-txn:RIN-AN-HEL-0001");
+
+    public static readonly Guid AlNourPosOrder2Id = DeterministicGuid("ALNOUR:sales-order:POS-AN-HEL-0002");
+    public static readonly Guid AlNourPosOrder2Line1Id = DeterministicGuid("ALNOUR:sales-order-line:POS-AN-HEL-0002:1");
+    public static readonly Guid AlNourPosOrder2Line2Id = DeterministicGuid("ALNOUR:sales-order-line:POS-AN-HEL-0002:2");
+    public static readonly Guid AlNourInvoice2Id = DeterministicGuid("ALNOUR:sales-invoice:INV-AN-HEL-0002");
+    public static readonly Guid AlNourInvoice2Line1Id = DeterministicGuid("ALNOUR:sales-invoice-line:INV-AN-HEL-0002:1");
+    public static readonly Guid AlNourInvoice2Line2Id = DeterministicGuid("ALNOUR:sales-invoice-line:INV-AN-HEL-0002:2");
+    public static readonly Guid AlNourPayment2Id = DeterministicGuid("ALNOUR:sales-payment:INV-AN-HEL-0002");
+    public static readonly Guid AlNourSaleTxn2Id = DeterministicGuid("ALNOUR:inventory-txn:SAL-AN-HEL-0002");
 
     /// <summary>
     /// Computes a deterministic RFC-4122 v5-like GUID from a stable key so seeded entity IDs

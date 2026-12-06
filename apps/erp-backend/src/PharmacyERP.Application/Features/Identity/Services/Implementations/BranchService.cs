@@ -18,16 +18,19 @@ public sealed class BranchService : IBranchService
     private readonly IDateTimeProvider _clock;
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly IGenericRepository<OutboxEventCursor>? _outboxCursors;
+    private readonly IEnrollmentTokenProtector? _tokenProtector;
 
     public BranchService(IBranchRepository branches, IBranchEnrollmentRepository enrollments, IBranchDefaultLocationSeeder locationSeeder,
         IUnitOfWork unitOfWork, IAuditLogger audit, IOutboxService outbox, IIdempotencyService idempotency, ITenantContext tenant,
         ICurrentUser currentUser, IDateTimeProvider clock, IRuntimeModeProvider runtimeMode,
-        IGenericRepository<OutboxEventCursor>? outboxCursors = null)
-    { _branches = branches; _enrollments = enrollments; _locationSeeder = locationSeeder; _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; _runtimeMode = runtimeMode; _outboxCursors = outboxCursors; }
+        IGenericRepository<OutboxEventCursor>? outboxCursors = null,
+        IEnrollmentTokenProtector? tokenProtector = null)
+    { _branches = branches; _enrollments = enrollments; _locationSeeder = locationSeeder; _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; _runtimeMode = runtimeMode; _outboxCursors = outboxCursors; _tokenProtector = tokenProtector; }
 
     public async Task<Result<PagedResult<BranchDto>>> GetPagedAsync(bool includeInactive, string? search, int page, int pageSize, CancellationToken ct = default)
     {
         if (_tenant.OrganizationId is not Guid organizationId) return IdentityResults.Failure<PagedResult<BranchDto>>(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        if (!IsOperationalReader()) return IdentityResults.Failure<PagedResult<BranchDto>>(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
         var pageErrors = IdentityResults.ValidatePagination(page, pageSize);
         if (pageErrors.Count > 0) return IdentityResults.Failure<PagedResult<BranchDto>>(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, pageErrors);
 
@@ -56,10 +59,11 @@ public sealed class BranchService : IBranchService
     public async Task<Result<BranchDto>> GetByIdAsync(Guid branchId, CancellationToken ct = default)
     {
         if (_tenant.OrganizationId is not Guid organizationId) return IdentityResults.Failure<BranchDto>(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        if (!IsOperationalReader()) return IdentityResults.Failure<BranchDto>(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            var branch = await _branches.GetByIdAsync(organizationId, branchId, ct);
+            var branch = await _branches.GetByIdReadOnlyAsync(organizationId, branchId, ct);
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             if (branch is null) return IdentityResults.Failure<BranchDto>(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
             if (!_currentUser.CanAccessBranch(branchId)) return IdentityResults.Failure<BranchDto>(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
@@ -199,7 +203,7 @@ public sealed class BranchService : IBranchService
             }
             if (normalizedRequest.IsActive.HasValue) branch.SetActive(normalizedRequest.IsActive.Value);
             await _audit.LogAsync("branch.updated", "identity", "BRANCH", branch.BranchId, null, new { branch.Name, branch.IsActive }, branch.BranchId, ct: ct);
-            await _outbox.EnqueueAsync("identity.branch.updated", branch.BranchId, new { branch.BranchId, branch.IsActive }, ct: ct);
+            await _outbox.EnqueueAsync("identity.branch.updated", branch.BranchId, new { branch.BranchId, branch.BranchCode, branch.Name, branch.Address, branch.IsActive }, ct: ct);
 
             var dto = BranchDtoMapper.From(branch);
             await _idempotency.PersistResponseAsync("identity.branch.update", idempotencyKey, branchId, idempotencyPayload, dto, ct);
@@ -227,7 +231,7 @@ public sealed class BranchService : IBranchService
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            var branch = await _branches.GetByIdAsync(organizationId, branchId, ct);
+            var branch = await _branches.GetByIdReadOnlyAsync(organizationId, branchId, ct);
             if (branch is null || !branch.IsActive)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -246,7 +250,15 @@ public sealed class BranchService : IBranchService
                 if (idempotencyCheck.IsReplay && idempotencyCheck.ReplayedResponse is not null)
                 {
                     await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                    return Result<EnrollmentTokenResponse>.Success(idempotencyCheck.ReplayedResponse);
+                    var replayed = idempotencyCheck.ReplayedResponse;
+                    if (_tokenProtector is not null)
+                    {
+                        var unprotectedToken = _tokenProtector.TryUnprotect(replayed.Token, out var clearReplayToken) && !string.IsNullOrWhiteSpace(clearReplayToken)
+                            ? clearReplayToken
+                            : "[EXPIRED]";
+                        replayed = replayed with { Token = unprotectedToken };
+                    }
+                    return Result<EnrollmentTokenResponse>.Success(replayed);
                 }
             }
             catch (IntegrationDomainException ex) when (string.Equals(ex.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
@@ -263,7 +275,11 @@ public sealed class BranchService : IBranchService
             await _outbox.EnqueueAsync("identity.branch.enrollment_issued", branchId, new { enrollment.EnrollmentId, enrollment.ExpiresAt }, ct: ct);
 
             var dto = new EnrollmentTokenResponse(clearToken, enrollment.ExpiresAt);
-            await _idempotency.PersistResponseAsync("identity.branch.enrollment_token.issue", normalizedKey, branchId, idempotencyPayload, dto, ct);
+            var persistedToken = _tokenProtector is not null
+                ? _tokenProtector.Protect(clearToken, enrollment.ExpiresAt)
+                : clearToken;
+            var persistedDto = new EnrollmentTokenResponse(persistedToken, enrollment.ExpiresAt);
+            await _idempotency.PersistResponseAsync("identity.branch.enrollment_token.issue", normalizedKey, branchId, idempotencyPayload, persistedDto, ct);
 
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<EnrollmentTokenResponse>.Success(dto);
@@ -286,12 +302,11 @@ public sealed class BranchService : IBranchService
         {
             discoveredOrganizationId = await _enrollments.FindOrganizationIdByTokenHashAsync(tokenHash, ct);
         }
-        catch
+        finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            _tenant.ClearSystemBypass();
         }
-        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         if (discoveredOrganizationId is null) return IdentityResults.Failure<RedeemBranchEnrollmentResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidEnrollmentToken);
 
         _tenant.SetTenant(discoveredOrganizationId.Value);
@@ -299,20 +314,29 @@ public sealed class BranchService : IBranchService
         try
         {
             var enrollment = await _enrollments.GetByTokenHashAsync(tokenHash, ct);
-            if (enrollment is null || enrollment.OrganizationId != discoveredOrganizationId.Value || !enrollment.Branch.IsActive)
+            if (enrollment is null
+                || enrollment.OrganizationId != discoveredOrganizationId.Value
+                || !enrollment.Branch.IsActive
+                || (enrollment.Branch.Organization is not null && !enrollment.Branch.Organization.IsActive))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<RedeemBranchEnrollmentResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidEnrollmentToken);
             }
             var now = _clock.UtcNow;
-            try { enrollment.Redeem(now); }
+            var credential = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
+            var expiry = now.AddHours(24);
+            try
+            {
+                // Persist the 32-byte SHA-256 hash of runtime_credential and its expiry atomically on redemption
+                // so Cloud sync endpoints can authenticate X-Branch-Enrollment-Token without storing cleartext tokens.
+                enrollment.Redeem(now, HashToken(credential), expiry);
+                await _enrollments.RevokeActiveRuntimeCredentialsAsync(enrollment.OrganizationId, enrollment.BranchId, enrollment.EnrollmentId, now, ct);
+            }
             catch (EnrollmentTokenInvalidOrExpiredException)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<RedeemBranchEnrollmentResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidEnrollmentToken);
             }
-            var credential = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-            var expiry = now.AddHours(24);
             await _audit.LogAsync("branch.enrollment.redeemed", "identity", "BRANCH_ENROLLMENT", enrollment.EnrollmentId,
                 null, new { enrollment.BranchId, enrollment.UsedAt }, enrollment.BranchId, actorTypeOverride: AuditActorType.SYSTEM, ct: ct);
             await _outbox.EnqueueAsync("identity.branch.enrolled", enrollment.BranchId,
@@ -334,6 +358,10 @@ public sealed class BranchService : IBranchService
 
     private bool IsAdmin() => string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal);
     private bool IsAllBranchAdmin() => IsAdmin() && string.Equals(_currentUser.BranchScope, BranchScope.ALL.ToString(), StringComparison.OrdinalIgnoreCase);
+    private bool IsOperationalReader() =>
+        string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal)
+        || string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal)
+        || string.Equals(_currentUser.Role, UserRole.Cashier.ToString(), StringComparison.Ordinal);
     private static byte[] HashToken(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
     private static string Base64UrlEncode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

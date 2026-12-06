@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharmacy-erp.local/contracts/schemas/canonical.json",
-  "title": "Pharmacy ERP \u2014 Canonical Integration Contract (Stage 1)",
+  "title": "Pharmacy ERP \u2014 Canonical Integration Contract (Stage 1 + Stage 2)",
   "description": "Canonical capabilities, product/inventory read feeds, and idempotent catalog/reorder-rule configuration writes matching apps/erp-backend/contracts/openapi.v1.json 100% verbatim.",
   "$defs": {
     "CatalogConfigurationAction": {
@@ -21,7 +21,7 @@
         "stage": {
           "type": "integer",
           "format": "int32",
-          "const": 1
+          "const": 2
         },
         "runtime_mode": {
           "$ref": "common.json#/$defs/ErpRuntimeMode"
@@ -141,7 +141,7 @@
         }
       }
     },
-    "CanonicalProductFeedPageDto": {
+    "CanonicalProductDtoPagedResult": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -150,6 +150,18 @@
           "items": {
             "$ref": "#/$defs/CanonicalProductDto"
           }
+        },
+        "page": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "page_size": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "total_count": {
+          "type": "integer",
+          "format": "int32"
         },
         "next_cursor": {
           "type": [
@@ -413,7 +425,8 @@
           "format": "uuid"
         },
         "status": {
-          "type": "string"
+          "type": "string",
+          "const": "succeeded"
         },
         "target_entity_id": {
           "type": "string",

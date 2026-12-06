@@ -122,6 +122,7 @@ public class ExceptionHandlingMiddleware
         ErrorCode.INVALID_STATE_TRANSITION => HttpStatusCode.Conflict,
         ErrorCode.OUT_OF_STOCK => HttpStatusCode.Conflict,
         ErrorCode.IDEMPOTENCY_MISMATCH => HttpStatusCode.Conflict,
+        ErrorCode.SYNC_CURSOR_EXPIRED => HttpStatusCode.Conflict,
         ErrorCode.VALIDATION_ERROR => HttpStatusCode.UnprocessableEntity,
         ErrorCode.EXPIRY_POLICY_VIOLATION => HttpStatusCode.UnprocessableEntity,
         _ => HttpStatusCode.InternalServerError

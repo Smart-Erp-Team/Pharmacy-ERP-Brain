@@ -18,6 +18,44 @@ public class InventoryTxnRepository : IInventoryTxnRepository
             .FirstOrDefaultAsync(t => t.OrganizationId == organizationId && t.BranchId == branchId && t.InventoryTxnId == inventoryTxnId, ct);
     }
 
+    public async Task<InventoryTxn?> GetByIdForUpdateWithLinesAsync(Guid organizationId, Guid branchId, Guid inventoryTxnId, CancellationToken ct = default)
+    {
+        if (_context.Database.IsRelational())
+        {
+            // Lock the target transaction row FOR UPDATE so concurrent reversals serialize deterministically.
+            var transaction = await _context.InventoryTxns
+                .FromSqlInterpolated(
+                    $"""
+                    SELECT *
+                    FROM inventory."INVENTORY_TXN"
+                    WHERE organization_id = {organizationId}
+                      AND branch_id = {branchId}
+                      AND inventory_txn_id = {inventoryTxnId}
+                    FOR UPDATE
+                    """)
+                .IgnoreQueryFilters()
+                .SingleOrDefaultAsync(ct);
+
+            if (transaction is not null)
+            {
+                await _context.Entry(transaction)
+                    .Collection(t => t.Lines)
+                    .Query()
+                    .IgnoreQueryFilters()
+                    .Where(l => l.OrganizationId == organizationId)
+                    .Include(l => l.Batch)
+                    .LoadAsync(ct);
+            }
+
+            return transaction;
+        }
+
+        return await _context.InventoryTxns
+            .Include(t => t.Lines)
+                .ThenInclude(l => l.Batch)
+            .FirstOrDefaultAsync(t => t.OrganizationId == organizationId && t.BranchId == branchId && t.InventoryTxnId == inventoryTxnId, ct);
+    }
+
     public Task<bool> HasPostedReversalAsync(Guid organizationId, Guid branchId, Guid originalInventoryTxnId, CancellationToken ct = default)
     {
         return _context.InventoryTxns
@@ -40,6 +78,46 @@ public class InventoryTxnRepository : IInventoryTxnRepository
                      && l.BatchId == batchId
                      && l.InventoryTxn.Status == InventoryTransactionStatus.POSTED,
                 ct);
+    }
+
+    public async Task<IReadOnlySet<(Guid LocationId, Guid BatchId)>> GetBalanceKeysWithLedgerHistoryAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<(Guid LocationId, Guid BatchId)> balanceKeys,
+        CancellationToken ct = default)
+    {
+        if (balanceKeys.Count == 0)
+        {
+            return new HashSet<(Guid LocationId, Guid BatchId)>();
+        }
+
+        var locationIds = balanceKeys.Select(k => k.LocationId).Distinct().ToArray();
+        var batchIds = balanceKeys.Select(k => k.BatchId).Distinct().ToArray();
+
+        var matches = await _context.InventoryTxnLines
+            .AsNoTracking()
+            .Where(
+                l => l.OrganizationId == organizationId
+                     && l.InventoryTxn.BranchId == branchId
+                     && l.InventoryTxn.Status == InventoryTransactionStatus.POSTED
+                     && locationIds.Contains(l.LocationId)
+                     && batchIds.Contains(l.BatchId))
+            .Select(l => new { l.LocationId, l.BatchId })
+            .Distinct()
+            .ToListAsync(ct);
+
+        var requestedSet = balanceKeys as HashSet<(Guid LocationId, Guid BatchId)> ?? balanceKeys.ToHashSet();
+        var result = new HashSet<(Guid LocationId, Guid BatchId)>();
+        foreach (var match in matches)
+        {
+            var key = (match.LocationId, match.BatchId);
+            if (requestedSet.Contains(key))
+            {
+                result.Add(key);
+            }
+        }
+
+        return result;
     }
 
     public async Task<PagedResult<InventoryTxn>> GetPagedAsync(
@@ -81,10 +159,16 @@ public class InventoryTxnRepository : IInventoryTxnRepository
         }
 
         var totalCount = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (offset >= totalCount)
+        {
+            return new PagedResult<InventoryTxn>(Items: Array.Empty<InventoryTxn>(), Page: page, PageSize: pageSize, TotalCount: totalCount);
+        }
+
         var items = await query
             .OrderByDescending(t => t.PostedAt)
             .ThenByDescending(t => t.InventoryTxnId)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(ct);
 

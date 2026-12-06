@@ -69,7 +69,7 @@ public sealed class EmployeeService : IEmployeeService
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            var employee = await _employees.GetByIdAsync(organizationId, employeeId, ct);
+            var employee = await _employees.GetByIdReadOnlyAsync(organizationId, employeeId, ct);
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             if (employee is null) return IdentityResults.Failure<EmployeeDto>(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
             if (!_currentUser.CanAccessBranch(employee.BranchId)) return IdentityResults.Failure<EmployeeDto>(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
@@ -116,7 +116,7 @@ public sealed class EmployeeService : IEmployeeService
                 return IdentityResults.Failure<EmployeeDto>(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
             }
 
-            var branch = await _branches.GetByIdAsync(organizationId, normalizedRequest.BranchId, ct);
+            var branch = await _branches.GetByIdReadOnlyAsync(organizationId, normalizedRequest.BranchId, ct);
             if (branch is null || !branch.IsActive)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -225,7 +225,8 @@ public sealed class EmployeeService : IEmployeeService
             if (normalizedRequest.IsActive.HasValue) employee.SetActive(normalizedRequest.IsActive.Value);
             await _audit.LogAsync("employee.updated", "identity", "EMPLOYEE", employee.EmployeeId, null,
                 new { employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, employee.BranchId, ct: ct);
-            await _outbox.EnqueueAsync("identity.employee.updated", employee.BranchId, new { employee.EmployeeId, employee.IsActive }, ct: ct);
+            await _outbox.EnqueueAsync("identity.employee.updated", employee.BranchId,
+                new { employee.EmployeeId, employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, ct: ct);
 
             var dto = EmployeeDtoMapper.From(employee);
             await _idempotency.PersistResponseAsync("identity.employee.update", idempotencyKey, employee.BranchId, idempotencyPayload, dto, ct);

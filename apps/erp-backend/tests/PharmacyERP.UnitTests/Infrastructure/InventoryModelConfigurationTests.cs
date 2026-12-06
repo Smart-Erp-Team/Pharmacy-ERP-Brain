@@ -1,22 +1,17 @@
-using PharmacyERP.Infrastructure.Persistence.Configurations.Inventory;
-
 namespace PharmacyERP.UnitTests.Infrastructure;
 
 public class InventoryModelConfigurationTests
 {
-    private readonly Microsoft.EntityFrameworkCore.Metadata.IModel _model;
+    private readonly IModel _model;
 
     public InventoryModelConfigurationTests()
     {
-        var modelBuilder = new ModelBuilder();
+        var options = new DbContextOptionsBuilder<PharmacyDbContext>()
+            .UseNpgsql("Host=localhost;Database=pharmacy_model_test;Username=test;Password=test")
+            .Options;
 
-        modelBuilder.ApplyConfiguration(new InventoryLocationConfiguration());
-        modelBuilder.ApplyConfiguration(new InventoryBatchConfiguration());
-        modelBuilder.ApplyConfiguration(new StockBalanceConfiguration());
-        modelBuilder.ApplyConfiguration(new InventoryTxnConfiguration());
-        modelBuilder.ApplyConfiguration(new InventoryTxnLineConfiguration());
-
-        _model = modelBuilder.FinalizeModel();
+        using var context = new PharmacyDbContext(options, new TenantContext());
+        _model = context.GetService<IDesignTimeModel>().Model;
     }
 
     [Fact]

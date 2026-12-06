@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Features.Identity.Common;
+
 namespace PharmacyERP.Application.Features.Identity.Services.Implementations;
 
 /// <summary>
@@ -19,15 +21,17 @@ public sealed class AuthService : IAuthService
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
     private readonly IRuntimeModeProvider _runtimeMode;
+    private readonly IUserSecurityStampValidator? _securityStampValidator;
 
     public AuthService(IOrganizationRepository organizations, IUserAccountRepository users, IUserRefreshTokenRepository tokens,
         IPasswordHasherService passwords, IJwtTokenGenerator jwt, IUnitOfWork unitOfWork, IAuditLogger audit,
         IOutboxService outbox, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock,
-        IRuntimeModeProvider runtimeMode)
+        IRuntimeModeProvider runtimeMode,
+        IUserSecurityStampValidator? securityStampValidator = null)
     {
         _organizations = organizations; _users = users; _tokens = tokens; _passwords = passwords; _jwt = jwt;
         _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _tenant = tenant; _currentUser = currentUser;
-        _clock = clock; _runtimeMode = runtimeMode;
+        _clock = clock; _runtimeMode = runtimeMode; _securityStampValidator = securityStampValidator;
     }
 
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -41,12 +45,11 @@ public sealed class AuthService : IAuthService
         {
             organization = await _organizations.GetActiveByCodeAsync(request.OrganizationCode, ct);
         }
-        catch
+        finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            _tenant.ClearSystemBypass();
         }
-        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         if (organization is null)
             return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidCredentials);
 
@@ -82,6 +85,10 @@ public sealed class AuthService : IAuthService
                 await _audit.LogAsync("auth.login.failed", "identity", "USER_ACCOUNT", user.UserId,
                     null, new { AccessFailedCount = failedCount, LockoutEnd = lockoutEnd }, branchId: user.Employee.BranchId, ct: ct);
                 await _unitOfWork.CommitTransactionAsync(ct);
+                if (lockoutEnd.HasValue && lockoutEnd.Value > now)
+                {
+                    _securityStampValidator?.Invalidate(organization.OrganizationId, user.UserId);
+                }
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidCredentials);
             }
 
@@ -121,12 +128,11 @@ public sealed class AuthService : IAuthService
         {
             discoveredOrganizationId = await _tokens.FindOrganizationIdByTokenHashAsync(tokenHash, ct);
         }
-        catch
+        finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-            throw;
+            _tenant.ClearSystemBypass();
         }
-        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
         if (discoveredOrganizationId is null)
             return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidRefreshToken);
 
@@ -154,9 +160,13 @@ public sealed class AuthService : IAuthService
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidRefreshToken);
             }
 
+            var organization = await _organizations.GetByIdAsync(discoveredOrganizationId.Value, ct);
             var isTokenAndAccountActive = refreshToken.IsActive(now)
                 && refreshToken.UserAccount.IsActive
-                && refreshToken.UserAccount.Employee.IsActive;
+                && refreshToken.UserAccount.Employee.IsActive
+                && !(refreshToken.UserAccount.LockoutEnd > now)
+                && organization is not null
+                && organization.IsActive;
             if (!isTokenAndAccountActive)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -260,7 +270,7 @@ public sealed class AuthService : IAuthService
             accessTokenResult.Token,
             accessTokenResult.ExpiresAt,
             refreshTokenText,
-            CurrentUserDtoMapper.From(user, effectiveBranchIds, ScopeNames(user.Role), effectiveBranchScope, _runtimeMode.CurrentMode),
+            CurrentUserDtoMapper.From(user, effectiveBranchIds, ScopeNames(user), effectiveBranchScope, _runtimeMode.CurrentMode),
             TokenType: "Bearer",
             Issuer: accessTokenResult.Issuer,
             Audience: accessTokenResult.Audience,
@@ -284,13 +294,6 @@ public sealed class AuthService : IAuthService
     private static byte[] HashToken(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));
     private static string Base64UrlEncode(byte[] value) => Convert.ToBase64String(value).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private static string[] ScopeNames(UserRole role) => role switch
-    {
-        // Blueprint §8.5: adhere strictly to the closed 13-scope vocabulary (no undocumented branch:admin/employee:admin).
-        UserRole.Admin => new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" },
-        // Blueprint §8.5/§9.1: Pharmacist is read-only on POS sales (excludes sales:write).
-        UserRole.Pharmacist => new[] { "inventory:read", "inventory:write", "sales:read" },
-        UserRole.Cashier => new[] { "inventory:read", "sales:read", "sales:write" },
-        _ => Array.Empty<string>()
-    };
+    private string[] ScopeNames(UserAccount user)
+        => IdentityScopeCatalog.For(user.Role, user.BranchScope, _runtimeMode.CurrentMode);
 }

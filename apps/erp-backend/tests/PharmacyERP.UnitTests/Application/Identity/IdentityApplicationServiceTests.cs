@@ -380,6 +380,9 @@ public sealed class IdentityApplicationServiceTests
             string operationScope, string idempotencyKey, TRequest requestPayload, CancellationToken ct = default)
             => Task.FromResult(new IdempotencyCheckResult<TResponse> { IsReplay = false });
 
+        public Task AcquireGlobalLockAsync(string operationScope, string idempotencyKey, CancellationToken ct = default)
+            => Task.CompletedTask;
+
         public Task PersistResponseAsync<TRequest, TResponse>(
             string operationScope, string idempotencyKey, Guid? branchId, TRequest requestPayload, TResponse responseBody, CancellationToken ct = default)
             => Task.CompletedTask;

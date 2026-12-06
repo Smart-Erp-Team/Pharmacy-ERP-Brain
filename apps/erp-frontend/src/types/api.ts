@@ -1,5 +1,5 @@
 /**
- * Pharmacy ERP — Authoritative Stage 1 API Type Aliases & Re-exports
+ * Pharmacy ERP — Authoritative Stage 1 + Stage 2 API Type Aliases & Re-exports
  *
  * Strict architectural rules:
  *  - All domain types derive exclusively from `src/types/generated/`.
@@ -7,54 +7,242 @@
  *  - NO handwritten API shapes, NO duplicates, NO `any`.
  */
 
-// 1. Full re-export of all generated Stage 1 domain contracts
-export * from './generated';
+// 1. Re-export generated Stage 1 + OpenAPI domain contracts, widening
+//    PermissionScope, ErrorCode, and CanonicalCapabilitiesDto for Stage 2
+//    without hand-editing `src/types/generated/*`.
+export type {
+  Uuid,
+  Timestamp,
+  DateOnly,
+  BusinessDate,
+  IdempotencyKey,
+  AddressDto,
+  UserRole,
+  BranchScope,
+  ErpRuntimeMode,
+  ApiErrorDetailDto,
+  ApiErrorBodyDto,
+  ApiErrorEnvelopeDto,
+  PagedResult,
+} from './generated/common';
+export * from './generated/auth';
+export * from './generated/identity';
+export * from './generated/catalog';
+export * from './generated/inventory';
+export type {
+  CatalogConfigurationAction,
+  CanonicalUomConversionDto,
+  CanonicalProductDto,
+  CanonicalProductDtoPagedResult,
+  CanonicalUomItemDto,
+  CanonicalProductConfigurationRequest,
+  CanonicalReorderRuleConfigurationRequest,
+  CanonicalWriteResultDto,
+  CanonicalInventoryLotDto,
+  CanonicalInventoryItemDto,
+  CanonicalInventoryItemDtoPagedResult,
+} from './generated/canonical';
+export * from './generated/api-paths';
 
 import type {
-  // Common & Auth
   AddressDto,
   ApiErrorBodyDto,
   ApiErrorDetailDto,
   ApiErrorEnvelopeDto,
-  CurrentUserDto,
   ErpRuntimeMode,
-  ErrorCode,
+  ErrorCode as GeneratedErrorCode,
+  PermissionScope as GeneratedPermissionScope,
+  UserRole,
+} from './generated/common';
+import type {
+  CurrentUserDto,
   LoginRequest,
   LoginResponse,
-  PermissionScope,
-  UserRole,
-  // Identity
-  OrganizationDto,
+} from './generated/auth';
+import type {
   BranchDto,
-  EnrollmentTokenResponse,
-  RedeemBranchEnrollmentResponse,
   EmployeeDto,
+  EnrollmentTokenResponse,
+  OrganizationDto,
+  RedeemBranchEnrollmentResponse,
   UserDto,
-  // Catalog & Inventory
+} from './generated/identity';
+import type {
+  ProductCategoryDto,
   ProductDto,
   ProductUomDto,
-  ProductCategoryDto,
   ReorderRuleDto,
-  InventoryLocationDto,
+} from './generated/catalog';
+import type {
   InventoryBatchDto,
-  StockBalanceDto,
+  InventoryLocationDto,
   InventorySummaryDto,
   InventoryTxnDto,
   InventoryTxnLineDto,
-  // OpenAPI Endpoint & Operation Types
-  paths,
-  operations,
-  components,
-} from './generated';
+  StockBalanceDto,
+} from './generated/inventory';
+import type { CanonicalCapabilitiesDto as GeneratedCanonicalCapabilitiesDto } from './generated/canonical';
+import type { components, operations, paths } from './generated/api-paths';
 
 // 2. OpenAPI Contract Top-Level Type Aliases
 export type ApiPaths = paths;
 export type ApiOperations = operations;
 export type ApiComponents = components;
 
-// 3. Normalized strict DTO types derived directly from OpenAPI generated types
-//    (used by src/lib/api/normalizers.ts to enforce required runtime fields
+type ApiSchemas = components['schemas'];
+
+// 3. Stage 2 Activation Widened Vocabularies & Capabilities (FRONTEND.md §9)
+export type Stage1PermissionScope = GeneratedPermissionScope;
+
+export type PermissionScope =
+  GeneratedPermissionScope | 'return:read' | 'return:write' | 'sync:retry';
+
+export type Stage1ErrorCode = GeneratedErrorCode;
+
+export type ErrorCode = GeneratedErrorCode | 'SYNC_CURSOR_EXPIRED';
+
+export type ErpStage = 1 | 2;
+
+export type CanonicalCapabilitiesDto = Required<
+  Omit<GeneratedCanonicalCapabilitiesDto, 'stage' | 'runtime_mode'>
+> & {
+  stage: ErpStage;
+  runtime_mode: ErpRuntimeMode;
+};
+
+export type NormalizedCanonicalCapabilities = CanonicalCapabilitiesDto;
+export type CanonicalCapabilities = CanonicalCapabilitiesDto;
+
+// 4. Stage 2 Sales, Invoices, Returns, Sync & Canonical OpenAPI Types
+//    (derived exclusively from `./generated/api-paths`)
+
+// 4a. Stage 2 Closed Enums
+export type OrderChannel = ApiSchemas['OrderChannel'];
+export type SalesOrderStatus = ApiSchemas['SalesOrderStatus'];
+export type SalesInvoiceStatus = ApiSchemas['SalesInvoiceStatus'];
+export type SalesPaymentStatus = ApiSchemas['SalesPaymentStatus'];
+export type PaymentStatus = SalesPaymentStatus;
+export type PaymentMethod = ApiSchemas['PaymentMethod'];
+export type SalesReturnStatus = ApiSchemas['SalesReturnStatus'];
+export type SalesRefundStatus = ApiSchemas['SalesRefundStatus'];
+export type ReturnDisposition = ApiSchemas['ReturnDisposition'];
+export type SalesReturnDisposition = ReturnDisposition;
+export type SyncOperationType = ApiSchemas['SyncOperationType'];
+export type SyncDeliveryOutcome = ApiSchemas['SyncDeliveryOutcome'];
+
+// 4b. Stage 2 POS Request DTOs
+// Note: `openapi-typescript` marks defaulted properties (`method`, `refund_method`,
+// `issue_cash_refund`) as required even when omitted from `required` in OpenAPI/JSON
+// Schema (`FRONTEND.md §§8.3, 8.5`). Derived via `Omit` + `Partial<Pick<...>>` so
+// callers may either supply or omit server-defaulted fields cleanly.
+export type SalesOrderLineRequest = ApiSchemas['SalesOrderLineRequest'];
+export type CreateSalesOrderRequest = ApiSchemas['CreateSalesOrderRequest'];
+export type ReplaceSalesOrderLinesRequest =
+  ApiSchemas['ReplaceSalesOrderLinesRequest'];
+export type CancelSalesOrderRequest = ApiSchemas['CancelSalesOrderRequest'];
+export type CompleteSalesOrderRequest = Omit<
+  ApiSchemas['CompleteSalesOrderRequest'],
+  'method'
+> &
+  Partial<Pick<ApiSchemas['CompleteSalesOrderRequest'], 'method'>>;
+export type SalesReturnLineRequest = ApiSchemas['SalesReturnLineRequest'];
+export type CreateSalesReturnRequest = Omit<
+  ApiSchemas['CreateSalesReturnRequest'],
+  'refund_method' | 'issue_cash_refund'
+> &
+  Partial<
+    Pick<
+      ApiSchemas['CreateSalesReturnRequest'],
+      'refund_method' | 'issue_cash_refund'
+    >
+  >;
+export type RetrySyncOperationRequest = ApiSchemas['RetrySyncOperationRequest'];
+
+// 4c. Stage 2 POS List Query Parameter Types (derived from `paths`)
+export type ListSalesOrdersQueryParams = NonNullable<
+  paths['/api/v1/sales-orders']['get']['parameters']['query']
+>;
+export type ListSalesOrdersParams = ListSalesOrdersQueryParams;
+export type SalesOrdersQueryParams = ListSalesOrdersQueryParams;
+
+export type ListSalesInvoicesQueryParams = NonNullable<
+  paths['/api/v1/sales-invoices']['get']['parameters']['query']
+>;
+export type ListSalesInvoicesParams = ListSalesInvoicesQueryParams;
+export type SalesInvoicesQueryParams = ListSalesInvoicesQueryParams;
+
+export type ListSalesReturnsQueryParams = NonNullable<
+  paths['/api/v1/sales-returns']['get']['parameters']['query']
+>;
+export type ListSalesReturnsParams = ListSalesReturnsQueryParams;
+export type SalesReturnsQueryParams = ListSalesReturnsQueryParams;
+
+// 4d. Stage 2 Raw OpenAPI Response DTOs
+export type SalesOrderLineDto = ApiSchemas['SalesOrderLineDto'];
+export type SalesOrderDto = ApiSchemas['SalesOrderDto'];
+export type SalesOrderSummaryDto = ApiSchemas['SalesOrderSummaryDto'];
+export type SalesOrderSummaryDtoPagedResult =
+  ApiSchemas['SalesOrderSummaryDtoPagedResult'];
+
+export type SalesPaymentDto = ApiSchemas['SalesPaymentDto'];
+export type CompletedSaleLineDto = ApiSchemas['CompletedSaleLineDto'];
+export type CompleteSalesOrderResultDto =
+  ApiSchemas['CompleteSalesOrderResultDto'];
+
+export type SalesInvoiceLineDto = ApiSchemas['SalesInvoiceLineDto'];
+export type SalesInvoicePaymentSummaryDto =
+  ApiSchemas['SalesInvoicePaymentSummaryDto'];
+export type SalesInvoiceRefundSummaryDto =
+  ApiSchemas['SalesInvoiceRefundSummaryDto'];
+export type SalesInvoiceDto = ApiSchemas['SalesInvoiceDto'];
+export type SalesInvoiceSummaryDto = ApiSchemas['SalesInvoiceSummaryDto'];
+export type SalesInvoiceSummaryDtoPagedResult =
+  ApiSchemas['SalesInvoiceSummaryDtoPagedResult'];
+
+export type SalesReturnLineDto = ApiSchemas['SalesReturnLineDto'];
+export type SalesRefundDto = ApiSchemas['SalesRefundDto'];
+export type SalesReturnDto = ApiSchemas['SalesReturnDto'];
+export type SalesReturnSummaryDto = ApiSchemas['SalesReturnSummaryDto'];
+export type SalesReturnSummaryDtoPagedResult =
+  ApiSchemas['SalesReturnSummaryDtoPagedResult'];
+export type SalesReturnLineDetailDto = ApiSchemas['SalesReturnLineDetailDto'];
+export type SalesReturnStockMovementDto =
+  ApiSchemas['SalesReturnStockMovementDto'];
+export type SalesReturnRefundSummaryDto =
+  ApiSchemas['SalesReturnRefundSummaryDto'];
+export type SalesReturnDetailDto = ApiSchemas['SalesReturnDetailDto'];
+
+// Stage 2 Sync & Canonical Feed DTOs (external/service boundaries)
+export type SyncOperationItemRequest = ApiSchemas['SyncOperationItemRequest'];
+export type SyncOperationBatchRequest = ApiSchemas['SyncOperationBatchRequest'];
+export type SyncOperationResultDto = ApiSchemas['SyncOperationResultDto'];
+export type SyncOperationBatchResponse =
+  ApiSchemas['SyncOperationBatchResponse'];
+export type SyncBootstrapCursorDto = ApiSchemas['SyncBootstrapCursorDto'];
+export type SyncBootstrapResponse = ApiSchemas['SyncBootstrapResponse'];
+export type SyncChangeItemDto = ApiSchemas['SyncChangeItemDto'];
+export type SyncChangesResponse = ApiSchemas['SyncChangesResponse'];
+
+export type CanonicalSaleLineDto = ApiSchemas['CanonicalSaleLineDto'];
+export type CanonicalSaleDto = ApiSchemas['CanonicalSaleDto'];
+export type CanonicalSaleDtoPagedResult =
+  ApiSchemas['CanonicalSaleDtoPagedResult'];
+export type CanonicalSalesOrderLineDto =
+  ApiSchemas['CanonicalSalesOrderLineDto'];
+export type CanonicalSalesOrderDto = ApiSchemas['CanonicalSalesOrderDto'];
+export type CanonicalSalesOrderDtoPagedResult =
+  ApiSchemas['CanonicalSalesOrderDtoPagedResult'];
+export type CanonicalSaleReturnLineDto =
+  ApiSchemas['CanonicalSaleReturnLineDto'];
+export type CanonicalSaleReturnDto = ApiSchemas['CanonicalSaleReturnDto'];
+export type CanonicalSaleReturnDtoPagedResult =
+  ApiSchemas['CanonicalSaleReturnDtoPagedResult'];
+
+// 5. Normalized strict DTO types derived directly from OpenAPI generated types
+//    (used by src/lib/api/*Normalizers.ts to enforce required runtime fields
 //    for OpenAPI schemas that omit `required`).
+
+// Stage 1 Normalized DTOs
 export type NormalizedApiErrorDetail = Required<ApiErrorDetailDto>;
 
 export type NormalizedApiErrorBody = Required<
@@ -127,7 +315,76 @@ export type NormalizedInventoryTxn = Required<
   lines: NormalizedInventoryTxnLine[];
 };
 
-// 4. Clean Stage 1 ergonomic aliases for UI, stores, and feature modules
+// Stage 2 Normalized Sales, Invoice & Return DTOs
+export type NormalizedSalesOrderLine = Required<SalesOrderLineDto>;
+
+export type NormalizedSalesOrder = Required<Omit<SalesOrderDto, 'lines'>> & {
+  lines: NormalizedSalesOrderLine[];
+};
+
+export type NormalizedSalesOrderSummary = Required<SalesOrderSummaryDto>;
+
+export type NormalizedSalesPayment = Required<SalesPaymentDto>;
+
+export type NormalizedCompletedSaleLine = Required<CompletedSaleLineDto>;
+
+export type NormalizedCompleteSalesOrderResult = Required<
+  Omit<CompleteSalesOrderResultDto, 'payment' | 'lines'>
+> & {
+  payment: NormalizedSalesPayment;
+  lines: NormalizedCompletedSaleLine[];
+};
+
+export type NormalizedSalesInvoiceLine = Required<SalesInvoiceLineDto>;
+
+export type NormalizedSalesInvoicePaymentSummary =
+  Required<SalesInvoicePaymentSummaryDto>;
+
+export type NormalizedSalesInvoiceRefundSummary =
+  Required<SalesInvoiceRefundSummaryDto>;
+
+export type NormalizedSalesInvoice = Required<
+  Omit<SalesInvoiceDto, 'lines' | 'payments' | 'refunds'>
+> & {
+  lines: NormalizedSalesInvoiceLine[];
+  payments: NormalizedSalesInvoicePaymentSummary[];
+  refunds: NormalizedSalesInvoiceRefundSummary[];
+};
+
+export type NormalizedSalesInvoiceSummary = Required<SalesInvoiceSummaryDto>;
+
+export type NormalizedSalesReturnLine = Required<SalesReturnLineDto>;
+
+export type NormalizedSalesRefund = Required<SalesRefundDto>;
+export type NormalizedSalesReturnRefund = NormalizedSalesRefund;
+
+export type NormalizedSalesReturn = Required<
+  Omit<SalesReturnDto, 'refund' | 'lines'>
+> & {
+  refund: NormalizedSalesRefund | null;
+  lines: NormalizedSalesReturnLine[];
+};
+
+export type NormalizedSalesReturnSummary = Required<SalesReturnSummaryDto>;
+
+export type NormalizedSalesReturnLineDetail =
+  Required<SalesReturnLineDetailDto>;
+
+export type NormalizedSalesReturnStockMovement =
+  Required<SalesReturnStockMovementDto>;
+
+export type NormalizedSalesReturnRefundSummary =
+  Required<SalesReturnRefundSummaryDto>;
+
+export type NormalizedSalesReturnDetail = Required<
+  Omit<SalesReturnDetailDto, 'lines' | 'stock_movements' | 'refunds'>
+> & {
+  lines: NormalizedSalesReturnLineDetail[];
+  stock_movements: NormalizedSalesReturnStockMovement[];
+  refunds: NormalizedSalesReturnRefundSummary[];
+};
+
+// 6. Clean Stage 1 + Stage 2 ergonomic aliases for UI, stores, and feature modules
 export type Role = UserRole;
 export type RuntimeMode = ErpRuntimeMode;
 export type UserPermission = PermissionScope;
@@ -154,3 +411,26 @@ export type StockBalance = NormalizedStockBalance;
 export type InventorySummary = NormalizedInventorySummary;
 export type InventoryTxnLine = NormalizedInventoryTxnLine;
 export type InventoryTxn = NormalizedInventoryTxn;
+
+export type SalesOrderLine = NormalizedSalesOrderLine;
+export type SalesOrder = NormalizedSalesOrder;
+export type SalesOrderSummary = NormalizedSalesOrderSummary;
+export type SalesPayment = NormalizedSalesPayment;
+export type CompletedSaleLine = NormalizedCompletedSaleLine;
+export type CompleteSalesOrderResult = NormalizedCompleteSalesOrderResult;
+
+export type SalesInvoiceLine = NormalizedSalesInvoiceLine;
+export type SalesInvoicePaymentSummary = NormalizedSalesInvoicePaymentSummary;
+export type SalesInvoiceRefundSummary = NormalizedSalesInvoiceRefundSummary;
+export type SalesInvoice = NormalizedSalesInvoice;
+export type SalesInvoiceSummary = NormalizedSalesInvoiceSummary;
+
+export type SalesReturnLine = NormalizedSalesReturnLine;
+export type SalesRefund = NormalizedSalesRefund;
+export type SalesReturnRefund = NormalizedSalesReturnRefund;
+export type SalesReturn = NormalizedSalesReturn;
+export type SalesReturnSummary = NormalizedSalesReturnSummary;
+export type SalesReturnLineDetail = NormalizedSalesReturnLineDetail;
+export type SalesReturnStockMovement = NormalizedSalesReturnStockMovement;
+export type SalesReturnRefundSummary = NormalizedSalesReturnRefundSummary;
+export type SalesReturnDetail = NormalizedSalesReturnDetail;

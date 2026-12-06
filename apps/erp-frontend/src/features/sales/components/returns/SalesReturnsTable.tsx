@@ -1,0 +1,122 @@
+import { Alert } from '../../../../components/ui/Alert';
+import { Button } from '../../../../components/ui/Button';
+import { EmptyState } from '../../../../components/ui/EmptyState';
+import { Skeleton } from '../../../../components/ui/Skeleton';
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../../../components/ui/Table';
+import type { NormalizedSalesReturnSummary } from '../../../../types/api';
+import { SalesReturnTableRow } from './SalesReturnTableRow';
+
+const SKELETON_ROWS = [0, 1, 2, 3, 4] as const;
+
+export interface SalesReturnsTableProps {
+  items: readonly NormalizedSalesReturnSummary[];
+  branchLabelsById: ReadonlyMap<string, string>;
+  isPending: boolean;
+  errorMessage: string | null;
+  hasActiveFilters: boolean;
+  buildReturnDetailPath: (id: string) => string;
+  buildInvoiceDetailPath: (id: string) => string;
+  onRetry: () => void;
+  onClearFilters: () => void;
+}
+
+export function SalesReturnsTable({
+  items,
+  branchLabelsById,
+  isPending,
+  errorMessage,
+  hasActiveFilters,
+  buildReturnDetailPath,
+  buildInvoiceDetailPath,
+  onRetry,
+  onClearFilters,
+}: SalesReturnsTableProps) {
+  if (isPending) {
+    return (
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading sales returns"
+        className="flex flex-col gap-2.5 p-4"
+      >
+        {SKELETON_ROWS.map((row) => (
+          <Skeleton key={row} className="h-9 w-full" />
+        ))}
+      </div>
+    );
+  }
+
+  if (errorMessage) {
+    return (
+      <div className="p-4">
+        <Alert variant="danger" title="Could not load sales returns">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>{errorMessage}</span>
+            <Button variant="secondary" onClick={onRetry}>
+              Retry
+            </Button>
+          </div>
+        </Alert>
+      </div>
+    );
+  }
+
+  if (items.length === 0) {
+    return (
+      <EmptyState
+        title={
+          hasActiveFilters
+            ? 'No sales returns match your filters'
+            : 'No sales returns recorded yet'
+        }
+        description={
+          hasActiveFilters
+            ? 'Try clearing or adjusting the branch, invoice, or date filters.'
+            : 'Posted sales returns for your authorized branch scope will appear here.'
+        }
+        action={
+          hasActiveFilters ? (
+            <Button variant="secondary" onClick={onClearFilters}>
+              Clear filters
+            </Button>
+          ) : undefined
+        }
+      />
+    );
+  }
+
+  return (
+    <Table>
+      <TableHeader>
+        <TableRow>
+          <TableHead>Return No</TableHead>
+          <TableHead>Invoice</TableHead>
+          <TableHead>Received At</TableHead>
+          <TableHead>Branch</TableHead>
+          <TableHead>Reason</TableHead>
+          <TableHead>Status</TableHead>
+          <TableHead>Refund Status</TableHead>
+          <TableHead numeric>Refund Amount</TableHead>
+          <TableHead numeric>Actions</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {items.map((item) => (
+          <SalesReturnTableRow
+            key={item.return_id}
+            item={item}
+            branchLabel={branchLabelsById.get(item.branch_id)}
+            buildReturnDetailPath={buildReturnDetailPath}
+            buildInvoiceDetailPath={buildInvoiceDetailPath}
+          />
+        ))}
+      </TableBody>
+    </Table>
+  );
+}

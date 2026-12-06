@@ -12,6 +12,7 @@ using PharmacyERP.Api.Controllers;
 using PharmacyERP.Application.Common.Constants;
 using PharmacyERP.Application.Features.Catalog.DTOs;
 using PharmacyERP.Application.Features.Catalog.Services.Implementations;
+using PharmacyERP.Application.Features.Integration.Utilities;
 using Xunit.Sdk;
 
 namespace PharmacyERP.IntegrationTests.Api;
@@ -787,12 +788,13 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
             createdProductIds.Add(p!.ProductId);
         }
 
-        // 2. Page through canonical products with small limit (limit=2)
+        // 2. Page through canonical products with small limit (limit=2) until terminal sequence cursor
         var retrievedIds = new List<Guid>();
         string? cursor = null;
+        CanonicalOutboxCursor? decodedCursor = null;
         int pageCount = 0;
 
-        do
+        while (true)
         {
             var url = string.IsNullOrWhiteSpace(cursor)
                 ? "/api/v1/canonical/products?limit=2"
@@ -800,7 +802,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
 
             var feedResp = await client.GetAsync(url);
             Assert.Equal(HttpStatusCode.OK, feedResp.StatusCode);
-            var feedPage = await feedResp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+            var feedPage = await feedResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
             Assert.NotNull(feedPage);
 
             foreach (var item in feedPage!.Items)
@@ -813,7 +815,18 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
 
             // Safety bound against infinite loops
             Assert.True(pageCount <= 200, "Excessive paging iterations detected.");
-        } while (!string.IsNullOrWhiteSpace(cursor));
+
+            if (string.IsNullOrWhiteSpace(cursor))
+            {
+                break;
+            }
+
+            Assert.True(CanonicalOutboxCursor.TryDecode(cursor, out decodedCursor), "NextCursor must be a valid CanonicalOutboxCursor.");
+            if (decodedCursor!.IsSequence)
+            {
+                break;
+            }
+        }
 
         // Assert: all 5 created products are present across pages, no duplicates
         foreach (var id in createdProductIds)
@@ -821,15 +834,25 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
             Assert.Contains(id, retrievedIds);
         }
         Assert.Equal(retrievedIds.Count, retrievedIds.Distinct().Count());
+        Assert.NotNull(decodedCursor);
+        Assert.True(decodedCursor!.IsSequence, "Terminal initial-scan page must hand off to m:\"seq\" cursor.");
 
-        // Assert: updated_since in the far future returns 0 items and no cursor
+        // Verify durable outbox sequence tailing returns empty when caught up and emits newly created product after seq handoff
+        var caughtUpResp = await client.GetAsync($"/api/v1/canonical/products?limit=10&cursor={Uri.EscapeDataString(cursor!)}");
+        Assert.Equal(HttpStatusCode.OK, caughtUpResp.StatusCode);
+        var caughtUpPage = await caughtUpResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
+        Assert.NotNull(caughtUpPage);
+        Assert.Empty(caughtUpPage!.Items);
+
+        // Assert: updated_since in the far future returns 0 items and a terminal sequence cursor
         var futureDate = DateTimeOffset.UtcNow.AddDays(30).ToString("o");
         var futureFeedResp = await client.GetAsync($"/api/v1/canonical/products?updated_since={Uri.EscapeDataString(futureDate)}");
         Assert.Equal(HttpStatusCode.OK, futureFeedResp.StatusCode);
-        var futureFeed = await futureFeedResp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+        var futureFeed = await futureFeedResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
         Assert.NotNull(futureFeed);
         Assert.Empty(futureFeed!.Items);
-        Assert.Null(futureFeed.NextCursor);
+        Assert.NotNull(futureFeed.NextCursor);
+        Assert.True(CanonicalOutboxCursor.TryDecode(futureFeed.NextCursor, out var futureDecoded) && futureDecoded!.IsSequence);
 
         // Assert: tampered cursor returns 422 VALIDATION_ERROR
         var tamperedResp = await client.GetAsync("/api/v1/canonical/products?cursor=not-a-valid-cursor-string");
@@ -859,7 +882,14 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         Assert.Equal(HttpStatusCode.Created, createConfigResp.StatusCode);
         var createWriteResult = await createConfigResp.Content.ReadFromJsonAsync<CanonicalWriteResultDto>(JsonOptions);
         Assert.NotNull(createWriteResult);
-        Assert.Equal("APPLIED", createWriteResult!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, createWriteResult!.Status);
+
+        // Tail sequence cursor from step 2 should now observe the newly created product
+        var tailResp = await client.GetAsync($"/api/v1/canonical/products?limit=10&cursor={Uri.EscapeDataString(cursor!)}");
+        Assert.Equal(HttpStatusCode.OK, tailResp.StatusCode);
+        var tailPage = await tailResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
+        Assert.NotNull(tailPage);
+        Assert.Contains(tailPage!.Items, p => p.Id == createWriteResult.TargetEntityId);
 
         // 4. Approved AI Product Configuration Write (UPDATE_PRODUCT)
         var updatePromptId = "PRM-UPDATE-" + Guid.NewGuid().ToString("N")[..8];
@@ -876,7 +906,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         Assert.Equal(HttpStatusCode.OK, updateConfigResp.StatusCode);
         var updateWriteResult = await updateConfigResp.Content.ReadFromJsonAsync<CanonicalWriteResultDto>(JsonOptions);
         Assert.NotNull(updateWriteResult);
-        Assert.Equal("APPLIED", updateWriteResult!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, updateWriteResult!.Status);
 
         // 5. Approved AI Reorder Rule Configuration Write (PUT /canonical/configuration/reorder-rules)
         var rrPromptId = "PRM-RR-" + Guid.NewGuid().ToString("N")[..8];
@@ -896,7 +926,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         Assert.Equal(HttpStatusCode.OK, rrConfigResp.StatusCode);
         var rrWriteResult = await rrConfigResp.Content.ReadFromJsonAsync<CanonicalWriteResultDto>(JsonOptions);
         Assert.NotNull(rrWriteResult);
-        Assert.Equal("APPLIED", rrWriteResult!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, rrWriteResult!.Status);
 
         // 6. Direct verification of AUDIT_LOG table in database for all 3 writes
         using var scope = _fixture.Factory.Services.CreateScope();
@@ -1571,7 +1601,8 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         string ActionName,
         string HttpMethod,
         string ExpectedPath,
-        string ExpectedRoles
+        string? ExpectedRoles,
+        string? ExpectedPolicy = null
     );
 
     [Fact]
@@ -1599,7 +1630,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
             new(typeof(ReorderRulesController), nameof(ReorderRulesController.UpsertReorderRule), "PUT", "api/v1/branches/{branchId:guid}/products/{productId:guid}/reorder-rule", "Admin,Pharmacist"),
 
             // CanonicalCatalogController
-            new(typeof(CanonicalCatalogController), nameof(CanonicalCatalogController.GetProductsFeed), "GET", "api/v1/canonical/products", "Admin,Pharmacist"),
+            new(typeof(CanonicalCatalogController), nameof(CanonicalCatalogController.GetProductsFeed), "GET", "api/v1/canonical/products", null, "CanonicalRead"),
             new(typeof(CanonicalCatalogController), nameof(CanonicalCatalogController.ConfigureProduct), "POST", "api/v1/canonical/configuration/products", "Admin,Pharmacist"),
             new(typeof(CanonicalCatalogController), nameof(CanonicalCatalogController.ConfigureReorderRule), "PUT", "api/v1/canonical/configuration/reorder-rules", "Admin,Pharmacist")
         };
@@ -1622,11 +1653,13 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
             var fullPath = string.IsNullOrEmpty(actionTemplate) ? classPrefix : $"{classPrefix}/{actionTemplate}";
             Assert.Equal(expected.ExpectedPath, fullPath);
 
-            // Authorize roles
+            // Authorize roles / policy
             var methodAuthAttr = method.GetCustomAttribute<AuthorizeAttribute>();
             var classAuthAttr = expected.ControllerType.GetCustomAttribute<AuthorizeAttribute>();
             var effectiveRoles = methodAuthAttr?.Roles ?? classAuthAttr?.Roles;
+            var effectivePolicy = methodAuthAttr?.Policy ?? classAuthAttr?.Policy;
             Assert.Equal(expected.ExpectedRoles, effectiveRoles);
+            Assert.Equal(expected.ExpectedPolicy, effectivePolicy);
         }
     }
 
@@ -2063,23 +2096,36 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
 
         var allFeedItems = new List<CanonicalProductDto>();
         string? cursor = null;
+        CanonicalOutboxCursor? decoded = null;
         var pageCount = 0;
 
-        do
+        while (true)
         {
             var url = "/api/v1/canonical/products?limit=2" + (cursor != null ? $"&cursor={Uri.EscapeDataString(cursor)}" : "");
             var resp = await client.GetAsync(url);
             Assert.Equal(HttpStatusCode.OK, resp.StatusCode);
-            var page = await resp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+            var page = await resp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
             Assert.NotNull(page);
 
             allFeedItems.AddRange(page!.Items);
             cursor = page.NextCursor;
             pageCount++;
-        } while (!string.IsNullOrWhiteSpace(cursor));
+
+            if (string.IsNullOrWhiteSpace(cursor))
+            {
+                break;
+            }
+
+            Assert.True(CanonicalOutboxCursor.TryDecode(cursor, out decoded));
+            if (decoded!.IsSequence)
+            {
+                break;
+            }
+        }
 
         Assert.True(pageCount >= 3, $"Expected at least 3 pages with limit=2, got {pageCount}");
-        Assert.Null(cursor);
+        Assert.NotNull(decoded);
+        Assert.True(decoded!.IsSequence);
 
         // No duplicates
         var distinctIds = allFeedItems.Select(x => x.Id).Distinct().ToList();
@@ -2143,7 +2189,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         // Query all products created since startTime
         var allResp = await client.GetAsync($"/api/v1/canonical/products?updated_since={Uri.EscapeDataString(startTime.ToString("O"))}&limit=100");
         Assert.Equal(HttpStatusCode.OK, allResp.StatusCode);
-        var allPage = await allResp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+        var allPage = await allResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
         Assert.NotNull(allPage);
 
         var matching5 = allPage!.Items.Where(x => ids.Contains(x.Id)).OrderBy(x => x.UpdatedAt).ThenBy(x => x.Id).ToList();
@@ -2154,7 +2200,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
 
         var midResp = await client.GetAsync($"/api/v1/canonical/products?updated_since={Uri.EscapeDataString(middleTime.ToString("O"))}&limit=100");
         Assert.Equal(HttpStatusCode.OK, midResp.StatusCode);
-        var midPage = await midResp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+        var midPage = await midResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
         Assert.NotNull(midPage);
 
         // Product 1 and Product 2 must NOT be in the result
@@ -2194,7 +2240,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         Assert.Equal(HttpStatusCode.Created, resp1.StatusCode);
         var res1 = await resp1.Content.ReadFromJsonAsync<CanonicalWriteResultDto>(JsonOptions);
         Assert.NotNull(res1);
-        Assert.Equal("APPLIED", res1!.Status);
+        Assert.Equal(CanonicalWriteStatuses.Succeeded, res1!.Status);
 
         // 2. Replay with identical payload and key -> 201 Created replay
         var resp2 = await client.SendAsync(CreateRequest(HttpMethod.Post, "/api/v1/canonical/configuration/products", configReq, configKey));
@@ -2492,7 +2538,7 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
         // 5. Org B gets canonical feed -> contains Prod B, does NOT contain Prod A
         var feedResp = await clientB.GetAsync("/api/v1/canonical/products");
         Assert.Equal(HttpStatusCode.OK, feedResp.StatusCode);
-        var feed = await feedResp.Content.ReadFromJsonAsync<CanonicalProductFeedPageDto>(JsonOptions);
+        var feed = await feedResp.Content.ReadFromJsonAsync<PagedResult<CanonicalProductDto>>(JsonOptions);
         Assert.NotNull(feed);
         Assert.NotEmpty(feed!.Items);
         Assert.Contains(feed.Items, p => p.Id == prodB.ProductId);
