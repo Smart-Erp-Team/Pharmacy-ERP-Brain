@@ -54,3 +54,16 @@ def test_upgrade_never_changes_the_base_severity_in_the_trace() -> None:
     calculation = RiskCalculation.model_validate(result.calculation)
     base = next(r for r in calculation.rules if r.rule == "severity_by_cover")
     assert (base.output, result.severity) == ("low", "medium")
+
+
+@pytest.mark.parametrize(
+    ("base", "text"),
+    [
+        ("low", "Demand is unusually high, so the risk is raised."),
+        ("medium", "Demand is unusually high, so the risk is raised."),
+        ("high", "Demand is unusually high; the risk is already high."),
+    ],
+)
+def test_high_anomaly_factor_says_raised_only_when_severity_rose(base: Severity, text: str) -> None:
+    factors = [f for f in _assess(base, True, "high").factors if f["code"] == "high_anomaly"]
+    assert [f["text"] for f in factors] == [text]

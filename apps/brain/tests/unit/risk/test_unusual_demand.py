@@ -105,3 +105,13 @@ def test_confidence_is_the_anomaly_score_unchanged(score: str) -> None:
     result = _unusual(_inputs(finding))
     assert result.confidence == Decimal(score)
     assert result.confidence.as_tuple() == Decimal(score).as_tuple()
+
+
+@pytest.mark.parametrize(
+    ("anomaly_type", "word"),
+    [("demand_spike", "higher"), ("demand_drop", "lower"), ("pattern_outlier", "different")],
+)
+def test_factor_text_says_which_way_sales_moved(anomaly_type: str, word: str) -> None:
+    finding = dataclasses.replace(anomaly("high"), anomaly_type=anomaly_type)
+    text = _unusual(_inputs(finding)).factors[0]["text"]
+    assert text == f"Sales on {finding.observation_date.isoformat()} were {word} than expected."

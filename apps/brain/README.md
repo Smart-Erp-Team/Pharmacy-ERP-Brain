@@ -21,7 +21,7 @@ The Brain contracts now live in [`contracts/ai-output/`](../../contracts/ai-outp
 
 | Package | Task | What it does |
 | --- | --- | --- |
-| `brain/risk/` | BB-13 | Stock-out risk per branch and product (D-22, D-52): days of cover against a configured lead time (D-54), anomaly upgrade, reason codes when inputs are missing (N-07) |
+| `brain/risk/` | BB-13 | Stock-out risk per branch and product (D-22, D-52): days of cover against a configured lead time (D-54), anomaly upgrade; negative stock is high risk; reason codes when inputs are missing (N-07), and NO_DEMAND as "no risk", not "not assessable"; an unusual-demand result from open anomalies |
 | `brain/recommendation/` | BB-14 | Reorder-rule suggestion per branch and product (D-55): reorder point and quantity, suggested only when the ERP rule should change |
 
 Tests: `tests/unit/` (engines), `tests/contract/` (every `contracts/ai-output` fixture against its schema).

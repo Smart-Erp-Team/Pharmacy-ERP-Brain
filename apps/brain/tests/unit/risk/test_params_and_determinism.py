@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from brain.db.contracts_jsonb import RiskRuleParams
 from engine_builders import ANOMALY, anomaly, risk_inputs, stock
-from risk_helpers import ENGINE, PARAMS
+from risk_helpers import ENGINE, PARAMS, stockout
 
 from brain.ports import ConfigInvalid, RiskInputs
 from brain.risk import StockoutRiskEngine
@@ -41,6 +41,14 @@ def test_out_of_range_confidence_in_params_object_raises_config_invalid(high: fl
     with pytest.raises(ConfigInvalid) as raised:
         ENGINE.assess(risk_inputs(), params)
     assert raised.value.detail_code == "RISK_PARAMS_INVALID"
+
+
+def test_params_accepted_as_rule_config_mapping() -> None:
+    params: Mapping[str, Any] = {"margin_days": 2, "bound_policy": "median"}
+    result = stockout(risk_inputs(), params)
+    assert result is not None
+    assert result.severity == "high"
+    assert result == stockout(risk_inputs(), RiskRuleParams.model_validate(params))
 
 
 def test_params_of_wrong_type_raise_type_error() -> None:

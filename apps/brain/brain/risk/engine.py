@@ -1,20 +1,28 @@
 """Pure risk engine (BB-13). Implements `brain.ports.RiskEngine`.
 
 Rules (D-22, D-52 to D-54, N-07 recommended answer):
-* One assessment per tenant, branch and product. Only the `BranchStock` of that branch is used; stock is
-  never summed across branches.
-* days_of_cover = available / demand_per_day. Severity is high if days_of_cover < lead_time, medium if
-  < lead_time + margin_days, otherwise low. A high open anomaly raises it one level when enabled.
-* Missing stock, lead time or forecast gives NO stockout_risk result (the database refuses such a row,
-  `ck_risk_assessment__stockout_inputs`); `not_assessable_reasons` gives the job the reason codes.
-* Negative available stock is real ERP data: the branch is already out, so severity is high and days of
-  cover 0; the negative value is kept in the trace.
-* Zero forecast demand cannot run out: no stockout_risk result, and `no_risk_reasons` gives NO_DEMAND, apart
-  from the not-assessable reasons (the database cannot store an infinite days_of_cover).
-* Order: a missing input, then negative stock, then zero demand, then D-22.
-* A missing forecast confidence is treated as "low" (the most cautious confidence).
+* One assessment per tenant, branch and product (D-52). Only the `BranchStock` of that branch is used
+  (D-53); stock is never summed across branches. The lead time is the configured one (D-54).
+* Stock-out risk is decided in this order, and the first matching step wins:
+  1. A missing or unusable input (stock, lead time, forecast) gives NO stockout_risk result: the database
+     refuses such a row (`ck_risk_assessment__stockout_inputs`) and the engine never guesses.
+     `not_assessable_reasons` gives the job the reason codes (N-07).
+  2. Negative available stock is real ERP data: the branch is already out. Severity is high, days of
+     cover 0, and the negative value is kept in the trace, never replaced by zero.
+  3. Zero forecast demand cannot run out: no stockout_risk result, and `no_risk_reasons` gives NO_DEMAND.
+     It is not counted as not assessable (the database cannot store an infinite days of cover).
+  4. D-22: days_of_cover = available / demand_per_day (after `bound_policy`). Severity is high if
+     days_of_cover < lead_time, medium if < lead_time + margin_days, otherwise low. Severity is decided
+     on the exact value; the returned days of cover is rounded to 0.01 and capped at NUMERIC(8,2).
+* A high open anomaly raises the stock-out severity one level when `upgrade_on_high_anomaly` is on.
+* Confidence comes from `confidence_by_forecast`; a missing forecast confidence counts as "low".
+* Stale sales data still gives a result, marked DATA_STALE.
+* An unusual_demand result is built from the open anomaly alone (its severity, its score as confidence,
+  its event id), even when stock-out risk cannot be assessed. It never gets the upgrade.
+* Invalid params raise ConfigInvalid (detail RISK_PARAMS_INVALID); missing data never raises.
 
-No database, no HTTP, no clock, no randomness: same inputs and params, same output.
+No database, no HTTP, no clock, no randomness, and decimal arithmetic in a fixed context: same inputs and
+params, same output.
 """
 
 from __future__ import annotations
@@ -47,6 +55,12 @@ _CENTI = Decimal("0.01")
 # intel.risk_assessment.days_of_cover is NUMERIC(8,2); larger covers are stored at this cap.
 _MAX_DAYS_OF_COVER = Decimal("999999.99")
 _PARAMS_INVALID = "RISK_PARAMS_INVALID"
+# Wording of the unusual-demand factor, by anomaly type.
+_DIRECTION: dict[str, str] = {
+    "demand_spike": "higher",
+    "demand_drop": "lower",
+    "pattern_outlier": "different",
+}
 # All arithmetic runs in this fixed context, never the caller's mutable thread-local one.
 _CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN, traps=[InvalidOperation, DivisionByZero])
 
@@ -194,7 +208,12 @@ class StockoutRiskEngine:
             ]
         if upgrade:
             factors.append(
-                {"code": "high_anomaly", "text": "Demand is unusually high, so the risk is raised."}
+                {
+                    "code": "high_anomaly",
+                    "text": "Demand is unusually high, so the risk is raised."
+                    if severity != base
+                    else "Demand is unusually high; the risk is already high.",
+                }
             )
         reasons: list[ReasonCode] = []
         if inputs.data_stale:
@@ -234,7 +253,7 @@ class StockoutRiskEngine:
         calculation = RiskCalculation(
             rules=[rule], anomaly_event_ids=[inputs.anomaly_event_id]
         ).model_dump(mode="json")
-        direction = "higher" if anomaly.anomaly_type == "demand_spike" else "different"
+        direction = _DIRECTION[anomaly.anomaly_type]
         return RiskResult(
             product_id=inputs.product_id,
             branch_id=inputs.branch_id,

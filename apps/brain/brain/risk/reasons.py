@@ -1,7 +1,13 @@
 """Reason codes for the risk engine (N-07): why a stock-out result cannot be produced, or is not needed.
 
-Pure functions of `RiskInputs`; no database, no clock. Every code is a value of `insight.schema.json`
-`unavailable_reasons`.
+* `not_assessable_reasons`: missing or unusable inputs, in the fixed order INVENTORY_UNAVAILABLE,
+  LEAD_TIME_UNKNOWN, FORECAST_MISSING. The job counts these products as `products_not_assessable`.
+  Stock of another branch or product is unusable (D-52, D-53); negative stock is usable.
+* `no_risk_reasons`: NO_DEMAND when every input is present, stock is not negative and demand per day is
+  zero or less. These products cannot run out and are not counted as not assessable.
+
+Precedence: a missing input, then negative stock, then zero demand. Pure functions of `RiskInputs` and the
+params; no database, no clock. Every code is a value of `insight.schema.json` `unavailable_reasons`.
 """
 
 from __future__ import annotations
