@@ -18,19 +18,46 @@ No database, no HTTP, no clock, no randomness. Quantities are Decimal; no float 
 from __future__ import annotations
 
 from collections.abc import Mapping
-from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
+from decimal import (
+    ROUND_CEILING,
+    ROUND_HALF_EVEN,
+    ROUND_HALF_UP,
+    Context,
+    Decimal,
+    DivisionByZero,
+    InvalidOperation,
+    localcontext,
+)
 from typing import Literal
 
 from brain.db.contracts_jsonb import RecommendationRuleParams, ReorderRuleCalculation
+from pydantic import ValidationError
 
-from brain.ports import RecommendationInputs, RecommendationResult, ReorderRuleSuggestion
+from brain.ports import (
+    ConfigInvalid,
+    RecommendationInputs,
+    RecommendationResult,
+    ReorderRuleSuggestion,
+)
+from brain.recommendation.reasons import RecommendationReasonCode, not_assessable_reasons
+
+_PARAMS_INVALID = "RECOMMENDATION_PARAMS_INVALID"
+# Fixed arithmetic context: the result never depends on the caller's precision or rounding.
+_CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN, traps=[InvalidOperation, DivisionByZero])
 
 
 def _parse_params(params: object) -> RecommendationRuleParams:
+    """Validate the active `recommendation` rule_config params. Bad configuration is ConfigInvalid."""
     if isinstance(params, RecommendationRuleParams):
         return params
     if isinstance(params, Mapping):
-        return RecommendationRuleParams.model_validate(dict(params))
+        try:
+            return RecommendationRuleParams.model_validate(dict(params))
+        except ValidationError as exc:
+            raise ConfigInvalid(
+                f"recommendation rule_config params are invalid: {exc.error_count()} error(s)",
+                detail_code=_PARAMS_INVALID,
+            ) from exc
     raise TypeError(
         "recommendation params must be RecommendationRuleParams or a rule_config mapping"
     )
@@ -56,16 +83,24 @@ class ReorderRuleEngine:
 
     def __init__(self, rule_version: str) -> None:
         if not rule_version:
-            raise ValueError("rule_version is required")
+            raise ConfigInvalid(
+                "the recommendation rule_config version is required", detail_code=_PARAMS_INVALID
+            )
         self._rule_version = rule_version
 
     def recommend(self, inputs: RecommendationInputs, params: object) -> RecommendationResult:
         p = _parse_params(params)
+        with localcontext(_CONTEXT):
+            return self._recommend(inputs, p)
+
+    def _recommend(
+        self, inputs: RecommendationInputs, p: RecommendationRuleParams
+    ) -> RecommendationResult:
         risk = inputs.risk
         if risk.risk_type == "unusual_demand":
             return self._result(inputs, "review_anomaly", None, None, [])
 
-        reasons = self._missing_inputs(inputs)
+        reasons = not_assessable_reasons(inputs)
         if reasons:
             return self._result(inputs, None, None, None, reasons)
 
@@ -133,31 +168,12 @@ class ReorderRuleEngine:
         return self._result(inputs, "upsert_reorder_rule", rule, calculation, [])
 
     @staticmethod
-    def _missing_inputs(inputs: RecommendationInputs) -> list[str]:
-        reasons: list[str] = []
-        stock = inputs.stock
-        if (
-            stock is None
-            or stock.branch_id != inputs.risk.branch_id
-            or stock.product_id != inputs.risk.product_id
-            or stock.available < 0
-        ):
-            reasons.append("INVENTORY_UNAVAILABLE")
-        if inputs.lead_time_days is None:
-            reasons.append("LEAD_TIME_UNKNOWN")
-        if inputs.demand_per_day is None:
-            reasons.append("FORECAST_MISSING")
-        elif inputs.demand_per_day <= 0:
-            reasons.append("NO_DEMAND")
-        return reasons
-
-    @staticmethod
     def _result(
         inputs: RecommendationInputs,
         recommendation_type: Literal["upsert_reorder_rule", "review_anomaly"] | None,
         rule: ReorderRuleSuggestion | None,
         calculation: Mapping[str, object] | None,
-        reasons: list[str],
+        reasons: list[RecommendationReasonCode],
     ) -> RecommendationResult:
         return RecommendationResult(
             product_id=inputs.risk.product_id,

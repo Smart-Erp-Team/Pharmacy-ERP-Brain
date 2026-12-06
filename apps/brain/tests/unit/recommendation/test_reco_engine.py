@@ -21,13 +21,19 @@ from engine_builders import (
     stock,
 )
 
-from brain.ports import ProductInfo, RecommendationInputs, RecommendationResult, RiskResult
+from brain.ports import (
+    ConfigInvalid,
+    ProductInfo,
+    RecommendationInputs,
+    RecommendationResult,
+    RiskResult,
+)
 from brain.recommendation import ReorderRuleEngine
 from brain.risk import StockoutRiskEngine
 
 ENGINE = ReorderRuleEngine("recommendation-rules@1.1.0")
 PARAMS = RecommendationRuleParams()
-AI_OUTPUT = Path(__file__).resolve().parents[4] / "contracts" / "ai-output"
+AI_OUTPUT = Path(__file__).resolve().parents[5] / "contracts" / "ai-output"
 RISK_ID = PRODUCT  # any UUID; the engine only carries it
 
 
@@ -171,7 +177,7 @@ def test_params_from_rule_config_mapping() -> None:
 
 
 def test_rule_version_required() -> None:
-    with pytest.raises(ValueError):
+    with pytest.raises(ConfigInvalid):
         ReorderRuleEngine("")
 
 
