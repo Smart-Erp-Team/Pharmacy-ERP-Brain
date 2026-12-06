@@ -10,6 +10,7 @@ from uuid import UUID
 from brain.ports import AnomalyFinding, BranchStock, RiskInputs
 
 PRODUCT = UUID("b3f1c2a0-4e51-4a2e-9d3e-000000000001")
+OTHER_PRODUCT = UUID("b3f1c2a0-4e51-4a2e-9d3e-000000000002")
 BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")
 OTHER_BRANCH = UUID("d0000000-0000-4000-8000-0000000000b2")
 FORECAST = UUID("a1000000-0000-4000-8000-000000000001")
@@ -18,11 +19,14 @@ AS_OF = datetime(2026, 12, 6, 10, 0, tzinfo=UTC)
 
 
 def stock(
-    available: str = "40", reorder_point: str | None = "60", branch: UUID = BRANCH
+    available: str = "40",
+    reorder_point: str | None = "60",
+    branch: UUID = BRANCH,
+    product: UUID = PRODUCT,
 ) -> BranchStock:
     return BranchStock(
         branch_id=branch,
-        product_id=PRODUCT,
+        product_id=product,
         available=Decimal(available),
         current_reorder_point=None if reorder_point is None else Decimal(reorder_point),
         as_of=AS_OF,

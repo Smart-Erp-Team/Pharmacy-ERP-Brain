@@ -30,7 +30,7 @@ package = false
 minversion = "8.0"
 testpaths = ["tests", "brain_db/tests"]
 addopts = "-ra --strict-markers"
-pythonpath = [".", "brain_db/python"]
+pythonpath = [".", "brain_db/python", "tests/unit"]
 
 [tool.ruff]
 force-exclude = true
