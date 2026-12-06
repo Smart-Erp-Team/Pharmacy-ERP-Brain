@@ -11,6 +11,12 @@ service metadata endpoints. It does **not** yet implement ERP ingestion, forecas
 LLM agents, or database-backed business endpoints. Those must be delivered as contract-driven vertical
 slices with tests; do not infer production readiness from the health endpoint.
 
+**ERP alignment (6 Dec 2026).** The live ERP (Stage 1 and 2) has no purchasing, serves stock per branch and
+sends raw invoices, while the Brain design still assumes draft purchase orders and organization-level stock. The
+verified gaps and the pending direction decision are in
+[`docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md`](../../docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md).
+The Brain contracts now live in [`contracts/ai-output/`](../../contracts/ai-output/README.md).
+
 ## Requirements
 
 - Python 3.11 (matches the current Brain database CI workflow)

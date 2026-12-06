@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "JobRun (result of one job run)",
+  "description": "Printed as one JSON line by the worker after every run (`brain-worker run <job>` and scheduled runs). JobResult in contracts/internal/brain_ports.py. status=partial: some products failed but the run finished; skipped_locked: another run of the same job held the advisory lock.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "run_id",
+    "job",
+    "trigger",
+    "status",
+    "started_at",
+    "finished_at",
+    "counts",
+    "error_code",
+    "steps"
+  ],
+  "properties": {
+    "run_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "job": {
+      "enum": [
+        "sales_poll",
+        "intel_window",
+        "end_of_day",
+        "sales_reconcile",
+        "feature_nightly_full",
+        "training",
+        "forecast_inference",
+        "evaluation",
+        "proposal_expiry"
+      ]
+    },
+    "trigger": {
+      "enum": [
+        "schedule",
+        "run_now",
+        "test"
+      ]
+    },
+    "status": {
+      "enum": [
+        "succeeded",
+        "partial",
+        "failed",
+        "skipped_locked"
+      ]
+    },
+    "started_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "finished_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Job-specific counters, e.g. pages, rows_upserted, rows_rejected, products_scored, products_trained. Names per job are listed in BRAIN_CONTRACTS.md section 5."
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Z][A-Z0-9_]*$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#"
+      },
+      "description": "end_of_day only: one entry per step, in order. Empty for other jobs."
+    }
+  }
+}

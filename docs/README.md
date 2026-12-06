@@ -10,7 +10,7 @@ When two documents disagree, the earlier one in this list wins:
 2. `decisions/DECISIONS_2026-10-21_ERD.md` (D-27 to D-51), which extends the blueprint's decision register
 3. `decisions/DECISIONS_v1.md` (D-01 to D-22; rows marked superseded there no longer apply)
 4. `apps/brain/brain_db/docs/MVP_DECISIONS_AND_CONTRACTS.md`
-5. the Brain contracts kit (not in this repository yet, see below)
+5. the Brain contracts kit (`contracts/ai-output/`, proposed)
 6. `apps/brain/brain_db/docs/`
 7. `architecture/`
 
@@ -26,6 +26,7 @@ When two documents disagree, the earlier one in this list wins:
 | `decisions/CHANGES_2026-10-21.md`, `decisions/IMPACT_2026-10-21_*.md` | What each decision changed, with the checks run at the time |
 | `decisions/CROSS_DOCUMENT_CONSISTENCY_AUDIT.md` | 17 Oct audit; source of the F-xx conflict references used in `DECISIONS_v1.md` |
 | `architecture/ERP-Brain-Architecture-Blueprint.md` | Architecture blueprint v1.1 (17 Oct). Background only: where it mentions Redis Streams, ERP events or an event consumer, `BLUEPRINT_FINAL.md` replaces it |
+| `decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md` | Brain vs live ERP (Stage 1 and 2) contract gaps, verified 6 Dec 2026, and the pending direction decision |
 | `CONTRACT-QUESTIONS.md` | Frontend contract questions (already in the repository; not part of the Brain set) |
 
 ## Paths in these documents
@@ -36,7 +37,8 @@ The documents use the workspace layout. In this repository:
 |---|---|
 | `brain_db/` | `apps/brain/brain_db/` |
 | `contracts/internal/brain_ports.py` | `apps/brain/brain/ports.py` (verbatim copy; CI checks its SHA-256, decision D-6b) |
-| `contracts/README.md`, `contracts/schemas/`, `contracts/openapi/`, `contracts/fixtures/`, `contracts/internal/BRAIN_CONTRACTS.md`, `contracts/internal/brain.env.example` | Not in this repository yet. The Brain contracts kit is still marked proposed and needs its own contracts pull request with `/contracts/` owner sign-off (D-6b). The `contracts/` folder here is the ERP frontend kit: its `contracts/README.md` is the ERP frontend contracts README, not the Brain kit README these documents cite |
+| `contracts/internal/`, `contracts/openapi/brain.openapi.yaml`, `contracts/schemas/brain/`, `contracts/schemas/common/`, `contracts/fixtures/{valid,invalid}/brain/`, `contracts/fixtures/hash/` | `contracts/ai-output/` (imported 6 Dec 2026, still proposed; see its README for the path map). The Brain kit's own `contracts/README.md` is not imported; `contracts/README.md` here is the ERP contracts README |
+| `contracts/schemas/canonical/`, `contracts/openapi/canonical.openapi.yaml`, `contracts/schemas/events/` | Not imported: superseded by the ERP's real Canonical API (`contracts/openapi.erp.yaml`, `contracts/schemas/canonical.json`) and by D-23. Gaps: `decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md` |
 | `Answers/`, `docs/status/`, `_archive/` | Not copied (personal notes, a dated status snapshot and duplicates) |
 | `docs/architecture/AI_BRAIN_TEAM_EXECUTION_BLUEPRINT.md`, `docs/architecture/دليل الـTeam Lead لمشروع ERP Brain.md` | Not copied; they stay in the team workspace. `decisions/CROSS_DOCUMENT_CONSISTENCY_AUDIT.md` cites them |
 

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Approval decision (request)",
+  "description": "POST /api/v1/brain/proposals/{proposal_id}/decision. Approver identity comes from the JWT (scope agent:approve), never from the body.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "decision",
+    "seen_arguments_sha256"
+  ],
+  "properties": {
+    "decision": {
+      "enum": [
+        "approved",
+        "rejected"
+      ]
+    },
+    "seen_arguments_sha256": {
+      "$ref": "../common/defs.schema.json#/$defs/sha256"
+    },
+    "reason_code": {
+      "enum": [
+        "too_much",
+        "wrong_supplier",
+        "not_needed",
+        "stock_arriving",
+        "other"
+      ]
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Health",
+  "description": "GET /api/v1/brain/health (no auth, used by Docker healthcheck). Never includes hostnames, secrets or row data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "status",
+    "version",
+    "contract_version",
+    "checks"
+  ],
+  "properties": {
+    "status": {
+      "enum": [
+        "ok",
+        "degraded",
+        "down"
+      ],
+      "description": "down = database unreachable; degraded = any other check not ok."
+    },
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "contract_version": {
+      "type": "string",
+      "pattern": "^1\\.[0-9]+$"
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "database",
+        "canonical",
+        "llm"
+      ],
+      "properties": {
+        "database": {
+          "enum": [
+            "ok",
+            "down"
+          ]
+        },
+        "canonical": {
+          "enum": [
+            "ok",
+            "down",
+            "unknown"
+          ]
+        },
+        "llm": {
+          "enum": [
+            "ok",
+            "down",
+            "disabled"
+          ]
+        }
+      }
+    }
+  }
+}

@@ -17,7 +17,7 @@
 | [`fixtures/`](./fixtures/) | Realistic JSON fixtures grounded in `FRONTEND_TEST_DATA_GUIDE.md` (`MEDCARE` seeded tenant): 6 untouched Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`) validating 100% against `openapi.erp.yaml` and `schemas/*.json`. | Active (Stage 1 + Stage 2) |
 | `canonical/` | Reserved placeholder (`.gitkeep`) for standalone canonical event/document artifacts. Stage 1 & Stage 2 canonical HTTP schemas live in `schemas/canonical.json` and `schemas/canonical-capabilities.schema.json`. | Placeholder |
 | `events/` | Reserved placeholder (`.gitkeep`) for outbox event schemas. | Placeholder |
-| `ai-output/` | Reserved placeholder (`.gitkeep`) for Brain AI output schemas. | Placeholder |
+| [`ai-output/`](./ai-output/README.md) | Brain contracts: Brain API OpenAPI and JSON Schemas for the frontend, Brain-internal ports and rules, fixtures and hash vectors. Imported 6 Dec 2026; still describe draft POs and organization-level stock, see `docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md`. | Proposed (awaiting `/contracts/` owner review) |
 
 ---
 

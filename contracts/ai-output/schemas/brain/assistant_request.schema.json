@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Assistant message (request)",
+  "description": "POST /api/v1/brain/assistant/messages. Optional feature (D-17): the LLM explains and may PROPOSE, never execute. Text is stored only in agent.agent_message for 30 days (D-10), never in logs or llm_usage (D-14).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "message"
+  ],
+  "properties": {
+    "session_id": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "null or absent starts a new agent_session."
+    },
+    "message": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2000
+    },
+    "focus_product_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    }
+  }
+}

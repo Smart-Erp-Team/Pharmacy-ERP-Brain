@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Recommendation",
+  "description": "D-21 formula; every input is in calculation. create_purchase_order requires supplier_id, suggested_quantity and calculation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "recommendation_type",
+    "status",
+    "product_id",
+    "supplier_id",
+    "suggested_quantity",
+    "calculation",
+    "generated_at",
+    "expires_at"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "recommendation_type": {
+      "enum": [
+        "create_purchase_order",
+        "review_anomaly"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "dismissed",
+        "superseded",
+        "expired"
+      ]
+    },
+    "product_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "supplier_id": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "suggested_quantity": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "calculation": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule_version",
+            "forecast_demand",
+            "lead_time_days",
+            "review_period_days",
+            "safety_stock",
+            "target",
+            "available",
+            "open_po_qty",
+            "raw_quantity",
+            "pack_multiple",
+            "cap_applied"
+          ],
+          "properties": {
+            "rule_version": {
+              "type": "string"
+            },
+            "forecast_demand": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "lead_time_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "review_period_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "safety_stock": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "target": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "available": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "open_po_qty": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "raw_quantity": {
+              "type": "number"
+            },
+            "pack_multiple": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cap_applied": {
+              "type": "boolean"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "generated_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "expires_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "recommendation_type": {
+            "const": "create_purchase_order"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "supplier_id": {
+            "$ref": "../common/defs.schema.json#/$defs/uuid"
+          },
+          "suggested_quantity": {
+            "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+          },
+          "calculation": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  ]
+}

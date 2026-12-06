@@ -1,0 +1,11 @@
+{
+  "$schema_ref": "schemas/brain/action_result.schema.json",
+  "document": {
+    "proposal_id": "a9000000-0000-4000-8000-000000000001",
+    "attempt_no": 1,
+    "outcome": "succeeded",
+    "purchase_order_id": "d0000000-0000-4000-8000-000000000002",
+    "error_code": null,
+    "completed_at": "2026-10-17T11:02:05Z"
+  }
+}

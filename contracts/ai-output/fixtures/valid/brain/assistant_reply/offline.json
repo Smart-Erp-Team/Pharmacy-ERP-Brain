@@ -1,0 +1,15 @@
+{
+  "$schema_ref": "schemas/brain/assistant_reply.schema.json",
+  "document": {
+    "session_id": "5e550000-0000-4000-8000-000000000001",
+    "turn_index": 1,
+    "reply": {
+      "text": "Assistant offline. Amoxicillin: 40 boxes available, about 24 sold per day, 5-day lead time. Suggested order: 110.",
+      "source": "offline"
+    },
+    "proposal": null,
+    "insight_ids": [
+      "f0000000-0000-4000-8000-000000000001"
+    ]
+  }
+}

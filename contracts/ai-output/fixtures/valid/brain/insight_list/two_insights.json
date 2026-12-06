@@ -1,0 +1,101 @@
+{
+  "$schema_ref": "schemas/brain/insight_list.schema.json",
+  "document": {
+    "items": [
+      {
+        "id": "f0000000-0000-4000-8000-000000000001",
+        "insight_type": "stockout_risk",
+        "entity_type": "product",
+        "entity_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+        "severity": "high",
+        "confidence": 0.8,
+        "generated_at": "2026-10-17T11:00:00Z",
+        "data_as_of": "2026-10-17T10:16:33Z",
+        "freshness": "fresh",
+        "metrics": {
+          "available": 40,
+          "demand_per_day": 24,
+          "days_of_cover": 1.67,
+          "lead_time_days": 5
+        },
+        "factors": [
+          {
+            "code": "cover_below_lead_time",
+            "text": "1.7 days of stock left; the supplier needs 5 days."
+          }
+        ],
+        "explanation": {
+          "text": "Amoxicillin will likely run out in about 2 days, before a new order could arrive.",
+          "source": "template"
+        },
+        "recommendation": {
+          "id": "e0000000-0000-4000-8000-000000000001",
+          "recommendation_type": "create_purchase_order",
+          "status": "active",
+          "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+          "supplier_id": "c0ffee00-0000-4000-8000-000000000001",
+          "suggested_quantity": 110,
+          "calculation": {
+            "rule_version": "rec-rules-v1",
+            "forecast_demand": 120,
+            "lead_time_days": 5,
+            "review_period_days": 0,
+            "safety_stock": 24,
+            "target": 144,
+            "available": 40,
+            "open_po_qty": 0,
+            "raw_quantity": 104,
+            "pack_multiple": 10,
+            "cap_applied": false
+          },
+          "generated_at": "2026-10-17T11:00:00Z",
+          "expires_at": "2026-10-17T12:00:00Z"
+        },
+        "unavailable_reasons": [],
+        "sources": {
+          "rule_version": "risk-rules-v1",
+          "forecast_id": "a1000000-0000-4000-8000-000000000001",
+          "model_version": "lgbm-global-2026-10-12",
+          "anomaly_event_id": null
+        }
+      },
+      {
+        "id": "f0000000-0000-4000-8000-000000000002",
+        "insight_type": "stockout_risk",
+        "entity_type": "product",
+        "entity_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000002",
+        "severity": "medium",
+        "confidence": 0.6,
+        "generated_at": "2026-10-17T11:00:00Z",
+        "data_as_of": "2026-10-17T10:16:33Z",
+        "freshness": "fresh",
+        "metrics": {
+          "available": 30,
+          "demand_per_day": 5,
+          "days_of_cover": 6,
+          "lead_time_days": null
+        },
+        "factors": [
+          {
+            "code": "no_supplier",
+            "text": "No preferred supplier is set, so no order can be suggested."
+          }
+        ],
+        "explanation": {
+          "text": "Paracetamol stock is getting low, but no supplier is configured.",
+          "source": "template"
+        },
+        "recommendation": null,
+        "unavailable_reasons": [
+          "NO_SUPPLIER"
+        ],
+        "sources": {
+          "rule_version": "risk-rules-v1",
+          "forecast_id": null,
+          "model_version": null,
+          "anomaly_event_id": null
+        }
+      }
+    ]
+  }
+}

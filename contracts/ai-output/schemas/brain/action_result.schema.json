@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ActionResult",
+  "description": "uncertain = timeout; resolved only by retrying the same Idempotency-Key (after the proposal has failed, only with a new human approval, D-43).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "proposal_id",
+    "attempt_no",
+    "outcome",
+    "purchase_order_id",
+    "error_code",
+    "completed_at"
+  ],
+  "properties": {
+    "proposal_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "attempt_no": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "outcome": {
+      "enum": [
+        "succeeded",
+        "failed",
+        "uncertain"
+      ]
+    },
+    "purchase_order_id": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "completed_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    }
+  }
+}
