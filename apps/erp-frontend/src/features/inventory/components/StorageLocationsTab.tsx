@@ -47,11 +47,9 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
         }
       />
       <div className="flex flex-col gap-4 p-4">
-        {!state.canWrite ? (
-          <Alert variant="info" title="Read-only access">
-            Your role can inspect branch storage locations, but only Admins and
-            Pharmacists with inventory write permission can create or update
-            them.
+        {state.readOnlyNotice ? (
+          <Alert variant="info" title={state.readOnlyNotice.title}>
+            {state.readOnlyNotice.message}
           </Alert>
         ) : null}
 

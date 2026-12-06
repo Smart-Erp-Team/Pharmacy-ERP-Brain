@@ -320,7 +320,9 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
     canReadBalances: can('inventory:read'),
     canReadLedger: hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read'),
     canWriteLocations:
-      hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:write'),
+      hasAnyRole(['Admin', 'Pharmacist']) &&
+      can('inventory:write') &&
+      runtime === 'Cloud',
     canWriteAdjustments:
       hasAnyRole(['Admin', 'Pharmacist']) &&
       can('inventory:write') &&
@@ -670,9 +672,23 @@ export function useStockBalancesState(branchId: string) {
 }
 
 export function useStorageLocationsState(branchId: string) {
-  const { hasAnyRole, can } = useAuth();
-  const canWrite =
+  const { hasAnyRole, can, runtime } = useAuth();
+  const hasWritePermission =
     hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:write');
+  const canWrite = hasWritePermission && runtime === 'Cloud';
+  const readOnlyNotice = canWrite
+    ? null
+    : hasWritePermission
+      ? {
+          title: 'Cloud-only management',
+          message:
+            'Storage locations are read-only in BranchLocal mode. Create or update locations from Cloud and wait for sync.',
+        }
+      : {
+          title: 'Read-only access',
+          message:
+            'Your role can inspect branch storage locations, but only Admins and Pharmacists with inventory write permission can create or update them.',
+        };
 
   const [sellableFilter, setSellableFilter] = useState<SellableFilter>('ALL');
   const [includeInactive, setIncludeInactive] = useState(false);
@@ -746,6 +762,7 @@ export function useStorageLocationsState(branchId: string) {
 
   return {
     canWrite,
+    readOnlyNotice,
     sellableFilter,
     setSellableFilter,
     includeInactive,

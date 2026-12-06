@@ -36,6 +36,7 @@ import type {
 import { MOCK_BRANCH_IDS } from './branchHandlers';
 import { INITIAL_EMPLOYEES } from './employeeHandlers';
 import { MOCK_BATCH_IDS, MOCK_LOCATION_IDS } from './inventoryHandlers';
+import { setMockRuntimeOverride } from './mockWrites';
 import {
   INITIAL_PRODUCTS,
   MOCK_PRODUCT_IDS,
@@ -287,12 +288,14 @@ export function setMockCapabilities(
     runtime_mode: override.runtime_mode ?? defaults.runtime_mode,
   };
   memoryCapabilitiesOverride = next;
+  setMockRuntimeOverride(next.runtime_mode);
   writeSessionStorageItem(CAPABILITIES_SESSION_KEY, JSON.stringify(next));
   return buildCapabilitiesDto(next.stage, next.runtime_mode);
 }
 
 export function resetMockCapabilities(): void {
   memoryCapabilitiesOverride = null;
+  setMockRuntimeOverride(null);
   removeSessionStorageItem(CAPABILITIES_SESSION_KEY);
 }
 
@@ -368,19 +371,18 @@ export function resolveMockUserForCapabilities(
     ? [ENROLLED_BRANCH_ID]
     : [...baseUser.branch_ids];
 
-  const scopes: PermissionScope[] = [...baseUser.scopes];
+  const scopes: PermissionScope[] = baseUser.scopes.filter(
+    (scope) =>
+      scope !== 'return:read' &&
+      scope !== 'return:write' &&
+      scope !== 'sync:retry'
+  );
   if (capabilities.stage === 2) {
-    if (!scopes.includes('return:read')) {
-      scopes.push('return:read');
-    }
-    if (!scopes.includes('return:write')) {
-      scopes.push('return:write');
-    }
+    scopes.push('return:read', 'return:write');
     if (
       baseUser.role === 'Admin' &&
       runtimeMode === 'Cloud' &&
-      branchScope === 'ALL' &&
-      !scopes.includes('sync:retry')
+      branchScope === 'ALL'
     ) {
       scopes.push('sync:retry');
     }

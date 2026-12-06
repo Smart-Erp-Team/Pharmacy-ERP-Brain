@@ -376,6 +376,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -654,6 +656,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -886,9 +890,9 @@ export interface paths {
             [name: string]: unknown;
           };
           content: {
-            'text/plain': components['schemas']['CanonicalProductFeedPageDto'];
-            'application/json': components['schemas']['CanonicalProductFeedPageDto'];
-            'text/json': components['schemas']['CanonicalProductFeedPageDto'];
+            'text/plain': components['schemas']['CanonicalProductDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalProductDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalProductDtoPagedResult'];
           };
         };
         /** @description Unauthorized */
@@ -986,6 +990,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -1194,7 +1200,7 @@ export interface paths {
           branch_id?: string;
           product_id?: string;
           updated_since?: string;
-          cursor?: number;
+          cursor?: string;
           limit?: number;
         };
         header?: never;
@@ -1358,6 +1364,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -1933,6 +1941,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -2105,6 +2115,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -2320,6 +2332,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -2492,6 +2506,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -2834,6 +2850,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -3176,6 +3194,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -3635,6 +3655,8 @@ export interface paths {
         /** @description Created */
         201: {
           headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
             [name: string]: unknown;
           };
           content: {
@@ -6033,8 +6055,14 @@ export interface components {
       schema?: string;
       version?: string;
     };
-    CanonicalProductFeedPageDto: {
+    CanonicalProductDtoPagedResult: {
       items?: components['schemas']['CanonicalProductDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
       next_cursor?: string | null;
     };
     CanonicalReorderRuleConfigurationRequest: {
@@ -6760,10 +6788,6 @@ export interface components {
       | 'RECEIVE_PURCHASE_ORDER'
       | 'CANCEL_REMAINING_PURCHASE_ORDER'
       | 'POST_VENDOR_RETURN';
-    /** @enum {string} */
-    SyncProcessingStatus: 'RECEIVED' | 'APPLIED' | 'CONFLICT' | 'FAILED';
-    /** @enum {string} */
-    SyncResultCode: 'APPLIED' | 'CONFLICT' | 'FAILED';
     /** @enum {string} */
     SyncDeliveryOutcome: 'APPLIED' | 'ALREADY_APPLIED' | 'CONFLICT' | 'FAILED';
     SalesOrderLineRequest: {

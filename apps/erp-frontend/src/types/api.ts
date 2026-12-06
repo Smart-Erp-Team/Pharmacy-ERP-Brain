@@ -33,7 +33,7 @@ export type {
   CatalogConfigurationAction,
   CanonicalUomConversionDto,
   CanonicalProductDto,
-  CanonicalProductFeedPageDto,
+  CanonicalProductDtoPagedResult,
   CanonicalUomItemDto,
   CanonicalProductConfigurationRequest,
   CanonicalReorderRuleConfigurationRequest,
@@ -128,8 +128,6 @@ export type SalesRefundStatus = ApiSchemas['SalesRefundStatus'];
 export type ReturnDisposition = ApiSchemas['ReturnDisposition'];
 export type SalesReturnDisposition = ReturnDisposition;
 export type SyncOperationType = ApiSchemas['SyncOperationType'];
-export type SyncProcessingStatus = ApiSchemas['SyncProcessingStatus'];
-export type SyncResultCode = ApiSchemas['SyncResultCode'];
 export type SyncDeliveryOutcome = ApiSchemas['SyncDeliveryOutcome'];
 
 // 4b. Stage 2 POS Request DTOs

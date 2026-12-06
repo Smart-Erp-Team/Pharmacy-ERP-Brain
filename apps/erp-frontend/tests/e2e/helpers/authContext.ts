@@ -39,20 +39,15 @@ function readStr(map: Map<string, unknown>, key: string): string {
   return val;
 }
 
-function isRole(val: unknown): val is Role {
-  return typeof val === 'string' && VALID_ROLES.some((r) => r === val);
-}
+const ALL_SCOPES: readonly PermissionScope[] = [
+  ...STAGE1_SCOPES,
+  'return:read',
+  'return:write',
+  'sync:retry',
+];
 
-function isBranchScope(val: unknown): val is BranchScope {
-  return typeof val === 'string' && VALID_BRANCH_SCOPES.some((s) => s === val);
-}
-
-function isRuntimeMode(val: unknown): val is RuntimeMode {
-  return typeof val === 'string' && VALID_RUNTIMES.some((m) => m === val);
-}
-
-function isPermissionScope(val: unknown): val is PermissionScope {
-  return typeof val === 'string' && STAGE1_SCOPES.some((s) => s === val);
+function isOneOf<T extends string>(list: readonly T[], val: unknown): val is T {
+  return typeof val === 'string' && list.some((item) => item === val);
 }
 
 function loadCurrentUserSeed(): CurrentUser {
@@ -72,13 +67,15 @@ function loadCurrentUserSeed(): CurrentUser {
   const rawScopes = map.get('scopes');
 
   if (
-    !isRole(role) ||
-    !isBranchScope(branchScope) ||
-    !isRuntimeMode(runtimeMode) ||
+    !isOneOf(VALID_ROLES, role) ||
+    !isOneOf(VALID_BRANCH_SCOPES, branchScope) ||
+    !isOneOf(VALID_RUNTIMES, runtimeMode) ||
     !Array.isArray(rawBranchIds) ||
     !rawBranchIds.every((id): id is string => typeof id === 'string') ||
     !Array.isArray(rawScopes) ||
-    !rawScopes.every(isPermissionScope)
+    !rawScopes.every((scope): scope is PermissionScope =>
+      isOneOf(ALL_SCOPES, scope)
+    )
   ) {
     throw new Error('Invalid enum or array field in current-user-context.json');
   }

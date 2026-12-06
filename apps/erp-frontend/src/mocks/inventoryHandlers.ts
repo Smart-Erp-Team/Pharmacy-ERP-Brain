@@ -1,4 +1,7 @@
-import { mockPayloadSignature } from './mockWrites';
+import {
+  getEffectiveMockRuntimeMode,
+  mockPayloadSignature,
+} from './mockWrites';
 import { http, HttpResponse } from 'msw';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import {
@@ -1129,6 +1132,12 @@ export const inventoryHandlers = [
   }),
 
   http.post('*/api/v1/inventory/locations', async ({ request }) => {
+    if (getEffectiveMockRuntimeMode() === 'BranchLocal') {
+      return notFoundResponse(
+        'Inventory location writes are only available in Cloud runtime mode.'
+      );
+    }
+
     const body: unknown = await request.json().catch(() => null);
     if (!isPlainRecord(body)) {
       return malformedRequestResponse(
@@ -1256,6 +1265,12 @@ export const inventoryHandlers = [
   http.patch(
     '*/api/v1/inventory/locations/:id',
     async ({ params, request }) => {
+      if (getEffectiveMockRuntimeMode() === 'BranchLocal') {
+        return notFoundResponse(
+          'Inventory location writes are only available in Cloud runtime mode.'
+        );
+      }
+
       const body: unknown = await request.json().catch(() => null);
       if (!isPlainRecord(body)) {
         return malformedRequestResponse('Malformed location patch payload.');
