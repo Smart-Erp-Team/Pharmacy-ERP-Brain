@@ -503,48 +503,78 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
             .Select(balance => new { balance.Batch.ProductId, balance.LocationId })
             .Distinct();
 
-        int totalGroups = await distinctKeysQuery.CountAsync(ct);
-        if (totalGroups == 0)
-        {
-            return new PagedResult<CanonicalInventoryItemDto>(
-                Array.Empty<CanonicalInventoryItemDto>(),
-                Page: 1,
-                PageSize: resolvedLimit,
-                TotalCount: 0,
-                NextCursor: CanonicalOutboxCursor.ForSequence(highWaterSeq).Encode());
-        }
+        int totalGroups;
+        bool hasMore;
+        List<(Guid ProductId, Guid LocationId)> selectedPairs;
 
-        if (decodedCursor is { IsKeyset: true })
+        if (decodedCursor is null)
         {
+            // Fetch the first page of distinct keys before counting so single-page results
+            // (empty branches, product_id filters, or small deltas) skip the extra COUNT(DISTINCT) pass.
+            var pageKeysPlusOne = await distinctKeysQuery
+                .OrderBy(key => key.ProductId)
+                .ThenBy(key => key.LocationId)
+                .Take(resolvedLimit + 1)
+                .ToListAsync(ct);
+
+            if (pageKeysPlusOne.Count == 0)
+            {
+                return new PagedResult<CanonicalInventoryItemDto>(
+                    Array.Empty<CanonicalInventoryItemDto>(),
+                    Page: 1,
+                    PageSize: resolvedLimit,
+                    TotalCount: 0,
+                    NextCursor: CanonicalOutboxCursor.ForSequence(highWaterSeq).Encode());
+            }
+
+            hasMore = pageKeysPlusOne.Count > resolvedLimit;
+            totalGroups = hasMore
+                ? await distinctKeysQuery.CountAsync(ct)
+                : pageKeysPlusOne.Count;
+
+            selectedPairs = (hasMore ? pageKeysPlusOne.Take(resolvedLimit) : pageKeysPlusOne)
+                .Select(key => (key.ProductId, key.LocationId))
+                .ToList();
+        }
+        else
+        {
+            totalGroups = await distinctKeysQuery.CountAsync(ct);
+            if (totalGroups == 0)
+            {
+                return new PagedResult<CanonicalInventoryItemDto>(
+                    Array.Empty<CanonicalInventoryItemDto>(),
+                    Page: 1,
+                    PageSize: resolvedLimit,
+                    TotalCount: 0,
+                    NextCursor: CanonicalOutboxCursor.ForSequence(highWaterSeq).Encode());
+            }
+
             Guid afterProductId = decodedCursor.PrimaryId!.Value;
             Guid afterLocationId = decodedCursor.SecondaryId!.Value;
-            distinctKeysQuery = distinctKeysQuery.Where(key =>
-                key.ProductId.CompareTo(afterProductId) > 0
-                || (key.ProductId == afterProductId && key.LocationId.CompareTo(afterLocationId) > 0));
+            var pageKeysPlusOne = await distinctKeysQuery
+                .Where(key =>
+                    key.ProductId.CompareTo(afterProductId) > 0
+                    || (key.ProductId == afterProductId && key.LocationId.CompareTo(afterLocationId) > 0))
+                .OrderBy(key => key.ProductId)
+                .ThenBy(key => key.LocationId)
+                .Take(resolvedLimit + 1)
+                .ToListAsync(ct);
+
+            hasMore = pageKeysPlusOne.Count > resolvedLimit;
+            selectedPairs = (hasMore ? pageKeysPlusOne.Take(resolvedLimit) : pageKeysPlusOne)
+                .Select(key => (key.ProductId, key.LocationId))
+                .ToList();
+
+            if (selectedPairs.Count == 0)
+            {
+                return new PagedResult<CanonicalInventoryItemDto>(
+                    Array.Empty<CanonicalInventoryItemDto>(),
+                    Page: 1,
+                    PageSize: resolvedLimit,
+                    TotalCount: totalGroups,
+                    NextCursor: CanonicalOutboxCursor.ForSequence(highWaterSeq).Encode());
+            }
         }
-
-        var pageKeysPlusOne = await distinctKeysQuery
-            .OrderBy(key => key.ProductId)
-            .ThenBy(key => key.LocationId)
-            .Take(resolvedLimit + 1)
-            .ToListAsync(ct);
-
-        bool hasMore = pageKeysPlusOne.Count > resolvedLimit;
-        var pageKeys = hasMore ? pageKeysPlusOne.Take(resolvedLimit).ToList() : pageKeysPlusOne;
-
-        if (pageKeys.Count == 0)
-        {
-            return new PagedResult<CanonicalInventoryItemDto>(
-                Array.Empty<CanonicalInventoryItemDto>(),
-                Page: 1,
-                PageSize: resolvedLimit,
-                TotalCount: totalGroups,
-                NextCursor: CanonicalOutboxCursor.ForSequence(highWaterSeq).Encode());
-        }
-
-        List<(Guid ProductId, Guid LocationId)> selectedPairs = pageKeys
-            .Select(key => (key.ProductId, key.LocationId))
-            .ToList();
 
         List<CanonicalInventoryItemDto> items = await HydrateInventoryItemsAsync(
             organizationId,
@@ -1266,56 +1296,84 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
         DateOnly organizationBusinessDate,
         CancellationToken ct)
     {
+        if (selectedPairs.Count == 0)
+        {
+            return new List<CanonicalInventoryItemDto>();
+        }
+
         Guid[] pageProductIds = selectedPairs.Select(pair => pair.ProductId).Distinct().ToArray();
         Guid[] pageLocationIds = selectedPairs.Select(pair => pair.LocationId).Distinct().ToArray();
         HashSet<(Guid ProductId, Guid LocationId)> pairSet = selectedPairs.ToHashSet();
 
         // Hydrate ALL lots belonging to the selected (ProductId, LocationId) pairs (ignoring updatedSince)
         // so aggregate on-hand, availability, and weighted-average unit cost reflect every lot at that location.
-        IQueryable<StockBalance> detailQuery = ApplyRelationalSplitQuery(
-            _dbContext.StockBalances
-                .AsNoTracking()
-                .Where(balance =>
-                    balance.OrganizationId == organizationId
-                    && balance.Location.BranchId == branchId
-                    && pageProductIds.Contains(balance.Batch.ProductId)
-                    && pageLocationIds.Contains(balance.LocationId))
-                .Include(balance => balance.Location)
-                .Include(balance => balance.Batch)
-                    .ThenInclude(batch => batch.Product)
-                        .ThenInclude(product => product.ReorderRules.Where(rule => rule.BranchId == branchId && rule.IsActive)));
-
-        List<StockBalance> candidateBalances = await detailQuery
+        // Project only the needed scalar columns in a single flat query (no AsSplitQuery) to avoid
+        // multi-statement RLS subqueries across 5 tables.
+        var candidateRows = await _dbContext.StockBalances
+            .AsNoTracking()
+            .Where(balance =>
+                balance.OrganizationId == organizationId
+                && balance.Location.BranchId == branchId
+                && pageProductIds.Contains(balance.Batch.ProductId)
+                && pageLocationIds.Contains(balance.LocationId))
             .OrderBy(balance => balance.Batch.ProductId)
             .ThenBy(balance => balance.LocationId)
             .ThenBy(balance => balance.Batch.ExpiresOn)
             .ThenBy(balance => balance.BatchId)
+            .Select(balance => new
+            {
+                balance.OrganizationId,
+                BranchId = balance.Location.BranchId,
+                ProductId = balance.Batch.ProductId,
+                balance.LocationId,
+                balance.Location.IsSellable,
+                balance.Location.IsActive,
+                balance.BatchId,
+                balance.Batch.BatchNumber,
+                balance.Batch.ManufacturedOn,
+                balance.Batch.ExpiresOn,
+                balance.Batch.QualityStatus,
+                balance.OnHandQtyBase,
+                balance.AverageUnitCost,
+                balance.UpdatedAt,
+                balance.Batch.Product.BaseUomCode
+            })
             .ToListAsync(ct);
 
-        List<CanonicalInventoryItemDto> items = candidateBalances
-            .Where(balance => pairSet.Contains((balance.Batch.ProductId, balance.LocationId)))
-            .GroupBy(balance => new { balance.OrganizationId, balance.Location.BranchId, balance.Batch.ProductId, balance.LocationId })
+        Dictionary<Guid, decimal> reorderPointsByProductId = await _dbContext.ProductReorderRules
+            .AsNoTracking()
+            .Where(rule =>
+                rule.OrganizationId == organizationId
+                && rule.BranchId == branchId
+                && rule.IsActive
+                && pageProductIds.Contains(rule.ProductId))
+            .Select(rule => new { rule.ProductId, rule.ReorderPointBase })
+            .ToDictionaryAsync(rule => rule.ProductId, rule => rule.ReorderPointBase, ct);
+
+        List<CanonicalInventoryItemDto> items = candidateRows
+            .Where(row => pairSet.Contains((row.ProductId, row.LocationId)))
+            .GroupBy(row => new { row.OrganizationId, row.BranchId, row.ProductId, row.LocationId })
             .Select(group =>
             {
-                StockBalance firstBalance = group.First();
+                var firstRow = group.First();
 
                 List<CanonicalInventoryLotDto> lots = group
-                    .OrderBy(balance => balance.Batch.ExpiresOn)
-                    .ThenBy(balance => balance.BatchId)
-                    .Select(balance =>
+                    .OrderBy(row => row.ExpiresOn)
+                    .ThenBy(row => row.BatchId)
+                    .Select(row =>
                     {
-                        bool isAvailable = balance.Location.IsSellable
-                            && balance.Location.IsActive
-                            && balance.Batch.IsEligibleForSale(organizationBusinessDate);
+                        bool isBatchEligible = row.QualityStatus == BatchQualityStatus.AVAILABLE
+                            && (!row.ExpiresOn.HasValue || row.ExpiresOn.Value > organizationBusinessDate);
+                        bool isAvailable = row.IsSellable && row.IsActive && isBatchEligible;
 
                         return new CanonicalInventoryLotDto(
-                            BatchId: balance.BatchId,
-                            BatchNumber: balance.Batch.BatchNumber,
-                            QuantityOnHandBase: balance.OnHandQtyBase,
-                            AvailableQuantityBase: isAvailable ? balance.OnHandQtyBase : 0m,
-                            ManufacturedOn: balance.Batch.ManufacturedOn,
-                            ExpiresOn: balance.Batch.ExpiresOn,
-                            QualityStatus: balance.Batch.QualityStatus.ToString());
+                            BatchId: row.BatchId,
+                            BatchNumber: row.BatchNumber,
+                            QuantityOnHandBase: row.OnHandQtyBase,
+                            AvailableQuantityBase: isAvailable ? row.OnHandQtyBase : 0m,
+                            ManufacturedOn: row.ManufacturedOn,
+                            ExpiresOn: row.ExpiresOn,
+                            QualityStatus: row.QualityStatus.ToString());
                     })
                     .ToList();
 
@@ -1324,26 +1382,27 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
 
                 decimal averageUnitCostBase = totalOnHand > 0m
                     ? Math.Round(
-                        group.Sum(balance => balance.OnHandQtyBase * balance.AverageUnitCost) / totalOnHand,
+                        group.Sum(row => row.OnHandQtyBase * row.AverageUnitCost) / totalOnHand,
                         4,
                         MidpointRounding.AwayFromZero)
                     : 0m;
 
-                decimal? reorderPointBase = firstBalance.Batch.Product.ReorderRules
-                    .FirstOrDefault(rule => rule.BranchId == branchId && rule.IsActive)?.ReorderPointBase;
+                decimal? reorderPointBase = reorderPointsByProductId.TryGetValue(group.Key.ProductId, out decimal rulePoint)
+                    ? rulePoint
+                    : null;
 
                 return new CanonicalInventoryItemDto(
                     OrganizationId: group.Key.OrganizationId,
                     BranchId: group.Key.BranchId,
                     ProductId: group.Key.ProductId,
                     LocationId: group.Key.LocationId,
-                    BaseUomCode: firstBalance.Batch.Product.BaseUomCode,
+                    BaseUomCode: firstRow.BaseUomCode,
                     QuantityOnHandBase: totalOnHand,
                     AvailableQuantityBase: totalAvailable,
                     AverageUnitCostBase: averageUnitCostBase,
                     ReorderPointBase: reorderPointBase,
                     Lots: lots,
-                    UpdatedAt: group.Max(balance => balance.UpdatedAt));
+                    UpdatedAt: group.Max(row => row.UpdatedAt));
             })
             .OrderBy(item => item.ProductId)
             .ThenBy(item => item.LocationId)
