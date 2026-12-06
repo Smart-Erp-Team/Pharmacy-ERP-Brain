@@ -1,17 +1,19 @@
 /**
- * Pharmacy ERP — MSW Request Handlers (Stage 1)
+ * Pharmacy ERP — MSW Request Handlers (Stage 1 + Stage 2 POS)
  *
- * Mock Service Worker endpoints matching Stage 1 contracts (`contracts/FRONTEND.md`).
- * Handlers return canonical JSON mock payloads from `contracts/fixtures/` and
- * strict `ApiErrorEnvelopeDto` errors (`{ error: { code, message, details, trace_id } }`).
+ * Mock Service Worker endpoints matching Stage 1 + Stage 2 contracts
+ * (`contracts/FRONTEND.md` §§2–9).
+ *
+ * Backward-compatibility invariant:
+ *  - Default `GET /api/v1/canonical/capabilities` returns Stage 1 Cloud
+ *    (`stage: 1`, `runtime_mode: 'Cloud'`, 2 reads, 2 writes) when no override
+ *    (`setMockCapabilities`, `sessionStorage['erp.msw.capabilities']`, or
+ *    `VITE_MSW_STAGE`/`VITE_MSW_RUNTIME`) is active.
  */
 
 import { http, HttpResponse } from 'msw';
 import authTokenPair from '@contracts/fixtures/auth-token-pair.json';
-import currentUserContext from '@contracts/fixtures/current-user-context.json';
-import { normalizeCurrentUser } from '../lib/api/normalizers';
 import type {
-  CanonicalCapabilitiesDto,
   ErrorCode,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
@@ -21,74 +23,59 @@ import { branchHandlers } from './branchHandlers';
 import { employeeHandlers } from './employeeHandlers';
 import { inventoryHandlers } from './inventoryHandlers';
 import { productHandlers } from './productHandlers';
+import { resetMockSales, salesHandlers } from './salesHandlers';
+import {
+  ADMIN_MOCK_USER,
+  CAPABILITIES_SESSION_KEY,
+  CASHIER_MOCK_USER,
+  PHARMACIST_MOCK_USER,
+  clearMockAuthSession,
+  findBaseMockUserByUsername,
+  getMockCapabilities,
+  readMockAuthSession,
+  resetMockCapabilities,
+  resolveMockUserForCapabilities,
+  setMockCapabilities,
+  writeMockAuthSession,
+  type MockCapabilitiesOverride,
+} from './salesSeed';
 import { userHandlers } from './userHandlers';
 
-const ADMIN_MOCK_USER: NormalizedCurrentUser = normalizeCurrentUser(
-  currentUserContext,
-  '@contracts/fixtures/current-user-context.json'
-);
-const PHARMACIST_MOCK_USER: NormalizedCurrentUser = normalizeCurrentUser(
-  authTokenPair.user,
-  '@contracts/fixtures/auth-token-pair.json'
-);
+export {
+  ADMIN_MOCK_USER,
+  CAPABILITIES_SESSION_KEY,
+  CASHIER_MOCK_USER,
+  PHARMACIST_MOCK_USER,
+  getMockCapabilities,
+  resetMockCapabilities,
+  resetMockSales,
+  setMockCapabilities,
+};
+export type { MockCapabilitiesOverride };
 
 const INVALID_CREDENTIALS_PASSWORD = 'invalid';
-// The mock issuer lives in the browser tab, independently of client token storage.
-const SESSION_KEY = 'erp.msw.auth-session';
-let memorySession: string | null = null;
 
-function readSession() {
-  const raw =
-    typeof sessionStorage === 'undefined'
-      ? memorySession
-      : sessionStorage.getItem(SESSION_KEY);
-  if (!raw) return null;
-  let value: unknown;
-  try {
-    value = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-  if (
-    !isRecord(value) ||
-    typeof value.access_token !== 'string' ||
-    typeof value.refresh_token !== 'string' ||
-    (value.username !== PHARMACIST_MOCK_USER.username &&
-      value.username !== ADMIN_MOCK_USER.username)
-  )
-    return null;
-  const user =
-    value.username === PHARMACIST_MOCK_USER.username
-      ? PHARMACIST_MOCK_USER
-      : ADMIN_MOCK_USER;
-  return {
-    access_token: value.access_token,
-    refresh_token: value.refresh_token,
-    user,
-  };
-}
-
-function issueTokens(user: NormalizedCurrentUser) {
+function issueTokens(baseUser: NormalizedCurrentUser) {
+  const hydratedUser = resolveMockUserForCapabilities(
+    baseUser,
+    getMockCapabilities()
+  );
   const pair = {
     ...authTokenPair,
-    user,
+    user: hydratedUser,
     access_token: 'mock-access-' + crypto.randomUUID(),
     refresh_token: 'mock-refresh-' + crypto.randomUUID(),
   };
-  memorySession = JSON.stringify({
+  writeMockAuthSession({
     access_token: pair.access_token,
     refresh_token: pair.refresh_token,
-    username: user.username,
+    username: baseUser.username,
   });
-  if (typeof sessionStorage !== 'undefined')
-    sessionStorage.setItem(SESSION_KEY, memorySession);
   return pair;
 }
 
 export function resetMockAuth(): void {
-  memorySession = null;
-  if (typeof sessionStorage !== 'undefined')
-    sessionStorage.removeItem(SESSION_KEY);
+  clearMockAuthSession();
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -110,16 +97,6 @@ const createMockErrorEnvelope = (
     trace_id: traceId,
   },
 });
-
-const MOCK_CLOUD_CAPABILITIES: CanonicalCapabilitiesDto = {
-  stage: 1,
-  runtime_mode: 'Cloud',
-  supported_reads: ['canonical.products', 'canonical.inventory'],
-  supported_writes: [
-    'canonical.configuration.products',
-    'canonical.configuration.reorder_rules',
-  ],
-};
 
 export const handlers = [
   // POST /api/v1/auth/login
@@ -174,21 +151,15 @@ export const handlers = [
       );
     }
 
-    const normalizedUsername =
-      typeof body.username === 'string'
-        ? body.username.trim().toLowerCase()
-        : '';
-    const user =
-      normalizedUsername === PHARMACIST_MOCK_USER.username.toLowerCase()
-        ? PHARMACIST_MOCK_USER
-        : ADMIN_MOCK_USER;
+    const rawUsername = typeof body.username === 'string' ? body.username : '';
+    const baseUser = findBaseMockUserByUsername(rawUsername) ?? ADMIN_MOCK_USER;
 
-    return HttpResponse.json(issueTokens(user));
+    return HttpResponse.json(issueTokens(baseUser));
   }),
 
   // GET /api/v1/auth/me
   http.get('*/api/v1/auth/me', ({ request }) => {
-    const session = readSession();
+    const session = readMockAuthSession();
     if (
       !session ||
       request.headers.get('Authorization') !== 'Bearer ' + session.access_token
@@ -202,7 +173,9 @@ export const handlers = [
         { status: 401 }
       );
     }
-    return HttpResponse.json(session.user);
+    return HttpResponse.json(
+      resolveMockUserForCapabilities(session.baseUser, getMockCapabilities())
+    );
   }),
 
   // POST /api/v1/auth/refresh
@@ -215,7 +188,7 @@ export const handlers = [
         ? body.refresh_token
         : null;
 
-    const session = readSession();
+    const session = readMockAuthSession();
     if (!session || session.refresh_token !== refreshToken) {
       return HttpResponse.json(
         createMockErrorEnvelope(
@@ -227,7 +200,7 @@ export const handlers = [
       );
     }
 
-    return HttpResponse.json(issueTokens(session.user));
+    return HttpResponse.json(issueTokens(session.baseUser));
   }),
 
   // POST /api/v1/auth/logout
@@ -256,18 +229,19 @@ export const handlers = [
       );
     }
 
-    if (readSession()?.refresh_token === refreshToken) resetMockAuth();
+    if (readMockAuthSession()?.refresh_token === refreshToken) resetMockAuth();
     return new HttpResponse(null, { status: 204 });
   }),
 
   // GET /api/v1/canonical/capabilities
   http.get('*/api/v1/canonical/capabilities', () => {
-    return HttpResponse.json(MOCK_CLOUD_CAPABILITIES, { status: 200 });
+    return HttpResponse.json(getMockCapabilities(), { status: 200 });
   }),
 
   ...branchHandlers,
   ...employeeHandlers,
   ...inventoryHandlers,
   ...productHandlers,
+  ...salesHandlers,
   ...userHandlers,
 ];

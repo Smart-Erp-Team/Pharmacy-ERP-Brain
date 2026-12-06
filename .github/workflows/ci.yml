@@ -3,20 +3,42 @@ name: Pharmacy ERP Brain CI
 # Trigger the workflow on push or pull request to the main branch
 on:
   push:
-    branches: [ "main" ]
+    branches:
+      - "main"
+      - "stage2-dev"
   pull_request:
-    branches: [ "main" ]
+    branches:
+      - "**"
 
 jobs:
-  # 1. Backend (.NET) Build and Test Pipeline
+  # 1. Backend (.NET 10) Build, Unit Tests, and PostgreSQL Integration Tests
   backend-ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup .NET 10
-        uses: actions/setup-dotnet@v3
+        uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
 
@@ -24,28 +46,46 @@ jobs:
         run: dotnet restore ./apps/erp-backend/PharmacyERP.sln
 
       - name: Build Backend
-        run: dotnet build ./apps/erp-backend/PharmacyERP.sln --no-restore
+        run: dotnet build ./apps/erp-backend/PharmacyERP.sln --no-restore --configuration Release
 
-  # 2. Frontend (React/Next.js) Build and Test Pipeline
+      - name: Run Backend Tests (Unit + PostgreSQL Integration)
+        env:
+          ERP_IT_POSTGRES: Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=postgres
+        run: dotnet test ./apps/erp-backend/PharmacyERP.sln --no-build --configuration Release --verbosity normal
+
+  # 2. Frontend (React + Vite) Lint, Test, and Build Pipeline
   frontend-ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: ./apps/erp-frontend
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v3
-
-      - name: Setup Node.js 18
-        uses: actions/setup-node@v3
+        uses: actions/checkout@v4
         with:
-          node-version: 18
+          persist-credentials: false
 
-      # Uncomment the following lines when the Next.js code is pushed
-      # - name: Install dependencies
-      #   run: npm ci
-      #   working-directory: ./apps/erp-frontend
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+          cache-dependency-path: apps/erp-frontend/package-lock.json
 
-      # - name: Build Frontend
-      #   run: npm run build
-      #   working-directory: ./apps/erp-frontend
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Lint Frontend
+        run: npm run lint
+
+      - name: Run Frontend Tests
+        run: npm test
+
+      - name: Build Frontend
+        run: npm run build
 
   # 3. AI Brain: brain_db migrations, generator drift and the 41 integration/isolation tests (Stage 6)
   brain-ci:
@@ -81,8 +121,9 @@ jobs:
       - name: CI-only role and CREATEROLE never appear in deployment configuration
         working-directory: .
         run: |
-          # -i: SQL keywords are case-insensitive. grep exit 1 = no match; 2 (missing/unreadable path) must fail, not pass.
-          rc=0; grep -rIni -E 'bb_admin|CREATEROLE' infrastructure .env.example || rc=$?
+          # -i: case-insensitive, -w: whole-word match so NOCREATEROLE does not trigger a false positive.
+          # grep exit 1 = no match; 2 (missing/unreadable path) must fail, not pass.
+          rc=0; grep -rIniw -E 'bb_admin|CREATEROLE' infrastructure .env.example || rc=$?
           if [ "$rc" -eq 0 ]; then
             echo "::error::bb_admin or CREATEROLE found in deployment configuration; they are CI-only (D-6c)"; exit 1
           elif [ "$rc" -ne 1 ]; then
@@ -172,16 +213,6 @@ jobs:
         if: always()
         run: test -z "${PGDATA:-}" || sudo -u postgres /usr/lib/postgresql/16/bin/pg_ctl -D "$PGDATA" -m immediate stop || true
 
-  # 4. Contract Tests (Crucial for preventing contract drift)
-  contract-tests:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v3
-      - name: Run Schema Validation
-        # Placeholder for actual contract testing logic (e.g., AJV or Testcontainers)
-        run: echo "Validating JSON schemas in /contracts directory to ensure Frontend and Backend sync..."
-
   # 4. Brain HTTP/runtime foundation tests (independent of PostgreSQL integration tests)
   brain-api-ci:
     runs-on: ubuntu-latest
@@ -196,17 +227,61 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
       - name: Install uv
         uses: astral-sh/setup-uv@v5
         with:
           enable-cache: true
+
       - name: Set up Python
         run: uv python install 3.11
+
       - name: Install Brain runtime and development dependencies
         run: uv sync --group dev
+
       - name: Run API tests
         run: uv run pytest tests -q
+
       - name: Lint Brain application
         run: uv run ruff check brain tests
+
       - name: Check formatting
         run: uv run ruff format --check brain tests
+
+  # 5. Contract Validation (Prevent broken JSON schemas/fixtures)
+  contract-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate JSON files in contracts/
+        run: |
+          set -euo pipefail
+          find contracts -type f -name '*.json' -print0 | while IFS= read -r -d '' file; do
+            echo "Validating $file..."
+            python3 -m json.tool "$file" > /dev/null
+          done
+
+  # 6. Docker Compose & Images Build Validation
+  docker-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Validate Docker Compose configuration
+        run: docker compose -f infrastructure/docker-compose.yml --env-file .env.example config --quiet
+
+      - name: Build all Docker images
+        run: docker compose -f infrastructure/docker-compose.yml --env-file .env.example build

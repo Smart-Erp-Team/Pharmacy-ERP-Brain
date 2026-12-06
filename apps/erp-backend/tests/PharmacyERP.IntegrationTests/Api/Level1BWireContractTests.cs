@@ -145,7 +145,7 @@ public sealed class Level1BWireContractTests : IClassFixture<WebApplicationFacto
         var canonicalCatalogMock = new Mock<ICanonicalCatalogService>();
         canonicalCatalogMock
             .Setup(x => x.GetCanonicalProductsFeedAsync(It.IsAny<DateTimeOffset?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<CanonicalProductFeedPageDto>.Success(new CanonicalProductFeedPageDto(
+            .ReturnsAsync(Result<PagedResult<CanonicalProductDto>>.Success(new PagedResult<CanonicalProductDto>(
                 new[]
                 {
                     new CanonicalProductDto(
@@ -154,13 +154,16 @@ public sealed class Level1BWireContractTests : IClassFixture<WebApplicationFacto
                         new[] { new CanonicalUomConversionDto(canonicalUomId, "TAB", "Tablet", 1m, 10m, true, true, true, true) },
                         DateTimeOffset.UtcNow)
                 },
+                Page: 1,
+                PageSize: 10,
+                TotalCount: 1,
                 NextCursor: "cursor-1")));
 
         var canonicalInventoryMock = new Mock<ICanonicalInventoryService>();
         canonicalInventoryMock
-            .Setup(x => x.GetCanonicalInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>(), It.IsAny<long?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-            .Callback<Guid, Guid, Guid?, DateTimeOffset?, long?, int, CancellationToken>((orgId, brId, _, _, _, _, _) => capturedCanonicalInvQuery = (orgId, brId))
-            .ReturnsAsync((Guid orgId, Guid brId, Guid? _, DateTimeOffset? _, long? _, int pageSize, CancellationToken _) =>
+            .Setup(x => x.GetCanonicalInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<Guid?>(), It.IsAny<DateTimeOffset?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, Guid, Guid?, DateTimeOffset?, string?, int, CancellationToken>((orgId, brId, _, _, _, _, _) => capturedCanonicalInvQuery = (orgId, brId))
+            .ReturnsAsync((Guid orgId, Guid brId, Guid? _, DateTimeOffset? _, string? _, int pageSize, CancellationToken _) =>
                 Result<PagedResult<CanonicalInventoryItemDto>>.Success(new PagedResult<CanonicalInventoryItemDto>(
                     new[]
                     {
@@ -422,6 +425,7 @@ public sealed class Level1BWireContractTests : IClassFixture<WebApplicationFacto
                 services.RemoveAll<IBranchDefaultLocationSeeder>();
                 services.RemoveAll<IAuditLogger>();
                 services.RemoveAll<IOutboxService>();
+                services.RemoveAll<ISyncOutboxWriter>();
 
                 services.AddSingleton(store);
                 services.AddScoped<IOrganizationRepository>(sp => sp.GetRequiredService<IdentityApiTestStore>().OrganizationsRepo);
@@ -436,6 +440,7 @@ public sealed class Level1BWireContractTests : IClassFixture<WebApplicationFacto
                 services.AddScoped<IBranchDefaultLocationSeeder, IdentityApiTestBranchSeeder>();
                 services.AddScoped<IAuditLogger, IdentityApiTestAuditLogger>();
                 services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+                services.AddScoped<ISyncOutboxWriter, IdentityApiTestSyncOutboxWriter>();
 
                 extraServices?.Invoke(services);
             });

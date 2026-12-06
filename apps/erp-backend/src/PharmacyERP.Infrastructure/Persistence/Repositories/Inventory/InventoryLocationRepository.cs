@@ -15,9 +15,23 @@ public class InventoryLocationRepository : IInventoryLocationRepository
             .FirstOrDefaultAsync(l => l.OrganizationId == organizationId && l.BranchId == branchId && l.LocationId == locationId, ct);
     }
 
+    public async Task<InventoryLocation?> GetByIdReadOnlyAsync(Guid organizationId, Guid branchId, Guid locationId, CancellationToken ct = default)
+    {
+        return await _context.InventoryLocations
+            .AsNoTracking()
+            .FirstOrDefaultAsync(l => l.OrganizationId == organizationId && l.BranchId == branchId && l.LocationId == locationId, ct);
+    }
+
     public async Task<InventoryLocation?> GetByIdAsync(Guid organizationId, Guid locationId, CancellationToken ct = default)
     {
         return await _context.InventoryLocations
+            .FirstOrDefaultAsync(l => l.OrganizationId == organizationId && l.LocationId == locationId, ct);
+    }
+
+    public async Task<InventoryLocation?> GetByIdReadOnlyAsync(Guid organizationId, Guid locationId, CancellationToken ct = default)
+    {
+        return await _context.InventoryLocations
+            .AsNoTracking()
             .FirstOrDefaultAsync(l => l.OrganizationId == organizationId && l.LocationId == locationId, ct);
     }
 
@@ -61,6 +75,7 @@ public class InventoryLocationRepository : IInventoryLocationRepository
     public async Task<bool> ExistsByCodeAsync(Guid organizationId, Guid branchId, string locationCode, Guid? excludeLocationId = null, CancellationToken ct = default)
     {
         var query = _context.InventoryLocations
+            .AsNoTracking()
             .Where(l => l.OrganizationId == organizationId && l.BranchId == branchId && l.LocationCode == locationCode);
 
         if (excludeLocationId.HasValue)
@@ -88,9 +103,15 @@ public class InventoryLocationRepository : IInventoryLocationRepository
         }
 
         var totalCount = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (totalCount == 0 || offset >= totalCount)
+        {
+            return new PagedResult<InventoryLocation>(Items: Array.Empty<InventoryLocation>(), Page: page, PageSize: pageSize, TotalCount: totalCount);
+        }
+
         var items = await query
             .OrderBy(l => l.LocationCode)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(ct);
 

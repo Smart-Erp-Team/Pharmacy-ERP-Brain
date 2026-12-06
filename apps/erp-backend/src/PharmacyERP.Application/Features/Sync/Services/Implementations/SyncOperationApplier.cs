@@ -1,0 +1,1641 @@
+namespace PharmacyERP.Application.Features.Sync.Services.Implementations;
+
+/// <summary>
+/// Applies BranchLocal-originated immutable v1 sync facts directly to Cloud tables without
+/// recalculating FEFO, pricing, discounts, or tax. Enforces strict canonical hash parity,
+/// deterministic UUIDv5 batch identity and attribute conflict checks (§8.9.3), ordered
+/// <c>(LocationId, BatchId)</c> stock balance locking, <c>DRAFT -> POSTED</c> ledger insertion
+/// ordering, exact <c>AUDIT_LOG</c> replication, and Cloud <c>OUTBOX_EVENT</c> emission.
+/// </summary>
+public sealed class SyncOperationApplier : ISyncOperationApplier
+{
+    private const string InventoryAdjustmentOutboxTopic = "inventory.adjustment.posted";
+    private const string SalesOrderCompletedOutboxTopic = "sales.order.completed";
+    private const string SalesReturnPostedOutboxTopic = "sales.return.posted";
+
+    private readonly IInventoryBatchRepository _batchRepository;
+    private readonly IInventoryTxnRepository _inventoryTxnRepository;
+    private readonly IStockBalanceRepository _stockBalanceRepository;
+    private readonly ISyncSalesFactRepository _salesFactRepository;
+    private readonly IAuditLogRepository _auditLogRepository;
+    private readonly IOutboxService _outboxService;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public SyncOperationApplier(
+        IInventoryBatchRepository batchRepository,
+        IInventoryTxnRepository inventoryTxnRepository,
+        IStockBalanceRepository stockBalanceRepository,
+        ISyncSalesFactRepository salesFactRepository,
+        IAuditLogRepository auditLogRepository,
+        IOutboxService outboxService,
+        IUnitOfWork unitOfWork)
+    {
+        _batchRepository = batchRepository;
+        _inventoryTxnRepository = inventoryTxnRepository;
+        _stockBalanceRepository = stockBalanceRepository;
+        _salesFactRepository = salesFactRepository;
+        _auditLogRepository = auditLogRepository;
+        _outboxService = outboxService;
+        _unitOfWork = unitOfWork;
+    }
+
+    /// <inheritdoc />
+    public async Task<SyncOperationApplyResult> ApplyExactFactAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        int payloadVersion,
+        string expectedPayloadHash,
+        string canonicalPayloadJson,
+        SyncOperationType? expectedOperationType = null,
+        CancellationToken ct = default)
+    {
+        if (payloadVersion != SyncPayloadVersions.SupportedPayloadVersion)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "UNSUPPORTED_PAYLOAD_VERSION",
+                $"Sync payload version {payloadVersion} is not supported; expected version {SyncPayloadVersions.SupportedPayloadVersion}.",
+                expectedOperationType);
+        }
+
+        if (expectedOperationType.HasValue && !IsSupportedStage2OperationType(expectedOperationType.Value))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "UNSUPPORTED_OPERATION_TYPE",
+                $"Sync operation type '{expectedOperationType.Value}' is not supported in Stage 2.",
+                expectedOperationType);
+        }
+
+        if (string.IsNullOrWhiteSpace(canonicalPayloadJson))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Sync payload JSON is empty.",
+                expectedOperationType);
+        }
+
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(canonicalPayloadJson);
+        }
+        catch (JsonException exception)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                $"Sync payload is not valid JSON: {exception.Message}",
+                expectedOperationType);
+        }
+
+        using (document)
+        {
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Sync payload must be a JSON object.",
+                    expectedOperationType);
+            }
+
+            // When invoked from SYNC_INBOX conflict retry (AH-10), infer the Stage 2 v1 operation type
+            // from the canonical root property layout since SYNC_INBOX does not store a separate type column.
+            var resolvedOperationType = expectedOperationType ?? TryInferStage2OperationType(root);
+            if (!resolvedOperationType.HasValue)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "UNSUPPORTED_OPERATION_TYPE",
+                    "Unable to determine a supported Stage 2 v1 sync operation type from the payload.");
+            }
+
+            // Verify raw JsonElement canonical SHA-256 parity BEFORE typed deserialization so unknown
+            // or mutated wire fields cannot pass silently.
+            var rawHash = SyncCanonicalJson.ComputeSha256Hex(root);
+            if (!string.Equals(rawHash, expectedPayloadHash, StringComparison.Ordinal))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "IDEMPOTENCY_MISMATCH",
+                    ErrorMessages.IdempotencyMismatch,
+                    resolvedOperationType);
+            }
+
+            try
+            {
+                return resolvedOperationType.Value switch
+                {
+                    SyncOperationType.POST_INVENTORY_ADJUSTMENT => await ApplyInventoryAdjustmentAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.COMPLETE_SALES_ORDER => await ApplyCompleteSalesOrderAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.POST_SALES_RETURN => await ApplyPostSalesReturnAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    _ => SyncOperationApplyResult.Conflict(
+                        "UNSUPPORTED_OPERATION_TYPE",
+                        $"Sync operation type '{resolvedOperationType.Value}' is not supported in Stage 2.",
+                        resolvedOperationType)
+                };
+            }
+            catch (Exception exception) when (!SyncConflictClassifier.IsTransient(exception)
+                && SyncConflictClassifier.TryClassifyDeterministicConflict(exception, out var conflictCode, out var conflictMessage))
+            {
+                return SyncOperationApplyResult.Conflict(conflictCode, conflictMessage, resolvedOperationType);
+            }
+        }
+    }
+
+    private async Task<SyncOperationApplyResult> ApplyInventoryAdjustmentAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.POST_INVENTORY_ADJUSTMENT;
+
+        if (!TryDeserializeAndVerifyTypedHash<PostInventoryAdjustmentSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        var txnFact = payload!.InventoryTxn;
+        var auditFact = payload.Audit;
+        if (txnFact is null || auditFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "POST_INVENTORY_ADJUSTMENT payload requires non-null inventory_txn and audit facts.",
+                operationType);
+        }
+
+        if (txnFact.OrganizationId != organizationId || txnFact.BranchId != branchId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Inventory transaction organization_id or branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (txnFact.Status != InventoryTransactionStatus.POSTED)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                "Synced inventory adjustment transaction must be in POSTED status.",
+                operationType);
+        }
+
+        if (txnFact.TransactionType is not (InventoryTransactionType.OPENING_BALANCE
+            or InventoryTransactionType.ADJUSTMENT_IN
+            or InventoryTransactionType.ADJUSTMENT_OUT
+            or InventoryTransactionType.REVERSAL))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                $"TransactionType '{txnFact.TransactionType}' is not permitted for POST_INVENTORY_ADJUSTMENT.",
+                operationType);
+        }
+
+        if (txnFact.SalesOrderId.HasValue || txnFact.SalesReturnId.HasValue)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Inventory adjustment transaction cannot carry sales_order_id or sales_return_id.",
+                operationType);
+        }
+
+        if (txnFact.TransactionType == InventoryTransactionType.REVERSAL)
+        {
+            if (!txnFact.ReversesInventoryTxnId.HasValue || txnFact.ReversesInventoryTxnId.Value == Guid.Empty)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "REVERSAL transaction requires a non-empty reverses_inventory_txn_id.",
+                    operationType);
+            }
+        }
+        else if (txnFact.ReversesInventoryTxnId.HasValue)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Non-reversal inventory adjustment cannot specify reverses_inventory_txn_id.",
+                operationType);
+        }
+
+        if (txnFact.InventoryTxnId == Guid.Empty
+            || txnFact.CreatedAt == default
+            || txnFact.PostedAt == default
+            || txnFact.Lines is null
+            || txnFact.Lines.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Inventory transaction requires a valid ID, timestamps, and at least one line.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(auditFact, operationType, txnFact.InventoryTxnId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        var seenLineIds = new HashSet<Guid>(txnFact.Lines.Count);
+        foreach (var line in txnFact.Lines)
+        {
+            if (line is null || line.InventoryTxnLineId == Guid.Empty || !seenLineIds.Add(line.InventoryTxnLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Inventory transaction lines must have unique non-empty inventory_txn_line_id values.",
+                    operationType);
+            }
+
+            if (line.SalesOrderLineId.HasValue || line.SalesReturnLineId.HasValue)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Inventory adjustment lines cannot reference sales_order_line_id or sales_return_line_id.",
+                    operationType);
+            }
+        }
+
+        // Upsert deterministic batches (with §8.9.3 attribute conflict checks) and flush any newly staged
+        // InventoryBatch rows BEFORE executing StockBalanceRepository's raw-SQL INSERT/FOR UPDATE lock.
+        var batchResult = await VerifyAndResolveBatchesAsync(
+            organizationId,
+            txnFact.Lines,
+            allowCreateMissingBatches: true,
+            operationType,
+            ct);
+        if (batchResult.ConflictResult is not null)
+        {
+            return batchResult.ConflictResult;
+        }
+
+        if (batchResult.CreatedAnyBatch)
+        {
+            await _unitOfWork.SaveChangesAsync(ct);
+        }
+
+        var inventoryTxn = InventoryTxn.CreateDraft(
+            organizationId: organizationId,
+            branchId: branchId,
+            transactionNo: txnFact.TransactionNo,
+            transactionType: txnFact.TransactionType,
+            idempotencyKey: txnFact.IdempotencyKey,
+            createdByEmployeeId: txnFact.CreatedByEmployeeId,
+            now: txnFact.CreatedAt,
+            reasonCode: txnFact.ReasonCode,
+            note: txnFact.Note,
+            reversesInventoryTxnId: txnFact.ReversesInventoryTxnId,
+            salesOrderId: null,
+            salesReturnId: null,
+            inventoryTxnId: txnFact.InventoryTxnId);
+
+        foreach (var line in txnFact.Lines)
+        {
+            inventoryTxn.AddLine(
+                productId: line.ProductId,
+                locationId: line.LocationId,
+                batchId: line.BatchId,
+                productUomId: line.ProductUomId,
+                enteredQty: line.EnteredQty,
+                conversionSnapshot: line.ConversionSnapshot,
+                quantityDeltaBase: line.QuantityDeltaBase,
+                unitCostBase: line.UnitCostBase,
+                salesOrderLineId: null,
+                salesReturnLineId: null,
+                inventoryTxnLineId: line.InventoryTxnLineId);
+        }
+
+        // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order to prevent cross-transaction deadlocks.
+        var orderedLines = txnFact.Lines
+            .OrderBy(line => line.LocationId)
+            .ThenBy(line => line.BatchId)
+            .ToList();
+
+        var orderedBalanceKeys = orderedLines
+            .Select(line => (line.LocationId, line.BatchId))
+            .Distinct()
+            .ToArray();
+
+        var lockedBalances = await _stockBalanceRepository.GetOrCreateForUpdateBatchAsync(
+            organizationId,
+            orderedBalanceKeys,
+            txnFact.PostedAt,
+            ct);
+
+        foreach (var line in orderedLines)
+        {
+            var stockBalance = lockedBalances[(line.LocationId, line.BatchId)];
+            if (line.QuantityDeltaBase > 0m)
+            {
+                stockBalance.ApplyIncomingStock(line.QuantityDeltaBase, line.UnitCostBase, txnFact.PostedAt);
+            }
+            else
+            {
+                stockBalance.ApplyOutgoingStock(Math.Abs(line.QuantityDeltaBase), txnFact.PostedAt);
+            }
+        }
+
+        // Persist DRAFT header + lines first so PostgreSQL's BEFORE INSERT line-immutability trigger
+        // sees parent status = 'DRAFT', then transition to POSTED atomically within the same transaction.
+        await _inventoryTxnRepository.AddAsync(inventoryTxn, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        inventoryTxn.Post(txnFact.PostedAt);
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, auditFact, ct);
+
+        await _outboxService.EnqueueAsync(
+            InventoryAdjustmentOutboxTopic,
+            branchId,
+            new
+            {
+                inventoryTxn.InventoryTxnId,
+                inventoryTxn.OrganizationId,
+                inventoryTxn.BranchId,
+                inventoryTxn.TransactionNo,
+                inventoryTxn.TransactionType,
+                inventoryTxn.Status,
+                inventoryTxn.PostedAt,
+                Lines = inventoryTxn.Lines.Select(line => new { line.ProductId, line.LocationId }).Distinct().ToArray(),
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private async Task<SyncOperationApplyResult> ApplyCompleteSalesOrderAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.COMPLETE_SALES_ORDER;
+
+        if (!TryDeserializeAndVerifyTypedHash<CompleteSalesOrderSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        var orderFact = payload!.SalesOrder;
+        var invoiceFact = payload.SalesInvoice;
+        var paymentFact = payload.SalesPayment;
+        var saleIssueFact = payload.SaleIssueTxn;
+        var auditFact = payload.Audit;
+
+        if (orderFact is null || invoiceFact is null || paymentFact is null || saleIssueFact is null || auditFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "COMPLETE_SALES_ORDER payload requires sales_order, sales_invoice, sales_payment, sale_issue_txn, and audit facts.",
+                operationType);
+        }
+
+        if (orderFact.OrganizationId != organizationId || orderFact.BranchId != branchId
+            || invoiceFact.OrganizationId != organizationId || invoiceFact.BranchId != branchId
+            || paymentFact.OrganizationId != organizationId || paymentFact.BranchId != branchId
+            || saleIssueFact.OrganizationId != organizationId || saleIssueFact.BranchId != branchId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Sales order, invoice, payment, or sale issue transaction organization_id/branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (orderFact.SalesOrderId == Guid.Empty
+            || invoiceFact.InvoiceId == Guid.Empty
+            || paymentFact.PaymentId == Guid.Empty
+            || saleIssueFact.InventoryTxnId == Guid.Empty
+            || orderFact.CreatedAt == default
+            || orderFact.CompletedAt == default
+            || invoiceFact.IssuedAt == default
+            || invoiceFact.CreatedAt == default
+            || invoiceFact.UpdatedAt == default
+            || paymentFact.PaidAt == default
+            || saleIssueFact.CreatedAt == default
+            || saleIssueFact.PostedAt == default)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "COMPLETE_SALES_ORDER payload contains empty document identifiers or missing timestamps.",
+                operationType);
+        }
+
+        if (orderFact.OrderStatus != SalesOrderStatus.COMPLETED
+            || invoiceFact.Status != SalesInvoiceStatus.ISSUED
+            || invoiceFact.PaymentStatus != SalesPaymentStatus.PAID
+            || invoiceFact.RefundedAmount != 0m
+            || saleIssueFact.TransactionType != InventoryTransactionType.SALE_ISSUE
+            || saleIssueFact.Status != InventoryTransactionStatus.POSTED)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                "COMPLETE_SALES_ORDER facts must represent a COMPLETED order, ISSUED/PAID invoice, and POSTED SALE_ISSUE transaction.",
+                operationType);
+        }
+
+        if (invoiceFact.SalesOrderId != orderFact.SalesOrderId
+            || paymentFact.InvoiceId != invoiceFact.InvoiceId
+            || saleIssueFact.SalesOrderId != orderFact.SalesOrderId
+            || saleIssueFact.SalesReturnId.HasValue
+            || saleIssueFact.ReversesInventoryTxnId.HasValue)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Cross-document linkage between sales_order, sales_invoice, sales_payment, and sale_issue_txn is inconsistent.",
+                operationType);
+        }
+
+        if (!string.Equals(orderFact.CurrencyCode?.Trim(), invoiceFact.CurrencyCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales invoice currency_code does not match sales order currency_code.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(auditFact, operationType, orderFact.SalesOrderId, invoiceFact.InvoiceId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        if (orderFact.Lines is null || orderFact.Lines.Count == 0
+            || invoiceFact.Lines is null || invoiceFact.Lines.Count == 0
+            || saleIssueFact.Lines is null || saleIssueFact.Lines.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Sales order, invoice, and sale_issue_txn must each contain at least one line.",
+                operationType);
+        }
+
+        if (invoiceFact.Lines.Count != orderFact.Lines.Count)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales invoice line count must match sales order line count.",
+                operationType);
+        }
+
+        // 1. Construct SalesOrder + SalesOrderLines and verify exact derived-field parity (never accept tampered totals).
+        var salesOrder = SalesOrder.CreateDraft(
+            organizationId: organizationId,
+            branchId: branchId,
+            createdByEmployeeId: orderFact.CreatedByEmployeeId,
+            orderNo: orderFact.OrderNo,
+            channel: orderFact.Channel,
+            currencyCode: orderFact.CurrencyCode!,
+            idempotencyKey: orderFact.IdempotencyKey,
+            createdAt: orderFact.CreatedAt,
+            salesOrderId: orderFact.SalesOrderId);
+
+        var orderLines = new List<SalesOrderLine>(orderFact.Lines.Count);
+        var orderLinesById = new Dictionary<Guid, SalesOrderLine>(orderFact.Lines.Count);
+
+        foreach (var orderLineFact in orderFact.Lines)
+        {
+            if (orderLineFact is null
+                || orderLineFact.OrderLineId == Guid.Empty
+                || orderLineFact.CreatedAt == default
+                || orderLineFact.UpdatedAt == default)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Sales order line contains empty order_line_id or missing timestamps.",
+                    operationType);
+            }
+
+            var orderLine = SalesOrderLine.Create(
+                organizationId: organizationId,
+                salesOrderId: orderFact.SalesOrderId,
+                productId: orderLineFact.ProductId,
+                productUomId: orderLineFact.ProductUomId,
+                enteredQty: orderLineFact.EnteredQty,
+                conversionSnapshot: orderLineFact.ConversionSnapshot,
+                unitPriceSnapshot: orderLineFact.UnitPriceSnapshot,
+                discountAmount: orderLineFact.DiscountAmount,
+                taxRateSnapshot: orderLineFact.TaxRateSnapshot,
+                createdAt: orderLineFact.CreatedAt,
+                updatedAt: orderLineFact.UpdatedAt,
+                orderLineId: orderLineFact.OrderLineId);
+
+            if (orderLine.QuantityBase != orderLineFact.QuantityBase
+                || orderLine.TaxAmountSnapshot != orderLineFact.TaxAmountSnapshot
+                || orderLine.LineTotal != orderLineFact.LineTotal)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Sales order line '{orderLineFact.OrderLineId}' derived quantity_base, tax_amount_snapshot, or line_total mismatches domain calculations.",
+                    operationType);
+            }
+
+            if (!orderLinesById.TryAdd(orderLine.OrderLineId, orderLine))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    $"Duplicate order_line_id '{orderLine.OrderLineId}' in sales_order.lines.",
+                    operationType);
+            }
+
+            orderLines.Add(orderLine);
+        }
+
+        salesOrder.ReplaceLines(orderLines);
+        salesOrder.MarkCompleted(orderFact.CompletedAt);
+
+        // 2. Construct SalesInvoice + SalesInvoiceLines and verify exact header and line parity against the order.
+        var invoiceLines = new List<SalesInvoiceLine>(invoiceFact.Lines.Count);
+        var seenInvoiceLineIds = new HashSet<Guid>(invoiceFact.Lines.Count);
+
+        foreach (var invoiceLineFact in invoiceFact.Lines)
+        {
+            if (invoiceLineFact is null
+                || invoiceLineFact.InvoiceLineId == Guid.Empty
+                || !seenInvoiceLineIds.Add(invoiceLineFact.InvoiceLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Sales invoice lines must have unique non-empty invoice_line_id values.",
+                    operationType);
+            }
+
+            if (!orderLinesById.TryGetValue(invoiceLineFact.SourceOrderLineId, out var matchingOrderLine))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Sales invoice line '{invoiceLineFact.InvoiceLineId}' references unknown source_order_line_id '{invoiceLineFact.SourceOrderLineId}'.",
+                    operationType);
+            }
+
+            if (invoiceLineFact.ProductId != matchingOrderLine.ProductId
+                || invoiceLineFact.ProductUomId != matchingOrderLine.ProductUomId
+                || invoiceLineFact.EnteredQty != matchingOrderLine.EnteredQty
+                || invoiceLineFact.ConversionSnapshot != matchingOrderLine.ConversionSnapshot
+                || invoiceLineFact.QuantityBase != matchingOrderLine.QuantityBase
+                || invoiceLineFact.UnitPriceSnapshot != matchingOrderLine.UnitPriceSnapshot
+                || invoiceLineFact.DiscountAmount != matchingOrderLine.DiscountAmount
+                || invoiceLineFact.TaxRateSnapshot != matchingOrderLine.TaxRateSnapshot
+                || invoiceLineFact.TaxAmount != matchingOrderLine.TaxAmountSnapshot
+                || invoiceLineFact.LineTotal != matchingOrderLine.LineTotal)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Sales invoice line '{invoiceLineFact.InvoiceLineId}' does not match source sales order line '{matchingOrderLine.OrderLineId}'.",
+                    operationType);
+            }
+
+            var invoiceLine = SalesInvoiceLine.Create(
+                organizationId: organizationId,
+                invoiceId: invoiceFact.InvoiceId,
+                sourceOrderLineId: invoiceLineFact.SourceOrderLineId,
+                productId: invoiceLineFact.ProductId,
+                productUomId: invoiceLineFact.ProductUomId,
+                enteredQty: invoiceLineFact.EnteredQty,
+                conversionSnapshot: invoiceLineFact.ConversionSnapshot,
+                quantityBase: invoiceLineFact.QuantityBase,
+                unitPriceSnapshot: invoiceLineFact.UnitPriceSnapshot,
+                discountAmount: invoiceLineFact.DiscountAmount,
+                taxRateSnapshot: invoiceLineFact.TaxRateSnapshot,
+                netAmount: invoiceLineFact.NetAmount,
+                taxAmount: invoiceLineFact.TaxAmount,
+                lineTotal: invoiceLineFact.LineTotal,
+                unitCostSnapshot: invoiceLineFact.UnitCostSnapshot,
+                invoiceLineId: invoiceLineFact.InvoiceLineId);
+
+            invoiceLines.Add(invoiceLine);
+        }
+
+        var salesInvoice = SalesInvoice.Issue(
+            organizationId: organizationId,
+            branchId: branchId,
+            salesOrderId: orderFact.SalesOrderId,
+            invoiceNo: invoiceFact.InvoiceNo,
+            currencyCode: invoiceFact.CurrencyCode!,
+            lines: invoiceLines,
+            issuedAt: invoiceFact.IssuedAt,
+            invoiceId: invoiceFact.InvoiceId,
+            createdAt: invoiceFact.CreatedAt,
+            updatedAt: invoiceFact.UpdatedAt);
+
+        if (salesInvoice.Subtotal != invoiceFact.Subtotal
+            || salesInvoice.DiscountTotal != invoiceFact.DiscountTotal
+            || salesInvoice.TaxTotal != invoiceFact.TaxTotal
+            || salesInvoice.GrandTotal != invoiceFact.GrandTotal
+            || salesInvoice.PaidAmount != invoiceFact.PaidAmount
+            || salesInvoice.RefundedAmount != invoiceFact.RefundedAmount
+            || salesInvoice.PaymentStatus != invoiceFact.PaymentStatus)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales invoice header totals or settlement fields do not match computed line totals.",
+                operationType);
+        }
+
+        // 3. Construct SalesPayment and verify exact settlement and change_amount parity.
+        if (paymentFact.AmountDue != salesInvoice.GrandTotal)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales payment amount_due must equal the sales invoice grand_total.",
+                operationType);
+        }
+
+        var salesPayment = SalesPayment.CreateCashPayment(
+            organizationId: organizationId,
+            branchId: branchId,
+            invoiceId: invoiceFact.InvoiceId,
+            receivedByEmployeeId: paymentFact.ReceivedByEmployeeId,
+            amountDue: paymentFact.AmountDue,
+            cashTenderedAmount: paymentFact.CashTenderedAmount,
+            idempotencyKey: paymentFact.IdempotencyKey,
+            paidAt: paymentFact.PaidAt,
+            note: paymentFact.Note,
+            method: paymentFact.Method,
+            paymentId: paymentFact.PaymentId);
+
+        if (salesPayment.ChangeAmount != paymentFact.ChangeAmount)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales payment change_amount does not match cash_tendered_amount minus amount_due.",
+                operationType);
+        }
+
+        // 4. Validate SALE_ISSUE ledger lines against order lines and verify deterministic batches exist without conflict.
+        var seenTxnLineIds = new HashSet<Guid>(saleIssueFact.Lines.Count);
+        var issuedQtyByOrderLineId = new Dictionary<Guid, decimal>(orderLinesById.Count);
+
+        foreach (var issueLine in saleIssueFact.Lines)
+        {
+            if (issueLine is null
+                || issueLine.InventoryTxnLineId == Guid.Empty
+                || !seenTxnLineIds.Add(issueLine.InventoryTxnLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "SALE_ISSUE lines must have unique non-empty inventory_txn_line_id values.",
+                    operationType);
+            }
+
+            if (!issueLine.SalesOrderLineId.HasValue
+                || issueLine.SalesReturnLineId.HasValue
+                || !orderLinesById.TryGetValue(issueLine.SalesOrderLineId.Value, out var orderLine))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"SALE_ISSUE line '{issueLine.InventoryTxnLineId}' must reference a valid sales_order_line_id belonging to the sales order.",
+                    operationType);
+            }
+
+            if (issueLine.ProductId != orderLine.ProductId)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"SALE_ISSUE line '{issueLine.InventoryTxnLineId}' product_id does not match sales order line '{orderLine.OrderLineId}'.",
+                    operationType);
+            }
+
+            issuedQtyByOrderLineId.TryGetValue(orderLine.OrderLineId, out var runningIssued);
+            issuedQtyByOrderLineId[orderLine.OrderLineId] = runningIssued + Math.Abs(issueLine.QuantityDeltaBase);
+        }
+
+        foreach (var (orderLineId, orderLine) in orderLinesById)
+        {
+            if (!issuedQtyByOrderLineId.TryGetValue(orderLineId, out var issuedQty) || issuedQty != orderLine.QuantityBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Total SALE_ISSUE quantity for sales order line '{orderLineId}' does not match order quantity_base.",
+                    operationType);
+            }
+        }
+
+        // Verify deterministic batch UUIDv5 identity and Cloud attribute parity (§8.9.3); batches must already exist.
+        var batchCheckResult = await VerifyAndResolveBatchesAsync(
+            organizationId,
+            saleIssueFact.Lines,
+            allowCreateMissingBatches: false,
+            operationType,
+            ct);
+        if (batchCheckResult.ConflictResult is not null)
+        {
+            return batchCheckResult.ConflictResult;
+        }
+
+        var saleIssueTxn = InventoryTxn.CreateDraft(
+            organizationId: organizationId,
+            branchId: branchId,
+            transactionNo: saleIssueFact.TransactionNo,
+            transactionType: InventoryTransactionType.SALE_ISSUE,
+            idempotencyKey: saleIssueFact.IdempotencyKey,
+            createdByEmployeeId: saleIssueFact.CreatedByEmployeeId,
+            now: saleIssueFact.CreatedAt,
+            reasonCode: saleIssueFact.ReasonCode,
+            note: saleIssueFact.Note,
+            reversesInventoryTxnId: null,
+            salesOrderId: orderFact.SalesOrderId,
+            salesReturnId: null,
+            inventoryTxnId: saleIssueFact.InventoryTxnId);
+
+        foreach (var issueLine in saleIssueFact.Lines)
+        {
+            saleIssueTxn.AddLine(
+                productId: issueLine.ProductId,
+                locationId: issueLine.LocationId,
+                batchId: issueLine.BatchId,
+                productUomId: issueLine.ProductUomId,
+                enteredQty: issueLine.EnteredQty,
+                conversionSnapshot: issueLine.ConversionSnapshot,
+                quantityDeltaBase: issueLine.QuantityDeltaBase,
+                unitCostBase: issueLine.UnitCostBase,
+                salesOrderLineId: issueLine.SalesOrderLineId,
+                salesReturnLineId: null,
+                inventoryTxnLineId: issueLine.InventoryTxnLineId);
+        }
+
+        // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order and apply exact outgoing quantities.
+        var orderedIssueLines = saleIssueFact.Lines
+            .OrderBy(line => line.LocationId)
+            .ThenBy(line => line.BatchId)
+            .ToList();
+
+        var orderedBalanceKeys = orderedIssueLines
+            .Select(line => (line.LocationId, line.BatchId))
+            .Distinct()
+            .ToArray();
+
+        var lockedBalances = await _stockBalanceRepository.GetOrCreateForUpdateBatchAsync(
+            organizationId,
+            orderedBalanceKeys,
+            saleIssueFact.PostedAt,
+            ct);
+
+        foreach (var issueLine in orderedIssueLines)
+        {
+            var stockBalance = lockedBalances[(issueLine.LocationId, issueLine.BatchId)];
+            stockBalance.ApplyOutgoingStock(Math.Abs(issueLine.QuantityDeltaBase), saleIssueFact.PostedAt);
+        }
+
+        // Stage SalesOrder, SalesInvoice, SalesPayment, and DRAFT SALE_ISSUE txn, flush before posting
+        // so PostgreSQL's BEFORE INSERT trigger on INVENTORY_TXN_LINE validates parent status = 'DRAFT'.
+        await _salesFactRepository.AddSalesOrderAsync(salesOrder, ct);
+        await _salesFactRepository.AddSalesInvoiceAsync(salesInvoice, ct);
+        await _salesFactRepository.AddSalesPaymentAsync(salesPayment, ct);
+        await _inventoryTxnRepository.AddAsync(saleIssueTxn, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        saleIssueTxn.Post(saleIssueFact.PostedAt);
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, auditFact, ct);
+
+        await _outboxService.EnqueueAsync(
+            SalesOrderCompletedOutboxTopic,
+            branchId,
+            new
+            {
+                salesOrder.SalesOrderId,
+                salesInvoice.InvoiceId,
+                salesPayment.PaymentId,
+                SaleIssueTxnId = saleIssueTxn.InventoryTxnId,
+                salesOrder.OrderNo,
+                salesInvoice.InvoiceNo,
+                salesInvoice.GrandTotal,
+                salesOrder.CompletedAt,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private async Task<SyncOperationApplyResult> ApplyPostSalesReturnAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.POST_SALES_RETURN;
+
+        if (!TryDeserializeAndVerifyTypedHash<PostSalesReturnSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        var returnFact = payload!.SalesReturn;
+        var refundFact = payload.SalesRefund;
+        var returnStockFact = payload.ReturnStockTxn;
+        var scrapOutFact = payload.ScrapOutTxn;
+        var auditFact = payload.Audit;
+
+        if (returnFact is null || returnStockFact is null || auditFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "POST_SALES_RETURN payload requires sales_return, return_stock_txn, and audit facts.",
+                operationType);
+        }
+
+        if (returnFact.OrganizationId != organizationId || returnFact.BranchId != branchId
+            || returnStockFact.OrganizationId != organizationId || returnStockFact.BranchId != branchId
+            || (refundFact is not null && (refundFact.OrganizationId != organizationId || refundFact.BranchId != branchId))
+            || (scrapOutFact is not null && (scrapOutFact.OrganizationId != organizationId || scrapOutFact.BranchId != branchId)))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Sales return, refund, or return inventory transaction organization_id/branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (returnFact.ReturnId == Guid.Empty
+            || returnFact.InvoiceId == Guid.Empty
+            || returnFact.ReceivedAt == default
+            || returnStockFact.InventoryTxnId == Guid.Empty
+            || returnStockFact.CreatedAt == default
+            || returnStockFact.PostedAt == default
+            || returnFact.Lines is null
+            || returnFact.Lines.Count == 0
+            || returnStockFact.Lines is null
+            || returnStockFact.Lines.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "POST_SALES_RETURN payload contains empty IDs, missing timestamps, or empty line collections.",
+                operationType);
+        }
+
+        if (returnFact.Status != SalesReturnStatus.POSTED
+            || returnStockFact.TransactionType != InventoryTransactionType.SALES_RETURN_IN
+            || returnStockFact.Status != InventoryTransactionStatus.POSTED
+            || returnStockFact.SalesReturnId != returnFact.ReturnId
+            || returnStockFact.SalesOrderId.HasValue
+            || returnStockFact.ReversesInventoryTxnId.HasValue)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                "POST_SALES_RETURN requires a POSTED sales return and a linked POSTED SALES_RETURN_IN transaction.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(auditFact, operationType, returnFact.ReturnId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        // Verify optional cash refund fact parity with return refund_amount and refund_status.
+        if (returnFact.RefundAmount < 0m)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_REFUND_AMOUNT",
+                "Sales return refund_amount cannot be negative.",
+                operationType);
+        }
+
+        if (returnFact.RefundAmount > 0m)
+        {
+            if (returnFact.RefundStatus != SalesRefundStatus.REFUNDED
+                || refundFact is null
+                || refundFact.RefundId == Guid.Empty
+                || refundFact.SalesReturnId != returnFact.ReturnId
+                || refundFact.InvoiceId != returnFact.InvoiceId
+                || refundFact.Amount != returnFact.RefundAmount
+                || refundFact.RefundedAt == default)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    "Positive sales return refund_amount requires RefundStatus=REFUNDED and a matching sales_refund fact.",
+                    operationType);
+            }
+        }
+        else
+        {
+            if (returnFact.RefundStatus != SalesRefundStatus.NOT_REFUNDED || refundFact is not null)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    "Zero-refund sales return requires RefundStatus=NOT_REFUNDED and no sales_refund fact.",
+                    operationType);
+            }
+        }
+
+        // Construct SalesReturn + SalesReturnLines and verify line/scrap disposition parity.
+        var returnLines = new List<SalesReturnLine>(returnFact.Lines.Count);
+        var returnLinesById = new Dictionary<Guid, SalesReturnLine>(returnFact.Lines.Count);
+        var scrapReturnLinesById = new Dictionary<Guid, SalesReturnLine>();
+
+        foreach (var returnLineFact in returnFact.Lines)
+        {
+            if (returnLineFact is null || returnLineFact.ReturnLineId == Guid.Empty)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Sales return lines must have non-empty return_line_id values.",
+                    operationType);
+            }
+
+            var returnLine = SalesReturnLine.Create(
+                organizationId: organizationId,
+                returnId: returnFact.ReturnId,
+                invoiceId: returnFact.InvoiceId,
+                branchId: branchId,
+                invoiceLineId: returnLineFact.InvoiceLineId,
+                productId: returnLineFact.ProductId,
+                batchId: returnLineFact.BatchId,
+                destinationLocationId: returnLineFact.DestinationLocationId,
+                quantityBase: returnLineFact.QuantityBase,
+                refundAmount: returnLineFact.RefundAmount,
+                disposition: returnLineFact.Disposition,
+                returnLineId: returnLineFact.ReturnLineId);
+
+            if (!returnLinesById.TryAdd(returnLine.ReturnLineId, returnLine))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    $"Duplicate return_line_id '{returnLine.ReturnLineId}' in sales_return.lines.",
+                    operationType);
+            }
+
+            if (returnLine.Disposition == ReturnDisposition.SCRAP)
+            {
+                scrapReturnLinesById[returnLine.ReturnLineId] = returnLine;
+            }
+
+            returnLines.Add(returnLine);
+        }
+
+        var salesReturn = SalesReturn.CreatePosted(
+            organizationId: organizationId,
+            invoiceId: returnFact.InvoiceId,
+            branchId: branchId,
+            receivedByEmployeeId: returnFact.ReceivedByEmployeeId,
+            approvedByEmployeeId: returnFact.ApprovedByEmployeeId,
+            returnNo: returnFact.ReturnNo,
+            reasonCode: returnFact.ReasonCode,
+            idempotencyKey: returnFact.IdempotencyKey,
+            receivedAt: returnFact.ReceivedAt,
+            lines: returnLines,
+            expectedRefundAmount: returnFact.RefundAmount,
+            returnId: returnFact.ReturnId);
+
+        if (salesReturn.RefundStatus != returnFact.RefundStatus || salesReturn.RefundAmount != returnFact.RefundAmount)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales return refund_amount or refund_status does not match return lines.",
+                operationType);
+        }
+
+        SalesRefund? salesRefund = null;
+        if (refundFact is not null)
+        {
+            salesRefund = SalesRefund.CreateCashRefund(
+                organizationId: organizationId,
+                branchId: branchId,
+                salesReturnId: returnFact.ReturnId,
+                invoiceId: returnFact.InvoiceId,
+                processedByEmployeeId: refundFact.ProcessedByEmployeeId,
+                amount: refundFact.Amount,
+                idempotencyKey: refundFact.IdempotencyKey,
+                refundedAt: refundFact.RefundedAt,
+                method: refundFact.Method,
+                refundId: refundFact.RefundId);
+        }
+
+        // Verify optional SCRAP_OUT presence strictly matches SCRAP return lines.
+        if (scrapReturnLinesById.Count > 0 && scrapOutFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sales return contains SCRAP disposition lines but scrap_out_txn is missing.",
+                operationType);
+        }
+
+        if (scrapReturnLinesById.Count == 0 && scrapOutFact is not null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "scrap_out_txn was provided even though no sales return line has SCRAP disposition.",
+                operationType);
+        }
+
+        if (scrapOutFact is not null)
+        {
+            if (scrapOutFact.InventoryTxnId == Guid.Empty
+                || scrapOutFact.InventoryTxnId == returnStockFact.InventoryTxnId
+                || scrapOutFact.TransactionType != InventoryTransactionType.SCRAP_OUT
+                || scrapOutFact.Status != InventoryTransactionStatus.POSTED
+                || scrapOutFact.SalesReturnId != returnFact.ReturnId
+                || scrapOutFact.SalesOrderId.HasValue
+                || scrapOutFact.ReversesInventoryTxnId.HasValue
+                || scrapOutFact.CreatedAt == default
+                || scrapOutFact.PostedAt == default
+                || scrapOutFact.Lines is null
+                || scrapOutFact.Lines.Count == 0)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "scrap_out_txn must be a distinct POSTED SCRAP_OUT transaction linked to the sales return with at least one line.",
+                    operationType);
+            }
+        }
+
+        // Validate SALES_RETURN_IN and optional SCRAP_OUT lines against return lines.
+        var seenTxnLineIds = new HashSet<Guid>(returnStockFact.Lines.Count + (scrapOutFact?.Lines.Count ?? 0));
+        var returnInQtyByReturnLineId = new Dictionary<Guid, decimal>(returnLinesById.Count);
+
+        foreach (var returnInLine in returnStockFact.Lines)
+        {
+            if (returnInLine is null
+                || returnInLine.InventoryTxnLineId == Guid.Empty
+                || !seenTxnLineIds.Add(returnInLine.InventoryTxnLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "SALES_RETURN_IN lines must have unique non-empty inventory_txn_line_id values.",
+                    operationType);
+            }
+
+            if (!returnInLine.SalesReturnLineId.HasValue
+                || returnInLine.SalesOrderLineId.HasValue
+                || !returnLinesById.TryGetValue(returnInLine.SalesReturnLineId.Value, out var returnLine)
+                || returnInLine.ProductId != returnLine.ProductId
+                || returnInLine.BatchId != returnLine.BatchId
+                || returnInLine.LocationId != returnLine.DestinationLocationId)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"SALES_RETURN_IN line '{returnInLine.InventoryTxnLineId}' does not match its referenced sales return line.",
+                    operationType);
+            }
+
+            returnInQtyByReturnLineId.TryGetValue(returnLine.ReturnLineId, out var currentReturnInQty);
+            returnInQtyByReturnLineId[returnLine.ReturnLineId] = currentReturnInQty + returnInLine.QuantityDeltaBase;
+        }
+
+        foreach (var (returnLineId, returnLine) in returnLinesById)
+        {
+            if (!returnInQtyByReturnLineId.TryGetValue(returnLineId, out var totalInQty) || totalInQty != returnLine.QuantityBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Total SALES_RETURN_IN quantity for return line '{returnLineId}' does not match return line quantity_base.",
+                    operationType);
+            }
+        }
+
+        if (scrapOutFact is not null)
+        {
+            var scrapOutQtyByReturnLineId = new Dictionary<Guid, decimal>(scrapReturnLinesById.Count);
+            foreach (var scrapLine in scrapOutFact.Lines)
+            {
+                if (scrapLine is null
+                    || scrapLine.InventoryTxnLineId == Guid.Empty
+                    || !seenTxnLineIds.Add(scrapLine.InventoryTxnLineId))
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "INVALID_PAYLOAD",
+                        "SCRAP_OUT lines must have unique non-empty inventory_txn_line_id values disjoint from SALES_RETURN_IN.",
+                        operationType);
+                }
+
+                if (!scrapLine.SalesReturnLineId.HasValue
+                    || scrapLine.SalesOrderLineId.HasValue
+                    || !scrapReturnLinesById.TryGetValue(scrapLine.SalesReturnLineId.Value, out var scrapReturnLine)
+                    || scrapLine.ProductId != scrapReturnLine.ProductId
+                    || scrapLine.BatchId != scrapReturnLine.BatchId
+                    || scrapLine.LocationId != scrapReturnLine.DestinationLocationId)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"SCRAP_OUT line '{scrapLine.InventoryTxnLineId}' does not match a SCRAP sales return line.",
+                        operationType);
+                }
+
+                scrapOutQtyByReturnLineId.TryGetValue(scrapReturnLine.ReturnLineId, out var currentScrapQty);
+                scrapOutQtyByReturnLineId[scrapReturnLine.ReturnLineId] = currentScrapQty + Math.Abs(scrapLine.QuantityDeltaBase);
+            }
+
+            foreach (var (scrapReturnLineId, scrapReturnLine) in scrapReturnLinesById)
+            {
+                if (!scrapOutQtyByReturnLineId.TryGetValue(scrapReturnLineId, out var totalScrapQty)
+                    || totalScrapQty != scrapReturnLine.QuantityBase)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"Total SCRAP_OUT quantity for SCRAP return line '{scrapReturnLineId}' does not match return line quantity_base.",
+                        operationType);
+                }
+            }
+        }
+
+        // Verify deterministic batch UUIDv5 identity and Cloud attribute parity (§8.9.3) across all return ledger lines.
+        var allLedgerLines = scrapOutFact is not null
+            ? returnStockFact.Lines.Concat(scrapOutFact.Lines).ToList()
+            : returnStockFact.Lines;
+
+        var batchCheckResult = await VerifyAndResolveBatchesAsync(
+            organizationId,
+            allLedgerLines,
+            allowCreateMissingBatches: false,
+            operationType,
+            ct);
+        if (batchCheckResult.ConflictResult is not null)
+        {
+            return batchCheckResult.ConflictResult;
+        }
+
+        // Lock parent SalesInvoice via FOR UPDATE before applying refund settlement projection.
+        var parentInvoice = await _salesFactRepository.GetSalesInvoiceForUpdateAsync(
+            organizationId,
+            branchId,
+            returnFact.InvoiceId,
+            ct);
+
+        if (parentInvoice is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "REFERENCE_NOT_FOUND",
+                $"Referenced sales invoice '{returnFact.InvoiceId}' was not found in Cloud.",
+                operationType);
+        }
+
+        if (salesRefund is not null)
+        {
+            parentInvoice.ApplyRefund(salesRefund.Amount, salesRefund.RefundedAt);
+        }
+
+        var returnStockTxn = InventoryTxn.CreateDraft(
+            organizationId: organizationId,
+            branchId: branchId,
+            transactionNo: returnStockFact.TransactionNo,
+            transactionType: InventoryTransactionType.SALES_RETURN_IN,
+            idempotencyKey: returnStockFact.IdempotencyKey,
+            createdByEmployeeId: returnStockFact.CreatedByEmployeeId,
+            now: returnStockFact.CreatedAt,
+            reasonCode: returnStockFact.ReasonCode,
+            note: returnStockFact.Note,
+            reversesInventoryTxnId: null,
+            salesOrderId: null,
+            salesReturnId: returnFact.ReturnId,
+            inventoryTxnId: returnStockFact.InventoryTxnId);
+
+        foreach (var returnInLine in returnStockFact.Lines)
+        {
+            returnStockTxn.AddLine(
+                productId: returnInLine.ProductId,
+                locationId: returnInLine.LocationId,
+                batchId: returnInLine.BatchId,
+                productUomId: returnInLine.ProductUomId,
+                enteredQty: returnInLine.EnteredQty,
+                conversionSnapshot: returnInLine.ConversionSnapshot,
+                quantityDeltaBase: returnInLine.QuantityDeltaBase,
+                unitCostBase: returnInLine.UnitCostBase,
+                salesOrderLineId: null,
+                salesReturnLineId: returnInLine.SalesReturnLineId,
+                inventoryTxnLineId: returnInLine.InventoryTxnLineId);
+        }
+
+        InventoryTxn? scrapOutTxn = null;
+        if (scrapOutFact is not null)
+        {
+            scrapOutTxn = InventoryTxn.CreateDraft(
+                organizationId: organizationId,
+                branchId: branchId,
+                transactionNo: scrapOutFact.TransactionNo,
+                transactionType: InventoryTransactionType.SCRAP_OUT,
+                idempotencyKey: scrapOutFact.IdempotencyKey,
+                createdByEmployeeId: scrapOutFact.CreatedByEmployeeId,
+                now: scrapOutFact.CreatedAt,
+                reasonCode: scrapOutFact.ReasonCode,
+                note: scrapOutFact.Note,
+                reversesInventoryTxnId: null,
+                salesOrderId: null,
+                salesReturnId: returnFact.ReturnId,
+                inventoryTxnId: scrapOutFact.InventoryTxnId);
+
+            foreach (var scrapLine in scrapOutFact.Lines)
+            {
+                scrapOutTxn.AddLine(
+                    productId: scrapLine.ProductId,
+                    locationId: scrapLine.LocationId,
+                    batchId: scrapLine.BatchId,
+                    productUomId: scrapLine.ProductUomId,
+                    enteredQty: scrapLine.EnteredQty,
+                    conversionSnapshot: scrapLine.ConversionSnapshot,
+                    quantityDeltaBase: scrapLine.QuantityDeltaBase,
+                    unitCostBase: scrapLine.UnitCostBase,
+                    salesOrderLineId: null,
+                    salesReturnLineId: scrapLine.SalesReturnLineId,
+                    inventoryTxnLineId: scrapLine.InventoryTxnLineId);
+            }
+        }
+
+        // Acquire all required STOCK_BALANCE locks across both SALES_RETURN_IN and SCRAP_OUT in a single
+        // combined deterministic (LocationId, BatchId) call to prevent lock-order inversion deadlocks.
+        var combinedBalanceKeys = allLedgerLines
+            .Select(line => (line.LocationId, line.BatchId))
+            .Distinct()
+            .OrderBy(key => key.LocationId)
+            .ThenBy(key => key.BatchId)
+            .ToArray();
+
+        var lockedBalances = await _stockBalanceRepository.GetOrCreateForUpdateBatchAsync(
+            organizationId,
+            combinedBalanceKeys,
+            returnStockFact.PostedAt,
+            ct);
+
+        // Apply SALES_RETURN_IN BEFORE SCRAP_OUT so scrapped goods enter the scrap location before being written off.
+        foreach (var returnInLine in returnStockFact.Lines
+            .OrderBy(line => line.LocationId)
+            .ThenBy(line => line.BatchId))
+        {
+            var stockBalance = lockedBalances[(returnInLine.LocationId, returnInLine.BatchId)];
+            stockBalance.ApplyIncomingStock(returnInLine.QuantityDeltaBase, returnInLine.UnitCostBase, returnStockFact.PostedAt);
+        }
+
+        if (scrapOutFact is not null)
+        {
+            foreach (var scrapLine in scrapOutFact.Lines
+                .OrderBy(line => line.LocationId)
+                .ThenBy(line => line.BatchId))
+            {
+                var stockBalance = lockedBalances[(scrapLine.LocationId, scrapLine.BatchId)];
+                stockBalance.ApplyOutgoingStock(Math.Abs(scrapLine.QuantityDeltaBase), scrapOutFact.PostedAt);
+            }
+        }
+
+        // Persist SalesReturn, optional SalesRefund, and DRAFT ledger transactions, flush before posting
+        // so PostgreSQL's BEFORE INSERT trigger on INVENTORY_TXN_LINE validates parent status = 'DRAFT'.
+        await _salesFactRepository.AddSalesReturnAsync(salesReturn, ct);
+        if (salesRefund is not null)
+        {
+            await _salesFactRepository.AddSalesRefundAsync(salesRefund, ct);
+        }
+
+        await _inventoryTxnRepository.AddAsync(returnStockTxn, ct);
+        if (scrapOutTxn is not null)
+        {
+            await _inventoryTxnRepository.AddAsync(scrapOutTxn, ct);
+        }
+
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        returnStockTxn.Post(returnStockFact.PostedAt);
+        if (scrapOutTxn is not null && scrapOutFact is not null)
+        {
+            scrapOutTxn.Post(scrapOutFact.PostedAt);
+        }
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, auditFact, ct);
+
+        await _outboxService.EnqueueAsync(
+            SalesReturnPostedOutboxTopic,
+            branchId,
+            new
+            {
+                salesReturn.ReturnId,
+                salesReturn.InvoiceId,
+                salesReturn.ReturnNo,
+                salesReturn.RefundAmount,
+                salesReturn.RefundStatus,
+                RefundId = salesRefund?.RefundId,
+                ReturnStockTxnId = returnStockTxn.InventoryTxnId,
+                ScrapOutTxnId = scrapOutTxn?.InventoryTxnId,
+                salesReturn.ReceivedAt,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private async Task<(SyncOperationApplyResult? ConflictResult, bool CreatedAnyBatch)> VerifyAndResolveBatchesAsync(
+        Guid organizationId,
+        IReadOnlyList<SyncInventoryTxnLineFactV1> lines,
+        bool allowCreateMissingBatches,
+        SyncOperationType operationType,
+        CancellationToken ct)
+    {
+        var seenBatchSpecs = new Dictionary<(Guid ProductId, Guid BatchId), (Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>();
+        var orderedUniqueSpecs = new List<(Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>(lines.Count);
+
+        // Phase 1 (in-memory, zero DB round-trips): validate deterministic UUIDv5 batch identity and
+        // intra-operation attribute consistency across all lines before touching PostgreSQL.
+        foreach (var line in lines)
+        {
+            if (line.ProductId == Guid.Empty || line.BatchId == Guid.Empty || string.IsNullOrWhiteSpace(line.BatchNumber))
+            {
+                return (SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Inventory transaction line requires non-empty product_id, batch_id, and batch_number.",
+                    operationType), false);
+            }
+
+            var isExactNonLot = string.Equals(
+                line.BatchNumber,
+                DeterministicBatchIdGenerator.NonLotBatchNumber,
+                StringComparison.Ordinal);
+
+            if (!isExactNonLot && string.Equals(
+                line.BatchNumber,
+                DeterministicBatchIdGenerator.NonLotBatchNumber,
+                StringComparison.OrdinalIgnoreCase))
+            {
+                return (SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Non-lot batch_number must use exact uppercase 'NON-LOT'.",
+                    operationType), false);
+            }
+
+            Guid expectedBatchId;
+            if (isExactNonLot)
+            {
+                if (line.ExpiresOn.HasValue || line.ManufacturedOn.HasValue)
+                {
+                    return (SyncOperationApplyResult.Conflict(
+                        "BATCH_ATTRIBUTE_CONFLICT",
+                        "NON-LOT system batch cannot specify expires_on or manufactured_on.",
+                        operationType), false);
+                }
+
+                expectedBatchId = DeterministicBatchIdGenerator.GenerateNonLotBatchId(organizationId, line.ProductId);
+            }
+            else
+            {
+                if (!line.ExpiresOn.HasValue)
+                {
+                    return (SyncOperationApplyResult.Conflict(
+                        "BATCH_ATTRIBUTE_CONFLICT",
+                        $"Dated batch '{line.BatchNumber}' must specify expires_on.",
+                        operationType), false);
+                }
+
+                if (line.ManufacturedOn.HasValue && line.ManufacturedOn.Value > line.ExpiresOn.Value)
+                {
+                    return (SyncOperationApplyResult.Conflict(
+                        "BATCH_ATTRIBUTE_CONFLICT",
+                        $"Batch '{line.BatchNumber}' manufactured_on cannot be after expires_on.",
+                        operationType), false);
+                }
+
+                expectedBatchId = DeterministicBatchIdGenerator.Generate(
+                    organizationId,
+                    line.ProductId,
+                    line.BatchNumber,
+                    line.ExpiresOn.Value);
+            }
+
+            if (line.BatchId != expectedBatchId)
+            {
+                return (SyncOperationApplyResult.Conflict(
+                    "BATCH_ID_MISMATCH",
+                    $"Line batch_id '{line.BatchId}' does not match deterministic UUIDv5 batch identity '{expectedBatchId}'.",
+                    operationType), false);
+            }
+
+            var batchKey = (line.ProductId, line.BatchId);
+            if (seenBatchSpecs.TryGetValue(batchKey, out var previousSpec))
+            {
+                if (!string.Equals(previousSpec.BatchNumber, line.BatchNumber, StringComparison.Ordinal)
+                    || previousSpec.ExpiresOn != line.ExpiresOn
+                    || previousSpec.ManufacturedOn != line.ManufacturedOn)
+                {
+                    return (SyncOperationApplyResult.Conflict(
+                        "BATCH_ATTRIBUTE_CONFLICT",
+                        $"Batch '{line.BatchId}' has conflicting attributes across lines in the same operation.",
+                        operationType), false);
+                }
+
+                continue;
+            }
+
+            var batchSpec = (line.ProductId, line.BatchId, line.BatchNumber, line.ExpiresOn, line.ManufacturedOn);
+            seenBatchSpecs[batchKey] = batchSpec;
+            orderedUniqueSpecs.Add(batchSpec);
+        }
+
+        if (orderedUniqueSpecs.Count == 0)
+        {
+            return (null, false);
+        }
+
+        // Phase 2: Single batched lookup across all distinct BatchIds (eliminates per-line N+1 queries
+        // while holding the exclusive SYNC_BRANCH_CURSOR FOR UPDATE lock).
+        var distinctBatchIds = orderedUniqueSpecs
+            .Select(spec => spec.BatchId)
+            .Distinct()
+            .ToArray();
+
+        var existingBatchesById = await _batchRepository.GetByIdsAsync(organizationId, distinctBatchIds, ct)
+            ?? new Dictionary<Guid, InventoryBatch>();
+
+        var missingSpecs = new List<(Guid ProductId, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)>();
+
+        foreach (var spec in orderedUniqueSpecs)
+        {
+            if (existingBatchesById.TryGetValue(spec.BatchId, out var existingBatch))
+            {
+                // Blueprint §8.9.3: reject if the same deterministic batch_id arrives with conflicting attributes.
+                if (existingBatch.ProductId != spec.ProductId
+                    || !string.Equals(existingBatch.BatchNumber, spec.BatchNumber, StringComparison.Ordinal)
+                    || existingBatch.ExpiresOn != spec.ExpiresOn
+                    || existingBatch.ManufacturedOn != spec.ManufacturedOn)
+                {
+                    return (SyncOperationApplyResult.Conflict(
+                        "BATCH_ATTRIBUTE_CONFLICT",
+                        $"Existing batch '{spec.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
+                        operationType), false);
+                }
+
+                continue;
+            }
+
+            if (!allowCreateMissingBatches)
+            {
+                return (SyncOperationApplyResult.Conflict(
+                    "REFERENCE_NOT_FOUND",
+                    $"Referenced inventory batch '{spec.BatchId}' does not exist in Cloud for product '{spec.ProductId}'.",
+                    operationType), false);
+            }
+
+            missingSpecs.Add(spec);
+        }
+
+        if (missingSpecs.Count == 0)
+        {
+            return (null, false);
+        }
+
+        // Phase 3: Single batched idempotent upsert (PostgreSQL unnest + ON CONFLICT DO NOTHING) so two
+        // branches concurrently introducing the exact same manufacturer lots succeed without spurious 23505 conflicts (§8.9.3).
+        var upsertRequests = missingSpecs
+            .Select(spec => (spec.ProductId, spec.BatchNumber, spec.ExpiresOn, spec.ManufacturedOn))
+            .ToArray();
+
+        var upsertedBatchesById = await _batchRepository.GetOrCreateBatchesAsync(organizationId, upsertRequests, ct)
+            ?? new Dictionary<Guid, InventoryBatch>();
+
+        foreach (var spec in missingSpecs)
+        {
+            // Re-verify §8.9.3 deterministic identity and non-identity attribute parity on each persisted/winning row
+            // so concurrent creation with conflicting attributes still surfaces deterministically as BATCH_ATTRIBUTE_CONFLICT.
+            if (!upsertedBatchesById.TryGetValue(spec.BatchId, out var resolvedBatch)
+                || resolvedBatch.BatchId != spec.BatchId
+                || resolvedBatch.ProductId != spec.ProductId
+                || !string.Equals(resolvedBatch.BatchNumber, spec.BatchNumber, StringComparison.Ordinal)
+                || resolvedBatch.ExpiresOn != spec.ExpiresOn
+                || resolvedBatch.ManufacturedOn != spec.ManufacturedOn)
+            {
+                return (SyncOperationApplyResult.Conflict(
+                    "BATCH_ATTRIBUTE_CONFLICT",
+                    $"Existing batch '{spec.BatchId}' in Cloud has conflicting attributes (batch_number, expires_on, or manufactured_on).",
+                    operationType), false);
+            }
+        }
+
+        return (null, true);
+    }
+
+    private async Task PersistReplicatedAuditLogAsync(
+        Guid organizationId,
+        Guid branchId,
+        SyncAuditFactDto auditFact,
+        CancellationToken ct)
+    {
+        // Insert directly via IAuditLogRepository using the branch's exact audit_log_id, before_data,
+        // after_data, actor metadata, trace_id, source_prompt_id, and original timestamp.
+        var replicatedAudit = new AuditLog(
+            organizationId: organizationId,
+            branchId: branchId,
+            actorUserId: auditFact.ActorUserId,
+            actorEmployeeId: auditFact.ActorEmployeeId,
+            actorType: auditFact.ActorType,
+            action: auditFact.Action,
+            entitySchema: auditFact.EntitySchema,
+            entityName: auditFact.EntityName,
+            entityId: auditFact.EntityId,
+            beforeData: auditFact.BeforeData,
+            afterData: auditFact.AfterData,
+            traceId: auditFact.TraceId,
+            createdAt: auditFact.CreatedAt,
+            sourcePromptId: auditFact.SourcePromptId,
+            auditLogId: auditFact.AuditLogId);
+
+        await _auditLogRepository.AddAsync(replicatedAudit, ct);
+    }
+
+    private static SyncOperationApplyResult? ValidateAuditFact(
+        SyncAuditFactDto auditFact,
+        SyncOperationType operationType,
+        params Guid[] allowedEntityIds)
+    {
+        if (auditFact.AuditLogId == Guid.Empty
+            || auditFact.EntityId == Guid.Empty
+            || auditFact.CreatedAt == default
+            || !Enum.IsDefined(auditFact.ActorType))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "Sync audit fact requires valid audit_log_id, entity_id, actor_type, and created_at.",
+                operationType);
+        }
+
+        if (allowedEntityIds.Length > 0 && !allowedEntityIds.Contains(auditFact.EntityId))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Sync audit fact entity_id does not match the synced aggregate document identifier.",
+                operationType);
+        }
+
+        return null;
+    }
+
+    private static bool TryDeserializeAndVerifyTypedHash<TPayload>(
+        JsonElement root,
+        string expectedPayloadHash,
+        SyncOperationType operationType,
+        out TPayload? payload,
+        out SyncOperationApplyResult? conflictResult)
+        where TPayload : class
+    {
+        try
+        {
+            payload = SyncCanonicalJson.Deserialize<TPayload>(root);
+        }
+        catch (JsonException exception)
+        {
+            payload = null;
+            conflictResult = SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                $"Failed to deserialize v1 payload for {operationType}: {exception.Message}",
+                operationType);
+            return false;
+        }
+
+        if (payload is null)
+        {
+            conflictResult = SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                $"Payload for {operationType} deserialized to null.",
+                operationType);
+            return false;
+        }
+
+        // Re-canonicalize the typed v1 record and compare SHA-256 against expectedPayloadHash to reject
+        // extra unknown properties, missing non-nullable defaults, or wire-format tampering.
+        var typedHash = SyncCanonicalJson.ComputeSha256Hex(payload);
+        if (!string.Equals(typedHash, expectedPayloadHash, StringComparison.Ordinal))
+        {
+            conflictResult = SyncOperationApplyResult.Conflict(
+                "IDEMPOTENCY_MISMATCH",
+                "Canonical SHA-256 hash of deserialized v1 payload does not match payload_hash.",
+                operationType);
+            return false;
+        }
+
+        conflictResult = null;
+        return true;
+    }
+
+    private static bool IsSupportedStage2OperationType(SyncOperationType operationType)
+        => operationType is SyncOperationType.POST_INVENTORY_ADJUSTMENT
+            or SyncOperationType.COMPLETE_SALES_ORDER
+            or SyncOperationType.POST_SALES_RETURN;
+
+    private static SyncOperationType? TryInferStage2OperationType(JsonElement root)
+    {
+        var hasInventoryTxn = root.TryGetProperty("inventory_txn", out _);
+        var hasSalesOrder = root.TryGetProperty("sales_order", out _);
+        var hasSalesReturn = root.TryGetProperty("sales_return", out _);
+
+        if (hasInventoryTxn && !hasSalesOrder && !hasSalesReturn)
+        {
+            return SyncOperationType.POST_INVENTORY_ADJUSTMENT;
+        }
+
+        if (hasSalesOrder && !hasInventoryTxn && !hasSalesReturn)
+        {
+            return SyncOperationType.COMPLETE_SALES_ORDER;
+        }
+
+        if (hasSalesReturn && !hasInventoryTxn && !hasSalesOrder)
+        {
+            return SyncOperationType.POST_SALES_RETURN;
+        }
+
+        return null;
+    }
+}

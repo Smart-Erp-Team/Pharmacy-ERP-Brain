@@ -398,11 +398,11 @@ public sealed class Level1AApiContractTests : IClassFixture<WebApplicationFactor
 
         var canonicalCatalogService = new Mock<ICanonicalCatalogService>();
         canonicalCatalogService.Setup(x => x.ConfigureProductAsync(It.Is<CanonicalProductConfigurationRequest>(r => r.Action == CatalogConfigurationAction.CreateProduct), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Applied, productId, "PRODUCT", DateTimeOffset.UtcNow)));
+            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Succeeded, productId, "PRODUCT", DateTimeOffset.UtcNow)));
         canonicalCatalogService.Setup(x => x.ConfigureProductAsync(It.Is<CanonicalProductConfigurationRequest>(r => r.Action == CatalogConfigurationAction.AddUom), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Applied, uomId, "PRODUCT_UOM", DateTimeOffset.UtcNow)));
+            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Succeeded, uomId, "PRODUCT_UOM", DateTimeOffset.UtcNow)));
         canonicalCatalogService.Setup(x => x.ConfigureProductAsync(It.Is<CanonicalProductConfigurationRequest>(r => r.Action == CatalogConfigurationAction.UpdateProduct), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Applied, productId, "PRODUCT", DateTimeOffset.UtcNow)));
+            .ReturnsAsync(Result<CanonicalWriteResultDto>.Success(new CanonicalWriteResultDto(Guid.NewGuid(), CanonicalWriteStatuses.Succeeded, productId, "PRODUCT", DateTimeOffset.UtcNow)));
 
         // Cloud factory for Catalog & Canonical endpoints
         await using var cloudFactory = CreateIdentityTestFactory(store, extraServices: services =>
@@ -551,6 +551,7 @@ public sealed class Level1AApiContractTests : IClassFixture<WebApplicationFactor
                 services.RemoveAll<IBranchDefaultLocationSeeder>();
                 services.RemoveAll<IAuditLogger>();
                 services.RemoveAll<IOutboxService>();
+                services.RemoveAll<ISyncOutboxWriter>();
 
                 services.AddSingleton(store);
                 services.AddScoped<IOrganizationRepository>(sp => sp.GetRequiredService<IdentityApiTestStore>().OrganizationsRepo);
@@ -565,6 +566,7 @@ public sealed class Level1AApiContractTests : IClassFixture<WebApplicationFactor
                 services.AddScoped<IBranchDefaultLocationSeeder, IdentityApiTestBranchSeeder>();
                 services.AddScoped<IAuditLogger, IdentityApiTestAuditLogger>();
                 services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+                services.AddScoped<ISyncOutboxWriter, IdentityApiTestSyncOutboxWriter>();
 
                 extraServices?.Invoke(services);
             });

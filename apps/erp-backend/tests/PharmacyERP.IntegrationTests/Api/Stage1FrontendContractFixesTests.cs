@@ -4,6 +4,8 @@ using System.Text;
 using Moq;
 using PharmacyERP.Application.Features.Catalog.DTOs;
 using PharmacyERP.Application.Features.Catalog.Interfaces;
+using PharmacyERP.Application.Features.Integration.Repositories.Interfaces;
+using PharmacyERP.Application.Features.Integration.Utilities;
 using PharmacyERP.Application.Features.Inventory.DTOs;
 using PharmacyERP.Application.Features.Inventory.Interfaces;
 using PharmacyERP.Infrastructure.Auth;
@@ -252,13 +254,16 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal(HttpStatusCode.OK, cloudCapResp.StatusCode);
         using var cloudCapDoc = JsonDocument.Parse(await cloudCapResp.Content.ReadAsStringAsync());
         Assert.Equal("Cloud", cloudCapDoc.RootElement.GetProperty("runtime_mode").GetString());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
+        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
+        Assert.Equal(5, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
         Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
 
         // Start BranchLocal runtime for the same store
         var txnRepoMock = new Mock<IInventoryTxnRepository>();
         var originalTxn = InventoryTxn.CreatePosted(orgId, branchId, "ADJ-ORIG", InventoryTransactionType.ADJUSTMENT_IN, "orig-key", Guid.NewGuid(), DateTimeOffset.UtcNow);
         txnRepoMock.Setup(r => r.GetByIdWithLinesAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(originalTxn);
+        txnRepoMock.Setup(r => r.GetByIdForUpdateWithLinesAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(originalTxn);
         txnRepoMock.Setup(r => r.HasPostedReversalAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
@@ -757,13 +762,19 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
 
         var stockRepoMock = new Mock<IStockBalanceRepository>();
         var txnRepoMock = new Mock<IInventoryTxnRepository>();
+        var productRepoMock = new Mock<IProductRepository>();
+        var canonicalStage2RepoMock = new Mock<ICanonicalStage2Repository>();
 
         await using var cloudFactory = CreateTestFactory(store, extraServices: services =>
         {
             services.RemoveAll<IStockBalanceRepository>();
             services.RemoveAll<IInventoryTxnRepository>();
+            services.RemoveAll<IProductRepository>();
+            services.RemoveAll<ICanonicalStage2Repository>();
             services.AddScoped(_ => stockRepoMock.Object);
             services.AddScoped(_ => txnRepoMock.Object);
+            services.AddScoped(_ => productRepoMock.Object);
+            services.AddScoped(_ => canonicalStage2RepoMock.Object);
         });
         var keyProvider = cloudFactory.Services.GetRequiredService<JwksKeyProvider>();
         using var cloudClient = cloudFactory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -801,6 +812,8 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         var product = Product.Create(orgId, Guid.NewGuid(), "SKU-BAL", null, "Balance Med", null, null, "TAB", 0m, null, true, 30,
             new[] { new InitialUomDefinition("TAB", "Tablet", 1m, 10m, true, true, true) });
         typeof(Product).GetProperty(nameof(Product.ProductId))!.SetValue(product, productId);
+        productRepoMock.Setup(r => r.GetByIdReadOnlyAsync(orgId, productId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
         var batch1 = InventoryBatch.CreateDatedBatch(orgId, productId, "LOT-A", new DateOnly(2027, 6, 1));
         typeof(InventoryBatch).GetProperty(nameof(InventoryBatch.BatchId))!.SetValue(batch1, batchId1);
         typeof(InventoryBatch).GetProperty(nameof(InventoryBatch.Product))!.SetValue(batch1, product);
@@ -826,6 +839,22 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
             .ReturnsAsync(allBalances);
         stockRepoMock.Setup(r => r.GetCanonicalInventoryPageAsync(orgId, branchId, null, null, 0, 100, It.IsAny<CancellationToken>()))
             .ReturnsAsync((allBalances, 1, false));
+        canonicalStage2RepoMock
+            .Setup(r => r.GetUnifiedCanonicalInventoryPageAsync(
+                orgId,
+                branchId,
+                null,
+                null,
+                It.IsAny<DateOnly>(),
+                null,
+                100,
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<CanonicalInventoryItemDto>(
+                Array.Empty<CanonicalInventoryItemDto>(),
+                Page: 1,
+                PageSize: 100,
+                TotalCount: 0,
+                NextCursor: CanonicalOutboxCursor.ForSequence(0).Encode()));
         txnRepoMock.Setup(r => r.GetPagedAsync(orgId, branchId, null, null, null, null, 1, 25, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PagedResult<InventoryTxn>(Array.Empty<InventoryTxn>(), 1, 25, 0));
 
@@ -847,7 +876,9 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         var adminUserEl = adminRoot.GetProperty("user");
         Assert.Equal("Cloud", adminUserEl.GetProperty("runtime_mode").GetString());
         var adminScopes = adminUserEl.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.Equal(new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write" }, adminScopes);
+        Assert.Equal(
+            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry" },
+            adminScopes);
         Assert.DoesNotContain("branch:admin", adminScopes);
         Assert.DoesNotContain("employee:admin", adminScopes);
 
@@ -1060,6 +1091,7 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
                 services.RemoveAll<IBranchDefaultLocationSeeder>();
                 services.RemoveAll<IAuditLogger>();
                 services.RemoveAll<IOutboxService>();
+                services.RemoveAll<ISyncOutboxWriter>();
 
                 services.AddSingleton(store);
                 services.AddScoped<IOrganizationRepository>(sp => sp.GetRequiredService<IdentityApiTestStore>().OrganizationsRepo);
@@ -1074,6 +1106,7 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
                 services.AddScoped<IBranchDefaultLocationSeeder, IdentityApiTestBranchSeeder>();
                 services.AddScoped<IAuditLogger, IdentityApiTestAuditLogger>();
                 services.AddScoped<IOutboxService, IdentityApiTestOutboxService>();
+                services.AddScoped<ISyncOutboxWriter, IdentityApiTestSyncOutboxWriter>();
 
                 extraServices?.Invoke(services);
             });

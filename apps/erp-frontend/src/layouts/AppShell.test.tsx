@@ -15,7 +15,17 @@ import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
-import { handlers } from '../mocks/handlers';
+import {
+  handlers,
+  resetMockCapabilities,
+  setMockCapabilities,
+} from '../mocks/handlers';
+import {
+  PATHS,
+  buildSalesInvoiceDetailPath,
+  buildSalesOrderDetailPath,
+  buildSalesReturnDetailPath,
+} from '../routes/paths';
 import { useAuthStore } from '../stores/authStore';
 import { AppShell } from './AppShell';
 import type { BranchDto, CurrentUser } from '../types/api';
@@ -68,12 +78,14 @@ const buildUser = (overrides: Partial<CurrentUser> = {}): CurrentUser => ({
 
 interface RenderShellOptions {
   seedBranches?: BranchDto[];
+  initialPath?: string;
 }
 
 const activeQueryClients: QueryClient[] = [];
 
 const renderShell = ({
   seedBranches = STAGE1_BRANCHES,
+  initialPath = PATHS.HOME,
 }: RenderShellOptions = {}) => {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -95,10 +107,34 @@ const renderShell = ({
 
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={['/']}>
+      <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
           <Route element={<AppShell />}>
-            <Route path="/" element={<div>Overview Content</div>} />
+            <Route path={PATHS.HOME} element={<div>Overview Content</div>} />
+            <Route
+              path={PATHS.SALES_ORDERS}
+              element={<div>Sales Orders List</div>}
+            />
+            <Route
+              path={PATHS.SALES_ORDER_DETAIL}
+              element={<div>Sales Order Detail</div>}
+            />
+            <Route
+              path={PATHS.SALES_INVOICES}
+              element={<div>Sales Invoices List</div>}
+            />
+            <Route
+              path={PATHS.SALES_INVOICE_DETAIL}
+              element={<div>Sales Invoice Detail</div>}
+            />
+            <Route
+              path={PATHS.SALES_RETURNS}
+              element={<div>Sales Returns List</div>}
+            />
+            <Route
+              path={PATHS.SALES_RETURN_DETAIL}
+              element={<div>Sales Return Detail</div>}
+            />
           </Route>
         </Routes>
       </MemoryRouter>
@@ -119,6 +155,7 @@ function getBranchSelect(): HTMLSelectElement {
 beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
+  resetMockCapabilities();
   for (const client of activeQueryClients) {
     client.clear();
   }
@@ -128,6 +165,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 beforeEach(() => {
+  resetMockCapabilities();
   useAuthStore.setState({
     currentUser: null,
     organizationCode: null,
@@ -399,5 +437,126 @@ describe('AppShell', () => {
     const selector = getBranchSelect();
     expect(selector.value).toBe('');
     expect(useAuthStore.getState().activeBranchId).toBeNull();
+  });
+
+  it('hides Stage 2 sales links in Sidebar when capabilities report stage 1 or fail', async () => {
+    useAuthStore.setState({
+      currentUser: buildUser(),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderShell();
+
+    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
+
+    cleanup();
+
+    server.use(
+      http.get('*/api/v1/canonical/capabilities', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Capabilities unavailable',
+              details: [],
+              trace_id: 'trace-shell-cap-500',
+            },
+          },
+          { status: 500 }
+        )
+      )
+    );
+
+    renderShell();
+    expect(await screen.findByRole('link', { name: 'Products' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
+  });
+
+  it('shows Stage 2 sales links in Sidebar when capabilities report stage 2 and user has sales:read across Cloud and BranchLocal', async () => {
+    for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
+      setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
+      useAuthStore.setState({
+        currentUser: buildUser({
+          runtime_mode: runtimeMode,
+          branch_scope: runtimeMode === 'Cloud' ? 'ALL' : 'ASSIGNED',
+          branch_ids: runtimeMode === 'Cloud' ? [] : [BRANCH_DT_ID],
+          scopes: ['inventory:read', 'sales:read'],
+        }),
+        organizationCode: 'MEDCARE',
+        activeBranchId: runtimeMode === 'Cloud' ? null : BRANCH_DT_ID,
+        isAuthenticated: true,
+        isInitializing: false,
+      });
+
+      renderShell();
+
+      expect(
+        await screen.findByRole('link', { name: 'Sales Orders' })
+      ).toBeDefined();
+      expect(
+        screen.getByRole('link', { name: 'Sales Invoices' })
+      ).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+      cleanup();
+    }
+
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    useAuthStore.setState({
+      currentUser: buildUser({
+        runtime_mode: 'BranchLocal',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: ['inventory:read'],
+      }),
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT_ID,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderShell();
+    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
+  });
+
+  it('shows contextual section titles in Topbar on Stage 2 detail sub-paths instead of Workspace', () => {
+    useAuthStore.setState({
+      currentUser: buildUser(),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    const cases: readonly { path: string; expectedLabel: string }[] = [
+      {
+        path: buildSalesOrderDetailPath('order-123'),
+        expectedLabel: 'Sales Orders',
+      },
+      {
+        path: buildSalesInvoiceDetailPath('invoice-456'),
+        expectedLabel: 'Sales Invoices',
+      },
+      {
+        path: buildSalesReturnDetailPath('return-789'),
+        expectedLabel: 'Sales Returns',
+      },
+    ];
+
+    for (const testCase of cases) {
+      renderShell({ initialPath: testCase.path });
+      const banner = screen.getByRole('banner');
+      expect(within(banner).getByText(testCase.expectedLabel)).toBeDefined();
+      expect(within(banner).queryByText('Workspace')).toBeNull();
+      cleanup();
+    }
   });
 });

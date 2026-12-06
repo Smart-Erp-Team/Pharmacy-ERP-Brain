@@ -17,6 +17,8 @@ playwright/.cache
 *.local
 MEMORY.md
 .agents
+ERP-BACKEND-NOTES.md
+STAGE-2-FRONTEND-PLAN.md
 
 # Editor directories and files
 .vscode/*

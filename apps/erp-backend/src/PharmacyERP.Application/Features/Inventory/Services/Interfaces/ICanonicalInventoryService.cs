@@ -7,7 +7,7 @@ public interface ICanonicalInventoryService
         Guid branchId,
         Guid? productId,
         DateTimeOffset? updatedSince,
-        long? cursor,
+        string? cursor,
         int pageSize,
         CancellationToken ct);
 }

@@ -16,7 +16,7 @@ SELECT n.nspname AS schema_name,
 FROM pg_class c
 INNER JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p')
-  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration');";
+  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales');";
 
     /// <summary>
     /// Provisioning template to be executed by a DBA/provisioning script with secret passwords
@@ -47,15 +47,19 @@ CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS catalog AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS inventory AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION erp_migrator;
+CREATE SCHEMA IF NOT EXISTS sales AUTHORIZATION erp_migrator;
 
 GRANT CREATE, USAGE ON SCHEMA public TO erp_migrator;
 REVOKE CREATE ON SCHEMA public FROM erp_app;
 
 GRANT USAGE ON SCHEMA identity, catalog, inventory, integration TO erp_app;
+GRANT USAGE ON SCHEMA sales TO erp_app;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA identity, catalog, inventory
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA integration
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA sales
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 ";
     }
@@ -84,6 +88,40 @@ BEGIN
 
         REVOKE ALL ON integration.""AUDIT_LOG"" FROM erp_app;
         GRANT SELECT, INSERT ON integration.""AUDIT_LOG"" TO erp_app;
+
+        IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'sales') THEN
+            GRANT USAGE ON SCHEMA sales TO erp_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA sales TO erp_app;
+
+            IF to_regclass('sales.""SALES_INVOICE_LINE""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_INVOICE_LINE"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_PAYMENT""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_PAYMENT"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_REFUND""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_REFUND"" FROM erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_INVOICE""') IS NOT NULL THEN
+                REVOKE DELETE ON sales.""SALES_INVOICE"" FROM erp_app;
+            END IF;
+        END IF;
+
+        IF to_regclass('integration.""SYNC_OUTBOX""') IS NOT NULL THEN
+            GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_OUTBOX"" TO erp_app;
+        END IF;
+
+        IF to_regclass('integration.""SYNC_INBOX""') IS NOT NULL THEN
+            REVOKE ALL ON integration.""SYNC_INBOX"" FROM erp_app;
+            GRANT SELECT, INSERT, UPDATE ON integration.""SYNC_INBOX"" TO erp_app;
+        END IF;
+
+        IF to_regclass('integration.""SYNC_BRANCH_CURSOR""') IS NOT NULL THEN
+            GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_BRANCH_CURSOR"" TO erp_app;
+        END IF;
     END IF;
 END
 $$;";

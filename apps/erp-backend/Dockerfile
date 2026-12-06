@@ -19,7 +19,14 @@ COPY apps/erp-backend ./apps/erp-backend
 WORKDIR /src/apps/erp-backend/src/PharmacyERP.Api
 RUN dotnet publish PharmacyERP.Api.csproj -c Release -o /app/publish --no-restore
 
-# Stage 2: Lightweight runtime image
+# Optional Stage: One-off EF Core Migrations runner
+FROM build AS migrator
+RUN dotnet tool install --global dotnet-ef --version 10.*
+ENV PATH="$PATH:/root/.dotnet/tools"
+WORKDIR /src/apps/erp-backend
+ENTRYPOINT ["dotnet", "ef", "database", "update", "--project", "src/PharmacyERP.Infrastructure/PharmacyERP.Infrastructure.csproj", "--startup-project", "src/PharmacyERP.Api/PharmacyERP.Api.csproj"]
+
+# Stage 2 (Default): Lightweight runtime image
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
 

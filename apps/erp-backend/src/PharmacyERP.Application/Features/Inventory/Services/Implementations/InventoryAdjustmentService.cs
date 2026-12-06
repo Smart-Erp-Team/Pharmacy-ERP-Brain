@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Features.Integration.Services.Implementations;
+
 namespace PharmacyERP.Application.Features.Inventory.Services.Implementations;
 
 /// <summary>
@@ -26,6 +28,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
     private readonly IAuditLogger _auditLogger;
     private readonly IProductUomRepository? _productUomRepo;
     private readonly IProductRepository? _productRepo;
+    private readonly ISyncOutboxWriter? _syncOutboxWriter;
 
     public InventoryAdjustmentService(
         IInventoryTxnRepository txnRepo,
@@ -41,7 +44,8 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         IOutboxService outbox,
         IAuditLogger auditLogger,
         IProductUomRepository? productUomRepo = null,
-        IProductRepository? productRepo = null)
+        IProductRepository? productRepo = null,
+        ISyncOutboxWriter? syncOutboxWriter = null)
     {
         _txnRepo = txnRepo;
         _stockRepo = stockRepo;
@@ -57,6 +61,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         _auditLogger = auditLogger;
         _productUomRepo = productUomRepo;
         _productRepo = productRepo;
+        _syncOutboxWriter = syncOutboxWriter;
     }
 
     public async Task<Result<InventoryTxnDto>> PostAdjustmentAsync(CreateInventoryAdjustmentRequest request, CancellationToken ct = default)
@@ -124,11 +129,11 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                     note: request.Note,
                     reversesInventoryTxnId: request.ReversesInventoryTxnId);
 
-                var batchNumbersById = new Dictionary<Guid, string>();
+                var batchesById = new Dictionary<Guid, InventoryBatch>();
 
                 if (request.TransactionType == InventoryTransactionType.REVERSAL)
                 {
-                    var reversalFailure = await ProcessReversalAsync(organizationId, request.BranchId, request.ReversesInventoryTxnId!.Value, inventoryTransaction, batchNumbersById, now, ct);
+                    var reversalFailure = await ProcessReversalAsync(organizationId, request.BranchId, request.ReversesInventoryTxnId!.Value, inventoryTransaction, batchesById, now, ct);
                     if (reversalFailure != null)
                     {
                         await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -137,7 +142,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                 }
                 else
                 {
-                    var standardFailure = await ProcessStandardAdjustmentAsync(organizationId, request, inventoryTransaction, batchNumbersById, now, ct);
+                    var standardFailure = await ProcessStandardAdjustmentAsync(organizationId, request, inventoryTransaction, batchesById, now, ct);
                     if (standardFailure != null)
                     {
                         await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -152,19 +157,45 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
 
                 inventoryTransaction.Post(now);
 
-                var responseDto = MapToTxnDto(inventoryTransaction, batchNumbersById);
+                var responseDto = MapToTxnDto(inventoryTransaction, batchesById);
 
                 await _outbox.EnqueueAsync(OutboxTopic, request.BranchId, responseDto, ct: ct);
 
-                await _auditLogger.LogAsync(
-                    action: AuditAction,
-                    entitySchema: "inventory",
-                    entityName: "INVENTORY_TXN",
-                    entityId: inventoryTransaction.InventoryTxnId,
-                    beforeData: null,
-                    afterData: responseDto,
-                    branchId: request.BranchId,
-                    ct: ct);
+                // In BranchLocal mode with a sync outbox writer configured, capture the exact audit_log_id
+                // and enqueue an immutable v1 POST_INVENTORY_ADJUSTMENT operation inside the same transaction.
+                if (_syncOutboxWriter is not null && _runtimeMode.CurrentMode == ErpRuntimeMode.BranchLocal)
+                {
+                    var auditLogId = await _auditLogger.LogWithIdAsync(
+                        action: AuditAction,
+                        entitySchema: "inventory",
+                        entityName: "INVENTORY_TXN",
+                        entityId: inventoryTransaction.InventoryTxnId,
+                        beforeData: null,
+                        afterData: responseDto,
+                        branchId: request.BranchId,
+                        ct: ct);
+
+                    var syncPayload = BuildSyncPayload(inventoryTransaction, batchesById, auditLogId, responseDto, now);
+                    await _syncOutboxWriter.EnqueueAsync(
+                        request.BranchId,
+                        SyncOperationType.POST_INVENTORY_ADJUSTMENT,
+                        inventoryTransaction.InventoryTxnId,
+                        syncPayload,
+                        payloadVersion: SyncPayloadVersions.SupportedPayloadVersion,
+                        ct: ct);
+                }
+                else
+                {
+                    await _auditLogger.LogAsync(
+                        action: AuditAction,
+                        entitySchema: "inventory",
+                        entityName: "INVENTORY_TXN",
+                        entityId: inventoryTransaction.InventoryTxnId,
+                        beforeData: null,
+                        afterData: responseDto,
+                        branchId: request.BranchId,
+                        ct: ct);
+                }
 
                 await _idempotency.PersistResponseAsync(
                     IdempotencyScope, idempotencyKey, request.BranchId, request, responseDto, ct);
@@ -177,6 +208,11 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 await Task.Delay(Random.Shared.Next(15, 50) * attempt, ct);
+            }
+            catch (Exception exception) when (request.TransactionType == InventoryTransactionType.REVERSAL && IsDuplicateReversalUniqueViolation(exception))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
             }
             catch (Exception)
             {
@@ -191,28 +227,22 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         Guid branchId,
         Guid reversesTransactionId,
         InventoryTxn reversalTransaction,
-        IDictionary<Guid, string> batchNumbersById,
+        IDictionary<Guid, InventoryBatch> batchesById,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var originalTransaction = await _txnRepo.GetByIdWithLinesAsync(organizationId, branchId, reversesTransactionId, cancellationToken);
+        // Acquire a row-level lock on the original transaction before checking reversal eligibility so concurrent
+        // reversal requests serialize and only the first can succeed (GA-004).
+        var originalTransaction = await _txnRepo.GetByIdForUpdateWithLinesAsync(organizationId, branchId, reversesTransactionId, cancellationToken);
         if (originalTransaction == null)
         {
             return Result<InventoryTxnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
-        // Only POSTED non-reversal transactions that have not already been reversed can be reversed.
-        if (originalTransaction.Status != InventoryTransactionStatus.POSTED)
-        {
-            return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
-        }
-
-        if (originalTransaction.TransactionType == InventoryTransactionType.REVERSAL)
-        {
-            return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
-        }
-
-        if (await _txnRepo.HasPostedReversalAsync(organizationId, branchId, reversesTransactionId, cancellationToken))
+        // Only POSTED standalone adjustment/opening-balance transactions without linked business documents can be reversed (GA-003).
+        if (originalTransaction.Status != InventoryTransactionStatus.POSTED
+            || !IsReversibleManualTransaction(originalTransaction)
+            || await _txnRepo.HasPostedReversalAsync(organizationId, branchId, reversesTransactionId, cancellationToken))
         {
             return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
         }
@@ -233,9 +263,9 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
 
         foreach (var originalLine in orderedOriginalLines)
         {
-            if (originalLine.Batch != null && !string.IsNullOrWhiteSpace(originalLine.Batch.BatchNumber))
+            if (originalLine.Batch != null)
             {
-                batchNumbersById[originalLine.BatchId] = originalLine.Batch.BatchNumber;
+                batchesById[originalLine.BatchId] = originalLine.Batch;
             }
 
             // Negate the original base-unit delta to invert its stock effect while preserving the historical UOM snapshot.
@@ -283,7 +313,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         Guid organizationId,
         CreateInventoryAdjustmentRequest request,
         InventoryTxn inventoryTransaction,
-        IDictionary<Guid, string> batchNumbersById,
+        IDictionary<Guid, InventoryBatch> batchesById,
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
@@ -348,7 +378,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
             }
 
             bool isNonLotInput = string.IsNullOrWhiteSpace(lineRequest.BatchNumber)
-                || string.Equals(lineRequest.BatchNumber, DeterministicBatchIdGenerator.NonLotBatchNumber, StringComparison.Ordinal);
+                || string.Equals(lineRequest.BatchNumber, DeterministicBatchIdGenerator.NonLotBatchNumber, StringComparison.OrdinalIgnoreCase);
 
             if (productsById != null)
             {
@@ -431,10 +461,10 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         }
 
         // Batch-upsert/fetch all distinct batches in one round-trip.
-        var batchesById = await _batchRepo.GetOrCreateBatchesAsync(organizationId, batchRequests, cancellationToken);
-        foreach (var entry in batchesById)
+        var resolvedBatchesById = await _batchRepo.GetOrCreateBatchesAsync(organizationId, batchRequests, cancellationToken);
+        foreach (var entry in resolvedBatchesById)
         {
-            batchNumbersById[entry.Key] = entry.Value.BatchNumber;
+            batchesById[entry.Key] = entry.Value;
         }
 
         var orderedLines = validatedLines
@@ -459,10 +489,13 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                 return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
             }
 
+            var keysWithHistory = await _txnRepo.GetBalanceKeysWithLedgerHistoryAsync(
+                organizationId, request.BranchId, distinctBalanceKeys, cancellationToken);
+
             foreach (var (locationId, batchId) in distinctBalanceKeys)
             {
                 if (lockedBalances[(locationId, batchId)].OnHandQtyBase != 0m
-                    || await _txnRepo.HasLedgerHistoryAsync(organizationId, locationId, batchId, cancellationToken))
+                    || (keysWithHistory is not null && keysWithHistory.Contains((locationId, batchId))))
                 {
                     return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
                 }
@@ -524,7 +557,109 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         return false;
     }
 
-    private static InventoryTxnDto MapToTxnDto(InventoryTxn transaction, IReadOnlyDictionary<Guid, string> batchNumbersById) =>
+    private static bool IsReversibleManualTransaction(InventoryTxn originalTransaction)
+    {
+        if (originalTransaction.SalesOrderId.HasValue
+            || originalTransaction.SalesReturnId.HasValue
+            || originalTransaction.PurchaseOrderId.HasValue
+            || originalTransaction.VendorReturnId.HasValue)
+        {
+            return false;
+        }
+
+        return originalTransaction.TransactionType is InventoryTransactionType.OPENING_BALANCE
+            or InventoryTransactionType.ADJUSTMENT_IN
+            or InventoryTransactionType.ADJUSTMENT_OUT;
+    }
+
+    private static bool IsDuplicateReversalUniqueViolation(Exception exception)
+    {
+        for (var current = exception; current != null; current = current.InnerException)
+        {
+            var sqlState = current.GetType().GetProperty("SqlState")?.GetValue(current) as string;
+            var constraintName = current.GetType().GetProperty("ConstraintName")?.GetValue(current) as string;
+            if (string.Equals(sqlState, "23505", StringComparison.Ordinal)
+                && string.Equals(constraintName, "IX_INVENTORY_TXN_org_reverses_txn", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private PostInventoryAdjustmentSyncPayloadV1 BuildSyncPayload(
+        InventoryTxn transaction,
+        IReadOnlyDictionary<Guid, InventoryBatch> batchesById,
+        Guid auditLogId,
+        InventoryTxnDto responseDto,
+        DateTimeOffset postedAt)
+    {
+        var syncLines = transaction.Lines
+            .Select(line =>
+            {
+                var resolvedBatch = batchesById.TryGetValue(line.BatchId, out var batchFromLookup)
+                    ? batchFromLookup
+                    : line.Batch;
+                var batchNumber = resolvedBatch != null && !string.IsNullOrWhiteSpace(resolvedBatch.BatchNumber)
+                    ? resolvedBatch.BatchNumber
+                    : DeterministicBatchIdGenerator.NonLotBatchNumber;
+
+                return new SyncInventoryTxnLineFactV1(
+                    InventoryTxnLineId: line.InventoryTxnLineId,
+                    ProductId: line.ProductId,
+                    LocationId: line.LocationId,
+                    BatchId: line.BatchId,
+                    BatchNumber: batchNumber,
+                    ManufacturedOn: resolvedBatch?.ManufacturedOn,
+                    ExpiresOn: resolvedBatch?.ExpiresOn,
+                    ProductUomId: line.ProductUomId,
+                    EnteredQty: line.EnteredQty,
+                    ConversionSnapshot: line.ConversionSnapshot,
+                    QuantityDeltaBase: line.QuantityDeltaBase,
+                    UnitCostBase: line.UnitCostBase,
+                    SalesOrderLineId: line.SalesOrderLineId,
+                    SalesReturnLineId: line.SalesReturnLineId);
+            })
+            .ToList();
+
+        var inventoryTxnFact = new SyncInventoryTxnFactV1(
+            InventoryTxnId: transaction.InventoryTxnId,
+            OrganizationId: transaction.OrganizationId,
+            BranchId: transaction.BranchId,
+            TransactionNo: transaction.TransactionNo,
+            TransactionType: transaction.TransactionType,
+            Status: transaction.Status,
+            ReasonCode: transaction.ReasonCode,
+            Note: transaction.Note,
+            IdempotencyKey: transaction.IdempotencyKey,
+            CreatedByEmployeeId: transaction.CreatedByEmployeeId,
+            ReversesInventoryTxnId: transaction.ReversesInventoryTxnId,
+            SalesOrderId: transaction.SalesOrderId,
+            SalesReturnId: transaction.SalesReturnId,
+            CreatedAt: transaction.CreatedAt,
+            PostedAt: transaction.PostedAt ?? postedAt,
+            Lines: syncLines);
+
+        var auditFact = new SyncAuditFactDto(
+            AuditLogId: auditLogId,
+            ActorUserId: _currentUser.UserId,
+            ActorEmployeeId: _currentUser.EmployeeId,
+            ActorType: _currentUser.IsAuthenticated ? AuditActorType.USER : AuditActorType.SYSTEM,
+            Action: AuditAction,
+            EntitySchema: "inventory",
+            EntityName: "INVENTORY_TXN",
+            EntityId: transaction.InventoryTxnId,
+            SourcePromptId: null,
+            TraceId: _currentUser.TraceId ?? string.Empty,
+            CreatedAt: postedAt,
+            BeforeData: null,
+            AfterData: AuditLogger.SerializeAuditPayload(responseDto));
+
+        return new PostInventoryAdjustmentSyncPayloadV1(inventoryTxnFact, auditFact);
+    }
+
+    private static InventoryTxnDto MapToTxnDto(InventoryTxn transaction, IReadOnlyDictionary<Guid, InventoryBatch> batchesById) =>
         new(
             transaction.InventoryTxnId, transaction.OrganizationId, transaction.BranchId, transaction.TransactionNo, transaction.TransactionType, transaction.Status,
             transaction.ReasonCode, transaction.Note, transaction.IdempotencyKey, transaction.CreatedByEmployeeId, transaction.ReversesInventoryTxnId, transaction.PostedAt,
@@ -533,8 +668,8 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                 line.ProductId,
                 line.LocationId,
                 line.BatchId,
-                batchNumbersById.TryGetValue(line.BatchId, out var resolvedBatchNumber)
-                    ? resolvedBatchNumber
+                batchesById.TryGetValue(line.BatchId, out var resolvedBatch) && !string.IsNullOrWhiteSpace(resolvedBatch.BatchNumber)
+                    ? resolvedBatch.BatchNumber
                     : (line.Batch?.BatchNumber ?? DeterministicBatchIdGenerator.NonLotBatchNumber),
                 line.ProductUomId,
                 line.EnteredQty,

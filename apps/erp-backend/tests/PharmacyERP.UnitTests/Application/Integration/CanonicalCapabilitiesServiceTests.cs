@@ -29,7 +29,7 @@ public class CanonicalCapabilitiesServiceTests
     }
 
     [Fact]
-    public void GetCapabilities_AlwaysReturnsStageOne()
+    public void GetCapabilities_AlwaysReturnsStageTwo()
     {
         var runtimeModeProviderMock = new Mock<IRuntimeModeProvider>();
         runtimeModeProviderMock.Setup(x => x.CurrentMode).Returns(ErpRuntimeMode.Cloud);
@@ -37,7 +37,7 @@ public class CanonicalCapabilitiesServiceTests
 
         var result = service.GetCapabilities();
 
-        Assert.Equal(1, result.Stage);
+        Assert.Equal(2, result.Stage);
     }
 
     [Fact]
@@ -50,9 +50,12 @@ public class CanonicalCapabilitiesServiceTests
         var result = service.GetCapabilities();
 
         Assert.NotNull(result.SupportedReads);
-        Assert.Equal(2, result.SupportedReads.Count);
+        Assert.Equal(5, result.SupportedReads.Count);
         Assert.Contains("products", result.SupportedReads);
         Assert.Contains("inventory", result.SupportedReads);
+        Assert.Contains("sales", result.SupportedReads);
+        Assert.Contains("orders", result.SupportedReads);
+        Assert.Contains("returns", result.SupportedReads);
     }
 
     [Fact]

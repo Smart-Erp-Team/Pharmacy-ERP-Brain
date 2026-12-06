@@ -7,6 +7,7 @@ namespace PharmacyERP.Domain.Entities.Identity;
 public sealed class BranchEnrollment
 {
     private byte[] _tokenHash = Array.Empty<byte>();
+    private byte[]? _runtimeCredentialHash;
 
     public Guid EnrollmentId { get; private set; }
     public Guid OrganizationId { get; private set; }
@@ -17,6 +18,16 @@ public sealed class BranchEnrollment
         get => _tokenHash.ToArray();
         private set => _tokenHash = value;
     }
+    /// <summary>
+    /// SHA-256 hash of the branch-local runtime sync credential provisioned upon enrollment redemption.
+    /// Returned as a defensive copy so callers cannot mutate the stored digest.
+    /// </summary>
+    public byte[]? RuntimeCredentialHash
+    {
+        get => _runtimeCredentialHash?.ToArray();
+        private set => _runtimeCredentialHash = value?.ToArray();
+    }
+    public DateTimeOffset? RuntimeCredentialExpiresAt { get; private set; }
     public DateTimeOffset ExpiresAt { get; private set; }
     public DateTimeOffset? UsedAt { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
@@ -33,9 +44,50 @@ public sealed class BranchEnrollment
         return new BranchEnrollment { EnrollmentId = Guid.NewGuid(), OrganizationId = organizationId, BranchId = branchId, TokenHash = tokenHash.ToArray(), ExpiresAt = expiresAt, CreatedAt = createdAt };
     }
 
-    public void Redeem(DateTimeOffset now)
+    /// <summary>
+    /// Redeems this single-use enrollment token and optionally binds a 32-byte SHA-256 runtime sync
+    /// credential hash and its future expiration timestamp.
+    /// </summary>
+    public void Redeem(
+        DateTimeOffset now,
+        byte[]? runtimeCredentialHash = null,
+        DateTimeOffset? runtimeCredentialExpiresAt = null)
     {
-        if (UsedAt.HasValue || ExpiresAt <= now) throw new EnrollmentTokenInvalidOrExpiredException();
+        if (UsedAt.HasValue || ExpiresAt <= now)
+        {
+            throw new EnrollmentTokenInvalidOrExpiredException();
+        }
+
+        if (runtimeCredentialHash is not null)
+        {
+            if (runtimeCredentialHash.Length != 32)
+            {
+                throw new ArgumentException("Runtime credential hash must be a 32-byte SHA-256 hash.", nameof(runtimeCredentialHash));
+            }
+
+            if (!runtimeCredentialExpiresAt.HasValue || runtimeCredentialExpiresAt.Value <= now)
+            {
+                throw new ArgumentException("Runtime credential expiry must be strictly in the future.", nameof(runtimeCredentialExpiresAt));
+            }
+
+            RuntimeCredentialHash = runtimeCredentialHash.ToArray();
+            RuntimeCredentialExpiresAt = runtimeCredentialExpiresAt;
+        }
+        else if (runtimeCredentialExpiresAt.HasValue)
+        {
+            throw new ArgumentException("Runtime credential expiry cannot be set without a runtime credential hash.", nameof(runtimeCredentialExpiresAt));
+        }
+
+        // Only mark the enrollment token as consumed after all runtime credential validations pass.
         UsedAt = now;
+    }
+
+    /// <summary>
+    /// Revokes an active runtime sync credential when superseded by a newer enrollment redemption.
+    /// </summary>
+    public void RevokeRuntimeCredential(DateTimeOffset revokedAt)
+    {
+        RuntimeCredentialHash = null;
+        RuntimeCredentialExpiresAt = revokedAt;
     }
 }

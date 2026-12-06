@@ -1,0 +1,46 @@
+namespace PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
+
+/// <summary>
+/// Focused persistence boundary for applying exact BranchLocal-originated sales facts
+/// (<c>SALES_ORDER</c>, <c>SALES_INVOICE</c>, <c>SALES_PAYMENT</c>, <c>SALES_RETURN</c>,
+/// <c>SALES_REFUND</c>) in Cloud during offline sync replay. Repositories never call
+/// <c>SaveChangesAsync</c>; <see cref="IUnitOfWork"/> owns transaction commits and rollbacks.
+/// </summary>
+public interface ISyncSalesFactRepository
+{
+    /// <summary>
+    /// Stages a completed <see cref="SalesOrder"/> (with its <see cref="SalesOrderLine"/>s) for insertion.
+    /// </summary>
+    Task AddSalesOrderAsync(SalesOrder salesOrder, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stages an issued <see cref="SalesInvoice"/> (with its <see cref="SalesInvoiceLine"/>s) for insertion.
+    /// </summary>
+    Task AddSalesInvoiceAsync(SalesInvoice salesInvoice, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stages an immutable <see cref="SalesPayment"/> for insertion.
+    /// </summary>
+    Task AddSalesPaymentAsync(SalesPayment salesPayment, CancellationToken ct = default);
+
+    /// <summary>
+    /// Loads and row-locks (<c>SELECT ... FOR UPDATE</c> on relational providers) the target
+    /// <see cref="SalesInvoice"/> within (<paramref name="organizationId"/>, <paramref name="branchId"/>)
+    /// so refund settlement projection updates serialize safely.
+    /// </summary>
+    Task<SalesInvoice?> GetSalesInvoiceForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid invoiceId,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Stages a posted <see cref="SalesReturn"/> (with its <see cref="SalesReturnLine"/>s) for insertion.
+    /// </summary>
+    Task AddSalesReturnAsync(SalesReturn salesReturn, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stages an immutable <see cref="SalesRefund"/> for insertion.
+    /// </summary>
+    Task AddSalesRefundAsync(SalesRefund salesRefund, CancellationToken ct = default);
+}

@@ -1,12 +1,14 @@
+using System.Globalization;
 using System.Text.Encodings.Web;
 using System.Text.Json.Nodes;
+using PharmacyERP.Application.Features.Identity.Common;
 
 namespace PharmacyERP.IntegrationTests.Api;
 
 /// <summary>
-/// Automated Stage 1 contract-completeness and drift tests ensuring:
+/// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (47 controller actions + <c>GET /.well-known/jwks.json</c> = 48 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (65 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -86,12 +88,33 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/inventory/transactions", "get"),
         ("/api/v1/inventory/adjustments", "post"),
 
-        // Canonical Discovery, Catalog & Inventory (5)
+        // Canonical Discovery, Catalog, Inventory & Stage 2 Sales Feeds (8)
         ("/api/v1/canonical/capabilities", "get"),
         ("/api/v1/canonical/products", "get"),
         ("/api/v1/canonical/configuration/products", "post"),
         ("/api/v1/canonical/configuration/reorder-rules", "put"),
-        ("/api/v1/canonical/inventory", "get")
+        ("/api/v1/canonical/inventory", "get"),
+        ("/api/v1/canonical/sales", "get"),
+        ("/api/v1/canonical/orders", "get"),
+        ("/api/v1/canonical/returns", "get"),
+        // Offline Sync (4)
+        ("/api/v1/sync/operations", "post"),
+        ("/api/v1/sync/operations/{operationId}/retry", "post"),
+        ("/api/v1/sync/bootstrap", "get"),
+        ("/api/v1/sync/changes", "get"),
+
+        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (11)
+        ("/api/v1/sales-orders", "post"),
+        ("/api/v1/sales-orders", "get"),
+        ("/api/v1/sales-orders/{id}", "get"),
+        ("/api/v1/sales-orders/{id}/lines", "put"),
+        ("/api/v1/sales-orders/{id}/cancel", "post"),
+        ("/api/v1/sales-invoices", "get"),
+        ("/api/v1/sales-invoices/{id}", "get"),
+        ("/api/v1/sales-orders/{id}/complete", "post"),
+        ("/api/v1/sales-returns", "post"),
+        ("/api/v1/sales-returns", "get"),
+        ("/api/v1/sales-returns/{id}", "get")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
@@ -135,7 +158,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             JsonNode.DeepEquals(liveNode, artifactNode),
             "contracts/openapi.v1.json has drifted from live /swagger/v1/swagger.json. Regenerate it before committing.");
 
-        // 2. Verify 100% of the 48 live endpoints exist with zero omissions and zero phantom operations
+        // 2. Verify 100% of the 66 live endpoints exist with zero omissions and zero phantom operations
         using var doc = JsonDocument.Parse(artifactRawJson);
         var paths = doc.RootElement.GetProperty("paths");
 
@@ -191,6 +214,17 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                             mediaType.Value.TryGetProperty("schema", out var schema) && schema.EnumerateObject().Any(),
                             $"Operation {methodProp.Name.ToUpperInvariant()} {pathProp.Name} response {responseProp.Name} ({mediaType.Name}) has an empty schema.");
                     }
+
+                    // GA-033: Every 201 Created response MUST document headers.Location (string).
+                    if (string.Equals(responseProp.Name, "201", StringComparison.Ordinal))
+                    {
+                        Assert.True(
+                            responseProp.Value.TryGetProperty("headers", out var headers)
+                            && headers.TryGetProperty("Location", out var locationHeader)
+                            && locationHeader.TryGetProperty("schema", out var locSchema)
+                            && string.Equals(locSchema.GetProperty("type").GetString(), "string", StringComparison.Ordinal),
+                            $"Operation {methodProp.Name.ToUpperInvariant()} {pathProp.Name} 201 response must declare headers.Location with type=string.");
+                    }
                 }
             }
         }
@@ -206,7 +240,17 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             typeof(InventoryTransactionType),
             typeof(InventoryTransactionStatus),
             typeof(CatalogConfigurationAction),
-            typeof(ErpRuntimeMode)
+            typeof(ErpRuntimeMode),
+            typeof(SyncOperationType),
+            typeof(SyncDeliveryOutcome),
+            typeof(OrderChannel),
+            typeof(PaymentMethod),
+            typeof(SalesOrderStatus),
+            typeof(SalesInvoiceStatus),
+            typeof(SalesPaymentStatus),
+            typeof(SalesReturnStatus),
+            typeof(SalesRefundStatus),
+            typeof(ReturnDisposition)
         })
         {
             var enumSchema = schemas.GetProperty(enumType.Name);
@@ -223,6 +267,43 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.True(schemas.TryGetProperty("ApiErrorEnvelopeDto", out _));
         Assert.True(schemas.TryGetProperty("JwksDocument", out _));
         Assert.True(schemas.TryGetProperty("JwkKey", out _));
+
+        // 6. Verify enrolled-branch sync routes require X-Branch-Enrollment-Token with empty security: []
+        //    and /retry uses global Bearer JWT security without X-Branch-Enrollment-Token.
+        foreach (var (syncPath, syncMethod) in new[]
+        {
+            ("/api/v1/sync/operations", "post"),
+            ("/api/v1/sync/bootstrap", "get"),
+            ("/api/v1/sync/changes", "get")
+        })
+        {
+            var syncOp = paths.GetProperty(syncPath).GetProperty(syncMethod);
+            Assert.True(syncOp.TryGetProperty("security", out var opSecurity));
+            Assert.Equal(JsonValueKind.Array, opSecurity.ValueKind);
+            Assert.Equal(0, opSecurity.GetArrayLength());
+
+            var tokenHeaders = syncOp.GetProperty("parameters")
+                .EnumerateArray()
+                .Where(param =>
+                    string.Equals(param.GetProperty("in").GetString(), "header", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(param.GetProperty("name").GetString(), "X-Branch-Enrollment-Token", StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            var tokenHeader = Assert.Single(tokenHeaders);
+            Assert.Equal("X-Branch-Enrollment-Token", tokenHeader.GetProperty("name").GetString());
+            Assert.True(tokenHeader.GetProperty("required").GetBoolean());
+            Assert.Equal("string", tokenHeader.GetProperty("schema").GetProperty("type").GetString());
+        }
+
+        var retryOp = paths.GetProperty("/api/v1/sync/operations/{operationId}/retry").GetProperty("post");
+        Assert.False(retryOp.TryGetProperty("security", out _));
+        Assert.Contains(doc.RootElement.GetProperty("security").EnumerateArray(), req => req.TryGetProperty("Bearer", out _));
+        if (retryOp.TryGetProperty("parameters", out var retryParams))
+        {
+            Assert.DoesNotContain(
+                retryParams.EnumerateArray(),
+                param => string.Equals(param.GetProperty("name").GetString(), "X-Branch-Enrollment-Token", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     [Fact]
@@ -260,7 +341,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // Validate live Cloud and BranchLocal /api/v1/canonical/capabilities responses against schema contract
         foreach (var (mode, expectedReadsCount, expectedWritesCount) in new[]
         {
-            ("Cloud", 2, 2),
+            ("Cloud", 5, 2),
             ("BranchLocal", 0, 0)
         })
         {
@@ -277,7 +358,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 .ToArray();
 
             Assert.Equal(requiredCapProps, livePropNames);
-            Assert.Equal(1, liveDoc.RootElement.GetProperty("stage").GetInt32());
+            Assert.Equal(2, liveDoc.RootElement.GetProperty("stage").GetInt32());
             Assert.Contains(liveDoc.RootElement.GetProperty("runtime_mode").GetString()!, allowedModes);
             Assert.Equal(mode, liveDoc.RootElement.GetProperty("runtime_mode").GetString());
             Assert.Equal(expectedReadsCount, liveDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
@@ -304,6 +385,412 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Contains("INTERNAL_SERVER_ERROR", errorCodeEnum);
     }
 
+    [Fact]
+    public async Task RootContractsPackage_MatchesBackendArtifactsAndLiveRuntime()
+    {
+        var backendContractsDir = ResolveContractsDirectory();
+        var rootContractsDir = Path.GetFullPath(Path.Combine(backendContractsDir, "..", "..", "..", "contracts"));
+        Assert.True(Directory.Exists(rootContractsDir), $"Expected repo-root contracts directory at {rootContractsDir}");
+
+        // 1. GA-010 & GA-011: Exact JSON schema parity between backend contracts/schemas/* and root contracts/schemas/*
+        var capBackendPath = Path.Combine(backendContractsDir, "schemas", "canonical-capabilities.schema.json");
+        var capRootPath = Path.Combine(rootContractsDir, "schemas", "canonical-capabilities.schema.json");
+        var capBackendNode = JsonNode.Parse(await File.ReadAllTextAsync(capBackendPath))!;
+        var capRootNode = JsonNode.Parse(await File.ReadAllTextAsync(capRootPath))!;
+        Assert.True(JsonNode.DeepEquals(capBackendNode, capRootNode), "Root canonical-capabilities.schema.json drifted from backend copy.");
+        Assert.Equal(2, capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>());
+
+        var errBackendPath = Path.Combine(backendContractsDir, "schemas", "api-error-envelope.schema.json");
+        var errRootPath = Path.Combine(rootContractsDir, "schemas", "api-error-envelope.schema.json");
+        var errBackendNode = JsonNode.Parse(await File.ReadAllTextAsync(errBackendPath))!;
+        var errRootNode = JsonNode.Parse(await File.ReadAllTextAsync(errRootPath))!;
+        Assert.True(JsonNode.DeepEquals(errBackendNode, errRootNode), "Root api-error-envelope.schema.json drifted from backend copy.");
+
+        var rootErrorCodes = errRootNode["properties"]!["error"]!["properties"]!["code"]!["enum"]!
+            .AsArray().Select(n => n!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        foreach (var liveCode in Enum.GetNames<ErrorCode>())
+        {
+            Assert.Contains(liveCode, rootErrorCodes);
+        }
+
+        Assert.Contains("INTERNAL_SERVER_ERROR", rootErrorCodes);
+
+        // 2. GA-034: Validate auth fixture scopes against live IdentityScopeCatalog.For(...)
+        var authPairDoc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "fixtures", "auth-token-pair.json")));
+        var pairScopes = authPairDoc.RootElement.GetProperty("user").GetProperty("scopes")
+            .EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Equal(IdentityScopeCatalog.For(UserRole.Pharmacist, BranchScope.ASSIGNED, ErpRuntimeMode.Cloud), pairScopes);
+
+        var currentUserDoc = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "fixtures", "current-user-context.json")));
+        var currentScopes = currentUserDoc.RootElement.GetProperty("scopes")
+            .EnumerateArray().Select(x => x.GetString()!).ToArray();
+        Assert.Equal(IdentityScopeCatalog.For(UserRole.Admin, BranchScope.ALL, ErpRuntimeMode.Cloud), currentScopes);
+
+        // 3. GA-046 & GA-047: Validate root schemas scope labeling and documentation counts
+        var expectedLiveSchemas = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "api-error-envelope.schema.json",
+            "auth.json",
+            "canonical-capabilities.schema.json",
+            "canonical.json",
+            "catalog.json",
+            "common.json",
+            "identity.json",
+            "inventory.json",
+            "sales.json",
+            "sync.json"
+        };
+        var actualSchemaFiles = Directory.GetFiles(Path.Combine(rootContractsDir, "schemas"), "*.json")
+            .Select(Path.GetFileName)
+            .ToHashSet(StringComparer.Ordinal!);
+        var nonLiveSchemas = actualSchemaFiles.Where(name => !expectedLiveSchemas.Contains(name!)).ToArray();
+        Assert.Equal(new[] { "purchasing.json" }, nonLiveSchemas);
+
+        var rootReadme = await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "README.md"));
+        var rootFrontendMd = await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "FRONTEND.md"));
+        Assert.Contains("non-live Stage 3 preview draft", rootReadme, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("non-live Stage 3 preview draft", rootFrontendMd, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("supplier.json", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("purchase-order.json", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("vendor-return.json", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("25 body-bearing", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("25 body-bearing", rootFrontendMd, StringComparison.Ordinal);
+
+        // 4. GA-018, GA-031, GA-032, GA-033, GA-047, GA-048: Full OpenAPI parity between openapi.v1.json and root openapi.erp.yaml
+        var v1Node = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(backendContractsDir, "openapi.v1.json")))!.AsObject();
+        var erpRawYaml = await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "openapi.erp.yaml"));
+        var erpNode = ParseMinimalOpenApiYaml(erpRawYaml).AsObject();
+
+        var v1Paths = v1Node["paths"]!.AsObject();
+        var erpPaths = erpNode["paths"]!.AsObject();
+        Assert.Equal(ExpectedLiveEndpoints.Length, erpPaths.Sum(p => p.Value!.AsObject().Count(m => m.Key is "get" or "post" or "put" or "patch" or "delete")));
+
+        var stage1Count = 0;
+        var stage2Count = 0;
+        var created201Count = 0;
+
+        foreach (var (path, method) in ExpectedLiveEndpoints)
+        {
+            var opV1 = v1Paths[path]![method]!.AsObject();
+            var opErp = erpPaths[path]![method]!.AsObject();
+
+            var xStage = opErp["x-stage"]!.GetValue<long>();
+            if (xStage == 1) stage1Count++;
+            else if (xStage == 2) stage2Count++;
+            else Assert.Fail($"Unexpected x-stage={xStage} on {method} {path}");
+
+            // Parameters parity (GA-032)
+            var paramsV1 = (opV1["parameters"] as JsonArray ?? []).Select(p => p!.AsObject())
+                .ToDictionary(p => (p["in"]!.GetValue<string>(), p["name"]!.GetValue<string>()));
+            var paramsErp = (opErp["parameters"] as JsonArray ?? []).Select(p => p!.AsObject())
+                .ToDictionary(p => (p["in"]!.GetValue<string>(), p["name"]!.GetValue<string>()));
+
+            Assert.Equal(paramsV1.Keys.OrderBy(k => k.Item1).ThenBy(k => k.Item2), paramsErp.Keys.OrderBy(k => k.Item1).ThenBy(k => k.Item2));
+            foreach (var key in paramsV1.Keys)
+            {
+                var req1 = paramsV1[key]["required"]?.GetValue<bool>() ?? false;
+                var req2 = paramsErp[key]["required"]?.GetValue<bool>() ?? false;
+                Assert.True(req1 == req2, $"Param required mismatch on {method} {path} {key}: v1={req1}, erp={req2}");
+                AssertSemanticSchemaEqual(paramsV1[key]["schema"], paramsErp[key]["schema"], $"{method} {path} param {key}");
+            }
+
+            // 201 Location header parity (GA-033)
+            var responsesErp = opErp["responses"]!.AsObject();
+            if (responsesErp.TryGetPropertyValue("201", out var resp201Erp))
+            {
+                created201Count++;
+                var locSchema = resp201Erp!["headers"]?["Location"]?["schema"]?["type"]?.GetValue<string>();
+                Assert.Equal("string", locSchema);
+            }
+        }
+
+        Assert.Equal(48, stage1Count);
+        Assert.Equal(18, stage2Count);
+        Assert.Equal(13, created201Count);
+
+        // GA-031: All 5 canonical GET routes include CanonicalReader
+        foreach (var canonicalReadPath in new[]
+        {
+            "/api/v1/canonical/products",
+            "/api/v1/canonical/inventory",
+            "/api/v1/canonical/sales",
+            "/api/v1/canonical/orders",
+            "/api/v1/canonical/returns"
+        })
+        {
+            var roles = erpPaths[canonicalReadPath]!["get"]!["x-roles"]!.AsArray()
+                .Select(n => n!.GetValue<string>()).ToArray();
+            Assert.Equal(new[] { "Admin", "Pharmacist", "CanonicalReader" }, roles);
+        }
+
+        // GA-018: Inventory location mutations are Cloud-only
+        Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations"]!["post"]!["x-runtime"]!.GetValue<string>());
+        Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations/{id}"]!["patch"]!["x-runtime"]!.GetValue<string>());
+
+        // GA-032 & GA-047: Schema parity + zero unreferenced component schemas
+        var schemasV1 = v1Node["components"]!["schemas"]!.AsObject();
+        var schemasErp = erpNode["components"]!["schemas"]!.AsObject();
+        Assert.Equal(
+            schemasV1.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal),
+            schemasErp.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal));
+
+        foreach (var schemaEntry in schemasV1)
+        {
+            AssertSemanticSchemaEqual(schemaEntry.Value, schemasErp[schemaEntry.Key], $"schema {schemaEntry.Key}");
+        }
+
+        foreach (var schemaKey in schemasErp.Select(kv => kv.Key))
+        {
+            Assert.Contains($"#/components/schemas/{schemaKey}", erpRawYaml, StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertSemanticSchemaEqual(JsonNode? a, JsonNode? b, string context)
+    {
+        var na = NormalizeSchemaNode(a);
+        var nb = NormalizeSchemaNode(b);
+        Assert.True(
+            JsonNode.DeepEquals(na, nb),
+            $"Schema drift at {context}.\nopenapi.v1.json: {na?.ToJsonString()}\nopenapi.erp.yaml: {nb?.ToJsonString()}");
+    }
+
+    private static JsonNode? NormalizeSchemaNode(JsonNode? node)
+    {
+        if (node is null) return null;
+        if (node is not JsonObject obj)
+        {
+            if (node is JsonArray arr)
+            {
+                return new JsonArray(arr.Select(NormalizeSchemaNode).ToArray());
+            }
+
+            return node.DeepClone();
+        }
+
+        var normalized = new JsonObject();
+        foreach (var prop in obj.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            // Description text and default-true additionalProperties on open JsonElement objects are cosmetic.
+            if (prop.Key is "description" or "additionalProperties" && prop.Value is JsonValue val && val.TryGetValue<bool>(out var boolVal) && boolVal)
+            {
+                continue;
+            }
+
+            if (prop.Key == "description")
+            {
+                continue;
+            }
+
+            if (prop.Key == "required" && prop.Value is JsonArray reqArr)
+            {
+                var sorted = reqArr.Select(x => x!.GetValue<string>()).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal)
+                    .Select(x => JsonValue.Create(x)).ToArray();
+                normalized["required"] = new JsonArray(sorted);
+                continue;
+            }
+
+            normalized[prop.Key] = NormalizeSchemaNode(prop.Value);
+        }
+
+        return normalized;
+    }
+
+    private static JsonNode ParseMinimalOpenApiYaml(string yaml)
+    {
+        var lines = yaml.Replace("\r\n", "\n").Split('\n')
+            .Select((raw, index) => (LineNumber: index + 1, Raw: raw))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Raw) && !x.Raw.TrimStart().StartsWith('#'))
+            .ToList();
+
+        var position = 0;
+        var root = ParseBlock(lines, ref position, expectedIndent: 0);
+        return root ?? new JsonObject();
+    }
+
+    private static JsonNode? ParseBlock(List<(int LineNumber, string Raw)> lines, ref int pos, int expectedIndent)
+    {
+        if (pos >= lines.Count) return null;
+        var firstTrimmed = lines[pos].Raw.TrimStart();
+        if (firstTrimmed.StartsWith("- ", StringComparison.Ordinal) || firstTrimmed == "-")
+        {
+            var array = new JsonArray();
+            while (pos < lines.Count)
+            {
+                var indent = CountLeadingSpaces(lines[pos].Raw);
+                var trimmed = lines[pos].Raw.TrimStart();
+                if (indent < expectedIndent || !(trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed == "-"))
+                {
+                    break;
+                }
+
+                var afterDash = trimmed.Length > 2 ? trimmed[2..] : string.Empty;
+                pos++;
+
+                if (string.IsNullOrWhiteSpace(afterDash))
+                {
+                    var childIndent = pos < lines.Count ? CountLeadingSpaces(lines[pos].Raw) : indent + 2;
+                    array.Add(childIndent > indent ? ParseBlock(lines, ref pos, childIndent) : null);
+                }
+                else if (TrySplitMappingEntry(afterDash, out var itemKey, out var itemVal))
+                {
+                    var itemObj = new JsonObject();
+                    var inlineIndent = indent + 2;
+                    AddMappingValue(lines, ref pos, inlineIndent, itemObj, itemKey, itemVal);
+                    while (pos < lines.Count && CountLeadingSpaces(lines[pos].Raw) == inlineIndent && !lines[pos].Raw.TrimStart().StartsWith("- ", StringComparison.Ordinal))
+                    {
+                        var nextTrimmed = lines[pos].Raw.TrimStart();
+                        if (!TrySplitMappingEntry(nextTrimmed, out var k, out var v)) break;
+                        pos++;
+                        AddMappingValue(lines, ref pos, inlineIndent, itemObj, k, v);
+                    }
+
+                    array.Add(itemObj);
+                }
+                else
+                {
+                    array.Add(ParseYamlScalar(afterDash));
+                }
+            }
+
+            return array;
+        }
+
+        var map = new JsonObject();
+        while (pos < lines.Count)
+        {
+            var indent = CountLeadingSpaces(lines[pos].Raw);
+            var trimmed = lines[pos].Raw.TrimStart();
+            if (indent < expectedIndent || trimmed.StartsWith("- ", StringComparison.Ordinal) || trimmed == "-")
+            {
+                break;
+            }
+
+            if (!TrySplitMappingEntry(trimmed, out var key, out var rawValue))
+            {
+                break;
+            }
+
+            pos++;
+            AddMappingValue(lines, ref pos, indent, map, key, rawValue);
+        }
+
+        return map;
+    }
+
+    private static void AddMappingValue(
+        List<(int LineNumber, string Raw)> lines,
+        ref int pos,
+        int currentIndent,
+        JsonObject target,
+        string key,
+        string rawValue)
+    {
+        if (string.IsNullOrEmpty(rawValue))
+        {
+            // Check for indented nested block or same-indent sequence (- item)
+            if (pos < lines.Count)
+            {
+                var nextIndent = CountLeadingSpaces(lines[pos].Raw);
+                var nextTrimmed = lines[pos].Raw.TrimStart();
+                if (nextIndent > currentIndent || (nextIndent == currentIndent && nextTrimmed.StartsWith("- ", StringComparison.Ordinal)))
+                {
+                    target[key] = ParseBlock(lines, ref pos, nextIndent);
+                    return;
+                }
+            }
+
+            target[key] = new JsonObject();
+            return;
+        }
+
+        if (rawValue is "[]" or "{}")
+        {
+            target[key] = rawValue == "[]" ? new JsonArray() : new JsonObject();
+            return;
+        }
+
+        // Fold unquoted multiline plain scalar continuations (e.g., long description strings)
+        if (!rawValue.StartsWith('\'') && !rawValue.StartsWith('"'))
+        {
+            var combined = rawValue;
+            while (pos < lines.Count)
+            {
+                var nextIndent = CountLeadingSpaces(lines[pos].Raw);
+                var nextTrimmed = lines[pos].Raw.TrimStart();
+                if (nextIndent <= currentIndent
+                    || nextTrimmed.StartsWith("- ", StringComparison.Ordinal)
+                    || TrySplitMappingEntry(nextTrimmed, out _, out _))
+                {
+                    break;
+                }
+
+                combined = $"{combined} {nextTrimmed}";
+                pos++;
+            }
+
+            target[key] = ParseYamlScalar(combined);
+            return;
+        }
+
+        target[key] = ParseYamlScalar(rawValue);
+    }
+
+    private static bool TrySplitMappingEntry(string trimmed, out string key, out string rawValue)
+    {
+        key = string.Empty;
+        rawValue = string.Empty;
+        var inSingleQuote = false;
+        var inDoubleQuote = false;
+
+        for (var i = 0; i < trimmed.Length; i++)
+        {
+            var ch = trimmed[i];
+            if (ch == '\'' && !inDoubleQuote) inSingleQuote = !inSingleQuote;
+            else if (ch == '"' && !inSingleQuote) inDoubleQuote = !inDoubleQuote;
+            else if (ch == ':' && !inSingleQuote && !inDoubleQuote && (i == trimmed.Length - 1 || trimmed[i + 1] == ' '))
+            {
+                key = UnquoteYaml(trimmed[..i].Trim());
+                rawValue = i + 1 < trimmed.Length ? trimmed[(i + 1)..].Trim() : string.Empty;
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static JsonNode? ParseYamlScalar(string raw)
+    {
+        if (raw == "null" || raw == "~") return null;
+        if (raw.StartsWith('\'') && raw.EndsWith('\'') && raw.Length >= 2)
+        {
+            return JsonValue.Create(raw[1..^1].Replace("''", "'", StringComparison.Ordinal));
+        }
+
+        if (raw.StartsWith('"') && raw.EndsWith('"') && raw.Length >= 2)
+        {
+            return JsonValue.Create(raw[1..^1]);
+        }
+
+        if (bool.TryParse(raw, out var boolVal)) return JsonNode.Parse(boolVal ? "true" : "false");
+        if (long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var longVal)) return JsonNode.Parse(longVal.ToString(CultureInfo.InvariantCulture));
+        if (decimal.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var decVal)) return JsonNode.Parse(decVal.ToString(CultureInfo.InvariantCulture));
+        return JsonValue.Create(raw);
+    }
+
+    private static string UnquoteYaml(string s)
+    {
+        if (s.StartsWith('\'') && s.EndsWith('\'') && s.Length >= 2) return s[1..^1].Replace("''", "'", StringComparison.Ordinal);
+        if (s.StartsWith('"') && s.EndsWith('"') && s.Length >= 2) return s[1..^1];
+        return s;
+    }
+
+    private static int CountLeadingSpaces(string s)
+    {
+        var count = 0;
+        while (count < s.Length && s[count] == ' ') count++;
+        return count;
+    }
+
     private WebApplicationFactory<PharmacyERP.Api.Program> CreateFactory(string runtimeMode, Guid? enrolledBranchId = null)
     {
         return _factory.WithWebHostBuilder(builder =>
@@ -311,6 +798,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             builder.UseEnvironment("Development");
             builder.UseSetting("ConnectionStrings:DefaultConnection", "Host=localhost;Database=erp_test_unused;Username=erp_app;Password=test-only");
             builder.UseSetting("Outbox:WorkerEnabled", "false");
+            builder.UseSetting("Sync:WorkerEnabled", "false");
             builder.UseSetting("ERP_RUNTIME_MODE", runtimeMode);
             if (enrolledBranchId.HasValue)
             {

@@ -17,9 +17,9 @@ public sealed class CanonicalCatalogController : ControllerBase
         _currentUser = currentUser;
     }
 
-    [Authorize(Roles = "Admin,Pharmacist")]
+    [Authorize(Policy = AuthorizationPolicyNames.CanonicalRead)]
     [HttpGet("products")]
-    [ProducesResponseType(typeof(CanonicalProductFeedPageDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<CanonicalProductDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
@@ -27,7 +27,7 @@ public sealed class CanonicalCatalogController : ControllerBase
     public async Task<IActionResult> GetProductsFeed(
         [FromQuery(Name = "updated_since")] DateTimeOffset? updatedSince,
         [FromQuery(Name = "cursor")] string? cursor,
-        [FromQuery(Name = "limit")] int limit = 50,
+        [FromQuery(Name = "limit")] int limit = 100,
         CancellationToken ct = default)
     {
         var result = await _service.GetCanonicalProductsFeedAsync(updatedSince, cursor, limit, ct);

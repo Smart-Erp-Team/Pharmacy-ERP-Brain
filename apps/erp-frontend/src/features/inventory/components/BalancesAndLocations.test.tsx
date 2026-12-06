@@ -41,6 +41,10 @@ import {
   productHandlers,
   resetMockCatalog,
 } from '../../../mocks/productHandlers';
+import {
+  resetMockCapabilities,
+  setMockCapabilities,
+} from '../../../mocks/salesSeed';
 import { useAuthStore } from '../../../stores/authStore';
 import type {
   CurrentUser,
@@ -55,7 +59,11 @@ import {
   localDateOffset,
   useInventoryBranchState,
 } from '../hooks/useInventoryBranchState';
-import { getInventorySummary } from '../api/inventoryApi';
+import {
+  createInventoryLocation,
+  getInventorySummary,
+  patchInventoryLocation,
+} from '../api/inventoryApi';
 import { apiClient } from '../../../lib/api/client';
 import { InventoryBranchBar } from './InventoryBranchBar';
 import { StockBalancesTab } from './StockBalancesTab';
@@ -1049,27 +1057,39 @@ describe('StorageLocationsTab', () => {
     });
   });
 
-  it('allows Pharmacist write on both Cloud and BranchLocal, and keeps Cashier read-only on both', async () => {
-    for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
-      setAuthUser({
-        role: 'Pharmacist',
-        scopes: ['inventory:read', 'inventory:write'],
-        runtimeMode,
-      });
-      const { unmount } = renderWithProviders(
-        <StorageLocationsTab branchId={DOWNTOWN_BRANCH_ID} />
-      );
-      await waitFor(() => {
-        expect(screen.getByText('MAIN-SELLABLE')).toBeDefined();
-      });
-      expect(
-        screen.getByRole('button', { name: 'Add Location' })
-      ).toBeDefined();
-      expect(
-        screen.getAllByRole('button', { name: 'Edit' }).length
-      ).toBeGreaterThan(0);
-      unmount();
-    }
+  it('enforces GA-018 Cloud-only location writes for Pharmacist and keeps Cashier read-only on both runtimes', async () => {
+    setAuthUser({
+      role: 'Pharmacist',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'Cloud',
+    });
+    const cloudView = renderWithProviders(
+      <StorageLocationsTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    await waitFor(() => {
+      expect(screen.getByText('MAIN-SELLABLE')).toBeDefined();
+    });
+    expect(screen.getByRole('button', { name: 'Add Location' })).toBeDefined();
+    expect(
+      screen.getAllByRole('button', { name: 'Edit' }).length
+    ).toBeGreaterThan(0);
+    cloudView.unmount();
+
+    setAuthUser({
+      role: 'Pharmacist',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'BranchLocal',
+    });
+    const branchLocalView = renderWithProviders(
+      <StorageLocationsTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    await waitFor(() => {
+      expect(screen.getByText('MAIN-SELLABLE')).toBeDefined();
+    });
+    expect(screen.getByText('Cloud-only management')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    branchLocalView.unmount();
 
     for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
       setAuthUser({
@@ -1087,6 +1107,28 @@ describe('StorageLocationsTab', () => {
       expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       unmount();
+    }
+  });
+
+  it('rejects POST and PATCH /inventory/locations with 404 NOT_FOUND in BranchLocal MSW runtime (GA-018)', async () => {
+    setMockCapabilities({ runtime_mode: 'BranchLocal' });
+    try {
+      await expect(
+        createInventoryLocation({
+          branch_id: DOWNTOWN_BRANCH_ID,
+          location_code: 'BL-TEST',
+          name: 'BranchLocal Blocked',
+          location_type: 'SELLABLE',
+        })
+      ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+
+      await expect(
+        patchInventoryLocation(MOCK_LOCATION_IDS.MAIN_SELLABLE, {
+          name: 'BranchLocal Blocked Patch',
+        })
+      ).rejects.toMatchObject({ status: 404, code: 'NOT_FOUND' });
+    } finally {
+      resetMockCapabilities();
     }
   });
 });

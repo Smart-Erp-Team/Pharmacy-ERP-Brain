@@ -45,7 +45,7 @@ public class CanonicalCapabilitiesEndpointTests : IClassFixture<WebApplicationFa
         var result = JsonSerializer.Deserialize<CanonicalCapabilitiesDto>(responseString, options);
 
         Assert.NotNull(result);
-        Assert.Equal(1, result?.Stage);
+        Assert.Equal(2, result?.Stage);
         Assert.NotNull(result?.RuntimeMode);
     }
 

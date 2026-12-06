@@ -1,0 +1,127 @@
+name: Frontend Existing Files Guard
+
+on:
+  pull_request:
+    branches: [main, dev]
+    types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+concurrency:
+  group: frontend-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: read
+  statuses: write
+
+jobs:
+  evaluate-guard:
+    name: Evaluate Frontend Guard
+    if: github.event.pull_request.state == 'open' && (github.event.pull_request.base.ref == 'main' || github.event.pull_request.base.ref == 'dev')
+    runs-on: ubuntu-latest
+    env:
+      FRONTEND_LEAD: "0OmarAhmedMashour0"
+      STATUS_CONTEXT: "frontend-existing-files-guard"
+    steps:
+      - name: Evaluate existing frontend files & publish commit status
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const lead = (process.env.FRONTEND_LEAD || '').trim().toLowerCase();
+            const pr = context.payload.pull_request;
+            const statusContext = process.env.STATUS_CONTEXT;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+
+            const setStatus = async (state, description) => {
+              await github.rest.repos.createCommitStatus({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                sha: pr.head.sha,
+                state,
+                context: statusContext,
+                description: description.slice(0, 140),
+                target_url: runUrl,
+              });
+            };
+
+            if (!lead) {
+              await setStatus('failure', 'FRONTEND_LEAD is not configured.');
+              core.setFailed('FRONTEND_LEAD is empty.');
+              return;
+            }
+
+            // 1. لو الـ Lead هو صاحب الـ PR -> Pass
+            if (pr.user.login.toLowerCase() === lead) {
+              await setStatus('success', `PR opened by frontend lead @${pr.user.login}.`);
+              core.info('PR author is the Frontend Lead. Passing.');
+              return;
+            }
+
+            // 2. فحص ملفات الـ PR بدون checkout
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            const touchedExisting = files.filter((f) => {
+              const inFrontend =
+                f.filename.startsWith('apps/erp-frontend/') ||
+                (f.previous_filename && f.previous_filename.startsWith('apps/erp-frontend/'));
+              return inFrontend && f.status !== 'added';
+            });
+
+            if (touchedExisting.length === 0) {
+              await setStatus('success', 'Only new files added (or no existing frontend files touched).');
+              core.info('No existing files in apps/erp-frontend/ were modified, renamed, or deleted.');
+              return;
+            }
+
+            core.info('Existing frontend files touched:');
+            for (const f of touchedExisting) {
+              core.info(
+                ` - [${f.status}] ${f.previous_filename ? `${f.previous_filename} -> ` : ''}${f.filename}`
+              );
+            }
+
+            // 3. التحقق من آخر Review فعلية للـ Lead
+            const reviews = await github.paginate(github.rest.pulls.listReviews, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: pr.number,
+              per_page: 100,
+            });
+
+            const leadReviews = reviews.filter(
+              (r) =>
+                r.user &&
+                r.user.login.toLowerCase() === lead &&
+                r.state !== 'COMMENTED' &&
+                r.state !== 'PENDING'
+            );
+
+            const latest = leadReviews[leadReviews.length - 1];
+
+            if (latest && latest.state === 'APPROVED' && latest.commit_id === pr.head.sha) {
+              await setStatus(
+                'success',
+                `Approved by @${latest.user.login} on ${pr.head.sha.slice(0, 7)}.`
+              );
+              core.info(`Fresh approval found from @${latest.user.login}.`);
+              return;
+            }
+
+            let msg;
+            if (latest && latest.state === 'APPROVED') {
+              msg = `Approval by @${latest.user.login} is stale; re-approval needed on ${pr.head.sha.slice(0, 7)}.`;
+            } else if (latest && latest.state === 'CHANGES_REQUESTED') {
+              msg = `Changes requested by @${latest.user.login}.`;
+            } else {
+              msg = `Existing frontend files modified (${touchedExisting.length}). Approval from @${process.env.FRONTEND_LEAD} required.`;
+            }
+
+            await setStatus('failure', msg);
+            core.info(msg);

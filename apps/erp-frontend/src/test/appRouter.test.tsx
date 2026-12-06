@@ -1,14 +1,39 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { cleanup, render, screen } from '@testing-library/react';
+import {
+  describe,
+  it,
+  expect,
+  beforeAll,
+  afterAll,
+  beforeEach,
+  afterEach,
+} from 'vitest';
+import { setupServer } from 'msw/node';
+import { http, HttpResponse } from 'msw';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
+import {
+  handlers,
+  resetMockCapabilities,
+  resetMockSales,
+  setMockCapabilities,
+} from '../mocks/handlers';
+import { MOCK_SALES_IDS } from '../mocks/salesSeed';
+import {
+  PATHS,
+  buildSalesInvoiceDetailPath,
+  buildSalesOrderDetailPath,
+  buildSalesReturnDetailPath,
+} from '../routes/paths';
 import { routes } from '../routes/router';
 import { useAuthStore } from '../stores/authStore';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
 import type { BranchDto, CurrentUser } from '../types/api';
+
+const server = setupServer(...handlers);
 
 const MEDCARE_ORG_ID = '11111111-1111-4111-8111-111111111101';
 const BRANCH_DT_ID = '11111111-2222-4111-8111-000000000001';
@@ -82,7 +107,19 @@ const renderRouter = (path: string) => {
   );
 };
 
+const getTopbar = (): HTMLElement => {
+  const [topbar] = screen.getAllByRole('banner');
+  if (!topbar) {
+    throw new Error('Expected Topbar banner element to be rendered');
+  }
+  return topbar;
+};
+
+beforeAll(() => server.listen());
+
 beforeEach(() => {
+  resetMockCapabilities();
+  resetMockSales();
   useAuthStore.setState({
     currentUser: null,
     organizationCode: null,
@@ -93,12 +130,17 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  server.resetHandlers();
+  resetMockCapabilities();
+  resetMockSales();
   for (const client of activeQueryClients) {
     client.clear();
   }
   activeQueryClients.length = 0;
   cleanup();
 });
+
+afterAll(() => server.close());
 
 describe('Application router', () => {
   it('opens an organization screen for an Admin on Cloud and renders shell context', () => {
@@ -347,5 +389,178 @@ describe('Application router', () => {
     renderRouter('/inventory');
 
     expect(screen.getByRole('heading', { name: 'Sign in' })).toBeDefined();
+  });
+
+  it('renders StageGate unavailable screen (not 403) on direct Stage 2 routes when server reports stage 1 or capabilities fail', async () => {
+    useAuthStore.setState({
+      currentUser: buildUser({
+        runtime_mode: 'Cloud',
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+      }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    const stage2Paths = [
+      PATHS.SALES_ORDERS,
+      buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL),
+      PATHS.SALES_INVOICES,
+      buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN),
+      PATHS.SALES_RETURNS,
+      buildSalesReturnDetailPath(MOCK_SALES_IDS.RETURN_DT_RESTOCK),
+    ];
+
+    for (const path of stage2Paths) {
+      renderRouter(path);
+      expect(await screen.findByTestId('stage-gate-unavailable')).toBeDefined();
+      expect(screen.queryByTestId('role-gate-forbidden')).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
+      expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
+      cleanup();
+    }
+
+    server.use(
+      http.get('*/api/v1/canonical/capabilities', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Capabilities offline',
+              details: [],
+              trace_id: 'trace-router-cap-503',
+            },
+          },
+          { status: 503 }
+        )
+      )
+    );
+
+    renderRouter(PATHS.SALES_ORDERS);
+    expect(await screen.findByTestId('stage-gate-unavailable')).toBeDefined();
+    expect(screen.queryByTestId('role-gate-forbidden')).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+  });
+
+  it('renders 403 Forbidden (Required permissions: sales:read) when stage is 2 and sales:read scope is missing', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    useAuthStore.setState({
+      currentUser: buildUser({
+        username: 'cashier@medcare.test',
+        role: 'Cashier',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: ['inventory:read'],
+        runtime_mode: 'BranchLocal',
+      }),
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT_ID,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    for (const path of [
+      PATHS.SALES_ORDERS,
+      PATHS.SALES_INVOICES,
+      PATHS.SALES_RETURNS,
+    ]) {
+      renderRouter(path);
+      expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
+      expect(
+        screen.getByText('Required permissions: sales:read')
+      ).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it('opens all 6 Stage 2 list and detail routes when stage is 2 with sales:read, showing Stage 2 sidebar links and contextual Topbar labels', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    useAuthStore.setState({
+      currentUser: buildUser({
+        username: 'cashier@medcare.test',
+        role: 'Cashier',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: [
+          'inventory:read',
+          'sales:read',
+          'sales:write',
+          'return:read',
+          'return:write',
+        ],
+        runtime_mode: 'BranchLocal',
+      }),
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT_ID,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderRouter(PATHS.SALES_ORDERS);
+    expect(
+      await screen.findByRole('heading', { name: 'Sales Orders' })
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+    cleanup();
+
+    renderRouter(
+      buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
+    );
+    expect(
+      await screen.findByRole('link', { name: /Back to Sales Orders/i })
+    ).toBeDefined();
+    expect(within(getTopbar()).getByText('Sales Orders')).toBeDefined();
+    cleanup();
+
+    renderRouter(PATHS.SALES_INVOICES);
+    expect(
+      await screen.findByRole('heading', { name: 'Sales Invoices' })
+    ).toBeDefined();
+    cleanup();
+
+    renderRouter(
+      buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+    );
+    expect(
+      await screen.findByRole('link', { name: /Back to invoices/i })
+    ).toBeDefined();
+    expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
+    cleanup();
+
+    renderRouter(PATHS.SALES_RETURNS);
+    expect(
+      await screen.findByRole('heading', { name: 'Sales Returns' })
+    ).toBeDefined();
+    cleanup();
+
+    renderRouter(buildSalesReturnDetailPath(MOCK_SALES_IDS.RETURN_DT_RESTOCK));
+    expect(
+      await screen.findByRole('link', { name: /Back to returns/i })
+    ).toBeDefined();
+    expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
+  });
+
+  it('opens Stage 2 routes in read-only mode on Cloud runtime when stage is 2', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    useAuthStore.setState({
+      currentUser: buildUser({
+        runtime_mode: 'Cloud',
+        scopes: ['inventory:read', 'sales:read'],
+      }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderRouter(PATHS.SALES_ORDERS);
+    expect(
+      await screen.findByRole('heading', { name: 'Sales Orders' })
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
   });
 });

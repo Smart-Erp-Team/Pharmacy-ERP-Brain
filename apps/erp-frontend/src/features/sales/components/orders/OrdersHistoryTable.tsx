@@ -1,0 +1,71 @@
+import { Pagination } from '../../../../components/ui/Pagination';
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../../../components/ui/Table';
+import type { SalesOrderSummary } from '../../../../types/api';
+import { SALES_ORDERS_PAGE_SIZE } from '../../schemas/salesOrderSchema';
+import { OrdersTableRow } from './OrdersTableRow';
+
+export interface OrdersHistoryTableProps {
+  items: readonly SalesOrderSummary[];
+  branchNameById: ReadonlyMap<string, string>;
+  buildOrderDetailPath: (id: string) => string;
+  page: number;
+  totalCount: number | null;
+  hasNextPage: boolean;
+  onPageChange: (page: number) => void;
+}
+
+export function OrdersHistoryTable({
+  items,
+  branchNameById,
+  buildOrderDetailPath,
+  page,
+  totalCount,
+  hasNextPage,
+  onPageChange,
+}: OrdersHistoryTableProps) {
+  return (
+    <>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Order No</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Branch</TableHead>
+            <TableHead numeric>Lines</TableHead>
+            <TableHead numeric>Est. Grand Total</TableHead>
+            <TableHead>Created</TableHead>
+            <TableHead numeric>Action</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {items.map((order) => (
+            <OrdersTableRow
+              key={order.sales_order_id}
+              order={order}
+              branchLabel={
+                branchNameById.get(order.branch_id) ??
+                `Branch ${order.branch_id.slice(0, 8)}`
+              }
+              detailPath={buildOrderDetailPath(order.sales_order_id)}
+            />
+          ))}
+        </TableBody>
+      </Table>
+      <div className="border-border border-t px-4 py-3">
+        <Pagination
+          page={page}
+          pageSize={SALES_ORDERS_PAGE_SIZE}
+          itemCount={totalCount}
+          hasNextPage={hasNextPage}
+          onPageChange={onPageChange}
+        />
+      </div>
+    </>
+  );
+}
