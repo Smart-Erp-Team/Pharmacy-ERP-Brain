@@ -39,7 +39,12 @@ from brain.ports import (
     RecommendationResult,
     ReorderRuleSuggestion,
 )
-from brain.recommendation.reasons import RecommendationReasonCode, not_assessable_reasons
+from brain.recommendation.reasons import (
+    RecommendationReasonCode,
+    has_no_demand,
+    is_stale,
+    not_assessable_reasons,
+)
 
 _PARAMS_INVALID = "RECOMMENDATION_PARAMS_INVALID"
 _RATIO_PLACES = Decimal(
@@ -111,6 +116,10 @@ class ReorderRuleEngine:
         reasons = not_assessable_reasons(inputs)
         if reasons:
             return self._result(inputs, None, None, None, reasons)
+        if is_stale(inputs):
+            return self._result(inputs, None, None, None, ["DATA_STALE"])
+        if has_no_demand(inputs):
+            return self._result(inputs, None, None, None, ["NO_DEMAND"])
 
         assert inputs.stock is not None and inputs.demand_per_day is not None
         assert inputs.lead_time_days is not None

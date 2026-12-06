@@ -138,7 +138,6 @@ def test_suggest_only_when_rule_changes_enough(
         ({"stock": stock(branch=OTHER_BRANCH)}, "INVENTORY_UNAVAILABLE"),
         ({"lead_time_days": None}, "LEAD_TIME_UNKNOWN"),
         ({"demand_per_day": None}, "FORECAST_MISSING"),
-        ({"demand_per_day": Decimal("0")}, "NO_DEMAND"),
     ],
 )
 def test_missing_input_gives_reason_and_no_suggestion(

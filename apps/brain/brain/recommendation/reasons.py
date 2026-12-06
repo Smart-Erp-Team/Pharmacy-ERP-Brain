@@ -1,5 +1,13 @@
 """Reason codes for the reorder-rule engine (BB-14, N-07): why no reorder rule is suggested.
 
+* `not_assessable_reasons`: missing or unusable inputs, in the fixed order INVENTORY_UNAVAILABLE,
+  LEAD_TIME_UNKNOWN, FORECAST_MISSING. Stock of another branch or product than the risk (D-52, D-53) and a
+  negative lead time are unusable; negative available stock is real ERP data and usable (D-53).
+* `is_stale`: the risk result carries DATA_STALE (sales data out of date). No ERP rule is built on it.
+  Checked only when every input is present.
+* `has_no_demand`: demand per day is zero or less, so there is nothing to order (NO_DEMAND). Checked only
+  when every input is present.
+
 Pure functions of `RecommendationInputs`; no database, no clock. Every code is a value of
 `insight.schema.json` `unavailable_reasons`.
 """
@@ -20,23 +28,34 @@ RecommendationReasonCode = Literal[
 ]
 
 
-def not_assessable_reasons(inputs: RecommendationInputs) -> list[RecommendationReasonCode]:
-    """Reasons the inputs cannot give a reorder rule, in the order INVENTORY_UNAVAILABLE,
-    LEAD_TIME_UNKNOWN, FORECAST_MISSING, then NO_DEMAND when demand per day is zero or less.
-    Stock of another branch or product, and negative stock, are not usable."""
-    reasons: list[RecommendationReasonCode] = []
+def _stock_usable(inputs: RecommendationInputs) -> bool:
+    """Stock of the risk's branch and product. A negative `available` is real ERP data and usable."""
     stock = inputs.stock
-    if (
-        stock is None
-        or stock.branch_id != inputs.risk.branch_id
-        or stock.product_id != inputs.risk.product_id
-        or stock.available < 0
-    ):
+    return (
+        stock is not None
+        and stock.branch_id == inputs.risk.branch_id
+        and stock.product_id == inputs.risk.product_id
+    )
+
+
+def not_assessable_reasons(inputs: RecommendationInputs) -> list[RecommendationReasonCode]:
+    """Missing or unusable inputs, in the order INVENTORY_UNAVAILABLE, LEAD_TIME_UNKNOWN, FORECAST_MISSING.
+    Empty when every input is present."""
+    reasons: list[RecommendationReasonCode] = []
+    if not _stock_usable(inputs):
         reasons.append("INVENTORY_UNAVAILABLE")
-    if inputs.lead_time_days is None:
+    if inputs.lead_time_days is None or inputs.lead_time_days < 0:
         reasons.append("LEAD_TIME_UNKNOWN")
     if inputs.demand_per_day is None:
         reasons.append("FORECAST_MISSING")
-    elif inputs.demand_per_day <= 0:
-        reasons.append("NO_DEMAND")
     return reasons
+
+
+def is_stale(inputs: RecommendationInputs) -> bool:
+    """The risk was assessed on stale sales data (the recommendation inputs have no flag of their own)."""
+    return "DATA_STALE" in inputs.risk.unavailable_reasons
+
+
+def has_no_demand(inputs: RecommendationInputs) -> bool:
+    """Demand per day is present and zero or less: nothing to order."""
+    return inputs.demand_per_day is not None and inputs.demand_per_day <= 0
