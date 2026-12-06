@@ -17,6 +17,17 @@ verified gaps and the pending direction decision are in
 [`docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md`](../../docs/decisions/IMPACT_2026-12-06_ERP_ALIGNMENT.md).
 The Brain contracts now live in [`contracts/ai-output/`](../../contracts/ai-output/README.md).
 
+**Implemented engines (pure, unit-tested, not yet wired to the database or a job):**
+
+| Package | Task | What it does |
+| --- | --- | --- |
+| `brain/risk/` | BB-13 | Stock-out risk per branch and product (D-22, D-52): days of cover against a configured lead time (D-54), anomaly upgrade, reason codes when inputs are missing (N-07) |
+| `brain/recommendation/` | BB-14 | Reorder-rule suggestion per branch and product (D-55): reorder point and quantity, suggested only when the ERP rule should change |
+
+Tests: `tests/unit/` (engines), `tests/contract/` (every `contracts/ai-output` fixture against its schema).
+Still to build before they run end to end: migration `0009` (`branch_id`), the Canonical client and daily
+aggregator, the intelligence-window job step, JWT auth and the reorder-rule write executor.
+
 ## Requirements
 
 - Python 3.11 (matches the current Brain database CI workflow)

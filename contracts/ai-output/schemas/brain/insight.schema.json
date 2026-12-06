@@ -174,7 +174,8 @@
           "HISTORY_INSUFFICIENT",
           "DATA_STALE",
           "COVERED_BY_OPEN_PO",
-          "RULE_UNCHANGED"
+          "RULE_UNCHANGED",
+          "NO_DEMAND"
         ]
       },
       "uniqueItems": true
