@@ -364,13 +364,49 @@ public sealed class SalesReturnQueryServiceTests
     // Helpers
     // =========================================================================
 
+    [Fact]
+    public async Task GetReturnsAsync_NonAdminWithAllBranchScope_RestrictsToAuthorizedBranches()
+    {
+        var assignedBranches = new HashSet<Guid> { BranchA };
+        var harness = CreateHarness(
+            branchScope: "ALL",
+            authorizedBranches: assignedBranches,
+            role: "Pharmacist");
+        var filter = new SalesReturnQueryFilter(null, null, null, null);
+        var expectedPage = new PagedResult<SalesReturnSummaryDto>(Array.Empty<SalesReturnSummaryDto>(), 1, 25, 0);
+
+        harness.Repo
+            .Setup(r => r.GetPagedAsync(OrgId, assignedBranches, filter, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expectedPage);
+
+        var result = await harness.Service.GetReturnsAsync(filter);
+
+        Assert.True(result.IsSuccess);
+        harness.Repo.Verify(
+            r => r.GetPagedAsync(OrgId, assignedBranches, filter, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetReturnsAsync_CanonicalReaderRole_Returns403Forbidden()
+    {
+        var harness = CreateHarness(role: "CanonicalReader");
+
+        var result = await harness.Service.GetReturnsAsync(new SalesReturnQueryFilter(null, null, null, null));
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN, result.ErrorCode);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private static TestHarness CreateHarness(
         Guid? organizationId = null,
         bool setDefaultOrg = true,
         string branchScope = "ALL",
         IReadOnlySet<Guid>? authorizedBranches = null,
         Func<Guid, bool>? canAccessBranch = null,
-        bool hasActiveTransaction = false)
+        bool hasActiveTransaction = false,
+        string? role = "Admin")
     {
         var resolvedOrgId = setDefaultOrg && organizationId is null ? OrgId : organizationId;
         var effectiveBranches = authorizedBranches ?? new HashSet<Guid> { BranchA };
@@ -385,6 +421,7 @@ public sealed class SalesReturnQueryServiceTests
 
         var currentUserMock = new Mock<ICurrentUser>();
         currentUserMock.SetupGet(u => u.OrganizationId).Returns(resolvedOrgId);
+        currentUserMock.SetupGet(u => u.Role).Returns(role);
         currentUserMock.SetupGet(u => u.BranchScope).Returns(branchScope);
         currentUserMock.SetupGet(u => u.AuthorizedBranchIds).Returns(effectiveBranches);
         currentUserMock.SetupGet(u => u.TraceId).Returns("trace-unit-test");

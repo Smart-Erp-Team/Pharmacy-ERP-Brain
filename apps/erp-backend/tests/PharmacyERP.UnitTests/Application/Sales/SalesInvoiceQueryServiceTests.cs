@@ -12,7 +12,7 @@ public sealed class SalesInvoiceQueryServiceTests
     [Fact]
     public async Task GetInvoicesAsync_AllScopePassesNoBranchRestrictionAndRollsBackReadTransaction()
     {
-        var service = CreateService(out var unitOfWork, out var repository);
+        var service = CreateService(out var unitOfWork, out var repository, role: "Admin");
         var expected = new PagedResult<SalesInvoiceSummaryDto>(
             [NewSummary()],
             1,
@@ -61,6 +61,33 @@ public sealed class SalesInvoiceQueryServiceTests
             OrganizationId,
             It.Is<IReadOnlyCollection<Guid>>(branches => branches.Count == 2 && branches.Contains(BranchId)),
             It.Is<SalesInvoiceQueryFilter>(filter => filter.InvoiceNo == "INV"),
+            It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetInvoicesAsync_NonAdminWithAllScopeRestrictsToAuthorizedBranches()
+    {
+        var assignedBranches = new HashSet<Guid> { BranchId };
+        var service = CreateService(
+            out _,
+            out var repository,
+            role: "Pharmacist",
+            branchScope: "ALL",
+            authorizedBranchIds: assignedBranches);
+        repository.Setup(repo => repo.GetPagedAsync(
+                OrganizationId,
+                assignedBranches,
+                It.IsAny<SalesInvoiceQueryFilter>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PagedResult<SalesInvoiceSummaryDto>(Array.Empty<SalesInvoiceSummaryDto>(), 1, 25, 0));
+
+        var result = await service.GetInvoicesAsync(new SalesInvoiceQueryFilter(null, null, null, null, null));
+
+        Assert.True(result.IsSuccess);
+        repository.Verify(repo => repo.GetPagedAsync(
+            OrganizationId,
+            assignedBranches,
+            It.IsAny<SalesInvoiceQueryFilter>(),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 

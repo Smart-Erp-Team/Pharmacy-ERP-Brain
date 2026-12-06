@@ -30,6 +30,8 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
     private readonly IOutboxService _outbox;
     private readonly IAuditLogger _auditLogger;
     private readonly ISyncOutboxWriter _syncOutboxWriter;
+    private readonly IBranchRepository? _branchRepo;
+    private readonly IProductRepository? _productRepo;
 
     public SalesCheckoutService(
         ISalesCheckoutRepository checkoutRepo,
@@ -46,7 +48,9 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
         IIdempotencyService idempotency,
         IOutboxService outbox,
         IAuditLogger auditLogger,
-        ISyncOutboxWriter syncOutboxWriter)
+        ISyncOutboxWriter syncOutboxWriter,
+        IBranchRepository? branchRepo = null,
+        IProductRepository? productRepo = null)
     {
         ArgumentNullException.ThrowIfNull(checkoutRepo);
         ArgumentNullException.ThrowIfNull(fefoService);
@@ -79,6 +83,8 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
         _outbox = outbox;
         _auditLogger = auditLogger;
         _syncOutboxWriter = syncOutboxWriter;
+        _branchRepo = branchRepo;
+        _productRepo = productRepo;
     }
 
     /// <inheritdoc />
@@ -273,6 +279,65 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
 
                 decimal changeAmount = Math.Round(request.CashTenderedAmount - grandTotal, 2, MidpointRounding.AwayFromZero);
 
+                // Re-validate active branch, active products, and active + sellable ordered UOMs before FEFO deduction (GA-022).
+                if (_branchRepo is not null)
+                {
+                    var branch = await _branchRepo.GetByIdReadOnlyAsync(organizationId, order.BranchId, ct);
+                    if (branch is null || !branch.IsActive)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<CompleteSalesOrderResultDto>.Failure(
+                            ErrorCode.VALIDATION_ERROR,
+                            ErrorMessages.ValidationError,
+                            [new ApiErrorDetailDto("branch_id", "Branch must be active to complete checkout.")]);
+                    }
+                }
+
+                var distinctProductIds = orderedOrderLines
+                    .Select(line => line.ProductId)
+                    .Distinct()
+                    .ToArray();
+
+                if (_productRepo is not null)
+                {
+                    var productsById = (await _productRepo.GetByIdsAsync(organizationId, distinctProductIds, ct))
+                        .ToDictionary(product => product.ProductId);
+                    var distinctOrderedUomIds = orderedOrderLines
+                        .Select(line => line.ProductUomId)
+                        .Distinct()
+                        .ToArray();
+                    var orderedUomsById = (await _productUomRepo.GetByIdsAsync(organizationId, distinctOrderedUomIds, ct))
+                        .ToDictionary(uom => uom.ProductUomId);
+
+                    var catalogErrors = new List<ApiErrorDetailDto>();
+                    for (int lineIdx = 0; lineIdx < orderedOrderLines.Count; lineIdx++)
+                    {
+                        var orderLine = orderedOrderLines[lineIdx];
+                        string prefix = $"lines[{lineIdx}]";
+                        if (!productsById.TryGetValue(orderLine.ProductId, out var product) || !product.IsActive)
+                        {
+                            catalogErrors.Add(new ApiErrorDetailDto($"{prefix}.product_id", "Product must be active at checkout time."));
+                        }
+
+                        if (!orderedUomsById.TryGetValue(orderLine.ProductUomId, out var orderedUom)
+                            || orderedUom.ProductId != orderLine.ProductId
+                            || !orderedUom.IsActive
+                            || !orderedUom.IsSellable)
+                        {
+                            catalogErrors.Add(new ApiErrorDetailDto($"{prefix}.product_uom_id", "Ordered product UOM must remain active and sellable at checkout time."));
+                        }
+                    }
+
+                    if (catalogErrors.Count > 0)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<CompleteSalesOrderResultDto>.Failure(
+                            ErrorCode.VALIDATION_ERROR,
+                            ErrorMessages.ValidationError,
+                            catalogErrors);
+                    }
+                }
+
                 // 10. Capture immutable before-state snapshot while the order is still DRAFT for audit fidelity.
                 var beforeOrderSnapshot = CreateBeforeOrderSnapshot(order, orderedOrderLines);
 
@@ -299,11 +364,6 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
 
                 // 12. Resolve active base UOMs (ledger lines normalize to base UOM with conversion_snapshot = 1)
                 //     and batch metadata (required for BranchLocal-to-Cloud sync parity).
-                var distinctProductIds = orderedOrderLines
-                    .Select(line => line.ProductId)
-                    .Distinct()
-                    .ToArray();
-
                 var activeBaseUoms = await _productUomRepo.GetActiveBaseUomsByProductIdsAsync(
                     organizationId,
                     distinctProductIds,

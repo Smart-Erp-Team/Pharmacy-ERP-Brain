@@ -263,6 +263,8 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         var originalTxn = InventoryTxn.CreatePosted(orgId, branchId, "ADJ-ORIG", InventoryTransactionType.ADJUSTMENT_IN, "orig-key", Guid.NewGuid(), DateTimeOffset.UtcNow);
         txnRepoMock.Setup(r => r.GetByIdWithLinesAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(originalTxn);
+        txnRepoMock.Setup(r => r.GetByIdForUpdateWithLinesAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(originalTxn);
         txnRepoMock.Setup(r => r.HasPostedReversalAsync(orgId, branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
@@ -760,15 +762,18 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
 
         var stockRepoMock = new Mock<IStockBalanceRepository>();
         var txnRepoMock = new Mock<IInventoryTxnRepository>();
+        var productRepoMock = new Mock<IProductRepository>();
         var canonicalStage2RepoMock = new Mock<ICanonicalStage2Repository>();
 
         await using var cloudFactory = CreateTestFactory(store, extraServices: services =>
         {
             services.RemoveAll<IStockBalanceRepository>();
             services.RemoveAll<IInventoryTxnRepository>();
+            services.RemoveAll<IProductRepository>();
             services.RemoveAll<ICanonicalStage2Repository>();
             services.AddScoped(_ => stockRepoMock.Object);
             services.AddScoped(_ => txnRepoMock.Object);
+            services.AddScoped(_ => productRepoMock.Object);
             services.AddScoped(_ => canonicalStage2RepoMock.Object);
         });
         var keyProvider = cloudFactory.Services.GetRequiredService<JwksKeyProvider>();
@@ -807,6 +812,8 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         var product = Product.Create(orgId, Guid.NewGuid(), "SKU-BAL", null, "Balance Med", null, null, "TAB", 0m, null, true, 30,
             new[] { new InitialUomDefinition("TAB", "Tablet", 1m, 10m, true, true, true) });
         typeof(Product).GetProperty(nameof(Product.ProductId))!.SetValue(product, productId);
+        productRepoMock.Setup(r => r.GetByIdReadOnlyAsync(orgId, productId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(product);
         var batch1 = InventoryBatch.CreateDatedBatch(orgId, productId, "LOT-A", new DateOnly(2027, 6, 1));
         typeof(InventoryBatch).GetProperty(nameof(InventoryBatch.BatchId))!.SetValue(batch1, batchId1);
         typeof(InventoryBatch).GetProperty(nameof(InventoryBatch.Product))!.SetValue(batch1, product);

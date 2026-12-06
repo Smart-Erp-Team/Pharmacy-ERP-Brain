@@ -148,9 +148,9 @@ public sealed class SalesOrderDraftWriteTests
         var clock = new Mock<IDateTimeProvider>(); clock.SetupGet(x => x.UtcNow).Returns(Now);
         idem = new Mock<IIdempotencyService>();
         idem.Setup(x => x.CheckAsync<CreateSalesOrderRequest, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CreateSalesOrderRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto>());
-        idem.Setup(x => x.CheckAsync<ReplaceSalesOrderLinesRequest, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<ReplaceSalesOrderLinesRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto>());
+        idem.Setup(x => x.CheckAsync<object, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto>());
         idem.Setup(x => x.PersistResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CreateSalesOrderRequest>(), It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        idem.Setup(x => x.PersistResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<ReplaceSalesOrderLinesRequest>(), It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        idem.Setup(x => x.PersistResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object>(), It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         var audit = new Mock<IAuditLogger>(); audit.Setup(x => x.LogAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<Guid?>(), It.IsAny<AuditActorType?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         return new(orderRepository.Object, branchRepository.Object, organizationRepository.Object, productRepository.Object,
             uomRepository.Object, unitOfWork.Object, tenant.Object, user.Object, runtime.Object, clock.Object, idem.Object, audit.Object);

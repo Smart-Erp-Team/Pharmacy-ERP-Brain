@@ -47,6 +47,9 @@ public sealed class SalesReturnServiceSmokeTests
         _dateTimeProviderMock.SetupGet(x => x.UtcNow).Returns(FixedUtcNow);
         _dateTimeProviderMock.Setup(x => x.GetOrganizationBusinessDate(CairoTimeZoneId))
             .Returns(new DateOnly(2026, 6, 15));
+        _returnWriteRepoMock.Setup(x => x.GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
+                OrganizationId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal>());
     }
 
     private SalesReturnService CreateSut(IIdempotencyService? idempotencyOverride = null)

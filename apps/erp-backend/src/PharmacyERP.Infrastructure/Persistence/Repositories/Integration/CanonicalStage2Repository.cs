@@ -915,6 +915,7 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
         var locationTargets = new HashSet<Guid>();
         var fallbackOrderIds = new HashSet<Guid>();
         var fallbackReturnIds = new HashSet<Guid>();
+        var fallbackInventoryTxnIds = new HashSet<Guid>();
 
         foreach (OutboxEvent outboxEvent in pageEvents)
         {
@@ -925,7 +926,8 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
                 productTargets,
                 locationTargets,
                 fallbackOrderIds,
-                fallbackReturnIds);
+                fallbackReturnIds,
+                fallbackInventoryTxnIds);
         }
 
         // If a sales.order.completed / sales.return.posted outbox payload carried only the document ID
@@ -959,6 +961,25 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
             foreach (var target in returnLineTargets)
             {
                 pairTargets.Add((target.ProductId, target.DestinationLocationId));
+            }
+        }
+
+        if (fallbackInventoryTxnIds.Count > 0)
+        {
+            Guid[] txnIds = fallbackInventoryTxnIds.ToArray();
+            var txnLineTargets = await _dbContext.InventoryTxnLines
+                .AsNoTracking()
+                .Where(line =>
+                    line.OrganizationId == organizationId
+                    && line.InventoryTxn.BranchId == branchId
+                    && txnIds.Contains(line.InventoryTxnId))
+                .Select(line => new { line.ProductId, line.LocationId })
+                .Distinct()
+                .ToListAsync(ct);
+
+            foreach (var target in txnLineTargets)
+            {
+                pairTargets.Add((target.ProductId, target.LocationId));
             }
         }
 
@@ -1734,7 +1755,8 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
         HashSet<Guid> productTargets,
         HashSet<Guid> locationTargets,
         HashSet<Guid> fallbackOrderIds,
-        HashSet<Guid> fallbackReturnIds)
+        HashSet<Guid> fallbackReturnIds,
+        HashSet<Guid> fallbackInventoryTxnIds)
     {
         if (!TryParseRootObject(payload, out JsonDocument? document, out JsonElement root))
         {
@@ -1801,6 +1823,11 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
                     && TryGetGuidProperty(root, out Guid returnId, "return_id", "returnId", "sales_return_id", "salesReturnId", "id"))
                 {
                     fallbackReturnIds.Add(returnId);
+                }
+                else if (string.Equals(eventType, "inventory.adjustment.posted", StringComparison.Ordinal)
+                    && TryGetGuidProperty(root, out Guid inventoryTxnId, "inventory_txn_id", "inventoryTxnId", "id"))
+                {
+                    fallbackInventoryTxnIds.Add(inventoryTxnId);
                 }
             }
         }

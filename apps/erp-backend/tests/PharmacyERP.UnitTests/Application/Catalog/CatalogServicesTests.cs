@@ -261,7 +261,7 @@ public class CatalogServicesTests
         var categoryId = Guid.NewGuid();
         var cat = ProductCategory.Create(_orgId, "CAT1", "Cat One", "Desc", null, categoryId);
 
-        categoryRepoMock.Setup(r => r.GetByIdAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
+        categoryRepoMock.Setup(r => r.GetByIdReadOnlyAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cat);
 
         var service = new ProductCategoryService(
@@ -288,7 +288,7 @@ public class CatalogServicesTests
         var categoryRepoMock = new Mock<IProductCategoryRepository>();
         var categoryId = Guid.NewGuid();
 
-        categoryRepoMock.Setup(r => r.GetByIdAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
+        categoryRepoMock.Setup(r => r.GetByIdReadOnlyAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((ProductCategory?)null);
 
         var service = new ProductCategoryService(
@@ -563,7 +563,7 @@ public class CatalogServicesTests
             _orgId, Guid.NewGuid(), "SKU-ID", null, "Id Product", null, null, "BOX", 0.14m, null, false, 0,
             new List<InitialUomDefinition> { new("BOX", "Box", 1m, 10m, true, true, true) }, productId);
 
-        productRepoMock.Setup(r => r.GetByIdWithUomsAsync(_orgId, productId, It.IsAny<CancellationToken>()))
+        productRepoMock.Setup(r => r.GetByIdWithUomsReadOnlyAsync(_orgId, productId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(p);
 
         var service = new ProductService(
@@ -1047,7 +1047,7 @@ public class CatalogServicesTests
 
         var categoryId = Guid.NewGuid();
         var category = ProductCategory.Create(_orgId, "CAT01", "Analgesics", null, null, categoryId);
-        categoryRepoMock.Setup(r => r.GetByIdAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
+        categoryRepoMock.Setup(r => r.GetByIdReadOnlyAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(category);
 
         var service = new ProductCategoryService(
@@ -1108,7 +1108,7 @@ public class CatalogServicesTests
             .Returns(Task.CompletedTask);
 
         var categoryId = Guid.NewGuid();
-        categoryRepoMock.Setup(r => r.GetByIdAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
+        categoryRepoMock.Setup(r => r.GetByIdReadOnlyAsync(_orgId, categoryId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("PostgreSQL connection error"));
 
         var service = new ProductCategoryService(
@@ -1218,7 +1218,7 @@ public class CatalogServicesTests
             _orgId, Guid.NewGuid(), "PAN-001", null, "Panadol", null, null, "BOX", 0.14m, null, false, 0,
             new List<InitialUomDefinition> { new("BOX", "Box", 1m, 50m, true, true, true) }, productId);
 
-        productRepoMock.Setup(r => r.GetByIdWithUomsAsync(_orgId, productId, It.IsAny<CancellationToken>()))
+        productRepoMock.Setup(r => r.GetByIdWithUomsReadOnlyAsync(_orgId, productId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
 
         var service = new ProductService(
@@ -1287,7 +1287,7 @@ public class CatalogServicesTests
             .Returns(Task.CompletedTask);
 
         var productId = Guid.NewGuid();
-        productRepoMock.Setup(r => r.GetByIdWithUomsAsync(_orgId, productId, It.IsAny<CancellationToken>()))
+        productRepoMock.Setup(r => r.GetByIdWithUomsReadOnlyAsync(_orgId, productId, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Database read failure"));
 
         var service = new ProductService(
@@ -1332,7 +1332,7 @@ public class CatalogServicesTests
 
         var productId = Guid.NewGuid();
 
-        productRepoMock.Setup(r => r.GetByIdWithUomsAsync(_orgId, productId, cts.Token))
+        productRepoMock.Setup(r => r.GetByIdWithUomsReadOnlyAsync(_orgId, productId, cts.Token))
             .ThrowsAsync(new OperationCanceledException(cts.Token));
 
         var service = new ProductService(

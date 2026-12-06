@@ -206,7 +206,7 @@ public sealed class SalesReturnEndpointsAndTriggersTests : IClassFixture<SalesRe
         Assert.True(await verifyDb.IdempotencyRecords.AnyAsync(r =>
             r.OrganizationId == orgId && r.BranchId == branchId && r.OperationScope == "sales.returns.post" && r.IdempotencyKey == idempotencyKey));
 
-        // Verify PostgreSQL immutability triggers forbid tampering with posted return, refund, and invoice snapshot columns.
+        // Verify PostgreSQL immutability triggers and least-privilege grants forbid tampering with posted return, refund, and invoice snapshot columns.
         await AssertImmutabilityTriggerRejectsAsync(
             orgId,
             """UPDATE sales."SALES_RETURN" SET reason_code = 'TAMPERED' WHERE return_id = @id;""",
@@ -215,8 +215,11 @@ public sealed class SalesReturnEndpointsAndTriggersTests : IClassFixture<SalesRe
             orgId,
             """UPDATE sales."SALES_RETURN_LINE" SET refund_amount = 999.00 WHERE return_id = @id;""",
             returnId);
-        await AssertImmutabilityTriggerRejectsAsync(
+        await AssertAppRolePermissionDeniedAsync(
             orgId,
+            """UPDATE sales."SALES_REFUND" SET amount = 999.00 WHERE refund_id = @id;""",
+            persistedRefund.RefundId);
+        await AssertAdminTriggerRejectsAsync(
             """UPDATE sales."SALES_REFUND" SET amount = 999.00 WHERE refund_id = @id;""",
             persistedRefund.RefundId);
         await AssertImmutabilityTriggerRejectsAsync(
@@ -683,6 +686,46 @@ public sealed class SalesReturnEndpointsAndTriggersTests : IClassFixture<SalesRe
         updateCmd.Parameters.AddWithValue("id", targetId);
 
         var ex = await Assert.ThrowsAsync<PostgresException>(() => updateCmd.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.RaiseException, ex.SqlState);
+        Assert.Contains("immutable", ex.MessageText, StringComparison.OrdinalIgnoreCase);
+
+        await tx.RollbackAsync();
+    }
+
+    private async Task AssertAppRolePermissionDeniedAsync(Guid organizationId, string sql, Guid targetId)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.BaseFactory.AppConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using (var rlsCmd = conn.CreateCommand())
+        {
+            rlsCmd.CommandText = "SELECT set_config('app.organization_id', @orgId, true);";
+            rlsCmd.Parameters.AddWithValue("orgId", organizationId.ToString());
+            await rlsCmd.ExecuteNonQueryAsync();
+        }
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("id", targetId);
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
+        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, ex.SqlState);
+
+        await tx.RollbackAsync();
+    }
+
+    private async Task AssertAdminTriggerRejectsAsync(string sql, Guid targetId)
+    {
+        await using var conn = new NpgsqlConnection(_fixture.BaseFactory.AdminConnectionString);
+        await conn.OpenAsync();
+        await using var tx = await conn.BeginTransactionAsync();
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = sql;
+        cmd.Parameters.AddWithValue("id", targetId);
+
+        var ex = await Assert.ThrowsAsync<PostgresException>(() => cmd.ExecuteNonQueryAsync());
         Assert.Equal(PostgresErrorCodes.RaiseException, ex.SqlState);
         Assert.Contains("immutable", ex.MessageText, StringComparison.OrdinalIgnoreCase);
 

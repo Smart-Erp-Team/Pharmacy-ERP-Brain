@@ -1,6 +1,9 @@
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Configuration;
+using PharmacyERP.Application;
+using PharmacyERP.Application.Features.Sales.DTOs;
+using PharmacyERP.Application.Features.Sales.Services.Interfaces;
 using PharmacyERP.Domain.Entities.Sales;
 using PharmacyERP.Infrastructure;
 using PharmacyERP.Infrastructure.Persistence.Seeding;
@@ -110,6 +113,179 @@ public sealed class Stage2DevDatabaseSeederTests
         {
             await ThrowawayPostgresDatabaseProvisioner.DropDatabaseAsync(provisioned.MaintenanceConnectionString, dbName);
         }
+    }
+
+    [SkipWhenPostgresUnavailableFact]
+    public async Task GA029_SeedAsync_BackfillsMissingMainScrapLocations_AndEnablesScrapSalesReturnOnSeededInvoice()
+    {
+        var rawAdminConnStr = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()
+            ?? throw new InvalidOperationException("ERP_IT_POSTGRES must be configured.");
+
+        var dbName = "erp_seed2_scrap_it_" + Guid.NewGuid().ToString("N");
+        var provisioned = await ThrowawayPostgresDatabaseProvisioner.CreateAndProvisionDatabaseAsync(rawAdminConnStr, dbName);
+
+        try
+        {
+            await using var provider = BuildInfrastructureProvider(provisioned.AppConnectionString);
+
+            using (var seedScope = provider.CreateScope())
+            {
+                await seedScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>().SeedAsync();
+            }
+
+            // Simulate an older pre-GA029 seeded dev DB by removing all MAIN-SCRAP rows via admin connection.
+            await using (var adminConn = new NpgsqlConnection(provisioned.AdminConnectionString))
+            {
+                await adminConn.OpenAsync();
+                await using var deleteCmd = adminConn.CreateCommand();
+                deleteCmd.CommandText = """DELETE FROM inventory."INVENTORY_LOCATION" WHERE location_code = 'MAIN-SCRAP';""";
+                var deleted = await deleteCmd.ExecuteNonQueryAsync();
+                Assert.Equal(6, deleted);
+            }
+
+            // Re-running SeedAsync must idempotently backfill MAIN-SCRAP on all 6 branches.
+            using (var repairScope = provider.CreateScope())
+            {
+                await repairScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>().SeedAsync();
+            }
+
+            var snapshot = await CaptureStage2SnapshotAsync(provider);
+            AssertExpectedStage2Dataset(snapshot);
+
+            // Execute a real SCRAP sales return against seeded PAID invoice INV-MED-DT-0002.
+            var runtimeConfig = new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ConnectionStrings:DefaultConnection"] = provisioned.AppConnectionString,
+                    ["ERP_RUNTIME_MODE"] = "BranchLocal",
+                    ["Outbox:WorkerEnabled"] = "false",
+                    ["Sync:WorkerEnabled"] = "false"
+                })
+                .Build();
+
+            Guid invoiceId;
+            Guid invoiceLineId;
+            Guid cashierUserId;
+            Guid cashierEmployeeId;
+            Guid approverEmployeeId;
+
+            using (var lookupScope = provider.CreateScope())
+            {
+                var tenantCtx = lookupScope.ServiceProvider.GetRequiredService<ITenantContext>();
+                var uow = lookupScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+                var db = lookupScope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+                tenantCtx.SetTenant(MedCareOrgId);
+                await uow.BeginTransactionAsync();
+                try
+                {
+                    var invoice = await db.SalesInvoices
+                        .AsNoTracking()
+                        .Include(i => i.Lines)
+                        .FirstAsync(i => i.OrganizationId == MedCareOrgId && i.InvoiceNo == "INV-MED-DT-0002");
+                    invoiceId = invoice.InvoiceId;
+                    invoiceLineId = invoice.Lines.OrderBy(l => l.QuantityBase).First().InvoiceLineId;
+
+                    var cashier = await db.UserAccounts
+                        .AsNoTracking()
+                        .Include(u => u.Employee)
+                        .FirstAsync(u => u.OrganizationId == MedCareOrgId
+                                      && u.Employee.BranchId == MedCareDowntownBranchId
+                                      && u.Role == UserRole.Cashier
+                                      && u.IsActive);
+                    cashierUserId = cashier.UserId;
+                    cashierEmployeeId = cashier.EmployeeId;
+
+                    var approver = await db.UserAccounts
+                        .AsNoTracking()
+                        .Include(u => u.Employee)
+                        .FirstAsync(u => u.OrganizationId == MedCareOrgId
+                                      && u.Employee.BranchId == MedCareDowntownBranchId
+                                      && (u.Role == UserRole.Pharmacist || u.Role == UserRole.Admin)
+                                      && u.EmployeeId != cashierEmployeeId
+                                      && u.IsActive);
+                    approverEmployeeId = approver.EmployeeId;
+                }
+                finally
+                {
+                    await uow.RollbackTransactionAsync(CancellationToken.None);
+                }
+            }
+
+            var services = new ServiceCollection();
+            services.AddLogging();
+            services.AddInfrastructureServices(runtimeConfig);
+            services.AddApplicationServices();
+            services.AddScoped<ICurrentUser>(_ => new SeederTestCurrentUser(MedCareOrgId, MedCareDowntownBranchId, cashierUserId, cashierEmployeeId));
+            services.AddSingleton<IRuntimeModeProvider>(new SeederTestRuntimeModeProvider());
+
+            await using var appProvider = services.BuildServiceProvider();
+            using var actionScope = appProvider.CreateScope();
+            actionScope.ServiceProvider.GetRequiredService<ITenantContext>().SetTenant(MedCareOrgId);
+            var returnService = actionScope.ServiceProvider.GetRequiredService<ISalesReturnService>();
+
+            var returnResult = await returnService.CreateReturnAsync(new CreateSalesReturnRequest(
+                InvoiceId: invoiceId,
+                ReasonCode: "DAMAGED_IN_STORE",
+                Lines: [new SalesReturnLineRequest(invoiceLineId, 1m, ReturnDisposition.SCRAP)],
+                ApprovedByEmployeeId: approverEmployeeId,
+                RefundMethod: PaymentMethod.CASH,
+                IssueCashRefund: true,
+                IdempotencyKey: $"ga029-scrap-{Guid.NewGuid():N}"));
+
+            Assert.True(returnResult.IsSuccess, $"{returnResult.ErrorCode}: {returnResult.ErrorMessage}");
+            var retLine = Assert.Single(returnResult.Value!.Lines);
+            Assert.Equal(ReturnDisposition.SCRAP, retLine.Disposition);
+            Assert.Equal(DeterministicGuid("MEDCARE:loc:MED-DT:MAIN-SCRAP"), retLine.DestinationLocationId);
+        }
+        finally
+        {
+            await ThrowawayPostgresDatabaseProvisioner.DropDatabaseAsync(provisioned.MaintenanceConnectionString, dbName);
+        }
+    }
+
+    private static void AssertAllBranchesHaveActiveScrapLocation(TenantStage2Snapshot tenant, int expectedBranchCount)
+    {
+        var scrapLocations = tenant.Locations.Values
+            .Where(l => l.LocationCode == "MAIN-SCRAP")
+            .ToList();
+
+        Assert.Equal(expectedBranchCount, scrapLocations.Count);
+        Assert.All(scrapLocations, loc =>
+        {
+            Assert.Equal(LocationType.SCRAP, loc.LocationType);
+            Assert.False(loc.IsSellable);
+            Assert.True(loc.IsActive);
+        });
+    }
+
+    private sealed class SeederTestRuntimeModeProvider : IRuntimeModeProvider
+    {
+        public ErpRuntimeMode CurrentMode => ErpRuntimeMode.BranchLocal;
+        public Guid? EnrolledBranchId => MedCareDowntownBranchId;
+    }
+
+    private sealed class SeederTestCurrentUser : ICurrentUser
+    {
+        private readonly HashSet<Guid> _branches;
+        public SeederTestCurrentUser(Guid orgId, Guid branchId, Guid userId, Guid employeeId)
+        {
+            OrganizationId = orgId;
+            UserId = userId;
+            EmployeeId = employeeId;
+            _branches = [branchId];
+        }
+
+        public Guid? UserId { get; }
+        public Guid? EmployeeId { get; }
+        public Guid? OrganizationId { get; }
+        public string? Username => "medcare-cashier";
+        public string? Role => "Cashier";
+        public string? BranchScope => "ASSIGNED";
+        public IReadOnlySet<Guid> AuthorizedBranchIds => _branches;
+        public IReadOnlySet<string> Scopes => new HashSet<string>();
+        public string TraceId => "ga029-trace";
+        public bool IsAuthenticated => true;
+        public bool CanAccessBranch(Guid branchId) => _branches.Contains(branchId);
     }
 
     private static ServiceProvider BuildInfrastructureProvider(string appConnectionString)
@@ -317,6 +493,12 @@ public sealed class Stage2DevDatabaseSeederTests
         Assert.Empty(gl.Returns);
         var glCursor = Assert.Single(gl.Cursors);
         Assert.Equal(GreenLeafDokkiBranchId, glCursor.BranchId);
+
+        // Verify GA-029: all 6 seeded branches across MedCare, Al-Nour, and GreenLeaf have active MAIN-SCRAP.
+        AssertAllBranchesHaveActiveScrapLocation(mc, expectedBranchCount: 3);
+        AssertAllBranchesHaveActiveScrapLocation(an, expectedBranchCount: 2);
+        AssertAllBranchesHaveActiveScrapLocation(gl, expectedBranchCount: 1);
+
         AssertStockReconcilesWithLedger(gl);
     }
 

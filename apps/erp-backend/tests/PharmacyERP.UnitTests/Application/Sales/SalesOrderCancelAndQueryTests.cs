@@ -26,7 +26,10 @@ public sealed class SalesOrderCancelAndQueryTests
         audit.Verify(x => x.LogAsync("CANCEL", "sales", "SALES_ORDER", order.SalesOrderId,
             It.IsAny<object?>(), It.IsAny<object?>(), BranchId, It.IsAny<AuditActorType?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
         idem.Verify(x => x.PersistResponseAsync(SalesOrderDraftService.CancelScope, "cancel-1", BranchId,
-            It.Is<CancelSalesOrderRequest>(request => request.IdempotencyKey == "cancel-1"), It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>()), Times.Once);
+            It.Is<object>(payload =>
+                payload.GetType().GetProperty("SalesOrderId")!.GetValue(payload)!.Equals(order.SalesOrderId)
+                && ((CancelSalesOrderRequest)payload.GetType().GetProperty("Request")!.GetValue(payload)!).IdempotencyKey == "cancel-1"),
+            It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -94,8 +97,8 @@ public sealed class SalesOrderCancelAndQueryTests
         var order = NewOrder();
         repo.Setup(x => x.GetForUpdateWithLinesAsync(OrgId, order.SalesOrderId, It.IsAny<CancellationToken>())).ReturnsAsync(order);
         var replay = NewDto(order, SalesOrderStatus.CANCELLED);
-        idem.Setup(x => x.CheckAsync<CancelSalesOrderRequest, SalesOrderDto>(SalesOrderDraftService.CancelScope,
-            "cancel-replay", BranchId, It.IsAny<CancelSalesOrderRequest>(), It.IsAny<CancellationToken>()))
+        idem.Setup(x => x.CheckAsync<object, SalesOrderDto>(SalesOrderDraftService.CancelScope,
+            "cancel-replay", BranchId, It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto> { IsReplay = true, ReplayedResponse = replay });
 
         var result = await sut.CancelDraftAsync(order.SalesOrderId, new CancelSalesOrderRequest(null, "cancel-replay"));
@@ -112,8 +115,8 @@ public sealed class SalesOrderCancelAndQueryTests
         var sut = CreateService(out var unit, out var repo, out var idem, out _);
         var order = NewOrder();
         repo.Setup(x => x.GetForUpdateWithLinesAsync(OrgId, order.SalesOrderId, It.IsAny<CancellationToken>())).ReturnsAsync(order);
-        idem.Setup(x => x.CheckAsync<CancelSalesOrderRequest, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(),
-            It.IsAny<CancelSalesOrderRequest>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IntegrationDomainException("IDEMPOTENCY_MISMATCH"));
+        idem.Setup(x => x.CheckAsync<object, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(),
+            It.IsAny<object>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IntegrationDomainException("IDEMPOTENCY_MISMATCH"));
 
         var result = await sut.CancelDraftAsync(order.SalesOrderId, new CancelSalesOrderRequest(null, "cancel-mismatch"));
 
@@ -157,7 +160,7 @@ public sealed class SalesOrderCancelAndQueryTests
         Assert.Equal(ErrorCode.FORBIDDEN_BRANCH, forbidden.ErrorCode);
         unit.Verify(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
 
-        sut = CreateService(out unit, out repo, out _, out _);
+        sut = CreateService(out unit, out repo, out _, out _, role: UserRole.Admin);
         var expected = new PagedResult<SalesOrderSummaryDto>(Array.Empty<SalesOrderSummaryDto>(), 1, 25, 0);
         repo.Setup(x => x.GetPagedAsync(OrgId, null, It.IsAny<SalesOrderQueryFilter>(), It.IsAny<CancellationToken>())).ReturnsAsync(expected);
         var result = await sut.GetOrdersAsync(new SalesOrderQueryFilter(null, null, null, null));
@@ -165,6 +168,14 @@ public sealed class SalesOrderCancelAndQueryTests
         Assert.Same(expected, result.Value);
         unit.Verify(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
         unit.Verify(x => x.RollbackTransactionAsync(CancellationToken.None), Times.Once);
+
+        // Non-Admin (Cashier) with BranchScope == ALL must still restrict to AuthorizedBranchIds.
+        var assignedBranches = new HashSet<Guid> { BranchId };
+        var cashierSut = CreateService(out _, out var cashierRepo, out _, out _, role: UserRole.Cashier, authorizedBranchIds: assignedBranches);
+        cashierRepo.Setup(x => x.GetPagedAsync(OrgId, assignedBranches, It.IsAny<SalesOrderQueryFilter>(), It.IsAny<CancellationToken>())).ReturnsAsync(expected);
+        var cashierResult = await cashierSut.GetOrdersAsync(new SalesOrderQueryFilter(null, null, null, null));
+        Assert.Same(expected, cashierResult.Value);
+        cashierRepo.Verify(x => x.GetPagedAsync(OrgId, assignedBranches, It.IsAny<SalesOrderQueryFilter>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -185,7 +196,8 @@ public sealed class SalesOrderCancelAndQueryTests
         null, order.OrderNo, OrderChannel.POS, status, "EGP", 0, 0, 0, 0, order.IdempotencyKey, Now, null, Array.Empty<SalesOrderLineDto>());
 
     private static SalesOrderDraftService CreateService(out Mock<IUnitOfWork> unit, out Mock<ISalesOrderDraftRepository> repo,
-        out Mock<IIdempotencyService> idem, out Mock<IAuditLogger> audit, Product? displayProduct = null, bool canAccessBranch = true)
+        out Mock<IIdempotencyService> idem, out Mock<IAuditLogger> audit, Product? displayProduct = null, bool canAccessBranch = true,
+        UserRole role = UserRole.Cashier, IReadOnlySet<Guid>? authorizedBranchIds = null)
     {
         unit = new Mock<IUnitOfWork>();
         unit.Setup(x => x.BeginTransactionAsync(It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
@@ -208,9 +220,9 @@ public sealed class SalesOrderCancelAndQueryTests
         var user = new Mock<ICurrentUser>();
         user.SetupGet(x => x.IsAuthenticated).Returns(true);
         user.SetupGet(x => x.EmployeeId).Returns(EmployeeId);
-        user.SetupGet(x => x.Role).Returns(UserRole.Cashier.ToString());
+        user.SetupGet(x => x.Role).Returns(role.ToString());
         user.SetupGet(x => x.BranchScope).Returns("ALL");
-        user.SetupGet(x => x.AuthorizedBranchIds).Returns(new HashSet<Guid>());
+        user.SetupGet(x => x.AuthorizedBranchIds).Returns(authorizedBranchIds ?? new HashSet<Guid>());
         user.Setup(x => x.CanAccessBranch(BranchId)).Returns(canAccessBranch);
         var runtime = new Mock<IRuntimeModeProvider>();
         runtime.SetupGet(x => x.CurrentMode).Returns(ErpRuntimeMode.BranchLocal);
@@ -218,9 +230,9 @@ public sealed class SalesOrderCancelAndQueryTests
         var clock = new Mock<IDateTimeProvider>();
         clock.SetupGet(x => x.UtcNow).Returns(Now);
         idem = new Mock<IIdempotencyService>();
-        idem.Setup(x => x.CheckAsync<CancelSalesOrderRequest, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(),
-            It.IsAny<CancelSalesOrderRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto>());
-        idem.Setup(x => x.PersistResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<CancelSalesOrderRequest>(),
+        idem.Setup(x => x.CheckAsync<object, SalesOrderDto>(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(),
+            It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<SalesOrderDto>());
+        idem.Setup(x => x.PersistResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object>(),
             It.IsAny<SalesOrderDto>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
         audit = new Mock<IAuditLogger>();
         audit.Setup(x => x.LogAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<object?>(),

@@ -15,6 +15,13 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             .FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.ProductId == productId, ct);
     }
 
+    public async Task<Product?> GetByIdReadOnlyAsync(Guid organizationId, Guid productId, CancellationToken ct = default)
+    {
+        return await _dbSet
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.ProductId == productId, ct);
+    }
+
     public async Task<IReadOnlyList<Product>> GetByIdsAsync(Guid organizationId, IReadOnlyCollection<Guid> productIds, CancellationToken ct = default)
     {
         if (productIds.Count == 0)
@@ -36,9 +43,18 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             .FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.ProductId == productId, ct);
     }
 
+    public async Task<Product?> GetByIdWithUomsReadOnlyAsync(Guid organizationId, Guid productId, CancellationToken ct = default)
+    {
+        return await _dbSet
+            .AsNoTrackingWithIdentityResolution()
+            .Include(p => p.Uoms)
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.ProductId == productId, ct);
+    }
+
     public async Task<bool> ExistsBySkuAsync(Guid organizationId, string sku, Guid? excludeProductId = null, CancellationToken ct = default)
     {
-        var query = _dbSet.Where(p => p.OrganizationId == organizationId && p.Sku == sku);
+        var query = _dbSet.AsNoTracking().Where(p => p.OrganizationId == organizationId && p.Sku == sku);
         if (excludeProductId.HasValue)
         {
             query = query.Where(p => p.ProductId != excludeProductId.Value);
@@ -54,7 +70,7 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             return false;
         }
 
-        var query = _dbSet.Where(p => p.OrganizationId == organizationId && p.Barcode == barcode);
+        var query = _dbSet.AsNoTracking().Where(p => p.OrganizationId == organizationId && p.Barcode == barcode);
         if (excludeProductId.HasValue)
         {
             query = query.Where(p => p.ProductId != excludeProductId.Value);
@@ -129,15 +145,22 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             var term = search.Trim().ToLower();
             query = query.Where(p => p.Name.ToLower().Contains(term)
                                   || p.Sku.ToLower().Contains(term)
-                                  || (p.Barcode != null && p.Barcode.ToLower().Contains(term)));
+                                  || (p.Barcode != null && p.Barcode.ToLower().Contains(term))
+                                  || (p.GenericName != null && p.GenericName.ToLower().Contains(term))
+                                  || (p.BrandName != null && p.BrandName.ToLower().Contains(term)));
         }
 
         var totalCount = await query.CountAsync(ct);
+        long offset = (long)(resolvedPage - 1) * resolvedPageSize;
+        if (totalCount == 0 || offset >= totalCount)
+        {
+            return new PagedResult<Product>(Array.Empty<Product>(), resolvedPage, resolvedPageSize, totalCount);
+        }
 
         var items = await query
             .OrderBy(p => p.Name)
             .ThenBy(p => p.ProductId)
-            .Skip((resolvedPage - 1) * resolvedPageSize)
+            .Skip((int)offset)
             .Take(resolvedPageSize)
             .ToListAsync(ct);
 

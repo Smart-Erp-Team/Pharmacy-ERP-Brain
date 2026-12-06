@@ -382,6 +382,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -675,6 +680,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -862,7 +872,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CanonicalCapabilitiesDto'
       security: []
-      x-stage: 2
+      x-stage: 1
+      x-updated-in-stage: 2
       x-surface: canonical
       x-runtime: Both
       x-roles: []
@@ -947,12 +958,14 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 2
+      x-stage: 1
+      x-updated-in-stage: 2
       x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
+      - CanonicalReader
   /api/v1/canonical/configuration/products:
     post:
       tags:
@@ -994,6 +1007,11 @@ paths:
                 $ref: '#/components/schemas/CanonicalWriteResultDto'
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -1076,7 +1094,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 2
+      x-stage: 1
+      x-updated-in-stage: 2
       x-surface: canonical
       x-runtime: Cloud
       x-roles:
@@ -1193,7 +1212,8 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 2
+      x-stage: 1
+      x-updated-in-stage: 2
       x-surface: canonical
       x-runtime: Cloud
       x-roles:
@@ -1295,12 +1315,14 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
-      x-stage: 2
+      x-stage: 1
+      x-updated-in-stage: 2
       x-surface: canonical
       x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
+      - CanonicalReader
   /api/v1/employees:
     get:
       tags:
@@ -1413,6 +1435,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -2045,6 +2072,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -2246,6 +2278,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -2317,7 +2354,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
       x-stage: 1
-      x-runtime: Both
+      x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
@@ -2439,7 +2476,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
       x-stage: 1
-      x-runtime: Both
+      x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
@@ -2472,6 +2509,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -2672,6 +2714,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -3060,6 +3107,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -3445,6 +3497,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -3972,6 +4029,11 @@ paths:
       responses:
         '201':
           description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
           content:
             text/plain:
               schema:
@@ -4605,7 +4667,8 @@ paths:
       - name: status
         in: query
         schema:
-          $ref: '#/components/schemas/SalesOrderStatus'
+          allOf:
+          - $ref: '#/components/schemas/SalesOrderStatus'
       - name: from_date
         in: query
         schema:
@@ -5148,7 +5211,8 @@ paths:
       - name: payment_status
         in: query
         schema:
-          $ref: '#/components/schemas/SalesPaymentStatus'
+          allOf:
+          - $ref: '#/components/schemas/SalesPaymentStatus'
       - name: from_date
         in: query
         schema:
@@ -8251,19 +8315,6 @@ components:
       - RECEIVE_PURCHASE_ORDER
       - CANCEL_REMAINING_PURCHASE_ORDER
       - POST_VENDOR_RETURN
-      type: string
-    SyncProcessingStatus:
-      enum:
-      - RECEIVED
-      - APPLIED
-      - CONFLICT
-      - FAILED
-      type: string
-    SyncResultCode:
-      enum:
-      - APPLIED
-      - CONFLICT
-      - FAILED
       type: string
     SyncDeliveryOutcome:
       enum:

@@ -92,19 +92,20 @@ public sealed class SalesReturnQueryRepository : ISalesReturnQueryRepository
         }
 
         int totalCount = await query.CountAsync(ct);
-        if (totalCount == 0)
+        long offset = (long)(safePage - 1) * safePageSize;
+        if (totalCount == 0 || offset >= totalCount)
         {
             return new PagedResult<SalesReturnSummaryDto>(
                 Array.Empty<SalesReturnSummaryDto>(),
                 safePage,
                 safePageSize,
-                0);
+                totalCount);
         }
 
         var items = await query
             .OrderByDescending(salesReturn => salesReturn.ReceivedAt)
             .ThenByDescending(salesReturn => salesReturn.ReturnId)
-            .Skip((safePage - 1) * safePageSize)
+            .Skip((int)offset)
             .Take(safePageSize)
             .Select(salesReturn => new SalesReturnSummaryDto(
                 salesReturn.ReturnId,

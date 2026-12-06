@@ -34,6 +34,25 @@ public sealed class SyncInboxRepository : ISyncInboxRepository
     }
 
     /// <inheritdoc />
+    public async Task<Guid?> GetBranchIdReadOnlyAsync(
+        Guid organizationId,
+        Guid operationId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        if (operationId == Guid.Empty)
+            throw new ArgumentException("OperationId is required.", nameof(operationId));
+
+        return await _dbContext.SyncInboxes
+            .AsNoTracking()
+            .Where(inbox => inbox.OrganizationId == organizationId && inbox.OperationId == operationId)
+            .Select(inbox => (Guid?)inbox.BranchId)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <inheritdoc />
     public async Task<SyncInbox?> GetBySequenceAsync(
         Guid organizationId,
         Guid branchId,

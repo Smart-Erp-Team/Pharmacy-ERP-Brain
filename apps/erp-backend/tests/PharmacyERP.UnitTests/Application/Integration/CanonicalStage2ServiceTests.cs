@@ -105,6 +105,24 @@ public sealed class CanonicalStage2ServiceTests
     }
 
     [Fact]
+    public async Task GetCanonicalSalesAsync_PharmacistWithAllBranchScope_RestrictsToAuthorizedBranches()
+    {
+        var assignedBranches = new HashSet<Guid> { BranchA };
+        var harness = CreateHarness(role: "Pharmacist", branchScope: "ALL", authorizedBranches: assignedBranches);
+        var expectedPage = new PagedResult<CanonicalSaleDto>(Array.Empty<CanonicalSaleDto>(), 1, 25, 0);
+        harness.Repo
+            .Setup(r => r.GetCanonicalSalesPageAsync(OrgId, assignedBranches, It.IsAny<CanonicalStage2FeedFilter>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(expectedPage);
+
+        var result = await harness.Service.GetCanonicalSalesAsync(null, CreateFilter(branchId: null));
+
+        Assert.True(result.IsSuccess);
+        harness.Repo.Verify(
+            r => r.GetCanonicalSalesPageAsync(OrgId, assignedBranches, It.IsAny<CanonicalStage2FeedFilter>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
     public async Task AllMethods_CrossTenantOrganizationId_Return403Forbidden_WithoutTransaction()
     {
         var harness = CreateHarness(role: "CanonicalReader");
@@ -253,7 +271,7 @@ public sealed class CanonicalStage2ServiceTests
     {
         var harness = CreateHarness(role: "Admin", branchScope: "ALL");
         harness.BranchRepo
-            .Setup(b => b.GetByIdAsync(OrgId, BranchB, It.IsAny<CancellationToken>()))
+            .Setup(b => b.GetByIdReadOnlyAsync(OrgId, BranchB, It.IsAny<CancellationToken>()))
             .ReturnsAsync((Branch?)null);
 
         var result = await harness.Service.GetCanonicalSalesAsync(OrgId, CreateFilter(branchId: BranchB));
@@ -275,7 +293,7 @@ public sealed class CanonicalStage2ServiceTests
             authorizedBranches: new HashSet<Guid> { BranchA });
 
         harness.BranchRepo
-            .Setup(b => b.GetByIdAsync(OrgId, BranchB, It.IsAny<CancellationToken>()))
+            .Setup(b => b.GetByIdReadOnlyAsync(OrgId, BranchB, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateBranch(OrgId));
 
         var result = await harness.Service.GetCanonicalOrdersAsync(null, CreateFilter(branchId: BranchB));
@@ -293,7 +311,6 @@ public sealed class CanonicalStage2ServiceTests
 
     [Theory]
     [InlineData("Admin")]
-    [InlineData("Pharmacist")]
     [InlineData("CanonicalReader")]
     public async Task GetCanonicalSalesAsync_AllowedRolesWithAllScope_PassNullAllowedBranchIds_AndDecodeKeysetCursor(string role)
     {
@@ -342,7 +359,7 @@ public sealed class CanonicalStage2ServiceTests
         var expectedPage = new PagedResult<CanonicalSalesOrderDto>([CreateOrderDto()], 1, 25, 1);
 
         harness.BranchRepo
-            .Setup(b => b.GetByIdAsync(OrgId, BranchA, It.IsAny<CancellationToken>()))
+            .Setup(b => b.GetByIdReadOnlyAsync(OrgId, BranchA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateBranch(OrgId));
 
         IReadOnlyCollection<Guid>? capturedAllowedBranches = null;
@@ -378,7 +395,7 @@ public sealed class CanonicalStage2ServiceTests
         var expectedPage = new PagedResult<CanonicalSaleReturnDto>([CreateReturnDto()], 1, 100, 1);
 
         harness.BranchRepo
-            .Setup(b => b.GetByIdAsync(OrgId, BranchA, It.IsAny<CancellationToken>()))
+            .Setup(b => b.GetByIdReadOnlyAsync(OrgId, BranchA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(CreateBranch(OrgId));
 
         IReadOnlyCollection<Guid>? capturedAllowedBranches = null;

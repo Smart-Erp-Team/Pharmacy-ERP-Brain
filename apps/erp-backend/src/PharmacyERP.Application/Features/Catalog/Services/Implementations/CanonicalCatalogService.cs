@@ -378,7 +378,27 @@ public class CanonicalCatalogService : ICanonicalCatalogService
                     };
 
                     await _auditLogger.LogAsync("UPDATE", "catalog", "PRODUCT", product.ProductId, beforeData, afterData, null, AuditActorType.AI_ASSISTED, request.SourcePromptId, ct);
-                    await _outboxService.EnqueueAsync("catalog.product.updated", null, new { ProductId = product.ProductId, product.Sku, product.Name, product.IsActive }, "1.0", ct);
+                    await _outboxService.EnqueueAsync(
+                        "catalog.product.updated",
+                        null,
+                        new
+                        {
+                            ProductId = product.ProductId,
+                            product.CategoryId,
+                            product.Sku,
+                            product.Barcode,
+                            product.Name,
+                            product.GenericName,
+                            product.BrandName,
+                            product.BaseUomCode,
+                            product.TaxRate,
+                            product.ImageUrl,
+                            product.LotTrackingRequired,
+                            product.ExpiryAlertDays,
+                            product.IsActive
+                        },
+                        "1.0",
+                        ct);
 
                     targetEntityId = product.ProductId;
                     entityType = "PRODUCT";

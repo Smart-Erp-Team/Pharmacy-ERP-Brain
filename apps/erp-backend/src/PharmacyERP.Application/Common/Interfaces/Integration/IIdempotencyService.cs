@@ -10,5 +10,6 @@ public interface IIdempotencyService
 {
     Task<IdempotencyCheckResult<TResponse>> CheckAsync<TRequest, TResponse>(string operationScope, string idempotencyKey, Guid? branchId, TRequest requestPayload, CancellationToken ct = default);
     Task<IdempotencyCheckResult<TResponse>> CheckGlobalAsync<TRequest, TResponse>(string operationScope, string idempotencyKey, TRequest requestPayload, CancellationToken ct = default);
+    Task AcquireGlobalLockAsync(string operationScope, string idempotencyKey, CancellationToken ct = default);
     Task PersistResponseAsync<TRequest, TResponse>(string operationScope, string idempotencyKey, Guid? branchId, TRequest requestPayload, TResponse responseBody, CancellationToken ct = default);
 }

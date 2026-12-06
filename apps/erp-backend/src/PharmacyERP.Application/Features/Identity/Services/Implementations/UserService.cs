@@ -54,7 +54,7 @@ public sealed class UserService : IUserService
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            var user = await _users.GetByIdWithAccessAsync(organizationId, userId, ct);
+            var user = await _users.GetByIdWithAccessReadOnlyAsync(organizationId, userId, ct);
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             if (user is null) return IdentityResults.Failure<UserDto>(ErrorCode.NOT_FOUND, ErrorMessages.UserNotFound);
             var authorizationResult = _authorizer.AuthorizeRead(user);
@@ -86,7 +86,7 @@ public sealed class UserService : IUserService
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            var employee = await _employees.GetByIdAsync(organizationId, normalizedRequest.EmployeeId, ct);
+            var employee = await _employees.GetByIdReadOnlyAsync(organizationId, normalizedRequest.EmployeeId, ct);
             if (employee is null || !employee.IsActive)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -149,12 +149,13 @@ public sealed class UserService : IUserService
             await _users.ReplaceBranchAccessAsync(organizationId, user.UserId, normalizedRequest.BranchScope == BranchScope.ALL ? Array.Empty<Guid>() : normalizedRequest.BranchIds, ct);
             await _audit.LogAsync("user.created", "identity", "USER_ACCOUNT", user.UserId, null,
                 new { user.EmployeeId, user.Username, user.Role, user.BranchScope }, employee.BranchId, ct: ct);
-            await _outbox.EnqueueAsync("identity.user.created", employee.BranchId,
-                new { user.UserId, user.EmployeeId, user.Role }, ct: ct);
-
             var assignedBranchIds = normalizedRequest.BranchScope == BranchScope.ALL
                 ? Array.Empty<Guid>()
                 : normalizedRequest.BranchIds.Distinct().ToArray();
+
+            await _outbox.EnqueueAsync("identity.user.created", employee.BranchId,
+                new { user.UserId, user.EmployeeId, user.Role, user.BranchScope, AssignedBranchIds = assignedBranchIds }, ct: ct);
+
             var dto = new UserDto(user.UserId, user.EmployeeId, user.OrganizationId,
                 user.Username, user.Role, user.BranchScope, user.IsActive, assignedBranchIds,
                 user.LastLoginAt, user.LockoutEnd, user.AccessFailedCount);
@@ -272,10 +273,13 @@ public sealed class UserService : IUserService
                 user.RotateSecurityStamp(_clock.UtcNow);
                 await _tokens.RevokeAllUserTokensAsync(organizationId, userId, _clock.UtcNow, ct);
             }
+            var outboxAssignedBranchIds = effectiveScope == BranchScope.ALL
+                ? Array.Empty<Guid>()
+                : effectiveBranchIds.Distinct().ToArray();
             await _audit.LogAsync("user.updated", "identity", "USER_ACCOUNT", user.UserId, null,
-                new { user.Role, user.BranchScope, user.IsActive }, user.Employee.BranchId, ct: ct);
+                new { user.Role, user.BranchScope, user.IsActive, AssignedBranchIds = outboxAssignedBranchIds }, user.Employee.BranchId, ct: ct);
             await _outbox.EnqueueAsync("identity.user.updated", user.Employee.BranchId,
-                new { user.UserId, user.Role, user.BranchScope, user.IsActive }, ct: ct);
+                new { user.UserId, user.Role, user.BranchScope, user.IsActive, AssignedBranchIds = outboxAssignedBranchIds }, ct: ct);
 
             var dto = UserDtoMapper.From(user);
             await _idempotency.PersistResponseAsync("identity.user.update", idempotencyKey, null, idempotencyPayload, dto, ct);

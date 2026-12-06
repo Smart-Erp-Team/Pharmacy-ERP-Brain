@@ -81,4 +81,13 @@ public sealed class BranchEnrollment
         // Only mark the enrollment token as consumed after all runtime credential validations pass.
         UsedAt = now;
     }
+
+    /// <summary>
+    /// Revokes an active runtime sync credential when superseded by a newer enrollment redemption.
+    /// </summary>
+    public void RevokeRuntimeCredential(DateTimeOffset revokedAt)
+    {
+        RuntimeCredentialHash = null;
+        RuntimeCredentialExpiresAt = revokedAt;
+    }
 }

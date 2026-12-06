@@ -85,6 +85,10 @@ public sealed class Stage2RuntimeModeGuardAndAuthzTests
     [InlineData("POST", "/api/v1/users")]
     [InlineData("POST", "/api/v1/employees")]
     [InlineData("POST", "/api/v1/products")]
+    [InlineData("POST", "/api/v1/inventory/locations")]
+    [InlineData("POST", "/api/v1/inventory/locations/")]
+    [InlineData("PATCH", "/api/v1/inventory/locations/11111111-1111-1111-1111-111111111111")]
+    [InlineData("PUT", "/api/v1/products/11111111-1111-1111-1111-111111111111/reorder-rule/")]
     public async Task RuntimeModeGuard_BranchLocalMode_BlocksCloudOnlyEndpoints_With404ErrorEnvelope(string method, string path)
     {
         var (statusCode, nextCalled, envelope) = await ExecuteRuntimeModeGuardAsync(ErpRuntimeMode.BranchLocal, method, path);
@@ -106,6 +110,7 @@ public sealed class Stage2RuntimeModeGuardAndAuthzTests
     [InlineData("GET", "/api/v1/sales-invoices")]
     [InlineData("GET", "/api/v1/sales-returns")]
     [InlineData("POST", "/api/v1/sales-returns")]
+    [InlineData("GET", "/api/v1/inventory/locations")]
     public async Task RuntimeModeGuard_BranchLocalMode_AllowsCapabilitiesAndAllSalesVerbs(string method, string path)
     {
         var (_, nextCalled, envelope) = await ExecuteRuntimeModeGuardAsync(ErpRuntimeMode.BranchLocal, method, path);

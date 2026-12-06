@@ -1,3 +1,7 @@
+using System.Security;
+using System.Xml;
+using System.Xml.Linq;
+using Microsoft.AspNetCore.DataProtection;
 using PharmacyERP.Infrastructure.Auth;
 using PharmacyERP.Infrastructure.BackgroundServices;
 using PharmacyERP.Infrastructure.Extensions;
@@ -9,6 +13,7 @@ using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Identity;
 using PharmacyERP.Infrastructure.Persistence.UoW;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Inventory;
+using PharmacyERP.Infrastructure.Security;
 
 namespace PharmacyERP.Infrastructure;
 
@@ -18,6 +23,12 @@ public static class DependencyInjection
     {
         services.AddHttpContextAccessor();
         services.AddMemoryCache();
+        var dataProtectionBuilder = services.AddDataProtection()
+            .SetApplicationName("PharmacyERP");
+        if (!CanUseFileSystemDataProtectionKeys())
+        {
+            dataProtectionBuilder.UseEphemeralDataProtectionProvider();
+        }
 
         services.AddScoped<ITenantContext, TenantContext>();
         services.AddScoped<ICurrentUser, CurrentUser>();
@@ -64,6 +75,7 @@ public static class DependencyInjection
         services.AddScoped<IEmployeeRepository, EmployeeRepository>();
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IBranchEnrollmentRepository, BranchEnrollmentRepository>();
+        services.AddSingleton<IEnrollmentTokenProtector, DataProtectionEnrollmentTokenProtector>();
         services.AddScoped<IUserRefreshTokenRepository, UserRefreshTokenRepository>();
         services.AddSingleton<JwksKeyProvider>();
         services.AddSingleton<IUserSecurityStampValidator, UserSecurityStampValidator>();
@@ -94,5 +106,39 @@ public static class DependencyInjection
         services.AddCanonicalStage2InfrastructureServices();
 
         return services;
+    }
+
+    private static bool CanUseFileSystemDataProtectionKeys()
+    {
+        try
+        {
+            var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrWhiteSpace(localAppData))
+            {
+                return false;
+            }
+
+            var keyDir = Path.Combine(localAppData, "ASP.NET", "DataProtection-Keys");
+            Directory.CreateDirectory(keyDir);
+
+            // Guard against any pre-existing unreadable/corrupt XML key files poisoning the key ring.
+            foreach (var xmlPath in Directory.EnumerateFiles(keyDir, "*.xml"))
+            {
+                XDocument.Load(xmlPath);
+            }
+
+            // Probe write+atomic-move strictly using non-.xml extensions so concurrent readers
+            // never observe a transient probe file in FileSystemXmlRepository.GetAllElements().
+            var probePath = Path.Combine(keyDir, $".probe-{Guid.NewGuid():N}.tmp");
+            var targetPath = Path.Combine(keyDir, $".probe-{Guid.NewGuid():N}.tmp2");
+            File.WriteAllText(probePath, "probe");
+            File.Move(probePath, targetPath, overwrite: true);
+            File.Delete(targetPath);
+            return true;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or SecurityException or XmlException)
+        {
+            return false;
+        }
     }
 }

@@ -45,6 +45,7 @@ internal static class DevSeedConstants
     public const string BackroomBulkCode = "BACKROOM-BULK";
     public const string ColdChainCode = "COLD-CHAIN";
     public const string QuarantineCode = "MAIN-QUARANTINE";
+    public const string ScrapCode = "MAIN-SCRAP";
 
     // Stage 2 Document Numbers & Deterministic Keys — Tenant 1: MedCare Downtown
     public const string MedCarePosOrder1No = "POS-MED-DT-0001";

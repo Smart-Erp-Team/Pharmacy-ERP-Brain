@@ -14,9 +14,11 @@ public sealed class SyncPullService : ISyncPullService
 
     private static readonly HashSet<string> CrossBranchIdentityEventTypes = new(StringComparer.OrdinalIgnoreCase)
     {
+        "identity.user.created",
         "identity.user.updated",
         "identity.user.password_reset",
-        "identity.user.sessions_revoked"
+        "identity.user.sessions_revoked",
+        "identity.employee.updated"
     };
 
     private static readonly string[] BranchLocalEchoEventPrefixes =
@@ -103,7 +105,7 @@ public sealed class SyncPullService : ISyncPullService
         var enrolledBranchId = authenticatedContext.BranchId;
 
         SyncBranchBootstrapData? snapshot;
-        await _unitOfWork.BeginTransactionAsync(ct);
+        await _unitOfWork.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         try
         {
             snapshot = await _snapshotRepository.GetBranchBootstrapDataAsync(
@@ -219,7 +221,7 @@ public sealed class SyncPullService : ISyncPullService
 
             var minAvailableFloor = Math.Max(_minRetainedEventSequence, dbRetentionFloor);
 
-            if (requestedSequence > 0 && requestedSequence < minAvailableFloor)
+            if (minAvailableFloor > 0 && requestedSequence < minAvailableFloor)
             {
                 return Result<SyncChangesResponse>.Failure(
                     ErrorCode.SYNC_CURSOR_EXPIRED,

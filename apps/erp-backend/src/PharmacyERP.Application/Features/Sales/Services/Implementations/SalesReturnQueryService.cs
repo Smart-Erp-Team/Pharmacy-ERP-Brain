@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Common.Extensions;
+
 namespace PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 /// <summary>
@@ -38,6 +40,13 @@ public sealed class SalesReturnQueryService : ISalesReturnQueryService
                 ErrorMessages.Unauthorized);
         }
 
+        if (!IsOperationalReader())
+        {
+            return Result<PagedResult<SalesReturnSummaryDto>>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
         // Validate input parameters before evaluating branch access so malformed filters fail with 422.
         var validationErrors = ValidateFilter(filter);
         if (validationErrors.Count > 0)
@@ -55,10 +64,7 @@ public sealed class SalesReturnQueryService : ISalesReturnQueryService
                 ErrorMessages.ForbiddenBranch);
         }
 
-        IReadOnlyCollection<Guid>? allowedBranchIds =
-            string.Equals(_currentUser.BranchScope, "ALL", StringComparison.OrdinalIgnoreCase)
-                ? null
-                : _currentUser.AuthorizedBranchIds;
+        IReadOnlyCollection<Guid>? allowedBranchIds = _currentUser.GetAllowedOperationalBranchIds();
 
         var organizationId = _tenantContext.OrganizationId.Value;
 
@@ -98,6 +104,13 @@ public sealed class SalesReturnQueryService : ISalesReturnQueryService
             return Result<SalesReturnDetailDto>.Failure(
                 ErrorCode.UNAUTHORIZED,
                 ErrorMessages.Unauthorized);
+        }
+
+        if (!IsOperationalReader())
+        {
+            return Result<SalesReturnDetailDto>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
         }
 
         if (returnId == Guid.Empty)
@@ -143,6 +156,11 @@ public sealed class SalesReturnQueryService : ISalesReturnQueryService
             }
         }
     }
+
+    private bool IsOperationalReader() =>
+        string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(_currentUser.Role, UserRole.Cashier.ToString(), StringComparison.OrdinalIgnoreCase);
 
     private static List<ApiErrorDetailDto> ValidateFilter(SalesReturnQueryFilter filter)
     {

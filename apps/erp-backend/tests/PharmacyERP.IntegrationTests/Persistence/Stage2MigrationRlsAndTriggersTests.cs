@@ -22,15 +22,16 @@ public sealed class Stage2MigrationRlsAndTriggersTests
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
-        // 1. Verify all 3 migrations were applied in order.
+        // 1. Verify all 4 migrations were applied in order.
         var appliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(3, appliedMigrations.Count);
+        Assert.Equal(4, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
+        Assert.Contains(appliedMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
 
         // 2. Verify DatabaseSecurityStartupCheck passes across all 31 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
@@ -40,22 +41,17 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         {
             await adminConn.OpenAsync();
 
-            var salesAndSyncTables = new[]
+            var fullCrudTables = new[]
             {
                 "sales.\"SALES_ORDER\"",
                 "sales.\"SALES_ORDER_LINE\"",
-                "sales.\"SALES_INVOICE\"",
-                "sales.\"SALES_INVOICE_LINE\"",
-                "sales.\"SALES_PAYMENT\"",
                 "sales.\"SALES_RETURN\"",
                 "sales.\"SALES_RETURN_LINE\"",
-                "sales.\"SALES_REFUND\"",
                 "integration.\"SYNC_OUTBOX\"",
-                "integration.\"SYNC_INBOX\"",
                 "integration.\"SYNC_BRANCH_CURSOR\""
             };
 
-            foreach (var table in salesAndSyncTables)
+            foreach (var table in fullCrudTables)
             {
                 Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "SELECT"));
                 Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "INSERT"));
@@ -63,14 +59,34 @@ public sealed class Stage2MigrationRlsAndTriggersTests
                 Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "DELETE"));
             }
 
-            // AUDIT_LOG must remain strictly append-only (SELECT + INSERT only; no UPDATE or DELETE).
-            Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "integration.\"AUDIT_LOG\"", "SELECT"));
-            Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "integration.\"AUDIT_LOG\"", "INSERT"));
-            Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "integration.\"AUDIT_LOG\"", "UPDATE"));
-            Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "integration.\"AUDIT_LOG\"", "DELETE"));
+            // SALES_INVOICE and SYNC_INBOX allow SELECT/INSERT/UPDATE only (no DELETE).
+            foreach (var table in new[] { "sales.\"SALES_INVOICE\"", "integration.\"SYNC_INBOX\"" })
+            {
+                Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "SELECT"));
+                Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "INSERT"));
+                Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "UPDATE"));
+                Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "DELETE"));
+            }
+
+            // Append-only sales tables and AUDIT_LOG allow SELECT + INSERT only (no UPDATE or DELETE).
+            var appendOnlyTables = new[]
+            {
+                "sales.\"SALES_INVOICE_LINE\"",
+                "sales.\"SALES_PAYMENT\"",
+                "sales.\"SALES_REFUND\"",
+                "integration.\"AUDIT_LOG\""
+            };
+
+            foreach (var table in appendOnlyTables)
+            {
+                Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "SELECT"));
+                Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "INSERT"));
+                Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "UPDATE"));
+                Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "DELETE"));
+            }
         }
 
-        // 4. Roll back Stage2SalesAndOfflineSync via Down(), verify teardown, and re-apply cleanly.
+        // 4. Roll back Stage2GlobalAuditHardening & Stage2SalesAndOfflineSync via Down(), verify teardown, and re-apply cleanly.
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             var migrator = migratorContext.GetService<IMigrator>();
@@ -82,6 +98,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
         Assert.Equal(2, postRollbackMigrations.Count);
         Assert.DoesNotContain(postRollbackMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
+        Assert.DoesNotContain(postRollbackMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
 
         var salesOrderRegclass = await ExecuteScalarAsync<string?>(
             testDb.AdminConnectionString,
@@ -96,7 +113,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(3, reappliedMigrations.Count);
+        Assert.Equal(4, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }
@@ -150,14 +167,27 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE integration.\"SYNC_BRANCH_CURSOR\" SET last_issued_sequence = 99 WHERE branch_id = @id", ("@id", tenantA.BranchId)));
 
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM sales.\"SALES_ORDER\" WHERE sales_order_id = @id", ("@id", salesGraphA.OrderId)));
-            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM sales.\"SALES_INVOICE\" WHERE invoice_id = @id", ("@id", salesGraphA.InvoiceId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM sales.\"SALES_RETURN\" WHERE return_id = @id", ("@id", salesGraphA.ReturnId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM integration.\"SYNC_OUTBOX\" WHERE operation_id = @id", ("@id", salesGraphA.SyncOutboxOperationId)));
-            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM integration.\"SYNC_INBOX\" WHERE operation_id = @id", ("@id", salesGraphA.SyncInboxOperationId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM integration.\"SYNC_BRANCH_CURSOR\" WHERE branch_id = @id", ("@id", tenantA.BranchId)));
 
             await tx.RollbackAsync();
         }
+
+        // Least-privilege grant checks: erp_app is denied DELETE on SALES_INVOICE & SYNC_INBOX (42501).
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenantB.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_INVOICE\" WHERE invoice_id = @id;",
+            ("@id", salesGraphA.InvoiceId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenantB.OrganizationId,
+            "42501",
+            "DELETE FROM integration.\"SYNC_INBOX\" WHERE operation_id = @id;",
+            ("@id", salesGraphA.SyncInboxOperationId));
 
         // Cross-tenant INSERT attempts as Tenant B targeting Tenant A's organization_id must fail with 42501.
         await AssertSqlStateAsync(
@@ -407,7 +437,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var tenant = await SeedBaseTenantGraphAsync(testDb.AdminConnectionString, "IMM");
         var graph = await SeedSalesAndSyncRowsAsync(testDb.AdminConnectionString, tenant, "IMM1");
 
-        // 1. SALES_INVOICE: financial snapshot UPDATE and DELETE fail (P0001); settlement projection UPDATE succeeds.
+        // 1. SALES_INVOICE: financial snapshot UPDATE fails (P0001); DELETE fails with 42501 as erp_app and P0001 as erp_migrator; settlement projection UPDATE succeeds.
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenant.OrganizationId,
@@ -417,6 +447,13 @@ public sealed class Stage2MigrationRlsAndTriggersTests
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_INVOICE\" WHERE invoice_id = @id;",
+            ("@id", graph.InvoiceId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_INVOICE\" WHERE invoice_id = @id;",
@@ -442,16 +479,30 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             Assert.Equal(1, updatedRows);
         }
 
-        // 2. SALES_INVOICE_LINE, SALES_PAYMENT, SALES_REFUND: both UPDATE and DELETE fail (P0001).
+        // 2. SALES_INVOICE_LINE, SALES_PAYMENT, SALES_REFUND: erp_app fails with 42501 and triggers enforce P0001 for table owner.
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "UPDATE sales.\"SALES_INVOICE_LINE\" SET discount_amount = 1 WHERE invoice_line_id = @id;",
+            ("@id", graph.InvoiceLineId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_INVOICE_LINE\" WHERE invoice_line_id = @id;",
+            ("@id", graph.InvoiceLineId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "UPDATE sales.\"SALES_INVOICE_LINE\" SET discount_amount = 1 WHERE invoice_line_id = @id;",
             ("@id", graph.InvoiceLineId));
 
         await AssertSqlStateAsync(
-            testDb.AppConnectionString,
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_INVOICE_LINE\" WHERE invoice_line_id = @id;",
@@ -460,12 +511,26 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenant.OrganizationId,
-            "P0001",
+            "42501",
             "UPDATE sales.\"SALES_PAYMENT\" SET note = 'tampered' WHERE payment_id = @id;",
             ("@id", graph.PaymentId));
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_PAYMENT\" WHERE payment_id = @id;",
+            ("@id", graph.PaymentId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            "UPDATE sales.\"SALES_PAYMENT\" SET note = 'tampered' WHERE payment_id = @id;",
+            ("@id", graph.PaymentId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_PAYMENT\" WHERE payment_id = @id;",
@@ -474,12 +539,26 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenant.OrganizationId,
-            "P0001",
+            "42501",
             "UPDATE sales.\"SALES_REFUND\" SET amount = 99.00 WHERE refund_id = @id;",
             ("@id", graph.RefundId));
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_REFUND\" WHERE refund_id = @id;",
+            ("@id", graph.RefundId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            "UPDATE sales.\"SALES_REFUND\" SET amount = 99.00 WHERE refund_id = @id;",
+            ("@id", graph.RefundId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_REFUND\" WHERE refund_id = @id;",
@@ -547,6 +626,92 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             "P0001",
             "UPDATE integration.\"SYNC_INBOX\" SET result_code = NULL WHERE operation_id = @id;",
             ("@id", graph.SyncInboxOperationId));
+
+        // 5. GA-016: SYNC_INBOX DELETE blocked by least-privilege grant (42501 for erp_app) and trigger (P0001 for migrator).
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "DELETE FROM integration.\"SYNC_INBOX\" WHERE operation_id = @id;",
+            ("@id", graph.SyncInboxOperationId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            "DELETE FROM integration.\"SYNC_INBOX\" WHERE operation_id = @id;",
+            ("@id", graph.SyncInboxOperationId));
+
+        // 6. GA-017: Post-commit INSERT into already-committed SALES_INVOICE or POSTED SALES_RETURN fails at COMMIT (P0001).
+        var extraOrderLineId = Guid.NewGuid();
+        await ExecuteAdminNonQueryAsync(
+            testDb.AdminConnectionString,
+            @"INSERT INTO sales.""SALES_ORDER_LINE"" (order_line_id, organization_id, sales_order_id, product_id, product_uom_id, entered_qty, conversion_snapshot, quantity_base, unit_price_snapshot, discount_amount, tax_rate_snapshot, tax_amount_snapshot, line_total, created_at, updated_at)
+              VALUES (@lineId, @orgId, @orderId, @prodId, @uomId, 1.0000, 1.000000, 1.0000, 100.0000, 0.00, 0.0000, 0.00, 100.00, NOW(), NOW());",
+            ("@lineId", extraOrderLineId),
+            ("@orgId", tenant.OrganizationId),
+            ("@orderId", graph.OrderId),
+            ("@prodId", tenant.ProductId),
+            ("@uomId", tenant.ProductUomId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            @"INSERT INTO sales.""SALES_INVOICE_LINE"" (invoice_line_id, organization_id, invoice_id, source_order_line_id, product_id, product_uom_id, entered_qty, conversion_snapshot, quantity_base, unit_price_snapshot, discount_amount, tax_rate_snapshot, tax_amount, net_amount, line_total, unit_cost_snapshot)
+              VALUES (@id, @orgId, @invId, @ordLineId, @prodId, @uomId, 1.0000, 1.000000, 1.0000, 100.0000, 0.00, 0.0000, 0.00, 100.00, 100.00, 50.0000);",
+            ("@id", Guid.NewGuid()),
+            ("@orgId", tenant.OrganizationId),
+            ("@invId", graph.InvoiceId),
+            ("@ordLineId", extraOrderLineId),
+            ("@prodId", tenant.ProductId),
+            ("@uomId", tenant.ProductUomId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            @"INSERT INTO sales.""SALES_RETURN_LINE"" (return_line_id, organization_id, return_id, invoice_id, branch_id, invoice_line_id, product_id, batch_id, destination_location_id, quantity_base, refund_amount, disposition)
+              VALUES (@id, @orgId, @retId, @invId, @branchId, @invLineId, @prodId, @batchId, @locId, 1.0000, 10.00, 'RESTOCK');",
+            ("@id", Guid.NewGuid()),
+            ("@orgId", tenant.OrganizationId),
+            ("@retId", graph.ReturnId),
+            ("@invId", graph.InvoiceId),
+            ("@branchId", tenant.BranchId),
+            ("@invLineId", graph.InvoiceLineId),
+            ("@prodId", tenant.ProductId),
+            ("@batchId", tenant.BatchId),
+            ("@locId", tenant.LocationId));
+
+        // 7. GA-015: Reassigning a DRAFT INVENTORY_TXN_LINE to a POSTED INVENTORY_TXN via UPDATE fails with P0001.
+        var postedTxnId = Guid.NewGuid();
+        var draftTxnId = Guid.NewGuid();
+        var draftLineId = Guid.NewGuid();
+        await ExecuteAdminNonQueryAsync(
+            testDb.AdminConnectionString,
+            @"INSERT INTO inventory.""INVENTORY_TXN"" (inventory_txn_id, organization_id, branch_id, transaction_no, transaction_type, status, idempotency_key, created_by_employee_id, created_at, posted_at)
+              VALUES (@postedId, @orgId, @branchId, 'TXN-POSTED-GA015', 'ADJUSTMENT_IN', 'POSTED', 'idem-ga015-posted', @empId, NOW(), NOW()),
+                     (@draftId, @orgId, @branchId, 'TXN-DRAFT-GA015', 'ADJUSTMENT_IN', 'DRAFT', 'idem-ga015-draft', @empId, NOW(), NULL);
+              INSERT INTO inventory.""INVENTORY_TXN_LINE"" (inventory_txn_line_id, organization_id, inventory_txn_id, branch_id, product_id, location_id, batch_id, product_uom_id, entered_qty, conversion_snapshot, quantity_delta_base, unit_cost_base)
+              VALUES (@lineId, @orgId, @draftId, @branchId, @prodId, @locId, @batchId, @uomId, 1.0000, 1.000000, 1.0000, 50.0000);",
+            ("@postedId", postedTxnId),
+            ("@draftId", draftTxnId),
+            ("@lineId", draftLineId),
+            ("@orgId", tenant.OrganizationId),
+            ("@branchId", tenant.BranchId),
+            ("@empId", tenant.EmployeeId),
+            ("@prodId", tenant.ProductId),
+            ("@locId", tenant.LocationId),
+            ("@batchId", tenant.BatchId),
+            ("@uomId", tenant.ProductUomId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            "UPDATE inventory.\"INVENTORY_TXN_LINE\" SET inventory_txn_id = @postedId WHERE inventory_txn_line_id = @lineId;",
+            ("@postedId", postedTxnId),
+            ("@lineId", draftLineId));
     }
 
     private static async Task<MigratedThrowawayDatabase> ProvisionMigratedDatabaseAsync()

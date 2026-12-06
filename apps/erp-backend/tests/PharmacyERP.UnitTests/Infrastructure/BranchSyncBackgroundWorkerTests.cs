@@ -232,7 +232,7 @@ public sealed class BranchSyncBackgroundWorkerTests
         });
 
         using var eventPayload = JsonDocument.Parse(
-            $"{{\"product_id\":\"{productId:D}\",\"name\":\"Updated Product Name\",\"tax_rate\":0.05,\"is_active\":false}}");
+            $"{{\"product_id\":\"{productId:D}\",\"category_id\":\"{categoryId:D}\",\"base_uom_code\":\"BOX\",\"name\":\"Updated Product Name\",\"tax_rate\":0.05,\"is_active\":false}}");
         var changePage = new SyncChangesResponse(
             orgId,
             branchId,
@@ -948,7 +948,7 @@ public sealed class BranchSyncBackgroundWorkerTests
 
         // 1. Missing remote ASSIGNED user update + password_reset + sessions_revoked -> NO redundant bootstrap refresh.
         using var remoteAssignedUpdate = JsonDocument.Parse(
-            $"{{\"user_id\":\"{remoteAssignedUserId:D}\",\"role\":\"Cashier\",\"branch_scope\":\"ASSIGNED\",\"is_active\":false}}");
+            $"{{\"user_id\":\"{remoteAssignedUserId:D}\",\"role\":\"Cashier\",\"branch_scope\":\"ASSIGNED\",\"is_active\":false,\"assigned_branch_ids\":[\"{Guid.NewGuid():D}\"]}}");
         using var remoteRevoke = JsonDocument.Parse($"{{\"user_id\":\"{remoteAssignedUserId:D}\"}}");
         var remoteOnlyCursor = SyncValidators.EncodeChangesCursor(22);
 
@@ -1346,6 +1346,9 @@ public sealed class BranchSyncBackgroundWorkerTests
             HasActiveTransaction = true;
             return Task.CompletedTask;
         }
+
+        public Task BeginTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken ct = default)
+            => BeginTransactionAsync(ct);
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default) => _dbContext.SaveChangesAsync(ct);
 

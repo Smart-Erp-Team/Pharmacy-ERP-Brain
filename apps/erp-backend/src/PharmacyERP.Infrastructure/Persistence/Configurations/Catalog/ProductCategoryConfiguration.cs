@@ -26,6 +26,12 @@ public sealed class ProductCategoryConfiguration : IEntityTypeConfiguration<Prod
         builder.HasIndex(x => new { x.OrganizationId, x.ParentCategoryId, x.IsActive });
         builder.HasIndex(x => new { x.OrganizationId, x.Name });
 
+        builder.HasOne<Organization>()
+               .WithMany()
+               .HasForeignKey(x => x.OrganizationId)
+               .HasPrincipalKey(o => o.OrganizationId)
+               .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasOne(x => x.Parent)
                .WithMany(x => x.Children)
                .HasForeignKey(x => new { x.OrganizationId, x.ParentCategoryId })

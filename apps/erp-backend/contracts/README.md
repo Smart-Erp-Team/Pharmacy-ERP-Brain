@@ -209,7 +209,8 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `POST/PATCH /api/v1/users*`, `POST/PATCH /api/v1/employees*` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/product-categories*`, `GET /api/v1/products*`, `GET .../reorder-rule` | Allowed | Allowed |
 | `POST/PATCH /api/v1/product-categories*`, `POST/PATCH /api/v1/products*`, `PUT .../reorder-rule` | Allowed | **`404 NOT_FOUND`** |
-| `GET/POST/PATCH /api/v1/inventory/locations*` | Allowed | Allowed |
+| `GET /api/v1/inventory/locations` | Allowed | Allowed |
+| `POST/PATCH /api/v1/inventory/locations*` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/inventory/batches`, `/balances`, `/summary`, `/transactions` | Allowed | Allowed |
 | `POST /api/v1/inventory/adjustments` | **`404 NOT_FOUND`** | Allowed |
 | `GET /api/v1/sales-orders*`, `GET /api/v1/sales-invoices*`, `GET /api/v1/sales-returns*` | Allowed | Allowed |
@@ -263,18 +264,18 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 34 | Catalog | `GET /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | `Admin,Pharmacist,Cashier` + branch | Both | None | `200` `ReorderRuleDto` | `401`, `403`, `404` |
 | 35 | Catalog | `PUT /api/v1/branches/{branchId}/products/{productId}/reorder-rule` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `200` `ReorderRuleDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 36 | Inventory | `GET /api/v1/inventory/locations` | `Admin,Pharmacist,Cashier` + branch | Both | None | `200` `PagedResult<InventoryLocationDto>` | `401`, `403`, `422` |
-| 37 | Inventory | `POST /api/v1/inventory/locations` | `Admin,Pharmacist` + branch | Both | Header/Body | `201` `InventoryLocationDto` + `Location` | `400`, `401`, `403`, `409`, `422` |
-| 38 | Inventory | `PATCH /api/v1/inventory/locations/{id}` | `Admin,Pharmacist` + branch | Both | Header/Body | `200` `InventoryLocationDto` | `400`, `401`, `403`, `404`, `409`, `422` |
-| 39 | Inventory | `GET /api/v1/inventory/batches` | `[Authorize]` (org-scoped) | Both | None | `200` `PagedResult<InventoryBatchDto>` | `401`, `422` |
-| 40 | Inventory | `GET /api/v1/inventory/balances` | `[Authorize]` + branch | Both | None | `200` `PagedResult<StockBalanceDto>` | `401`, `403`, `422` |
-| 41 | Inventory | `GET /api/v1/inventory/summary` | `[Authorize]` + branch | Both | None | `200` `InventorySummaryDto` | `401`, `403`, `422` |
+| 37 | Inventory | `POST /api/v1/inventory/locations` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `201` `InventoryLocationDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 38 | Inventory | `PATCH /api/v1/inventory/locations/{id}` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `200` `InventoryLocationDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 39 | Inventory | `GET /api/v1/inventory/batches` | `Admin,Pharmacist,Cashier` (org-scoped; rejects `CanonicalReader`) | Both | None | `200` `PagedResult<InventoryBatchDto>` | `401`, `403`, `422` |
+| 40 | Inventory | `GET /api/v1/inventory/balances` | `Admin,Pharmacist,Cashier` + branch (rejects `CanonicalReader`) | Both | None | `200` `PagedResult<StockBalanceDto>` | `401`, `403`, `422` |
+| 41 | Inventory | `GET /api/v1/inventory/summary` | `Admin,Pharmacist,Cashier` + branch (rejects `CanonicalReader`) | Both | None | `200` `InventorySummaryDto` | `401`, `403`, `422` |
 | 42 | Inventory | `GET /api/v1/inventory/transactions` | `Admin,Pharmacist` + branch | Both | None | `200` `PagedResult<InventoryTxnDto>` | `401`, `403`, `422` |
 | 43 | Inventory | `POST /api/v1/inventory/adjustments` | `Admin,Pharmacist` + branch | **BranchLocal** | Header/Body | `201` `InventoryTxnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 44 | Canonical | `GET /api/v1/canonical/capabilities` | Public | Both | None | `200` `CanonicalCapabilitiesDto` | — |
 | 45 | Canonical | `GET /api/v1/canonical/products` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) | Cloud | None | `200` `PagedResult<CanonicalProductDto>` | `401`, `403`, `404`, `422` |
 | 46 | Canonical | `POST /api/v1/canonical/configuration/products` | `Admin,Pharmacist` | Cloud | Header/Body | `201`/`200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 47 | Canonical | `PUT /api/v1/canonical/configuration/reorder-rules` | `Admin,Pharmacist` + branch | Cloud | Header/Body | `200` `CanonicalWriteResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
-| 48 | Canonical | `GET /api/v1/canonical/inventory` | `Admin,Pharmacist` + branch | Cloud | None | `200` `PagedResult<CanonicalInventoryItemDto>` | `401`, `403`, `404`, `422` |
+| 48 | Canonical | `GET /api/v1/canonical/inventory` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalInventoryItemDto>` | `401`, `403`, `404`, `422` |
 | 49 | Sync | `POST /api/v1/sync/operations` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | Operation ID + seq | `200` `SyncOperationBatchResponse` | `400`, `401`, `403`, `404`, `422` |
 | 50 | Sync | `POST /api/v1/sync/operations/{operationId}/retry` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncOperationResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 51 | Sync | `GET /api/v1/sync/bootstrap` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncBootstrapResponse` | `401`, `403`, `404`, `422` |
@@ -544,13 +545,13 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
 
 #### 37. `POST /api/v1/inventory/locations`
-- **Auth:** `Admin,Pharmacist` + branch access. **Runtime:** Both (`Cloud` & `BranchLocal`). **Idempotency:** Header or body.
+- **Auth:** `Admin,Pharmacist` + branch access. **Runtime:** **`Cloud`-only** (`404 NOT_FOUND` on `BranchLocal` per `GA-018`; locations replicate one-way Cloud -> BranchLocal via Sync). **Idempotency:** Header or body.
 - **Request (`CreateInventoryLocationRequest`):** `branch_id` (`Guid`, non-empty req), `location_code` (req, <=30), `name` (req, <=100), `location_type` (`LocationType`), `is_sellable` (`bool`; MUST be `false` unless `location_type == "SELLABLE"`), `idempotency_key` (`string?`, <=100).
 - **Response (`201 Created`, `Location: /api/v1/inventory/locations/{location_id}`):** `InventoryLocationDto`.
 - **Errors:** `400`, `401`, `403`, `409 CONFLICT` (duplicate `location_code` in branch) / `IDEMPOTENCY_MISMATCH`, `422`.
 
 #### 38. `PATCH /api/v1/inventory/locations/{id}`
-- **Auth:** `Admin,Pharmacist` + branch access. **Runtime:** Both. **Idempotency:** Header or body.
+- **Auth:** `Admin,Pharmacist` + branch access. **Runtime:** **`Cloud`-only** (`404 NOT_FOUND` on `BranchLocal` per `GA-018`). **Idempotency:** Header or body.
 - **Request (`UpdateInventoryLocationRequest`, true partial PATCH):** `name?` (<=100, non-blank when set), `is_sellable?` (`true` rejected with `422` if `location_type != "SELLABLE"`), `is_active?`, `idempotency_key?` (<=100).
 - **Response (`200 OK`):** `InventoryLocationDto`.
 - **Errors:** `400`, `401`, `403`, `404`, `409 IDEMPOTENCY_MISMATCH`, `422`.

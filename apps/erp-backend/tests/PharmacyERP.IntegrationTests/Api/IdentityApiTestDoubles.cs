@@ -183,8 +183,10 @@ internal sealed class IdentityApiTestStore
         public Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
         {
             var user = Attach(store.Users.FirstOrDefault(x => x.OrganizationId == organizationId && x.UserId == userId));
+            var orgActive = store.Organizations.FirstOrDefault(o => o.OrganizationId == organizationId)?.IsActive ?? true;
+            var now = DateTimeOffset.UtcNow;
             return Task.FromResult<(bool IsActive, Guid SecurityStamp)?>(
-                user is null ? null : (user.IsActive && user.Employee.IsActive, user.SecurityStamp));
+                user is null ? null : (orgActive && user.IsActive && user.Employee.IsActive && (user.LockoutEnd == null || user.LockoutEnd <= now), user.SecurityStamp));
         }
 
         public Task<bool> ExistsByUsernameAsync(Guid organizationId, string normalizedUsername, CancellationToken ct = default)
@@ -246,9 +248,27 @@ internal sealed class IdentityApiTestStore
             if (enrollment is not null)
             {
                 var branch = store.Branches.First(x => x.OrganizationId == enrollment.OrganizationId && x.BranchId == enrollment.BranchId);
+                var org = store.Organizations.FirstOrDefault(o => o.OrganizationId == enrollment.OrganizationId);
+                if (org is not null)
+                {
+                    SetNavigation(branch, nameof(Branch.Organization), org);
+                }
                 SetNavigation(enrollment, nameof(BranchEnrollment.Branch), branch);
             }
             return Task.FromResult(enrollment);
+        }
+
+        public Task RevokeActiveRuntimeCredentialsAsync(Guid organizationId, Guid branchId, Guid excludeEnrollmentId, DateTimeOffset revokedAt, CancellationToken ct = default)
+        {
+            foreach (var prior in store.Enrollments.Where(x => x.OrganizationId == organizationId
+                && x.BranchId == branchId
+                && x.EnrollmentId != excludeEnrollmentId
+                && x.RuntimeCredentialExpiresAt.HasValue
+                && x.RuntimeCredentialExpiresAt.Value > revokedAt))
+            {
+                prior.RevokeRuntimeCredential(revokedAt);
+            }
+            return Task.CompletedTask;
         }
 
         public Task AddAsync(BranchEnrollment enrollment, CancellationToken ct = default)
@@ -370,6 +390,9 @@ internal sealed class IdentityApiTestUnitOfWork : IUnitOfWork
         HasActiveTransaction = true;
         return Task.CompletedTask;
     }
+
+    public Task BeginTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken ct = default)
+        => BeginTransactionAsync(ct);
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) => Task.FromResult(0);
     public Task CommitTransactionAsync(CancellationToken ct = default) { HasActiveTransaction = false; return Task.CompletedTask; }

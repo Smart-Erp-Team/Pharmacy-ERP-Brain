@@ -31,6 +31,7 @@ public sealed class DevDatabaseSeeder
         else
         {
             _logger.LogInformation("Stage 1 development seed data already exists; skipping Stage 1.");
+            await EnsureScrapLocationsAsync(ct);
         }
 
         if (await IsStage2AlreadySeededAsync(ct))
@@ -46,6 +47,94 @@ public sealed class DevDatabaseSeeder
         await SeedStage2SyncCursorsOnlyAsync(DevSeedConstants.GreenLeafOrgId, "GREENLEAF", ct);
 
         _logger.LogInformation("Stage 2 development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+    }
+
+    /// <summary>
+    /// Idempotently backfills <see cref="DevSeedConstants.ScrapCode"/> (<see cref="LocationType.SCRAP"/>)
+    /// across existing Stage 1 / Stage 2 seeded dev tenants when upgrading an older local database (GA-029).
+    /// </summary>
+    private async Task EnsureScrapLocationsAsync(CancellationToken ct)
+    {
+        var targets = new (Guid OrganizationId, string OrgCode)[]
+        {
+            (DevSeedConstants.MedCareOrgId, "MEDCARE"),
+            (DevSeedConstants.AlNourOrgId, "ALNOUR"),
+            (DevSeedConstants.GreenLeafOrgId, "GREENLEAF")
+        };
+
+        foreach (var (orgId, orgCode) in targets)
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var db = scope.ServiceProvider.GetRequiredService<PharmacyDbContext>();
+            var now = DateTimeOffset.UtcNow;
+
+            tenantContext.SetTenant(orgId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                var orgExists = await db.Organizations
+                    .AsNoTracking()
+                    .AnyAsync(o => o.OrganizationId == orgId, ct);
+                if (!orgExists)
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    continue;
+                }
+
+                var branches = await db.Branches
+                    .AsNoTracking()
+                    .Where(b => b.OrganizationId == orgId)
+                    .Select(b => new { b.BranchId, b.BranchCode })
+                    .ToListAsync(ct);
+
+                var existingScrapBranches = await db.InventoryLocations
+                    .AsNoTracking()
+                    .Where(l => l.OrganizationId == orgId && l.LocationCode == DevSeedConstants.ScrapCode)
+                    .Select(l => l.BranchId)
+                    .ToListAsync(ct);
+
+                var existingSet = existingScrapBranches.ToHashSet();
+                var addedCount = 0;
+
+                foreach (var branch in branches)
+                {
+                    if (existingSet.Contains(branch.BranchId))
+                    {
+                        continue;
+                    }
+
+                    var scrapLocation = InventoryLocation.Create(
+                        orgId,
+                        branch.BranchId,
+                        DevSeedConstants.ScrapCode,
+                        "Scrap & Disposal Bay",
+                        LocationType.SCRAP,
+                        isSellable: false,
+                        now);
+                    var locationId = DevSeedConstants.DeterministicGuid($"{orgCode}:loc:{branch.BranchCode}:{DevSeedConstants.ScrapCode}");
+                    SetPrivateProperty(scrapLocation, nameof(InventoryLocation.LocationId), locationId);
+                    await db.InventoryLocations.AddAsync(scrapLocation, ct);
+                    addedCount++;
+                }
+
+                if (addedCount > 0)
+                {
+                    await unitOfWork.SaveChangesAsync(ct);
+                    await unitOfWork.CommitTransactionAsync(ct);
+                }
+                else
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                }
+            }
+            catch
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
     }
 
     private async Task<bool> IsAlreadySeededAsync(CancellationToken ct)
@@ -465,7 +554,7 @@ public sealed class DevDatabaseSeeder
 
             await unitOfWork.SaveChangesAsync(ct);
 
-            // 6. Inventory Locations (4 per branch)
+            // 6. Inventory Locations (5 per branch, including MAIN-SCRAP for SCRAP returns)
             var locationsByBranch = new Dictionary<Guid, Dictionary<string, InventoryLocation>>();
             foreach (var b in branches)
             {
@@ -475,7 +564,8 @@ public sealed class DevDatabaseSeeder
                     (DevSeedConstants.MainSellableCode, "Main Dispensing Shelves", LocationType.SELLABLE, true),
                     (DevSeedConstants.BackroomBulkCode, "Backroom Bulk Storage", LocationType.SELLABLE, true),
                     (DevSeedConstants.ColdChainCode, "Cold Chain Refrigerator (2-8C)", LocationType.SELLABLE, true),
-                    (DevSeedConstants.QuarantineCode, "Quarantine & Expired Bay", LocationType.QUARANTINE, false)
+                    (DevSeedConstants.QuarantineCode, "Quarantine & Expired Bay", LocationType.QUARANTINE, false),
+                    (DevSeedConstants.ScrapCode, "Scrap & Disposal Bay", LocationType.SCRAP, false)
                 };
 
                 foreach (var locSpec in specs)

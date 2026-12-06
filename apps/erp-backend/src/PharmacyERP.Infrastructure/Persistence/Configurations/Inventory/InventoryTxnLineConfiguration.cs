@@ -30,6 +30,8 @@ public class InventoryTxnLineConfiguration : IEntityTypeConfiguration<InventoryT
 
         // Product-filtered transaction history index
         builder.HasIndex(x => new { x.OrganizationId, x.BranchId, x.ProductId, x.InventoryTxnId });
+        // Balance-key ledger history lookup index (used by batched OPENING_BALANCE checks)
+        builder.HasIndex(x => new { x.OrganizationId, x.BranchId, x.LocationId, x.BatchId }, "IX_INVENTORY_TXN_LINE_org_branch_loc_batch");
 
         // Check Constraints
         builder.ToTable(t =>

@@ -17,6 +17,7 @@ public class InventoryLocationService : IInventoryLocationService
     private readonly IIdempotencyService _idempotencyService;
     private readonly IAuditLogger _auditLogger;
     private readonly IOutboxService _outboxService;
+    private readonly IRuntimeModeProvider? _runtimeMode;
 
     public InventoryLocationService(
         IInventoryLocationRepository locationRepo,
@@ -26,7 +27,8 @@ public class InventoryLocationService : IInventoryLocationService
         IDateTimeProvider dateTimeProvider,
         IIdempotencyService idempotencyService,
         IAuditLogger auditLogger,
-        IOutboxService outboxService)
+        IOutboxService outboxService,
+        IRuntimeModeProvider? runtimeMode = null)
     {
         _locationRepo = locationRepo;
         _tenantContext = tenantContext;
@@ -36,10 +38,14 @@ public class InventoryLocationService : IInventoryLocationService
         _idempotencyService = idempotencyService;
         _auditLogger = auditLogger;
         _outboxService = outboxService;
+        _runtimeMode = runtimeMode;
     }
 
     public async Task<Result<InventoryLocationDto>> CreateAsync(CreateInventoryLocationRequest request, CancellationToken ct = default)
     {
+        if (_runtimeMode?.CurrentMode == ErpRuntimeMode.BranchLocal)
+            return Result<InventoryLocationDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
+
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
             return Result<InventoryLocationDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
 
@@ -126,6 +132,9 @@ public class InventoryLocationService : IInventoryLocationService
 
     public async Task<Result<InventoryLocationDto>> UpdateAsync(Guid locationId, UpdateInventoryLocationRequest request, CancellationToken ct = default)
     {
+        if (_runtimeMode?.CurrentMode == ErpRuntimeMode.BranchLocal)
+            return Result<InventoryLocationDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
+
         if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
             return Result<InventoryLocationDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
 
