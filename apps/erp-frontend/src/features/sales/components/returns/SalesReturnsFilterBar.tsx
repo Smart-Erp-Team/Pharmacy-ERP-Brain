@@ -1,0 +1,101 @@
+import { RotateCcw } from 'lucide-react';
+import { Button } from '../../../../components/ui/Button';
+import { Input } from '../../../../components/ui/Input';
+import { Select, type SelectOption } from '../../../../components/ui/Select';
+import type { Branch } from '../../../branches';
+
+export interface SalesReturnsFilterBarProps {
+  showBranchFilter: boolean;
+  branches: readonly Branch[];
+  branchesLoading: boolean;
+  branchId: string;
+  invoiceId: string;
+  fromDate: string;
+  toDate: string;
+  hasActiveFilters: boolean;
+  onBranchChange: (value: string) => void;
+  onInvoiceIdChange: (value: string) => void;
+  onFromDateChange: (value: string) => void;
+  onToDateChange: (value: string) => void;
+  onClearFilters: () => void;
+}
+
+export function SalesReturnsFilterBar({
+  showBranchFilter,
+  branches,
+  branchesLoading,
+  branchId,
+  invoiceId,
+  fromDate,
+  toDate,
+  hasActiveFilters,
+  onBranchChange,
+  onInvoiceIdChange,
+  onFromDateChange,
+  onToDateChange,
+  onClearFilters,
+}: SalesReturnsFilterBarProps) {
+  const branchOptions: SelectOption[] = [
+    {
+      value: '',
+      label: branchesLoading ? 'Loading branches...' : 'All branches',
+    },
+    ...branches.map((branch) => ({
+      value: branch.branch_id,
+      label: `${branch.branch_code} — ${branch.name}`,
+    })),
+  ];
+
+  return (
+    <div className="border-border flex flex-col gap-3 border-b p-4">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+        {showBranchFilter ? (
+          <Select
+            label="Branch"
+            aria-label="Filter by branch"
+            options={branchOptions}
+            value={branchId}
+            disabled={branchesLoading}
+            onChange={(event) => onBranchChange(event.target.value)}
+          />
+        ) : null}
+
+        <Input
+          label="Invoice ID"
+          aria-label="Filter by invoice ID"
+          placeholder="Filter by invoice UUID"
+          value={invoiceId}
+          onChange={(event) => onInvoiceIdChange(event.target.value)}
+        />
+
+        <Input
+          label="From date (UTC)"
+          aria-label="From date (UTC)"
+          type="date"
+          value={fromDate}
+          onChange={(event) => onFromDateChange(event.target.value)}
+        />
+
+        <Input
+          label="To date (UTC)"
+          aria-label="To date (UTC)"
+          type="date"
+          value={toDate}
+          onChange={(event) => onToDateChange(event.target.value)}
+        />
+      </div>
+
+      {hasActiveFilters ? (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            leadingIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
+            onClick={onClearFilters}
+          >
+            Clear filters
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

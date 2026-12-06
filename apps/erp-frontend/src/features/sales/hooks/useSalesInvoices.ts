@@ -1,0 +1,45 @@
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type {
+  ListSalesInvoicesParams,
+  NormalizedSalesInvoice,
+  NormalizedSalesInvoiceSummary,
+  PagedResult,
+} from '../../../types/api';
+import {
+  getSalesInvoiceById,
+  listSalesInvoices,
+} from '../api/salesInvoicesApi';
+import { salesKeys } from './salesKeys';
+
+export interface UseSalesInvoicesQueryOptions {
+  enabled?: boolean;
+}
+
+export function useSalesInvoicesQuery(
+  params: ListSalesInvoicesParams = {},
+  options: UseSalesInvoicesQueryOptions = {}
+): UseQueryResult<PagedResult<NormalizedSalesInvoiceSummary>> {
+  return useQuery({
+    queryKey: salesKeys.invoices.list(params),
+    queryFn: () => listSalesInvoices(params),
+    enabled: options.enabled ?? true,
+  });
+}
+
+export function useSalesInvoiceQuery(
+  invoiceId: string | undefined,
+  options: UseSalesInvoicesQueryOptions = {}
+): UseQueryResult<NormalizedSalesInvoice> {
+  const normalizedInvoiceId = invoiceId?.trim() ?? '';
+
+  return useQuery({
+    queryKey: salesKeys.invoices.detail(normalizedInvoiceId),
+    queryFn: () => {
+      if (!normalizedInvoiceId) {
+        return Promise.reject(new Error('Invoice ID is required.'));
+      }
+      return getSalesInvoiceById(normalizedInvoiceId);
+    },
+    enabled: Boolean(normalizedInvoiceId) && (options.enabled ?? true),
+  });
+}

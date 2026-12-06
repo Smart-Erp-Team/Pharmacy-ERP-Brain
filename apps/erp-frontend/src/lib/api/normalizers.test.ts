@@ -6,16 +6,20 @@ import {
   BRANCH_SCOPES,
   ContractValidationError,
   ERP_RUNTIME_MODES,
+  ERP_STAGES,
   ERROR_CODES,
   PERMISSION_SCOPES,
+  STAGE1_PERMISSION_SCOPES,
   USER_ROLES,
   isBranchScope,
   isErpRuntimeMode,
+  isErpStage,
   isErrorCode,
   isPermissionScope,
   isUserRole,
   normalizeAddress,
   normalizeApiErrorEnvelope,
+  normalizeCanonicalCapabilities,
   normalizeCurrentUser,
   normalizeLoginResponse,
   requireNullableString,
@@ -62,22 +66,53 @@ describe('Stage 1 enum predicates', () => {
     expect(isErpRuntimeMode(0)).toBe(false);
   });
 
-  it('validates PermissionScope closed vocabulary', () => {
+  it('validates PermissionScope closed vocabulary (Stage 1 + Stage 2)', () => {
+    expect(STAGE1_PERMISSION_SCOPES).toEqual([
+      'user:admin',
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+    ]);
+    expect(PERMISSION_SCOPES).toEqual([
+      'user:admin',
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+      'sync:retry',
+    ]);
     for (const scope of PERMISSION_SCOPES) {
       expect(isPermissionScope(scope)).toBe(true);
     }
     expect(isPermissionScope('branch:admin')).toBe(false);
     expect(isPermissionScope('employee:admin')).toBe(false);
+    expect(isPermissionScope('purchasing:write')).toBe(false);
     expect(isPermissionScope(123)).toBe(false);
   });
 
-  it('validates ErrorCode closed vocabulary', () => {
+  it('validates ErrorCode closed vocabulary including SYNC_CURSOR_EXPIRED', () => {
+    expect(ERROR_CODES).toContain('SYNC_CURSOR_EXPIRED');
     for (const code of ERROR_CODES) {
       expect(isErrorCode(code)).toBe(true);
     }
+    expect(isErrorCode('SYNC_CURSOR_EXPIRED')).toBe(true);
     expect(isErrorCode('INTERNAL_ERROR')).toBe(false);
     expect(isErrorCode('GONE')).toBe(false);
     expect(isErrorCode(null)).toBe(false);
+  });
+
+  it('validates ErpStage values (1 | 2)', () => {
+    expect(ERP_STAGES).toEqual([1, 2]);
+    expect(isErpStage(1)).toBe(true);
+    expect(isErpStage(2)).toBe(true);
+    expect(isErpStage(0)).toBe(false);
+    expect(isErpStage(3)).toBe(false);
+    expect(isErpStage(1.5)).toBe(false);
+    expect(isErpStage('2')).toBe(false);
+    expect(isErpStage(null)).toBe(false);
   });
 });
 
@@ -103,6 +138,81 @@ describe('normalizeCurrentUser', () => {
     );
     expect(pharmacist.runtime_mode).toBe('BranchLocal');
     expect(pharmacist.branch_ids).toHaveLength(1);
+  });
+
+  it('accepts valid Stage 2 CurrentUserDto and LoginResponse sessions with return and sync scopes', () => {
+    const stage2CloudAdmin = normalizeCurrentUser(
+      {
+        ...currentUserContextFixture,
+        role: 'Admin',
+        branch_scope: 'ALL',
+        branch_ids: [],
+        scopes: [
+          'user:admin',
+          'inventory:read',
+          'inventory:write',
+          'sales:read',
+          'sales:write',
+          'return:read',
+          'return:write',
+          'sync:retry',
+        ],
+        runtime_mode: 'Cloud',
+      },
+      '/auth/me'
+    );
+    expect(stage2CloudAdmin.scopes).toContain('sync:retry');
+    expect(stage2CloudAdmin.scopes).toContain('return:write');
+
+    const stage2BranchPharmacist = normalizeCurrentUser(
+      {
+        ...currentUserContextFixture,
+        role: 'Pharmacist',
+        branch_scope: 'ASSIGNED',
+        branch_ids: ['11111111-2222-4111-8111-000000000001'],
+        scopes: [
+          'inventory:read',
+          'inventory:write',
+          'sales:read',
+          'return:read',
+          'return:write',
+        ],
+        runtime_mode: 'BranchLocal',
+      },
+      '/auth/me'
+    );
+    expect(stage2BranchPharmacist.scopes).toEqual([
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'return:read',
+      'return:write',
+    ]);
+
+    const stage2CashierLogin = normalizeLoginResponse(
+      {
+        ...authTokenPairFixture,
+        user: {
+          ...authTokenPairFixture.user,
+          role: 'Cashier',
+          branch_scope: 'ASSIGNED',
+          branch_ids: ['11111111-2222-4111-8111-000000000001'],
+          scopes: [
+            'inventory:read',
+            'sales:read',
+            'sales:write',
+            'return:read',
+            'return:write',
+          ],
+          runtime_mode: 'BranchLocal',
+        },
+      },
+      '/auth/login'
+    );
+    expect(stage2CashierLogin.user.role).toBe('Cashier');
+    expect(stage2CashierLogin.user.runtime_mode).toBe('BranchLocal');
+    expect(stage2CashierLogin.user.scopes).toContain('return:read');
+    expect(stage2CashierLogin.user.scopes).toContain('return:write');
   });
 
   it('rejects non-objects, missing fields, and invalid enums with ContractValidationError', () => {
@@ -252,6 +362,23 @@ describe('normalizeApiErrorEnvelope', () => {
         trace_id: '',
       },
     });
+
+    const syncCursorExpired = normalizeApiErrorEnvelope({
+      error: {
+        code: 'SYNC_CURSOR_EXPIRED',
+        message: 'Pull cursor has expired beyond retention floor.',
+        details: [{ field: 'since_cursor', issue: 'Cursor expired.' }],
+        trace_id: 'trace-sync-409',
+      },
+    });
+    expect(syncCursorExpired).toEqual({
+      error: {
+        code: 'SYNC_CURSOR_EXPIRED',
+        message: 'Pull cursor has expired beyond retention floor.',
+        details: [{ field: 'since_cursor', issue: 'Cursor expired.' }],
+        trace_id: 'trace-sync-409',
+      },
+    });
   });
 
   it('returns null for non-envelope or malformed payloads', () => {
@@ -398,6 +525,158 @@ describe('normalizeAddress', () => {
           '/branches'
         ),
       '/branches'
+    );
+  });
+});
+
+describe('normalizeCanonicalCapabilities', () => {
+  it('accepts Stage 1 and Stage 2 capabilities across Cloud and BranchLocal', () => {
+    const stage1Cloud = normalizeCanonicalCapabilities(
+      {
+        stage: 1,
+        runtime_mode: 'Cloud',
+        supported_reads: ['canonical.products', 'canonical.inventory'],
+        supported_writes: [
+          'canonical.configuration.products',
+          'canonical.configuration.reorder_rules',
+        ],
+      },
+      '/canonical/capabilities'
+    );
+    expect(stage1Cloud).toEqual({
+      stage: 1,
+      runtime_mode: 'Cloud',
+      supported_reads: ['canonical.products', 'canonical.inventory'],
+      supported_writes: [
+        'canonical.configuration.products',
+        'canonical.configuration.reorder_rules',
+      ],
+    });
+
+    const stage2Cloud = normalizeCanonicalCapabilities(
+      {
+        stage: 2,
+        runtime_mode: 'Cloud',
+        supported_reads: [
+          'canonical.products',
+          'canonical.inventory',
+          'canonical.sales',
+          'canonical.orders',
+          'canonical.returns',
+        ],
+        supported_writes: [
+          'canonical.configuration.products',
+          'canonical.configuration.reorder_rules',
+        ],
+      },
+      '/canonical/capabilities'
+    );
+    expect(stage2Cloud.stage).toBe(2);
+    expect(stage2Cloud.runtime_mode).toBe('Cloud');
+    expect(stage2Cloud.supported_reads).toHaveLength(5);
+    expect(stage2Cloud.supported_writes).toHaveLength(2);
+
+    const stage2BranchLocal = normalizeCanonicalCapabilities(
+      {
+        stage: 2,
+        runtime_mode: 'BranchLocal',
+        supported_reads: [],
+        supported_writes: [],
+      },
+      '/canonical/capabilities'
+    );
+    expect(stage2BranchLocal).toEqual({
+      stage: 2,
+      runtime_mode: 'BranchLocal',
+      supported_reads: [],
+      supported_writes: [],
+    });
+  });
+
+  it('rejects malformed capabilities payloads with ContractValidationError', () => {
+    const endpoint = '/canonical/capabilities';
+
+    expectInvalidResponse(
+      () => normalizeCanonicalCapabilities(null, endpoint),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: 0,
+            runtime_mode: 'Cloud',
+            supported_reads: [],
+            supported_writes: [],
+          },
+          endpoint
+        ),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: 3,
+            runtime_mode: 'Cloud',
+            supported_reads: [],
+            supported_writes: [],
+          },
+          endpoint
+        ),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: '2',
+            runtime_mode: 'Cloud',
+            supported_reads: [],
+            supported_writes: [],
+          },
+          endpoint
+        ),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: 2,
+            runtime_mode: 'Edge',
+            supported_reads: [],
+            supported_writes: [],
+          },
+          endpoint
+        ),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: 2,
+            runtime_mode: 'Cloud',
+            supported_reads: [''],
+            supported_writes: [],
+          },
+          endpoint
+        ),
+      endpoint
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeCanonicalCapabilities(
+          {
+            stage: 2,
+            runtime_mode: 'Cloud',
+            supported_reads: [],
+            supported_writes: [42],
+          },
+          endpoint
+        ),
+      endpoint
     );
   });
 });

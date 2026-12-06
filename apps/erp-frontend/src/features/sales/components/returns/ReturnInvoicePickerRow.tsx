@@ -1,0 +1,57 @@
+import { Link } from 'react-router-dom';
+import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
+import { TableCell, TableRow } from '../../../../components/ui/Table';
+import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
+import {
+  formatCurrencyAmount,
+  formatDateTime,
+  getInvoicePaymentStatusBadgeVariant,
+} from './returnDisplay';
+
+export interface ReturnInvoicePickerRowProps {
+  invoice: NormalizedSalesInvoiceSummary;
+  buildInvoiceDetailPath: (id: string) => string;
+  onSelectInvoice: (invoiceId: string) => void;
+}
+
+export function ReturnInvoicePickerRow({
+  invoice,
+  buildInvoiceDetailPath,
+  onSelectInvoice,
+}: ReturnInvoicePickerRowProps) {
+  return (
+    <TableRow>
+      <TableCell className="font-semibold">
+        <Link
+          to={buildInvoiceDetailPath(invoice.invoice_id)}
+          className="text-primary hover:underline"
+        >
+          {invoice.invoice_no}
+        </Link>
+      </TableCell>
+      <TableCell>{formatDateTime(invoice.issued_at)}</TableCell>
+      <TableCell>
+        <Badge
+          variant={getInvoicePaymentStatusBadgeVariant(invoice.payment_status)}
+        >
+          {invoice.payment_status}
+        </Badge>
+      </TableCell>
+      <TableCell numeric className="tabular-nums">
+        {formatCurrencyAmount(invoice.grand_total, invoice.currency_code)}
+      </TableCell>
+      <TableCell numeric className="tabular-nums">
+        {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
+      </TableCell>
+      <TableCell numeric>
+        <Button
+          variant="secondary"
+          onClick={() => onSelectInvoice(invoice.invoice_id)}
+        >
+          Select invoice
+        </Button>
+      </TableCell>
+    </TableRow>
+  );
+}

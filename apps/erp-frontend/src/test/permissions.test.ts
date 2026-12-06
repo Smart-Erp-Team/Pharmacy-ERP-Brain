@@ -2,7 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   VALID_ROLES,
   VALID_RUNTIMES,
+  VALID_SCOPES,
+  STAGE1_VALID_SCOPES,
   ROLE_PERMISSIONS,
+  STAGE2_ROLE_PERMISSIONS,
+  getExpectedRolePermissions,
   isValidRole,
   hasRole,
   hasAnyRole,
@@ -10,6 +14,10 @@ import {
   hasAllPermissions,
   isAllowedRuntime,
   isAllowedBranch,
+  canReadSales,
+  canWriteSalesOrders,
+  canCreateSalesReturn,
+  canRetrySync,
   describeBranchScope,
 } from '../lib/auth/permissions';
 import type { CurrentUser, PermissionScope, Role } from '../types/api';
@@ -161,5 +169,156 @@ describe('Branch scope gating', () => {
     expect(describeBranchScope('ASSIGNED')).toBe('Assigned branches');
     expect(describeBranchScope(null)).toBe('Unavailable');
     expect(describeBranchScope(undefined)).toBe('Unavailable');
+  });
+});
+
+describe('Stage 2 permissions matrix and helpers', () => {
+  it('exposes Stage 1 (5) and Stage 2 (8) scope vocabularies and STAGE2_ROLE_PERMISSIONS', () => {
+    expect(STAGE1_VALID_SCOPES).toEqual([
+      'user:admin',
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+    ]);
+    expect(VALID_SCOPES).toEqual([
+      'user:admin',
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+      'sync:retry',
+    ]);
+
+    expect(STAGE2_ROLE_PERMISSIONS.Admin).toEqual([
+      'user:admin',
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+      'sync:retry',
+    ]);
+    expect(STAGE2_ROLE_PERMISSIONS.Pharmacist).toEqual([
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'return:read',
+      'return:write',
+    ]);
+    expect(STAGE2_ROLE_PERMISSIONS.Cashier).toEqual([
+      'inventory:read',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+    ]);
+  });
+
+  it('resolves expected role permissions per stage, runtime, and branch scope', () => {
+    expect(getExpectedRolePermissions('Admin', { stage: 1 })).toEqual(
+      ROLE_PERMISSIONS.Admin
+    );
+    expect(
+      getExpectedRolePermissions('Admin', {
+        stage: 2,
+        runtime: 'Cloud',
+        branchScope: 'ALL',
+      })
+    ).toContain('sync:retry');
+    expect(
+      getExpectedRolePermissions('Admin', {
+        stage: 2,
+        runtime: 'BranchLocal',
+        branchScope: 'ASSIGNED',
+      })
+    ).not.toContain('sync:retry');
+    expect(
+      getExpectedRolePermissions('Admin', {
+        stage: 2,
+        runtime: 'Cloud',
+        branchScope: 'ASSIGNED',
+      })
+    ).not.toContain('sync:retry');
+    expect(
+      getExpectedRolePermissions('Pharmacist', {
+        stage: 2,
+        runtime: 'BranchLocal',
+      })
+    ).toEqual(STAGE2_ROLE_PERMISSIONS.Pharmacist);
+  });
+
+  it('evaluates canReadSales strictly on sales:read', () => {
+    expect(canReadSales(['sales:read'])).toBe(true);
+    expect(canReadSales(['inventory:read', 'return:read'])).toBe(false);
+    expect(canReadSales([])).toBe(false);
+    expect(canReadSales(undefined)).toBe(false);
+  });
+
+  it('evaluates canWriteSalesOrders strictly on BranchLocal + sales:write', () => {
+    expect(canWriteSalesOrders('BranchLocal', ['sales:write'])).toBe(true);
+    expect(canWriteSalesOrders('Cloud', ['sales:write'])).toBe(false);
+    expect(canWriteSalesOrders('BranchLocal', ['sales:read'])).toBe(false);
+    expect(canWriteSalesOrders(null, ['sales:write'])).toBe(false);
+    expect(canWriteSalesOrders(undefined, ['sales:write'])).toBe(false);
+    expect(canWriteSalesOrders('BranchLocal', undefined)).toBe(false);
+  });
+
+  it('evaluates canCreateSalesReturn strictly on BranchLocal + return:write', () => {
+    expect(canCreateSalesReturn('BranchLocal', ['return:write'])).toBe(true);
+    expect(canCreateSalesReturn('Cloud', ['return:write'])).toBe(false);
+    expect(canCreateSalesReturn('BranchLocal', ['return:read'])).toBe(false);
+    expect(canCreateSalesReturn(null, ['return:write'])).toBe(false);
+    expect(canCreateSalesReturn(undefined, ['return:write'])).toBe(false);
+    expect(canCreateSalesReturn('BranchLocal', undefined)).toBe(false);
+  });
+
+  it('evaluates canRetrySync strictly on Cloud + Admin + branch_scope ALL + sync:retry', () => {
+    const cloudOrgAdmin = buildUser({
+      role: 'Admin',
+      branch_scope: 'ALL',
+      branch_ids: [],
+      runtime_mode: 'Cloud',
+      scopes: [...STAGE2_ROLE_PERMISSIONS.Admin],
+    });
+    expect(canRetrySync('Cloud', cloudOrgAdmin)).toBe(true);
+    expect(canRetrySync('BranchLocal', cloudOrgAdmin)).toBe(false);
+    expect(canRetrySync(null, cloudOrgAdmin)).toBe(false);
+    expect(canRetrySync('Cloud', null)).toBe(false);
+    expect(canRetrySync('Cloud', undefined)).toBe(false);
+
+    // Admin with ASSIGNED branch scope cannot retry sync
+    expect(
+      canRetrySync('Cloud', {
+        ...cloudOrgAdmin,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+      })
+    ).toBe(false);
+
+    // Admin without sync:retry scope cannot retry sync
+    expect(
+      canRetrySync('Cloud', {
+        ...cloudOrgAdmin,
+        scopes: [...ROLE_PERMISSIONS.Admin],
+      })
+    ).toBe(false);
+
+    // Pharmacist or Cashier even if scopes were unexpectedly granted cannot retry sync
+    expect(
+      canRetrySync('Cloud', {
+        ...cloudOrgAdmin,
+        role: 'Pharmacist',
+      })
+    ).toBe(false);
+    expect(
+      canRetrySync('Cloud', {
+        ...cloudOrgAdmin,
+        role: 'Cashier',
+      })
+    ).toBe(false);
   });
 });

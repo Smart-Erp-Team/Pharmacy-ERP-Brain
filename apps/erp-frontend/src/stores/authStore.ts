@@ -9,14 +9,22 @@ import axios from 'axios';
 import { create } from 'zustand';
 import { authService } from '../features/auth/api/authService';
 import { ApiClientError } from '../lib/api/client';
+import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { isAllowedBranch } from '../lib/auth/permissions';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { notifySessionEnd } from '../lib/auth/sessionEvents';
 import { queryClient } from '../lib/queryClient';
 import type { CurrentUser, LoginRequest } from '../types/api';
+import { useCartStore } from './cartStore';
 
 const DEFAULT_SESSION_INIT_ERROR =
   'Unable to reach the server to restore your session.';
+
+function clearPosSessionState(): void {
+  useCartStore.getState().clearCart();
+  useCartStore.getState().setScope(null, null);
+  posSessionStorage.clearAllPosSessionStorage();
+}
 
 function resolveInitialBranchId(userContext: CurrentUser): string | null {
   if (userContext.branch_scope === 'ASSIGNED') {
@@ -82,6 +90,7 @@ async function hydrateSession(set: (state: Partial<AuthState>) => void) {
     const rejected = isDefinitiveAuthRejection(error);
     if (rejected) {
       tokenStorage.clearTokens();
+      clearPosSessionState();
       queryClient.clear();
     }
     set({
@@ -156,37 +165,51 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   syncCurrentUser: (user: CurrentUser) => {
-    if (!get().isAuthenticated) return;
-    set((state) => ({
+    const state = get();
+    if (!state.isAuthenticated) return;
+
+    const nextActiveBranchId = reconcileActiveBranchId(
+      user,
+      state.activeBranchId
+    );
+    if (nextActiveBranchId !== state.activeBranchId) {
+      clearPosSessionState();
+    }
+
+    set({
       currentUser: user,
-      activeBranchId: reconcileActiveBranchId(user, state.activeBranchId),
+      activeBranchId: nextActiveBranchId,
       isAuthenticated: true,
       initError: null,
-    }));
+    });
   },
 
   setActiveBranch: (branchId: string | null) => {
-    const { currentUser } = get();
+    const { currentUser, activeBranchId } = get();
     if (!currentUser) {
       return;
     }
     if (branchId === null) {
-      if (currentUser.branch_scope === 'ALL') {
+      if (currentUser.branch_scope === 'ALL' && activeBranchId !== null) {
+        clearPosSessionState();
         set({ activeBranchId: null });
       }
       return;
     }
-    if (isAllowedBranch(currentUser, branchId)) {
+    if (isAllowedBranch(currentUser, branchId) && branchId !== activeBranchId) {
+      clearPosSessionState();
       set({ activeBranchId: branchId });
     }
   },
 
   /**
-   * Ends the local session: clears the tokens, empties the TanStack Query cache
-   * and resets the session flags. It performs no API call.
+   * Ends the local session: clears the tokens, POS cart/session storage,
+   * empties the TanStack Query cache, and resets the session flags.
+   * Performs no API call.
    */
   resetSession: () => {
     tokenStorage.clearTokens();
+    clearPosSessionState();
     queryClient.clear();
     set({
       currentUser: null,

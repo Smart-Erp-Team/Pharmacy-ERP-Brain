@@ -1,6 +1,39 @@
 import { http, HttpResponse, type PathParams } from 'msw';
 
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../lib/api/idempotency';
+import { isErpRuntimeMode, isPlainRecord } from '../lib/api/normalizers';
+import type { ErpRuntimeMode } from '../types/api';
+
+const CAPABILITIES_STORAGE_KEY = 'erp.msw.capabilities';
+let mockRuntimeOverride: ErpRuntimeMode | null = null;
+
+export function setMockRuntimeOverride(mode: ErpRuntimeMode | null): void {
+  mockRuntimeOverride = mode;
+}
+
+export function getEffectiveMockRuntimeMode(): ErpRuntimeMode {
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(CAPABILITIES_STORAGE_KEY);
+      if (raw) {
+        const parsed: unknown = JSON.parse(raw);
+        if (isPlainRecord(parsed) && isErpRuntimeMode(parsed.runtime_mode)) {
+          return parsed.runtime_mode;
+        }
+      }
+    } catch {
+      // Ignore storage errors in restricted environments.
+    }
+  }
+  if (mockRuntimeOverride) {
+    return mockRuntimeOverride;
+  }
+  const envRecord: Record<string, unknown> = import.meta.env;
+  if (isErpRuntimeMode(envRecord.VITE_MSW_RUNTIME)) {
+    return envRecord.VITE_MSW_RUNTIME;
+  }
+  return 'Cloud';
+}
 
 type WriteResolver = (args: {
   request: Request;
