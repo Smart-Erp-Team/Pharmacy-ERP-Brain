@@ -276,18 +276,13 @@ public class StockBalanceRepository : IStockBalanceRepository
         Guid? locationId,
         Guid? batchId)
     {
-        IQueryable<StockBalance> query = BuildFilteredBalancesQuery(organizationId, branchId, productId, locationId, batchId)
+        // Location, Batch, and Batch.Product are strictly many-to-one navigations, so a single flat
+        // joined SQL query avoids Cartesian explosion and multi-statement AsSplitQuery subqueries under FORCE RLS.
+        // Callers (GetBalancesWithDetailsAsync and GetPagedBalancesWithDetailsAsync) do not read ReorderRules.
+        return BuildFilteredBalancesQuery(organizationId, branchId, productId, locationId, batchId)
             .Include(sb => sb.Location)
             .Include(sb => sb.Batch)
-                .ThenInclude(batch => batch.Product)
-                    .ThenInclude(product => product.ReorderRules.Where(r => r.BranchId == branchId && r.IsActive));
-
-        if (_context.Database.IsRelational())
-        {
-            query = query.AsSplitQuery();
-        }
-
-        return query;
+                .ThenInclude(batch => batch.Product);
     }
 
     public async Task<(IReadOnlyList<StockBalance> Balances, int TotalGroups, bool HasMore)> GetCanonicalInventoryPageAsync(
@@ -344,18 +339,10 @@ public class StockBalanceRepository : IStockBalanceRepository
         var pageProductIds = pageKeys.Select(k => k.ProductId).Distinct().ToList();
         var pageLocationIds = pageKeys.Select(k => k.LocationId).Distinct().ToList();
 
-        IQueryable<StockBalance> detailQuery = baseQuery
+        var candidateBalances = await baseQuery
             .Include(sb => sb.Location)
             .Include(sb => sb.Batch)
                 .ThenInclude(batch => batch.Product)
-                    .ThenInclude(product => product.ReorderRules.Where(r => r.BranchId == branchId && r.IsActive));
-
-        if (_context.Database.IsRelational())
-        {
-            detailQuery = detailQuery.AsSplitQuery();
-        }
-
-        var candidateBalances = await detailQuery
             .Where(sb => pageProductIds.Contains(sb.Batch.ProductId) && pageLocationIds.Contains(sb.LocationId))
             .OrderBy(sb => sb.Batch.ProductId)
             .ThenBy(sb => sb.LocationId)
@@ -367,6 +354,35 @@ public class StockBalanceRepository : IStockBalanceRepository
         var filteredBalances = candidateBalances
             .Where(sb => keySet.Contains((sb.Batch.ProductId, sb.LocationId)))
             .ToList();
+
+        if (filteredBalances.Count > 0)
+        {
+            var distinctProductIds = filteredBalances
+                .Select(sb => sb.Batch.ProductId)
+                .Distinct()
+                .ToList();
+
+            var reorderRulesByProductId = await _context.ProductReorderRules
+                .AsNoTracking()
+                .Where(rule =>
+                    rule.OrganizationId == organizationId
+                    && rule.BranchId == branchId
+                    && rule.IsActive
+                    && distinctProductIds.Contains(rule.ProductId))
+                .ToDictionaryAsync(rule => rule.ProductId, ct);
+
+            if (reorderRulesByProductId.Count > 0)
+            {
+                foreach (var balance in filteredBalances)
+                {
+                    if (reorderRulesByProductId.TryGetValue(balance.Batch.ProductId, out var reorderRule)
+                        && balance.Batch.Product.ReorderRules.All(r => r.ReorderRuleId != reorderRule.ReorderRuleId))
+                    {
+                        balance.Batch.Product.ReorderRules.Add(reorderRule);
+                    }
+                }
+            }
+        }
 
         return (filteredBalances, totalGroups, hasMore);
     }
