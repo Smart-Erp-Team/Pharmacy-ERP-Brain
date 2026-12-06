@@ -30,7 +30,7 @@ from decimal import (
 )
 from typing import Literal
 
-from brain.db.contracts_jsonb import RecommendationRuleParams, ReorderRuleCalculation
+from brain.db.contracts_jsonb import RecommendationRuleParams, ReorderRuleCalculation, RuleTrace
 from pydantic import ValidationError
 
 from brain.ports import (
@@ -42,6 +42,9 @@ from brain.ports import (
 from brain.recommendation.reasons import RecommendationReasonCode, not_assessable_reasons
 
 _PARAMS_INVALID = "RECOMMENDATION_PARAMS_INVALID"
+_RATIO_PLACES = Decimal(
+    "0.0001"
+)  # display precision of the recorded change ratio, not a business value
 # Fixed arithmetic context: the result never depends on the caller's precision or rounding.
 _CONTEXT = Context(prec=28, rounding=ROUND_HALF_EVEN, traps=[InvalidOperation, DivisionByZero])
 
@@ -77,6 +80,11 @@ def _dec(value: float) -> Decimal:
     return Decimal(str(value))
 
 
+def _text(value: Decimal) -> str:
+    """Plain decimal text for the rule trace: no exponent, no trailing zeros (2.0 -> "2", 1E+9 -> "1000000000")."""
+    return f"{value.normalize():f}"
+
+
 class ReorderRuleEngine:
     """D-55 reorder-rule suggestion. `rule_version` is the active rule_config version label, stored in the
     calculation so every suggestion names the rules that produced it (OD-16)."""
@@ -109,34 +117,59 @@ class ReorderRuleEngine:
         demand = inputs.demand_per_day
         lead_time = Decimal(inputs.lead_time_days)
         z = _dec(p.service_level_z)
+        safety_days = _dec(p.safety_stock_days)
+
+        # A negative standard deviation is impossible data: treated as unknown, so the D-21 fallback applies.
+        sigma = inputs.sigma_daily
+        if sigma is not None and sigma < 0:
+            sigma = None
 
         method: Literal["sigma", "days_of_mean_demand"]
-        if inputs.sigma_daily is not None:
-            safety = _ceil(z * inputs.sigma_daily * lead_time.sqrt())
+        if sigma is not None:
+            safety = _ceil(z * sigma * lead_time.sqrt())
             method = "sigma"
         else:
-            safety = _ceil(_dec(p.safety_stock_days) * demand)
+            safety = _ceil(safety_days * demand)
             method = "days_of_mean_demand"
+        # An unknown, zero or negative pack size means units of one.
+        pack_multiple = None if inputs.product is None else inputs.product.pack_multiple
+        pack = pack_multiple if pack_multiple is not None and pack_multiple >= 1 else 1
 
-        pack = 1
-        if inputs.product is not None and inputs.product.pack_multiple:
-            pack = inputs.product.pack_multiple
+        # Both parameters are recorded whatever the method, so an empty sigma_daily is explained.
+        trace_inputs: dict[str, object] = {
+            "method": method,
+            "service_level_z": _text(z),
+            "safety_stock_days": _text(safety_days),
+            "sigma_daily": None if sigma is None else _text(sigma),
+            "demand_per_day": _text(demand),
+            "lead_time_days": inputs.lead_time_days,
+        }
+        # The trace has no reorder-quantity step, so a pack size below 1 that was replaced by 1 is
+        # recorded here, as received and as used.
+        if pack_multiple is not None and pack_multiple < 1:
+            trace_inputs["pack_multiple"] = pack_multiple
+            trace_inputs["pack_multiple_used"] = pack
+        safety_trace = RuleTrace(
+            rule="safety_stock", matched=True, inputs=trace_inputs, output=_text(safety)
+        )
 
         reorder_point = _ceil(demand * lead_time + safety)
         reorder_quantity = _round_up_to(demand * Decimal(p.order_cycle_days), pack)
 
         current = inputs.stock.current_reorder_point
+        min_change = _dec(p.min_change_ratio)
+        # The decision uses the exact ratio; the calculation records it to four decimals, so a ratio of
+        # 0.09996 is shown as 0.1000 but still counts as below a minimum change of 0.10.
+        exact_ratio: Decimal | None = None
         change_ratio: Decimal | None = None
         if current is not None and current > 0:
-            change_ratio = (abs(reorder_point - current) / current).quantize(
-                Decimal("0.0001"), rounding=ROUND_HALF_UP
-            )
-        min_change = _dec(p.min_change_ratio)
+            exact_ratio = abs(reorder_point - current) / current
+            change_ratio = exact_ratio.quantize(_RATIO_PLACES, rounding=ROUND_HALF_UP)
 
         calculation = ReorderRuleCalculation(
             rule_version=self._rule_version,
             demand_per_day=demand,
-            sigma_daily=inputs.sigma_daily,
+            sigma_daily=sigma,
             lead_time_days=inputs.lead_time_days,
             lead_time_source=inputs.lead_time_source,
             service_level_z=z,
@@ -150,10 +183,12 @@ class ReorderRuleEngine:
             reorder_quantity=reorder_quantity,
             change_ratio=change_ratio,
             min_change_ratio=min_change,
+            rules=[safety_trace],
         ).model_dump(mode="python")
 
+        # A current reorder point of 0 is no comparable rule, unless the new one is also 0.
         unchanged = (current is not None and current == reorder_point) or (
-            change_ratio is not None and change_ratio < min_change
+            exact_ratio is not None and exact_ratio < min_change
         )
         if unchanged:
             return self._result(inputs, None, None, calculation, ["RULE_UNCHANGED"])
@@ -182,6 +217,6 @@ class ReorderRuleEngine:
             reorder_rule=rule,
             supplier_id=None,
             suggested_quantity=None,
-            calculation=calculation if recommendation_type == "upsert_reorder_rule" else None,
+            calculation=calculation,
             unavailable_reasons=reasons,
         )
