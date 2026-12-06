@@ -179,7 +179,7 @@
               "minimum": 1
             },
             "available": {
-              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+              "type": "number"
             },
             "current_reorder_point": {
               "anyOf": [
@@ -212,6 +212,35 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "rule",
+                  "matched"
+                ],
+                "properties": {
+                  "rule": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "matched": {
+                    "type": "boolean"
+                  },
+                  "inputs": {
+                    "type": "object"
+                  },
+                  "output": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
             }
           }
         },

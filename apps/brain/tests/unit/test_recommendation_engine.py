@@ -85,7 +85,9 @@ def test_amoxicillin_reorder_rule_matches_fixture() -> None:
             AI_OUTPUT / "fixtures/valid/brain/recommendation/reorder_rule_amoxicillin.json"
         ).read_text()
     )
-    assert _as_json(result.calculation) == fixture["document"]["calculation"]
+    assert result.calculation is not None
+    calculation = {k: v for k, v in result.calculation.items() if k != "rules"}  # trace is optional
+    assert _as_json(calculation) == fixture["document"]["calculation"]
 
 
 def test_sigma_safety_stock() -> None:
