@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Job status list",
+  "description": "GET /api/v1/brain/admin/jobs. One item per ingest.sync_checkpoint row (resource = job name). Scope brain:admin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "job",
+          "last_status",
+          "last_started_at",
+          "last_finished_at",
+          "last_error_code",
+          "consecutive_failures"
+        ],
+        "properties": {
+          "job": {
+            "enum": [
+              "sales_poll",
+              "intel_window",
+              "end_of_day",
+              "sales_reconcile",
+              "feature_nightly_full",
+              "training",
+              "forecast_inference",
+              "evaluation",
+              "proposal_expiry"
+            ]
+          },
+          "last_status": {
+            "enum": [
+              "idle",
+              "running",
+              "succeeded",
+              "failed"
+            ]
+          },
+          "last_started_at": {
+            "anyOf": [
+              {
+                "$ref": "../common/defs.schema.json#/$defs/instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_finished_at": {
+            "anyOf": [
+              {
+                "$ref": "../common/defs.schema.json#/$defs/instant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "consecutive_failures": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "$schema_ref": "schemas/brain/pipeline_status.schema.json",
+  "document": {
+    "generated_at": "2026-10-17T11:05:00Z",
+    "sales_poll": {
+      "last_success_at": "2026-10-17T11:00:02Z",
+      "last_attempt_at": "2026-10-17T11:00:00Z",
+      "sales_high_watermark": "2026-10-17T11:00:00Z",
+      "consecutive_failures": 0,
+      "open_failures": 0,
+      "stale_since": null
+    },
+    "sync": {
+      "last_reconcile_at": "2026-10-17T00:01:30Z",
+      "incomplete_dates": []
+    },
+    "intelligence_window": {
+      "last_run_at": "2026-10-17T11:00:00Z",
+      "status": "succeeded",
+      "dirty_products": 0
+    },
+    "end_of_day": {
+      "last_run_at": "2026-10-17T00:00:00Z",
+      "status": "succeeded",
+      "last_trained_at": "2026-10-17T00:04:10Z",
+      "validated_models": 2
+    },
+    "llm": {
+      "available": false,
+      "checked_at": "2026-10-17T11:04:00Z"
+    }
+  }
+}

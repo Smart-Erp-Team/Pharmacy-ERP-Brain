@@ -1,0 +1,32 @@
+{
+  "$schema_ref": "schemas/brain/recommendation_list.schema.json",
+  "document": {
+    "items": [
+      {
+        "id": "e0000000-0000-4000-8000-000000000001",
+        "recommendation_type": "create_purchase_order",
+        "status": "active",
+        "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+        "branch_id": "d0000000-0000-4000-8000-0000000000b1",
+        "supplier_id": "c0ffee00-0000-4000-8000-000000000001",
+        "suggested_quantity": 110,
+        "reorder_rule": null,
+        "calculation": {
+          "rule_version": "rec-rules-v1",
+          "forecast_demand": 120,
+          "lead_time_days": 5,
+          "review_period_days": 0,
+          "safety_stock": 24,
+          "target": 144,
+          "available": 40,
+          "open_po_qty": 0,
+          "raw_quantity": 104,
+          "pack_multiple": 10,
+          "cap_applied": false
+        },
+        "generated_at": "2026-10-17T11:00:00Z",
+        "expires_at": "2026-10-17T12:00:00Z"
+      }
+    ]
+  }
+}

@@ -1,6 +1,8 @@
 """Brain internal contracts: domain types, ports (interfaces) and errors.
 
-Status: v1.0.0-proposed (21 Oct 2026). Owner: Ibrahim (contracts kit owner, D-02).
+Status: v1.1.0-proposed (6 Dec 2026; v1.0.0-proposed 21 Oct 2026). Owner: Ibrahim (contracts kit owner, D-02).
+v1.1: risk and recommendations per branch, reorder-rule suggestions (D-52 to D-55,
+docs/decisions/DECISIONS_2026-12-06_ERP_ALIGNMENT.md).
 Prose and rules: contracts/internal/BRAIN_CONTRACTS.md. That file wins if the two disagree.
 
 How to use this file
@@ -32,7 +34,7 @@ from enum import Enum
 from typing import Literal, Protocol, runtime_checkable
 from uuid import UUID
 
-CONTRACT_VERSION = "1.0"
+CONTRACT_VERSION = "1.1"
 
 # =====================================================================================================
 # 1. Shared vocabulary
@@ -156,6 +158,20 @@ class InventorySnapshot:
     as_of: datetime                  # ERP updated_at
     locations_included: int
     source: Literal["canonical_live"]  # organization stock is read live, never from canonical_cache (D-49)
+
+
+@dataclass(frozen=True, slots=True)
+class BranchStock:
+    """Stock of one product in one branch of the tenant, as the live ERP reports it (D-52, D-53).
+    The only stock the risk and reorder-rule engines see. Never summed across branches.
+    How a branch's locations are combined into `available` is decided by the Canonical client (GAP-02);
+    the engines take the number as given."""
+
+    branch_id: UUID
+    product_id: UUID
+    available: Decimal                     # ERP available_quantity_base for this branch, base units
+    current_reorder_point: Decimal | None  # ERP reorder_point_base for this branch, None if no rule
+    as_of: datetime                        # ERP updated_at
 
 
 @dataclass(frozen=True, slots=True)
@@ -552,9 +568,11 @@ class AnomalyDetector(Protocol):
 @dataclass(frozen=True, slots=True)
 class RiskInputs:
     product_id: UUID
-    supplier_id: UUID | None
-    inventory: InventorySnapshot | None           # None -> INVENTORY_UNAVAILABLE
+    branch_id: UUID                               # D-52: one assessment per branch and product
+    supplier_id: UUID | None                      # always None before ERP Stage 3
+    stock: BranchStock | None                     # None -> INVENTORY_UNAVAILABLE (D-53)
     lead_time_days: int | None                    # None -> LEAD_TIME_UNKNOWN
+    lead_time_source: Literal["configured", "supplier"]  # D-54: "configured" until ERP Stage 3
     forecast_id: UUID | None                      # None -> FORECAST_MISSING
     forecast_confidence: Severity | None
     demand_per_day: Decimal | None                # mean of forecast points over the lead time
@@ -571,6 +589,7 @@ class RiskResult:
     (pending N-07, see RiskEngine). unavailable_reasons then carries recommendation-side reasons only."""
 
     product_id: UUID
+    branch_id: UUID
     risk_type: Literal["stockout_risk", "unusual_demand"]
     severity: Severity
     confidence: Decimal
@@ -581,7 +600,8 @@ class RiskResult:
 
 
 class RiskEngine(Protocol):
-    """D-22: high if days_of_cover < lead_time; medium if < lead_time + params.margin_days; else low.
+    """D-22 per branch (D-52): high if days_of_cover < lead_time; medium if < lead_time + params.margin_days;
+    else low. days_of_cover = stock.available / demand_per_day.
     A high anomaly raises one level when params.upgrade_on_high_anomaly. Deterministic.
     PENDING N-07: brain_db only accepts a stockout_risk row when days_of_cover, lead_time_days and
     inventory are present (ck_risk_assessment__stockout_inputs). Until N-07 is answered, return NO
@@ -599,29 +619,48 @@ class RecommendationInputs:
     risk: RiskResult
     risk_assessment_id: UUID
     product: ProductInfo | None
-    supplier: SupplierInfo | None                 # preferred supplier only (D-07)
-    inventory: InventorySnapshot | None
-    open_po: OpenPurchaseOrderQty | None          # None = live read failed -> OPEN_PO_UNAVAILABLE
-    forecast_demand_over_horizon: Decimal | None  # sum of points over lead_time + review_period
-    sigma_daily: Decimal | None                   # std of daily demand; None -> 1 day of mean demand
+    stock: BranchStock | None                     # same snapshot the risk used (D-53)
+    demand_per_day: Decimal | None                # forecast mean over the lead time; None -> FORECAST_MISSING
+    sigma_daily: Decimal | None                   # std of daily demand; None -> safety_stock_days of mean demand
+    lead_time_days: int | None                    # None -> LEAD_TIME_UNKNOWN
+    lead_time_source: Literal["configured", "supplier"]
+    # ERP Stage 3 only (draft purchase orders, D-07, D-21). Not used for reorder rules.
+    supplier: SupplierInfo | None = None
+    open_po: OpenPurchaseOrderQty | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class ReorderRuleSuggestion:
+    """Arguments of PUT /api/v1/canonical/configuration/reorder-rules for one branch and product (D-52),
+    in the ERP's base units. Copied unchanged into an upsert_reorder_rule proposal."""
+
+    branch_id: UUID
+    product_id: UUID
+    reorder_point_base: Decimal
+    reorder_quantity_base: Decimal
+    max_quantity_base: Decimal | None
 
 
 @dataclass(frozen=True, slots=True)
 class RecommendationResult:
-    """Either an order (quantity > 0 with full calculation) or no order with reason codes. Never both.
-    calculation matches the `calculation` object of contracts/schemas/brain/recommendation.schema.json."""
+    """Either a suggestion (reorder rule, or a Stage 3 order) with its full calculation, or no suggestion with
+    reason codes. Never both. calculation matches the `calculation` object of
+    contracts/ai-output/schemas/brain/recommendation.schema.json for its recommendation_type."""
 
     product_id: UUID
-    recommendation_type: Literal["create_purchase_order", "review_anomaly"] | None
-    supplier_id: UUID | None
-    suggested_quantity: Decimal | None
+    branch_id: UUID
+    recommendation_type: Literal["upsert_reorder_rule", "create_purchase_order", "review_anomaly"] | None
+    reorder_rule: ReorderRuleSuggestion | None
+    supplier_id: UUID | None                      # create_purchase_order only
+    suggested_quantity: Decimal | None            # create_purchase_order only
     calculation: Mapping[str, object] | None
     unavailable_reasons: Sequence[str]
 
 
 class RecommendationEngine(Protocol):
-    """D-21 formula, rule set rec-rules-v1. Returns recommendation_type=None when no order is needed
-    (raw <= 0, reason COVERED_BY_OPEN_PO if open POs cover it) or inputs are missing."""
+    """D-55 reorder-rule formula, rule set `recommendation`. Returns recommendation_type=None with reason codes
+    when inputs are missing or the current ERP rule is already close enough (RULE_UNCHANGED).
+    create_purchase_order (D-21) is not produced before ERP Stage 3."""
 
     def recommend(self, inputs: RecommendationInputs, params: object) -> RecommendationResult: ...
 
@@ -631,9 +670,9 @@ class RecommendationEngine(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class ProposalDraft:
-    tool_name: Literal["create_purchase_order"]
+    tool_name: Literal["upsert_reorder_rule", "create_purchase_order"]   # D-52
     tool_version: Literal["1.0"]
-    arguments: Mapping[str, object]               # create_purchase_order_args.schema.json, exact
+    arguments: Mapping[str, object]               # the tool's args schema, exact
     arguments_sha256: str                         # sha256(RFC 8785 JCS(arguments)), lowercase hex (D-13)
     reason: str                                   # templated, <= 500 chars, never from the LLM
     recommendation_id: UUID
@@ -648,7 +687,8 @@ class ArgumentsHasher(Protocol):
 
 
 class ProposalBuilder(Protocol):
-    """Deterministic, no LLM (D-18). Copies supplier_id and quantity from the recommendation unchanged."""
+    """Deterministic, no LLM (D-18). Copies the reorder rule (or, Stage 3, supplier_id and quantity) from the
+    recommendation unchanged."""
 
     def build(self, recommendation_id: UUID, recommendation: RecommendationResult,
               risk_assessment_id: UUID, risk: RiskResult) -> ProposalDraft: ...

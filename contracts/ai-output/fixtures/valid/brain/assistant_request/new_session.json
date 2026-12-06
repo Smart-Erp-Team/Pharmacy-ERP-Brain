@@ -1,0 +1,8 @@
+{
+  "$schema_ref": "schemas/brain/assistant_request.schema.json",
+  "document": {
+    "session_id": null,
+    "message": "Why should I order Amoxicillin?",
+    "focus_product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001"
+  }
+}

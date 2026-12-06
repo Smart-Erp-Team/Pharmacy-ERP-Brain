@@ -1,0 +1,11 @@
+{
+  "$schema_ref": "schemas/common/error.schema.json",
+  "document": {
+    "error": {
+      "code": "IDEMPOTENCY_CONFLICT",
+      "message": "Idempotency-Key reused with a different request body",
+      "details": [],
+      "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736"
+    }
+  }
+}

@@ -1370,7 +1370,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | 8 | Indexes | `ix_recommendation__tenant_product_generated` (tenant_id, product_id, generated_at)<br>`ix_recommendation__tenant_risk` (tenant_id, risk_assessment_id) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | UTC. |
-| 11 | JSONB usage | `payload`: Pydantic `PurchaseOrderRecommendationPayload` (identical field names/types to the `create_purchase_order` tool schema) or `ReviewAnomalyPayload`. `calculation`: `RecommendationCalculation`. |
+| 11 | JSONB usage | `payload`: Pydantic `PurchaseOrderRecommendationPayload` (identical field names/types to the `create_purchase_order` tool schema), `ReviewAnomalyPayload` or `ReorderRuleRecommendationPayload` (D-52). `calculation`: `RecommendationCalculation` (draft PO) or `ReorderRuleCalculation` (reorder rule). |
 | 12 | Access patterns | Active row by (tenant, product, type); history by product; by risk id. |
 | 13 | Mutability | Content immutable; lifecycle fields (status, supersession, expiry) mutable via guarded UPDATE with `row_version` check. |
 | 14 | Retention / deletion | 13 months; rows referenced by action proposals are kept (FK RESTRICT). |

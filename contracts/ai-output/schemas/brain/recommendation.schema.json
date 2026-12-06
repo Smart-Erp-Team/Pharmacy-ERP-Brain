@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Recommendation",
+  "description": "D-52/D-55 reorder-rule suggestion per branch and product (upsert_reorder_rule), D-21 draft-PO order (create_purchase_order, ERP Stage 3 only) or review_anomaly; every input is in calculation.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "recommendation_type",
+    "status",
+    "product_id",
+    "branch_id",
+    "supplier_id",
+    "suggested_quantity",
+    "reorder_rule",
+    "calculation",
+    "generated_at",
+    "expires_at"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "recommendation_type": {
+      "enum": [
+        "upsert_reorder_rule",
+        "create_purchase_order",
+        "review_anomaly"
+      ]
+    },
+    "status": {
+      "enum": [
+        "active",
+        "dismissed",
+        "superseded",
+        "expired"
+      ]
+    },
+    "product_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "branch_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid",
+      "description": "Branch the suggestion applies to (D-52). Never an organization total."
+    },
+    "supplier_id": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/uuid"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "suggested_quantity": {
+      "anyOf": [
+        {
+          "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "reorder_rule": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Body of PUT /api/v1/canonical/configuration/reorder-rules without request ids (contracts/schemas/canonical.json CanonicalReorderRuleConfigurationRequest), base units.",
+          "required": [
+            "branch_id",
+            "product_id",
+            "reorder_point_base",
+            "reorder_quantity_base",
+            "max_quantity_base"
+          ],
+          "properties": {
+            "branch_id": {
+              "$ref": "../common/defs.schema.json#/$defs/uuid"
+            },
+            "product_id": {
+              "$ref": "../common/defs.schema.json#/$defs/uuid"
+            },
+            "reorder_point_base": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "reorder_quantity_base": {
+              "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+            },
+            "max_quantity_base": {
+              "anyOf": [
+                {
+                  "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "calculation": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "upsert_reorder_rule (D-55)",
+          "required": [
+            "rule_version",
+            "demand_per_day",
+            "sigma_daily",
+            "lead_time_days",
+            "lead_time_source",
+            "service_level_z",
+            "safety_stock",
+            "safety_stock_method",
+            "order_cycle_days",
+            "pack_multiple",
+            "available",
+            "current_reorder_point",
+            "reorder_point",
+            "reorder_quantity",
+            "change_ratio",
+            "min_change_ratio"
+          ],
+          "properties": {
+            "rule_version": {
+              "type": "string"
+            },
+            "demand_per_day": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "sigma_daily": {
+              "anyOf": [
+                {
+                  "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "lead_time_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "lead_time_source": {
+              "enum": [
+                "configured",
+                "supplier"
+              ]
+            },
+            "service_level_z": {
+              "type": "number",
+              "minimum": 0
+            },
+            "safety_stock": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "safety_stock_method": {
+              "enum": [
+                "sigma",
+                "days_of_mean_demand"
+              ]
+            },
+            "order_cycle_days": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "pack_multiple": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "available": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "current_reorder_point": {
+              "anyOf": [
+                {
+                  "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "reorder_point": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "reorder_quantity": {
+              "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+            },
+            "change_ratio": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "min_change_ratio": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "rule_version",
+            "forecast_demand",
+            "lead_time_days",
+            "review_period_days",
+            "safety_stock",
+            "target",
+            "available",
+            "open_po_qty",
+            "raw_quantity",
+            "pack_multiple",
+            "cap_applied"
+          ],
+          "properties": {
+            "rule_version": {
+              "type": "string"
+            },
+            "forecast_demand": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "lead_time_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "review_period_days": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "safety_stock": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "target": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "available": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "open_po_qty": {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            "raw_quantity": {
+              "type": "number"
+            },
+            "pack_multiple": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "cap_applied": {
+              "type": "boolean"
+            }
+          },
+          "description": "create_purchase_order (D-21, ERP Stage 3)"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "generated_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "expires_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "recommendation_type": {
+            "const": "upsert_reorder_rule"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "reorder_rule": {
+            "type": "object"
+          },
+          "calculation": {
+            "type": "object",
+            "required": [
+              "reorder_point",
+              "reorder_quantity",
+              "lead_time_source"
+            ]
+          },
+          "supplier_id": {
+            "type": "null"
+          },
+          "suggested_quantity": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "recommendation_type": {
+            "const": "create_purchase_order"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "supplier_id": {
+            "$ref": "../common/defs.schema.json#/$defs/uuid"
+          },
+          "suggested_quantity": {
+            "$ref": "../common/defs.schema.json#/$defs/positive_quantity"
+          },
+          "calculation": {
+            "type": "object",
+            "required": [
+              "target",
+              "raw_quantity"
+            ]
+          },
+          "reorder_rule": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ]
+}

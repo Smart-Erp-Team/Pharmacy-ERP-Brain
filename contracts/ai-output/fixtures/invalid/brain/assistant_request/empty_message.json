@@ -1,0 +1,6 @@
+{
+  "$schema_ref": "schemas/brain/assistant_request.schema.json",
+  "document": {
+    "message": ""
+  }
+}
