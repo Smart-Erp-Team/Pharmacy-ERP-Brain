@@ -20,6 +20,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
     private readonly ISyncBranchCursorRepository _cursorRepository;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ILogger<BranchSyncApplier> _logger;
+    private readonly IUserSecurityStampValidator? _securityStampValidator;
 
     public BranchSyncApplier(
         PharmacyDbContext dbContext,
@@ -27,7 +28,8 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         ITenantContext tenantContext,
         ISyncBranchCursorRepository cursorRepository,
         IDateTimeProvider dateTimeProvider,
-        ILogger<BranchSyncApplier> logger)
+        ILogger<BranchSyncApplier> logger,
+        IUserSecurityStampValidator? securityStampValidator = null)
     {
         _dbContext = dbContext ?? throw new ArgumentNullException(nameof(dbContext));
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
@@ -35,6 +37,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         _cursorRepository = cursorRepository ?? throw new ArgumentNullException(nameof(cursorRepository));
         _dateTimeProvider = dateTimeProvider ?? throw new ArgumentNullException(nameof(dateTimeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _securityStampValidator = securityStampValidator;
     }
 
     /// <inheritdoc />
@@ -51,8 +54,17 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         if (snapshot.Organization is null)
             throw new ArgumentException("Snapshot Organization payload is required.", nameof(snapshot));
 
+        if (snapshot.Organization.OrganizationId != snapshot.OrganizationId)
+            throw new ArgumentException("Snapshot Organization.OrganizationId does not match snapshot OrganizationId.", nameof(snapshot));
+
         if (snapshot.Branch is null)
             throw new ArgumentException("Snapshot Branch payload is required.", nameof(snapshot));
+
+        if (snapshot.Branch.OrganizationId != snapshot.OrganizationId)
+            throw new ArgumentException("Snapshot Branch.OrganizationId does not match snapshot OrganizationId.", nameof(snapshot));
+
+        if (snapshot.Branch.BranchId != snapshot.BranchId)
+            throw new ArgumentException("Snapshot Branch.BranchId does not match snapshot BranchId.", nameof(snapshot));
 
         if (snapshot.Cursors is null)
             throw new ArgumentException("Snapshot Cursors payload is required.", nameof(snapshot));
@@ -150,6 +162,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             cursor.UpdateCloudCursor(snapshot.Cursors.CloudHighWaterCursor ?? string.Empty);
 
             await _unitOfWork.CommitTransactionAsync(ct);
+
+            if (_securityStampValidator is not null && snapshot.Users is not null)
+            {
+                foreach (var bootstrapUser in snapshot.Users)
+                {
+                    _securityStampValidator.Invalidate(organizationId, bootstrapUser.UserId);
+                }
+            }
         }
         catch
         {
@@ -184,10 +204,19 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         {
             var needsBootstrapRefresh = false;
             string? bootstrapRefreshReason = null;
+            var invalidatedUserIds = new HashSet<Guid>();
 
             foreach (var item in orderedItems)
             {
-                var eventRefreshReason = await ApplySingleChangeEventAsync(organizationId, branchId, item, ct);
+                var normalizedEventType = (item.EventType ?? string.Empty).Trim().ToLowerInvariant();
+                if (needsBootstrapRefresh && !IsUserSecurityInvalidationEvent(normalizedEventType))
+                {
+                    // Skip redundant non-security master-data queries once bootstrap refresh is triggered,
+                    // while still processing identity.user.* security invalidations immediately (GA-043).
+                    continue;
+                }
+
+                var eventRefreshReason = await ApplySingleChangeEventAsync(organizationId, branchId, item, invalidatedUserIds, ct);
                 if (!string.IsNullOrWhiteSpace(eventRefreshReason))
                 {
                     needsBootstrapRefresh = true;
@@ -209,6 +238,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             var appliedCursor = cursor.LastAppliedCloudCursor;
 
             await _unitOfWork.CommitTransactionAsync(ct);
+
+            if (_securityStampValidator is not null)
+            {
+                foreach (var invalidatedUserId in invalidatedUserIds)
+                {
+                    _securityStampValidator.Invalidate(organizationId, invalidatedUserId);
+                }
+            }
 
             return new BranchChangeApplyResult(
                 AppliedEventCount: orderedItems.Length,
@@ -524,7 +561,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             .Where(category => category.OrganizationId == organizationId && categoryIds.Contains(category.CategoryId))
             .ToDictionaryAsync(category => category.CategoryId, ct);
 
-        var levels = GroupCategoriesByTopologicalLevel(categories);
+        var (levels, cyclicCategories) = GroupCategoriesByTopologicalLevel(categories);
 
         foreach (var level in levels)
         {
@@ -559,6 +596,50 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             }
 
             // Flush each topological hierarchy level so every parent row exists before any descendant references it.
+            await _unitOfWork.SaveChangesAsync(ct);
+        }
+
+        // Defense-in-depth two-phase insert for legacy cyclic category graphs: insert/update with
+        // ParentCategoryId = null first so non-deferrable self-FKs succeed, then wire ParentCategoryId (GA-025).
+        if (cyclicCategories.Count > 0)
+        {
+            foreach (var dto in cyclicCategories)
+            {
+                var timestamp = dto.UpdatedAt != default ? dto.UpdatedAt : fallbackNow;
+                if (!existingById.TryGetValue(dto.CategoryId, out var existing))
+                {
+                    var category = CreateUninitializedEntity<ProductCategory>();
+                    SetProperty(category, nameof(ProductCategory.CategoryId), dto.CategoryId);
+                    SetProperty(category, nameof(ProductCategory.OrganizationId), organizationId);
+                    SetProperty(category, nameof(ProductCategory.ParentCategoryId), null);
+                    SetProperty(category, nameof(ProductCategory.Code), dto.Code);
+                    SetProperty(category, nameof(ProductCategory.Name), dto.Name);
+                    SetProperty(category, nameof(ProductCategory.Description), dto.Description);
+                    SetProperty(category, nameof(ProductCategory.IsActive), dto.IsActive);
+                    SetProperty(category, nameof(ProductCategory.CreatedAt), timestamp);
+                    SetProperty(category, nameof(ProductCategory.UpdatedAt), timestamp);
+
+                    await _dbContext.ProductCategories.AddAsync(category, ct);
+                    existingById[dto.CategoryId] = category;
+                }
+                else
+                {
+                    SetProperty(existing, nameof(ProductCategory.ParentCategoryId), null);
+                    SetProperty(existing, nameof(ProductCategory.Code), dto.Code);
+                    SetProperty(existing, nameof(ProductCategory.Name), dto.Name);
+                    SetProperty(existing, nameof(ProductCategory.Description), dto.Description);
+                    SetProperty(existing, nameof(ProductCategory.IsActive), dto.IsActive);
+                    SetProperty(existing, nameof(ProductCategory.UpdatedAt), timestamp);
+                }
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            foreach (var dto in cyclicCategories)
+            {
+                SetProperty(existingById[dto.CategoryId], nameof(ProductCategory.ParentCategoryId), dto.ParentCategoryId);
+            }
+
             await _unitOfWork.SaveChangesAsync(ct);
         }
     }
@@ -859,6 +940,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         Guid organizationId,
         Guid branchId,
         SyncChangeItemDto item,
+        HashSet<Guid> invalidatedUserIds,
         CancellationToken ct)
     {
         var eventType = (item.EventType ?? string.Empty).Trim().ToLowerInvariant();
@@ -893,15 +975,15 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
             case "identity.employee.created":
             case "identity.employee.updated":
-                return await ApplyEmployeeChangeAsync(organizationId, payload, occurredAt, ct);
+                return await ApplyEmployeeChangeAsync(organizationId, eventType, payload, occurredAt, ct);
 
             case "identity.user.created":
             case "identity.user.updated":
-                return await ApplyUserChangeAsync(organizationId, eventType, payload, occurredAt, ct);
+                return await ApplyUserChangeAsync(organizationId, branchId, eventType, payload, occurredAt, invalidatedUserIds, ct);
 
             case "identity.user.password_reset":
             case "identity.user.sessions_revoked":
-                return await ApplyUserCredentialInvalidationAsync(organizationId, eventType, payload, occurredAt, ct);
+                return await ApplyUserCredentialInvalidationAsync(organizationId, eventType, payload, occurredAt, invalidatedUserIds, ct);
 
             default:
                 _logger.LogDebug(
@@ -969,6 +1051,12 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         }
 
         SetProperty(existing, nameof(ProductCategory.UpdatedAt), occurredAt);
+
+        if (!HasNormalizedProperty(payload, "ParentCategoryId") && !HasNormalizedProperty(payload, "Description"))
+        {
+            return $"{eventType} summary payload requires bootstrap refresh for full category fields.";
+        }
+
         return null;
     }
 
@@ -1062,6 +1150,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         }
 
         SetProperty(existing, nameof(Product.UpdatedAt), occurredAt);
+
+        if (!HasNormalizedProperty(payload, "TaxRate")
+            || !HasNormalizedProperty(payload, "CategoryId")
+            || !HasNormalizedProperty(payload, "BaseUomCode"))
+        {
+            return $"{eventType} summary payload requires bootstrap refresh for full product fields.";
+        }
+
         return null;
     }
 
@@ -1328,6 +1424,11 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return $"identity.branch requires bootstrap refresh for missing branch {branchId}.";
         }
 
+        if (TryGetString(payload, "BranchCode", out var branchCode) && !string.IsNullOrWhiteSpace(branchCode))
+        {
+            SetProperty(existing, nameof(Branch.BranchCode), branchCode.Trim());
+        }
+
         if (TryGetString(payload, "Name", out var name) && !string.IsNullOrWhiteSpace(name))
         {
             SetProperty(existing, nameof(Branch.Name), name.Trim());
@@ -1339,11 +1440,20 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         }
 
         SetProperty(existing, nameof(Branch.UpdatedAt), occurredAt);
+
+        if (!HasNormalizedProperty(payload, "BranchCode")
+            || !HasNormalizedProperty(payload, "Name")
+            || !HasNormalizedProperty(payload, "IsActive"))
+        {
+            return "identity.branch summary payload requires bootstrap refresh for full branch fields.";
+        }
+
         return null;
     }
 
     private async Task<string?> ApplyEmployeeChangeAsync(
         Guid organizationId,
+        string eventType,
         JsonElement payload,
         DateTimeOffset occurredAt,
         CancellationToken ct)
@@ -1358,6 +1468,12 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         if (existing is null)
         {
+            // Ignore cross-branch updates for employees unrelated to this branch (GA-030).
+            if (string.Equals(eventType, "identity.employee.updated", StringComparison.Ordinal))
+            {
+                return null;
+            }
+
             return $"identity.employee requires bootstrap refresh for missing employee {employeeId}.";
         }
 
@@ -1387,14 +1503,22 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         }
 
         SetProperty(existing, nameof(Employee.UpdatedAt), occurredAt);
+
+        if (!HasNormalizedProperty(payload, "FullName") || !HasNormalizedProperty(payload, "JobTitle"))
+        {
+            return $"{eventType} summary payload requires bootstrap refresh for full employee fields.";
+        }
+
         return null;
     }
 
     private async Task<string?> ApplyUserChangeAsync(
         Guid organizationId,
+        Guid enrolledBranchId,
         string eventType,
         JsonElement payload,
         DateTimeOffset occurredAt,
+        HashSet<Guid> invalidatedUserIds,
         CancellationToken ct)
     {
         if (!TryGetGuid(payload, "UserId", out var userId))
@@ -1407,12 +1531,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         if (existing is null)
         {
-            // For identity.user.created (scoped to this enrolled branch) or cross-branch identity.user.updated
-            // indicating BranchScope.ALL, trigger bootstrap refresh because outbox payloads omit PasswordHash/SecurityStamp.
-            // Remote-branch ASSIGNED users that do not exist locally are safely ignored without redundant bootstraps.
-            if (string.Equals(eventType, "identity.user.created", StringComparison.Ordinal)
-                || (TryGetEnum<BranchScope>(payload, "BranchScope", out var incomingBranchScope)
-                    && incomingBranchScope == BranchScope.ALL))
+            // Trigger bootstrap refresh whenever a new ALL-scope user, a newly assigned user targeting this
+            // enrolled branch, or a legacy payload omitting AssignedBranchIds may grant access here (GA-030).
+            var hasScope = TryGetEnum<BranchScope>(payload, "BranchScope", out var incomingBranchScope);
+            var hasAssignedBranches = TryGetAssignedBranchIds(payload, out var assignedBranchIds);
+
+            if ((hasScope && incomingBranchScope == BranchScope.ALL)
+                || (hasAssignedBranches && assignedBranchIds.Contains(enrolledBranchId))
+                || !hasAssignedBranches)
             {
                 return $"{eventType} requires bootstrap refresh for missing user {userId}.";
             }
@@ -1436,6 +1562,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         }
 
         SetProperty(existing, nameof(UserAccount.UpdatedAt), occurredAt);
+        invalidatedUserIds.Add(userId);
 
         // User updates rotate SecurityStamp and may modify UserBranchAccess on Cloud;
         // trigger a controlled bootstrap refresh so local stamp and branch access stay exact.
@@ -1447,6 +1574,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
         string eventType,
         JsonElement payload,
         DateTimeOffset occurredAt,
+        HashSet<Guid> invalidatedUserIds,
         CancellationToken ct)
     {
         if (!TryGetGuid(payload, "UserId", out var userId))
@@ -1464,13 +1592,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return null;
         }
 
-        // Rotate local SecurityStamp immediately to revoke existing local tokens even before bootstrap completes.
+        // Rotate local SecurityStamp immediately and mark user for post-commit cache invalidation (GA-043).
         existing.RotateSecurityStamp(occurredAt);
+        invalidatedUserIds.Add(userId);
 
         return $"{eventType} requires bootstrap refresh to synchronize updated credentials and security_stamp.";
     }
 
-    private static IReadOnlyList<IReadOnlyList<BootstrapCategoryDto>> GroupCategoriesByTopologicalLevel(
+    private static (IReadOnlyList<IReadOnlyList<BootstrapCategoryDto>> AcyclicLevels, IReadOnlyList<BootstrapCategoryDto> CyclicCategories) GroupCategoriesByTopologicalLevel(
         IReadOnlyList<BootstrapCategoryDto> categories)
     {
         var categoryById = categories.ToDictionary(category => category.CategoryId);
@@ -1534,16 +1663,45 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             currentLevel = nextLevel;
         }
 
+        var cyclicCategories = Array.Empty<BootstrapCategoryDto>();
         if (visited.Count < categories.Count)
         {
             var remaining = categories
                 .Where(category => !visited.Contains(category.CategoryId))
                 .ToList();
             remaining.Sort(CompareCategories);
-            levels.Add(remaining);
+            cyclicCategories = remaining.ToArray();
         }
 
-        return levels;
+        return (levels, cyclicCategories);
+    }
+
+    private static bool IsUserSecurityInvalidationEvent(string normalizedEventType)
+        => normalizedEventType is "identity.user.updated"
+            or "identity.user.password_reset"
+            or "identity.user.sessions_revoked"
+            or "identity.user.created";
+
+    private static bool TryGetAssignedBranchIds(JsonElement payload, out HashSet<Guid> branchIds)
+    {
+        branchIds = new HashSet<Guid>();
+        if (!TryFindNormalizedProperty(payload, "AssignedBranchIds", out var prop)
+            || prop.ValueKind != JsonValueKind.Array)
+        {
+            return false;
+        }
+
+        foreach (var element in prop.EnumerateArray())
+        {
+            if (element.ValueKind == JsonValueKind.String
+                && Guid.TryParse(element.GetString(), out var branchId)
+                && branchId != Guid.Empty)
+            {
+                branchIds.Add(branchId);
+            }
+        }
+
+        return true;
     }
 
     private static TEntity CreateUninitializedEntity<TEntity>() where TEntity : class

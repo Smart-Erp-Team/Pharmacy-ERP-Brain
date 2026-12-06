@@ -222,9 +222,10 @@ public class StockBalanceRepository : IStockBalanceRepository
     {
         var countQuery = BuildFilteredBalancesQuery(organizationId, branchId, productId, locationId, batchId);
         var totalCount = await countQuery.CountAsync(ct);
-        if (totalCount == 0)
+        long offset = (long)(page - 1) * pageSize;
+        if (totalCount == 0 || offset >= totalCount)
         {
-            return new PagedResult<StockBalance>(Array.Empty<StockBalance>(), page, pageSize, 0);
+            return new PagedResult<StockBalance>(Array.Empty<StockBalance>(), page, pageSize, totalCount);
         }
 
         var items = await BuildDetailedBalancesQuery(organizationId, branchId, productId, locationId, batchId)
@@ -232,7 +233,7 @@ public class StockBalanceRepository : IStockBalanceRepository
             .ThenBy(sb => sb.LocationId)
             .ThenBy(sb => sb.Batch.ExpiresOn)
             .ThenBy(sb => sb.BatchId)
-            .Skip((page - 1) * pageSize)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(ct);
 

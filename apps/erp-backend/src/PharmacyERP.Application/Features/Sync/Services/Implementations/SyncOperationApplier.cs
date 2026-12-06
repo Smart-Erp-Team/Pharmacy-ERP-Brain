@@ -360,6 +360,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                 inventoryTxn.TransactionType,
                 inventoryTxn.Status,
                 inventoryTxn.PostedAt,
+                Lines = inventoryTxn.Lines.Select(line => new { line.ProductId, line.LocationId }).Distinct().ToArray(),
                 SyncOperationId = operationId
             },
             ct: ct);

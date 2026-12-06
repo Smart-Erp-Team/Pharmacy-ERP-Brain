@@ -106,7 +106,7 @@ public class ProductService : IProductService
                 await _unitOfWork.BeginTransactionAsync(ct);
             }
 
-            var product = await _productRepository.GetByIdWithUomsAsync(orgId, productId, ct);
+            var product = await _productRepository.GetByIdWithUomsReadOnlyAsync(orgId, productId, ct);
             if (product == null)
                 return Result<ProductDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.ProductNotFound);
 
@@ -392,7 +392,22 @@ public class ProductService : IProductService
             await _outboxService.EnqueueAsync(
                 "catalog.product.updated",
                 null,
-                new { ProductId = product.ProductId, product.Sku, product.Name, product.IsActive },
+                new
+                {
+                    ProductId = product.ProductId,
+                    product.CategoryId,
+                    product.Sku,
+                    product.Barcode,
+                    product.Name,
+                    product.GenericName,
+                    product.BrandName,
+                    product.BaseUomCode,
+                    product.TaxRate,
+                    product.ImageUrl,
+                    product.LotTrackingRequired,
+                    product.ExpiryAlertDays,
+                    product.IsActive
+                },
                 "1.0",
                 ct);
 

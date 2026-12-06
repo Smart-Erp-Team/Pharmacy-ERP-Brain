@@ -44,7 +44,8 @@ public sealed class SalesReturnAllocationAndRefundCalculator
         IReadOnlyDictionary<Guid, (decimal ReturnedQtyBase, decimal RefundedAmount)> alreadyReturnedTotalsByLine,
         IReadOnlyDictionary<Guid, InventoryLocation> originalSaleLocationsById,
         IReadOnlyDictionary<LocationType, InventoryLocation> activeDefaultLocationsByType,
-        bool issueCashRefund)
+        bool issueCashRefund,
+        IReadOnlyDictionary<Guid, decimal>? alreadyReturnedNonRefundedQtyByLine = null)
     {
         ArgumentNullException.ThrowIfNull(invoice);
         ArgumentNullException.ThrowIfNull(requestedLines);
@@ -235,13 +236,26 @@ public sealed class SalesReturnAllocationAndRefundCalculator
                     ? priorTotals
                     : (0m, 0m);
 
+                // Exclude prior non-refunded return quantities so later refunded returns never absorb
+                // an earlier issue_cash_refund = false return's financial share (GA-001).
+                decimal priorNonRefundedQty = alreadyReturnedNonRefundedQtyByLine is not null
+                    && alreadyReturnedNonRefundedQtyByLine.TryGetValue(invoiceLine.InvoiceLineId, out var nonRefundedQty)
+                    ? nonRefundedQty
+                    : 0m;
+                decimal priorRefundedQty = Math.Max(0m, priorReturnedQty - priorNonRefundedQty);
+
                 var lineTotal = invoiceLine.LineTotal;
                 var soldQtyBase = invoiceLine.QuantityBase;
-                var maxLineRefundRemaining = Math.Max(0m, Math.Round(lineTotal - priorRefunded, 2, MidpointRounding.AwayFromZero));
 
-                // Final full-remaining return settles the exact residual (lineTotal - priorRefunded) to eliminate cent drift.
-                var rawLineRefund = priorReturnedQty + requestedLine.QuantityBase == soldQtyBase
-                    ? Math.Round(lineTotal - priorRefunded, 2, MidpointRounding.AwayFromZero)
+                decimal refundableLineCap = priorNonRefundedQty == 0m
+                    ? lineTotal
+                    : Math.Round(lineTotal * ((soldQtyBase - priorNonRefundedQty) / soldQtyBase), 2, MidpointRounding.AwayFromZero);
+                decimal maxLineRefundRemaining = Math.Max(0m, Math.Round(refundableLineCap - priorRefunded, 2, MidpointRounding.AwayFromZero));
+
+                // Final full-remaining return settles the exact refundable residual (refundableLineCap - priorRefunded),
+                // excluding prior issue_cash_refund = false returns while keeping non-final steps on per-step rounding.
+                decimal rawLineRefund = priorReturnedQty + requestedLine.QuantityBase == soldQtyBase
+                    ? Math.Round(refundableLineCap - priorRefunded, 2, MidpointRounding.AwayFromZero)
                     : Math.Round(lineTotal * (requestedLine.QuantityBase / soldQtyBase), 2, MidpointRounding.AwayFromZero);
 
                 lineRefund = Math.Clamp(rawLineRefund, 0m, maxLineRefundRemaining);

@@ -209,6 +209,11 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 await Task.Delay(Random.Shared.Next(15, 50) * attempt, ct);
             }
+            catch (Exception exception) when (request.TransactionType == InventoryTransactionType.REVERSAL && IsDuplicateReversalUniqueViolation(exception))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
+            }
             catch (Exception)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -226,24 +231,18 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
         DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        var originalTransaction = await _txnRepo.GetByIdWithLinesAsync(organizationId, branchId, reversesTransactionId, cancellationToken);
+        // Acquire a row-level lock on the original transaction before checking reversal eligibility so concurrent
+        // reversal requests serialize and only the first can succeed (GA-004).
+        var originalTransaction = await _txnRepo.GetByIdForUpdateWithLinesAsync(organizationId, branchId, reversesTransactionId, cancellationToken);
         if (originalTransaction == null)
         {
             return Result<InventoryTxnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
-        // Only POSTED non-reversal transactions that have not already been reversed can be reversed.
-        if (originalTransaction.Status != InventoryTransactionStatus.POSTED)
-        {
-            return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
-        }
-
-        if (originalTransaction.TransactionType == InventoryTransactionType.REVERSAL)
-        {
-            return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
-        }
-
-        if (await _txnRepo.HasPostedReversalAsync(organizationId, branchId, reversesTransactionId, cancellationToken))
+        // Only POSTED standalone adjustment/opening-balance transactions without linked business documents can be reversed (GA-003).
+        if (originalTransaction.Status != InventoryTransactionStatus.POSTED
+            || !IsReversibleManualTransaction(originalTransaction)
+            || await _txnRepo.HasPostedReversalAsync(organizationId, branchId, reversesTransactionId, cancellationToken))
         {
             return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
         }
@@ -379,7 +378,7 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
             }
 
             bool isNonLotInput = string.IsNullOrWhiteSpace(lineRequest.BatchNumber)
-                || string.Equals(lineRequest.BatchNumber, DeterministicBatchIdGenerator.NonLotBatchNumber, StringComparison.Ordinal);
+                || string.Equals(lineRequest.BatchNumber, DeterministicBatchIdGenerator.NonLotBatchNumber, StringComparison.OrdinalIgnoreCase);
 
             if (productsById != null)
             {
@@ -490,10 +489,13 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
                 return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
             }
 
+            var keysWithHistory = await _txnRepo.GetBalanceKeysWithLedgerHistoryAsync(
+                organizationId, request.BranchId, distinctBalanceKeys, cancellationToken);
+
             foreach (var (locationId, batchId) in distinctBalanceKeys)
             {
                 if (lockedBalances[(locationId, batchId)].OnHandQtyBase != 0m
-                    || await _txnRepo.HasLedgerHistoryAsync(organizationId, locationId, batchId, cancellationToken))
+                    || (keysWithHistory is not null && keysWithHistory.Contains((locationId, batchId))))
                 {
                     return Result<InventoryTxnDto>.Failure(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
                 }
@@ -547,6 +549,37 @@ public class InventoryAdjustmentService : IInventoryAdjustmentService
             var sqlState = current.GetType().GetProperty("SqlState")?.GetValue(current) as string;
             if (string.Equals(sqlState, "40001", StringComparison.Ordinal) ||
                 string.Equals(sqlState, "40P01", StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsReversibleManualTransaction(InventoryTxn originalTransaction)
+    {
+        if (originalTransaction.SalesOrderId.HasValue
+            || originalTransaction.SalesReturnId.HasValue
+            || originalTransaction.PurchaseOrderId.HasValue
+            || originalTransaction.VendorReturnId.HasValue)
+        {
+            return false;
+        }
+
+        return originalTransaction.TransactionType is InventoryTransactionType.OPENING_BALANCE
+            or InventoryTransactionType.ADJUSTMENT_IN
+            or InventoryTransactionType.ADJUSTMENT_OUT;
+    }
+
+    private static bool IsDuplicateReversalUniqueViolation(Exception exception)
+    {
+        for (var current = exception; current != null; current = current.InnerException)
+        {
+            var sqlState = current.GetType().GetProperty("SqlState")?.GetValue(current) as string;
+            var constraintName = current.GetType().GetProperty("ConstraintName")?.GetValue(current) as string;
+            if (string.Equals(sqlState, "23505", StringComparison.Ordinal)
+                && string.Equals(constraintName, "IX_INVENTORY_TXN_org_reverses_txn", StringComparison.Ordinal))
             {
                 return true;
             }

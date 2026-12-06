@@ -232,7 +232,7 @@ public sealed class BranchSyncBackgroundWorkerTests
         });
 
         using var eventPayload = JsonDocument.Parse(
-            $"{{\"product_id\":\"{productId:D}\",\"name\":\"Updated Product Name\",\"tax_rate\":0.05,\"is_active\":false}}");
+            $"{{\"product_id\":\"{productId:D}\",\"category_id\":\"{categoryId:D}\",\"base_uom_code\":\"BOX\",\"name\":\"Updated Product Name\",\"tax_rate\":0.05,\"is_active\":false}}");
         var changePage = new SyncChangesResponse(
             orgId,
             branchId,
@@ -948,7 +948,7 @@ public sealed class BranchSyncBackgroundWorkerTests
 
         // 1. Missing remote ASSIGNED user update + password_reset + sessions_revoked -> NO redundant bootstrap refresh.
         using var remoteAssignedUpdate = JsonDocument.Parse(
-            $"{{\"user_id\":\"{remoteAssignedUserId:D}\",\"role\":\"Cashier\",\"branch_scope\":\"ASSIGNED\",\"is_active\":false}}");
+            $"{{\"user_id\":\"{remoteAssignedUserId:D}\",\"role\":\"Cashier\",\"branch_scope\":\"ASSIGNED\",\"is_active\":false,\"assigned_branch_ids\":[\"{Guid.NewGuid():D}\"]}}");
         using var remoteRevoke = JsonDocument.Parse($"{{\"user_id\":\"{remoteAssignedUserId:D}\"}}");
         var remoteOnlyCursor = SyncValidators.EncodeChangesCursor(22);
 
@@ -1035,6 +1035,44 @@ public sealed class BranchSyncBackgroundWorkerTests
         await using var verifyDb = CreateInMemoryDbContext(dbName, orgId);
         var updatedUser = await verifyDb.UserAccounts.SingleAsync(u => u.UserId == existingUserId);
         Assert.NotEqual(originalStamp, updatedUser.SecurityStamp);
+    }
+
+    [Fact]
+    public async Task BranchSyncApplier_ApplyBootstrapAsync_RejectsMismatchedOrganizationOrBranchIds()
+    {
+        var dbName = $"sync-bootstrap-mismatch-{Guid.NewGuid():N}";
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+        var baseSnapshot = BuildBootstrapSnapshot(orgId, branchId, remoteBranchId: null, highWaterCursor: string.Empty);
+
+        await using var db = CreateInMemoryDbContext(dbName, orgId);
+        var tenant = new TenantContext();
+        var uow = new UnitOfWork(db, tenant);
+        var applier = new BranchSyncApplier(
+            db,
+            uow,
+            tenant,
+            new SyncBranchCursorRepository(db),
+            CreateDateTimeProvider(),
+            Mock.Of<ILogger<BranchSyncApplier>>());
+
+        var orgMismatch = baseSnapshot with
+        {
+            Organization = baseSnapshot.Organization with { OrganizationId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(orgMismatch, CancellationToken.None));
+
+        var branchOrgMismatch = baseSnapshot with
+        {
+            Branch = baseSnapshot.Branch with { OrganizationId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(branchOrgMismatch, CancellationToken.None));
+
+        var branchIdMismatch = baseSnapshot with
+        {
+            Branch = baseSnapshot.Branch with { BranchId = Guid.NewGuid() }
+        };
+        await Assert.ThrowsAsync<ArgumentException>(() => applier.ApplyBootstrapAsync(branchIdMismatch, CancellationToken.None));
     }
 
     private static void SeedEnrolledBranch(PharmacyDbContext db, Guid organizationId, Guid branchId)
@@ -1308,6 +1346,9 @@ public sealed class BranchSyncBackgroundWorkerTests
             HasActiveTransaction = true;
             return Task.CompletedTask;
         }
+
+        public Task BeginTransactionAsync(System.Data.IsolationLevel isolationLevel, CancellationToken ct = default)
+            => BeginTransactionAsync(ct);
 
         public Task<int> SaveChangesAsync(CancellationToken ct = default) => _dbContext.SaveChangesAsync(ct);
 

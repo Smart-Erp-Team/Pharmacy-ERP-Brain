@@ -101,6 +101,9 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             return null;
         }
 
+        // Capture high-water outbox sequence FIRST inside our REPEATABLE READ snapshot as defense-in-depth (GA-007).
+        var watermark = await GetOutboxWatermarkAsync(organizationId, ct);
+
         var userBranchAccesses = await _dbContext.UserBranchAccesses
             .AsNoTracking()
             .Where(access => access.OrganizationId == organizationId && access.BranchId == branchId)
@@ -181,8 +184,6 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .FirstOrDefaultAsync(
                 cursor => cursor.OrganizationId == organizationId && cursor.BranchId == branchId,
                 ct);
-
-        var watermark = await GetOutboxWatermarkAsync(organizationId, ct);
 
         return new SyncBranchBootstrapData(
             Organization: organization,

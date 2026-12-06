@@ -257,6 +257,11 @@ public sealed class SalesReturnService : ISalesReturnService
                     invoice.InvoiceId,
                     ct) ?? new Dictionary<Guid, (decimal ReturnedQtyBase, decimal RefundedAmount)>();
 
+                var alreadyReturnedNonRefundedQtyByLine = await _returnWriteRepo.GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
+                    organizationId,
+                    invoice.InvoiceId,
+                    ct) ?? new Dictionary<Guid, decimal>();
+
                 var originalLocationIds = originalSaleAllocations
                     .Select(allocation => allocation.LocationId)
                     .Distinct()
@@ -283,7 +288,8 @@ public sealed class SalesReturnService : ISalesReturnService
                     alreadyReturnedTotalsByLine,
                     originalSaleLocationsById,
                     activeDefaultLocationsByType,
-                    request.IssueCashRefund);
+                    request.IssueCashRefund,
+                    alreadyReturnedNonRefundedQtyByLine);
 
                 if (!calculationResult.IsSuccess || calculationResult.Value is null)
                 {
@@ -342,6 +348,35 @@ public sealed class SalesReturnService : ISalesReturnService
                         throw new InvalidOperationException(
                             $"InventoryBatch '{batchId}' for SALES_RETURN line was not found in organization '{organizationId}'.");
                     }
+                }
+
+                // Prevent restocking expired, recalled, or quarantined batches back into sellable shelves (GA-002).
+                var businessDate = _dateTimeProvider.GetOrganizationBusinessDate(organization.TimeZoneId);
+                var invalidRestockDetails = new List<ApiErrorDetailDto>();
+                var seenInvalidLineIndexes = new HashSet<int>();
+                foreach (var slice in slices)
+                {
+                    if (slice.Disposition != ReturnDisposition.RESTOCK)
+                    {
+                        continue;
+                    }
+
+                    var batch = batchesById[slice.BatchId];
+                    if (!batch.IsEligibleForSale(businessDate) && seenInvalidLineIndexes.Add(slice.RequestLineIndex))
+                    {
+                        invalidRestockDetails.Add(new ApiErrorDetailDto(
+                            $"lines[{slice.RequestLineIndex}].disposition",
+                            $"Batch '{batch.BatchNumber}' is not eligible for RESTOCK (expired or quality status '{batch.QualityStatus}'); use QUARANTINE or SCRAP instead."));
+                    }
+                }
+
+                if (invalidRestockDetails.Count > 0)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        ErrorCode.EXPIRY_POLICY_VIOLATION,
+                        ErrorMessages.ExpiryPolicyViolation,
+                        invalidRestockDetails);
                 }
 
                 // 12. Capture pre-refund invoice snapshot for audit fidelity BEFORE applying settlement changes.

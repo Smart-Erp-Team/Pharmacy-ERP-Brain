@@ -37,10 +37,34 @@ public sealed class BranchEnrollmentRepository : IBranchEnrollmentRepository
 
         if (enrollment != null)
         {
-            await _db.Entry(enrollment).Reference(x => x.Branch).Query().IgnoreQueryFilters().LoadAsync(ct);
+            await _db.Entry(enrollment).Reference(x => x.Branch).Query()
+                .IgnoreQueryFilters()
+                .Include(b => b.Organization)
+                .LoadAsync(ct);
         }
 
         return enrollment;
+    }
+
+    public async Task RevokeActiveRuntimeCredentialsAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid excludeEnrollmentId,
+        DateTimeOffset revokedAt,
+        CancellationToken ct = default)
+    {
+        var activeEnrollments = await _db.BranchEnrollments
+            .Where(x => x.OrganizationId == organizationId
+                     && x.BranchId == branchId
+                     && x.EnrollmentId != excludeEnrollmentId
+                     && x.RuntimeCredentialExpiresAt != null
+                     && x.RuntimeCredentialExpiresAt > revokedAt)
+            .ToListAsync(ct);
+
+        foreach (var priorEnrollment in activeEnrollments)
+        {
+            priorEnrollment.RevokeRuntimeCredential(revokedAt);
+        }
     }
 
     public async Task AddAsync(BranchEnrollment enrollment, CancellationToken ct = default)

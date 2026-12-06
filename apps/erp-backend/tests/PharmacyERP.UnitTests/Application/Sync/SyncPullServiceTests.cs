@@ -105,7 +105,7 @@ public sealed class SyncPullServiceTests
         Assert.DoesNotContain("opening_balance", wireJson, StringComparison.OrdinalIgnoreCase);
 
         // Explicit read-only transaction: Begin -> Rollback(CancellationToken.None), NEVER Commit.
-        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, It.IsAny<CancellationToken>()), Times.Once);
         harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Once);
         harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -143,7 +143,7 @@ public sealed class SyncPullServiceTests
         Assert.False(result.IsSuccess);
         Assert.Equal(ErrorCode.NOT_FOUND, result.ErrorCode);
         Assert.Equal(ErrorMessages.NotFound, result.ErrorMessage);
-        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, It.IsAny<CancellationToken>()), Times.Once);
         harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Once);
         harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -159,7 +159,7 @@ public sealed class SyncPullServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => harness.Service.GetBootstrapAsync(harness.EnrollmentToken, harness.BranchId));
 
-        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, It.IsAny<CancellationToken>()), Times.Once);
         harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Once);
         harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -626,7 +626,7 @@ public sealed class SyncPullServiceTests
     }
 
     [Fact]
-    public async Task GetChangesAsync_ConfiguredMinRetainedEventSequence_RejectsBelowFloorAllowsBoundaryAndNeverExpiresSequenceZero()
+    public async Task GetChangesAsync_ConfiguredMinRetainedEventSequence_RejectsBelowFloorAndEmptyCursorWhenPruned_AllowsBoundaryAndZeroFloor()
     {
         var harness = new SyncPullTestHarness(minRetainedEventSequence: 25L);
         harness.SnapshotRepo
@@ -648,14 +648,34 @@ public sealed class SyncPullServiceTests
             harness.EnrollmentToken, harness.BranchId, SyncValidators.EncodeChangesCursor(25L), limit: 50);
         Assert.True(boundaryResult.IsSuccess);
 
-        // Initial cursor sequence 0 (null or encoded seq 0) NEVER expires even when configured floor > 0.
+        // Null/empty/0 cursor when floor > 0 MUST fail with 409 SYNC_CURSOR_EXPIRED to force bootstrap (GA-045).
         var initialNullResult = await harness.Service.GetChangesAsync(
             harness.EnrollmentToken, harness.BranchId, cursor: null, limit: 50);
+        var initialEmptyResult = await harness.Service.GetChangesAsync(
+            harness.EnrollmentToken, harness.BranchId, cursor: "", limit: 50);
         var initialZeroResult = await harness.Service.GetChangesAsync(
             harness.EnrollmentToken, harness.BranchId, SyncValidators.EncodeChangesCursor(0L), limit: 50);
 
-        Assert.True(initialNullResult.IsSuccess);
-        Assert.True(initialZeroResult.IsSuccess);
+        Assert.False(initialNullResult.IsSuccess);
+        Assert.Equal(ErrorCode.SYNC_CURSOR_EXPIRED, initialNullResult.ErrorCode);
+        Assert.False(initialEmptyResult.IsSuccess);
+        Assert.Equal(ErrorCode.SYNC_CURSOR_EXPIRED, initialEmptyResult.ErrorCode);
+        Assert.False(initialZeroResult.IsSuccess);
+        Assert.Equal(ErrorCode.SYNC_CURSOR_EXPIRED, initialZeroResult.ErrorCode);
+
+        // Unpruned stream (minAvailableFloor == 0) still accepts null/empty cursor.
+        var unprunedHarness = new SyncPullTestHarness(minRetainedEventSequence: 0L);
+        unprunedHarness.SnapshotRepo
+            .Setup(repo => repo.GetOutboxWatermarkAsync(unprunedHarness.OrganizationId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new SyncOutboxWatermark(HighWaterSequence: 10L, EarliestRetainedSequence: 1L));
+        unprunedHarness.SnapshotRepo
+            .Setup(repo => repo.GetOutboxEventsAfterSequenceAsync(
+                unprunedHarness.OrganizationId, 0L, 10L, 51, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Array.Empty<OutboxEvent>());
+
+        var unprunedInitialResult = await unprunedHarness.Service.GetChangesAsync(
+            unprunedHarness.EnrollmentToken, unprunedHarness.BranchId, cursor: null, limit: 50);
+        Assert.True(unprunedInitialResult.IsSuccess);
     }
 
     // =========================================================================

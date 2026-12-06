@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Common.Extensions;
+
 namespace PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 /// <summary>
@@ -66,12 +68,7 @@ public sealed class SalesInvoiceQueryService : ISalesInvoiceQueryService
         }
 
         Guid organizationId = _tenantContext.OrganizationId!.Value;
-        IReadOnlyCollection<Guid>? allowedBranchIds = string.Equals(
-            _currentUser.BranchScope,
-            "ALL",
-            StringComparison.Ordinal)
-            ? null
-            : _currentUser.AuthorizedBranchIds;
+        IReadOnlyCollection<Guid>? allowedBranchIds = _currentUser.GetAllowedOperationalBranchIds();
 
         await _unitOfWork.BeginTransactionAsync(ct);
         try

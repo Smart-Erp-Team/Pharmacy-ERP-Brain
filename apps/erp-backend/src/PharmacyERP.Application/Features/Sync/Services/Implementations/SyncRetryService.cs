@@ -121,9 +121,11 @@ public sealed class SyncRetryService : ISyncRetryService
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            // 5. Load tracked SYNC_INBOX entry within the tenant-bound RLS transaction.
-            inbox = await _inboxRepository.GetByOperationIdAsync(organizationId, operationId, ct);
-            if (inbox is null)
+            // 5. Lookup target BranchId read-only BEFORE acquiring exclusive cursor lock so unauthorized
+            //    callers cannot contend on another branch's cursor, and concurrent retries reload fresh
+            //    tracked state inside the FOR UPDATE lock (GA-044).
+            var targetBranchId = await _inboxRepository.GetBranchIdReadOnlyAsync(organizationId, operationId, ct);
+            if (!targetBranchId.HasValue)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return Result<SyncOperationResultDto>.Failure(
@@ -131,9 +133,8 @@ public sealed class SyncRetryService : ISyncRetryService
                     ErrorMessages.NotFound);
             }
 
-            // 6. Enforce branch scope BEFORE acquiring exclusive cursor row lock so unauthorized
-            //    callers cannot contend on another branch's SYNC_BRANCH_CURSOR row.
-            if (!_currentUser.CanAccessBranch(inbox.BranchId))
+            // 6. Enforce branch scope BEFORE acquiring exclusive cursor row lock.
+            if (!_currentUser.CanAccessBranch(targetBranchId.Value))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return Result<SyncOperationResultDto>.Failure(
@@ -142,8 +143,18 @@ public sealed class SyncRetryService : ISyncRetryService
             }
 
             // 7. Acquire exclusive FOR UPDATE row lock on SYNC_BRANCH_CURSOR to serialize concurrent
-            //    pushes and retries around the exact head-of-line contiguous sequence boundary.
-            var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, inbox.BranchId, ct);
+            //    pushes and retries around the exact head-of-line contiguous sequence boundary, then
+            //    load the tracked SYNC_INBOX entry fresh inside the lock.
+            var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, targetBranchId.Value, ct);
+
+            inbox = await _inboxRepository.GetByOperationIdAsync(organizationId, operationId, ct);
+            if (inbox is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<SyncOperationResultDto>.Failure(
+                    ErrorCode.NOT_FOUND,
+                    ErrorMessages.NotFound);
+            }
 
             branchId = inbox.BranchId;
             branchSequence = inbox.BranchSequence;

@@ -18,7 +18,7 @@ public class RuntimeModeGuardMiddleware
 
     public async Task InvokeAsync(HttpContext context, IRuntimeModeProvider runtimeModeProvider)
     {
-        var path = context.Request.Path.Value ?? string.Empty;
+        var path = (context.Request.Path.Value ?? string.Empty).TrimEnd('/');
         var method = context.Request.Method;
         var currentMode = runtimeModeProvider.CurrentMode;
 
@@ -73,9 +73,10 @@ public class RuntimeModeGuardMiddleware
         }
 
         // Catalog & Identity administration writes (branches, enrollment tokens, users, employees)
-        // are owned exclusively by Cloud per Blueprint §8.9.9.
+        // and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
         return path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/products", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/inventory/locations", StringComparison.OrdinalIgnoreCase) ||
                path.EndsWith("/reorder-rule", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/branches", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/users", StringComparison.OrdinalIgnoreCase) ||

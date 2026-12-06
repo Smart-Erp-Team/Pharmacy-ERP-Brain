@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Common.Extensions;
+
 namespace PharmacyERP.Application.Features.Integration.Services.Implementations;
 
 /// <summary>
@@ -127,7 +129,7 @@ public sealed class CanonicalStage2Service : ICanonicalStage2Service
         {
             if (filter.BranchId.HasValue)
             {
-                var branch = await _branchRepository.GetByIdAsync(tenantOrganizationId, filter.BranchId.Value, ct);
+                var branch = await _branchRepository.GetByIdReadOnlyAsync(tenantOrganizationId, filter.BranchId.Value, ct);
                 if (branch is null)
                 {
                     return Result<PagedResult<T>>.Failure(
@@ -143,10 +145,7 @@ public sealed class CanonicalStage2Service : ICanonicalStage2Service
                 }
             }
 
-            IReadOnlyCollection<Guid>? allowedBranchIds =
-                string.Equals(_currentUser.BranchScope, "ALL", StringComparison.Ordinal)
-                    ? null
-                    : _currentUser.AuthorizedBranchIds;
+            IReadOnlyCollection<Guid>? allowedBranchIds = _currentUser.GetAllowedCanonicalBranchIds();
 
             var effectiveFilter = decodedCursor is not null
                 ? filter with { DecodedCursor = decodedCursor }

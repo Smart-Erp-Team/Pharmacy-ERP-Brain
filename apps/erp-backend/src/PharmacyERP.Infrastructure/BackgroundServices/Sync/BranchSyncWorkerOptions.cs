@@ -73,6 +73,13 @@ public sealed class BranchSyncWorkerOptions
     /// </summary>
     public int MaxPullPagesPerCycle { get; set; } = 10;
 
+    /// <summary>
+    /// Cooldown duration before re-probing a halted head-of-line conflicting operation against Cloud
+    /// so queue recovery occurs automatically after Cloud operator <c>/retry</c> (GA-009).
+    /// Defaults to <c>30 seconds</c>.
+    /// </summary>
+    public TimeSpan ConflictReprobeInterval { get; set; } = TimeSpan.FromSeconds(30);
+
     public int GetEffectivePushBatchSize() => Math.Clamp(PushBatchSize <= 0 ? 25 : PushBatchSize, 1, 100);
 
     public int GetEffectivePullPageSize() => Math.Clamp(PullPageSize <= 0 ? 100 : PullPageSize, 1, 200);
@@ -90,4 +97,7 @@ public sealed class BranchSyncWorkerOptions
     }
 
     public TimeSpan GetEffectiveHttpTimeout() => HttpTimeout > TimeSpan.Zero ? HttpTimeout : TimeSpan.FromSeconds(30);
+
+    public TimeSpan GetEffectiveConflictReprobeInterval() =>
+        ConflictReprobeInterval >= TimeSpan.Zero ? ConflictReprobeInterval : TimeSpan.FromSeconds(30);
 }

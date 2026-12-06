@@ -180,6 +180,28 @@ public sealed class SyncPushServiceTests
     }
 
     [Fact]
+    public async Task BranchSyncAuthenticator_FailedLookup_ClearsSystemBypassOnTenantContext()
+    {
+        var tenantContext = new TenantContext();
+        var uow = new Mock<IUnitOfWork>();
+        var clock = new Mock<IDateTimeProvider>();
+        clock.SetupGet(c => c.UtcNow).Returns(Now);
+        var snapshotRepo = new Mock<ISyncSnapshotRepository>();
+        snapshotRepo
+            .Setup(r => r.FindActiveEnrollmentByCredentialHashAsync(It.IsAny<byte[]>(), Now, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((BranchEnrollment?)null);
+
+        var authenticator = new BranchSyncAuthenticator(snapshotRepo.Object, uow.Object, tenantContext, clock.Object);
+
+        var result = await authenticator.AuthenticateAsync("unknown-branch-token");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.UNAUTHORIZED, result.ErrorCode);
+        Assert.False(tenantContext.IsSystemBypassEnabled);
+        Assert.False(tenantContext.IsSystemBypassAllowed);
+    }
+
+    [Fact]
     public async Task BranchSyncAuthenticator_ValidCredential_TrimsHashesDiscoversRollsBackAndBindsTenant()
     {
         var orgId = Guid.NewGuid();

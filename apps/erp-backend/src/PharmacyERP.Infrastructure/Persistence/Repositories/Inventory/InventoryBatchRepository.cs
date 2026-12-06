@@ -273,10 +273,17 @@ public class InventoryBatchRepository : IInventoryBatchRepository
         }
 
         var totalCount = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (totalCount == 0 || offset >= totalCount)
+        {
+            return new PagedResult<InventoryBatch>(Array.Empty<InventoryBatch>(), page, pageSize, totalCount);
+        }
+
         var items = await query
             .OrderBy(b => b.ExpiresOn)
             .ThenBy(b => b.BatchNumber)
-            .Skip((page - 1) * pageSize)
+            .ThenBy(b => b.BatchId)
+            .Skip((int)offset)
             .Take(pageSize)
             .ToListAsync(ct);
 

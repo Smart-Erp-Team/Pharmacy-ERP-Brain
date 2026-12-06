@@ -66,6 +66,7 @@ public sealed class BranchSyncAuthenticator : IBranchSyncAuthenticator
         finally
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _tenantContext.ClearSystemBypass();
         }
 
         // Defensively enforce redemption, expiry, and active branch/organization invariants even if

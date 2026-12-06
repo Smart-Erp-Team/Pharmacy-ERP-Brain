@@ -292,8 +292,12 @@ public class InventoryApplicationServicesTests
                 It.IsAny<DateTimeOffset>(),
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<(Guid LocationId, Guid BatchId), StockBalance> { [(location.LocationId, batch.BatchId)] = zeroBalance });
-        _txnRepoMock.Setup(t => t.HasLedgerHistoryAsync(_orgId, location.LocationId, batch.BatchId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(true);
+        _txnRepoMock.Setup(t => t.GetBalanceKeysWithLedgerHistoryAsync(
+                _orgId,
+                _branchId,
+                It.IsAny<IReadOnlyCollection<(Guid LocationId, Guid BatchId)>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HashSet<(Guid LocationId, Guid BatchId)> { (location.LocationId, batch.BatchId) });
 
         var request = new CreateInventoryAdjustmentRequest(
             _branchId,
@@ -327,7 +331,7 @@ public class InventoryApplicationServicesTests
             _orgId, _branchId, "ADJ-ORIG-1", InventoryTransactionType.ADJUSTMENT_IN,
             "IDEM-ORIG", _employeeId, DateTimeOffset.UtcNow);
 
-        _txnRepoMock.Setup(t => t.GetByIdWithLinesAsync(_orgId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
+        _txnRepoMock.Setup(t => t.GetByIdForUpdateWithLinesAsync(_orgId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(originalTxn);
         _txnRepoMock.Setup(t => t.HasPostedReversalAsync(_orgId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);

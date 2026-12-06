@@ -217,6 +217,41 @@ public class SalesReturnWriteRepository : ISalesReturnWriteRepository
             row => (row.ReturnedQtyBase, row.RefundedAmount));
     }
 
+    public async Task<IReadOnlyDictionary<Guid, decimal>> GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
+        Guid organizationId,
+        Guid invoiceId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (invoiceId == Guid.Empty)
+        {
+            throw new ArgumentException("InvoiceId cannot be empty.", nameof(invoiceId));
+        }
+
+        var groupedRows = await _context.SalesReturnLines
+            .AsNoTracking()
+            .Where(line =>
+                line.OrganizationId == organizationId
+                && line.InvoiceId == invoiceId
+                && line.SalesReturn.OrganizationId == organizationId
+                && line.SalesReturn.InvoiceId == invoiceId
+                && line.SalesReturn.Status == SalesReturnStatus.POSTED
+                && line.SalesReturn.RefundStatus == SalesRefundStatus.NOT_REFUNDED)
+            .GroupBy(line => line.InvoiceLineId)
+            .Select(group => new
+            {
+                InvoiceLineId = group.Key,
+                NonRefundedQtyBase = group.Sum(line => line.QuantityBase)
+            })
+            .ToListAsync(ct);
+
+        return groupedRows.ToDictionary(row => row.InvoiceLineId, row => row.NonRefundedQtyBase);
+    }
+
     public async Task<ApproverCandidate?> GetApproverCandidateAsync(
         Guid organizationId,
         Guid employeeId,

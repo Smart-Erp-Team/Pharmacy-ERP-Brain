@@ -33,12 +33,13 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
         SalesOrder? order;
         if (_context.Database.IsRelational())
         {
-            // Serialize draft replacement, cancellation, and checkout on the same tenant-owned order row.
-            order = await _context.SalesOrders
+            // Serialize draft replacement, cancellation, and checkout on the same tenant-owned order row (GA-037).
+            var orders = await _context.SalesOrders
                 .FromSqlInterpolated(
                     $"SELECT * FROM sales.\"SALES_ORDER\" WHERE organization_id = {organizationId} AND sales_order_id = {salesOrderId} FOR UPDATE")
                 .IgnoreQueryFilters()
-                .FirstOrDefaultAsync(ct);
+                .ToListAsync(ct);
+            order = orders.SingleOrDefault();
         }
         else
         {
@@ -155,7 +156,10 @@ public sealed class SalesOrderDraftRepository : ISalesOrderDraftRepository
             order.Channel,
             order.OrderStatus,
             order.CurrencyCode,
-            lines.Sum(line => line.EnteredQty * line.UnitPriceSnapshot),
+            Math.Round(
+                lines.Sum(line => Math.Round(line.EnteredQty * line.UnitPriceSnapshot - line.DiscountAmount, 2, MidpointRounding.AwayFromZero)),
+                2,
+                MidpointRounding.AwayFromZero),
             lines.Sum(line => line.DiscountAmount),
             lines.Sum(line => line.TaxAmountSnapshot),
             lines.Sum(line => line.LineTotal),

@@ -96,7 +96,7 @@ public class ProductCategoryService : IProductCategoryService
                 await _unitOfWork.BeginTransactionAsync(ct);
             }
 
-            var category = await _categoryRepository.GetByIdAsync(orgId, categoryId, ct);
+            var category = await _categoryRepository.GetByIdReadOnlyAsync(orgId, categoryId, ct);
             if (category == null)
                 return Result<ProductCategoryDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.ProductCategoryNotFound);
 
@@ -250,6 +250,26 @@ public class ProductCategoryService : IProductCategoryService
                     await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                     return Result<ProductCategoryDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CategoryNotFoundOrInactive);
                 }
+
+                // Prevent multi-hop cycles (e.g. A -> B -> C, then patching A's parent to C) that break BranchLocal sync (GA-025).
+                var parentLookup = await _categoryRepository.GetParentLookupByOrganizationAsync(orgId, ct);
+                var visited = new HashSet<Guid>();
+                Guid? ancestorId = request.ParentCategoryId.Value;
+                while (ancestorId.HasValue && visited.Add(ancestorId.Value))
+                {
+                    if (ancestorId.Value == categoryId)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<ProductCategoryDto>.Failure(
+                            ErrorCode.VALIDATION_ERROR,
+                            ErrorMessages.CategorySelfParent,
+                            new[] { new ApiErrorDetailDto("parent_category_id", ErrorMessages.CategorySelfParent) });
+                    }
+
+                    ancestorId = parentLookup.TryGetValue(ancestorId.Value, out var nextParentId)
+                        ? nextParentId
+                        : null;
+                }
             }
 
             // Support true partial PATCH semantics: omitted fields retain existing category attributes
@@ -267,7 +287,20 @@ public class ProductCategoryService : IProductCategoryService
             await _unitOfWork.SaveChangesAsync(ct);
 
             await _auditLogger.LogAsync("UPDATE", "catalog", "PRODUCT_CATEGORY", category.CategoryId, null, category, null, null, null, ct);
-            await _outboxService.EnqueueAsync("catalog.category.updated", null, new { CategoryId = category.CategoryId, category.Code, category.Name, category.IsActive }, "1.0", ct);
+            await _outboxService.EnqueueAsync(
+                "catalog.category.updated",
+                null,
+                new
+                {
+                    CategoryId = category.CategoryId,
+                    category.ParentCategoryId,
+                    category.Code,
+                    category.Name,
+                    category.Description,
+                    category.IsActive
+                },
+                "1.0",
+                ct);
 
             var dto = MapToDto(category);
             await _idempotencyService.PersistResponseAsync("catalog.category.update", idempotencyKey, null, idempotencyPayload, dto, ct);

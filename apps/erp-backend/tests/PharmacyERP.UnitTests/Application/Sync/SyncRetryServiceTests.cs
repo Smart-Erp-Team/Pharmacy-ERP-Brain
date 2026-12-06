@@ -754,6 +754,10 @@ public sealed class SyncRetryServiceTests
                 .Setup(r => r.GetByOperationIdAsync(OrganizationId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync((Guid _, Guid opId, CancellationToken _) =>
                     _inboxes.TryGetValue(opId, out var existing) ? existing : null);
+            InboxRepository
+                .Setup(r => r.GetBranchIdReadOnlyAsync(OrganizationId, It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((Guid _, Guid opId, CancellationToken _) =>
+                    _inboxes.TryGetValue(opId, out var existing) ? existing.BranchId : null);
 
             CursorRepository
                 .Setup(r => r.GetOrCreateForUpdateAsync(OrganizationId, BranchId, It.IsAny<CancellationToken>()))

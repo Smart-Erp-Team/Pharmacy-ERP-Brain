@@ -72,6 +72,16 @@ public interface ISalesReturnWriteRepository
         CancellationToken ct = default);
 
     /// <summary>
+    /// Aggregates already-returned base quantities from <c>POSTED</c> sales returns where
+    /// <c>RefundStatus == NOT_REFUNDED</c> (<c>issue_cash_refund = false</c>) grouped by <c>InvoiceLineId</c>.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, decimal>> GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
+        Guid organizationId,
+        Guid invoiceId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<Guid, decimal>>(new Dictionary<Guid, decimal>());
+
+    /// <summary>
     /// Loads the employee and user-account authorization snapshot for a candidate return approver,
     /// or <see langword="null"/> if no matching user account exists in the organization.
     /// </summary>

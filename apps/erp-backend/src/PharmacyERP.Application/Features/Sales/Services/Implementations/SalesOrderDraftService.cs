@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Common.Extensions;
+
 namespace PharmacyERP.Application.Features.Sales.Services.Implementations;
 
 /// <summary>Writes non-posting POS drafts with server-resolved catalog pricing and tax snapshots.</summary>
@@ -99,21 +101,28 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             if (!_currentUser.CanAccessBranch(order.BranchId)) return await RollbackFailureAsync(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
             if (_runtimeMode.EnrolledBranchId.HasValue && _runtimeMode.EnrolledBranchId.Value != order.BranchId)
                 return await RollbackFailureAsync(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
-            var check = await CheckIdempotency(ReplaceLinesScope, key, order.BranchId, normalized, ct);
+            var idempotencyPayload = new { SalesOrderId = salesOrderId, Request = normalized };
+            var check = await CheckIdempotency<object>(ReplaceLinesScope, key, order.BranchId, idempotencyPayload, ct);
             if (check is not null) return check;
             if (order.OrderStatus != SalesOrderStatus.DRAFT)
                 return await RollbackFailureAsync(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
 
+            var branch = await _branchRepo.GetByIdAsync(organizationId, order.BranchId, ct);
+            if (branch is null) return await RollbackFailureAsync(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+            if (!branch.IsActive) return await RollbackFailureAsync(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError,
+                [new ApiErrorDetailDto("branch_id", "Branch must be active.")]);
+
             var catalog = await ResolveLines(organizationId, request.Lines, ct);
             if (catalog.Errors.Count > 0) return await RollbackFailureAsync(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, catalog.Errors);
-            var before = Map(order, catalog.Products, catalog.Uoms);
+            var (beforeProducts, beforeUoms) = await MergeRemovedLineDisplayMetadataAsync(organizationId, order, catalog.Products, catalog.Uoms, ct);
+            var before = Map(order, beforeProducts, beforeUoms);
             DateTimeOffset now = _clock.UtcNow;
             var newLines = BuildLines(order, request.Lines, catalog, now);
             _draftRepo.RemoveLines(order.Lines.ToArray());
             order.ReplaceLines(newLines);
             SalesOrderDto dto = Map(order, catalog.Products, catalog.Uoms);
             await _auditLogger.LogAsync("UPDATE_LINES", "sales", "SALES_ORDER", order.SalesOrderId, before, dto, order.BranchId, ct: ct);
-            await _idempotency.PersistResponseAsync(ReplaceLinesScope, key, order.BranchId, normalized, dto, ct);
+            await _idempotency.PersistResponseAsync(ReplaceLinesScope, key, order.BranchId, idempotencyPayload, dto, ct);
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<SalesOrderDto>.Success(dto);
         }
@@ -149,7 +158,8 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             if (_runtimeMode.EnrolledBranchId.HasValue && _runtimeMode.EnrolledBranchId.Value != order.BranchId)
                 return await RollbackFailureAsync(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
 
-            var check = await CheckIdempotency(CancelScope, key, order.BranchId, normalized, ct);
+            var cancelIdempotencyPayload = new { SalesOrderId = salesOrderId, Request = normalized };
+            var check = await CheckIdempotency<object>(CancelScope, key, order.BranchId, cancelIdempotencyPayload, ct);
             if (check is not null) return check;
             if (order.OrderStatus != SalesOrderStatus.DRAFT)
                 return await RollbackFailureAsync(ErrorCode.INVALID_STATE_TRANSITION, ErrorMessages.InvalidStateTransition);
@@ -160,7 +170,7 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             var after = Map(order, displayData.Products, displayData.Uoms, displayData.EmployeeNames);
             await _auditLogger.LogAsync("CANCEL", "sales", "SALES_ORDER", order.SalesOrderId,
                 before, new { order = after, reason = request.Reason }, order.BranchId, ct: ct);
-            await _idempotency.PersistResponseAsync(CancelScope, key, order.BranchId, normalized, after, ct);
+            await _idempotency.PersistResponseAsync(CancelScope, key, order.BranchId, cancelIdempotencyPayload, after, ct);
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<SalesOrderDto>.Success(after);
         }
@@ -189,8 +199,7 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             return Result<PagedResult<SalesOrderSummaryDto>>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
 
         Guid organizationId = _tenantContext.OrganizationId!.Value;
-        IReadOnlyCollection<Guid>? allowedBranchIds = string.Equals(_currentUser.BranchScope, "ALL", StringComparison.Ordinal)
-            ? null : _currentUser.AuthorizedBranchIds;
+        IReadOnlyCollection<Guid>? allowedBranchIds = _currentUser.GetAllowedOperationalBranchIds();
         await _unitOfWork.BeginTransactionAsync(ct);
         try
         {
@@ -291,6 +300,51 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             return SalesOrderLine.Create(order.OrganizationId, order.SalesOrderId, line.ProductId, line.ProductUomId,
                 line.EnteredQty, uom.ConversionToBase, uom.SaleUnitPrice!.Value, 0m, product.TaxRate, now);
         }).ToList();
+
+    private async Task<(IReadOnlyDictionary<Guid, Product> Products, IReadOnlyDictionary<Guid, ProductUom> Uoms)> MergeRemovedLineDisplayMetadataAsync(
+        Guid organizationId,
+        SalesOrder existingOrder,
+        Dictionary<Guid, Product> newProducts,
+        Dictionary<Guid, ProductUom> newUoms,
+        CancellationToken ct)
+    {
+        Guid[] missingProductIds = existingOrder.Lines
+            .Select(line => line.ProductId)
+            .Where(id => !newProducts.ContainsKey(id))
+            .Distinct()
+            .ToArray();
+
+        Guid[] missingUomIds = existingOrder.Lines
+            .Select(line => line.ProductUomId)
+            .Where(id => !newUoms.ContainsKey(id))
+            .Distinct()
+            .ToArray();
+
+        if (missingProductIds.Length == 0 && missingUomIds.Length == 0)
+        {
+            return (newProducts, newUoms);
+        }
+
+        var mergedProducts = new Dictionary<Guid, Product>(newProducts);
+        if (missingProductIds.Length > 0)
+        {
+            foreach (var product in await _productRepo.GetByIdsAsync(organizationId, missingProductIds, ct))
+            {
+                mergedProducts[product.ProductId] = product;
+            }
+        }
+
+        var mergedUoms = new Dictionary<Guid, ProductUom>(newUoms);
+        if (missingUomIds.Length > 0)
+        {
+            foreach (var uom in await _productUomRepo.GetByIdsAsync(organizationId, missingUomIds, ct))
+            {
+                mergedUoms[uom.ProductUomId] = uom;
+            }
+        }
+
+        return (mergedProducts, mergedUoms);
+    }
 
     private async Task<(Dictionary<Guid, Product> Products, Dictionary<Guid, ProductUom> Uoms, IReadOnlyDictionary<Guid, string> EmployeeNames)> LoadDisplayDataAsync(
         Guid organizationId,

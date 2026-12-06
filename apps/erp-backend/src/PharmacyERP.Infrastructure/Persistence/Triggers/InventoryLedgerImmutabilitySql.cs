@@ -25,11 +25,13 @@ CREATE OR REPLACE FUNCTION inventory.fn_prevent_posted_inventory_txn_line_mutati
 RETURNS TRIGGER AS $$
 DECLARE
     parent_status VARCHAR(20);
+    target_status VARCHAR(20);
 BEGIN
     IF (TG_OP = 'DELETE') THEN
         SELECT status INTO parent_status 
         FROM inventory.""INVENTORY_TXN"" 
-        WHERE inventory_txn_id = OLD.inventory_txn_id;
+        WHERE organization_id = OLD.organization_id
+          AND inventory_txn_id = OLD.inventory_txn_id;
 
         IF parent_status = 'POSTED' THEN
             RAISE EXCEPTION 'Cannot delete lines from a POSTED inventory transaction.';
@@ -38,16 +40,30 @@ BEGIN
     ELSIF (TG_OP = 'UPDATE') THEN
         SELECT status INTO parent_status 
         FROM inventory.""INVENTORY_TXN"" 
-        WHERE inventory_txn_id = OLD.inventory_txn_id;
+        WHERE organization_id = OLD.organization_id
+          AND inventory_txn_id = OLD.inventory_txn_id;
 
         IF parent_status = 'POSTED' THEN
             RAISE EXCEPTION 'Cannot update lines of a POSTED inventory transaction.';
+        END IF;
+
+        IF NEW.inventory_txn_id IS DISTINCT FROM OLD.inventory_txn_id
+           OR NEW.organization_id IS DISTINCT FROM OLD.organization_id THEN
+            SELECT status INTO target_status
+            FROM inventory.""INVENTORY_TXN""
+            WHERE organization_id = NEW.organization_id
+              AND inventory_txn_id = NEW.inventory_txn_id;
+
+            IF target_status = 'POSTED' THEN
+                RAISE EXCEPTION 'Cannot move lines into a POSTED inventory transaction.';
+            END IF;
         END IF;
         RETURN NEW;
     ELSIF (TG_OP = 'INSERT') THEN
         SELECT status INTO parent_status 
         FROM inventory.""INVENTORY_TXN"" 
-        WHERE inventory_txn_id = NEW.inventory_txn_id;
+        WHERE organization_id = NEW.organization_id
+          AND inventory_txn_id = NEW.inventory_txn_id;
 
         IF parent_status = 'POSTED' THEN
             RAISE EXCEPTION 'Cannot insert lines into a POSTED inventory transaction.';

@@ -500,7 +500,7 @@ public sealed class SyncOutboxWriterTests
         var stockBalance = StockBalance.CreateInitial(_organizationId, locationId, datedBatch.BatchId, 10m, 8.25m, _fixedNow.AddHours(-1));
 
         txnRepoMock
-            .Setup(r => r.GetByIdWithLinesAsync(_organizationId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByIdForUpdateWithLinesAsync(_organizationId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(originalTxn);
         txnRepoMock
             .Setup(r => r.HasPostedReversalAsync(_organizationId, _branchId, originalTxn.InventoryTxnId, It.IsAny<CancellationToken>()))

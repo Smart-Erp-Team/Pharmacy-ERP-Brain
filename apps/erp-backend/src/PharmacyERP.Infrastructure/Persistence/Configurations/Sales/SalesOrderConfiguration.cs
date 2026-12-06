@@ -49,6 +49,7 @@ public sealed class SalesOrderConfiguration : IEntityTypeConfiguration<SalesOrde
         builder.HasIndex(order => new { order.OrganizationId, order.BranchId, order.OrderNo }).IsUnique();
         builder.HasIndex(order => new { order.OrganizationId, order.BranchId, order.IdempotencyKey }).IsUnique();
         builder.HasIndex(order => new { order.OrganizationId, order.BranchId, order.OrderStatus, order.CreatedAt });
+        builder.HasIndex(order => new { order.OrganizationId, order.BranchId, order.CreatedAt, order.SalesOrderId }, "IX_SALES_ORDER_org_branch_created_at_order_id");
 
         builder.HasOne<Branch>()
             .WithMany()

@@ -209,3 +209,162 @@ dotnet run --project src/PharmacyERP.Api
    - Log in as `admin@alnour.test` (`organization_code: "ALNOUR"` / `AlNour@2026!`).
    - Confirm `GET /api/v1/products` returns **only** the 16 `AN-*` products and **never** any `MED-*` or `GL-*` products.
    - Attempt to fetch a MedCare product directly (`GET /api/v1/products/6dbdb1a7-c723-da4c-8e0e-b067c18bc710`) or MedCare branch (`GET /api/v1/branches/11111111-2222-4111-8111-000000000001`) using Al-Nour's token -> confirm `404 NOT_FOUND` (PostgreSQL `FORCE ROW LEVEL SECURITY` completely hides cross-tenant rows).
+
+---
+
+## Stage 2 — POS Sales, Invoices, Cash Payments, Returns & Sync Test Data
+
+> **Independent Stage 2 Upgrade Seeding:** `DevDatabaseSeeder` checks `MEDCARE` for Stage 1 and `POS-MED-DT-0001` for Stage 2 independently. Developers upgrading an existing Stage 1 local `erp_db` automatically receive all Stage 2 sales, returns, FEFO stock deductions, `SYNC_BRANCH_CURSOR` initializations, and `AUDIT_LOG` entries on next `Development` boot without duplicating Stage 1 data.
+>
+> **Strict `snake_case`, Native Decimals & String-Only Enums:** All Stage 2 JSON payloads and query parameters (`branch_id`, `status`, `from_date`, `to_date`, `invoice_no`, `payment_status`, `invoice_id`, `page`, `page_size`) strictly use `snake_case`, native JSON numbers for decimals (`numeric(18,2)` / `numeric(18,4)`), and exact string enum values (`DRAFT`, `COMPLETED`, `CANCELLED`, `ISSUED`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, `CASH`, `POSTED`, `RESTOCK`, `QUARANTINE`, `SCRAP`).
+
+### 1. Deterministic Stage 2 Seed Records
+
+#### Tenant 1 — MedCare Wellness Pharmacies (`MEDCARE`, Branch `MED-DT` `11111111-2222-4111-8111-000000000001`)
+
+| Document Type | Document No | Deterministic ID | Status / Payment | Totals (EGP) | Key Details & Actor |
+| --- | --- | --- | --- | --- | --- |
+| Sales Order | `POS-MED-DT-0001` | `1a71b7ce-9e2f-6b49-8b9b-5241d711ffed` | `COMPLETED` (`POS`) | `545.04` | `MED-AUG-1000` (`BOX`, 2 = `28` base, 0% tax) + `MED-BEP-030G` (`TUBE`, 2, 14% VAT); Cashier `MED-EMP-008` (`Youssef Adel`, `33dc8301-099e-874c-a002-05b7cf3a8b0f`) |
+| Sales Invoice | `INV-MED-DT-0001` | `97186b11-459a-344c-be95-190fe90b4e6a` | `ISSUED` · `PARTIALLY_REFUNDED` | `subtotal: 512.00`, `tax_total: 33.04`, `grand_total: 545.04`, `paid_amount: 545.04`, `refunded_amount: 138.00` | Line 1 (`MED-AUG-1000`): `99fe5fe1-85b5-964a-908d-43ece94d6aad` · Line 2 (`MED-BEP-030G`): `5a846906-abca-b142-a3fb-9b3198e93d25` |
+| Cash Payment | — | `741b6073-24ef-1045-80e5-4e3d6032207a` | `CASH` | `amount_due: 545.04`, `cash_tendered_amount: 600.00`, `change_amount: 54.96` | Linked to `INV-MED-DT-0001`; `SALE_ISSUE` txn `SAL-MED-DT-0001` (`f0c73dba-69a3-cd4f-96e0-5302ef61e828`, FEFO batch `MEDCARE-NEAR-2601`) |
+| Sales Return | `RET-MED-DT-0001` | `02c1b35c-e8df-f44c-8156-76b8f1754824` | `POSTED` · `REFUNDED` | `refund_amount: 138.00` | Partial return of `14` base units (`1 BOX`) of `MED-AUG-1000` from Line 1 (`9bbb1397-3817-cd4c-bb50-cdf420be1735`), `RESTOCK`, `CUSTOMER_EXCHANGE`; received by `MED-EMP-008`, approved by `Dr. Sarah Nabil` (`MED-EMP-005`, `7a30b62d-7835-b247-89e7-afcd415f84d7`); `CASH` refund `bfccad0f-1287-f446-909c-165f0c9f8b87`; `SALES_RETURN_IN` txn `RIN-MED-DT-0001` (`bddbf05e-4fd4-8d49-ab3a-2e84e2cc0db8`) |
+| Sales Order | `POS-MED-DT-0002` | `e6e378f1-9aee-224e-a568-d5801e63b5a6` | `COMPLETED` (`POS`) | `3357.60` | `MED-PAN-500X` (`STRIP`, 3 = `24` base, 0% tax) + `MED-OMR-M3BP` (`NON-LOT`, `UNIT`, 1, 14% VAT); Cashier `MED-EMP-008` |
+| Sales Invoice | `INV-MED-DT-0002` | `aec0df98-63ea-4b4a-9e78-e901575406ee` | `ISSUED` · `PAID` | `subtotal: 2953.00`, `tax_total: 404.60`, `grand_total: 3357.60`, `paid_amount: 3357.60`, `refunded_amount: 0.00` | Line 1 (`MED-PAN-500X`): `ce688ec7-9b06-6f46-a166-b4c2a07d27e9` · Line 2 (`MED-OMR-M3BP`): `1f9de82b-8c4d-ad40-b3b3-75b79bce17af` |
+| Cash Payment | — | `8bf3c961-24c3-2a48-a32f-f1c6071bebda` | `CASH` | `amount_due: 3357.60`, `cash_tendered_amount: 3400.00`, `change_amount: 42.40` | Linked to `INV-MED-DT-0002`; `SALE_ISSUE` txn `SAL-MED-DT-0002` (`ad485800-660a-b246-8876-b941d2b2033d`, FEFO `MEDCARE-NEAR-2602` + `NON-LOT`) |
+| **Open Draft Order** | **`POS-MED-DT-0003`** | **`ea712d63-e95b-8c4a-b010-51dca7561e83`** | **`DRAFT` (`POS`)** | **`estimated_grand_total: 537.40`** | Ready for immediate frontend checkout testing: `MED-ZYR-010` (`BOX`, 1 = `20` base, `70.00`, 0% tax) + `MED-ACC-STRP` (`BOX`, 1 = `50` base, `410.00`, 14% VAT = `467.40`); zero stock deducted |
+
+#### Tenant 2 — Al-Nour Clinical Pharmacy Group (`ALNOUR`, Branch `AN-HEL` `22222222-2222-4222-8222-000000000001`)
+
+| Document Type | Document No | Deterministic ID | Status / Payment | Totals (EGP) | Key Details & Actor |
+| --- | --- | --- | --- | --- | --- |
+| Sales Order | `POS-AN-HEL-0001` | `b977338b-5617-a84f-80bb-2fb5c0c14a49` | `COMPLETED` (`POS`) | `210.00` | `AN-ZIT-500` (`BOX`, 2 = `6` base, 0% tax); `Dr. Mahmoud El-Shazly` (`AN-EMP-001`, `d4ee808f-26c0-2d4d-acbc-cb086816d676`) |
+| Sales Invoice | `INV-AN-HEL-0001` | `2eec1009-c99d-d64c-9ab1-21b966374b91` | `ISSUED` · `PARTIALLY_REFUNDED` | `subtotal: 210.00`, `tax_total: 0.00`, `grand_total: 210.00`, `paid_amount: 210.00`, `refunded_amount: 105.00` | Line 1 (`AN-ZIT-500`): `a2d46a41-568f-8841-bb55-5c41a06e4c9c` |
+| Cash Payment | — | `047da3fd-c99b-1745-b104-7b85e4ddfae0` | `CASH` | `amount_due: 210.00`, `cash_tendered_amount: 250.00`, `change_amount: 40.00` | Linked to `INV-AN-HEL-0001`; `SALE_ISSUE` txn `SAL-AN-HEL-0001` (`b5488f6e-0f23-d943-b177-1f61ea054254`, FEFO batch `ALNOUR-NEAR-2601`) |
+| Sales Return | `RET-AN-HEL-0001` | `ad40cb6b-5ba0-4449-b08b-ce35e2e1654d` | `POSTED` · `REFUNDED` | `refund_amount: 105.00` | Partial return of `3` base units (`1 BOX`) of `AN-ZIT-500` (`85963e6f-dd0a-3c46-a198-02c21e5dc986`), `QUARANTINE` -> `MAIN-QUARANTINE`, `DAMAGED_PACKAGING`; received by `Dr. Salma Mostafa` (`AN-EMP-002`, `4fc34044-556a-634e-b1a6-574fc6844f00`), approved by `AN-EMP-001`; `CASH` refund `6a0388ed-ca90-ee4c-ad36-52e694599147`; `SALES_RETURN_IN` txn `RIN-AN-HEL-0001` (`ef42ff30-7bc6-cf4c-9f11-faf992a36978`) |
+| Sales Order | `POS-AN-HEL-0002` | `c1041267-744b-154e-9bd3-2f87723706c7` | `COMPLETED` (`POS`) | `3749.00` | `AN-BRN-IRT` (`NON-LOT`, `UNIT`, 1, 14% VAT) + `AN-FLG-500` (`STRIP`, 2 = `20` base, 0% tax); `AN-EMP-001` |
+| Sales Invoice | `INV-AN-HEL-0002` | `7ef437b1-860d-b146-a1c9-0777972241f2` | `ISSUED` · `PAID` | `subtotal: 3294.00`, `tax_total: 455.00`, `grand_total: 3749.00`, `paid_amount: 3749.00`, `refunded_amount: 0.00` | — |
+| Cash Payment | — | `9a142b06-67b4-714f-b097-16b664c56cd4` | `CASH` | `amount_due: 3749.00`, `cash_tendered_amount: 3800.00`, `change_amount: 51.00` | Linked to `INV-AN-HEL-0002`; `SALE_ISSUE` txn `SAL-AN-HEL-0002` (`d536ff0b-9ff0-6549-ae7b-efceb9f41bee`) |
+
+*(Note: All 6 seeded branches across `MEDCARE` [3], `ALNOUR` [2], and `GREENLEAF` [1] also have an initial `SYNC_BRANCH_CURSOR` initialized at `last_issued_sequence: 0`, `last_applied_sequence: 0`, `last_applied_cloud_cursor: ""`.)*
+
+---
+
+### 2. Stage 2 Runtime Mode (`BranchLocal` vs `Cloud`), RBAC & Idempotency Rules
+
+- **POS & Return Write Endpoints (`BranchLocal`-only):**
+  - `POST /api/v1/sales-orders` -> **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` (`Cashier` or `Admin`)
+  - `PUT /api/v1/sales-orders/{id}/lines` -> **`200 OK`** (`Cashier` or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/cancel` -> **`200 OK`** (`Cashier` or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/complete` -> **`200 OK`** (`Cashier` or `Admin`)
+  - `POST /api/v1/sales-returns` -> **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}` (`Cashier`, `Pharmacist`, or `Admin`)
+  - Calling any of these write endpoints when the API is running in **`Cloud`** mode returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
+  - Calling `POST /api/v1/sales-orders` (or `/lines`, `/cancel`, `/complete`) as `Pharmacist` (`sarah.pharm@medcare.test`) in `BranchLocal` mode returns **`403 FORBIDDEN`**.
+  - Accessing or mutating a branch outside the caller's `branch_ids` or `ENROLLED_BRANCH_ID` returns **`403 FORBIDDEN_BRANCH`**.
+- **Sales Read Endpoints (Available on Both `Cloud` & `BranchLocal` for `Admin`, `Pharmacist`, `Cashier`):**
+  - `GET /api/v1/sales-orders?branch_id={branch_id}&status={DRAFT|COMPLETED|CANCELLED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
+  - `GET /api/v1/sales-orders/{id}`
+  - `GET /api/v1/sales-invoices?branch_id={branch_id}&invoice_no={prefix}&payment_status={PAID|PARTIALLY_REFUNDED|REFUNDED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
+  - `GET /api/v1/sales-invoices/{id}`
+  - `GET /api/v1/sales-returns?branch_id={branch_id}&invoice_id={invoice_id}&from_date={iso}&to_date={iso}&page=1&page_size=25`
+  - `GET /api/v1/sales-returns/{id}`
+  - **Pagination Bounds:** Defaults are `page = 1, page_size = 25`; valid `page_size` range is `1..200` (`page < 1` or `page_size < 1` or `page_size > 200` returns **`422 VALIDATION_ERROR`**).
+- **`Idempotency-Key` Rules (Header or Optional Body):**
+  - Every `POST`/`PUT` sales mutation accepts `Idempotency-Key` via HTTP header **or** optional trailing `idempotency_key` JSON body field (header takes precedence).
+  - Omitting `Idempotency-Key` in **both** the header and JSON body returns **`400 MALFORMED_REQUEST`** (`ApiErrorEnvelopeDto`).
+  - Replaying the same `Idempotency-Key` with the exact same payload returns the stored response cleanly without duplicate mutations; reusing the same key with a different payload returns **`409 IDEMPOTENCY_MISMATCH`**.
+
+---
+
+### 3. Step-by-Step POS Checkout & Sales Return QA Flows (`BranchLocal`)
+
+> **Prerequisite:** Start the backend in `BranchLocal` mode bound to MedCare Downtown (`11111111-2222-4111-8111-000000000001`), and log in via `POST /api/v1/auth/login` as `cashier.downtown@medcare.test` (`MedCare@2026!`).
+
+#### Flow A — Complete the Pre-Seeded Open `DRAFT` Order (`POS-MED-DT-0003`)
+1. Inspect the seeded draft: `GET /api/v1/sales-orders/ea712d63-e95b-8c4a-b010-51dca7561e83` (`order_status: "DRAFT"`, `estimated_grand_total: 537.40`).
+2. Complete checkout via `POST /api/v1/sales-orders/ea712d63-e95b-8c4a-b010-51dca7561e83/complete` with header `Idempotency-Key: qa-complete-draft-0003`:
+```json
+{
+  "cash_tendered_amount": 600.00,
+  "method": "CASH",
+  "note": "Frontend QA checkout of seeded draft POS-MED-DT-0003"
+}
+```
+3. Verify **`200 OK`** with `order_status: "COMPLETED"`, `invoice_status: "ISSUED"`, `payment_status: "PAID"`, `grand_total: 537.40`, `payment.change_amount: 62.60`, and a posted `SALE_ISSUE` `inventory_txn_id` deducting FEFO stock (`MEDCARE-NEAR-2625` for `MED-ACC-STRP`).
+
+#### Flow B — Create a Brand-New Draft Order, Edit Lines & Complete Checkout
+1. Create draft via `POST /api/v1/sales-orders` with header `Idempotency-Key: qa-create-order-001`:
+```json
+{
+  "branch_id": "11111111-2222-4111-8111-000000000001",
+  "lines": [
+    {
+      "product_id": "d6489918-abd1-5d4b-a5ce-675c9af63d3a",
+      "product_uom_id": "35f2587c-2a63-f140-a7c6-22c9b7a5fe49",
+      "entered_qty": 1
+    }
+  ]
+}
+```
+   - Confirm **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` header.
+2. Replace lines via `PUT /api/v1/sales-orders/{sales_order_id}/lines` with header `Idempotency-Key: qa-replace-lines-001`:
+```json
+{
+  "lines": [
+    {
+      "product_id": "d6489918-abd1-5d4b-a5ce-675c9af63d3a",
+      "product_uom_id": "35f2587c-2a63-f140-a7c6-22c9b7a5fe49",
+      "entered_qty": 1
+    },
+    {
+      "product_id": "dc3d9bfb-3334-0941-aa88-2c90418ffd20",
+      "product_uom_id": "3c7569f5-eca2-fd4d-8c61-a924c97bc460",
+      "entered_qty": 1
+    }
+  ]
+}
+```
+3. Complete with `POST /api/v1/sales-orders/{sales_order_id}/complete` (or test cancellation with `POST /api/v1/sales-orders/{sales_order_id}/cancel` and body `{ "reason": "Customer changed mind" }` + `Idempotency-Key` header).
+
+#### Flow C — Sales Return & Distinct Approver Validation (14-Day Return Window)
+- **Return Window:** Returns are permitted only within **14 calendar days** of `invoice.issued_at` in the organization's IANA timezone (`Africa/Cairo`). Both seeded MedCare invoices (`INV-MED-DT-0001`, `INV-MED-DT-0002`) and Al-Nour invoices (`INV-AN-HEL-0001`, `INV-AN-HEL-0002`) are seeded within the last 3 days so they are immediately returnable.
+- **Distinct Approver Pairs (Separation of Duties):**
+  - `MEDCARE` (`MED-DT`): Cashier `cashier.downtown@medcare.test` (`employee_id: 33dc8301-099e-874c-a002-05b7cf3a8b0f`) submits with approver `Dr. Sarah Nabil` (`approved_by_employee_id: 7a30b62d-7835-b247-89e7-afcd415f84d7`). Passing the receiver's own `employee_id` returns **`422 VALIDATION_ERROR`** (`approved_by_employee_id`).
+  - `ALNOUR` (`AN-HEL`): Pharmacist `pharmacist@alnour.test` (`employee_id: 4fc34044-556a-634e-b1a6-574fc6844f00`) submits with approver `Dr. Mahmoud El-Shazly` (`approved_by_employee_id: d4ee808f-26c0-2d4d-acbc-cb086816d676`).
+- Post the remaining `14` base units (`1 BOX`) of `MED-AUG-1000` on `INV-MED-DT-0001` via `POST /api/v1/sales-returns` with header `Idempotency-Key: qa-return-med-002`:
+```json
+{
+  "invoice_id": "97186b11-459a-344c-be95-190fe90b4e6a",
+  "reason_code": "CUSTOMER_EXCHANGE",
+  "approved_by_employee_id": "7a30b62d-7835-b247-89e7-afcd415f84d7",
+  "refund_method": "CASH",
+  "issue_cash_refund": true,
+  "lines": [
+    {
+      "invoice_line_id": "99fe5fe1-85b5-964a-908d-43ece94d6aad",
+      "quantity_base": 14,
+      "disposition": "RESTOCK"
+    }
+  ]
+}
+```
+  - Confirm **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}`, `refund_amount: 138.00`, and verify `GET /api/v1/sales-invoices/97186b11-459a-344c-be95-190fe90b4e6a` shows `refunded_amount: 276.00` (with `payment_status: "PARTIALLY_REFUNDED"` until Line 2 `MED-BEP-030G` is also returned, at which point `payment_status` becomes `"REFUNDED"`). Attempting to return more than `14` remaining base units on Line 1 returns **`422 VALIDATION_ERROR`**.
+
+---
+
+### 4. Stage 2 Canonical Read Feeds & Offline Sync QA Notes (`Cloud`-Only)
+
+- **Canonical Capabilities & Stage 2 Feeds:**
+  - `GET /api/v1/canonical/capabilities` (`AllowAnonymous`, enabled on both `Cloud` and `BranchLocal`) emits `"stage": 2` and on `Cloud` lists `"supported_reads": ["products", "inventory", "sales", "orders", "returns"]`.
+  - `GET /api/v1/canonical/sales`, `GET /api/v1/canonical/orders`, `GET /api/v1/canonical/returns` (`Cloud`-only; **`404 NOT_FOUND`** on `BranchLocal`):
+    - Accessible to `Admin`, `Pharmacist`, and `CanonicalReader` service tokens (`Cashier` receives **`403 FORBIDDEN`**).
+    - Query params: `organization_id`, `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`). Passing a mismatched `organization_id` returns **`403 FORBIDDEN`**.
+- **Branch Enrollment & `/api/v1/sync/*` (`Cloud`-Only):**
+  1. Redeem a seeded one-time enrollment token anonymously via `POST /api/v1/branch-enrollment`:
+     ```json
+     {
+       "token": "medcare-downtown-enroll-dev-2026"
+     }
+     ```
+     Response (`200 OK`) returns `runtime_credential` (used as the `X-Branch-Enrollment-Token` header on `/api/v1/sync/*`), `organization_id`, `branch_id`, `initial_sync_cursor`, and `credential_expiry`.
+  2. Call `GET /api/v1/sync/bootstrap?branch_id=11111111-2222-4111-8111-000000000001`, `GET /api/v1/sync/changes?branch_id=11111111-2222-4111-8111-000000000001&limit=100`, or `POST /api/v1/sync/operations` with header `X-Branch-Enrollment-Token: <runtime_credential>`.
+  3. **Conflict Retry (`SyncAdminOnly`):** `POST /api/v1/sync/operations/{operationId}/retry` with body `{ "reason": "Operator resolved conflict" }` requires an authenticated `Admin` principal whose token includes the `sync:retry` scope — issued exclusively to org-wide (`branch_scope: "ALL"`) Admins on **`Cloud`** mode (e.g., `admin@medcare.test` or `admin@alnour.test`). Branch-scoped Admins, `Pharmacist`, and `Cashier` receive **`403 FORBIDDEN`**.

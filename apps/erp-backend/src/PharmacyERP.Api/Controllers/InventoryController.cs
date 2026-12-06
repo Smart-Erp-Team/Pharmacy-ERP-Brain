@@ -21,9 +21,10 @@ public class InventoryController : ControllerBase
     }
 
     [HttpGet("batches")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Pharmacist,Cashier")]
     [ProducesResponseType(typeof(PagedResult<InventoryBatchDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> GetBatches(
         [FromQuery(Name = "product_id")] Guid? productId,
@@ -38,7 +39,7 @@ public class InventoryController : ControllerBase
     }
 
     [HttpGet("balances")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Pharmacist,Cashier")]
     [ProducesResponseType(typeof(PagedResult<StockBalanceDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
@@ -57,7 +58,7 @@ public class InventoryController : ControllerBase
     }
 
     [HttpGet("summary")]
-    [Authorize]
+    [Authorize(Roles = "Admin,Pharmacist,Cashier")]
     [ProducesResponseType(typeof(InventorySummaryDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]

@@ -7,8 +7,11 @@ public sealed class BranchRepository : GenericRepository<Branch>, IBranchReposit
     public Task<Branch?> GetByIdAsync(Guid organizationId, Guid branchId, CancellationToken ct = default)
         => _dbSet.FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.BranchId == branchId, ct);
 
+    public Task<Branch?> GetByIdReadOnlyAsync(Guid organizationId, Guid branchId, CancellationToken ct = default)
+        => _dbSet.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.BranchId == branchId, ct);
+
     public Task<bool> ExistsByCodeAsync(Guid organizationId, string branchCode, CancellationToken ct = default)
-        => _dbSet.AnyAsync(x => x.OrganizationId == organizationId && x.BranchCode.ToUpper() == branchCode.Trim().ToUpper(), ct);
+        => _dbSet.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId && x.BranchCode.ToUpper() == branchCode.Trim().ToUpper(), ct);
 
     public async Task<PagedResult<Branch>> GetPagedAsync(Guid organizationId, bool includeInactive, string? search, int page, int pageSize, CancellationToken ct = default)
     {
@@ -20,8 +23,14 @@ public sealed class BranchRepository : GenericRepository<Branch>, IBranchReposit
             query = query.Where(x => x.Name.Contains(term) || x.BranchCode.Contains(term));
         }
         var total = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (total == 0 || offset >= total)
+        {
+            return new PagedResult<Branch>(Array.Empty<Branch>(), page, pageSize, total);
+        }
+
         var items = await query.OrderBy(x => x.Name).ThenBy(x => x.BranchId)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+            .Skip((int)offset).Take(pageSize).ToListAsync(ct);
         return new PagedResult<Branch>(items, page, pageSize, total);
     }
 
@@ -41,8 +50,14 @@ public sealed class BranchRepository : GenericRepository<Branch>, IBranchReposit
             query = query.Where(x => x.Name.Contains(term) || x.BranchCode.Contains(term));
         }
         var total = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (total == 0 || offset >= total)
+        {
+            return new PagedResult<Branch>(Array.Empty<Branch>(), page, pageSize, total);
+        }
+
         var items = await query.OrderBy(x => x.Name).ThenBy(x => x.BranchId)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+            .Skip((int)offset).Take(pageSize).ToListAsync(ct);
         return new PagedResult<Branch>(items, page, pageSize, total);
     }
 

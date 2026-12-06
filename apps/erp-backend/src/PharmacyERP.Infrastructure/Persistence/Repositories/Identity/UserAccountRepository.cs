@@ -53,22 +53,35 @@ public sealed class UserAccountRepository : IUserAccountRepository
         => _db.UserAccounts.Include(x => x.Employee).Include(x => x.BranchAccesses)
             .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.UserId == userId, ct);
 
+    public Task<UserAccount?> GetByIdWithAccessReadOnlyAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
+        => _db.UserAccounts.AsNoTrackingWithIdentityResolution().Include(x => x.Employee).Include(x => x.BranchAccesses)
+            .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.UserId == userId, ct);
+
     public async Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
     {
-        var state = await _db.UserAccounts
-            .AsNoTracking()
-            .Where(x => x.OrganizationId == organizationId && x.UserId == userId)
-            .Select(x => new { IsActive = x.IsActive && x.Employee.IsActive, x.SecurityStamp })
+        var now = DateTimeOffset.UtcNow;
+        var state = await (
+            from x in _db.UserAccounts.AsNoTracking()
+            join o in _db.Organizations.AsNoTracking() on x.OrganizationId equals o.OrganizationId
+            where x.OrganizationId == organizationId && x.UserId == userId
+            select new
+            {
+                IsActive = o.IsActive
+                    && x.IsActive
+                    && x.Employee.IsActive
+                    && (x.LockoutEnd == null || x.LockoutEnd <= now),
+                x.SecurityStamp
+            })
             .FirstOrDefaultAsync(ct);
 
         return state is null ? null : (state.IsActive, state.SecurityStamp);
     }
 
     public Task<bool> ExistsByUsernameAsync(Guid organizationId, string normalizedUsername, CancellationToken ct = default)
-        => _db.UserAccounts.AnyAsync(x => x.OrganizationId == organizationId && x.NormalizedUsername == normalizedUsername, ct);
+        => _db.UserAccounts.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId && x.NormalizedUsername == normalizedUsername, ct);
 
     public Task<bool> ExistsForEmployeeAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default)
-        => _db.UserAccounts.AnyAsync(x => x.OrganizationId == organizationId && x.EmployeeId == employeeId, ct);
+        => _db.UserAccounts.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId && x.EmployeeId == employeeId, ct);
 
     public async Task<PagedResult<UserAccount>> GetPagedAsync(Guid organizationId, Guid? branchId, UserRole? role, bool includeInactive, int page, int pageSize, CancellationToken ct = default)
     {
@@ -82,8 +95,14 @@ public sealed class UserAccountRepository : IUserAccountRepository
             query = query.Where(x => (x.Role == UserRole.Admin && x.BranchScope == BranchScope.ALL) || x.BranchAccesses.Any(a => a.BranchId == id));
         }
         var total = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (total == 0 || offset >= total)
+        {
+            return new PagedResult<UserAccount>(Array.Empty<UserAccount>(), page, pageSize, total);
+        }
+
         var items = await query.OrderBy(x => x.Username).ThenBy(x => x.UserId)
-            .Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+            .Skip((int)offset).Take(pageSize).ToListAsync(ct);
         return new PagedResult<UserAccount>(items, page, pageSize, total);
     }
 

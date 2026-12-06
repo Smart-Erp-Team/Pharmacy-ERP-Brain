@@ -30,6 +30,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     private Guid? _discoveredOrganizationId;
     private bool _localBranchVerified;
     private Guid? _haltedConflictOperationId;
+    private DateTimeOffset? _lastConflictProbeAtUtc;
     private int _consecutiveTransientFailures;
 
     public BranchSyncBackgroundWorker(
@@ -157,11 +158,15 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     {
         if (_haltedConflictOperationId.HasValue)
         {
-            _logger.LogDebug(
-                "Skipping outbound sync push for branch {BranchId}; queue is halted on conflicting operation {OperationId} awaiting Cloud operator retry.",
-                branchId,
-                _haltedConflictOperationId.Value);
-            return new PushCycleOutcome(0, true, false);
+            var recovered = await TryRecoverHaltedConflictAsync(organizationId, branchId, ct);
+            if (!recovered)
+            {
+                _logger.LogDebug(
+                    "Skipping outbound sync push for branch {BranchId}; queue is halted on conflicting operation {OperationId} awaiting Cloud operator retry.",
+                    branchId,
+                    _haltedConflictOperationId.Value);
+                return new PushCycleOutcome(0, true, false);
+            }
         }
 
         IReadOnlyList<SyncOutbox> pendingBatch;
@@ -283,6 +288,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                     modifiedEntries.Add(entry);
 
                     _haltedConflictOperationId = entry.OperationId;
+                    _lastConflictProbeAtUtc = _dateTimeProvider.UtcNow;
                     conflictHalted = true;
 
                     _logger.LogWarning(
@@ -606,9 +612,226 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             await applier.ApplyBootstrapAsync(bootstrapResult.Value, ct);
         }
 
+        // Reconcile local outbound queue state against Cloud's LastAppliedSequence so any operator
+        // retry/resolution that advanced Cloud's sequence unblocks a halted BranchLocal worker (GA-009).
+        await ReconcileSyncedOutboxFromCloudSequenceAsync(
+            bootstrapResult.Value.OrganizationId,
+            branchId,
+            bootstrapResult.Value.Cursors.LastAppliedSequence,
+            ct);
+
         _discoveredOrganizationId = bootstrapResult.Value.OrganizationId;
         _localBranchVerified = true;
         return (true, false);
+    }
+
+    private async Task<bool> TryRecoverHaltedConflictAsync(
+        Guid organizationId,
+        Guid branchId,
+        CancellationToken ct)
+    {
+        var haltedOperationId = _haltedConflictOperationId!.Value;
+        SyncOutbox? haltedEntry;
+
+        using (var readScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = readScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = readScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var outboxRepository = readScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                var entries = await outboxRepository.GetByIdsAsync(organizationId, [haltedOperationId], ct);
+                haltedEntry = entries.FirstOrDefault();
+            }
+            finally
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
+        }
+
+        if (haltedEntry is null || haltedEntry.SyncedAt.HasValue)
+        {
+            _haltedConflictOperationId = null;
+            _lastConflictProbeAtUtc = null;
+            return true;
+        }
+
+        var now = _dateTimeProvider.UtcNow;
+        var reprobeInterval = _options.GetEffectiveConflictReprobeInterval();
+        if (_lastConflictProbeAtUtc.HasValue && now - _lastConflictProbeAtUtc.Value < reprobeInterval)
+        {
+            return false;
+        }
+
+        _lastConflictProbeAtUtc = now;
+
+        // Re-probe ONLY the single halted head operation; Cloud deduplicates by OperationId and returns
+        // ALREADY_APPLIED once a Cloud operator /retry has succeeded (GA-009).
+        var singleRequest = new SyncOperationBatchRequest(
+            OrganizationId: organizationId,
+            BranchId: branchId,
+            Operations:
+            [
+                new SyncOperationItemRequest(
+                    OperationId: haltedEntry.OperationId,
+                    BranchSequence: haltedEntry.BranchSequence,
+                    OperationType: haltedEntry.OperationType,
+                    PayloadVersion: haltedEntry.PayloadVersion,
+                    PayloadHash: haltedEntry.PayloadHash,
+                    Payload: ParseAndCloneJson(haltedEntry.Payload),
+                    CreatedAt: haltedEntry.CreatedAt)
+            ]);
+
+        CloudSyncHttpResult<SyncOperationBatchResponse> probeResponse;
+        using (var httpScope = _scopeFactory.CreateScope())
+        {
+            var cloudClient = httpScope.ServiceProvider.GetRequiredService<ICloudSyncHttpClient>();
+            probeResponse = await cloudClient.PushOperationsAsync(singleRequest, traceparent: null, ct);
+        }
+
+        if (!probeResponse.IsSuccess || probeResponse.Value?.Results is null)
+        {
+            return false;
+        }
+
+        var probeOutcome = probeResponse.Value.Results
+            .FirstOrDefault(r => r.OperationId == haltedOperationId);
+
+        if (probeOutcome is null
+            || probeOutcome.Status is not (SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED))
+        {
+            return false;
+        }
+
+        using (var writeScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = writeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = writeScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var outboxRepository = writeScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+            tenantContext.SetTenant(organizationId);
+            await unitOfWork.BeginTransactionAsync(ct);
+            try
+            {
+                var trackedEntries = await outboxRepository.GetByIdsAsync(organizationId, [haltedOperationId], ct);
+                if (trackedEntries.Count > 0)
+                {
+                    foreach (var entry in trackedEntries)
+                    {
+                        entry.MarkSynced(_dateTimeProvider.UtcNow);
+                    }
+
+                    await outboxRepository.UpdateRangeAsync(trackedEntries, ct);
+                }
+
+                await unitOfWork.CommitTransactionAsync(ct);
+            }
+            catch
+            {
+                await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
+
+        _haltedConflictOperationId = null;
+        _lastConflictProbeAtUtc = null;
+        _logger.LogInformation(
+            "Recovered halted sync operation {OperationId} for branch {BranchId} ({Status}); resuming outbound queue.",
+            haltedOperationId,
+            branchId,
+            probeOutcome.Status);
+
+        return true;
+    }
+
+    private async Task ReconcileSyncedOutboxFromCloudSequenceAsync(
+        Guid organizationId,
+        Guid branchId,
+        long cloudLastAppliedSequence,
+        CancellationToken ct)
+    {
+        if (cloudLastAppliedSequence <= 0)
+        {
+            return;
+        }
+
+        var syncedHalted = false;
+        using (var writeScope = _scopeFactory.CreateScope())
+        {
+            var tenantContext = writeScope.ServiceProvider.GetRequiredService<ITenantContext>();
+            var unitOfWork = writeScope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            var outboxRepository = writeScope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+            var dbContext = writeScope.ServiceProvider.GetService<PharmacyDbContext>();
+
+            if (dbContext is not null)
+            {
+                tenantContext.SetTenant(organizationId);
+                await unitOfWork.BeginTransactionAsync(ct);
+                try
+                {
+                    var now = _dateTimeProvider.UtcNow;
+                    var newlySynced = await dbContext.SyncOutboxes
+                        .Where(entry => entry.OrganizationId == organizationId
+                                     && entry.BranchId == branchId
+                                     && entry.SyncedAt == null
+                                     && entry.BranchSequence <= cloudLastAppliedSequence)
+                        .ToListAsync(ct);
+
+                    foreach (var entry in newlySynced)
+                    {
+                        entry.MarkSynced(now);
+                        if (_haltedConflictOperationId.HasValue && entry.OperationId == _haltedConflictOperationId.Value)
+                        {
+                            syncedHalted = true;
+                        }
+                    }
+
+                    if (newlySynced.Count > 0)
+                    {
+                        await outboxRepository.UpdateRangeAsync(newlySynced, ct);
+                        await unitOfWork.CommitTransactionAsync(ct);
+                    }
+                    else
+                    {
+                        await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    }
+                }
+                catch
+                {
+                    await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    throw;
+                }
+            }
+        }
+
+        if (syncedHalted || (_haltedConflictOperationId.HasValue && await IsHaltedOperationSyncedAsync(organizationId, _haltedConflictOperationId.Value, ct)))
+        {
+            _haltedConflictOperationId = null;
+            _lastConflictProbeAtUtc = null;
+        }
+    }
+
+    private async Task<bool> IsHaltedOperationSyncedAsync(Guid organizationId, Guid operationId, CancellationToken ct)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var outboxRepository = scope.ServiceProvider.GetRequiredService<ISyncOutboxRepository>();
+
+        tenantContext.SetTenant(organizationId);
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var entries = await outboxRepository.GetByIdsAsync(organizationId, [operationId], ct);
+            return entries.FirstOrDefault()?.SyncedAt is not null;
+        }
+        finally
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
     }
 
     private async Task RecordPushFailureAsync(

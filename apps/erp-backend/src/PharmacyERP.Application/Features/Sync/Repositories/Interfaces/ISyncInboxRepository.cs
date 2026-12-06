@@ -15,6 +15,13 @@ public interface ISyncInboxRepository
     Task<SyncInbox?> GetByOperationIdAsync(Guid organizationId, Guid operationId, CancellationToken ct = default);
 
     /// <summary>
+    /// Reads only the branch ownership identifier for <paramref name="operationId"/> using
+    /// <c>AsNoTracking()</c> so callers can enforce authorization before acquiring cursor locks.
+    /// </summary>
+    Task<Guid?> GetBranchIdReadOnlyAsync(Guid organizationId, Guid operationId, CancellationToken ct = default)
+        => Task.FromResult<Guid?>(null);
+
+    /// <summary>
     /// Loads a read-only (<c>AsNoTracking</c>) <see cref="SyncInbox"/> record by branch sequence number.
     /// </summary>
     Task<SyncInbox?> GetBySequenceAsync(Guid organizationId, Guid branchId, long branchSequence, CancellationToken ct = default);

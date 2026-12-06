@@ -1,4 +1,4 @@
-﻿namespace PharmacyERP.Application.Common.Interfaces.Context;
+namespace PharmacyERP.Application.Common.Interfaces.Context;
 
 public interface ITenantContext
 {
@@ -8,4 +8,5 @@ public interface ITenantContext
     bool IsSystemBypassEnabled { get; }
     void SetTenant(Guid organizationId);
     void AllowSystemBypass();
+    void ClearSystemBypass();
 }

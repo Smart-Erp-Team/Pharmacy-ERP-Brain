@@ -8,9 +8,10 @@ public sealed class BranchesController : ControllerBase
     private readonly ICurrentUser _currentUser;
     public BranchesController(IBranchService service, ICurrentUser currentUser) { _service = service; _currentUser = currentUser; }
 
-    [Authorize, HttpGet("branches")]
+    [Authorize(Roles = "Admin,Pharmacist,Cashier"), HttpGet("branches")]
     [ProducesResponseType(typeof(PagedResult<BranchDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> GetPaged(
         [FromQuery(Name = "include_inactive")] bool includeInactive = false,
@@ -50,7 +51,7 @@ public sealed class BranchesController : ControllerBase
         return ApiResultMapper.ToCreatedResult(this, result, _currentUser.TraceId, locationUri);
     }
 
-    [Authorize, HttpGet("branches/{id:guid}")]
+    [Authorize(Roles = "Admin,Pharmacist,Cashier"), HttpGet("branches/{id:guid}")]
     [ProducesResponseType(typeof(BranchDto), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]

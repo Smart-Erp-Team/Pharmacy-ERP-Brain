@@ -11,7 +11,10 @@
     "inventory:read",
     "inventory:write",
     "sales:read",
-    "sales:write"
+    "sales:write",
+    "return:read",
+    "return:write",
+    "sync:retry"
   ],
   "runtime_mode": "Cloud"
 }
