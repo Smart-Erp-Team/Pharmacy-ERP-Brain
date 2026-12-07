@@ -2,7 +2,7 @@
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 21 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds (incl. eligible approvers & deferred refund settlement), Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**73 total endpoints**: `48` live Stage 1 + `21` live Stage 2 core + `4` live `local-node`).
+> - **Stage 2 (`x-stage: 2`, 24 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices (incl. financial summary), Cash Payments, Sales Returns/Refunds (incl. eligible approvers & deferred refund settlement), Inventory server-side filtering, GS1 barcode resolution, Workspace Dashboard Overview, Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**76 total endpoints**: `48` live Stage 1 + `24` live Stage 2 core + `4` live `local-node`).
 > - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **73 total endpoints** (**48 live Stage 1** + **21 live Stage 2 core** [`14` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **76 total endpoints** (**48 live Stage 1** + **24 live Stage 2 core** [`17` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
 | [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
 | [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
@@ -218,7 +218,10 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 | `POST /api/v1/sales-orders/{id}/complete` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `CompleteSalesOrderResultDto` |
 | `POST /api/v1/sales-orders/{id}/cancel` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `SalesOrderDto` |
 | `GET /api/v1/sales-invoices` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `PagedResult<SalesInvoiceSummaryDto>` |
+| `GET /api/v1/sales-invoices/summary` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `SalesInvoicesSummaryDto` |
 | `GET /api/v1/sales-invoices/{id}` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `SalesInvoiceDto` |
+| `GET /api/v1/dashboard/overview` | `erp-pos` | ✅ | ✅ | `Admin,Pharmacist,Cashier` + branch | `200 OK` `DashboardOverviewDto` |
+| `GET /api/v1/products/resolve-barcode` | `erp-pos` | ✅ | ✅ | `Admin,Pharmacist,Cashier` + optional branch | `200 OK` `ResolvedBarcodeDto` |
 | `POST /api/v1/sales-returns` | `erp-pos` | ❌ (`404`) | ✅ | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `201 Created` `SalesReturnDto` + `Location` |
 | `POST /api/v1/sales-returns/{id}/refund` | `erp-pos` | ❌ (`404`) | ✅ | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `SalesReturnDto` |
 | `GET /api/v1/sales-returns/eligible-approvers` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | `200 OK` `EligibleReturnApproverDto[]` |
@@ -249,8 +252,12 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 - **Stock Shortage (`409 OUT_OF_STOCK`):** If any line lacks sufficient eligible sellable stock, the entire checkout rolls back and returns **`409 OUT_OF_STOCK`** with `error.details[]` listing every affected line using `field: "lines[i].quantity"`.
 - **Single Atomic Commit:** Marks order `COMPLETED`, issues immutable `SALES_INVOICE` (`ISSUED`/`PAID`), records `SALES_PAYMENT`, posts base-UOM `SALE_ISSUE` `INVENTORY_TXN`, logs audit, and enqueues outbox + `SYNC_OUTBOX` (`COMPLETE_SALES_ORDER`).
 
-### 8.4 Sales Invoices (`GET /api/v1/sales-invoices*`)
+### 8.4 Sales Invoices (`GET /api/v1/sales-invoices*`), Dashboard Overview & Barcode Resolution
 - Filter query params: `branch_id`, `invoice_no`, `payment_status` (`PAID` | `PARTIALLY_REFUNDED` | `REFUNDED`), `from_date`, `to_date`, `page` (`1`), `page_size` (`25`, `1..200`).
+- `GET /api/v1/sales-invoices/summary` accepts the same filter params (`branch_id`, `invoice_no`, `payment_status`, `from_date`, `to_date`) and returns server-side SQL totals (`SalesInvoicesSummaryDto`: `currency_code`, `invoice_count`, `gross_sales`, `total_subtotal`, `total_discount`, `total_tax`, `total_paid`, `total_refunded`, `net_sales`, `returns_count`, `pending_refund_returns_count`, `pending_refund_amount`).
+- `GET /api/v1/dashboard/overview?branch_id=...` returns live workspace KPIs (`DashboardOverviewDto`: daily/monthly sales & net sales in `Organization.TimeZoneId`, open draft orders, pending refund returns, active products, low/out-of-stock, near-expiry/expired batches, and `pending_sync_outbox_count`).
+- `GET /api/v1/products/resolve-barcode?code=...&branch_id=...` parses Egyptian GS1 DataMatrix (`]d2`, `AI 01/17/10/21`, `\u001D`, `YYMM00`), `GTIN-14`, `EAN-13`, and SKU, returning `ResolvedBarcodeDto` (`product` + `matched_batch` when found). `GET /api/v1/products?search=...` also auto-extracts `ean13`/`gtin14` from GS1/GTIN scans.
+- `GET /api/v1/inventory/balances` supports server-side `search` and `stock_status` (`IN_STOCK` | `LOW_STOCK` | `OUT_OF_STOCK` | `NEAR_EXPIRY` | `EXPIRED`), and `GET /api/v1/inventory/batches` supports server-side `search` applied in SQL before pagination.
 - Issued invoices are immutable except for settlement projections (`paid_amount`, `refunded_amount`, `payment_status`) updated when returns/refunds post. Detail view (`SalesInvoiceDto`) preserves deactivated products, UOMs, and employees.
 
 ### 8.5 Sales Returns & Refunds (`POST /api/v1/sales-returns`, `POST /api/v1/sales-returns/{id}/refund`, `GET /api/v1/sales-returns*`)

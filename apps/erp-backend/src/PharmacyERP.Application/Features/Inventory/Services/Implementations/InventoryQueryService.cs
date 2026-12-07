@@ -38,10 +38,20 @@ public class InventoryQueryService : IInventoryQueryService
         _productRepo = productRepo;
     }
 
+    public Task<Result<PagedResult<InventoryBatchDto>>> GetBatchesAsync(
+        Guid? productId,
+        BatchQualityStatus? status,
+        DateOnly? expiringBefore,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+        => GetBatchesAsync(productId, status, expiringBefore, null, page, pageSize, ct);
+
     public async Task<Result<PagedResult<InventoryBatchDto>>> GetBatchesAsync(
         Guid? productId,
         BatchQualityStatus? status,
         DateOnly? expiringBefore,
+        string? search,
         int page,
         int pageSize,
         CancellationToken ct = default)
@@ -57,6 +67,7 @@ public class InventoryQueryService : IInventoryQueryService
             return Result<PagedResult<InventoryBatchDto>>.Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, pageErrors);
 
         Guid organizationId = _tenantContext.OrganizationId.Value;
+        string? normalizedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         // Explicit read transaction binds the tenant GUC for PostgreSQL FORCE ROW LEVEL SECURITY.
         var ownsTransaction = !_unitOfWork.HasActiveTransaction;
 
@@ -67,7 +78,9 @@ public class InventoryQueryService : IInventoryQueryService
                 await _unitOfWork.BeginTransactionAsync(ct);
             }
 
-            var pagedBatches = await _batchRepo.GetPagedAsync(organizationId, productId, status, expiringBefore, page, pageSize, ct);
+            var pagedBatches = normalizedSearch is null
+                ? await _batchRepo.GetPagedAsync(organizationId, productId, status, expiringBefore, page, pageSize, ct)
+                : await _batchRepo.GetPagedAsync(organizationId, productId, status, expiringBefore, normalizedSearch, page, pageSize, ct);
             var batchDtos = pagedBatches.Items.Select(batch => new InventoryBatchDto(
                 batch.BatchId,
                 batch.OrganizationId,
@@ -94,11 +107,23 @@ public class InventoryQueryService : IInventoryQueryService
         }
     }
 
+    public Task<Result<PagedResult<StockBalanceDto>>> GetBalancesAsync(
+        Guid branchId,
+        Guid? productId,
+        Guid? locationId,
+        Guid? batchId,
+        int page = 1,
+        int pageSize = 25,
+        CancellationToken ct = default)
+        => GetBalancesAsync(branchId, productId, locationId, batchId, null, null, page, pageSize, ct);
+
     public async Task<Result<PagedResult<StockBalanceDto>>> GetBalancesAsync(
         Guid branchId,
         Guid? productId,
         Guid? locationId,
         Guid? batchId,
+        string? search,
+        InventoryStockStatusFilter? stockStatus,
         int page = 1,
         int pageSize = 25,
         CancellationToken ct = default)
@@ -112,6 +137,8 @@ public class InventoryQueryService : IInventoryQueryService
         var validationErrors = new List<ApiErrorDetailDto>();
         if (branchId == Guid.Empty)
             validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId is required."));
+        if (stockStatus.HasValue && !Enum.IsDefined(stockStatus.Value))
+            validationErrors.Add(new ApiErrorDetailDto("stock_status", "StockStatus is invalid."));
         validationErrors.AddRange(ValidatePagination(page, pageSize));
         if (validationErrors.Count > 0)
             return Result<PagedResult<StockBalanceDto>>.Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, validationErrors);
@@ -120,6 +147,7 @@ public class InventoryQueryService : IInventoryQueryService
             return Result<PagedResult<StockBalanceDto>>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
 
         Guid orgId = _tenantContext.OrganizationId.Value;
+        string? normalizedSearch = string.IsNullOrWhiteSpace(search) ? null : search.Trim();
         var ownsTransaction = !_unitOfWork.HasActiveTransaction;
 
         try
@@ -130,8 +158,21 @@ public class InventoryQueryService : IInventoryQueryService
             }
 
             var timeZoneId = await ResolveOrganizationTimeZoneIdAsync(orgId, ct);
-            var pagedBalances = await _stockRepo.GetPagedBalancesWithDetailsAsync(orgId, branchId, productId, locationId, batchId, page, pageSize, ct);
             var businessDate = _dateTimeProvider.GetOrganizationBusinessDate(timeZoneId);
+            var pagedBalances = normalizedSearch is null && !stockStatus.HasValue
+                ? await _stockRepo.GetPagedBalancesWithDetailsAsync(orgId, branchId, productId, locationId, batchId, page, pageSize, ct)
+                : await _stockRepo.GetPagedBalancesWithDetailsAsync(
+                    orgId,
+                    branchId,
+                    productId,
+                    locationId,
+                    batchId,
+                    normalizedSearch,
+                    stockStatus,
+                    businessDate,
+                    page,
+                    pageSize,
+                    ct);
 
             var balanceDtos = pagedBalances.Items.Select(balance => MapToStockBalanceDto(balance, businessDate)).ToList();
             return Result<PagedResult<StockBalanceDto>>.Success(

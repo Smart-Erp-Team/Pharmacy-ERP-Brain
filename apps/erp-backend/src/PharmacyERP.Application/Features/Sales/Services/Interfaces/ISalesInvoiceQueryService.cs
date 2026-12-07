@@ -16,4 +16,11 @@ public interface ISalesInvoiceQueryService
     /// Retrieves the immutable invoice snapshots and related payments and refunds by identifier.
     /// </summary>
     Task<Result<SalesInvoiceDto>> GetInvoiceByIdAsync(Guid invoiceId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Computes aggregated sales invoice and return financial totals visible to the current user.
+    /// </summary>
+    Task<Result<SalesInvoicesSummaryDto>> GetSummaryAsync(
+        SalesInvoiceSummaryFilter filter,
+        CancellationToken ct = default);
 }

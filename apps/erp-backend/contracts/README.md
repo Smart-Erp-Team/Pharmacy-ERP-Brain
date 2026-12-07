@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **73 live HTTP endpoints** (72 API operations across 19 controllers + `GET /.well-known/jwks.json`), 151 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns (incl. eligible approvers & deferred refund settlement), offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **76 live HTTP endpoints** (75 API operations across 20 controllers + `GET /.well-known/jwks.json`), 156 component schemas, Stage 2 sales drafts, checkout, invoices (incl. financial summary), sales returns (incl. eligible approvers & deferred refund settlement), inventory server-side filtering, GS1 barcode resolution, workspace dashboard overview, offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -53,6 +53,8 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `SalesReturnStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` | `SalesReturnDto.status` |
 | `SalesRefundStatus` | `"NOT_REFUNDED"`, `"PARTIALLY_REFUNDED"`, `"REFUNDED"` | `SalesReturnDto.refund_status` |
 | `ReturnDisposition` | `"RESTOCK"`, `"QUARANTINE"`, `"SCRAP"` | `SalesReturnLineRequest.disposition`, `SalesReturnLineDto.disposition` |
+| `InventoryStockStatusFilter` | `"IN_STOCK"`, `"LOW_STOCK"`, `"OUT_OF_STOCK"`, `"NEAR_EXPIRY"`, `"EXPIRED"` | `GET /inventory/balances?stock_status=` |
+| `BarcodeFormatType` | `"GS1_DATAMATRIX"`, `"GTIN_14"`, `"EAN_13"`, `"RAW"` | `ResolvedBarcodeDto.format` |
 | `ErrorCode` | `"MALFORMED_REQUEST"`, `"UNAUTHORIZED"`, `"FORBIDDEN"`, `"FORBIDDEN_BRANCH"`, `"NOT_FOUND"`, `"CONFLICT"`, `"INVALID_STATE_TRANSITION"`, `"OUT_OF_STOCK"`, `"IDEMPOTENCY_MISMATCH"`, `"VALIDATION_ERROR"`, `"EXPIRY_POLICY_VIOLATION"`, `"SYNC_CURSOR_EXPIRED"` *(plus `"INTERNAL_SERVER_ERROR"` for 500s)* | `ApiErrorEnvelopeDto.error.code` |
 | `AuditActorType` *(DB-only)* | `"USER"`, `"SYSTEM"`, `"AI_ASSISTED"` | Internal audit log only (not emitted on HTTP DTOs) |
 | `CanonicalWriteStatuses` *(const)* | `"succeeded"` *(emitted on canonical write success)* | `CanonicalWriteResultDto.status` |
@@ -225,7 +227,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 73 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 76 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -257,6 +259,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 25 | Catalog | `GET /api/v1/product-categories/{id}` | `Admin,Pharmacist,Cashier` | Both | None | `200` `ProductCategoryDto` | `401`, `403`, `404` |
 | 26 | Catalog | `PATCH /api/v1/product-categories/{id}` | `Admin,Pharmacist` | Cloud | Header/Body | `200` `ProductCategoryDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 27 | Catalog | `GET /api/v1/products` | `Admin,Pharmacist,Cashier` | Both | None | `200` `PagedResult<ProductDto>` | `401`, `403`, `422` |
+| 27b | Catalog | `GET /api/v1/products/resolve-barcode` | `Admin,Pharmacist,Cashier` + optional branch | Both | None | `200` `ResolvedBarcodeDto` | `401`, `403`, `422` |
 | 28 | Catalog | `POST /api/v1/products` | `Admin,Pharmacist` | Cloud | Header/Body | `201` `ProductDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 29 | Catalog | `GET /api/v1/products/{id}` | `Admin,Pharmacist,Cashier` | Both | None | `200` `ProductDto` | `401`, `403`, `404` |
 | 30 | Catalog | `PATCH /api/v1/products/{id}` | `Admin,Pharmacist` | Cloud | Header/Body | `200` `ProductDto` | `400`, `401`, `403`, `404`, `409`, `422` |
@@ -291,10 +294,12 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 58 | Sales | `PUT /api/v1/sales-orders/{id}/lines` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 59 | Sales | `POST /api/v1/sales-orders/{id}/cancel` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 60 | Sales Invoices | `GET /api/v1/sales-invoices` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesInvoiceSummaryDto>` | `401`, `403`, `422` |
+| 60b | Sales Invoices | `GET /api/v1/sales-invoices/summary` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesInvoicesSummaryDto` | `401`, `403`, `422` |
 | 61 | Sales Invoices | `GET /api/v1/sales-invoices/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesInvoiceDto` | `401`, `403`, `404` |
 | 62 | Sales Returns | `GET /api/v1/sales-returns` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesReturnSummaryDto>` | `401`, `403`, `422` |
 | 62b | Sales Returns | `GET /api/v1/sales-returns/eligible-approvers` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `EligibleReturnApproverDto[]` | `401`, `403`, `422` |
 | 63 | Sales Returns | `GET /api/v1/sales-returns/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesReturnDetailDto` | `401`, `403`, `404` |
+| 63b | Dashboard | `GET /api/v1/dashboard/overview` | `Admin,Pharmacist,Cashier` + branch scope | Both | None | `200` `DashboardOverviewDto` | `401`, `403`, `422` |
 | 64 | Canonical | `GET /api/v1/canonical/sales` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleDto>` | `401`, `403`, `404`, `422` |
 | 65 | Canonical | `GET /api/v1/canonical/orders` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSalesOrderDto>` | `401`, `403`, `404`, `422` |
 | 66 | Canonical | `GET /api/v1/canonical/returns` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleReturnDto>` | `401`, `403`, `404`, `422` |
@@ -496,9 +501,15 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 #### 27. `GET /api/v1/products`
 - **Auth:** `Admin,Pharmacist,Cashier`. **Runtime:** Both.
-- **Query Params:** `category_id` (`Guid?`), `include_inactive` (`bool`, default `false`), `search` (`string?`, case-insensitive match on `name`, `sku`, or `barcode`), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
+- **Query Params:** `category_id` (`Guid?`), `include_inactive` (`bool`, default `false`), `search` (`string?`, case-insensitive match on `name`, `sku`, `barcode`, `generic_name`, `brand_name`, plus automatic GS1 DataMatrix / GTIN-14 -> EAN-13 extraction against `barcode`), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
 - **Response (`200 OK`):** `PagedResult<ProductDto>` *(each `ProductDto` includes its `uoms[]` collection)*.
 - **Errors:** `401`, `403`, `422`.
+
+#### 27b. `GET /api/v1/products/resolve-barcode`
+- **Auth:** `Admin,Pharmacist,Cashier` (+ optional branch check when `branch_id` supplied). **Runtime:** Both.
+- **Query Params:** `code` (required `string`, `1..300`), `branch_id` (`Guid?`, optional).
+- **Response (`200 OK`):** `ResolvedBarcodeDto` (`raw_code`, `format`: `BarcodeFormatType`, `gtin14`, `ean13`, `batch_number`, `expires_on`, `serial_number`, `product`: `ProductDto?`, `matched_batch`: `InventoryBatchDto?`). Returns `product: null` cleanly with parsed GS1 fields when unmatched.
+- **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
 
 #### 28. `POST /api/v1/products`
 - **Auth:** `Admin,Pharmacist`. **Runtime:** `Cloud`-only. **Idempotency:** Header or body.
@@ -572,13 +583,13 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 #### 39. `GET /api/v1/inventory/batches`
 - **Auth:** `[Authorize]` (org-scoped; no `branch_id` filter). **Runtime:** Both.
-- **Query Params:** `product_id` (`Guid?`), `status` (`BatchQualityStatus?`), `expiring_before` (`DateOnly?`, **inclusive `expires_on <= expiring_before`**, excludes `NON-LOT` rows with `expires_on == null`), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
+- **Query Params:** `product_id` (`Guid?`), `status` (`BatchQualityStatus?`), `expiring_before` (`DateOnly?`, **inclusive `expires_on <= expiring_before`**, excludes `NON-LOT` rows with `expires_on == null`), `search` (`string?`, server-side case-insensitive `ILIKE` on `batch_number`, `product.name`, `product.sku`, `product.barcode` applied before pagination), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
 - **Response (`200 OK`):** `PagedResult<InventoryBatchDto>` (ordered by `expires_on`, `batch_number`).
 - **Errors:** `401`, `422`.
 
 #### 40. `GET /api/v1/inventory/balances`
 - **Auth:** `[Authorize]` + branch access. **Runtime:** Both.
-- **Query Params:** `branch_id` (**required** non-empty `Guid`, else `422`), `product_id` (`Guid?`), `location_id` (`Guid?`), `batch_id` (`Guid?`), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
+- **Query Params:** `branch_id` (**required** non-empty `Guid`, else `422`), `product_id` (`Guid?`), `location_id` (`Guid?`), `batch_id` (`Guid?`), `search` (`string?`, server-side case-insensitive `ILIKE` on `product.name`, `product.sku`, `product.barcode`, `product.generic_name`, `product.brand_name`, `batch.batch_number` applied before pagination), `stock_status` (`InventoryStockStatusFilter?`: `IN_STOCK` | `LOW_STOCK` | `OUT_OF_STOCK` | `NEAR_EXPIRY` | `EXPIRED`, evaluated in SQL using `Organization.TimeZoneId` business date), `page` (`int`, default `1`, min `1`), `page_size` (`int`, default `25`, `1..200`).
 - **Response (`200 OK`):** `PagedResult<StockBalanceDto>`. Each row exposes `organization_id`, `branch_id`, `product_id`, `product_sku`, `product_name`, `base_uom_code`, `location_id`, `location_code`, `location_type`, `is_location_sellable`, `batch_id`, `batch_number`, `manufactured_on`, `expires_on`, `quality_status`, `on_hand_qty_base`, `available_qty_base` (computed using `Organization.TimeZoneId`), `average_unit_cost`, `updated_at`, `row_version`. *(Zero `reserved_quantity` field.)*
 - **Errors:** `401`, `403 FORBIDDEN_BRANCH`, `422` (`branch_id`, `page`, `page_size`).
 
@@ -743,10 +754,20 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Response (`200 OK`):** `PagedResult<SalesInvoiceSummaryDto>`.
 - **Errors:** `401`, `403`, `422`.
 
+#### 60b. `GET /api/v1/sales-invoices/summary`
+- **Auth:** `SalesReadAccess` + branch scope. **Runtime:** Both (`Cloud` & `BranchLocal`). **Query Params:** `branch_id`, `invoice_no`, `payment_status`, `from_date`, `to_date`.
+- **Response (`200 OK`):** `SalesInvoicesSummaryDto` (`currency_code`, `invoice_count`, `gross_sales`, `total_subtotal`, `total_discount`, `total_tax`, `total_paid`, `total_refunded`, `net_sales`, `returns_count`, `pending_refund_returns_count`, `pending_refund_amount`).
+- **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
+
 #### 61. `GET /api/v1/sales-invoices/{id}`
 - **Auth:** `SalesReadAccess`.
 - **Response (`200 OK`):** `SalesInvoiceDto`, including historical invoice snapshots, payments and refunds.
 - **Errors:** `401`, `403`, `404`.
+
+#### 61b. `GET /api/v1/dashboard/overview`
+- **Auth:** `Admin,Pharmacist,Cashier` + branch scope (`CanonicalReader` rejected with `403`). **Runtime:** Both (`Cloud` & `BranchLocal`). **Query Params:** `branch_id` (`Guid?`, optional).
+- **Response (`200 OK`):** `DashboardOverviewDto` (daily/monthly sales & net sales in `Organization.TimeZoneId`, `open_draft_orders_count`, `pending_refund_returns_count`, `active_products_count`, `low_stock_count`, `out_of_stock_count`, `near_expiry_batches_count`, `expired_batches_count`, and `pending_sync_outbox_count`).
+- **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
 
 ### 5.12 Sales Return Queries & Canonical Stage 2 Feeds (Stage 2)
 

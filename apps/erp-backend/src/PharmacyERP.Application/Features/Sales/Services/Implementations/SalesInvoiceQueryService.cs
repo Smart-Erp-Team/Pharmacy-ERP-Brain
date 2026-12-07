@@ -83,6 +83,60 @@ public sealed class SalesInvoiceQueryService : ISalesInvoiceQueryService
     }
 
     /// <inheritdoc />
+    public async Task<Result<SalesInvoicesSummaryDto>> GetSummaryAsync(
+        SalesInvoiceSummaryFilter filter,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        var validationErrors = SalesOrderValidators.ValidateDateRange(filter.FromDate, filter.ToDate)
+            .Concat(SalesOrderValidators.ValidateInvoiceNo(filter.InvoiceNo))
+            .ToList();
+        if (filter.BranchId.HasValue && filter.BranchId.Value == Guid.Empty)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId cannot be empty."));
+        }
+
+        if (validationErrors.Count > 0)
+        {
+            return Result<SalesInvoicesSummaryDto>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                validationErrors);
+        }
+
+        var contextFailure = CheckReadContext();
+        if (contextFailure is not null)
+        {
+            return Result<SalesInvoicesSummaryDto>.Failure(
+                contextFailure.ErrorCode!.Value,
+                contextFailure.ErrorMessage!,
+                contextFailure.ErrorDetails);
+        }
+
+        if (filter.BranchId.HasValue && !_currentUser.CanAccessBranch(filter.BranchId.Value))
+        {
+            return Result<SalesInvoicesSummaryDto>.Failure(
+                ErrorCode.FORBIDDEN_BRANCH,
+                ErrorMessages.ForbiddenBranch);
+        }
+
+        Guid organizationId = _tenantContext.OrganizationId!.Value;
+        IReadOnlyCollection<Guid>? allowedBranchIds = _currentUser.GetAllowedOperationalBranchIds();
+
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var summary = await _invoiceQueryRepo.GetSummaryAsync(organizationId, allowedBranchIds, filter, ct);
+            return Result<SalesInvoicesSummaryDto>.Success(summary);
+        }
+        finally
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    /// <inheritdoc />
     public async Task<Result<SalesInvoiceDto>> GetInvoiceByIdAsync(Guid invoiceId, CancellationToken ct = default)
     {
         var contextFailure = CheckReadContext();

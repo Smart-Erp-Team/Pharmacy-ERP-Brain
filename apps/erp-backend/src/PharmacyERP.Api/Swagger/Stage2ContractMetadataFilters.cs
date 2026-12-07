@@ -191,6 +191,15 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
                 });
             }
         }
+        else if (relativePath == "api/v1/products/resolve-barcode")
+        {
+            UpdateQueryParam(operation, "code", (param, schema) =>
+            {
+                param.Required = true;
+                schema.MinLength = 1;
+                schema.MaxLength = 300;
+            });
+        }
         else if (relativePath is "api/v1/canonical/sales" or "api/v1/canonical/orders" or "api/v1/canonical/returns")
         {
             UpdateQueryParam(operation, "limit", (_, schema) =>
@@ -212,6 +221,10 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
             {
                 UpdateQueryParam(operation, "invoice_no", (_, schema) => schema.MaxLength = 40);
             }
+        }
+        else if (relativePath == "api/v1/sales-invoices/summary")
+        {
+            UpdateQueryParam(operation, "invoice_no", (_, schema) => schema.MaxLength = 40);
         }
     }
 

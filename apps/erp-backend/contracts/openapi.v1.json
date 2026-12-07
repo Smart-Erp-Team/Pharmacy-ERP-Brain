@@ -2792,6 +2792,105 @@
         }
       }
     },
+    "/api/v1/dashboard/overview": {
+      "get": {
+        "tags": [
+          "Dashboard"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOverviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOverviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardOverviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/employees": {
       "get": {
         "tags": [
@@ -3453,6 +3552,13 @@
             }
           },
           {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "schema": {
@@ -3591,6 +3697,24 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "stock_status",
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/InventoryStockStatusFilter"
+                }
+              ]
             }
           },
           {
@@ -6208,6 +6332,115 @@
         }
       }
     },
+    "/api/v1/products/resolve-barcode": {
+      "get": {
+        "tags": [
+          "Products"
+        ],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branch_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedBarcodeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedBarcodeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolvedBarcodeDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/products/{id}": {
       "get": {
         "tags": [
@@ -7442,6 +7675,140 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SalesInvoiceSummaryDtoPagedResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sales-invoices/summary": {
+      "get": {
+        "tags": [
+          "SalesInvoices"
+        ],
+        "parameters": [
+          {
+            "name": "branch_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "invoice_no",
+            "in": "query",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "name": "payment_status",
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/SalesPaymentStatus"
+                }
+              ]
+            }
+          },
+          {
+            "name": "from_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to_date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoicesSummaryDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoicesSummaryDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoicesSummaryDto"
                 }
               }
             }
@@ -11228,6 +11595,15 @@
         },
         "additionalProperties": false
       },
+      "BarcodeFormatType": {
+        "enum": [
+          "GS1_DATAMATRIX",
+          "GTIN_14",
+          "EAN_13",
+          "RAW"
+        ],
+        "type": "string"
+      },
       "BatchQualityStatus": {
         "enum": [
           "AVAILABLE",
@@ -13479,6 +13855,95 @@
         },
         "additionalProperties": false
       },
+      "DashboardOverviewDto": {
+        "type": "object",
+        "properties": {
+          "runtime_mode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ErpRuntimeMode"
+              }
+            ]
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "currency_code": {
+            "type": "string"
+          },
+          "as_of_business_date": {
+            "type": "string",
+            "format": "date"
+          },
+          "today_sales_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "today_gross_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "today_refunded": {
+            "type": "number",
+            "format": "double"
+          },
+          "today_net_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "month_sales_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "month_gross_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "month_refunded": {
+            "type": "number",
+            "format": "double"
+          },
+          "month_net_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "open_draft_orders_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending_refund_returns_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "active_products_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "low_stock_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "out_of_stock_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "near_expiry_batches_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "expired_batches_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending_sync_outbox_count": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "EligibleReturnApproverDto": {
         "type": "object",
         "properties": {
@@ -13745,6 +14210,16 @@
           }
         },
         "additionalProperties": false
+      },
+      "InventoryStockStatusFilter": {
+        "enum": [
+          "IN_STOCK",
+          "LOW_STOCK",
+          "OUT_OF_STOCK",
+          "NEAR_EXPIRY",
+          "EXPIRED"
+        ],
+        "type": "string"
       },
       "InventorySummaryDto": {
         "type": "object",
@@ -14603,6 +15078,59 @@
         },
         "additionalProperties": false
       },
+      "ResolvedBarcodeDto": {
+        "type": "object",
+        "properties": {
+          "raw_code": {
+            "type": "string"
+          },
+          "format": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BarcodeFormatType"
+              }
+            ]
+          },
+          "gtin14": {
+            "type": "string",
+            "nullable": true
+          },
+          "ean13": {
+            "type": "string",
+            "nullable": true
+          },
+          "batch_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "serial_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "product": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ProductDto"
+              }
+            ],
+            "nullable": true
+          },
+          "matched_batch": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryBatchDto"
+              }
+            ],
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "RetrySyncOperationRequest": {
         "required": [
           "reason"
@@ -14965,6 +15493,59 @@
           "next_cursor": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SalesInvoicesSummaryDto": {
+        "type": "object",
+        "properties": {
+          "currency_code": {
+            "type": "string"
+          },
+          "invoice_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "gross_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_subtotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_discount": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_tax": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_paid": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_refunded": {
+            "type": "number",
+            "format": "double"
+          },
+          "net_sales": {
+            "type": "number",
+            "format": "double"
+          },
+          "returns_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending_refund_returns_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pending_refund_amount": {
+            "type": "number",
+            "format": "double"
           }
         },
         "additionalProperties": false
@@ -16701,6 +17282,9 @@
     },
     {
       "name": "CanonicalSales"
+    },
+    {
+      "name": "Dashboard"
     },
     {
       "name": "Employees"

@@ -38,6 +38,21 @@ public sealed class ProductsController : ControllerBase
         return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
     }
 
+    [Authorize(Roles = "Admin,Pharmacist,Cashier")]
+    [HttpGet("resolve-barcode")]
+    [ProducesResponseType(typeof(ResolvedBarcodeDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> ResolveBarcode(
+        [FromQuery(Name = "code")] string? code = null,
+        [FromQuery(Name = "branch_id")] Guid? branchId = null,
+        CancellationToken ct = default)
+    {
+        var result = await _productService.ResolveBarcodeAsync(code, branchId, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
     [AllowHeaderIdempotencyKey]
     [Authorize(Roles = "Admin,Pharmacist")]
     [HttpPost]

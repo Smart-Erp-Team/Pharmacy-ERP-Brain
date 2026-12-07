@@ -13,6 +13,12 @@ public interface IProductRepository : IGenericRepository<Product>
     Task<Product?> GetByIdWithUomsAsync(Guid organizationId, Guid productId, CancellationToken ct = default);
     Task<Product?> GetByIdWithUomsReadOnlyAsync(Guid organizationId, Guid productId, CancellationToken ct = default)
         => GetByIdWithUomsAsync(organizationId, productId, ct);
+    Task<Product?> GetActiveByBarcodeOrSkuCandidatesAsync(
+        Guid organizationId,
+        IReadOnlyCollection<string> barcodeCandidates,
+        string? skuCandidate,
+        CancellationToken ct = default)
+        => Task.FromResult<Product?>(null);
     Task<bool> ExistsBySkuAsync(Guid organizationId, string sku, Guid? excludeProductId = null, CancellationToken ct = default);
     Task<bool> ExistsByBarcodeAsync(Guid organizationId, string barcode, Guid? excludeProductId = null, CancellationToken ct = default);
     Task<PagedResult<Product>> GetPagedAsync(

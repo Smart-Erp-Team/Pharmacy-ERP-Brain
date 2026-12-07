@@ -3,10 +3,10 @@
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 19 active Stage 2 core endpoints (12 erp-pos/identity, 4 sync, 3 canonical)
+# Stage 2 (x-stage: 2): 24 active Stage 2 core endpoints (17 erp-pos/identity, 4 sync, 3 canonical)
 #   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node)
 #   and Stage 2 DTO/enum schemas derived verbatim from the live backend contract.
-# Total: 71 endpoints.
+# Total: 76 endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
@@ -1430,6 +1430,74 @@ paths:
       - Admin
       - Pharmacist
       - CanonicalReader
+  /api/v1/dashboard/overview:
+    get:
+      tags:
+      - Dashboard
+      summary: Get live workspace overview KPIs
+      description: Computes live daily and monthly sales totals, open draft orders, pending refund returns, active catalog products, low/out-of-stock balances, near-expiry/expired batches, and pending BranchLocal sync outbox count inside a single RLS read transaction.
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
   /api/v1/employees:
     get:
       tags:
@@ -1837,6 +1905,10 @@ paths:
         schema:
           type: string
           format: date
+      - name: search
+        in: query
+        schema:
+          type: string
       - name: page
         in: query
         schema:
@@ -1917,6 +1989,15 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: stock_status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/InventoryStockStatusFilter'
       - name: page
         in: query
         schema:
@@ -3306,6 +3387,81 @@ paths:
       x-roles:
       - Admin
       - Pharmacist
+  /api/v1/products/resolve-barcode:
+    get:
+      tags:
+      - Products
+      summary: Resolve an Egyptian GS1 DataMatrix, GTIN-14, EAN-13, or SKU barcode
+      description: Parses optional symbology identifiers, GS1 AI (01) GTIN-14/EAN-13, AI (17) expiry date (including YYMM00 end-of-month), AI (10) batch number, and AI (21) serial number, then resolves matching active ProductDto and InventoryBatchDto when present in the tenant catalog.
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          minLength: 1
+          maxLength: 300
+          type: string
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
   /api/v1/products/{id}:
     get:
       tags:
@@ -5405,6 +5561,94 @@ paths:
       - Admin
       - Pharmacist
       - Cashier
+  /api/v1/sales-invoices/summary:
+    get:
+      tags:
+      - SalesInvoices
+      summary: Get aggregated sales invoices and pending-refund summary
+      description: Computes server-side SQL aggregates (gross sales, subtotal, discount, tax, paid, refunded, net sales, returns count, and pending refund count/amount) for the same filter criteria as GET /api/v1/sales-invoices. Policy SalesReadAccess + branch scope.
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: invoice_no
+        in: query
+        schema:
+          maxLength: 40
+          type: string
+      - name: payment_status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/SalesPaymentStatus'
+      - name: from_date
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: to_date
+        in: query
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
   /api/v1/sales-invoices/{id}:
     get:
       tags:
@@ -7038,6 +7282,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/ApiErrorBodyDto'
       additionalProperties: false
+    BarcodeFormatType:
+      enum:
+      - GS1_DATAMATRIX
+      - GTIN_14
+      - EAN_13
+      - RAW
+      type: string
     BatchQualityStatus:
       enum:
       - AVAILABLE
@@ -7811,6 +8062,70 @@ components:
           allOf:
           - $ref: '#/components/schemas/ErpRuntimeMode'
       additionalProperties: false
+    DashboardOverviewDto:
+      type: object
+      properties:
+        runtime_mode:
+          allOf:
+          - $ref: '#/components/schemas/ErpRuntimeMode'
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        currency_code:
+          type: string
+        as_of_business_date:
+          type: string
+          format: date
+        today_sales_count:
+          type: integer
+          format: int32
+        today_gross_sales:
+          type: number
+          format: double
+        today_refunded:
+          type: number
+          format: double
+        today_net_sales:
+          type: number
+          format: double
+        month_sales_count:
+          type: integer
+          format: int32
+        month_gross_sales:
+          type: number
+          format: double
+        month_refunded:
+          type: number
+          format: double
+        month_net_sales:
+          type: number
+          format: double
+        open_draft_orders_count:
+          type: integer
+          format: int32
+        pending_refund_returns_count:
+          type: integer
+          format: int32
+        active_products_count:
+          type: integer
+          format: int32
+        low_stock_count:
+          type: integer
+          format: int32
+        out_of_stock_count:
+          type: integer
+          format: int32
+        near_expiry_batches_count:
+          type: integer
+          format: int32
+        expired_batches_count:
+          type: integer
+          format: int32
+        pending_sync_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
     EligibleReturnApproverDto:
       type: object
       properties:
@@ -7994,6 +8309,14 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    InventoryStockStatusFilter:
+      enum:
+      - IN_STOCK
+      - LOW_STOCK
+      - OUT_OF_STOCK
+      - NEAR_EXPIRY
+      - EXPIRED
+      type: string
     InventorySummaryDto:
       type: object
       properties:
@@ -9018,6 +9341,45 @@ components:
           type: number
           format: double
         line_total:
+          type: number
+          format: double
+      additionalProperties: false
+    SalesInvoicesSummaryDto:
+      type: object
+      properties:
+        currency_code:
+          type: string
+        invoice_count:
+          type: integer
+          format: int32
+        gross_sales:
+          type: number
+          format: double
+        total_subtotal:
+          type: number
+          format: double
+        total_discount:
+          type: number
+          format: double
+        total_tax:
+          type: number
+          format: double
+        total_paid:
+          type: number
+          format: double
+        total_refunded:
+          type: number
+          format: double
+        net_sales:
+          type: number
+          format: double
+        returns_count:
+          type: integer
+          format: int32
+        pending_refund_returns_count:
+          type: integer
+          format: int32
+        pending_refund_amount:
           type: number
           format: double
       additionalProperties: false
@@ -10055,6 +10417,39 @@ components:
           items:
             $ref: '#/components/schemas/SyncOperationResultDto'
       additionalProperties: false
+    ResolvedBarcodeDto:
+      type: object
+      properties:
+        raw_code:
+          type: string
+        format:
+          allOf:
+          - $ref: '#/components/schemas/BarcodeFormatType'
+        gtin14:
+          type: string
+          nullable: true
+        ean13:
+          type: string
+          nullable: true
+        batch_number:
+          type: string
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        serial_number:
+          type: string
+          nullable: true
+        product:
+          allOf:
+          - $ref: '#/components/schemas/ProductDto'
+          nullable: true
+        matched_batch:
+          allOf:
+          - $ref: '#/components/schemas/InventoryBatchDto'
+          nullable: true
+      additionalProperties: false
     RetrySyncOperationRequest:
       required:
       - reason
@@ -10914,6 +11309,7 @@ tags:
 - name: CanonicalCatalog
 - name: CanonicalInventory
 - name: CanonicalSales
+- name: Dashboard
 - name: Employees
 - name: Inventory
 - name: InventoryLocations
