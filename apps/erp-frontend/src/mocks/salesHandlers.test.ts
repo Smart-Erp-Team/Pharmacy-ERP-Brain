@@ -229,6 +229,17 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
       'sales:write',
     ]);
 
+    const stage1Pharm = await loginAs('sarah.pharm@medcare.test');
+    expect(stage1Pharm.user.role).toBe('Pharmacist');
+    expect(stage1Pharm.user.branch_scope).toBe('ASSIGNED');
+    expect(stage1Pharm.user.branch_ids).toEqual([MOCK_BRANCH_IDS.DOWNTOWN]);
+    expect(stage1Pharm.user.scopes).toEqual([
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+    ]);
+
     const stage1Cashier = await loginAs('cashier');
     expect(stage1Cashier.user.username).toBe(CASHIER_MOCK_USER.username);
     expect(stage1Cashier.user.role).toBe('Cashier');
@@ -240,7 +251,7 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
       'sales:write',
     ]);
 
-    // Stage 2 Cloud: return:read, return:write for all 3 roles + sync:retry for Cloud ALL Admin only
+    // Stage 2 Cloud: sales:write for Pharmacist + return:read, return:write for all 3 roles + sync:retry for Cloud ALL Admin only
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     const stage2CloudAdmin = await loginAs('admin@medcare.test');
     expect(stage2CloudAdmin.user.runtime_mode).toBe('Cloud');
@@ -249,10 +260,16 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
     expect(stage2CloudAdmin.user.scopes).toContain('sync:retry');
 
     const stage2CloudPharm = await loginAs('sarah.pharm@medcare.test');
-    expect(stage2CloudPharm.user.scopes).toContain('return:read');
-    expect(stage2CloudPharm.user.scopes).toContain('return:write');
+    expect(stage2CloudPharm.user.scopes).toEqual([
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+    ]);
     expect(stage2CloudPharm.user.scopes).not.toContain('sync:retry');
-    expect(stage2CloudPharm.user.scopes).not.toContain('sales:write');
+    expect(stage2CloudPharm.user.scopes).not.toContain('user:admin');
 
     // Stage 2 BranchLocal: runtime_mode = BranchLocal, Admin downgraded to ASSIGNED without sync:retry
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
@@ -357,6 +374,23 @@ describe('Stage 2 Runtime Guard, RBAC & Branch Isolation', () => {
     // Reads still succeed in Cloud mode
     const ordersRead = await apiFetch('/sales-orders', { token: accessToken });
     expect(ordersRead.status).toBe(200);
+
+    // Pharmacist is also blocked from POS writes on Cloud (404 NOT_FOUND) while reads succeed
+    const cloudPharm = await loginAs('sarah.pharm@medcare.test');
+    const pharmCloudWrite = await apiFetch('/sales-orders', {
+      method: 'POST',
+      token: cloudPharm.accessToken,
+      idempotencyKey: 'cloud-pharm-blocked',
+      body: { branch_id: MOCK_BRANCH_IDS.DOWNTOWN, lines: [] },
+    });
+    expect(pharmCloudWrite.status).toBe(404);
+    expect(
+      normalizeApiErrorEnvelope(await pharmCloudWrite.json())?.error.code
+    ).toBe('NOT_FOUND');
+    expect(
+      (await apiFetch('/sales-orders', { token: cloudPharm.accessToken }))
+        .status
+    ).toBe(200);
   });
 
   it('enforces role/scope checks and 403 FORBIDDEN_BRANCH isolation', async () => {
@@ -366,7 +400,7 @@ describe('Stage 2 Runtime Guard, RBAC & Branch Isolation', () => {
     const badAuth = await apiFetch('/sales-orders', { token: 'expired-token' });
     expect(badAuth.status).toBe(401);
 
-    // Pharmacist cannot create/edit/complete/cancel orders (403 FORBIDDEN)
+    // Pharmacist has full POS write parity on BranchLocal (create, edit lines, cancel, complete)
     const pharm = await loginAs('sarah.pharm@medcare.test');
     const pharmCreate = await apiFetch('/sales-orders', {
       method: 'POST',
@@ -383,10 +417,95 @@ describe('Stage 2 Runtime Guard, RBAC & Branch Isolation', () => {
         ],
       },
     });
-    expect(pharmCreate.status).toBe(403);
+    expect(pharmCreate.status).toBe(201);
+    const pharmDraft = normalizeSalesOrder(await pharmCreate.json());
+
+    const pharmEdit = await apiFetch(
+      `/sales-orders/${pharmDraft.sales_order_id}/lines`,
+      {
+        method: 'PUT',
+        token: pharm.accessToken,
+        idempotencyKey: 'pharm-order-edit',
+        body: {
+          lines: [
+            {
+              product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+              product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+              entered_qty: 2,
+            },
+          ],
+        },
+      }
+    );
+    expect(pharmEdit.status).toBe(200);
+
+    const pharmCancel = await apiFetch(
+      `/sales-orders/${pharmDraft.sales_order_id}/cancel`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'pharm-order-cancel',
+        body: { reason: 'Pharmacist cancelled draft' },
+      }
+    );
+    expect(pharmCancel.status).toBe(200);
+    expect(normalizeSalesOrder(await pharmCancel.json()).order_status).toBe(
+      'CANCELLED'
+    );
+
+    const pharmSecondDraftRes = await apiFetch('/sales-orders', {
+      method: 'POST',
+      token: pharm.accessToken,
+      idempotencyKey: 'pharm-order-write-complete',
+      body: {
+        branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+        lines: [
+          {
+            product_id: MOCK_PRODUCT_IDS.VITAMIN_D3,
+            product_uom_id: MOCK_PRODUCT_UOM_IDS.VITAMIN_D3_BOTTLE,
+            entered_qty: 1,
+          },
+        ],
+      },
+    });
+    expect(pharmSecondDraftRes.status).toBe(201);
+    const pharmSecondDraft = normalizeSalesOrder(
+      await pharmSecondDraftRes.json()
+    );
+    const pharmComplete = await apiFetch(
+      `/sales-orders/${pharmSecondDraft.sales_order_id}/complete`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'pharm-order-complete',
+        body: { method: 'CASH', cash_tendered_amount: 200 },
+      }
+    );
+    expect(pharmComplete.status).toBe(200);
     expect(
-      normalizeApiErrorEnvelope(await pharmCreate.json())?.error.code
-    ).toBe('FORBIDDEN');
+      normalizeCompleteSalesOrderResult(await pharmComplete.json()).order_status
+    ).toBe('COMPLETED');
+
+    // Pharmacist assigned to Downtown gets 403 FORBIDDEN_BRANCH on Alexandria POS writes
+    const pharmAlxCreate = await apiFetch('/sales-orders', {
+      method: 'POST',
+      token: pharm.accessToken,
+      idempotencyKey: 'pharm-alx-forbidden',
+      body: {
+        branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
+        lines: [
+          {
+            product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+            product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+            entered_qty: 1,
+          },
+        ],
+      },
+    });
+    expect(pharmAlxCreate.status).toBe(403);
+    expect(
+      normalizeApiErrorEnvelope(await pharmAlxCreate.json())?.error.code
+    ).toBe('FORBIDDEN_BRANCH');
 
     // Cashier assigned to Downtown gets 403 FORBIDDEN_BRANCH on Alexandria reads & writes
     const cashier = await loginAs('cashier');

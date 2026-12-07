@@ -123,14 +123,14 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesReturnsPage & SalesReturnDetailPage', () => {
-  it('allows Pharmacist (return:write without sales:write) to create a partial return in quantity_base from ?invoiceId without calling /employees, then navigates to detail view', async () => {
+  it('allows Pharmacist (with sales:write and return:write) to create a partial return in quantity_base from ?invoiceId without calling /employees, then navigates to detail view', async () => {
     const user = userEvent.setup();
     const pharmacist = await signInMockUser(
       PHARMACIST_MOCK_USER,
       'BranchLocal'
     );
     expect(pharmacist.scopes).toContain('return:write');
-    expect(pharmacist.scopes).not.toContain('sales:write');
+    expect(pharmacist.scopes).toContain('sales:write');
 
     const requestedUrls: string[] = [];
     const listener = ({ request }: { request: Request }) => {

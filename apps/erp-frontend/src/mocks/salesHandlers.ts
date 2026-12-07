@@ -464,14 +464,17 @@ function requirePosOrderWriteAccess(request: Request): ActorResolution {
     return resolved;
   }
   const { actor } = resolved;
-  const hasAllowedRole = actor.role === 'Admin' || actor.role === 'Cashier';
+  const hasAllowedRole =
+    actor.role === 'Admin' ||
+    actor.role === 'Pharmacist' ||
+    actor.role === 'Cashier';
   if (!hasAllowedRole || !actor.scopes.includes('sales:write')) {
     return {
       ok: false,
       response: createErrorResponse(
         403,
         'FORBIDDEN',
-        'PosCashierOrAdmin (Admin or Cashier with sales:write) is required.',
+        'PosCashierOrAdmin (Admin, Pharmacist, or Cashier with sales:write) is required.',
         'mock-trace-sales-order-write-forbidden'
       ),
     };
@@ -2163,8 +2166,16 @@ export const salesHandlers = [
         }
 
         const invoiceLineId = readTrimmedString(rawLine.invoice_line_id);
-        const qtyBase = rawLine.quantity_base;
+        const rawQtyBase = rawLine.quantity_base;
+        const rawEnteredUomId = rawLine.entered_uom_id;
+        const rawEnteredQty = rawLine.entered_qty;
         const disposition = rawLine.disposition;
+
+        const hasQtyBase = rawQtyBase !== undefined && rawQtyBase !== null;
+        const hasEnteredUom =
+          rawEnteredUomId !== undefined && rawEnteredUomId !== null;
+        const hasEnteredQty =
+          rawEnteredQty !== undefined && rawEnteredQty !== null;
 
         let lineValid = true;
         const invoiceLine = invoice.lines.find(
@@ -2177,13 +2188,74 @@ export const salesHandlers = [
           });
           lineValid = false;
         }
-        if (!isFiniteNumber(qtyBase) || qtyBase <= 0) {
+
+        let qtyBase: number | null = null;
+        if (hasQtyBase && (hasEnteredUom || hasEnteredQty)) {
+          details.push({
+            field: `${prefix}.quantity_base`,
+            issue:
+              'Specify either quantity_base or entered_uom_id with entered_qty, not both.',
+          });
+          lineValid = false;
+        } else if (hasQtyBase) {
+          if (!isFiniteNumber(rawQtyBase) || rawQtyBase <= 0) {
+            details.push({
+              field: `${prefix}.quantity_base`,
+              issue: 'Quantity base must be a finite number greater than 0.',
+            });
+            lineValid = false;
+          } else {
+            qtyBase = rawQtyBase;
+          }
+        } else if (hasEnteredUom || hasEnteredQty) {
+          const enteredUomId = readTrimmedString(rawEnteredUomId);
+          if (!enteredUomId) {
+            details.push({
+              field: `${prefix}.entered_uom_id`,
+              issue:
+                'Entered UOM ID is required when returning by entered unit.',
+            });
+            lineValid = false;
+          }
+          if (!isFiniteNumber(rawEnteredQty) || rawEnteredQty <= 0) {
+            details.push({
+              field: `${prefix}.entered_qty`,
+              issue: 'Entered quantity must be a finite number greater than 0.',
+            });
+            lineValid = false;
+          }
+          if (
+            lineValid &&
+            invoiceLine &&
+            enteredUomId &&
+            isFiniteNumber(rawEnteredQty)
+          ) {
+            const { uom } = resolveCatalogProductAndUom(
+              invoiceLine.product_id,
+              enteredUomId
+            );
+            if (!uom || !uom.is_active) {
+              details.push({
+                field: `${prefix}.entered_uom_id`,
+                issue:
+                  'Entered UOM must belong to the invoice line product and be active.',
+              });
+              lineValid = false;
+            } else {
+              qtyBase = roundAwayFromZero(
+                rawEnteredQty * uom.conversion_to_base,
+                4
+              );
+            }
+          }
+        } else {
           details.push({
             field: `${prefix}.quantity_base`,
             issue: 'Quantity base must be a finite number greater than 0.',
           });
           lineValid = false;
         }
+
         if (!isSalesReturnDisposition(disposition)) {
           details.push({
             field: `${prefix}.disposition`,
@@ -2195,7 +2267,7 @@ export const salesHandlers = [
         if (
           !lineValid ||
           !invoiceLine ||
-          !isFiniteNumber(qtyBase) ||
+          qtyBase === null ||
           !isSalesReturnDisposition(disposition)
         ) {
           continue;

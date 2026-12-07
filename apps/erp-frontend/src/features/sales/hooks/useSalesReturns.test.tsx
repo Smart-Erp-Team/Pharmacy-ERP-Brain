@@ -444,13 +444,13 @@ describe('salesReturnsApi wire contract & DTO separation', () => {
 });
 
 describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validation & cache invalidation', () => {
-  it('allows Pharmacist (return:write without sales:write) to post returns on BranchLocal and read detail', async () => {
+  it('allows Pharmacist (with sales:write and return:write) to post returns on BranchLocal and read detail', async () => {
     await setActivePharmacist('BranchLocal');
 
     const actor = useAuthStore.getState().currentUser;
     expect(actor?.role).toBe('Pharmacist');
     expect(actor?.scopes).toContain('return:write');
-    expect(actor?.scopes).not.toContain('sales:write');
+    expect(actor?.scopes).toContain('sales:write');
 
     const queryClient = createTestQueryClient();
     const wrapper = createQueryWrapper(queryClient);

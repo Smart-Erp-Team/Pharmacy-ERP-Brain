@@ -192,7 +192,12 @@ describe('Application router', () => {
             branch_ids: [BRANCH_DT_ID],
             scopes:
               role === 'Pharmacist'
-                ? ['inventory:read', 'inventory:write', 'sales:read']
+                ? [
+                    'inventory:read',
+                    'inventory:write',
+                    'sales:read',
+                    'sales:write',
+                  ]
                 : ['inventory:read', 'sales:read', 'sales:write'],
             runtime_mode: runtimeMode,
           }),

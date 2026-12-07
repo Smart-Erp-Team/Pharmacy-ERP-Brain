@@ -27,7 +27,12 @@ export const STAGE1_SCOPES = [
 
 export const ROLE_DEFAULT_SCOPES: Record<Role, readonly PermissionScope[]> = {
   Admin: STAGE1_SCOPES,
-  Pharmacist: ['inventory:read', 'inventory:write', 'sales:read'],
+  Pharmacist: [
+    'inventory:read',
+    'inventory:write',
+    'sales:read',
+    'sales:write',
+  ],
   Cashier: ['inventory:read', 'sales:read', 'sales:write'],
 } as const;
 

@@ -118,7 +118,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesOrdersPage & SalesOrderDetailPage', () => {
-  it('enforces Cloud read-only mode and Pharmacist read-only mode without New Draft controls', async () => {
+  it('enforces Cloud read-only mode, grants BranchLocal Pharmacist POS write controls, and shows read-only notice when sales:write is missing', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
 
@@ -132,15 +132,57 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     cleanup();
 
-    // Pharmacist on BranchLocal is also read-only (lacks sales:write)
-    await seedUserSession(
+    // Pharmacist on BranchLocal has sales:write and full POS write parity
+    const pharmacist = await seedUserSession(
       PHARMACIST_MOCK_USER,
       'BranchLocal',
       MOCK_BRANCH_IDS.DOWNTOWN
     );
+    expect(pharmacist.scopes).toContain('sales:write');
     renderSalesRoutes();
-    expect(await screen.findByText(/sales:write is required/i)).toBeTruthy();
+    expect(await screen.findByText('POS-MED-DT-0003')).toBeTruthy();
+    expect(screen.queryByText(/Read-only sales orders/i)).toBeNull();
+    expect(screen.queryByText(/sales:write is required/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /^New Draft$/i })).toBeTruthy();
+    expect(
+      screen.getByRole('tab', { name: /New Draft \/ POS Cart/i })
+    ).toBeTruthy();
+
+    cleanup();
+
+    // Pharmacist on BranchLocal also gets full draft edit/checkout/cancel controls on detail route
+    renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+    expect(
+      await screen.findByRole('heading', { name: 'POS-MED-DT-0003' })
+    ).toBeTruthy();
+    expect(screen.queryByText(/Draft is read-only/i)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Save Line Changes/i })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Proceed to Cash Checkout/i })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Cancel Draft/i })).toBeTruthy();
+
+    cleanup();
+
+    // Dedicated check: an actor on BranchLocal genuinely lacking sales:write sees read-only notice
+    useAuthStore.setState({
+      currentUser: {
+        ...pharmacist,
+        scopes: ['inventory:read', 'inventory:write', 'sales:read'],
+      },
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    renderSalesRoutes();
+    expect(await screen.findByText(/Read-only sales orders/i)).toBeTruthy();
+    expect(screen.getByText(/sales:write is required/i)).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /New Draft/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New Draft/i })).toBeNull();
   });
 
   it('supports loading skeleton, error retry, Orders History filters, empty state, and 1-based pagination', async () => {
