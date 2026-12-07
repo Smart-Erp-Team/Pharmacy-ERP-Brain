@@ -11,7 +11,7 @@ import {
 } from 'vitest';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
 import {
@@ -74,6 +74,7 @@ afterEach(() => {
   setSignedInUser(null);
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 afterAll(() => server.close());
 
@@ -175,22 +176,22 @@ describe('EmployeesPage', () => {
     await user.type(searchInput, 'mona.adel@medcare.test');
     await waitFor(() => {
       expect(screen.queryByText('Omar Khaled')).toBeNull();
+      expect(screen.getByText('Mona Adel')).toBeDefined();
     });
-    expect(screen.getByText('Mona Adel')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'EMP-004');
     await waitFor(() => {
       expect(screen.queryByText('Mona Adel')).toBeNull();
+      expect(screen.getByText('Salma Nabil')).toBeDefined();
     });
-    expect(screen.getByText('Salma Nabil')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'Dispensing Pharmacist');
     await waitFor(() => {
       expect(screen.queryByText('Salma Nabil')).toBeNull();
+      expect(screen.getByText('Karim Hassan')).toBeDefined();
     });
-    expect(screen.getByText('Karim Hassan')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'NoSuchEmployee');
@@ -597,6 +598,119 @@ describe('EmployeesPage', () => {
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(screen.getByText('Showing 1–1 of 1')).toBeDefined();
     expect(screen.getByText('Page 1')).toBeDefined();
+  });
+
+  it('debounces rapid employee search typing from page 2 into a single page=1 request and resets immediately when cleared', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    const seenRequests: Array<{
+      page: string | null;
+      branchId: string | null;
+      includeInactive: string | null;
+      search: string | null;
+    }> = [];
+
+    server.use(
+      http.get('*/api/v1/employees', ({ request }) => {
+        const searchParams = new URL(request.url).searchParams;
+        const pageParam = searchParams.get('page');
+        const branchIdParam = searchParams.get('branch_id');
+        const includeInactiveParam = searchParams.get('include_inactive');
+        const searchParam = searchParams.get('search');
+        seenRequests.push({
+          page: pageParam,
+          branchId: branchIdParam,
+          includeInactive: includeInactiveParam,
+          search: searchParam,
+        });
+
+        if (searchParam === 'Mona') {
+          return HttpResponse.json({
+            items: [INITIAL_EMPLOYEES[1]],
+            page: 1,
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (pageParam === '2') {
+          return HttpResponse.json({
+            items: [
+              {
+                ...INITIAL_EMPLOYEES[1],
+                employee_id: '11111111-3333-4111-8111-000000000026',
+                employee_no: 'EMP-026',
+                full_name: 'Rana Gamal',
+              },
+            ],
+            page: 2,
+            page_size: 25,
+            total_count: 26,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [INITIAL_EMPLOYEES[0]],
+          page: 1,
+          page_size: 25,
+          total_count: 26,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    renderWithProviders(<EmployeesPage />);
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Page 2')).toBeDefined();
+
+    seenRequests.length = 0;
+
+    const searchInput = screen.getByLabelText('Search employees');
+    if (!(searchInput instanceof HTMLInputElement)) {
+      throw new Error('Expected Search employees input element');
+    }
+
+    await user.type(searchInput, 'Mona');
+    expect(searchInput.value).toBe('Mona');
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(110);
+    });
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        branchId: null,
+        includeInactive: 'false',
+        search: 'Mona',
+      },
+    ]);
+
+    seenRequests.length = 0;
+
+    await user.clear(searchInput);
+    expect(searchInput.value).toBe('');
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        branchId: null,
+        includeInactive: 'false',
+        search: null,
+      },
+    ]);
   });
 
   it('locks submit and close controls while create mutation is pending (prevents double submission)', async () => {

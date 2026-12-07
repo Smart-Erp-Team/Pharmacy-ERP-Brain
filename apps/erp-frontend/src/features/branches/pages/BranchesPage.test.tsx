@@ -11,7 +11,7 @@ import {
 } from 'vitest';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
 import { handlers } from '../../../mocks/handlers';
@@ -68,6 +68,7 @@ afterEach(() => {
   setSignedInUser(null);
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 afterAll(() => server.close());
 
@@ -408,6 +409,165 @@ describe('BranchesPage', () => {
       includeInactive: 'true',
       search: null,
     });
+  });
+
+  it('debounces rapid branch search typing from page 2 into a single page=1 request and resets immediately when cleared', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    const seenRequests: Array<{
+      page: string | null;
+      includeInactive: string | null;
+      search: string | null;
+    }> = [];
+
+    server.use(
+      http.get('*/api/v1/branches', ({ request }) => {
+        const searchParams = new URL(request.url).searchParams;
+        const pageParam = searchParams.get('page');
+        const includeInactiveParam = searchParams.get('include_inactive');
+        const searchParam = searchParams.get('search');
+        seenRequests.push({
+          page: pageParam,
+          includeInactive: includeInactiveParam,
+          search: searchParam,
+        });
+
+        if (searchParam === 'Aswan') {
+          return HttpResponse.json({
+            items: [
+              {
+                branch_id: '11111111-2222-4111-8111-000000000099',
+                organization_id: currentUserContext.organization_id,
+                branch_code: 'MED-ASW',
+                name: 'MedCare - Aswan Branch',
+                is_active: true,
+                address: {
+                  line1: '1 Nile Corniche',
+                  line2: null,
+                  city: 'Aswan',
+                  region: null,
+                  postal_code: null,
+                  country_code: 'EG',
+                },
+                created_at: '2026-01-19T08:00:00+00:00',
+                updated_at: '2026-11-25T10:00:00+00:00',
+              },
+            ],
+            page: 1,
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (pageParam === '2') {
+          return HttpResponse.json({
+            items: [
+              {
+                branch_id: '11111111-2222-4111-8111-000000000099',
+                organization_id: currentUserContext.organization_id,
+                branch_code: 'MED-ASW',
+                name: 'MedCare - Aswan Branch',
+                is_active: true,
+                address: {
+                  line1: '1 Nile Corniche',
+                  line2: null,
+                  city: 'Aswan',
+                  region: null,
+                  postal_code: null,
+                  country_code: 'EG',
+                },
+                created_at: '2026-01-19T08:00:00+00:00',
+                updated_at: '2026-11-25T10:00:00+00:00',
+              },
+            ],
+            page: 2,
+            page_size: 25,
+            total_count: 26,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [
+            {
+              branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+              organization_id: currentUserContext.organization_id,
+              branch_code: 'MED-DT',
+              name: 'MedCare - Downtown Flagship',
+              is_active: true,
+              address: {
+                line1: '24 Talaat Harb Street',
+                line2: 'Ground Floor',
+                city: 'Cairo',
+                region: 'Downtown',
+                postal_code: '11511',
+                country_code: 'EG',
+              },
+              created_at: '2026-01-15T08:00:00+00:00',
+              updated_at: '2026-11-25T10:00:00+00:00',
+            },
+          ],
+          page: 1,
+          page_size: 25,
+          total_count: 26,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    renderWithProviders(<BranchesPage />);
+    expect(
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: /Next/i }));
+    expect(await screen.findByText('Page 2')).toBeDefined();
+
+    seenRequests.length = 0;
+
+    const searchInput = screen.getByLabelText('Search branches');
+    if (!(searchInput instanceof HTMLInputElement)) {
+      throw new Error('Expected Search branches input element');
+    }
+
+    await user.type(searchInput, 'Aswan');
+    expect(searchInput.value).toBe('Aswan');
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(110);
+    });
+    expect(await screen.findByText('MedCare - Aswan Branch')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        includeInactive: 'false',
+        search: 'Aswan',
+      },
+    ]);
+
+    seenRequests.length = 0;
+
+    await user.clear(searchInput);
+    expect(searchInput.value).toBe('');
+    expect(
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        includeInactive: 'false',
+        search: null,
+      },
+    ]);
   });
 
   it('maps 422 backend field errors onto the branch form inputs', async () => {

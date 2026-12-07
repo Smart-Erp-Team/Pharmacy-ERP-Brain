@@ -5,6 +5,7 @@ import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Input } from '../../../../components/ui/Input';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import { useProductsQuery, type Product } from '../../../products';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
 import { CatalogUomSelector } from './CatalogUomSelector';
@@ -18,12 +19,17 @@ export function CatalogProductPicker({
   currencyCode,
   onAddLine,
 }: CatalogProductPickerProps) {
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [submittedSearch, setSubmittedSearch] = useState<string>('');
+  const [searchInput, setSearchInput] = useState('');
+  const [flushedSearch, setFlushedSearch] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
+  const trimmedInput = searchInput.trim();
+  const debouncedSearch = useDebouncedValue(trimmedInput);
+  const activeSearch =
+    flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;
+
   const productsQuery = useProductsQuery({
-    search: submittedSearch || undefined,
+    search: activeSearch || undefined,
     include_inactive: false,
     page: 1,
     page_size: 20,
@@ -35,7 +41,7 @@ export function CatalogProductPicker({
 
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSubmittedSearch(searchInput.trim());
+    setFlushedSearch(trimmedInput);
   };
 
   return (
@@ -53,7 +59,12 @@ export function CatalogProductPicker({
             onChange={(event) => {
               const nextValue = event.target.value;
               setSearchInput(nextValue);
-              setSubmittedSearch(nextValue.trim());
+              if (
+                flushedSearch !== null &&
+                nextValue.trim() !== flushedSearch
+              ) {
+                setFlushedSearch(null);
+              }
             }}
           />
         </div>

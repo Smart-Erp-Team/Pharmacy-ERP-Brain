@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { canReadSales } from '../../../lib/auth/permissions';
 import {
   DEFAULT_PAGE,
@@ -45,15 +46,25 @@ export function SalesInvoicesPage({
     ...EMPTY_INVOICE_FILTERS,
     branchId: showBranchFilter ? (activeBranchId ?? '') : '',
   }));
-  const [page, setPage] = useState(DEFAULT_PAGE);
 
   if (activeBranchId !== lastBranchId) {
     setLastBranchId(activeBranchId);
     if (showBranchFilter) {
       setFilters((prev) => ({ ...prev, branchId: activeBranchId ?? '' }));
     }
-    setPage(DEFAULT_PAGE);
   }
+
+  const debouncedInvoiceNo = useDebouncedValue(filters.invoiceNo.trim());
+  const effectiveBranchId = showBranchFilter
+    ? filters.branchId || undefined
+    : activeBranchId || undefined;
+  const queryFilters = { ...filters, invoiceNo: debouncedInvoiceNo };
+  const scope = `${activeBranchId ?? ''}\u0000${effectiveBranchId ?? ''}\u0000${debouncedInvoiceNo}\u0000${filters.paymentStatus}\u0000${filters.fromDate}\u0000${filters.toDate}`;
+  const [pageState, setPageState] = useState({ scope, page: DEFAULT_PAGE });
+  if (pageState.scope !== scope) {
+    setPageState({ scope, page: DEFAULT_PAGE });
+  }
+  const page = pageState.scope === scope ? pageState.page : DEFAULT_PAGE;
 
   const branchesQuery = useAllBranchesQuery(
     { include_inactive: false },
@@ -68,12 +79,8 @@ export function SalesInvoicesPage({
     [branchesQuery.data, branchNameById]
   );
 
-  const effectiveBranchId = showBranchFilter
-    ? filters.branchId || undefined
-    : activeBranchId || undefined;
-
   const invoicesQuery = useSalesInvoicesQuery(
-    buildInvoicesQueryParams(page, filters, effectiveBranchId),
+    buildInvoicesQueryParams(page, queryFilters, effectiveBranchId),
     { enabled: canRead }
   );
 
@@ -88,14 +95,11 @@ export function SalesInvoicesPage({
   const updateFilter = <K extends keyof InvoiceFilterState>(
     key: K,
     value: InvoiceFilterState[K]
-  ) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    setPage(DEFAULT_PAGE);
-  };
+  ) => setFilters((prev) => ({ ...prev, [key]: value }));
 
   const handleClearFilters = () => {
     setFilters(EMPTY_INVOICE_FILTERS);
-    setPage(DEFAULT_PAGE);
+    setPageState({ scope, page: DEFAULT_PAGE });
   };
 
   const pageData = invoicesQuery.data;
@@ -106,11 +110,7 @@ export function SalesInvoicesPage({
       <SalesInvoicesHeader runtime={runtime} returnsPath={returnsPath} />
       <Card>
         <InvoicesFilterBar
-          invoiceNo={filters.invoiceNo}
-          branchId={filters.branchId}
-          paymentStatus={filters.paymentStatus}
-          fromDate={filters.fromDate}
-          toDate={filters.toDate}
+          {...filters}
           showBranchFilter={showBranchFilter}
           branchOptions={branchOptions}
           hasActiveFilters={hasActiveFilters}
@@ -137,7 +137,7 @@ export function SalesInvoicesPage({
           totalCount={pageData?.total_count ?? null}
           hasNextPage={hasNextNumberedPage(pageData)}
           buildInvoiceDetailPath={buildInvoiceDetailPath}
-          onPageChange={setPage}
+          onPageChange={(nextPage) => setPageState({ scope, page: nextPage })}
           onRetry={() => void invoicesQuery.refetch()}
           onClearFilters={handleClearFilters}
         />

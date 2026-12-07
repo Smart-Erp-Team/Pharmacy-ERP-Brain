@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
@@ -309,12 +310,16 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
 
     await user.type(screen.getByLabelText(/Search catalog/i), 'MED-AUG-1000');
-    const catalogList = await screen.findByRole('list', {
+    await waitFor(() => {
+      const list = screen.getByRole('list', { name: /Catalog products/i });
+      expect(within(list).queryByText(/Panadol Extra 500mg/i)).toBeNull();
+      expect(
+        within(list).getByText(/Augmentin 1g Film-Coated Tablets/i)
+      ).toBeTruthy();
+    });
+    const catalogList = screen.getByRole('list', {
       name: /Catalog products/i,
     });
-    expect(
-      within(catalogList).getByText(/Augmentin 1g Film-Coated Tablets/i)
-    ).toBeTruthy();
     await user.click(
       within(catalogList).getByRole('button', { name: /^Select$/i })
     );
@@ -412,10 +417,12 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await screen.findByRole('heading', { name: draft.order_no });
     expect(screen.getAllByText('138.00 SAR').length).toBeGreaterThan(0);
     await user.type(screen.getByLabelText(/Search catalog/i), 'MED-AUG-1000');
-    const list = await screen.findByRole('list', { name: /Catalog products/i });
-    await user.click(
-      await within(list).findByRole('button', { name: /^Select$/i })
-    );
+    await waitFor(() => {
+      const list = screen.getByRole('list', { name: /Catalog products/i });
+      expect(within(list).queryByText(/Panadol Extra 500mg/i)).toBeNull();
+    });
+    const list = screen.getByRole('list', { name: /Catalog products/i });
+    await user.click(within(list).getByRole('button', { name: /^Select$/i }));
     const units = await screen.findByLabelText(/Sellable unit for Augmentin/i);
     expect(
       within(units).getByRole('option', { name: /Box of 14.*138\.00 SAR/i })
@@ -680,5 +687,104 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
         /Order was already completed on another terminal\. \(Trace: trace-edit-409\)/i
       )
     ).toBeTruthy();
+  });
+
+  it('debounces catalog search typing, flushes immediately on Enter/Search without duplicates, and resets immediately on clear', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ delay: null });
+      await seedUserSession(
+        CASHIER_MOCK_USER,
+        'BranchLocal',
+        MOCK_BRANCH_IDS.DOWNTOWN
+      );
+
+      const requestedSearches: Array<string | null> = [];
+      server.use(
+        http.get('*/api/v1/products', ({ request }) => {
+          requestedSearches.push(
+            new URL(request.url).searchParams.get('search')
+          );
+          return undefined;
+        })
+      );
+
+      renderSalesRoutes();
+      await user.click(
+        await screen.findByRole('tab', { name: /New Draft \/ POS Cart/i })
+      );
+      await screen.findByText(/Panadol Extra 500mg/i);
+
+      const searchInput = screen.getByLabelText(/Search catalog/i);
+      requestedSearches.length = 0;
+
+      // (a) Rapidly typing a product word fires only ONE request after debounce
+      await user.type(searchInput, 'Augmentin');
+      expect(requestedSearches).toEqual([]);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350);
+      });
+      await waitFor(() => {
+        expect(requestedSearches).toEqual(['Augmentin']);
+        expect(screen.queryByText(/Panadol Extra 500mg/i)).toBeNull();
+        expect(
+          screen.getByText(/Augmentin 1g Film-Coated Tablets/i)
+        ).toBeTruthy();
+      });
+
+      // (c) Clearing search resets immediately without waiting for debounce
+      requestedSearches.length = 0;
+      await user.clear(searchInput);
+      await waitFor(() => {
+        expect(requestedSearches).toEqual([null]);
+        expect(screen.getByText(/Panadol Extra 500mg/i)).toBeTruthy();
+      });
+
+      // (b1) Pressing Enter flushes immediately (0ms) and does not duplicate at 300ms
+      requestedSearches.length = 0;
+      await user.type(searchInput, 'Panadol');
+      expect(requestedSearches).toEqual([]);
+
+      await user.keyboard('{Enter}');
+      await waitFor(() => {
+        expect(requestedSearches).toEqual(['Panadol']);
+        expect(
+          screen.queryByText(/Augmentin 1g Film-Coated Tablets/i)
+        ).toBeNull();
+        expect(screen.getByText(/Panadol Extra 500mg/i)).toBeTruthy();
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(requestedSearches).toEqual(['Panadol']);
+
+      // Clear and verify (b2) clicking Search button flushes immediately without duplicate
+      await user.clear(searchInput);
+      await waitFor(() => {
+        expect(
+          screen.getByText(/Augmentin 1g Film-Coated Tablets/i)
+        ).toBeTruthy();
+      });
+
+      requestedSearches.length = 0;
+      await user.type(searchInput, 'Vitamin');
+      expect(requestedSearches).toEqual([]);
+
+      await user.click(screen.getByRole('button', { name: /^Search$/i }));
+      await waitFor(() => {
+        expect(requestedSearches).toEqual(['Vitamin']);
+        expect(screen.queryByText(/Panadol Extra 500mg/i)).toBeNull();
+        expect(screen.getByText(/Vitamin D3 5000 IU/i)).toBeTruthy();
+      });
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(400);
+      });
+      expect(requestedSearches).toEqual(['Vitamin']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

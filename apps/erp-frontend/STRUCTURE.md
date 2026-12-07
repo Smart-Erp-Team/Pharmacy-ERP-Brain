@@ -137,7 +137,7 @@ src/
 │
 ├── hooks/                         generic custom hooks, shared by several features
 │   ├── useAuth.ts                 the session entry point (roles, scopes, runtime, branch)
-│   └── useDebounce.ts             (example of a generic hook)
+│   └── useDebouncedValue.ts       shared generic debounce hook (default 300ms, instant empty clear)
 │
 ├── stores/                        Zustand
 │   ├── authStore.ts               authenticated user session, active branch & logout cleanup

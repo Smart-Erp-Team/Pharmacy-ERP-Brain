@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -20,7 +21,16 @@ export function useEmployeesPageState() {
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<EmployeeStatusFilter>('active');
-  const [page, setPage] = useState(DEFAULT_PAGE);
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const scopeKey = `${debouncedSearch}|${branchFilter}|${statusFilter}`;
+  const [paging, setPaging] = useState<{ scope: string; page: number }>({
+    scope: scopeKey,
+    page: DEFAULT_PAGE,
+  });
+  if (paging.scope !== scopeKey) {
+    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
+  }
+  const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     employee: Employee | null;
@@ -34,11 +44,11 @@ export function useEmployeesPageState() {
   });
 
   const employeesQuery = useEmployeesQuery({
-    page,
+    page: effectivePage,
     page_size: DEFAULT_PAGE_SIZE,
     branch_id: branchFilter || undefined,
     include_inactive: statusFilter === 'all',
-    search: searchTerm.trim() || undefined,
+    search: debouncedSearch || undefined,
   });
 
   const patchEmployeeMutation = usePatchEmployeeMutation();
@@ -73,36 +83,44 @@ export function useEmployeesPageState() {
 
   const handleSearchChange = (nextSearch: string) => {
     setSearchTerm(nextSearch);
-    setPage(DEFAULT_PAGE);
   };
 
   const handleBranchChange = (nextBranchId: string) => {
     setBranchFilter(nextBranchId);
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: `${debouncedSearch}|${nextBranchId}|${statusFilter}`,
+      page: DEFAULT_PAGE,
+    });
   };
 
   const handleStatusChange = (nextValue: string) => {
     const nextFilter: EmployeeStatusFilter =
       nextValue === 'all' ? 'all' : 'active';
     setStatusFilter(nextFilter);
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: `${debouncedSearch}|${branchFilter}|${nextFilter}`,
+      page: DEFAULT_PAGE,
+    });
   };
 
   const resetFilters = () => {
     setSearchTerm('');
     setBranchFilter('');
     setStatusFilter('active');
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: '||active',
+      page: DEFAULT_PAGE,
+    });
   };
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage < DEFAULT_PAGE) {
       return;
     }
-    if (nextPage > page && !hasNextPage) {
+    if (nextPage > effectivePage && !hasNextPage) {
       return;
     }
-    setPage(nextPage);
+    setPaging({ scope: scopeKey, page: nextPage });
   };
 
   const handleToggleActive = async (
@@ -137,7 +155,7 @@ export function useEmployeesPageState() {
     searchTerm,
     branchFilter,
     statusFilter,
-    page,
+    page: effectivePage,
     pageSize,
     totalCount,
     hasNextPage,
