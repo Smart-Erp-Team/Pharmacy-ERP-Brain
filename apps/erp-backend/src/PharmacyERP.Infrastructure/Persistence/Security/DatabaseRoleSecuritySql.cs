@@ -16,7 +16,7 @@ SELECT n.nspname AS schema_name,
 FROM pg_class c
 INNER JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE c.relkind IN ('r', 'p')
-  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales');";
+  AND n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales', 'purchasing');";
 
     /// <summary>
     /// Provisioning template to be executed by a DBA/provisioning script with secret passwords
@@ -48,18 +48,22 @@ CREATE SCHEMA IF NOT EXISTS catalog AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS inventory AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION erp_migrator;
 CREATE SCHEMA IF NOT EXISTS sales AUTHORIZATION erp_migrator;
+CREATE SCHEMA IF NOT EXISTS purchasing AUTHORIZATION erp_migrator;
 
 GRANT CREATE, USAGE ON SCHEMA public TO erp_migrator;
 REVOKE CREATE ON SCHEMA public FROM erp_app;
 
 GRANT USAGE ON SCHEMA identity, catalog, inventory, integration TO erp_app;
 GRANT USAGE ON SCHEMA sales TO erp_app;
+GRANT USAGE ON SCHEMA purchasing TO erp_app;
 
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA identity, catalog, inventory
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA integration
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA sales
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE erp_migrator IN SCHEMA purchasing
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO erp_app;
 ";
     }
@@ -130,6 +134,15 @@ BEGIN
 
         IF to_regclass('integration.""SYNC_BRANCH_CURSOR""') IS NOT NULL THEN
             GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_BRANCH_CURSOR"" TO erp_app;
+        END IF;
+
+        IF EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'purchasing') THEN
+            GRANT USAGE ON SCHEMA purchasing TO erp_app;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA purchasing TO erp_app;
+
+            IF to_regclass('purchasing.""SUPPLIER_PAYMENT""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON purchasing.""SUPPLIER_PAYMENT"" FROM erp_app;
+            END IF;
         END IF;
     END IF;
 END

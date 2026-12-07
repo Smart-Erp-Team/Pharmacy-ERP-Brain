@@ -43,8 +43,21 @@ public static class RlsAndAuditProtectionSql
         ("integration", "SYNC_BRANCH_CURSOR")
     };
 
+    public static readonly IReadOnlyList<(string Schema, string Table)> Stage3TenantBoundTables = new List<(string, string)>
+    {
+        ("purchasing", "SUPPLIER"),
+        ("purchasing", "PURCHASE_ORDER"),
+        ("purchasing", "PURCHASE_ORDER_LINE"),
+        ("purchasing", "SUPPLIER_PAYMENT"),
+        ("purchasing", "VENDOR_RETURN"),
+        ("purchasing", "VENDOR_RETURN_LINE")
+    };
+
     public static readonly IReadOnlyList<(string Schema, string Table)> TenantBoundTables =
-        Stage1TenantBoundTables.Concat(Stage2TenantBoundTables).ToArray();
+        Stage1TenantBoundTables
+            .Concat(Stage2TenantBoundTables)
+            .Concat(Stage3TenantBoundTables)
+            .ToArray();
 
     public static IReadOnlyList<(string Schema, string Table)> GetTenantBoundTablesFromModel(IModel model)
     {
@@ -110,6 +123,13 @@ FOR EACH ROW EXECUTE FUNCTION integration.prevent_audit_log_mutation();";
     /// </summary>
     public static string GenerateStage2RlsSql()
         => string.Join(Environment.NewLine, Stage2TenantBoundTables.Select(t => GenerateEnableRlsSql(t.Schema, t.Table)));
+
+    /// <summary>
+    /// Generates <c>ENABLE</c> + <c>FORCE ROW LEVEL SECURITY</c> and <c>tenant_isolation_policy</c>
+    /// SQL for the 6 tenant-bound tables introduced by Stage 3 Purchasing.
+    /// </summary>
+    public static string GenerateStage3RlsSql()
+        => string.Join(Environment.NewLine, Stage3TenantBoundTables.Select(t => GenerateEnableRlsSql(t.Schema, t.Table)));
 
     public static string GenerateCompleteStage1SecuritySql(IModel model)
         => GenerateCompleteStage1SecuritySql(GetTenantBoundTablesFromModel(model));

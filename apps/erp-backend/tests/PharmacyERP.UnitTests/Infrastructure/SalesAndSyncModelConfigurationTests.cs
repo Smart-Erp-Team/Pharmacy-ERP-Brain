@@ -572,8 +572,8 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SyncOutbox), 1)]
     [InlineData(typeof(SyncInbox), 1)]
     [InlineData(typeof(SyncBranchCursor), 1)]
-    [InlineData(typeof(InventoryTxn), 5)]
-    [InlineData(typeof(InventoryTxnLine), 6)]
+    [InlineData(typeof(InventoryTxn), 7)]
+    [InlineData(typeof(InventoryTxnLine), 8)]
     public void Entity_HasExactForeignKeyCountAndAllRestrict(Type type, int expectedCount)
     {
         var entity = Entity(BuildDesignTimeModel(), type);
@@ -832,10 +832,10 @@ public class SalesAndSyncModelConfigurationTests
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void TableRlsStatusCheckSql_IncludesSalesSchema()
+    public void TableRlsStatusCheckSql_IncludesSalesAndPurchasingSchemas()
     {
         Assert.Contains(
-            "n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales')",
+            "n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales', 'purchasing')",
             DatabaseRoleSecuritySql.TableRlsStatusCheckSql,
             StringComparison.Ordinal);
     }

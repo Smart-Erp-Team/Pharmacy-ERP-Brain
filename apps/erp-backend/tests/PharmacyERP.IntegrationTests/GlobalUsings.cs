@@ -32,6 +32,7 @@ global using PharmacyERP.Domain.Entities.Catalog;
 global using PharmacyERP.Domain.Entities.Identity;
 global using PharmacyERP.Domain.Entities.Integration;
 global using PharmacyERP.Domain.Entities.Inventory;
+global using PharmacyERP.Domain.Entities.Purchasing;
 global using PharmacyERP.Domain.Enums;
 global using PharmacyERP.Domain.ValueObjects;
 global using PharmacyERP.Infrastructure.Persistence.Database;

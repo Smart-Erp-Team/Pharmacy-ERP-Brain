@@ -66,12 +66,37 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
                 return true;
             }
 
-            return await _context.SalesOrderLines
+            var hasSalesOrderUsage = await _context.SalesOrderLines
                 .AsNoTracking()
                 .AnyAsync(l => l.OrganizationId == organizationId
                             && l.ProductId == productId
                             && l.ProductUomId == productUomId.Value
                             && l.SalesOrder.OrderStatus != SalesOrderStatus.CANCELLED, ct);
+            if (hasSalesOrderUsage)
+            {
+                return true;
+            }
+
+            var hasPurchaseOrderUsage = await _context.PurchaseOrderLines
+                .AsNoTracking()
+                .AnyAsync(l => l.OrganizationId == organizationId
+                            && l.ProductId == productId
+                            && l.ProductUomId == productUomId.Value
+                            && l.PurchaseOrder.Status != PurchaseOrderStatus.CANCELLED, ct);
+            if (hasPurchaseOrderUsage)
+            {
+                return true;
+            }
+
+            return await _context.VendorReturnLines
+                .AsNoTracking()
+                .AnyAsync(l => l.OrganizationId == organizationId
+                            && l.ProductId == productId
+                            && l.VendorReturn.Status != VendorReturnStatus.CANCELLED
+                            && (isBaseUom || _context.PurchaseOrderLines.Any(pol =>
+                                pol.OrganizationId == organizationId
+                                && pol.PoLineId == l.PurchaseOrderLineId
+                                && pol.ProductUomId == productUomId.Value)), ct);
         }
 
         // 1. Check active stock balance
@@ -107,10 +132,32 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
         }
 
         // 4. Check non-cancelled sales order lines
-        return await _context.SalesOrderLines
+        var hasSalesOrder = await _context.SalesOrderLines
             .AsNoTracking()
             .AnyAsync(l => l.OrganizationId == organizationId
                         && l.ProductId == productId
                         && l.SalesOrder.OrderStatus != SalesOrderStatus.CANCELLED, ct);
+        if (hasSalesOrder)
+        {
+            return true;
+        }
+
+        // 5. Check non-cancelled purchase order lines
+        var hasPurchaseOrder = await _context.PurchaseOrderLines
+            .AsNoTracking()
+            .AnyAsync(l => l.OrganizationId == organizationId
+                        && l.ProductId == productId
+                        && l.PurchaseOrder.Status != PurchaseOrderStatus.CANCELLED, ct);
+        if (hasPurchaseOrder)
+        {
+            return true;
+        }
+
+        // 6. Check non-cancelled vendor return lines
+        return await _context.VendorReturnLines
+            .AsNoTracking()
+            .AnyAsync(l => l.OrganizationId == organizationId
+                        && l.ProductId == productId
+                        && l.VendorReturn.Status != VendorReturnStatus.CANCELLED, ct);
     }
 }

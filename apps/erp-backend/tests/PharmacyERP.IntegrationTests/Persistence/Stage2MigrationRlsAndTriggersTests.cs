@@ -15,26 +15,26 @@ public sealed class Stage2MigrationRlsAndTriggersTests
     private const string IntegrationTestMigratorRoleName = "erp_it_migrator";
     private const string IntegrationTestMigratorPassword = "DevItMigratorPass123!";
     private const long RoleProvisionAdvisoryLockKey = 7482910421983413L;
-    private static readonly SemaphoreSlim RoleProvisionLock = new(1, 1);
 
     [SkipWhenPostgresUnavailableFact]
     public async Task FullMigrationChain_StartupSecurityCheck_LeastPrivilegeGrants_AndDownUpRoundTrip_Succeed()
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
-        // 1. Verify all 5 migrations were applied in order.
+        // 1. Verify all 6 cumulative migrations were applied in order.
         var appliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(5, appliedMigrations.Count);
+        Assert.Equal(6, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2UxHardeningAndDeferredRefund", StringComparison.Ordinal));
+        Assert.Contains(appliedMigrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
 
-        // 2. Verify DatabaseSecurityStartupCheck passes across all 31 tenant-bound tables as erp_it_app.
+        // 2. Verify DatabaseSecurityStartupCheck passes across all 37 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
 
         // 3. Verify least-privilege grants for erp_it_app (inheriting erp_app).
@@ -121,7 +121,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(5, reappliedMigrations.Count);
+        Assert.Equal(6, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }
@@ -868,7 +868,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var escapedAppPassword = ThrowawayPostgresDatabaseProvisioner.DefaultTestAppPassword.Replace("'", "''", StringComparison.Ordinal);
         var escapedDbName = databaseName.Replace("\"", "\"\"", StringComparison.Ordinal);
 
-        await RoleProvisionLock.WaitAsync();
+        await ThrowawayPostgresDatabaseProvisioner.RoleProvisionLock.WaitAsync();
         try
         {
             await using (var lockCmd = adminConn.CreateCommand())
@@ -908,17 +908,20 @@ GRANT CONNECT ON DATABASE ""{escapedDbName}"" TO {IntegrationTestMigratorRoleNam
             }
             finally
             {
-                await using var unlockCmd = adminConn.CreateCommand();
-                unlockCmd.CommandText = $"SELECT pg_advisory_unlock({RoleProvisionAdvisoryLockKey});";
-                await unlockCmd.ExecuteNonQueryAsync();
+                if (adminConn.State == System.Data.ConnectionState.Open)
+                {
+                    await using var unlockCmd = adminConn.CreateCommand();
+                    unlockCmd.CommandText = $"SELECT pg_advisory_unlock({RoleProvisionAdvisoryLockKey});";
+                    await unlockCmd.ExecuteNonQueryAsync();
+                }
             }
         }
         finally
         {
-            RoleProvisionLock.Release();
+            ThrowawayPostgresDatabaseProvisioner.RoleProvisionLock.Release();
         }
 
-        // Pre-create all 5 module schemas owned by erp_it_migrator mirroring provision_db_roles.sql.
+        // Pre-create all 6 module schemas owned by erp_it_migrator mirroring provision_db_roles.sql.
         await using var schemaCmd = adminConn.CreateCommand();
         schemaCmd.CommandText = $@"
 CREATE SCHEMA IF NOT EXISTS identity AUTHORIZATION {IntegrationTestMigratorRoleName};
@@ -926,6 +929,7 @@ CREATE SCHEMA IF NOT EXISTS catalog AUTHORIZATION {IntegrationTestMigratorRoleNa
 CREATE SCHEMA IF NOT EXISTS inventory AUTHORIZATION {IntegrationTestMigratorRoleName};
 CREATE SCHEMA IF NOT EXISTS integration AUTHORIZATION {IntegrationTestMigratorRoleName};
 CREATE SCHEMA IF NOT EXISTS sales AUTHORIZATION {IntegrationTestMigratorRoleName};
+CREATE SCHEMA IF NOT EXISTS purchasing AUTHORIZATION {IntegrationTestMigratorRoleName};
 
 GRANT CREATE, USAGE ON SCHEMA public TO {IntegrationTestMigratorRoleName};
 REVOKE CREATE ON SCHEMA public FROM {baseAppRole};
@@ -933,12 +937,15 @@ REVOKE CREATE ON SCHEMA public FROM {testAppRole};
 
 GRANT USAGE ON SCHEMA identity, catalog, inventory, integration TO {baseAppRole};
 GRANT USAGE ON SCHEMA sales TO {baseAppRole};
+GRANT USAGE ON SCHEMA purchasing TO {baseAppRole};
 
 ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA identity, catalog, inventory
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {baseAppRole};
 ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA integration
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {baseAppRole};
 ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA sales
+    GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {baseAppRole};
+ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA purchasing
     GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {baseAppRole};";
         await schemaCmd.ExecuteNonQueryAsync();
     }

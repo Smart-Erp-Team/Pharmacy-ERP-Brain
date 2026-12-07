@@ -1490,12 +1490,16 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "CreatedByEmployeeId");
 
+                    b.HasIndex("OrganizationId", "BranchId", "PurchaseOrderId");
+
                     b.HasIndex("OrganizationId", "BranchId", "SalesOrderId");
 
                     b.HasIndex("OrganizationId", "BranchId", "SalesReturnId");
 
                     b.HasIndex("OrganizationId", "BranchId", "TransactionNo")
                         .IsUnique();
+
+                    b.HasIndex("OrganizationId", "BranchId", "VendorReturnId");
 
                     b.HasIndex("OrganizationId", "BranchId", "PostedAt", "InventoryTxnId");
 
@@ -1517,6 +1521,10 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                     b.HasIndex(new[] { "OrganizationId", "SalesReturnId" }, "IX_INVENTORY_TXN_org_sales_return_scrap_out")
                         .IsUnique()
                         .HasFilter("transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL");
+
+                    b.HasIndex(new[] { "OrganizationId", "VendorReturnId" }, "IX_INVENTORY_TXN_org_vendor_return_out")
+                        .IsUnique()
+                        .HasFilter("transaction_type = 'VENDOR_RETURN_OUT' AND vendor_return_id IS NOT NULL");
 
                     b.ToTable("INVENTORY_TXN", "inventory", t =>
                         {
@@ -1603,11 +1611,15 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("OrganizationId", "ProductId", "ProductUomId");
 
+                    b.HasIndex("OrganizationId", "PurchaseOrderLineId", "ProductId");
+
                     b.HasIndex("OrganizationId", "SalesOrderLineId", "ProductId");
 
                     b.HasIndex("OrganizationId", "BranchId", "ProductId", "InventoryTxnId");
 
                     b.HasIndex("OrganizationId", "SalesReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId");
+
+                    b.HasIndex("OrganizationId", "VendorReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId");
 
                     b.HasIndex(new[] { "OrganizationId", "BranchId", "LocationId", "BatchId" }, "IX_INVENTORY_TXN_LINE_org_branch_loc_batch");
 
@@ -1663,6 +1675,579 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_STOCK_BALANCE_nonnegative_cost", "average_unit_cost >= 0");
 
                             t.HasCheckConstraint("CK_STOCK_BALANCE_nonnegative_qty", "on_hand_qty_base >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", b =>
+                {
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<decimal>("AdditionalCosts")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("additional_costs");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByEmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_employee_id");
+
+                    b.Property<string>("CreatedByType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("created_by_type");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency_code")
+                        .IsFixedLength();
+
+                    b.Property<DateOnly?>("ExpectedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("expected_on");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<DateTimeOffset?>("OrderedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("ordered_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<decimal>("PaidAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("paid_amount");
+
+                    b.Property<string>("PaymentStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("payment_status");
+
+                    b.Property<string>("PoNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("po_no");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("status");
+
+                    b.Property<decimal>("Subtotal")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<decimal>("TaxTotal")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_total");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("total_amount");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("PurchaseOrderId");
+
+                    b.HasIndex("OrganizationId", "CreatedByEmployeeId");
+
+                    b.HasIndex("OrganizationId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "PoNo")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "SupplierId", "Status");
+
+                    b.HasIndex("OrganizationId", "UpdatedAt", "PurchaseOrderId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Status", "CreatedAt");
+
+                    b.ToTable("PURCHASE_ORDER", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_amounts", "subtotal >= 0 AND tax_total >= 0 AND additional_costs >= 0 AND total_amount >= 0 AND paid_amount >= 0 AND paid_amount <= total_amount");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_created_by_type", "created_by_type IN ('USER', 'AI_ASSISTED')");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_payment_status", "payment_status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID')");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_status", "status IN ('DRAFT', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrderLine", b =>
+                {
+                    b.Property<Guid>("PoLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("po_line_id");
+
+                    b.Property<decimal>("AllocatedAdditionalCost")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("allocated_additional_cost");
+
+                    b.Property<decimal>("CancelledQtyBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("cancelled_qty_base");
+
+                    b.Property<decimal>("ConversionSnapshot")
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("conversion_snapshot");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("discount_amount");
+
+                    b.Property<decimal>("EnteredOrderedQty")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("entered_ordered_qty");
+
+                    b.Property<decimal>("LineTotal")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("line_total");
+
+                    b.Property<int>("MinRemainingShelfDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("min_remaining_shelf_days");
+
+                    b.Property<decimal>("OrderedQtyBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("ordered_qty_base");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("ProductUomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_uom_id");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<decimal>("ReceivedQtyBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("received_qty_base");
+
+                    b.Property<decimal>("RejectedQtyBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("rejected_qty_base");
+
+                    b.Property<decimal>("TaxAmount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("tax_amount");
+
+                    b.Property<decimal>("TaxRateSnapshot")
+                        .HasColumnType("numeric(9,4)")
+                        .HasColumnName("tax_rate_snapshot");
+
+                    b.Property<decimal>("UnitCostBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost_base");
+
+                    b.Property<decimal>("UnitCostEntered")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost_entered");
+
+                    b.HasKey("PoLineId");
+
+                    b.HasAlternateKey("OrganizationId", "PurchaseOrderId", "PoLineId");
+
+                    b.HasIndex("OrganizationId", "ProductId", "ProductUomId");
+
+                    b.ToTable("PURCHASE_ORDER_LINE", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_LINE_min_shelf_days", "min_remaining_shelf_days >= 0");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_LINE_nonnegative_amounts", "unit_cost_entered >= 0 AND unit_cost_base >= 0 AND discount_amount >= 0 AND tax_amount >= 0 AND line_total >= 0 AND allocated_additional_cost >= 0");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_LINE_positive_quantities", "entered_ordered_qty > 0 AND conversion_snapshot > 0 AND ordered_qty_base > 0");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_LINE_progress_quantities", "received_qty_base >= 0 AND rejected_qty_base >= 0 AND cancelled_qty_base >= 0 AND received_qty_base + cancelled_qty_base <= ordered_qty_base");
+
+                            t.HasCheckConstraint("CK_PURCHASE_ORDER_LINE_tax_rate_range", "tax_rate_snapshot >= 0 AND tax_rate_snapshot <= 1");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.Supplier", b =>
+                {
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("varchar(254)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<int>("DefaultLeadTimeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("default_lead_time_days");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("varchar(180)")
+                        .HasColumnName("legal_name");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("phone");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("SupplierCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("supplier_code");
+
+                    b.Property<string>("TaxRegistrationNumber")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("tax_registration_number");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Address", "PharmacyERP.Domain.Entities.Purchasing.Supplier.Address#Address", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<string>("City")
+                                .IsRequired()
+                                .HasMaxLength(100)
+                                .HasColumnType("varchar(100)")
+                                .HasColumnName("address_city");
+
+                            b1.Property<string>("CountryCode")
+                                .IsRequired()
+                                .HasMaxLength(2)
+                                .HasColumnType("char(2)")
+                                .HasColumnName("address_country_code");
+
+                            b1.Property<string>("Line1")
+                                .IsRequired()
+                                .HasMaxLength(200)
+                                .HasColumnType("varchar(200)")
+                                .HasColumnName("address_line1");
+
+                            b1.Property<string>("Line2")
+                                .HasMaxLength(200)
+                                .HasColumnType("varchar(200)")
+                                .HasColumnName("address_line2");
+
+                            b1.Property<string>("PostalCode")
+                                .HasMaxLength(20)
+                                .HasColumnType("varchar(20)")
+                                .HasColumnName("address_postal_code");
+
+                            b1.Property<string>("Region")
+                                .HasMaxLength(100)
+                                .HasColumnType("varchar(100)")
+                                .HasColumnName("address_region");
+                        });
+
+                    b.HasKey("SupplierId");
+
+                    b.HasIndex("OrganizationId", "SupplierCode")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "TaxRegistrationNumber")
+                        .IsUnique()
+                        .HasFilter("tax_registration_number IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "IsActive", "LegalName");
+
+                    b.ToTable("SUPPLIER", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SUPPLIER_default_lead_time_days", "default_lead_time_days >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.SupplierPayment", b =>
+                {
+                    b.Property<Guid>("SupplierPaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_payment_id");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("CurrencyCode")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("char(3)")
+                        .HasColumnName("currency_code")
+                        .IsFixedLength();
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("method");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset>("PaidAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("paid_at");
+
+                    b.Property<string>("PaymentReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("payment_reference");
+
+                    b.Property<Guid>("PurchaseOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_id");
+
+                    b.Property<Guid>("RecordedByEmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recorded_by_employee_id");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("SupplierPaymentId");
+
+                    b.HasAlternateKey("OrganizationId", "SupplierPaymentId");
+
+                    b.HasIndex("OrganizationId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "RecordedByEmployeeId");
+
+                    b.HasIndex("OrganizationId", "PurchaseOrderId", "PaidAt");
+
+                    b.HasIndex("OrganizationId", "PurchaseOrderId", "SupplierId");
+
+                    b.HasIndex("OrganizationId", "SupplierId", "PaidAt");
+
+                    b.ToTable("SUPPLIER_PAYMENT", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SUPPLIER_PAYMENT_amount", "amount > 0");
+
+                            t.HasCheckConstraint("CK_SUPPLIER_PAYMENT_method", "method IN ('CASH')");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", b =>
+                {
+                    b.Property<Guid>("VendorReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_return_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByEmployeeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_employee_id");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset?>("PostedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("posted_at");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("reason_code");
+
+                    b.Property<string>("ReturnNo")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("return_no");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.HasKey("VendorReturnId");
+
+                    b.HasAlternateKey("OrganizationId", "VendorReturnId");
+
+                    b.HasIndex("OrganizationId", "CreatedByEmployeeId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "IdempotencyKey")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "BranchId", "ReturnNo")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "SupplierId", "CreatedAt");
+
+                    b.HasIndex("OrganizationId", "BranchId", "Status", "CreatedAt");
+
+                    b.ToTable("VENDOR_RETURN", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_VENDOR_RETURN_status", "status IN ('DRAFT', 'POSTED', 'CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturnLine", b =>
+                {
+                    b.Property<Guid>("VendorReturnLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_return_line_id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<Guid>("LocationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("location_id");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<Guid>("PurchaseOrderLineId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("purchase_order_line_id");
+
+                    b.Property<decimal>("QuantityBase")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("quantity_base");
+
+                    b.Property<string>("ReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("reason_code");
+
+                    b.Property<decimal>("UnitCostSnapshot")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost_snapshot");
+
+                    b.Property<Guid>("VendorReturnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vendor_return_id");
+
+                    b.HasKey("VendorReturnLineId");
+
+                    b.HasAlternateKey("OrganizationId", "VendorReturnLineId", "ProductId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "LocationId");
+
+                    b.HasIndex("OrganizationId", "ProductId", "BatchId");
+
+                    b.HasIndex("OrganizationId", "PurchaseOrderLineId", "ProductId");
+
+                    b.HasIndex("OrganizationId", "VendorReturnId", "BranchId");
+
+                    b.ToTable("VENDOR_RETURN_LINE", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_VENDOR_RETURN_LINE_amounts", "quantity_base > 0 AND unit_cost_snapshot >= 0");
                         });
                 });
 
@@ -2620,6 +3205,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("OrganizationId", "InventoryTxnId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId", "PurchaseOrderId")
+                        .HasPrincipalKey("OrganizationId", "BranchId", "PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PharmacyERP.Domain.Entities.Sales.SalesOrder", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId", "BranchId", "SalesOrderId")
@@ -2630,6 +3221,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "BranchId", "SalesReturnId")
                         .HasPrincipalKey("OrganizationId", "BranchId", "ReturnId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId", "VendorReturnId")
+                        .HasPrincipalKey("OrganizationId", "BranchId", "VendorReturnId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("ReversesInventoryTxn");
@@ -2665,6 +3262,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PurchaseOrderLineId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "PoLineId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("PharmacyERP.Domain.Entities.Sales.SalesOrderLine", null)
                         .WithMany()
                         .HasForeignKey("OrganizationId", "SalesOrderLineId", "ProductId")
@@ -2675,6 +3278,12 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("OrganizationId", "SalesReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId")
                         .HasPrincipalKey("OrganizationId", "ReturnLineId", "BranchId", "ProductId", "BatchId", "DestinationLocationId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.VendorReturnLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "VendorReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId")
+                        .HasPrincipalKey("OrganizationId", "VendorReturnLineId", "BranchId", "ProductId", "BatchId", "LocationId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Batch");
@@ -2703,6 +3312,155 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                     b.Navigation("Batch");
 
                     b.Navigation("Location");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "CreatedByEmployeeId")
+                        .HasPrincipalKey("OrganizationId", "EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "SupplierId")
+                        .HasPrincipalKey("OrganizationId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrderLine", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("Lines")
+                        .HasForeignKey("OrganizationId", "PurchaseOrderId")
+                        .HasPrincipalKey("OrganizationId", "PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Catalog.ProductUom", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId", "ProductUomId")
+                        .HasPrincipalKey("OrganizationId", "ProductId", "ProductUomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PurchaseOrder");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.Supplier", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.SupplierPayment", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "RecordedByEmployeeId")
+                        .HasPrincipalKey("OrganizationId", "EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "SupplierId")
+                        .HasPrincipalKey("OrganizationId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", "PurchaseOrder")
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PurchaseOrderId", "SupplierId")
+                        .HasPrincipalKey("OrganizationId", "PurchaseOrderId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PurchaseOrder");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "CreatedByEmployeeId")
+                        .HasPrincipalKey("OrganizationId", "EmployeeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "SupplierId")
+                        .HasPrincipalKey("OrganizationId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturnLine", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Inventory.InventoryLocation", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId", "LocationId")
+                        .HasPrincipalKey("OrganizationId", "BranchId", "LocationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Inventory.InventoryBatch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId", "BatchId")
+                        .HasPrincipalKey("OrganizationId", "ProductId", "BatchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrderLine", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "PurchaseOrderLineId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "PoLineId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", "VendorReturn")
+                        .WithMany("Lines")
+                        .HasForeignKey("OrganizationId", "VendorReturnId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "VendorReturnId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("VendorReturn");
                 });
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Sales.SalesInvoice", b =>
@@ -2955,6 +3713,16 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Inventory.InventoryTxn", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.PurchaseOrder", b =>
+                {
+                    b.Navigation("Lines");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", b =>
                 {
                     b.Navigation("Lines");
                 });
