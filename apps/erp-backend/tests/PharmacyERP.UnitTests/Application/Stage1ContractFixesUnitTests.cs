@@ -705,12 +705,12 @@ public sealed class Stage1ContractFixesUnitTests
         account.RecordLoginSuccess(Now);
         for (int i = 0; i < 5; i++)
         {
-            account.RecordLoginFailure(Now.AddMinutes(1), 5, TimeSpan.FromMinutes(15));
+            account.RecordLoginFailure(Now.AddMinutes(1), 5, TimeSpan.FromMinutes(5));
         }
 
         var dto = UserDtoMapper.From(account);
         Assert.Equal(Now, dto.LastLoginAt);
-        Assert.Equal(Now.AddMinutes(16), dto.LockoutEnd);
+        Assert.Equal(Now.AddMinutes(6), dto.LockoutEnd);
         Assert.Equal(5, dto.AccessFailedCount);
     }
 

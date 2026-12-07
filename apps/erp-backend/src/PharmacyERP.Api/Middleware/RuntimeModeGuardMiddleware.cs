@@ -80,9 +80,10 @@ public class RuntimeModeGuardMiddleware
             return false;
         }
 
-        // Catalog & Identity administration writes (branches, enrollment tokens, users, employees)
-        // and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
-        return path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
+        // Catalog & Identity administration writes (branches, enrollment tokens, users, employees),
+        // self-service password changes, and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
+        return path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/products", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/inventory/locations", StringComparison.OrdinalIgnoreCase) ||
                path.EndsWith("/reorder-rule", StringComparison.OrdinalIgnoreCase) ||

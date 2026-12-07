@@ -80,6 +80,7 @@ public sealed class Stage2RuntimeModeGuardAndAuthzTests
     [InlineData("GET", "/api/v1/canonical/sales")]
     [InlineData("GET", "/api/v1/canonical/orders")]
     [InlineData("GET", "/api/v1/canonical/returns")]
+    [InlineData("POST", "/api/v1/auth/change-password")]
     [InlineData("POST", "/api/v1/branch-enrollment")]
     [InlineData("POST", "/api/v1/branches")]
     [InlineData("POST", "/api/v1/users")]

@@ -10,6 +10,27 @@ public sealed class EmployeeRepository : GenericRepository<Employee>, IEmployeeR
     public Task<Employee?> GetByIdReadOnlyAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default)
         => _dbSet.AsNoTracking().FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.EmployeeId == employeeId, ct);
 
+    public async Task TransferBranchAsync(Guid organizationId, Guid employeeId, Guid newBranchId, DateTimeOffset updatedAt, CancellationToken ct = default)
+    {
+        if (_dbContext.Database.IsRelational())
+        {
+            // Employee configures an alternate key containing BranchId, so EF Core ChangeTracker forbids
+            // mutating BranchId in-place on a tracked entity; update directly in PostgreSQL and detach.
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE identity.""EMPLOYEE""
+                   SET branch_id = {newBranchId},
+                       updated_at = {updatedAt}
+                   WHERE organization_id = {organizationId} AND employee_id = {employeeId};", ct);
+        }
+
+        var tracked = _dbContext.ChangeTracker.Entries<Employee>()
+            .FirstOrDefault(e => e.Entity.OrganizationId == organizationId && e.Entity.EmployeeId == employeeId);
+        if (tracked is not null)
+        {
+            tracked.State = EntityState.Detached;
+        }
+    }
+
     public Task<bool> ExistsByEmployeeNoAsync(Guid organizationId, Guid branchId, string employeeNo, CancellationToken ct = default)
         => _dbSet.AsNoTracking().AnyAsync(x => x.OrganizationId == organizationId && x.BranchId == branchId && x.EmployeeNo.ToUpper() == employeeNo.Trim().ToUpper(), ct);
 

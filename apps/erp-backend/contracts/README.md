@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **70 live HTTP endpoints** (69 API operations across 19 controllers + `GET /.well-known/jwks.json`), 148 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns, offline sync, canonical Stage 2 reads, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **71 live HTTP endpoints** (70 API operations across 19 controllers + `GET /.well-known/jwks.json`), 149 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns, offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -114,7 +114,7 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 13. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
 
 ### 1.6 `Idempotency-Key` Protocol Rules
-- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 25 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
+- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 26 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
 - **Header-Only Idempotent Endpoints (2):** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` have no request body, so the `Idempotency-Key` HTTP header is **required**.
 - **Exempt Endpoints:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Validation & Replay:**
@@ -141,8 +141,8 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 - **Access Token Lifetime:** `15 minutes` (`Cloud`) / `24 hours` (`BranchLocal`). Validation `ClockSkew`: `30 seconds`.
 - **Refresh Token Lifetime:** `30 days`. Refresh rotates the token (consuming the old token in the same `token_family_id`). Presenting an already-consumed refresh token triggers **reuse detection**, revoking the entire token family and returning `401 UNAUTHORIZED`.
 - **Account Lockout & Inactive Enforcement:**
-  - `5` consecutive failed passwords lock the user for `15 minutes`.
-  - On `POST /api/v1/auth/login`, inactive user/employee (`403 FORBIDDEN`, `"The user account is inactive."`) and active lockout (`403 FORBIDDEN`, `"The user account is locked."`) are checked **before** password verification.
+  - `5` consecutive failed passwords lock the user for `5 minutes`.
+  - On `POST /api/v1/auth/login`, inactive user/employee (`403 FORBIDDEN`, `"The user account is inactive."`) and active lockout (`403 FORBIDDEN`, `"The user account is locked."`) are checked **before** password verification. Both an already-locked login attempt and the 5th consecutive wrong password that triggers lockout return `403 FORBIDDEN` with `Retry-After: <seconds>` HTTP header and `error.details[]` (`lockout_end`, `retry_after_seconds`).
   - Password creation/reset minimum length: **`12` characters** (`[MinLength(12)]`).
 - **Immediate Revocation (`IUserSecurityStampValidator`):** Every authenticated user request validates `(organization_id, sub, security_stamp)` against active user state. Role/scope/branch changes, deactivation, password reset, and session revocation rotate `security_stamp`, immediately invalidating existing JWTs (`401 UNAUTHORIZED`). Only deployment `PlatformProvisioner` tokens (role `PlatformProvisioner`, empty `organization_id` and `sub`) and strictly validated short-lived `.NET`-issued `CanonicalReader` service tokens (`token_type: "service"`, exclusive role `CanonicalReader`, non-empty `organization_id`, `branch_scope` of `ALL` or non-empty `ASSIGNED`, `canonical:read` without any write/admin scopes, `exp - iat <= 3600`) bypass this check.
 
@@ -225,7 +225,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 70 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 71 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -233,6 +233,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 2 | Auth | `POST /api/v1/auth/login` | Public | Both | None | `200` `LoginResponse` | `400`, `401`, `403`, `422` |
 | 3 | Auth | `POST /api/v1/auth/refresh` | Public | Both | None | `200` `LoginResponse` | `400`, `401`, `403`, `422` |
 | 4 | Auth | `POST /api/v1/auth/logout` | `[Authorize]` | Both | None | `204 No Content` | `400`, `401`, `422` |
+| 4b | Auth | `POST /api/v1/auth/change-password` | `[Authorize]` | **Cloud** | Header/Body | `204 No Content` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 5 | Auth | `GET /api/v1/auth/me` | `[Authorize]` | Both | None | `200` `CurrentUserDto` | `401` |
 | 6 | Orgs | `POST /api/v1/organizations` | `PlatformProvisionerOnly` | Cloud | Header/Body | `201` `OrganizationDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 7 | Branches | `GET /api/v1/branches` | `[Authorize]` (branch-scoped) | Both | None | `200` `PagedResult<BranchDto>` | `401`, `422` |
@@ -330,6 +331,12 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Request (`LogoutRequest`):** `refresh_token` (`string`, required).
 - **Response (`204 No Content`):** Revokes entire `token_family_id` for the presented token owned by the caller.
 - **Errors:** `400`, `401 UNAUTHORIZED` (unauthenticated or token not owned by caller), `422`.
+
+#### 4b. `POST /api/v1/auth/change-password`
+- **Auth:** `[Authorize]`. **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`). **Idempotency:** Header or body.
+- **Request (`ChangePasswordRequest`):** `current_password` (`string`, required), `new_password` (`string`, required, **minLength `12`**, distinct from `current_password`), `idempotency_key` (`string?`, <=100).
+- **Response (`204 No Content`):** Verifies `current_password`, updates password hash, rotates `security_stamp`, revokes all refresh tokens, writes `auth.password_changed` audit log, and enqueues `identity.user.password_reset` outbox event.
+- **Errors:** `400`, `401 UNAUTHORIZED`, `403 FORBIDDEN` (inactive account), `404 NOT_FOUND` (BranchLocal), `409 IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (`current_password` wrong or `new_password` invalid).
 
 #### 5. `GET /api/v1/auth/me`
 - **Auth:** `[Authorize]`. **Runtime:** Both.
@@ -454,9 +461,9 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 #### 22. `PATCH /api/v1/employees/{id}`
 - **Auth:** `AdminOnly` + branch scope. **Runtime:** `Cloud`-only. **Idempotency:** Header or body.
-- **Request (`UpdateEmployeeRequest`, true partial PATCH):** `full_name` (`string?`, <=150, non-blank when set), `email` (`string?`, EmailAddress, <=254), `phone` (`string?`, <=30), `job_title` (`string?`, <=80, non-blank when set), `address` (`AddressDto?`), `is_active` (`bool?`), `idempotency_key` (`string?`, <=100).
+- **Request (`UpdateEmployeeRequest`, true partial PATCH):** `branch_id` (`Guid?`, home branch transfer), `full_name` (`string?`, <=150, non-blank when set), `email` (`string?`, EmailAddress, <=254), `phone` (`string?`, <=30), `job_title` (`string?`, <=80, non-blank when set), `address` (`AddressDto?`), `is_active` (`bool?`, setting `false` auto-deactivates linked `UserAccount`), `idempotency_key` (`string?`, <=100).
 - **Response (`200 OK`):** `EmployeeDto`.
-- **Errors:** `400`, `401`, `403`, `404`, `409 IDEMPOTENCY_MISMATCH`, `422`.
+- **Errors:** `400`, `401`, `403`, `404`, `409 CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422`.
 
 ---
 

@@ -3,10 +3,10 @@
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 18 active Stage 2 core endpoints (11 erp-pos, 4 sync, 3 canonical)
+# Stage 2 (x-stage: 2): 19 active Stage 2 core endpoints (12 erp-pos/identity, 4 sync, 3 canonical)
 #   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node)
 #   and Stage 2 DTO/enum schemas derived verbatim from the live backend contract.
-# Total: 70 endpoints.
+# Total: 71 endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
@@ -246,6 +246,113 @@ paths:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
       x-stage: 1
       x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
+  /api/v1/auth/change-password:
+    post:
+      tags:
+      - Auth
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
@@ -8267,6 +8374,10 @@ components:
     UpdateEmployeeRequest:
       type: object
       properties:
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
         full_name:
           maxLength: 150
           minLength: 0
@@ -8799,6 +8910,24 @@ components:
           format: int32
         next_cursor:
           type: string
+          nullable: true
+      additionalProperties: false
+    ChangePasswordRequest:
+      required:
+      - current_password
+      - new_password
+      type: object
+      properties:
+        current_password:
+          minLength: 1
+          type: string
+        new_password:
+          minLength: 12
+          type: string
+        idempotency_key:
+          maxLength: 100
+          type: string
+          description: Optional when the Idempotency-Key HTTP header is provided (max 100 characters).
           nullable: true
       additionalProperties: false
     CompleteSalesOrderRequest:

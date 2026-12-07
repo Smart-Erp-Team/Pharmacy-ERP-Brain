@@ -2,7 +2,7 @@
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 18 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, Stage 2 Canonical Read APIs, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**70 total endpoints**: `48` live Stage 1 + `18` live Stage 2 core + `4` live `local-node`).
+> - **Stage 2 (`x-stage: 2`, 19 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**71 total endpoints**: `48` live Stage 1 + `19` live Stage 2 core + `4` live `local-node`).
 > - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **70 total endpoints** (**48 live Stage 1** + **18 live Stage 2 core** [`11` `erp-pos`, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **71 total endpoints** (**48 live Stage 1** + **19 live Stage 2 core** [`12` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
 | [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
 | [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
@@ -27,6 +27,7 @@ Enforced by `RuntimeModeGuardMiddleware` **before authentication and authorizati
 | --- | :---: | :---: | --- |
 | `GET /.well-known/jwks.json` | ✅ | ✅ | Public RS256 JWKS (`application/jwk-set+json`) |
 | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /api/v1/auth/me` | ✅ | ✅ | **Auth IS allowed on `BranchLocal`** (branch-locked to `ENROLLED_BRANCH_ID`) |
+| `POST /api/v1/auth/change-password` | ✅ | ❌ (`404`) | Cloud-only self-service password change (`[Authorize]` + `Idempotency-Key`) |
 | `GET /api/v1/canonical/capabilities` | ✅ | ✅ | Public. `Cloud`: `stage: 2, reads: 5, writes: 2`; `BranchLocal`: `stage: 2, reads: [], writes: []` |
 | `POST /api/v1/organizations` | ✅ | ❌ (`404`) | `PlatformProvisionerOnly` |
 | `POST /api/v1/branch-enrollment` | ✅ | ❌ (`404`) | Public single-use enrollment token redemption |
@@ -75,7 +76,8 @@ Both endpoints return `LoginResponse`:
 - Access token TTL: `15 minutes` (`Cloud`) / `24 hours` (`BranchLocal`). Clock skew: `30s`.
 - Refresh token TTL: `30 days`, rotated on every `/auth/refresh`. Reusing an already-consumed refresh token revokes the entire token family and returns `401 UNAUTHORIZED`.
 - `POST /api/v1/auth/logout` requires `[Authorize]` + `{ "refresh_token": "..." }` and returns `204 No Content`.
-- Inactive or locked users receive `403 FORBIDDEN` on `/auth/login` (checked before password verification). `5` consecutive bad passwords lock the account for `15 minutes`.
+- `POST /api/v1/auth/change-password` (`[Authorize]`, `Cloud`-only, `Idempotency-Key`) accepts `{ "current_password", "new_password", "idempotency_key"? }` and returns `204 No Content`.
+- Inactive or locked users receive `403 FORBIDDEN` on `/auth/login` (checked before password verification). `5` consecutive bad passwords lock the account for `5 minutes`, returning `403 FORBIDDEN` with `Retry-After` header and `error.details[]` (`lockout_end`, `retry_after_seconds`) on both the 5th failed attempt and subsequent locked attempts.
 - Password creation/reset minimum length is **`12` characters**.
 
 ### 3.2 `GET /api/v1/auth/me` -> Flat `CurrentUserDto`
@@ -139,7 +141,7 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 - **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalProductDto>`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
 
 ### 5.3 `Idempotency-Key` Rules
-- **25 body-bearing mutating endpoints (`20` Stage 1 + `5` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
+- **26 body-bearing mutating endpoints (`20` Stage 1 + `6` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
 - **2 bodyless mutating endpoints:** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` **require** the `Idempotency-Key` HTTP header.
 - **Exempt:** `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Responses:**

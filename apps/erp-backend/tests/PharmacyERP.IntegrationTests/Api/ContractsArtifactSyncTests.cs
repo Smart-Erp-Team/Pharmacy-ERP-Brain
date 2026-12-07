@@ -8,7 +8,7 @@ namespace PharmacyERP.IntegrationTests.Api;
 /// <summary>
 /// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (65 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (70 controller actions + <c>GET /.well-known/jwks.json</c> = 71 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -26,10 +26,11 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // JWKS (1)
         ("/.well-known/jwks.json", "get"),
 
-        // Auth (4)
+        // Auth (5)
         ("/api/v1/auth/login", "post"),
         ("/api/v1/auth/refresh", "post"),
         ("/api/v1/auth/logout", "post"),
+        ("/api/v1/auth/change-password", "post"),
         ("/api/v1/auth/me", "get"),
 
         // Organizations (1)
@@ -459,8 +460,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Contains("supplier.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("purchase-order.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("vendor-return.json", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("25 body-bearing", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("25 body-bearing", rootFrontendMd, StringComparison.Ordinal);
+        Assert.Contains("26 body-bearing", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("26 body-bearing", rootFrontendMd, StringComparison.Ordinal);
 
         // 4. GA-018, GA-031, GA-032, GA-033, GA-047, GA-048: Full OpenAPI parity between openapi.v1.json and root openapi.erp.yaml
         var v1Node = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(backendContractsDir, "openapi.v1.json")))!.AsObject();
@@ -514,7 +515,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         }
 
         Assert.Equal(48, stage1Count);
-        Assert.Equal(18, stage2CoreCount);
+        Assert.Equal(19, stage2CoreCount);
         Assert.Equal(4, stage2LocalNodeCount);
         Assert.Equal(13, created201Count);
 

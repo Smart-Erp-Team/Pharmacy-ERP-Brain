@@ -31,6 +31,10 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                 EnrichOptionalIdempotencyKey(schema);
                 break;
 
+            case "ChangePasswordRequest":
+                EnrichOptionalIdempotencyKey(schema);
+                break;
+
             case "CompleteSalesOrderRequest":
                 SetRequired(schema, "cash_tendered_amount");
                 SetProp(schema, "cash_tendered_amount", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });

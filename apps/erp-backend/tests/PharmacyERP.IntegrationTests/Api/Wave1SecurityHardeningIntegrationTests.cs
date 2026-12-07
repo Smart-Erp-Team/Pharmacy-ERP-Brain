@@ -215,7 +215,7 @@ public sealed class Wave1SecurityHardeningIntegrationTests : IClassFixture<Custo
         var accessToken = loginJson.RootElement.GetProperty("access_token").GetString()!;
         var refreshToken = loginJson.RootElement.GetProperty("refresh_token").GetString()!;
 
-        // 3. Trigger 5 failed logins to lock out the user.
+        // 3. Trigger 5 failed logins to lock out the user (attempts 1..4 = 401, attempt 5 = 403 + Retry-After + details).
         for (var i = 0; i < 5; i++)
         {
             using var failRes = await client.PostAsJsonAsync("/api/v1/auth/login", new
@@ -224,7 +224,23 @@ public sealed class Wave1SecurityHardeningIntegrationTests : IClassFixture<Custo
                 username = "ga019admin",
                 password = "WrongPassword!"
             });
-            Assert.Equal(HttpStatusCode.Unauthorized, failRes.StatusCode);
+
+            if (i < 4)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, failRes.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, failRes.StatusCode);
+                Assert.True(failRes.Headers.TryGetValues("Retry-After", out var retryAfterValues));
+                var retryAfterSeconds = int.Parse(Assert.Single(retryAfterValues));
+                Assert.InRange(retryAfterSeconds, 1, 300);
+
+                using var lockJson = JsonDocument.Parse(await failRes.Content.ReadAsStringAsync());
+                var details = lockJson.RootElement.GetProperty("error").GetProperty("details").EnumerateArray().ToArray();
+                Assert.Contains(details, d => d.GetProperty("field").GetString() == "lockout_end");
+                Assert.Contains(details, d => d.GetProperty("field").GetString() == "retry_after_seconds");
+            }
         }
 
         // Refresh and active JWT must both be rejected while locked out.
