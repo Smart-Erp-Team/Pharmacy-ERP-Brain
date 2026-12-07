@@ -1,0 +1,229 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Insight (projection of risk_assessment)",
+  "description": "id = risk_assessment UUID (OD-06, D-03). explanation.source=template when the LLM is offline (D-17).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "insight_type",
+    "entity_type",
+    "entity_id",
+    "branch_id",
+    "severity",
+    "confidence",
+    "generated_at",
+    "data_as_of",
+    "freshness",
+    "metrics",
+    "factors",
+    "explanation",
+    "recommendation",
+    "unavailable_reasons",
+    "sources"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "insight_type": {
+      "enum": [
+        "stockout_risk",
+        "unusual_demand"
+      ]
+    },
+    "entity_type": {
+      "const": "product"
+    },
+    "entity_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "branch_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid",
+      "description": "Branch of the assessment (D-52)."
+    },
+    "severity": {
+      "$ref": "../common/defs.schema.json#/$defs/severity"
+    },
+    "confidence": {
+      "$ref": "../common/defs.schema.json#/$defs/confidence"
+    },
+    "generated_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "data_as_of": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "freshness": {
+      "enum": [
+        "fresh",
+        "stale"
+      ]
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "demand_per_day",
+        "days_of_cover",
+        "lead_time_days"
+      ],
+      "properties": {
+        "available": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "demand_per_day": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "days_of_cover": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lead_time_days": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "factors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "text"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "explanation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "source"
+      ],
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "template",
+            "llm"
+          ]
+        }
+      }
+    },
+    "recommendation": {
+      "anyOf": [
+        {
+          "$ref": "recommendation.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "unavailable_reasons": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "NO_SUPPLIER",
+          "OPEN_PO_UNAVAILABLE",
+          "LEAD_TIME_UNKNOWN",
+          "INVENTORY_UNAVAILABLE",
+          "FORECAST_MISSING",
+          "HISTORY_INSUFFICIENT",
+          "DATA_STALE",
+          "COVERED_BY_OPEN_PO",
+          "RULE_UNCHANGED",
+          "NO_DEMAND"
+        ]
+      },
+      "uniqueItems": true
+    },
+    "sources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rule_version",
+        "forecast_id",
+        "model_version",
+        "anomaly_event_id"
+      ],
+      "properties": {
+        "rule_version": {
+          "type": "string"
+        },
+        "forecast_id": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "model_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "anomaly_event_id": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

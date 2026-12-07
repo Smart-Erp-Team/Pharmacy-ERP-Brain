@@ -1,0 +1,101 @@
+{
+  "$schema_ref": "schemas/brain/job_run.schema.json",
+  "document": {
+    "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000001",
+    "job": "end_of_day",
+    "trigger": "schedule",
+    "status": "succeeded",
+    "started_at": "2026-10-17T00:00:00Z",
+    "finished_at": "2026-10-17T00:06:40Z",
+    "counts": {
+      "products_scored": 212
+    },
+    "error_code": null,
+    "steps": [
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000005",
+        "job": "sales_reconcile",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:00:00Z",
+        "finished_at": "2026-10-17T00:01:30Z",
+        "counts": {
+          "pages": 3,
+          "rows_upserted": 14,
+          "days_complete": 7,
+          "days_gap": 0
+        },
+        "error_code": null,
+        "steps": []
+      },
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000000",
+        "job": "feature_nightly_full",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:01:30Z",
+        "finished_at": "2026-10-17T00:02:10Z",
+        "counts": {
+          "feature_rows": 8904
+        },
+        "error_code": null,
+        "steps": []
+      },
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000008",
+        "job": "training",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:02:10Z",
+        "finished_at": "2026-10-17T00:04:10Z",
+        "counts": {
+          "products_trained": 198,
+          "products_skipped": 14,
+          "products_failed": 0
+        },
+        "error_code": null,
+        "steps": []
+      },
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000008",
+        "job": "forecast_inference",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:04:10Z",
+        "finished_at": "2026-10-17T00:05:00Z",
+        "counts": {
+          "forecasts_written": 212
+        },
+        "error_code": null,
+        "steps": []
+      },
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000002",
+        "job": "intel_window",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:05:00Z",
+        "finished_at": "2026-10-17T00:06:20Z",
+        "counts": {
+          "products_scored": 212,
+          "recommendations_active": 9
+        },
+        "error_code": null,
+        "steps": []
+      },
+      {
+        "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000000",
+        "job": "evaluation",
+        "trigger": "schedule",
+        "status": "succeeded",
+        "started_at": "2026-10-17T00:06:20Z",
+        "finished_at": "2026-10-17T00:06:40Z",
+        "counts": {
+          "evaluations_written": 2
+        },
+        "error_code": null,
+        "steps": []
+      }
+    ]
+  }
+}

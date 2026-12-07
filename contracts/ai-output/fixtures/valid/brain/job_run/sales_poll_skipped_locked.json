@@ -1,0 +1,14 @@
+{
+  "$schema_ref": "schemas/brain/job_run.schema.json",
+  "document": {
+    "run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000099",
+    "job": "sales_poll",
+    "trigger": "schedule",
+    "status": "skipped_locked",
+    "started_at": "2026-10-17T11:05:00Z",
+    "finished_at": "2026-10-17T11:05:00Z",
+    "counts": {},
+    "error_code": null,
+    "steps": []
+  }
+}

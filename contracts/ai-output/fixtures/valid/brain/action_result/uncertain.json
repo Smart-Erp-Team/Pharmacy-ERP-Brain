@@ -1,0 +1,11 @@
+{
+  "$schema_ref": "schemas/brain/action_result.schema.json",
+  "document": {
+    "proposal_id": "a9000000-0000-4000-8000-000000000001",
+    "attempt_no": 1,
+    "outcome": "uncertain",
+    "purchase_order_id": null,
+    "error_code": "TIMEOUT",
+    "completed_at": "2026-10-17T11:02:35Z"
+  }
+}

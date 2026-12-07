@@ -1,0 +1,23 @@
+{
+  "$schema_ref": "schemas/brain/job_status_list.schema.json",
+  "document": {
+    "items": [
+      {
+        "job": "sales_poll",
+        "last_status": "succeeded",
+        "last_started_at": "2026-10-17T11:00:00Z",
+        "last_finished_at": "2026-10-17T11:00:02Z",
+        "last_error_code": null,
+        "consecutive_failures": 0
+      },
+      {
+        "job": "end_of_day",
+        "last_status": "failed",
+        "last_started_at": "2026-10-17T00:00:00Z",
+        "last_finished_at": "2026-10-17T00:01:00Z",
+        "last_error_code": "DEPENDENCY_UNAVAILABLE",
+        "consecutive_failures": 1
+      }
+    ]
+  }
+}

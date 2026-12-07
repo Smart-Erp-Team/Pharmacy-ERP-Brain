@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Assistant message (reply)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "session_id",
+    "turn_index",
+    "reply",
+    "proposal",
+    "insight_ids"
+  ],
+  "properties": {
+    "session_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "turn_index": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "reply": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "source"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "source": {
+          "enum": [
+            "llm",
+            "template",
+            "offline"
+          ],
+          "description": "offline = the LLM is unreachable; text is the fixed 'Assistant offline' message plus template facts."
+        }
+      }
+    },
+    "proposal": {
+      "anyOf": [
+        {
+          "$ref": "action_proposal.schema.json"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Set when this turn created a proposal. It still needs POST .../decision."
+    },
+    "insight_ids": {
+      "type": "array",
+      "items": {
+        "$ref": "../common/defs.schema.json#/$defs/uuid"
+      },
+      "uniqueItems": true
+    }
+  }
+}

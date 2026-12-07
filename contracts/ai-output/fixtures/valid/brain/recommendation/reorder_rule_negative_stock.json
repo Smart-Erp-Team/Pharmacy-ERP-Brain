@@ -1,0 +1,54 @@
+{
+  "$schema_ref": "schemas/brain/recommendation.schema.json",
+  "document": {
+    "id": "e0000000-0000-4000-8000-000000000003",
+    "recommendation_type": "upsert_reorder_rule",
+    "status": "active",
+    "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+    "branch_id": "d0000000-0000-4000-8000-0000000000b1",
+    "supplier_id": null,
+    "suggested_quantity": null,
+    "reorder_rule": {
+      "branch_id": "d0000000-0000-4000-8000-0000000000b1",
+      "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+      "reorder_point_base": 144,
+      "reorder_quantity_base": 170,
+      "max_quantity_base": null
+    },
+    "calculation": {
+      "rule_version": "recommendation-rules@1.1.0",
+      "demand_per_day": 24,
+      "sigma_daily": null,
+      "lead_time_days": 5,
+      "lead_time_source": "configured",
+      "service_level_z": 1.65,
+      "safety_stock": 24,
+      "safety_stock_method": "days_of_mean_demand",
+      "order_cycle_days": 7,
+      "pack_multiple": 10,
+      "available": -3,
+      "current_reorder_point": 60,
+      "reorder_point": 144,
+      "reorder_quantity": 170,
+      "change_ratio": 1.4,
+      "min_change_ratio": 0.1,
+      "rules": [
+        {
+          "rule": "safety_stock",
+          "matched": true,
+          "inputs": {
+            "method": "days_of_mean_demand",
+            "service_level_z": "1.65",
+            "safety_stock_days": "1",
+            "sigma_daily": null,
+            "demand_per_day": "24",
+            "lead_time_days": 5
+          },
+          "output": "24"
+        }
+      ]
+    },
+    "generated_at": "2026-12-06T11:00:00Z",
+    "expires_at": "2026-12-07T11:00:00Z"
+  }
+}
