@@ -35,6 +35,7 @@ src/
 │   ├── auth/                      login, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx
 │   │   ├── components/LoginForm.tsx
+│   │   ├── hooks/useLoginForm.ts
 │   │   ├── schemas/loginSchema.ts
 │   │   └── api/authService.ts
 │   ├── dashboard/                 home / overview after login

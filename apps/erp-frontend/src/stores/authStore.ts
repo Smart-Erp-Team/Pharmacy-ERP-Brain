@@ -109,6 +109,8 @@ async function hydrateSession(set: (state: Partial<AuthState>) => void) {
   }
 }
 
+let inFlightLogin: Promise<void> | null = null;
+
 export const useAuthStore = create<AuthState>()((set, get) => ({
   currentUser: null,
   organizationCode: null,
@@ -117,11 +119,24 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   isInitializing: true,
   initError: null,
 
-  login: async (credentials: LoginRequest) => {
-    // 1. Authenticate with credentials and store tokens + organization code
-    await authService.login(credentials);
+  login: (credentials: LoginRequest): Promise<void> => {
+    if (inFlightLogin !== null) {
+      return inFlightLogin;
+    }
 
-    await hydrateSession(set);
+    const pending: Promise<void> = (async () => {
+      // 1. Authenticate with credentials and store tokens + organization code
+      await authService.login(credentials);
+
+      await hydrateSession(set);
+    })().finally(() => {
+      if (inFlightLogin === pending) {
+        inFlightLogin = null;
+      }
+    });
+
+    inFlightLogin = pending;
+    return pending;
   },
 
   logout: async () => {
