@@ -3,16 +3,16 @@
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 18 active Stage 2 endpoints (11 erp-pos, 4 sync, 3 canonical)
-#   and Stage 2 DTO/enum schemas derived verbatim from the 4 reconciled Stage 2
-#   backend task specs (ahmed-hassan.md, el-hosseiny.md, yassin.md, ahmed-salah.md).
-# Total: 66 endpoints.
+# Stage 2 (x-stage: 2): 18 active Stage 2 core endpoints (11 erp-pos, 4 sync, 3 canonical)
+#   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node)
+#   and Stage 2 DTO/enum schemas derived verbatim from the live backend contract.
+# Total: 70 endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
 #   - Native JSON numbers for all decimals, prices, quantities, and tax rates.
 #   - String-only enums (integer enum values rejected with 422 VALIDATION_ERROR).
-#   - x-stage (1 | 2), x-surface (erp-pos | sync | canonical on Stage 2),
+#   - x-stage (1 | 2), x-surface (erp-pos | sync | canonical | local-node on Stage 2),
 #     x-runtime (Cloud | BranchLocal | Both), and x-roles metadata.
 #   - Stage 3 (Purchasing) endpoints and schemas are intentionally excluded.
 # =============================================================================
@@ -6409,6 +6409,258 @@ paths:
       - Admin
       - Pharmacist
       - CanonicalReader
+  /api/v1/local-node/status:
+    get:
+      tags:
+      - LocalNode
+      summary: Get BranchLocal node enrollment and outbox status
+      description: BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, and pending SYNC_OUTBOX count. Returns 404 NOT_FOUND on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
+  /api/v1/local-node/activate:
+    post:
+      tags:
+      - LocalNode
+      summary: Self-enroll BranchLocal node and run initial Cloud bootstrap
+      description: BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Returns 404 NOT_FOUND on Cloud.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
+  /api/v1/local-node/sync-now:
+    post:
+      tags:
+      - LocalNode
+      summary: Trigger immediate BranchLocal synchronization cycle
+      description: BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome plus remaining pending outbox count. Returns 404 NOT_FOUND on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/local-node/reset:
+    post:
+      tags:
+      - LocalNode
+      summary: Clear persisted BranchLocal node state (Development-only)
+      description: Development-only BranchLocal helper that deletes the local encrypted node state file so branch activation can be re-demonstrated. Returns 404 NOT_FOUND outside Development and on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
 components:
   schemas:
     AddressDto:
@@ -10149,6 +10401,129 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    ActivateLocalNodeRequest:
+      required:
+      - token
+      type: object
+      properties:
+        token:
+          minLength: 1
+          type: string
+        cloud_base_url:
+          type: string
+          nullable: true
+      additionalProperties: false
+    ActivateLocalNodeResponse:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        organization_code:
+          type: string
+        branch_id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+        branch_name:
+          type: string
+        cloud_base_url:
+          type: string
+        credential_expires_at:
+          type: string
+          format: date-time
+        bootstrap_applied:
+          type: boolean
+        synced_at:
+          type: string
+          format: date-time
+        employees_synced:
+          type: integer
+          format: int32
+        users_synced:
+          type: integer
+          format: int32
+        categories_synced:
+          type: integer
+          format: int32
+        products_synced:
+          type: integer
+          format: int32
+        product_uoms_synced:
+          type: integer
+          format: int32
+        locations_synced:
+          type: integer
+          format: int32
+        reorder_rules_synced:
+          type: integer
+          format: int32
+      additionalProperties: false
+    LocalNodeResetResponse:
+      type: object
+      properties:
+        reset:
+          type: boolean
+        is_enrolled:
+          type: boolean
+        message:
+          type: string
+      additionalProperties: false
+    LocalNodeStatusDto:
+      type: object
+      properties:
+        runtime_mode:
+          allOf:
+          - $ref: '#/components/schemas/ErpRuntimeMode'
+        is_enrolled:
+          type: boolean
+        organization_id:
+          type: string
+          format: uuid
+          nullable: true
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        branch_code:
+          type: string
+          nullable: true
+        branch_name:
+          type: string
+          nullable: true
+        cloud_base_url:
+          type: string
+          nullable: true
+        last_bootstrap_at:
+          type: string
+          format: date-time
+          nullable: true
+        pending_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
+    LocalNodeSyncNowResponse:
+      type: object
+      properties:
+        executed:
+          type: boolean
+        synced_operations_count:
+          type: integer
+          format: int32
+        conflict_halted:
+          type: boolean
+        pull_pages_applied:
+          type: integer
+          format: int32
+        bootstrap_applied:
+          type: boolean
+        had_transient_failure:
+          type: boolean
+        pending_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
   securitySchemes:
     Bearer:
       type: http
@@ -10167,6 +10542,7 @@ tags:
 - name: Employees
 - name: Inventory
 - name: InventoryLocations
+- name: LocalNode
 - name: Organizations
 - name: ProductCategories
 - name: Products

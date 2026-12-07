@@ -114,7 +114,13 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sales-orders/{id}/complete", "post"),
         ("/api/v1/sales-returns", "post"),
         ("/api/v1/sales-returns", "get"),
-        ("/api/v1/sales-returns/{id}", "get")
+        ("/api/v1/sales-returns/{id}", "get"),
+
+        // BranchLocal Self-Enrollment & Local Node Control (4)
+        ("/api/v1/local-node/status", "get"),
+        ("/api/v1/local-node/activate", "post"),
+        ("/api/v1/local-node/sync-now", "post"),
+        ("/api/v1/local-node/reset", "post")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
@@ -466,7 +472,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Equal(ExpectedLiveEndpoints.Length, erpPaths.Sum(p => p.Value!.AsObject().Count(m => m.Key is "get" or "post" or "put" or "patch" or "delete")));
 
         var stage1Count = 0;
-        var stage2Count = 0;
+        var stage2CoreCount = 0;
+        var stage2LocalNodeCount = 0;
         var created201Count = 0;
 
         foreach (var (path, method) in ExpectedLiveEndpoints)
@@ -475,8 +482,10 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             var opErp = erpPaths[path]![method]!.AsObject();
 
             var xStage = opErp["x-stage"]!.GetValue<long>();
+            var xSurface = opErp["x-surface"]?.GetValue<string>();
             if (xStage == 1) stage1Count++;
-            else if (xStage == 2) stage2Count++;
+            else if (xStage == 2 && string.Equals(xSurface, "local-node", StringComparison.Ordinal)) stage2LocalNodeCount++;
+            else if (xStage == 2) stage2CoreCount++;
             else Assert.Fail($"Unexpected x-stage={xStage} on {method} {path}");
 
             // Parameters parity (GA-032)
@@ -505,8 +514,22 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         }
 
         Assert.Equal(48, stage1Count);
-        Assert.Equal(18, stage2Count);
+        Assert.Equal(18, stage2CoreCount);
+        Assert.Equal(4, stage2LocalNodeCount);
         Assert.Equal(13, created201Count);
+
+        // Local-node setup endpoints are strictly BranchLocal-only.
+        foreach (var (localPath, localMethod) in new[]
+        {
+            ("/api/v1/local-node/status", "get"),
+            ("/api/v1/local-node/activate", "post"),
+            ("/api/v1/local-node/sync-now", "post"),
+            ("/api/v1/local-node/reset", "post")
+        })
+        {
+            Assert.Equal("BranchLocal", erpPaths[localPath]![localMethod]!["x-runtime"]!.GetValue<string>());
+            Assert.Equal("local-node", erpPaths[localPath]![localMethod]!["x-surface"]!.GetValue<string>());
+        }
 
         // GA-031: All 5 canonical GET routes include CanonicalReader
         foreach (var canonicalReadPath in new[]

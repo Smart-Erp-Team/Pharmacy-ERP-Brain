@@ -42,6 +42,14 @@ public class RuntimeModeGuardMiddleware
 
     private static bool IsBranchLocalOnlyMutation(string path, string method)
     {
+        // Local node enrollment, status, manual sync, and Development reset endpoints exist exclusively
+        // on BranchLocal deployments across ALL HTTP verbs (GET/POST/etc.).
+        if (path.Equals("/api/v1/local-node", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/v1/local-node/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         // Read queries (GET/HEAD/OPTIONS) on inventory and sales endpoints remain accessible on both Cloud and BranchLocal.
         if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
         {

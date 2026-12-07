@@ -2,7 +2,7 @@
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 18 Live Endpoints):** Appended verbatim from the 4 reconciled Stage 2 backend specs (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` live Stage 1 + `18` live Stage 2).
+> - **Stage 2 (`x-stage: 2`, 18 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, Stage 2 Canonical Read APIs, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**70 total endpoints**: `48` live Stage 1 + `18` live Stage 2 core + `4` live `local-node`).
 > - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **66 total endpoints** (**48 live Stage 1** + **18 live Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **70 total endpoints** (**48 live Stage 1** + **18 live Stage 2 core** [`11` `erp-pos`, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
 | [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
 | [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
@@ -227,6 +227,10 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 | `GET /api/v1/canonical/sales` | `canonical` | ✅ | ❌ (`404`) | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | `200 OK` `PagedResult<CanonicalSaleDto>` |
 | `GET /api/v1/canonical/orders` | `canonical` | ✅ | ❌ (`404`) | `CanonicalRead` + branch | `200 OK` `PagedResult<CanonicalSalesOrderDto>` |
 | `GET /api/v1/canonical/returns` | `canonical` | ✅ | ❌ (`404`) | `CanonicalRead` + branch | `200 OK` `PagedResult<CanonicalSaleReturnDto>` |
+| `GET /api/v1/local-node/status` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `LocalNodeStatusDto` |
+| `POST /api/v1/local-node/activate` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `ActivateLocalNodeResponse` |
+| `POST /api/v1/local-node/sync-now` | `local-node` | ❌ (`404`) | ✅ | `Admin,Pharmacist` + enrolled branch | `200 OK` `LocalNodeSyncNowResponse` |
+| `POST /api/v1/local-node/reset` | `local-node` | ❌ (`404`) | ✅ *(Dev-only)* | Public (`404` outside `Development`) | `200 OK` `LocalNodeResetResponse` |
 
 ### 8.2 POS Draft Orders & Server-Authoritative Pricing
 - `POST /api/v1/sales-orders` and `PUT /api/v1/sales-orders/{id}/lines` accept only `product_id`, `product_uom_id`, and `entered_qty` per line (**never** client-supplied prices, discounts, tax rates, or totals).
@@ -263,6 +267,13 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 - Strictly **read-only** and **non-PII** (zero customer, delivery, reservation, terminal, or employee email/phone fields).
 - Query parameters: `organization_id` (must match token tenant or `403 FORBIDDEN`), `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor` (opaque Base64Url `CanonicalOutboxCursor`; malformed -> `422` `field: "cursor"`), `limit` (default `100`, clamped `1..1000`).
 - Authorized via **`CanonicalRead`** (`Admin`, `Pharmacist`, or short-lived `.NET` `CanonicalReader` service token; `Cashier` receives `403 FORBIDDEN`).
+
+### 8.8 BranchLocal Self-Enrollment & Sync Control (`GET/POST /api/v1/local-node/*`, `BranchLocal`-only)
+- All 4 routes return **`404 NOT_FOUND`** on `Cloud`.
+- `GET /api/v1/local-node/status` (`[AllowAnonymous]`): check on app boot when connected to a `BranchLocal` API. If `is_enrolled` is `false`, render the Branch Activation screen before Login.
+- `POST /api/v1/local-node/activate` (`[AllowAnonymous]`): send `{ "token": "<cloud-enrollment-token>", "cloud_base_url"?: "http://localhost:5001" }`. Redeems the token against Cloud, encrypts and persists the runtime credential via `IDataProtectionProvider`, activates `RuntimeModeProvider` live, pulls and applies the branch's initial master-data bootstrap, and starts background auto-sync immediately without restarting the API. Invalid/used tokens return **`401 UNAUTHORIZED`**; unreachable Cloud returns **`409 CONFLICT`** with diagnostics.
+- `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist` + Bearer JWT): triggers an immediate sync cycle and returns `{ executed, synced_operations_count, conflict_halted, pull_pages_applied, bootstrap_applied, had_transient_failure, pending_outbox_count }`.
+- `POST /api/v1/local-node/reset` (`Development`-only; `404` outside `Development`): clears the local state file to re-demonstrate fresh branch enrollment.
 
 ---
 

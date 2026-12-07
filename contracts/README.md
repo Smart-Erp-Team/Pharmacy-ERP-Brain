@@ -2,7 +2,7 @@
 
 > **Authoritative Parity Notice:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints, 76 Schemas):** Every endpoint, HTTP method, route parameter, `snake_case` query parameter, header, JSON property name, native JSON number type, nullability rule, string-only enum, RBAC policy, runtime-mode guard, and HTTP status code matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json) and [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md) **100% verbatim** with zero regressions.
-> - **Stage 2 (`x-stage: 2`, 18 Live Endpoints):** Appended strictly verbatim from the 4 reconciled Stage 2 backend task specifications (`ahmed-hassan.md`, `el-hosseiny.md`, `yassin.md`, `ahmed-salah.md`) for POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Returns/Refunds, Offline Sync, and Stage 2 Canonical Read APIs (**66 total endpoints**: `48` Stage 1 live + `18` Stage 2 live).
+> - **Stage 2 (`x-stage: 2`, 18 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended strictly verbatim from the live backend contract for POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Returns/Refunds, Offline Sync, Stage 2 Canonical Read APIs, and `BranchLocal` node setup/control (`x-surface: local-node`) (**70 total endpoints**: `48` Stage 1 live + `18` Stage 2 core live + `4` `local-node` live).
 > - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft artifacts (`schemas/purchasing.json` and `fixtures/{supplier,purchase-order,vendor-return}.json`) are retained strictly as non-live Stage 3 preview drafts and are excluded from `openapi.erp.yaml` and live codegen.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Description | Status |
 | --- | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Complete Stage 1 + Stage 2 OpenAPI 3.0.4 specification (**66 total endpoints**: **48 live Stage 1** + **18 live Stage 2** [`11` `erp-pos`, `4` `sync`, `3` `canonical`]), annotated with `x-stage` (`1` \| `2`), `x-surface` (`erp-pos` \| `sync` \| `canonical` on Stage 2), `x-runtime` (`Cloud` \| `BranchLocal` \| `Both`), and `x-roles` extensions. | Active (Stage 1 + Stage 2 Live) |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Complete Stage 1 + Stage 2 OpenAPI 3.0.4 specification (**70 total endpoints**: **48 live Stage 1** + **18 live Stage 2 core** [`11` `erp-pos`, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage` (`1` \| `2`), `x-surface` (`erp-pos` \| `sync` \| `canonical` \| `local-node` on Stage 2), `x-runtime` (`Cloud` \| `BranchLocal` \| `Both`), and `x-roles` extensions. | Active (Stage 1 + Stage 2 Live) |
 | [`FRONTEND.md`](./FRONTEND.md) | Complete Stage 1 + Stage 2 Frontend integration guide: runtime split, auth flows, `LoginResponse` vs flat `CurrentUserDto`, RBAC matrices, `Idempotency-Key`, `400` vs `422`, pagination, POS checkout/returns/sync/canonical rules, Stage 2 activation deltas, and QA seed references. | Active (Stage 1 + Stage 2) |
 | [`schemas/`](./schemas/) | JSON Schema (Draft 2020-12) definitions covering all 76 live Stage 1 OpenAPI schemas (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`), synced `api-error-envelope.schema.json` & `canonical-capabilities.schema.json`, Stage 2 `sales.json`, `sync.json`, and appended Stage 2 canonical read `$defs` in `canonical.json`. Also includes **`purchasing.json` (non-live Stage 3 preview draft only)**. | Active (Stage 1 + Stage 2) + Stage 3 Preview Draft |
 | [`fixtures/`](./fixtures/) | Realistic JSON fixtures grounded in `FRONTEND_TEST_DATA_GUIDE.md` (`MEDCARE` seeded tenant): 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`) validating 100% against `openapi.erp.yaml` and `schemas/*.json`. Also includes 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). | Active (Stage 1 + Stage 2) + Stage 3 Preview Drafts |
@@ -105,6 +105,11 @@ All 18 Stage 2 endpoints preserve 100% Stage 1 wire continuity (`snake_case` JSO
   - Authorized conflict retry (`Bearer`, `SyncAdminOnly` = `Admin` + `sync:retry` scope): `POST /api/v1/sync/operations/{operationId}/retry`.
 - **3 Stage 2 Canonical Read Endpoints (`x-stage: 2`, `x-surface: canonical`, `Cloud`-only):**
   - `GET /api/v1/canonical/sales`, `GET /api/v1/canonical/orders`, `GET /api/v1/canonical/returns` — strictly read-only, non-PII, `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`), unified `CanonicalOutboxCursor` `string? cursor` (`limit` default `100`, `1..1000`), uniform `PagedResult<T>`.
+- **4 BranchLocal Self-Enrollment & Local Node Control Endpoints (`x-stage: 2`, `x-surface: local-node`, `BranchLocal`-only):**
+  - `GET /api/v1/local-node/status` (`[AllowAnonymous]`) — returns live enrollment state, bound branch metadata, `cloud_base_url`, `last_bootstrap_at`, and `pending_outbox_count`.
+  - `POST /api/v1/local-node/activate` (`[AllowAnonymous]`) — redeems a Cloud enrollment token (`{ token, cloud_base_url? }`), persists the DataProtection-encrypted runtime credential, refreshes `RuntimeModeProvider` in memory, executes & applies `GET /api/v1/sync/bootstrap`, and starts the 5-second background sync loop immediately without restart.
+  - `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`) — triggers an immediate push/pull sync cycle and returns `LocalNodeSyncNowResponse`.
+  - `POST /api/v1/local-node/reset` (`Development`-only, `404` outside Development) — clears the local persisted node state file to re-demonstrate fresh activation.
 
 ---
 
