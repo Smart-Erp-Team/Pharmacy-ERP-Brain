@@ -22,19 +22,19 @@ TOKEN-EFFICIENCY SCOPE RULE (CRITICAL):
 Spawn 5 parallel read-only `research` subagents with distinct roles to audit Stage 3 thoroughly against `docs/stage3-tasks/00-STAGE3-EXECUTION-MAP.md` and `_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.2.md` (§7, §8.3, §8.9, §9):
 
 1. **Agent 1 — Purchasing Schema, RLS, Triggers & Costing Integrity:**
-   - Audit all 6 `purchasing` tables, `PharmacyDbContext.Purchasing.cs`, `Configurations/Purchasing/*`, `Stage3PurchasingAndSync` migration, composite organization-aware FKs (`DeleteBehavior.Restrict`), `IX_INVENTORY_TXN_org_vendor_return_out` (and verify NO unique index on `purchase_order_id`), `37`-table `ENABLE` + `FORCE ROW LEVEL SECURITY`, `erp_app` least-privilege grants (`REVOKE UPDATE, DELETE` on `SUPPLIER_PAYMENT`), append-only triggers (`SUPPLIER_PAYMENT`, posted `VENDOR_RETURN`/`VENDOR_RETURN_LINE`), deferred `DEFERRABLE INITIALLY DEFERRED` source-line triggers on `INVENTORY_TXN_LINE`, `ThrowawayPostgresDatabaseProvisioner`, and `ProductInventoryUsageChecker`.
+   - Audit all 7 `purchasing` tables (incl. `SUPPLIER_PRODUCT`), `PharmacyDbContext.Purchasing.cs`, `Configurations/Purchasing/*`, `Stage3PurchasingAndSync` + `Stage3SupplierCatalogAndReceivingMetadata` migrations (`InventoryTxn.supplier_invoice_no`), composite organization-aware FKs (`DeleteBehavior.Restrict`), `IX_INVENTORY_TXN_org_vendor_return_out` (and verify NO unique index on `purchase_order_id`), `38`-table `ENABLE` + `FORCE ROW LEVEL SECURITY`, `erp_app` least-privilege grants (`REVOKE UPDATE, DELETE` on `SUPPLIER_PAYMENT`), append-only triggers (`SUPPLIER_PAYMENT`, posted `VENDOR_RETURN`/`VENDOR_RETURN_LINE`), deferred `DEFERRABLE INITIALLY DEFERRED` source-line triggers on `INVENTORY_TXN_LINE`, `ThrowawayPostgresDatabaseProvisioner`, and `ProductInventoryUsageChecker` (incl. `SupplierProducts`).
 
 2. **Agent 2 — Receiving, WAC, Landed Cost & Financial Concurrency:**
-   - Audit `PurchaseOrderService`, `PurchaseReceivingService`, `SupplierPaymentService`, `VendorReturnService`, and their repositories for: server-owned PO totals, proportional `additional_costs` allocation with cent residual on final ascending `po_line_id`, pro-rata landed cost release on accepted units only (zero on rejected/cancelled), 4-decimal `MidpointRounding.AwayFromZero` WAC via `StockBalance.ApplyIncomingStock`, `min_remaining_shelf_days` (`90` default in `Organization.TimeZoneId`), non-overridable expired lots, `Admin`-only `override_reason` (`403` for `Pharmacist`), `NON-LOT` handling, `DRAFT -> SaveChanges -> Post` ledger trigger ordering, and deadlock-free `FOR UPDATE` locking order (`PURCHASE_ORDER` -> `PURCHASE_ORDER_LINE` -> `(LocationId ASC, BatchId ASC)` `StockBalance`).
+   - Audit `PurchaseOrderFinancialCalculator`, `SupplierProductService`, `PurchaseOrderService`, `PurchaseReceivingService`, `SupplierPaymentService`, `VendorReturnService`, and their repositories for: server-owned PO totals, proportional `additional_costs` allocation with cent residual on final ascending `po_line_id`, `0`-cost bonus line safety, margin alert (`current_selling_price_base` / `is_cost_above_selling_price`), `effective_payable_amount` & `effective_outstanding_amount` payment cap after `cancel-remaining`, pro-rata landed cost release on accepted units only, 4-decimal `MidpointRounding.AwayFromZero` WAC via `StockBalance.ApplyIncomingStock`, `manufactured_on <= received_on` & `< expires_on`, `min_remaining_shelf_days` (`90` default in `Organization.TimeZoneId`), non-overridable expired lots, `Admin`-only `override_reason` (`403` for `Pharmacist`), `NON-LOT` handling, `DRAFT -> SaveChanges -> Post` ledger trigger ordering, and deadlock-free `FOR UPDATE` locking order (`PURCHASE_ORDER` -> `PURCHASE_ORDER_LINE` -> `(LocationId ASC, BatchId ASC)` `StockBalance`).
 
 3. **Agent 3 — Tiered RBAC, Runtime Mode & Canonical AI Safety:**
-   - Audit `AuthorizationPoliciesExtensions`, `IdentityScopeCatalog`, `RuntimeModeGuardMiddleware`, `SuppliersController`, `PurchaseOrdersController.*`, `SupplierPaymentsController`, `VendorReturnsController`, and `CanonicalPurchasingController` for: `Cashier` 100% blocked (`403`), `Pharmacist` vs `Admin` split (`POST/PATCH /suppliers*`, `POST /approve`, `POST /supplier-payments`, and receive `override_reason` strictly `Admin`), branch scope `CanAccessBranch` (`403 FORBIDDEN_BRANCH`), `Cloud` vs `BranchLocal` `404` route boundaries, `POST /canonical/purchase-orders/drafts` enforcing `DRAFT`-only + `AuditActorType.AI_ASSISTED` + mandatory `source_prompt_id`, and `CanonicalReader` strictly denied on writes.
+   - Audit `AuthorizationPoliciesExtensions`, `IdentityScopeCatalog`, `RuntimeModeGuardMiddleware`, `SuppliersController`, `SupplierProductsController`, `PurchaseOrdersController.*`, `SupplierPaymentsController`, `VendorReturnsController` (incl. `PATCH /{id}`), and `CanonicalPurchasingController` for: `Cashier` 100% blocked (`403`), `Pharmacist` vs `Admin` split (`POST/PATCH /suppliers*`, `PUT/DELETE /suppliers/{id}/products/{productId}`, `POST /approve`, `POST /supplier-payments`, and receive `override_reason` strictly `Admin`), branch scope `CanAccessBranch` (`403 FORBIDDEN_BRANCH`), `Cloud` vs `BranchLocal` `404` route boundaries, `POST /canonical/purchase-orders/drafts` enforcing `DRAFT`-only + `AuditActorType.AI_ASSISTED` + mandatory `source_prompt_id`, and `CanonicalReader` strictly denied on writes.
 
 4. **Agent 4 — Dual-Runtime Purchasing Sync & Seeder Integrity:**
-   - Audit `SyncPayloads.Purchasing.cs`, `PurchaseReceivingService` & `VendorReturnService` `SYNC_OUTBOX` emitters (`RECEIVE_PURCHASE_ORDER`, `CANCEL_REMAINING_PURCHASE_ORDER`, `POST_VENDOR_RETURN` with exact `LogWithIdAsync` `audit_log_id`), `SyncOperationApplier` + `SyncPurchasingFactRepository` deterministic Cloud replay & conflict classification, `SyncDtos`/`SyncSnapshotRepository`/`SyncPullService` (including BranchLocal echo suppression) + `BranchSyncApplier` (`SUPPLIER`, `PURCHASE_ORDER`, `PURCHASE_ORDER_LINE`), and `DevDatabaseSeeder.Stage3.cs` idempotency.
+   - Audit `SyncPayloads.Purchasing.cs`, `PurchaseReceivingService` & `VendorReturnService` `SYNC_OUTBOX` emitters (`RECEIVE_PURCHASE_ORDER` incl. `supplier_invoice_no`, `CANCEL_REMAINING_PURCHASE_ORDER`, `POST_VENDOR_RETURN` with exact `LogWithIdAsync` `audit_log_id`), `SyncOperationApplier` + `SyncPurchasingFactRepository` deterministic Cloud replay & conflict classification, `SyncDtos`/`SyncSnapshotRepository`/`SyncPullService` (including BranchLocal echo suppression) + `BranchSyncApplier` (`SUPPLIER`, `PURCHASE_ORDER`, `PURCHASE_ORDER_LINE`; confirming `SUPPLIER_PRODUCT` is Cloud-only without offline sync), and `DevDatabaseSeeder.Stage3.cs` idempotency.
 
 5. **Agent 5 — Wire Contracts, Zero Stage 1/2 Regression & Test Quality:**
-   - Audit exact `102`-endpoint parity (`76` Stage 1+2 + `26` Stage 3) across live Swagger, `apps/erp-backend/contracts/openapi.v1.json`, `contracts/schemas/canonical-capabilities.schema.json` (`stage: 3`), and repo-root `contracts/openapi.erp.yaml`. Verify ZERO breaking changes to any of the `76` Stage 1+2 endpoints/DTOs, strict `snake_case`, `[AllowHeaderIdempotencyKey]`, complete `[ProducesResponseType]`, and zero tautological or skipped tests in Stage 3 test suites.
+   - Audit exact `107`-endpoint parity (`76` Stage 1+2 + `31` Stage 3) across live Swagger, `apps/erp-backend/contracts/openapi.v1.json`, `contracts/schemas/canonical-capabilities.schema.json` (`stage: 3`), and repo-root `contracts/openapi.erp.yaml`. Verify ZERO breaking changes to any of the `76` Stage 1+2 endpoints/DTOs (incl. `GET /api/v1/products/resolve-barcode` GS1 readiness), strict `snake_case`, `[AllowHeaderIdempotencyKey]`, complete `[ProducesResponseType]`, and zero tautological or skipped tests in Stage 3 test suites.
 
 After all 5 subagents report back, verify every reported finding against actual code (drop false positives), deduplicate into `S3A-001..S3A-NNN` grouped by `P0` (Critical/Blocker), `P1` (High), and `P2` (Medium/Low) with exact `file:line`, reproduction/impact, and recommended fix, and write `_audit_docs/04_audit_reports/17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md`. Reply with a concise Arabic summary of counts (`P0`/`P1`/`P2`) and top findings.
 ```
@@ -53,7 +53,7 @@ You are operating inside `apps/erp-backend/` on a feature branch off `stage3-dev
    - **Wave A (Schema, RLS, Triggers, Domain & Migrations):** Fix any entity invariant, EF configuration, RLS/grant, trigger, or `ProductInventoryUsageChecker` finding (if a schema change is required, add one clean additive migration and update `ThrowawayPostgresDatabaseProvisioner`).
    - **Wave B (Application Services, Concurrency, RBAC & Sync):** Fix any calculation/WAC/landed-cost, locking/concurrency, RBAC/runtime guard, Canonical AI, or Dual-Runtime Purchasing Sync finding.
    - **Wave C (Controllers, Contracts Parity, Seeder & Regression Tests):** Fix any controller/OpenAPI/root-contracts/seeder finding, regenerate `openapi.v1.json` if needed, and add a targeted Unit or real PostgreSQL Integration regression test proving EVERY fixed `P0`/`P1` issue fails before and passes after the fix.
-3. Preserve ZERO regression across all `76` Stage 1 & Stage 2 endpoints/DTOs and all `26` Stage 3 endpoints (`102` total).
+3. Preserve ZERO regression across all `76` Stage 1 & Stage 2 endpoints/DTOs and all `31` Stage 3 endpoints (`107` total).
 4. Mark every resolved item `[FIXED]` (with commit/file/test evidence) directly inside `_audit_docs/04_audit_reports/17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md`.
 5. Run the full verification harness from `apps/erp-backend/`:
    ```powershell
@@ -74,7 +74,7 @@ You are operating inside `apps/erp-backend/` on a branch off `stage3-dev` and MU
 
 MODE: REAL POSTGRESQL MEASUREMENT & STRESS BENCHMARK — Focus strictly on Stage 3 Purchasing hot paths (do NOT re-run the full Stage 1/2 100k suite; run only a quick smoke check on existing Stage 1/2 health).
 
-Execute an ephemeral-DB real-PostgreSQL benchmark (using `ThrowawayPostgresDatabaseProvisioner` with `erp_it_app`, `FORCE RLS` on all `37` tables, `Cloud` + `BranchLocal` `WebApplicationFactory<Program>` hosts, and realistic seeded scale data) measuring the following 5 Stage 3 scenarios:
+Execute an ephemeral-DB real-PostgreSQL benchmark (using `ThrowawayPostgresDatabaseProvisioner` with `erp_it_app`, `FORCE RLS` on all `38` tables, `Cloud` + `BranchLocal` `WebApplicationFactory<Program>` hosts, and realistic seeded scale data) measuring the following 5 Stage 3 scenarios:
 
 1. **Scenario 1 — Concurrent Partial PO Receiving & WAC Contention (`BranchLocal`):**
    - Fire parallel `POST /api/v1/purchase-orders/{id}/receive` requests against the same PO and same `(LocationId, BatchId)` -> verify exact `0` over-receipts, `0` deadlocks (`40P01`), `0` HTTP `5xx`, exact 4-decimal `AwayFromZero` WAC, and `StockBalance.OnHandQtyBase == SUM(INVENTORY_TXN_LINE.quantity_delta_base)`.
@@ -92,19 +92,19 @@ Record full hardware/environment metadata, exact per-scenario request counts, st
 
 ---
 
-## البرومت 4 — تحديث الوثائق الكاملة ومخطط ERD (37 جدولاً) وتسليم الـ Frontend (Docs & Handoff Refresh)
+## البرومت 4 — تحديث الوثائق الكاملة ومخطط ERD (38 جدولاً) وتسليم الـ Frontend (Docs & Handoff Refresh)
 
 **متى تستخدمه:** الخطوة الأخيرة في Wave 4 بعد اعتماد تقرير الـ Benchmark، لتجهيز `stage3-dev` فوراً لتكامل فريق الـ Frontend والـ Brain.
 
 ```text
 You are operating inside `apps/erp-backend/` on a feature branch off `stage3-dev` and MUST strictly obey `.agent/rules/00-backend-guardrails.md` (NEVER edit `Program.cs`, `PharmacyDbContext.cs`, frozen `_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.1.md`, or any file outside `apps/erp-backend/` and shared repo-root `contracts/`).
 
-Inspect the live Stage 3 codebase, EF Core configurations, migrations, `ContractsArtifactSyncTests.cs`, `17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md`, and `18_STAGE3_FINAL_BENCHMARK_REPORT.md`, then refresh all living documentation to reflect verified Stage 1 + Stage 2 + Stage 3 As-Built reality (`102` live HTTP operations, `37` `FORCE RLS` tables across `6` schemas, `6+` migrations, `7` Sync operations, `stage: 3` Canonical Capabilities):
+Inspect the live Stage 3 codebase, EF Core configurations, migrations, `ContractsArtifactSyncTests.cs`, `17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md`, and `18_STAGE3_FINAL_BENCHMARK_REPORT.md`, then refresh all living documentation to reflect verified Stage 1 + Stage 2 + Stage 3 As-Built reality (`107` live HTTP operations, `38` `FORCE RLS` tables across `6` schemas, `7+` migrations, `7` Sync operations, `stage: 3` Canonical Capabilities):
 
 1. **Update `_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.2.md`** (NEVER touch `v1.1`):
    - Promote Section 7 (Stage 3 Purchasing) and Section 8.3 (Canonical Draft PO) from `Planned Target` -> **`Verified Live As-Built`**.
-   - Redraw and verify the complete **37-table Mermaid `erDiagram`s** directly from live EF Core configurations and migrations (ensuring valid Mermaid syntax with zero phantom columns/tables).
-   - Update endpoint counts (`102`), RBAC matrix (all 12 policies + Stage 3 JWT scopes), Outbox event catalog, Sync operations (`1..7`), and Section 10 test & benchmark results.
+   - Redraw and verify the complete **38-table Mermaid `erDiagram`s** directly from live EF Core configurations and migrations (ensuring valid Mermaid syntax with zero phantom columns/tables).
+   - Update endpoint counts (`107`), RBAC matrix (all 12 policies + Stage 3 JWT scopes), Outbox event catalog, Sync operations (`1..7`), and Section 10 test & benchmark results.
 2. **Update Backend & Nested READMEs:**
    - `apps/erp-backend/PROJECT-COMPLETE-GUIDE.md`
    - `apps/erp-backend/README.md`
@@ -112,7 +112,7 @@ Inspect the live Stage 3 codebase, EF Core configurations, migrations, `Contract
    - `apps/erp-backend/contracts/README.md`
    - Nested `src/` READMEs (`src/PharmacyERP.Domain/README.md`, `src/PharmacyERP.Application/Features/README.md`, `src/PharmacyERP.Infrastructure/Persistence/README.md`, `src/PharmacyERP.Infrastructure/BackgroundServices/README.md`) where Stage 3 modules are documented.
 3. **Final Parity & Verification Gate:**
-   - Verify 100% parity between `apps/erp-backend/contracts/` and shared repo-root `contracts/` (`102` endpoints, `stage: 3` capabilities, zero Stage 1/2 regression).
+   - Verify 100% parity between `apps/erp-backend/contracts/` and shared repo-root `contracts/` (`107` endpoints, `stage: 3` capabilities, zero Stage 1/2 regression).
    - Run:
      ```powershell
      powershell -NoProfile -ExecutionPolicy Bypass -File .\.agent\skills\execute-stage-task\scripts\verify-task.ps1 -Full

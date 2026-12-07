@@ -9,8 +9,8 @@
 | المطور | ملف المهام | الدور باختصار |
 | :--- | :--- | :--- |
 | Ahmed Hassan | [ahmed-hassan.md](./ahmed-hassan.md) | البنية المشتركة والداتابيز والـ RBAC (`AH3-01`..`AH3-03`) ثم الإغلاق النهائي (`AH3-04`..`AH3-05` + [01-STAGE3-CLOSING-PROMPTS.md](./01-STAGE3-CLOSING-PROMPTS.md)) |
-| Yassin | [yassin.md](./yassin.md) | الموردين وأوامر الشراء والـ Summary على Cloud من `YA3-01` حتى `YA3-08` (`13` Endpoints) |
-| El-Hosseiny | [el-hosseiny.md](./el-hosseiny.md) | الاستلام المباشر وتكلفة WAC ومرتجعات الموردين على BranchLocal من `EH3-01` حتى `EH3-08` (`7` Endpoints) |
+| Yassin | [yassin.md](./yassin.md) | الموردين وكتالوج `SUPPLIER_PRODUCT` وأوامر الشراء والـ Summary على Cloud من `YA3-01` حتى `YA3-08` (`17` Endpoints) |
+| El-Hosseiny | [el-hosseiny.md](./el-hosseiny.md) | الاستلام المباشر وتكلفة WAC ومرتجعات الموردين (شاملاً تعديل المسودة) على BranchLocal من `EH3-01` حتى `EH3-08` (`8` Endpoints) |
 | Ahmed Salah | [ahmed-salah.md](./ahmed-salah.md) | مدفوعات الموردين والـ Canonical والـ Purchasing Sync من `AS3-01` حتى `AS3-08` (`6` Endpoints + Sync) |
 
 وللتفاصيل الكاملة لترتيب الموجات والعقود راجع [00-STAGE3-EXECUTION-MAP.md](./00-STAGE3-EXECUTION-MAP.md).
@@ -26,7 +26,7 @@
 
 ## ثانياً: تحديث الداتابيز المحلية قبل البدء (خطوة إجبارية بعد دمج `AH3-03`)
 
-قبل ما تبدأ أي كود في مهمتك الأولى (`YA3-01` / `EH3-01` / `AS3-01`)، لازم تحدث الداتابيز المحلية عشان يتطبق الـ schema الجديد `purchasing` والـ 6 جداول الجديدة والـ `FORCE RLS` على الـ `37` جدول والـ triggers والـ grants.
+قبل ما تبدأ أي كود في مهمتك الأولى (`YA3-01` / `EH3-01` / `AS3-01`)، لازم تحدث الداتابيز المحلية عشان يتطبق الـ schema الجديد `purchasing` والـ 7 جداول الجديدة (شاملاً `SUPPLIER_PRODUCT`) والـ `FORCE RLS` على الـ `38` جدول والـ triggers والـ grants.
 
 **1. تأكد إن PostgreSQL شغال ومضاف في `PATH` في PowerShell:**
 ```powershell

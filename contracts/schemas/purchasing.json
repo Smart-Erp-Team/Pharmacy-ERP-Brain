@@ -86,6 +86,110 @@
         "idempotency_key": { "$ref": "common.json#/$defs/IdempotencyKey" }
       }
     },
+    "UpsertSupplierProductRequest": {
+      "type": "object",
+      "required": ["default_product_uom_id", "unit_cost_entered"],
+      "description": "Cloud Admin-only (PurchasingAdminAccess). Upserts a supplier-to-product pricing and lead-time catalog link (no BranchLocal offline sync).",
+      "properties": {
+        "default_product_uom_id": { "type": "string", "format": "uuid" },
+        "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
+        "supplier_sku": { "type": ["string", "null"], "maxLength": 60 },
+        "lead_time_days_override": { "type": ["integer", "null"], "minimum": 0 },
+        "is_preferred": { "type": "boolean", "default": false },
+        "is_active": { "type": "boolean", "default": true },
+        "idempotency_key": { "$ref": "common.json#/$defs/IdempotencyKey" }
+      }
+    },
+    "SupplierProductDto": {
+      "type": "object",
+      "required": [
+        "supplier_product_id",
+        "organization_id",
+        "supplier_id",
+        "product_id",
+        "default_product_uom_id",
+        "conversion_to_base",
+        "unit_cost_entered",
+        "effective_lead_time_days",
+        "is_preferred",
+        "is_active",
+        "row_version",
+        "created_at",
+        "updated_at"
+      ],
+      "properties": {
+        "supplier_product_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "product_sku": { "type": ["string", "null"] },
+        "product_name": { "type": ["string", "null"] },
+        "default_product_uom_id": { "type": "string", "format": "uuid" },
+        "default_uom_code": { "type": ["string", "null"] },
+        "conversion_to_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
+        "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
+        "last_purchased_unit_cost": { "type": ["number", "null"], "format": "double", "minimum": 0 },
+        "last_purchased_at": { "type": ["string", "null"], "format": "date-time" },
+        "supplier_sku": { "type": ["string", "null"], "maxLength": 60 },
+        "lead_time_days_override": { "type": ["integer", "null"], "minimum": 0 },
+        "effective_lead_time_days": { "type": "integer", "minimum": 0 },
+        "is_preferred": { "type": "boolean" },
+        "is_active": { "type": "boolean" },
+        "row_version": { "type": "integer", "format": "int64", "minimum": 1 },
+        "created_at": { "$ref": "common.json#/$defs/Timestamp" },
+        "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
+      }
+    },
+    "SupplierProductPagedResult": {
+      "type": "object",
+      "required": ["items", "page", "page_size", "total_count", "next_cursor"],
+      "additionalProperties": false,
+      "properties": {
+        "items": { "type": "array", "items": { "$ref": "#/$defs/SupplierProductDto" } },
+        "page": { "type": "integer", "format": "int32", "minimum": 1 },
+        "page_size": { "type": "integer", "format": "int32", "minimum": 1, "maximum": 200 },
+        "total_count": { "type": "integer", "format": "int32", "minimum": 0 },
+        "next_cursor": { "type": ["string", "null"] }
+      }
+    },
+    "ProductSupplierOptionDto": {
+      "type": "object",
+      "required": [
+        "supplier_product_id",
+        "supplier_id",
+        "supplier_code",
+        "supplier_legal_name",
+        "supplier_is_active",
+        "product_id",
+        "default_product_uom_id",
+        "conversion_to_base",
+        "unit_cost_entered",
+        "effective_unit_cost_base",
+        "effective_lead_time_days",
+        "is_preferred",
+        "is_active"
+      ],
+      "description": "Ranked supplier option returned by GET /api/v1/products/{id}/suppliers (ordered is_preferred DESC, effective_unit_cost_base ASC, effective_lead_time_days ASC).",
+      "properties": {
+        "supplier_product_id": { "type": "string", "format": "uuid" },
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "supplier_code": { "type": "string", "maxLength": 30 },
+        "supplier_legal_name": { "type": "string", "maxLength": 180 },
+        "supplier_is_active": { "type": "boolean" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "default_product_uom_id": { "type": "string", "format": "uuid" },
+        "default_uom_code": { "type": ["string", "null"] },
+        "conversion_to_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
+        "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
+        "last_purchased_unit_cost": { "type": ["number", "null"], "format": "double", "minimum": 0 },
+        "last_purchased_at": { "type": ["string", "null"], "format": "date-time" },
+        "effective_unit_cost_base": { "type": "number", "format": "double", "minimum": 0 },
+        "supplier_sku": { "type": ["string", "null"], "maxLength": 60 },
+        "effective_lead_time_days": { "type": "integer", "minimum": 0 },
+        "is_preferred": { "type": "boolean" },
+        "is_active": { "type": "boolean" }
+      }
+    },
     "PurchaseOrderStatus": {
       "type": "string",
       "enum": ["DRAFT", "APPROVED", "ORDERED", "PARTIALLY_RECEIVED", "RECEIVED", "CLOSED", "CANCELLED"],
@@ -144,7 +248,9 @@
         "tax_amount": { "type": "number", "format": "double", "minimum": 0 },
         "line_total": { "type": "number", "format": "double", "minimum": 0, "description": "Net of line discount; excludes tax." },
         "allocated_additional_cost": { "type": "number", "format": "double", "minimum": 0, "description": "Header additional costs allocated pro-rata ordered line net at creation (cent residual on final ascending po_line_id); released pro-rata to accepted units on each receipt." },
-        "min_remaining_shelf_days": { "type": "integer", "minimum": 0, "default": 90, "description": "Per-line lot-tracking shelf-life minimum; 0 effective for non-lot products." }
+        "min_remaining_shelf_days": { "type": "integer", "minimum": 0, "default": 90, "description": "Per-line lot-tracking shelf-life minimum; 0 effective for non-lot products." },
+        "current_selling_price_base": { "type": ["number", "null"], "format": "double", "minimum": 0, "description": "Dynamically resolved base retail selling price from active base/sellable ProductUom.SaleUnitPrice." },
+        "is_cost_above_selling_price": { "type": "boolean", "description": "Margin alert flag: true when unit_cost_base > current_selling_price_base." }
       }
     },
     "PurchaseOrderSummaryItemDto": {
@@ -186,8 +292,11 @@
         "total_amount": { "type": "number", "format": "double", "minimum": 0 },
         "paid_amount": { "type": "number", "format": "double", "minimum": 0 },
         "outstanding_amount": { "type": "number", "format": "double", "minimum": 0 },
+        "effective_payable_amount": { "type": "number", "format": "double", "minimum": 0 },
+        "effective_outstanding_amount": { "type": "number", "format": "double", "minimum": 0 },
         "payment_status": { "$ref": "#/$defs/PurchaseOrderPaymentStatus" },
         "created_by_type": { "$ref": "#/$defs/PurchaseOrderCreatedByType" },
+        "is_financially_settled": { "type": "boolean" },
         "ordered_at": { "type": ["string", "null"], "format": "date-time" },
         "created_at": { "$ref": "common.json#/$defs/Timestamp" },
         "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
@@ -236,7 +345,12 @@
         "additional_costs": { "type": "number", "format": "double", "minimum": 0, "description": "Header-level, not taxed separately." },
         "total_amount": { "type": "number", "format": "double", "minimum": 0, "description": "= subtotal + tax_total + additional_costs." },
         "paid_amount": { "type": "number", "format": "double", "minimum": 0 },
-        "outstanding_amount": { "type": "number", "format": "double", "minimum": 0, "description": "= total - paid; supplier payments cannot exceed it." },
+        "outstanding_amount": { "type": "number", "format": "double", "minimum": 0, "description": "= total - paid (raw contract total)." },
+        "effective_payable_amount": { "type": "number", "format": "double", "minimum": 0, "description": "Actual received + uncancelled remaining value + pro-rata allocated additional cost (0 if CANCELLED)." },
+        "returned_goods_amount": { "type": "number", "format": "double", "minimum": 0, "description": "Informational sum of POSTED VENDOR_RETURN_LINE value linked to this PO's lines." },
+        "effective_outstanding_amount": { "type": "number", "format": "double", "minimum": 0, "description": "= max(0, effective_payable_amount - paid_amount); strict cap enforced on POST /supplier-payments." },
+        "overpaid_credit_amount": { "type": "number", "format": "double", "minimum": 0, "description": "= max(0, paid_amount - effective_payable_amount) when prepayment exceeded final received value on CLOSED PO." },
+        "is_financially_settled": { "type": "boolean", "description": "True when status is RECEIVED/CLOSED and paid_amount >= effective_payable_amount." },
         "payment_status": { "$ref": "#/$defs/PurchaseOrderPaymentStatus" },
         "created_by_type": { "$ref": "#/$defs/PurchaseOrderCreatedByType" },
         "ordered_at": { "type": ["string", "null"], "format": "date-time" },
@@ -422,7 +536,9 @@
         "expires_on": { "type": ["string", "null"], "format": "date" },
         "released_additional_cost": { "type": "number", "format": "double", "minimum": 0 },
         "incoming_unit_cost_base": { "type": "number", "format": "double", "minimum": 0 },
-        "new_location_batch_avg_cost": { "type": "number", "format": "double", "minimum": 0 }
+        "new_location_batch_avg_cost": { "type": "number", "format": "double", "minimum": 0 },
+        "current_selling_price_base": { "type": ["number", "null"], "format": "double", "minimum": 0 },
+        "is_cost_above_selling_price": { "type": "boolean" }
       }
     },
     "ReceivePurchaseOrderRequest": {
@@ -436,6 +552,7 @@
           "minItems": 1,
           "items": { "$ref": "#/$defs/ReceiveLineRequest" }
         },
+        "supplier_invoice_no": { "type": ["string", "null"], "maxLength": 60, "description": "Optional supplier paper invoice number persisted on INVENTORY_TXN.supplier_invoice_no." },
         "note": { "type": ["string", "null"], "maxLength": 500 },
         "idempotency_key": { "$ref": "common.json#/$defs/IdempotencyKey" }
       }
@@ -451,6 +568,7 @@
         "transaction_no": { "type": ["string", "null"] },
         "location_id": { "type": "string", "format": "uuid" },
         "received_on": { "type": "string", "format": "date" },
+        "supplier_invoice_no": { "type": ["string", "null"], "maxLength": 60 },
         "posted_at": { "$ref": "common.json#/$defs/Timestamp" },
         "lines": {
           "type": "array",
@@ -509,8 +627,10 @@
         "note": { "type": ["string", "null"], "maxLength": 250 },
         "paid_at": { "$ref": "common.json#/$defs/Timestamp" },
         "po_total_amount": { "type": "number", "format": "double", "minimum": 0 },
+        "po_effective_payable_amount": { "type": "number", "format": "double", "minimum": 0 },
         "po_paid_amount": { "type": "number", "format": "double", "minimum": 0 },
         "po_outstanding_amount": { "type": "number", "format": "double", "minimum": 0 },
+        "po_effective_outstanding_amount": { "type": "number", "format": "double", "minimum": 0 },
         "po_payment_status": { "$ref": "#/$defs/PurchaseOrderPaymentStatus" }
       }
     },
@@ -549,6 +669,20 @@
         "note": { "type": ["string", "null"], "maxLength": 500 },
         "lines": {
           "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/VendorReturnLineRequest" }
+        },
+        "idempotency_key": { "$ref": "common.json#/$defs/IdempotencyKey" }
+      }
+    },
+    "VendorReturnPatchRequest": {
+      "type": "object",
+      "description": "BranchLocal DRAFT-only edit (409 INVALID_STATE_TRANSITION if POSTED or CANCELLED). Updates reason_code/note and atomically replaces lines when supplied.",
+      "properties": {
+        "reason_code": { "type": ["string", "null"], "maxLength": 40 },
+        "note": { "type": ["string", "null"], "maxLength": 500 },
+        "lines": {
+          "type": ["array", "null"],
           "minItems": 1,
           "items": { "$ref": "#/$defs/VendorReturnLineRequest" }
         },
@@ -653,11 +787,25 @@
         "next_cursor": { "type": ["string", "null"] }
       }
     },
+    "CanonicalSupplierProductDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["product_id", "default_product_uom_id", "unit_cost_entered", "effective_lead_time_days", "is_preferred", "is_active"],
+      "properties": {
+        "product_id": { "type": "string", "format": "uuid" },
+        "default_product_uom_id": { "type": "string", "format": "uuid" },
+        "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
+        "last_purchased_unit_cost": { "type": ["number", "null"], "format": "double", "minimum": 0 },
+        "effective_lead_time_days": { "type": "integer", "minimum": 0 },
+        "is_preferred": { "type": "boolean" },
+        "is_active": { "type": "boolean" }
+      }
+    },
     "CanonicalSupplierDto": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema", "version", "organization_id", "id", "supplier_code", "legal_name", "default_lead_time_days", "is_active", "updated_at"],
-      "description": "Non-PII canonical supplier fact returned by GET /api/v1/canonical/suppliers (omits contact_email, phone, and street address).",
+      "required": ["schema", "version", "organization_id", "id", "supplier_code", "legal_name", "default_lead_time_days", "is_active", "updated_at", "products"],
+      "description": "Non-PII canonical supplier fact returned by GET /api/v1/canonical/suppliers (omits contact_email, phone, and street address; includes non-PII SUPPLIER_PRODUCT mappings for Brain ranking).",
       "properties": {
         "schema": { "type": "string", "const": "canonical.Supplier" },
         "version": { "type": "string", "const": "1.0" },
@@ -667,7 +815,8 @@
         "legal_name": { "type": "string", "maxLength": 180 },
         "default_lead_time_days": { "type": "integer", "minimum": 0 },
         "is_active": { "type": "boolean" },
-        "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
+        "updated_at": { "$ref": "common.json#/$defs/Timestamp" },
+        "products": { "type": "array", "items": { "$ref": "#/$defs/CanonicalSupplierProductDto" } }
       }
     },
     "CanonicalSupplierPagedResult": {

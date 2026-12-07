@@ -18,6 +18,11 @@
   "total_amount": 15072,
   "paid_amount": 2000,
   "outstanding_amount": 13072,
+  "effective_payable_amount": 15072,
+  "returned_goods_amount": 0,
+  "effective_outstanding_amount": 13072,
+  "overpaid_credit_amount": 0,
+  "is_financially_settled": false,
   "payment_status": "PARTIALLY_PAID",
   "created_by_type": "USER",
   "ordered_at": "2026-10-07T11:00:00+00:00",
@@ -44,7 +49,9 @@
       "tax_amount": 952,
       "line_total": 6800,
       "allocated_additional_cost": 58.29,
-      "min_remaining_shelf_days": 0
+      "min_remaining_shelf_days": 0,
+      "current_selling_price_base": 1.25,
+      "is_cost_above_selling_price": false
     },
     {
       "po_line_id": "c0b95e62-c2c2-4d61-9b9c-8b9c0d1ecd3b",
@@ -67,7 +74,9 @@
       "tax_amount": 0,
       "line_total": 7200,
       "allocated_additional_cost": 61.71,
-      "min_remaining_shelf_days": 90
+      "min_remaining_shelf_days": 90,
+      "current_selling_price_base": 1.85,
+      "is_cost_above_selling_price": false
     }
   ],
   "created_at": "2026-10-05T08:15:00+00:00",

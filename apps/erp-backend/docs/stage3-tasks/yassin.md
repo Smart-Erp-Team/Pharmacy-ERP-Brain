@@ -6,7 +6,7 @@
 | **Master Reference** | [00-STAGE3-EXECUTION-MAP.md](./00-STAGE3-EXECUTION-MAP.md), [`STAGE3_TASK_DIVISION_PLAN.md`](../../_audit_docs/04_audit_reports/STAGE3_TASK_DIVISION_PLAN.md), [`ERP-Backend-Blueprint-v1.2.md`](../../_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.2.md) (§7, §8.9, §9), & [`ERP-Backend-Blueprint-v1.1.md`](../../_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.1.md) (§7.3–§7.9 — frozen reference-only) |
 | **Base / Target Branch** | `stage3-dev` (**NEVER** open Stage 3 feature PRs against `main`) |
 | **Execution Protocol** | Execute every task (`YA3-01`..`YA3-08`) via `/execute-stage-task` applying `@.agent/rules/00-backend-guardrails.md`, `@.agent/skills/pharmacy-stage1-baseline/SKILL.md`, and `@.agent/skills/pharmacy-backend-engineering/SKILL.md`. *(No `YA3-FINAL` per-developer report task in Stage 3.)* |
-| **Owned Files & Interfaces** | `SupplierDtos.cs`, `PurchaseOrderDtos.cs`, `PurchaseOrderSummaryDtos.cs`, `SupplierAndPurchaseOrderValidators.cs`, `ISupplierRepository`/`SupplierRepository`, `IPurchaseOrderRepository`/`PurchaseOrderRepository`, `ISupplierService`/`SupplierService`, `IPurchaseOrderService`/`PurchaseOrderService`, `SuppliersController.cs`, `PurchaseOrdersController.Orders.cs`, `PurchasingCatalogAndOrdersDependencyInjection.cs` (`Application/Extensions/` + `Infrastructure/Extensions/`), plus incremental `YA3-07` updates to `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`, `apps/erp-backend/contracts/openapi.v1.json`, and `apps/erp-backend/contracts/README.md` |
+| **Owned Files & Interfaces** | `SupplierDtos.cs`, `PurchaseOrderDtos.cs`, `PurchaseOrderSummaryDtos.cs`, `SupplierAndPurchaseOrderValidators.cs`, `ISupplierRepository`/`SupplierRepository`, `ISupplierProductRepository`/`SupplierProductRepository`, `IPurchaseOrderRepository`/`PurchaseOrderRepository`, `ISupplierService`/`SupplierService`, `ISupplierProductService`/`SupplierProductService`, `IPurchaseOrderService`/`PurchaseOrderService`, `SuppliersController.cs`, `SupplierProductsController.cs`, `PurchaseOrdersController.Orders.cs`, `PurchasingCatalogAndOrdersDependencyInjection.cs` (`Application/Extensions/` + `Infrastructure/Extensions/`), plus incremental `YA3-07` updates to `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`, `apps/erp-backend/contracts/openapi.v1.json`, and `apps/erp-backend/contracts/README.md` |
 | **Hard Boundaries** | Edit ONLY inside `apps/erp-backend/` (never edit repo-root `contracts/` — handled centrally in `AH3-05`). Keep `Program.cs`, `PharmacyDbContext.cs`, root `DependencyInjection.cs` files, `PurchaseOrdersController.cs` shell, frozen `ERP-Backend-Blueprint-v1.1.md`, all `76` live Stage 1+2 endpoints/DTOs, and teammates' owned files **100% untouched**. **ZERO receiving/WAC/stock balance writes, ZERO supplier payment writes, ZERO vendor returns.** |
 
 ---
@@ -21,7 +21,7 @@
 - **Execution Command:** Execute via `/execute-stage-task` applying `@.agent/rules/00-backend-guardrails.md` and `@.agent/skills/pharmacy-backend-engineering/SKILL.md`.
 
 ### 2. Hard Prerequisites Checklist (BLOCKING GATE)
-- [ ] `AH3-01`, `AH3-02`, and `AH3-03` are merged into `origin/stage3-dev` (`purchasing` schema, `Stage3PurchasingAndSync` migration, `37`-table RLS, `PurchasingCatalogAndOrdersDependencyInjection.cs` shell pair, `PurchaseOrdersController.cs` partial shell, Tiered RBAC policies, Stage 3 scopes, and `RuntimeModeGuardMiddleware` updates are live).
+- [ ] `AH3-01`, `AH3-02`, and `AH3-03` are merged into `origin/stage3-dev` (`purchasing` schema, `Stage3PurchasingAndSync` + `Stage3SupplierCatalogAndReceivingMetadata` migrations, `38`-table RLS incl. `SUPPLIER_PRODUCT`, `PurchaseOrderFinancialCalculator`, `PurchasingCatalogAndOrdersDependencyInjection.cs` shell pair, `PurchaseOrdersController.cs` partial shell, Tiered RBAC policies, Stage 3 scopes, and `RuntimeModeGuardMiddleware` updates are live).
 - [ ] PostgreSQL 16+ is running locally (`psql --version`, `pg_isready -h localhost -p 5432`) and `.NET 10 SDK` is installed.
 
 > **BLOCKING GATE RULE:** *If `AH3-03` is not yet merged into `stage3-dev` or local PostgreSQL is unavailable, STOP immediately and inform the developer in Arabic what must be merged/started first.*
@@ -93,6 +93,11 @@ All DTOs use global `JsonNamingPolicy.SnakeCaseLower`, string-only enums (`allow
    - `SupplierStatusPatchRequest(bool IsActive, string? IdempotencyKey = null)`
    - `SupplierDto(Guid SupplierId, Guid OrganizationId, string SupplierCode, string LegalName, string? TaxRegistrationNumber, string? ContactEmail, string? Phone, AddressDto Address, int DefaultLeadTimeDays, bool IsActive, long RowVersion, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)`
    - `SupplierQueryFilter(string? Search = null, bool? IsActive = null, int Page = 1, int PageSize = 25)`
+   - **Supplier Product Catalog DTOs (same `SupplierDtos.cs`):**
+     - `UpsertSupplierProductRequest(Guid DefaultProductUomId, decimal UnitCostEntered, string? SupplierSku = null, int? LeadTimeDaysOverride = null, bool IsPreferred = false, bool IsActive = true, string? IdempotencyKey = null)`
+     - `SupplierProductDto(Guid SupplierProductId, Guid OrganizationId, Guid SupplierId, Guid ProductId, string ProductSku, string ProductName, Guid DefaultProductUomId, string DefaultUomCode, decimal ConversionToBase, decimal UnitCostEntered, decimal? LastPurchasedUnitCost, DateTimeOffset? LastPurchasedAt, string? SupplierSku, int? LeadTimeDaysOverride, int EffectiveLeadTimeDays, bool IsPreferred, bool IsActive, long RowVersion, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)`
+     - `ProductSupplierOptionDto(Guid SupplierProductId, Guid SupplierId, string SupplierCode, string SupplierLegalName, bool SupplierIsActive, Guid ProductId, Guid DefaultProductUomId, string DefaultUomCode, decimal ConversionToBase, decimal UnitCostEntered, decimal? LastPurchasedUnitCost, DateTimeOffset? LastPurchasedAt, decimal EffectiveUnitCostBase, string? SupplierSku, int EffectiveLeadTimeDays, bool IsPreferred, bool IsActive)`
+     - `SupplierProductQueryFilter(string? Search = null, bool? IsActive = null, bool? IsPreferred = null, int Page = 1, int PageSize = 25)`
 
 2. **Create `src/PharmacyERP.Application/Features/Purchasing/DTOs/PurchaseOrderDtos.cs`:**
    - `PurchaseOrderLineRequest` (aligned 100% with `contracts/schemas/purchasing.json`):
@@ -112,10 +117,10 @@ All DTOs use global `JsonNamingPolicy.SnakeCaseLower`, string-only enums (`allow
    - `ApprovePurchaseOrderRequest(string? IdempotencyKey = null)`
    - `OrderPurchaseOrderRequest(string? IdempotencyKey = null)`
    - `CancelPurchaseOrderRequest(string ReasonCode, string? Note = null, string? IdempotencyKey = null)` *(aligned with `purchasing.json`: required `reason_code` `<= 40` + optional `note` `<= 500`.)*
-   - `PurchaseOrderLineDto(Guid PoLineId, Guid ProductId, string ProductSku, string ProductName, Guid ProductUomId, string UomCode, decimal EnteredOrderedQty, decimal ConversionSnapshot, decimal OrderedQtyBase, decimal ReceivedQtyBase, decimal RejectedQtyBase, decimal CancelledQtyBase, decimal RemainingQtyBase, decimal UnitCostEntered, decimal UnitCostBase, decimal DiscountAmount, decimal TaxRateSnapshot, decimal TaxAmount, decimal LineTotal, decimal AllocatedAdditionalCost, int MinRemainingShelfDays)`
-   - `PurchaseOrderSummaryItemDto(Guid PurchaseOrderId, Guid OrganizationId, Guid BranchId, string BranchName, Guid SupplierId, string SupplierCode, string SupplierLegalName, string PoNo, PurchaseOrderStatus Status, DateOnly? ExpectedOn, string CurrencyCode, decimal Subtotal, decimal TaxTotal, decimal AdditionalCosts, decimal TotalAmount, decimal PaidAmount, decimal OutstandingAmount, PurchaseOrderPaymentStatus PaymentStatus, PurchaseOrderCreatedByType CreatedByType, DateTimeOffset? OrderedAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)`
-   - `PurchaseOrderDto(Guid PurchaseOrderId, Guid OrganizationId, Guid BranchId, string BranchName, Guid SupplierId, string SupplierCode, string SupplierLegalName, Guid CreatedByEmployeeId, string CreatedByEmployeeName, string PoNo, PurchaseOrderStatus Status, DateOnly? ExpectedOn, string CurrencyCode, decimal Subtotal, decimal TaxTotal, decimal AdditionalCosts, decimal TotalAmount, decimal PaidAmount, decimal OutstandingAmount, PurchaseOrderPaymentStatus PaymentStatus, PurchaseOrderCreatedByType CreatedByType, DateTimeOffset? OrderedAt, long RowVersion, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLineDto> Lines)`
-   - `PurchaseOrderQueryFilter(Guid? BranchId = null, Guid? SupplierId = null, PurchaseOrderStatus? Status = null, PurchaseOrderPaymentStatus? PaymentStatus = null, string? Search = null, DateOnly? FromDate = null, DateOnly? ToDate = null, int Page = 1, int PageSize = 25)`
+   - `PurchaseOrderLineDto(Guid PoLineId, Guid ProductId, string ProductSku, string ProductName, Guid ProductUomId, string UomCode, decimal EnteredOrderedQty, decimal ConversionSnapshot, decimal OrderedQtyBase, decimal ReceivedQtyBase, decimal RejectedQtyBase, decimal CancelledQtyBase, decimal RemainingQtyBase, decimal UnitCostEntered, decimal UnitCostBase, decimal DiscountAmount, decimal TaxRateSnapshot, decimal TaxAmount, decimal LineTotal, decimal AllocatedAdditionalCost, int MinRemainingShelfDays, decimal? CurrentSellingPriceBase, bool IsCostAboveSellingPrice)`
+   - `PurchaseOrderSummaryItemDto(Guid PurchaseOrderId, Guid OrganizationId, Guid BranchId, string BranchName, Guid SupplierId, string SupplierCode, string SupplierLegalName, string PoNo, PurchaseOrderStatus Status, DateOnly? ExpectedOn, string CurrencyCode, decimal Subtotal, decimal TaxTotal, decimal AdditionalCosts, decimal TotalAmount, decimal PaidAmount, decimal OutstandingAmount, decimal EffectivePayableAmount, decimal EffectiveOutstandingAmount, PurchaseOrderPaymentStatus PaymentStatus, PurchaseOrderCreatedByType CreatedByType, bool IsFinanciallySettled, DateTimeOffset? OrderedAt, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt)`
+   - `PurchaseOrderDto(Guid PurchaseOrderId, Guid OrganizationId, Guid BranchId, string BranchName, Guid SupplierId, string SupplierCode, string SupplierLegalName, Guid CreatedByEmployeeId, string CreatedByEmployeeName, string PoNo, PurchaseOrderStatus Status, DateOnly? ExpectedOn, string CurrencyCode, decimal Subtotal, decimal TaxTotal, decimal AdditionalCosts, decimal TotalAmount, decimal PaidAmount, decimal OutstandingAmount, decimal EffectivePayableAmount, decimal ReturnedGoodsAmount, decimal EffectiveOutstandingAmount, decimal OverpaidCreditAmount, bool IsFinanciallySettled, PurchaseOrderPaymentStatus PaymentStatus, PurchaseOrderCreatedByType CreatedByType, DateTimeOffset? OrderedAt, long RowVersion, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<PurchaseOrderLineDto> Lines)`
+   - `PurchaseOrderQueryFilter(Guid? BranchId = null, Guid? SupplierId = null, PurchaseOrderStatus? Status = null, PurchaseOrderPaymentStatus? PaymentStatus = null, bool? ReceivableOnly = null, string? Search = null, DateOnly? FromDate = null, DateOnly? ToDate = null, int Page = 1, int PageSize = 25)` *(when `receivable_only == true`, filters to `ORDERED` and `PARTIALLY_RECEIVED` POs in one request!)*
 
 3. **Create `src/PharmacyERP.Application/Features/Purchasing/DTOs/PurchaseOrderSummaryDtos.cs`:**
    - `PurchaseOrderSummaryFilter(Guid? BranchId = null, Guid? SupplierId = null)`
@@ -161,17 +166,24 @@ All DTOs use global `JsonNamingPolicy.SnakeCaseLower`, string-only enums (`allow
    - `ExistsByTaxRegistrationNumberAsync(Guid organizationId, string taxRegistrationNumber, Guid? excludeSupplierId = null, CancellationToken ct = default)`
    - `GetPagedAsync(Guid organizationId, SupplierQueryFilter filter, CancellationToken ct)` (`AsNoTracking()`, filter `is_active`, case-insensitive `search` on `supplier_code`, `legal_name`, `tax_registration_number`, `phone`, `contact_email`; deterministic ordering `LegalName ASC, SupplierId ASC`; returns `PagedResult<Supplier>`).
    - `AddAsync(Supplier supplier, CancellationToken ct)`
+   - **Also create `ISupplierProductRepository` & `SupplierProductRepository`** (`SupplierProductRepository.cs` under `Infrastructure/Persistence/Repositories/Purchasing/`):
+     - `GetBySupplierAndProductForUpdateAsync(Guid organizationId, Guid supplierId, Guid productId, CancellationToken ct)`
+     - `GetPagedBySupplierAsync(Guid organizationId, Guid supplierId, SupplierProductQueryFilter filter, CancellationToken ct)` (`AsNoTracking()`, joins `Product` & `ProductUom`, ordered `IsPreferred DESC, ProductName ASC, SupplierProductId ASC`)
+     - `GetOptionsByProductAsync(Guid organizationId, Guid productId, CancellationToken ct)` (`AsNoTracking()`, joins `Supplier` & `ProductUom`, filters active links + active suppliers, ordered **`IsPreferred DESC`, effective base cost `ASC`, `EffectiveLeadTimeDays ASC`, `SupplierCode ASC`**)
+     - `HasHistoricalPoReferenceAsync(Guid organizationId, Guid supplierId, Guid productId, CancellationToken ct)` (guards `DELETE` when historical PO lines exist -> `409 CONFLICT`)
+     - `UpsertLastPurchasedCostsAsync(Guid organizationId, Guid supplierId, IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)> lines, DateTimeOffset purchasedAt, CancellationToken ct)` (auto-updates `last_purchased_unit_cost` & `last_purchased_at` on `APPROVED`/`ORDERED` — creating an active mapping only if already linked OR upserting cleanly without mutating any historical PO!)
+     - `AddAsync(SupplierProduct entity, CancellationToken ct)` / `Remove(SupplierProduct entity)`
 
 2. **Create `src/PharmacyERP.Application/Features/Purchasing/Repositories/Interfaces/IPurchaseOrderRepository.cs` & `src/PharmacyERP.Infrastructure/Persistence/Repositories/Purchasing/PurchaseOrderRepository.cs`:**
-   - `GetByIdWithDetailsAsync(Guid organizationId, Guid purchaseOrderId, CancellationToken ct)` (`AsNoTracking()` + `AsSplitQuery()` loading PO, `Lines` ordered by `PoLineId ASC`, and projections/joins for `SupplierCode`, `SupplierLegalName`, `BranchName`, `CreatedByEmployeeName`, and per-line `ProductSku`, `ProductName`, `UomCode` — **preserving historical deactivated suppliers/products/UOMs/employees**).
+   - `GetByIdWithDetailsAsync(Guid organizationId, Guid purchaseOrderId, CancellationToken ct)` (`AsNoTracking()` + `AsSplitQuery()` loading PO, `Lines` ordered by `PoLineId ASC`, and projections/joins for `SupplierCode`, `SupplierLegalName`, `BranchName`, `CreatedByEmployeeName`, per-line `ProductSku`, `ProductName`, `UomCode`, current base selling price from active base/sellable `ProductUom.SaleUnitPrice / ConversionToBase`, and `returned_goods_amount` summed from `POSTED` `VENDOR_RETURN_LINE`s linked to this PO's lines — **preserving historical deactivated suppliers/products/UOMs/employees**).
    - `GetByIdForUpdateAsync(Guid organizationId, Guid purchaseOrderId, CancellationToken ct)` (locks `purchasing."PURCHASE_ORDER"` row with `FOR UPDATE` inside active transaction on PostgreSQL and loads tracked `Lines` so concurrent patch/approve/order/cancel serialize cleanly).
-   - `GetPagedAsync(Guid organizationId, PurchaseOrderQueryFilter filter, IReadOnlyCollection<Guid>? allowedBranchIds, CancellationToken ct)` (`AsNoTracking()`, enforces `allowedBranchIds` when non-null for `ASSIGNED` scope, filters `branch_id`, `supplier_id`, `status`, `payment_status`, `search` on `po_no`/supplier name, `from_date`/`to_date` against `created_at` in `Organization.TimeZoneId` or `expected_on`, deterministic ordering `CreatedAt DESC, PurchaseOrderId DESC`, zero N+1).
-   - `GetSummaryKpisAsync(Guid organizationId, Guid? branchId, Guid? supplierId, IReadOnlyCollection<Guid>? allowedBranchIds, DateOnly organizationBusinessDate, CancellationToken ct)` — single aggregate SQL/EF query returning exact KPI counts & sum:
+   - `GetPagedAsync(Guid organizationId, PurchaseOrderQueryFilter filter, IReadOnlyCollection<Guid>? allowedBranchIds, CancellationToken ct)` (`AsNoTracking()`, enforces `allowedBranchIds` when non-null for `ASSIGNED` scope, supports `receivable_only == true` filtering to `ORDERED` & `PARTIALLY_RECEIVED`, filters `branch_id`, `supplier_id`, `status`, `payment_status`, `search` on `po_no`/supplier name, `from_date`/`to_date`, computes `effective_payable_amount` & `effective_outstanding_amount` via `PurchaseOrderFinancialCalculator`, deterministic ordering `CreatedAt DESC, PurchaseOrderId DESC`, zero N+1).
+   - `GetSummaryKpisAsync(Guid organizationId, Guid? branchId, Guid? supplierId, IReadOnlyCollection<Guid>? allowedBranchIds, DateOnly organizationBusinessDate, CancellationToken ct)` — returns exact KPI counts & sum:
      - `OpenPoCount`: `status IN (DRAFT, APPROVED, ORDERED, PARTIALLY_RECEIVED)`
      - `PendingApprovalCount`: `status == DRAFT`
      - `AwaitingReceiptCount`: `status IN (ORDERED, PARTIALLY_RECEIVED)`
      - `OverdueExpectedCount`: `status IN (APPROVED, ORDERED, PARTIALLY_RECEIVED)` AND `expected_on != null && expected_on < organizationBusinessDate`
-     - `TotalUnpaidPayableAmount`: `SUM(total_amount - paid_amount)` where `status != CANCELLED && status != DRAFT && paid_amount < total_amount`
+     - `TotalUnpaidPayableAmount`: `SUM(effective_outstanding_amount)` computed via `PurchaseOrderFinancialCalculator` across non-`DRAFT`, non-`CANCELLED` POs (so cancelled remainders on `CLOSED` POs are **excluded** from unpaid payable balance!).
    - `GenerateNextPoNoAsync(Guid organizationId, DateOnly businessDate, CancellationToken ct)` (collision-safe unique `po_no` `<= 40` chars, e.g. `PO-YYYYMMDD-<6hex>` or org-scoped sequential format).
    - `AddAsync(PurchaseOrder purchaseOrder, CancellationToken ct)`
    - Reuse existing `IOrganizationRepository.GetByIdAsync`, `IBranchRepository`, `IProductRepository`, and `IProductUomRepository.GetByIdsAsync` in the service layer (do not duplicate Catalog/Identity queries inside Purchasing repositories).
@@ -223,6 +235,12 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/ISup
        - `"purchasing.supplier.created"`
        - `"purchasing.supplier.updated"` (includes full supplier snapshot payload so `AS3-06` `BranchSyncApplier` can upsert `SUPPLIER` deterministically on `BranchLocal`).
 
+3. **Create `ISupplierProductService` & `SupplierProductService`** (Cloud-only Admin writes / Read-on-Both; NO BranchLocal offline sync!):
+   - `GetSupplierProductsAsync(Guid supplierId, SupplierProductQueryFilter filter, CancellationToken ct)` (`Both`, `PurchasingReadAccess`, explicit `IUnitOfWork` read tx).
+   - `GetProductSuppliersAsync(Guid productId, CancellationToken ct)` (`Both`, `PurchasingReadAccess`, verifies product exists `404`, returns `IReadOnlyList<ProductSupplierOptionDto>` sorted `is_preferred DESC`, effective base cost `ASC`, `effective_lead_time_days ASC`).
+   - `UpsertSupplierProductAsync(Guid supplierId, Guid productId, UpsertSupplierProductRequest request, CancellationToken ct)` (`Cloud`-only `404` on BL, `Admin`-only `403`, validates active supplier, active product, active purchasable `default_product_uom_id` belonging to `productId`, `unit_cost_entered >= 0`, idempotency `"purchasing.supplier-products.upsert"`, audit `"SUPPLIER_PRODUCT_UPSERTED"`, outbox `"purchasing.supplier.updated"` / `"purchasing.supplier_product.upserted"` so Canonical feeds refresh).
+   - `DeleteSupplierProductAsync(Guid supplierId, Guid productId, string idempotencyKey, CancellationToken ct)` (`Cloud`-only, `Admin`-only, idempotency `"purchasing.supplier-products.delete"`, checks `HasHistoricalPoReferenceAsync` -> `409 CONFLICT` if referenced [instructing soft deactivation via `PUT is_active=false`], otherwise deletes & audits `"SUPPLIER_PRODUCT_DELETED"`).
+
 ### 4. Mandatory Unit & Integration Tests
 - Add `tests/PharmacyERP.UnitTests/Purchasing/SupplierServiceTests.cs`:
   - Happy paths: create, partial patch (preserving unmodified fields), status toggle active <-> inactive, replay idempotency returning cached `SupplierDto` without duplicate insert.
@@ -257,7 +275,9 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
      - Validate `Product` exists & `IsActive == true` (`422` if inactive/missing); validate `ProductUom` belongs to `Product`, `IsActive == true`, and `IsPurchasable == true` (`422` `field: "lines[i].product_uom_id"`).
      - `conversion_snapshot = uom.ConversionToBase` (`> 0`).
      - `ordered_qty_base = Math.Round(entered_ordered_qty * conversion_snapshot, 4, MidpointRounding.AwayFromZero)`.
-     - `unit_cost_base = Math.Round(unit_cost_entered / conversion_snapshot, 4, MidpointRounding.AwayFromZero)`.
+     - `unit_cost_base = Math.Round(unit_cost_entered / conversion_snapshot, 4, MidpointRounding.AwayFromZero)` (**explicitly allow `unit_cost_entered == 0m`** for bonus / free-goods lines!).
+     - Margin alert (dynamic, zero DB change): resolve `current_selling_price_base` from the product's active base UOM `SaleUnitPrice` (or fallback active sellable UOM `Math.Round(saleUnitPrice / conversionToBase, 4, MidpointRounding.AwayFromZero)`), setting `is_cost_above_selling_price = currentSellingPriceBase.HasValue && unitCostBase > currentSellingPriceBase.Value`.
+     - Financial safety projection via shared `PurchaseOrderFinancialCalculator.Compute(po, returnedGoodsAmount)` populating `effective_payable_amount`, `returned_goods_amount`, `effective_outstanding_amount`, `overpaid_credit_amount`, and `is_financially_settled`.
      - `gross = entered_ordered_qty * unit_cost_entered`; `line_total = Math.Round(gross - discount_amount, 2, MidpointRounding.AwayFromZero)` (net of discount, excluding tax; reject if `< 0`).
      - `tax_rate_snapshot = product.TaxRate`; `tax_amount = Math.Round(line_total * tax_rate_snapshot, 2, MidpointRounding.AwayFromZero)`.
      - `min_remaining_shelf_days`: if `product.LotTrackingRequired == false`, force `0`; else use `requested.MinRemainingShelfDays ?? 90` (`>= 0`).
@@ -321,12 +341,14 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
    - Defense-in-depth role check: require `Admin` (`403 FORBIDDEN` for `Pharmacist`/`Cashier`).
    - Verify `po` exists (`404`), `_currentUser.CanAccessBranch(po.BranchId)` (`403 FORBIDDEN_BRANCH`), and `po.Lines.Count > 0`.
    - Allow ONLY `DRAFT -> APPROVED`; any other status -> **`409 INVALID_STATE_TRANSITION`**.
+   - Auto-capture last purchased cost: call `ISupplierProductRepository.UpsertLastPurchasedCostsAsync(orgId, po.SupplierId, nonZeroCostLines, now, ct)` inside the same transaction so `SUPPLIER_PRODUCT.last_purchased_unit_cost` & `last_purchased_at` stay current (skipping `0m` bonus lines so free goods never overwrite real agreed pricing, and NEVER mutating historical POs!).
    - Idempotency scope: `"purchasing.po.approve"`.
    - Audit `"PO_APPROVED"`; outbox `"purchasing.po.approved"` (`branchId: po.BranchId`, full PO header + lines snapshot).
 
 2. **`OrderAsync(Guid purchaseOrderId, OrderPurchaseOrderRequest request, CancellationToken ct)` (`PurchasingOperationsAccess`):**
    - Verify `po` exists (`404`), `_currentUser.CanAccessBranch(po.BranchId)` (`403 FORBIDDEN_BRANCH`), and supplier is still active (`422` if deactivated before ordering).
    - Allow ONLY `APPROVED -> ORDERED` (sets `OrderedAt = _dateTimeProvider.UtcNow`); any other status -> **`409 INVALID_STATE_TRANSITION`**.
+   - Refresh `ISupplierProductRepository.UpsertLastPurchasedCostsAsync` for non-zero cost lines inside the same transaction.
    - Idempotency scope: `"purchasing.po.order"`.
    - Audit `"PO_ORDERED"`; outbox `"purchasing.po.ordered"` (`branchId: po.BranchId`, **MUST include complete `PurchaseOrder` + `PurchaseOrderLine` snapshot** so `AS3-06` `BranchSyncApplier` materializes the ordered PO on `BranchLocal` for offline receiving!).
 
@@ -351,11 +373,11 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
 
 ---
 
-## Task `YA3-07`: Controllers (`13` Endpoints), Modular DI Wiring & Incremental OpenAPI Sync
+## Task `YA3-07`: Controllers (`17` Endpoints), Modular DI Wiring & Incremental OpenAPI Sync
 
 ### 1. Task Header
 - **Task ID:** `YA3-07`
-- **Title:** `SuppliersController`, `PurchaseOrdersController.Orders`, DI Wiring & Incremental OpenAPI Sync
+- **Title:** `SuppliersController`, `SupplierProductsController`, `PurchaseOrdersController.Orders`, DI Wiring & Incremental OpenAPI Sync
 - **Base Branch:** `stage3-dev`
 - **Feature Branch:** `stage3/yassin/ya3-07-controllers-di-and-openapi`
 - **Execution Command:** Execute via `/execute-stage-task` applying `@.agent/rules/00-backend-guardrails.md` and `@.agent/skills/pharmacy-backend-engineering/SKILL.md`.
@@ -374,8 +396,14 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
    - `PATCH "{id:guid}"` (`PurchasingAdminAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 SupplierDto`
    - `PATCH "{id:guid}/status"` (`PurchasingAdminAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 SupplierDto`
 
+1b. **Create `src/PharmacyERP.Api/Controllers/SupplierProductsController.cs`** (`[ApiController]`, `[Route("api/v1")]`, `[Authorize]` — **`4` endpoints**, ZERO edits to Stage 1 `ProductsController.cs`!):
+   - `GET "suppliers/{id:guid}/products"` (`PurchasingReadAccess`, `[FromQuery(Name = "search")]`, `"is_active"`, `"is_preferred"`, `"page" = 1`, `"page_size" = 25`) -> `200 PagedResult<SupplierProductDto>`
+   - `PUT "suppliers/{id:guid}/products/{productId:guid}"` (`PurchasingAdminAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 SupplierProductDto`
+   - `DELETE "suppliers/{id:guid}/products/{productId:guid}"` (`PurchasingAdminAccess`, `[FromHeader(Name = "Idempotency-Key")]`) -> `204 No Content`
+   - `GET "products/{id:guid}/suppliers"` (`PurchasingReadAccess`) -> `200 IReadOnlyList<ProductSupplierOptionDto>`
+
 2. **Create `src/PharmacyERP.Api/Controllers/PurchaseOrdersController.Orders.cs`** (`public partial class PurchaseOrdersController` — **`8` endpoints**, injecting services via `[FromServices]`):
-   - `GET ""` (`PurchasingReadAccess`, `[FromQuery(Name = "branch_id")]`, `"supplier_id"`, `"status"`, `"payment_status"`, `"search"`, `"from_date"`, `"to_date"`, `"page" = 1`, `"page_size" = 25`) -> `200 PagedResult<PurchaseOrderSummaryItemDto>`
+   - `GET ""` (`PurchasingReadAccess`, `[FromQuery(Name = "branch_id")]`, `"supplier_id"`, `"status"`, `"payment_status"`, **`"receivable_only"`**, `"search"`, `"from_date"`, `"to_date"`, `"page" = 1`, `"page_size" = 25`) -> `200 PagedResult<PurchaseOrderSummaryItemDto>`
    - `GET "summary"` (`PurchasingReadAccess`, `[FromQuery(Name = "branch_id")]`, `"supplier_id"`) -> `200 PurchaseOrderSummaryDto`
    - `GET "{id:guid}"` (`PurchasingReadAccess`) -> `200 PurchaseOrderDto`
    - `POST ""` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `201 Created` + `Location: /api/v1/purchase-orders/{purchase_order_id}`
@@ -386,11 +414,11 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
    - Every mutating action resolves trimmed `Idempotency-Key` header taking precedence over body `request.IdempotencyKey`, returning `ApiResultMapper.ToMissingIdempotencyKeyResult(this, currentUser.TraceId)` (`400`) when blank in both, and declares complete `[ProducesResponseType]` attributes (`200`/`201`, `400`, `401`, `403`, `404`, `409`, `422`).
 
 3. **Wire Modular DI Pair (ONLY Yassin's pair — NEVER touch root `DependencyInjection.cs`):**
-   - `src/PharmacyERP.Application/Extensions/PurchasingCatalogAndOrdersDependencyInjection.cs`: register `ISupplierService -> SupplierService`, `IPurchaseOrderService -> PurchaseOrderService` (`Scoped`).
-   - `src/PharmacyERP.Infrastructure/Extensions/PurchasingCatalogAndOrdersDependencyInjection.cs`: register `ISupplierRepository -> SupplierRepository`, `IPurchaseOrderRepository -> PurchaseOrderRepository` (`Scoped`).
+   - `src/PharmacyERP.Application/Extensions/PurchasingCatalogAndOrdersDependencyInjection.cs`: register `ISupplierService -> SupplierService`, `ISupplierProductService -> SupplierProductService`, `IPurchaseOrderService -> PurchaseOrderService` (`Scoped`).
+   - `src/PharmacyERP.Infrastructure/Extensions/PurchasingCatalogAndOrdersDependencyInjection.cs`: register `ISupplierRepository -> SupplierRepository`, `ISupplierProductRepository -> SupplierProductRepository`, `IPurchaseOrderRepository -> PurchaseOrderRepository` (`Scoped`).
 
 4. **Incremental Contract-First Sync (Rebase Rule):**
-   - Add the `13` new `(Path, Method)` entries to `ExpectedLiveEndpoints` in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs` (ZERO edits to any of the `76` Stage 1+2 entries!).
+   - Add the `17` new `(Path, Method)` entries to `ExpectedLiveEndpoints` in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs` (ZERO edits to any of the `76` Stage 1+2 entries!).
    - Rebase onto latest `origin/stage3-dev` before regenerating snapshot:
      ```powershell
      $env:UPDATE_OPENAPI_SNAPSHOT="true"
@@ -398,7 +426,7 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
      Remove-Item Env:UPDATE_OPENAPI_SNAPSHOT
      dotnet test tests/PharmacyERP.IntegrationTests/PharmacyERP.IntegrationTests.csproj --filter ContractsArtifactSyncTests
      ```
-   - Append the `13` endpoints to `apps/erp-backend/contracts/README.md`.
+   - Append the `17` endpoints to `apps/erp-backend/contracts/README.md`.
 
 ### 4. Mandatory Unit & Integration Tests
 - `ContractsArtifactSyncTests` passes `100%` without `UPDATE_OPENAPI_SNAPSHOT`.
@@ -406,7 +434,7 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
 
 ### 5. Verification & Arabic Explanation Gate
 - Run `dotnet build PharmacyERP.sln --no-restore` (`0 Error(s), 0 Warning(s)`) and `dotnet test PharmacyERP.sln --no-restore` (`0 Failed, 0 Skipped`).
-- Provide a concise **Arabic debrief** listing all `13` wired endpoints and confirming OpenAPI parity.
+- Provide a concise **Arabic debrief** listing all `17` wired endpoints and confirming OpenAPI parity.
 
 ---
 
@@ -428,10 +456,13 @@ Extend `IPurchaseOrderService` and `PurchaseOrderService` with the 3 Cloud lifec
 ### 3. Exhaustive Implementation Specification
 Create `tests/PharmacyERP.IntegrationTests/Api/SuppliersAndPurchaseOrdersEndpointsTests.cs` running against real PostgreSQL (`ThrowawayPostgresDatabaseProvisioner` with `erp_it_app` + `FORCE RLS` — NO mocked DBs, NO tautologies):
 
-1. **Supplier End-to-End & Constraints:**
+1. **Supplier & Supplier Product Catalog End-to-End & Constraints:**
    - `POST /api/v1/suppliers` (`201` + `Location`), `GET`, `PATCH`, `PATCH /status`, duplicate `supplier_code` -> `409`, duplicate non-null `tax_registration_number` -> `409`, multiple `null` tax numbers allowed, `Address` flattened `address_*` round-trip.
-2. **Purchase Order Lifecycle & Landed Cost Persistence:**
-   - `POST /api/v1/purchase-orders` (`201` + `Location`) with 3 lines and `additional_costs = 10.00m` -> verify persisted `allocated_additional_cost` sums to exact `10.00m` with residual cent on largest `po_line_id`.
+   - `PUT /api/v1/suppliers/{id}/products/{productId}`, `GET /suppliers/{id}/products`, `GET /products/{id}/suppliers` (verify `is_preferred DESC`, cost `ASC`, lead time `ASC` ordering), auto-capture of `last_purchased_unit_cost` on `POST /purchase-orders/{id}/approve` (without altering `0`-cost bonus lines or historical POs), and `DELETE` (`204` unreferenced vs `409` referenced).
+2. **Purchase Order Lifecycle, Bonus Lines, Margin Alert, `receivable_only` & Landed Cost Persistence:**
+   - `POST /api/v1/purchase-orders` (`201` + `Location`) with 3 lines (including a `unit_cost_entered == 0m` bonus line & a high-cost line verifying `is_cost_above_selling_price == true` and `current_selling_price_base`) and `additional_costs = 10.00m` -> verify persisted `allocated_additional_cost` sums to exact `10.00m` with residual cent on largest `po_line_id`.
+   - `GET /api/v1/purchase-orders?receivable_only=true` returns ONLY `ORDERED` and `PARTIALLY_RECEIVED` POs.
+   - `GET /api/v1/purchase-orders/summary` uses `effective_outstanding_amount` (excluding cancelled remainders on `CLOSED` POs!).
    - `PATCH /api/v1/purchase-orders/{id}` succeeds on `DRAFT`, returns `409 INVALID_STATE_TRANSITION` after `approve`/`order`.
    - `POST /approve` (`Admin` -> `200`, `Pharmacist` -> `403 FORBIDDEN`), `POST /order` (`Pharmacist` -> `200`, emits `purchasing.po.ordered` outbox row), `POST /cancel` (`DRAFT`/`APPROVED` w/ `paid_amount = 0` -> `200`; `ORDERED` -> `409`).
    - `GET /api/v1/purchase-orders/summary` returns exact live KPI counts & unpaid payable total across multiple POs (including overdue `expected_on < today`).
@@ -448,4 +479,4 @@ Create `tests/PharmacyERP.IntegrationTests/Api/SuppliersAndPurchaseOrdersEndpoin
 
 ### 5. Verification & Arabic Explanation Gate
 - Run `dotnet build PharmacyERP.sln --no-restore` (`0 Error(s), 0 Warning(s)`) and `dotnet test PharmacyERP.sln --no-restore` (`100% Passed, 0 Failed, 0 Skipped`).
-- Provide a concise **Arabic debrief** confirming Yassin's entire Stage 3 track (`YA3-01`..`YA3-08`, `13` endpoints) is complete and ready to merge into `stage3-dev`!
+- Provide a concise **Arabic debrief** confirming Yassin's entire Stage 3 track (`YA3-01`..`YA3-08`, `17` endpoints) is complete and ready to merge into `stage3-dev`!

@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **[NON-LIVE PREVIEW — Target: `stage3-dev` (`AH3-05`)]**
 > This document and [`schemas/purchasing.json`](./schemas/purchasing.json) describe the **locked Stage 3 Purchasing wire contract** for **Frontend (`apps/erp-frontend`)** and **Brain (`apps/brain`)** planning and integration preparation.
-> **Live CI & Runtime Notice:** `openapi.erp.yaml`, `schemas/canonical-capabilities.schema.json`, `schemas/canonical.json`, `README.md`, and `FRONTEND.md` intentionally remain locked on the verified Stage 1 + Stage 2 runtime (**`76` live endpoints**, `stage: 2`) until Backend Stage 3 controllers merge and **`AH3-05`** promotes all **`102` live endpoints** (`76` untouched Stage 1+2 + `26` Stage 3) and `stage: 3` capabilities atomically.
+> **Live CI & Runtime Notice:** `openapi.erp.yaml`, `schemas/canonical-capabilities.schema.json`, `schemas/canonical.json`, `README.md`, and `FRONTEND.md` intentionally remain locked on the verified Stage 1 + Stage 2 runtime (**`76` live endpoints**, `stage: 2`) until Backend Stage 3 controllers merge and **`AH3-05`** promotes all **`107` live endpoints** (`76` untouched Stage 1+2 + `31` Stage 3) and `stage: 3` capabilities atomically.
 
 ---
 
@@ -18,7 +18,7 @@
 
 ---
 
-## 2. Complete Stage 3 Endpoint Catalog (`26` New Operations -> `102` Total Live After `AH3-05`)
+## 2. Complete Stage 3 Endpoint Catalog (`31` New Operations -> `107` Total Live After `AH3-05`)
 
 ### Tiered Purchasing RBAC Summary
 - **`Cashier`:** Strictly **Denied (`403 FORBIDDEN`)** on EVERY Stage 3 Purchasing & Canonical endpoint.
@@ -36,7 +36,7 @@
 | 79 | `GET /api/v1/suppliers/{id}` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | — | `200` `SupplierDto` |
 | 80 | `PATCH /api/v1/suppliers/{id}` | **Cloud** (`404` BL) | `PurchasingAdminAccess` (`Admin`) | H/B | — | `200` `SupplierDto` |
 | 81 | `PATCH /api/v1/suppliers/{id}/status` | **Cloud** (`404` BL) | `PurchasingAdminAccess` (`Admin`) | H/B | — | `200` `SupplierDto` |
-| 82 | `GET /api/v1/purchase-orders` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | `branch_id?`, `supplier_id?`, `status?`, `payment_status?`, `search?`, `from_date?`, `to_date?`, `page=1`, `page_size=25` | `200` `PurchaseOrderPagedResult` |
+| 82 | `GET /api/v1/purchase-orders` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | `branch_id?`, `supplier_id?`, `status?`, `payment_status?`, `receivable_only?`, `search?`, `from_date?`, `to_date?`, `page=1`, `page_size=25` | `200` `PurchaseOrderPagedResult` |
 | 83 | `GET /api/v1/purchase-orders/summary` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | `branch_id?`, `supplier_id?` | `200` `PurchaseOrderSummaryDto` |
 | 84 | `GET /api/v1/purchase-orders/{id}` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | — | `200` `PurchaseOrderDto` |
 | 85 | `POST /api/v1/purchase-orders` | **Cloud** (`404` BL) | `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) | H/B | — | `201` + `Location` `PurchaseOrderDto` |
@@ -57,7 +57,19 @@
 | 100 | `GET /api/v1/canonical/suppliers` | **Cloud** (`404` BL) | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) | No | `organization_id`, `updated_since?`, `cursor?`, `limit=100` | `200` `CanonicalSupplierPagedResult` |
 | 101 | `GET /api/v1/canonical/purchase-orders` | **Cloud** (`404` BL) | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) | No | `organization_id`, `branch_id?`, `status?`, `updated_since?`, `cursor?`, `limit=100` | `200` `CanonicalPurchaseOrderPagedResult` |
 | 102 | `POST /api/v1/canonical/purchase-orders/drafts` | **Cloud** (`404` BL) | `CanonicalDraftPoWrite` (`Admin`, `Pharmacist`) | H/B | — | `201` + `Location` `CanonicalDraftPurchaseOrderResponse` |
+| 103 | `GET /api/v1/suppliers/{id}/products` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | `search?`, `is_active?`, `is_preferred?`, `page=1`, `page_size=25` | `200` `SupplierProductPagedResult` |
+| 104 | `PUT /api/v1/suppliers/{id}/products/{productId}` | **Cloud** (`404` BL) | `PurchasingAdminAccess` (`Admin`) | H/B | — | `200` `SupplierProductDto` |
+| 105 | `DELETE /api/v1/suppliers/{id}/products/{productId}` | **Cloud** (`404` BL) | `PurchasingAdminAccess` (`Admin`) | Header | — *(`409` if referenced by POs)* | `204 No Content` |
+| 106 | `GET /api/v1/products/{id}/suppliers` | Both | `PurchasingReadAccess` (`Admin`, `Pharmacist`) | No | — *(sorted preferred -> cost -> lead time)* | `200` `ProductSupplierOptionDto[]` |
+| 107 | `PATCH /api/v1/vendor-returns/{id}` | **BranchLocal** (`404` Cloud) | `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) | H/B | — *(DRAFT-only)* | `200` `VendorReturnDto` |
 | *(48)* | `GET /api/v1/canonical/capabilities` *(Updated in S3)* | Both | Public (`[AllowAnonymous]`) | No | — | `200` (`stage: 3`; `Cloud`: `7` reads / `3` writes; `BranchLocal`: `[]`/`[]`) |
+
+### Key Pharmacist & Accounting Enhancements Included
+- **Supplier Product Catalog (`SUPPLIER_PRODUCT`, Cloud-only, no BranchLocal sync):** Manual agreed `unit_cost_entered` + auto-captured `last_purchased_unit_cost` on PO `APPROVED`/`ORDERED` (never mutating historical POs).
+- **Accounting Safety After `cancel-remaining` (`CLOSED`):** `PurchaseOrderDto` exposes `effective_payable_amount`, `returned_goods_amount`, `effective_outstanding_amount`, `overpaid_credit_amount`, and `is_financially_settled`; `POST /api/v1/supplier-payments` strictly caps payment at `effective_outstanding_amount` (`409` if exceeded); `GET /purchase-orders/summary` sums `effective_outstanding_amount`.
+- **Margin Alert & Bonus Lines:** `PurchaseOrderLineDto` and `ReceiveLineDto` expose `current_selling_price_base` and `is_cost_above_selling_price`; `unit_cost_entered = 0` bonus/free-goods lines are explicitly supported.
+- **Receiving Date & Invoice Guard:** `manufactured_on <= received_on` AND `manufactured_on < expires_on` (`422`); optional `supplier_invoice_no` (`<= 60` chars) stored on `INVENTORY_TXN.supplier_invoice_no`.
+- **GS1 DataMatrix Receiving Readiness:** Verified live `GET /api/v1/products/resolve-barcode` already returns `200 OK` with `product`, `batch_number`, `expires_on`, and `matched_batch: null` for newly scanned incoming lots before receiving!
 
 ---
 
@@ -67,12 +79,12 @@ All Stage 3 preview schemas live inside [`schemas/purchasing.json`](./schemas/pu
 
 | Area | Request `$defs` | Response & Enum `$defs` | Preview Fixture |
 | :--- | :--- | :--- | :--- |
-| **Suppliers** | `CreateSupplierRequest`, `SupplierPatchRequest`, `SupplierStatusPatchRequest` | `SupplierDto`, `SupplierPagedResult` | [`fixtures/supplier.json`](./fixtures/supplier.json) |
+| **Suppliers & Catalog** | `CreateSupplierRequest`, `SupplierPatchRequest`, `SupplierStatusPatchRequest`, `UpsertSupplierProductRequest` | `SupplierDto`, `SupplierPagedResult`, `SupplierProductDto`, `SupplierProductPagedResult`, `ProductSupplierOptionDto` | [`fixtures/supplier.json`](./fixtures/supplier.json) |
 | **Purchase Orders** | `CreatePurchaseOrderRequest`, `PurchaseOrderLineRequest`, `PurchaseOrderPatchRequest`, `ApprovePurchaseOrderRequest`, `OrderPurchaseOrderRequest`, `CancelPurchaseOrderRequest` | `PurchaseOrderStatus`, `PurchaseOrderPaymentStatus`, `PurchaseOrderCreatedByType`, `PurchaseOrderLineDto`, `PurchaseOrderSummaryItemDto`, `PurchaseOrderDto`, `PurchaseOrderPagedResult`, `PurchaseOrderSummaryDto` | [`fixtures/purchase-order.json`](./fixtures/purchase-order.json) |
 | **One-Step Receiving** | `ReceivePurchaseOrderRequest`, `ReceiveLineRequest`, `CancelPurchaseOrderRemainingRequest` | `PurchaseReceiptResultDto`, `ReceiveLineDto`, `CancelRemainingPurchaseOrderResultDto` | — |
 | **Supplier Payments** | `RecordSupplierPaymentRequest` | `SupplierPaymentDto`, `SupplierPaymentPagedResult` | — |
-| **Vendor Returns** | `CreateVendorReturnRequest`, `VendorReturnLineRequest`, `CancelVendorReturnRequest`, `PostVendorReturnRequest` | `VendorReturnStatus`, `VendorReturnLineDto`, `VendorReturnSummaryDto`, `VendorReturnDto`, `VendorReturnPagedResult` | [`fixtures/vendor-return.json`](./fixtures/vendor-return.json) |
-| **Canonical Stage 3** | `CanonicalDraftPurchaseOrderRequest`, `CanonicalDraftPurchaseOrderLineRequest` | `CanonicalSupplierDto`, `CanonicalSupplierPagedResult`, `CanonicalPurchaseOrderDto`, `CanonicalPurchaseOrderLineDto`, `CanonicalPurchaseOrderPagedResult`, `CanonicalDraftPurchaseOrderResponse` | — |
+| **Vendor Returns** | `CreateVendorReturnRequest`, `VendorReturnLineRequest`, `VendorReturnPatchRequest`, `CancelVendorReturnRequest`, `PostVendorReturnRequest` | `VendorReturnStatus`, `VendorReturnLineDto`, `VendorReturnSummaryDto`, `VendorReturnDto`, `VendorReturnPagedResult` | [`fixtures/vendor-return.json`](./fixtures/vendor-return.json) |
+| **Canonical Stage 3** | `CanonicalDraftPurchaseOrderRequest`, `CanonicalDraftPurchaseOrderLineRequest` | `CanonicalSupplierDto`, `CanonicalSupplierProductDto`, `CanonicalSupplierPagedResult`, `CanonicalPurchaseOrderDto`, `CanonicalPurchaseOrderLineDto`, `CanonicalPurchaseOrderPagedResult`, `CanonicalDraftPurchaseOrderResponse` | — |
 
 ---
 
@@ -90,19 +102,19 @@ Brain's tool schema ([`ai-output/schemas/brain/create_purchase_order_args.schema
 | Caller active branch context | `branch_id` *(optional)* | Auto-resolved if caller has 1 authorized branch; required if caller has `ALL` or >1 branches (`422` if ambiguous) |
 | `args.lines[].product_id` | `lines[].product_id` *(required)* | Active product in caller's org (`1..50` lines) |
 | `args.lines[].quantity` | `lines[].quantity` *(required, `> 0`)* | Normalized to base UOM via resolved `product_uom_id` |
-| *(Optional)* | `lines[].product_uom_id` *(optional)* | Defaults to the product's active purchasable base UOM when omitted |
-| *(Optional)* | `lines[].unit_cost_entered` *(optional)* | Defaults to current average/last unit cost or `0` draft placeholder when omitted (human reviews before `Approve`) |
+| *(Optional)* | `lines[].product_uom_id` *(optional)* | Defaults to active `SUPPLIER_PRODUCT.default_product_uom_id` if mapped, else active purchasable base UOM |
+| *(Optional)* | `lines[].unit_cost_entered` *(optional)* | Defaults to active `SUPPLIER_PRODUCT` (`unit_cost_entered` / `last_purchased_unit_cost`) if mapped, else `0` draft placeholder for human review |
 
 - **Strict AI Safety Boundary:** `POST /api/v1/canonical/purchase-orders/drafts` creates **`DRAFT` POs ONLY** (`created_by_type = AI_ASSISTED`), requires a human `Admin`/`Pharmacist` JWT (`CanonicalReader` and `Cashier` receive `403 FORBIDDEN`), and **never** approves, orders, receives, pays, or transmits to suppliers. Returns `201 Created` + `Location: /api/v1/purchase-orders/{id}` with `write_result.status = "succeeded"`.
 
 ### 4.2 Canonical Read Feeds (`GET /api/v1/canonical/suppliers` & `/purchase-orders`)
 - Both feeds run on **`Cloud`** only, accept `CanonicalRead` (`Admin`, `Pharmacist`, or read-only `.NET` `CanonicalReader` service token), require `organization_id` matching the JWT (`403` on mismatch), and use the unified **`CanonicalOutboxCursor`** (`m: "ks"` -> `m: "seq"`) + `PagedResult<T>` envelope shared with Stage 1 & Stage 2 feeds.
-- `CanonicalSupplierDto` is strictly **non-PII** (omits `contact_email`, `phone`, and street `address`).
+- `CanonicalSupplierDto` is strictly **non-PII** (omits `contact_email`, `phone`, and street `address`) and exposes non-PII `products[]` (`CanonicalSupplierProductDto` from `SUPPLIER_PRODUCT`) for Brain supplier ranking.
 
 ---
 
 ## 5. Promotion Timeline (`AH3-05`)
 Once Backend Stage 3 implementation tasks (`YA3-08`, `EH3-08`, `AS3-08`, `AH3-04`) merge into `stage3-dev`, **`AH3-05`** will promote these preview contracts into live artifacts in one atomic PR:
-1. `apps/erp-backend/contracts/openapi.v1.json` & repo-root `contracts/openapi.erp.yaml` (`76` -> **`102` live operations**).
+1. `apps/erp-backend/contracts/openapi.v1.json` & repo-root `contracts/openapi.erp.yaml` (`76` -> **`107` live operations**).
 2. `schemas/canonical-capabilities.schema.json` (`stage: 2` -> **`stage: 3`**) & `schemas/canonical.json`.
 3. `contracts/README.md` & `contracts/FRONTEND.md` (marking `purchasing.json` and the 3 fixtures live).

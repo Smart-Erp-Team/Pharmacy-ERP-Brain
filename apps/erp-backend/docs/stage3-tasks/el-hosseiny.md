@@ -21,7 +21,7 @@
 - **Execution Command:** Execute via `/execute-stage-task` applying `@.agent/rules/00-backend-guardrails.md` and `@.agent/skills/pharmacy-backend-engineering/SKILL.md`.
 
 ### 2. Hard Prerequisites Checklist (BLOCKING GATE)
-- [ ] `AH3-01`, `AH3-02`, and `AH3-03` are merged into `origin/stage3-dev` (`purchasing` schema, `Stage3PurchasingAndSync` migration, `37`-table RLS, `PurchasingImmutabilityAndSourceConstraintSql`, `PurchasingReceivingAndReturnsDependencyInjection.cs` shell pair, `PurchaseOrdersController.cs` shell, `SyncPayloads.Purchasing.cs`, Tiered RBAC policies, and `RuntimeModeGuardMiddleware` updates are live).
+- [ ] `AH3-01`, `AH3-02`, and `AH3-03` are merged into `origin/stage3-dev` (`purchasing` schema, `Stage3PurchasingAndSync` + `Stage3SupplierCatalogAndReceivingMetadata` migrations, `38`-table RLS, `InventoryTxn.SupplierInvoiceNo`, `VendorReturn.UpdateDraftHeaderAndLines`, `PurchasingImmutabilityAndSourceConstraintSql`, `PurchasingReceivingAndReturnsDependencyInjection.cs` shell pair, `PurchaseOrdersController.cs` shell, `SyncPayloads.Purchasing.cs`, Tiered RBAC policies, and `RuntimeModeGuardMiddleware` updates are live).
 - [ ] PostgreSQL 16+ is running locally (`psql --version`, `pg_isready -h localhost -p 5432`) and `.NET 10 SDK` is installed.
 
 > **BLOCKING GATE RULE:** *If `AH3-03` is not yet merged into `stage3-dev` or local PostgreSQL is unavailable, STOP immediately and inform the developer in Arabic what must be merged/started first.*
@@ -84,15 +84,16 @@ Keep all DTOs self-contained in El-Hosseiny's files (zero compile-time dependenc
          string? OverrideReason = null);
      ```
      *(Wire rule matching `purchasing.json`: `entered_accepted_qty` defaults to `entered_qty` and `entered_rejected_qty` defaults to `0` when omitted; `entered_accepted_qty + entered_rejected_qty` MUST equal `entered_qty`. Server normalizes to base UOM via `conversion_snapshot` and verifies any optional client-supplied `*_qty_base` echoes match exact normalized values and `received_qty_base = accepted_qty_base + rejected_qty_base`.)*
-   - `ReceivePurchaseOrderRequest(Guid LocationId, DateOnly ReceivedOn, IReadOnlyList<ReceiveLineRequest> Lines, string? Note = null, string? IdempotencyKey = null)`
+   - `ReceivePurchaseOrderRequest(Guid LocationId, DateOnly ReceivedOn, IReadOnlyList<ReceiveLineRequest> Lines, string? SupplierInvoiceNo = null, string? Note = null, string? IdempotencyKey = null)`
    - `CancelPurchaseOrderRemainingRequest(string ReasonCode, string? Note = null, string? IdempotencyKey = null)`
-   - `ReceiveLineDto(Guid PoLineId, Guid ProductId, Guid ProductUomId, decimal EnteredQty, decimal EnteredAcceptedQty, decimal EnteredRejectedQty, decimal ConversionSnapshot, decimal ReceivedQtyBase, decimal AcceptedQtyBase, decimal RejectedQtyBase, decimal CumulativeReceivedQtyBase, decimal CumulativeRejectedQtyBase, decimal RemainingQtyBase, Guid? BatchId, string? BatchNumber, DateOnly? ExpiresOn, decimal ReleasedAdditionalCost, decimal IncomingUnitCostBase, decimal NewLocationBatchAvgCost)`
-   - `PurchaseReceiptResultDto(Guid PurchaseOrderId, string PoNo, PurchaseOrderStatus PurchaseOrderStatus, Guid? InventoryTxnId, string? TransactionNo, Guid LocationId, DateOnly ReceivedOn, DateTimeOffset PostedAt, string TraceId, IReadOnlyList<ReceiveLineDto> Lines)`
+   - `ReceiveLineDto(Guid PoLineId, Guid ProductId, Guid ProductUomId, decimal EnteredQty, decimal EnteredAcceptedQty, decimal EnteredRejectedQty, decimal ConversionSnapshot, decimal ReceivedQtyBase, decimal AcceptedQtyBase, decimal RejectedQtyBase, decimal CumulativeReceivedQtyBase, decimal CumulativeRejectedQtyBase, decimal RemainingQtyBase, Guid? BatchId, string? BatchNumber, DateOnly? ExpiresOn, decimal ReleasedAdditionalCost, decimal IncomingUnitCostBase, decimal NewLocationBatchAvgCost, decimal? CurrentSellingPriceBase, bool IsCostAboveSellingPrice)`
+   - `PurchaseReceiptResultDto(Guid PurchaseOrderId, string PoNo, PurchaseOrderStatus PurchaseOrderStatus, Guid? InventoryTxnId, string? TransactionNo, Guid LocationId, DateOnly ReceivedOn, string? SupplierInvoiceNo, DateTimeOffset PostedAt, string TraceId, IReadOnlyList<ReceiveLineDto> Lines)`
    - `CancelRemainingPurchaseOrderResultDto(Guid PurchaseOrderId, string PoNo, PurchaseOrderStatus Status, decimal TotalCancelledQtyBase, string ReasonCode, string? Note, DateTimeOffset ClosedAt, string TraceId)`
 
 2. **Create `src/PharmacyERP.Application/Features/Purchasing/DTOs/VendorReturnDtos.cs`** (aligned 100% with `contracts/schemas/purchasing.json`):
    - `VendorReturnLineRequest(Guid PurchaseOrderLineId, Guid BatchId, Guid LocationId, decimal QuantityBase, string ReasonCode)`
    - `CreateVendorReturnRequest(Guid SupplierId, Guid BranchId, IReadOnlyList<VendorReturnLineRequest> Lines, string? ReasonCode = null, string? Note = null, string? IdempotencyKey = null)` *(when header `reason_code` is omitted/null, server defaults persisted `VENDOR_RETURN.reason_code` from `lines[0].reason_code`.)*
+   - `VendorReturnPatchRequest(string? ReasonCode = null, string? Note = null, IReadOnlyList<VendorReturnLineRequest>? Lines = null, string? IdempotencyKey = null)` *(DRAFT-only edit; updates header `reason_code`/`note` and atomically replaces `lines` when supplied.)*
    - `CancelVendorReturnRequest(string? ReasonCode = null, string? Note = null, string? IdempotencyKey = null)`
    - `PostVendorReturnRequest(string? IdempotencyKey = null)`
    - `VendorReturnLineDto(Guid VendorReturnLineId, Guid PurchaseOrderLineId, Guid ProductId, string ProductSku, string ProductName, Guid BatchId, string BatchNumber, DateOnly? ExpiresOn, Guid LocationId, string LocationCode, decimal QuantityBase, decimal UnitCostSnapshot, string ReasonCode)`
@@ -102,9 +103,9 @@ Keep all DTOs self-contained in El-Hosseiny's files (zero compile-time dependenc
 
 3. **Create `src/PharmacyERP.Application/Features/Purchasing/Validators/PurchaseReceivingAndVendorReturnValidators.cs`:**
    - Emit **exact `snake_case` `ApiErrorDetailDto.Field`** values:
-     - Receive: `location_id` (non-empty), `received_on` (non-default date), `lines` (non-empty), `lines[i].po_line_id`, `lines[i].product_id`, `lines[i].product_uom_id`, `lines[i].entered_qty` (`> 0`), `lines[i].entered_accepted_qty` (`>= 0`), `lines[i].entered_rejected_qty` (`>= 0`, `accepted + rejected == entered_qty`), `lines[i].received_qty_base`/`accepted_qty_base`/`rejected_qty_base` (must match normalized values if supplied), `lines[i].batch_number` (`<= 80` if provided), `lines[i].manufactured_on` (`<= expires_on` when both provided), `lines[i].override_reason` (`3..300` if non-whitespace), `note` (`<= 500`), `idempotency_key` (`<= 100`).
+     - Receive: `location_id` (non-empty), `received_on` (non-default date), `supplier_invoice_no` (`<= 60` if provided), `lines` (non-empty), `lines[i].po_line_id`, `lines[i].product_id`, `lines[i].product_uom_id`, `lines[i].entered_qty` (`> 0`), `lines[i].entered_accepted_qty` (`>= 0`), `lines[i].entered_rejected_qty` (`>= 0`, `accepted + rejected == entered_qty`), `lines[i].received_qty_base`/`accepted_qty_base`/`rejected_qty_base` (must match normalized values if supplied), `lines[i].batch_number` (`<= 80` if provided), **`lines[i].manufactured_on` (`<= received_on` AND `< expires_on` when provided!)**, `lines[i].override_reason` (`3..300` if non-whitespace), `note` (`<= 500`), `idempotency_key` (`<= 100`).
      - CancelRemaining: `reason_code` (`1..40`), `note` (`<= 500` if present), `idempotency_key` (`<= 100`).
-     - VendorReturn: `supplier_id`, `branch_id`, `reason_code` (`<= 40` if provided), `note` (`<= 500`), `lines` (non-empty), `lines[i].purchase_order_line_id`, `lines[i].batch_id`, `lines[i].location_id`, `lines[i].quantity_base` (`> 0`), `lines[i].reason_code` (`1..40`), `page >= 1`, `1 <= page_size <= 200`, `from_date <= to_date`, `idempotency_key` (`<= 100`).
+     - VendorReturn (`Create` & `Patch`): `supplier_id`, `branch_id`, `reason_code` (`<= 40` if provided), `note` (`<= 500`), `lines` (non-empty on create; non-empty if supplied on patch), `lines[i].purchase_order_line_id`, `lines[i].batch_id`, `lines[i].location_id`, `lines[i].quantity_base` (`> 0`), `lines[i].reason_code` (`1..40`), `page >= 1`, `1 <= page_size <= 200`, `from_date <= to_date`, `idempotency_key` (`<= 100`).
 
 ### 4. Mandatory Unit & Integration Tests
 - Add `tests/PharmacyERP.UnitTests/Purchasing/PurchaseReceivingAndVendorReturnValidatorTests.cs`:
@@ -201,6 +202,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
        - If `product.LotTrackingRequired == false`: effective `min_remaining_shelf_days = 0`, batch is `"NON-LOT"` (`expires_on = null`, `manufactured_on = null`, `DeterministicBatchIdGenerator.GenerateNonLotBatchId(orgId, productId)`). Reject non-empty custom batch/expiry if contradicting non-lot policy (`422`).
        - If `product.LotTrackingRequired == true`:
          - Require non-empty `batch_number` (cannot equal `"NON-LOT"`, `422` `field: "lines[i].batch_number"`) and non-null `expires_on` (`422` `field: "lines[i].expires_on"`).
+         - **Strict Manufacture Date Check:** when `manufactured_on` is supplied, require **`manufactured_on <= receivedOn`** AND **`manufactured_on < expires_on`** (else **`422 VALIDATION_ERROR`**, `field: "lines[i].manufactured_on"`).
          - **Expired Lot (NEVER Overridable):** if `expires_on <= receivedOn`, return **`422 EXPIRY_POLICY_VIOLATION`** (`field: "lines[i].expires_on"`), even if `override_reason` is provided.
          - **Remaining Shelf-Life Check (`expires_on < receivedOn.AddDays(poLine.MinRemainingShelfDays)`):**
            - If `override_reason` is null/whitespace -> return **`422 EXPIRY_POLICY_VIOLATION`** (`field: "lines[i].expires_on"`).
@@ -216,14 +218,15 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
        - `newAcceptedTotal = priorAccepted + acceptedQtyBase`
        - `newReleased = newAcceptedTotal >= effectiveBillableQty ? poLine.AllocatedAdditionalCost : Math.Round(poLine.AllocatedAdditionalCost * (newAcceptedTotal / effectiveBillableQty), 2, MidpointRounding.AwayFromZero)`
        - `releasedAdditionalCost = newReleased - priorReleased` *(guarantees exact cent sum across partial receipts with residual cent on the final accepted unit, and rejected/cancelled units receive `0`!)*.
-     - Effective incoming unit cost (unrounded intermediate): `incomingUnitCostBase = poLine.UnitCostBase + (releasedAdditionalCost / acceptedQtyBase)`.
+     - Effective incoming unit cost (unrounded intermediate): `incomingUnitCostBase = poLine.UnitCostBase + (releasedAdditionalCost / acceptedQtyBase)` (explicitly supports `poLine.UnitCostBase == 0m` free-goods / bonus lines without distortion!).
+     - Margin alert on `ReceiveLineDto`: compute `current_selling_price_base` from the product's active base/sellable `ProductUom.SaleUnitPrice / ConversionToBase` and set `is_cost_above_selling_price = currentSellingPriceBase.HasValue && incomingUnitCostBase > currentSellingPriceBase.Value`.
    - Upsert deterministic batches via `IInventoryBatchRepository.GetOrCreateBatchesAsync` (checking attribute conflict if existing batch ID has mismatched `manufactured_on`) and **call `await _unitOfWork.SaveChangesAsync(ct)` before locking `StockBalance`** if any new batch was inserted!
    - Lock `StockBalance` rows via `IStockBalanceRepository.GetOrCreateForUpdateBatchAsync` with keys sorted by **`(LocationId ASC, BatchId ASC)`** (deadlock-free!).
    - Call `stockBalance.ApplyIncomingStock(acceptedQtyBase, incomingUnitCostBase, now)` (4-decimal `MidpointRounding.AwayFromZero` WAC stored in `stockBalance.AverageUnitCost`).
 
 4. **Ledger, PO Status, Audit & Sync Outbox (Atomic Commit):**
    - If total accepted quantity across lines `> 0`:
-     - Create `InventoryTxn.CreateDraft(..., InventoryTransactionType.PURCHASE_RECEIPT, ..., purchaseOrderId: po.PurchaseOrderId)`.
+     - Create `InventoryTxn.CreateDraft(..., InventoryTransactionType.PURCHASE_RECEIPT, ..., purchaseOrderId: po.PurchaseOrderId, supplierInvoiceNo: request.SupplierInvoiceNo)`.
      - Append accepted lines using base UOM (`IProductUomRepository.GetActiveBaseUomsByProductIdsAsync`, `enteredQty = acceptedQtyBase`, `conversionSnapshot = 1m`, `quantityDeltaBase = acceptedQtyBase`, `unitCostBase = Math.Round(incomingUnitCostBase, 4, MidpointRounding.AwayFromZero)`, `purchaseOrderLineId: poLine.PoLineId`) — rejected units do NOT enter sellable stock or ledger!
      - `await _inventoryTxnRepository.AddAsync(inventoryTxn, ct); await _unitOfWork.SaveChangesAsync(ct); inventoryTxn.Post(now);` *(ensures PostgreSQL `BEFORE INSERT` line trigger sees `DRAFT`, then posts atomically)*.
    - Update each `poLine` (`ReceivedQtyBase += acceptedQtyBase`, `RejectedQtyBase += rejectedQtyBase`) and transition `po.Status`:
@@ -312,6 +315,12 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
      - Verify supplier exists (`404`), branch exists & active (`404`/`422`), every `purchase_order_line_id` belongs to the same `(organization_id, supplier_id, branch_id)` (`422` on mismatch), every `location_id` belongs to `request.BranchId`, every `batch_id` matches `poLine.ProductId` (`422` `field: "lines[i].batch_id"`), and requested `quantity_base` per `(po_line_id, batch_id, location_id)` does not exceed net received returnable quantity (`422` `field: "lines[i].quantity_base"`).
      - Create `VendorReturn` (`Status = DRAFT`) + `VendorReturnLine`s (initial `unit_cost_snapshot = 0m` or current average cost; final authoritative cost snapshotted on `PostAsync`); audit `"VENDOR_RETURN_CREATED"`; persist idempotency; commit. *(No ledger/stock mutation and no `SYNC_OUTBOX` while `DRAFT`!)*
 
+2b. **`UpdateDraftAsync(Guid vendorReturnId, VendorReturnPatchRequest request, CancellationToken ct)` (`BranchLocal`-only, `PurchasingOperationsAccess`):**
+   - Guard `BranchLocal` (`404` on `Cloud`), validate request (`422`), inside `IUnitOfWork` write transaction (`operationScope: "purchasing.vendor-returns.update"`):
+     - Check idempotency replay; lock `VendorReturn` via `GetByIdForUpdateAsync` (`404` if missing); verify `_currentUser.CanAccessBranch(vr.BranchId)` (`403 FORBIDDEN_BRANCH`).
+     - If `vr.Status != VendorReturnStatus.DRAFT` -> **`409 INVALID_STATE_TRANSITION`**.
+     - Re-validate replacement lines (same supplier/branch/batch/location & net returnable quantity) when `request.Lines` is provided, call `vr.UpdateDraftHeaderAndLines(resolvedReasonCode, resolvedNote, replacementLines)`, audit `"VENDOR_RETURN_UPDATED"`, persist idempotency, commit. *(Zero stock/ledger mutation and zero `SYNC_OUTBOX` while `DRAFT`.)*
+
 3. **`CancelAsync(Guid vendorReturnId, CancelVendorReturnRequest request, CancellationToken ct)` (`BranchLocal`-only, `PurchasingOperationsAccess`):**
    - Guard `BranchLocal` (`404`), inside write transaction (`operationScope: "purchasing.vendor-returns.cancel"`): lock via `GetByIdForUpdateAsync`, check branch access (`403`), allow ONLY `DRAFT -> CANCELLED` (`409 INVALID_STATE_TRANSITION` if already `POSTED` or `CANCELLED`), audit `"VENDOR_RETURN_CANCELLED"`, commit.
 
@@ -339,7 +348,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
 
 ---
 
-## Task `EH3-07`: Controllers (`7` Endpoints), Modular DI Wiring & Incremental OpenAPI Sync
+## Task `EH3-07`: Controllers (`8` Endpoints), Modular DI Wiring & Incremental OpenAPI Sync
 
 ### 1. Task Header
 - **Task ID:** `EH3-07`
@@ -359,10 +368,11 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
    - `POST "{id:guid}/receive"` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 PurchaseReceiptResultDto`
    - `POST "{id:guid}/cancel-remaining"` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 CancelRemainingPurchaseOrderResultDto`
 
-2. **Create `src/PharmacyERP.Api/Controllers/VendorReturnsController.cs`** (`[ApiController]`, `[Route("api/v1/vendor-returns")]`, `[Authorize]` — **`5` endpoints**):
+2. **Create `src/PharmacyERP.Api/Controllers/VendorReturnsController.cs`** (`[ApiController]`, `[Route("api/v1/vendor-returns")]`, `[Authorize]` — **`6` endpoints**):
    - `GET ""` (`PurchasingReadAccess`, `[FromQuery(Name = "branch_id")]`, `"supplier_id"`, `"status"`, `"from_date"`, `"to_date"`, `"page" = 1`, `"page_size" = 25`) -> `200 PagedResult<VendorReturnSummaryDto>`
    - `GET "{id:guid}"` (`PurchasingReadAccess`) -> `200 VendorReturnDto`
    - `POST ""` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `201 Created` + `Location: /api/v1/vendor-returns/{vendor_return_id}`
+   - `PATCH "{id:guid}"` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 VendorReturnDto` *(DRAFT-only edit)*
    - `POST "{id:guid}/cancel"` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 VendorReturnDto`
    - `POST "{id:guid}/post"` (`PurchasingOperationsAccess`, `[AllowHeaderIdempotencyKey]`) -> `200 VendorReturnDto`
    - Every mutating action resolves trimmed `Idempotency-Key` header taking precedence over body `request.IdempotencyKey`, returns `ApiResultMapper.ToMissingIdempotencyKeyResult(this, currentUser.TraceId)` (`400`) if blank in both, and declares complete `[ProducesResponseType]` attributes (`200`/`201`, `400`, `401`, `403`, `404`, `409`, `422`).
@@ -372,7 +382,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
    - `src/PharmacyERP.Infrastructure/Extensions/PurchasingReceivingAndReturnsDependencyInjection.cs`: register `IPurchaseReceivingRepository -> PurchaseReceivingRepository`, `IVendorReturnRepository -> VendorReturnRepository` (`Scoped`).
 
 4. **Incremental Contract-First Sync (Rebase Rule):**
-   - Add the `7` new `(Path, Method)` entries to `ExpectedLiveEndpoints` in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs` (ZERO edits to any of the `76` Stage 1+2 entries!).
+   - Add the `8` new `(Path, Method)` entries to `ExpectedLiveEndpoints` in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs` (ZERO edits to any of the `76` Stage 1+2 entries!).
    - Rebase onto latest `origin/stage3-dev` before regenerating snapshot:
      ```powershell
      $env:UPDATE_OPENAPI_SNAPSHOT="true"
@@ -380,7 +390,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
      Remove-Item Env:UPDATE_OPENAPI_SNAPSHOT
      dotnet test tests/PharmacyERP.IntegrationTests/PharmacyERP.IntegrationTests.csproj --filter ContractsArtifactSyncTests
      ```
-   - Append the `7` endpoints to `apps/erp-backend/contracts/README.md`.
+   - Append the `8` endpoints to `apps/erp-backend/contracts/README.md`.
 
 ### 4. Mandatory Unit & Integration Tests
 - `ContractsArtifactSyncTests` passes `100%` without `UPDATE_OPENAPI_SNAPSHOT`.
@@ -388,7 +398,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
 
 ### 5. Verification & Arabic Explanation Gate
 - Run `dotnet build PharmacyERP.sln --no-restore` (`0 Error(s), 0 Warning(s)`) and `dotnet test PharmacyERP.sln --no-restore` (`0 Failed, 0 Skipped`).
-- Provide a concise **Arabic debrief** listing all `7` wired endpoints and confirming OpenAPI parity.
+- Provide a concise **Arabic debrief** listing all `8` wired endpoints and confirming OpenAPI parity.
 
 ---
 
@@ -410,8 +420,10 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IVen
 ### 3. Exhaustive Implementation Specification
 Create `tests/PharmacyERP.IntegrationTests/Api/PurchaseReceivingAndVendorReturnsEndpointsTests.cs` running against real PostgreSQL (`ThrowawayPostgresDatabaseProvisioner` with `erp_it_app` + `FORCE RLS` — NO mocked DBs, NO tautologies):
 
-1. **One-Step Partial Receiving & WAC Precision:**
-   - Receive an `ORDERED` PO in 2 partial deliveries across different lots (`BranchLocal`), verifying `PURCHASE_RECEIPT` ledger rows, deterministic UUIDv5 `INVENTORY_BATCH` rows, pro-rata `allocated_additional_cost` release, exact 4-decimal `AwayFromZero` `StockBalance.AverageUnitCost`, `SYNC_OUTBOX` `RECEIVE_PURCHASE_ORDER` rows, and `ORDERED -> PARTIALLY_RECEIVED -> RECEIVED`.
+1. **One-Step Partial Receiving, Bonus Lines, Margin Alert, `supplier_invoice_no`, GS1 Readiness & WAC Precision:**
+   - Receive an `ORDERED` PO in 2 partial deliveries across different lots (`BranchLocal`, including `supplier_invoice_no`, a `0`-cost bonus line, and a line with cost > selling price verifying `is_cost_above_selling_price == true`), verifying `PURCHASE_RECEIPT` ledger rows (with `supplier_invoice_no`), deterministic UUIDv5 `INVENTORY_BATCH` rows, pro-rata `allocated_additional_cost` release, exact 4-decimal `AwayFromZero` `StockBalance.AverageUnitCost`, `SYNC_OUTBOX` `RECEIVE_PURCHASE_ORDER` rows, and `ORDERED -> PARTIALLY_RECEIVED -> RECEIVED`.
+   - Verify `manufactured_on > received_on` and `manufactured_on >= expires_on` both return `422 VALIDATION_ERROR` (`field: "lines[0].manufactured_on"`).
+   - **GS1 DataMatrix Receiving Readiness Test:** scan an incoming GS1 DataMatrix code for a brand-new unknown lot via live `GET /api/v1/products/resolve-barcode` -> verify `200 OK` with `product`, `batch_number`, `expires_on`, and `matched_batch == null`, then feed directly into `POST /purchase-orders/{id}/receive`.
    - Verify `POST /cancel-remaining` closes remainder -> `CLOSED` and writes `CANCEL_REMAINING_PURCHASE_ORDER` to `SYNC_OUTBOX`.
 2. **Shelf-Life Policy & RBAC Enforcement:**
    - Expired lot (`expires_on <= received_on`) -> `422 EXPIRY_POLICY_VIOLATION` even for `Admin` with `override_reason`.
@@ -420,8 +432,8 @@ Create `tests/PharmacyERP.IntegrationTests/Api/PurchaseReceivingAndVendorReturns
    - `Cashier` receives **`403 FORBIDDEN`** on all 7 receiving & vendor return endpoints.
 3. **Multi-Threaded Over-Receipt Concurrency Test (Real PostgreSQL):**
    - Spawn `8` parallel `POST /api/v1/purchase-orders/{id}/receive` tasks (each requesting `40` base units against a PO line of `100` ordered units with distinct `Idempotency-Key`s) -> assert **exact serialization**: `2` succeed (`80` received), remaining `6` fail cleanly with `422` (`0` over-receipt, `0` `500`s, `StockBalance.OnHandQtyBase == 80`).
-4. **Vendor Returns, Deferred Triggers, Immutability & Runtime Guards:**
-   - `POST /api/v1/vendor-returns` (`201` + `Location`) -> `POST /post` (`200`), verifying negative `VENDOR_RETURN_OUT` ledger line, decremented `StockBalance`, unchanged `AverageUnitCost`, `POST_VENDOR_RETURN` in `SYNC_OUTBOX`, and PostgreSQL trigger blocking updates/deletes on posted `VENDOR_RETURN` / `VENDOR_RETURN_LINE`.
+4. **Vendor Returns (`POST`/`PATCH`/`Cancel`/`Post`), Deferred Triggers, Immutability & Runtime Guards:**
+   - `POST /api/v1/vendor-returns` (`201` + `Location`) -> `PATCH /api/v1/vendor-returns/{id}` (`200` on `DRAFT`, `409 INVALID_STATE_TRANSITION` after `POSTED`/`CANCELLED`, `404` on `Cloud`) -> `POST /post` (`200`), verifying negative `VENDOR_RETURN_OUT` ledger line, decremented `StockBalance`, unchanged `AverageUnitCost`, `POST_VENDOR_RETURN` in `SYNC_OUTBOX`, and PostgreSQL trigger blocking updates/deletes on posted `VENDOR_RETURN` / `VENDOR_RETURN_LINE`.
    - Over-return attempt exceeding net received qty -> `422`; insufficient on-hand qty -> `409 OUT_OF_STOCK`.
    - Direct SQL/EF test verifying PostgreSQL's deferred `CONSTRAINT TRIGGER` rejects an `INVENTORY_TXN_LINE.purchase_order_line_id` belonging to a different PO or `vendor_return_line_id` belonging to a different Vendor Return.
    - `Cloud` runtime returns **`404 NOT_FOUND`** on `/receive`, `/cancel-remaining`, and all `/vendor-returns` writes while allowing `GET /vendor-returns*` (`200`).
@@ -432,4 +444,4 @@ Create `tests/PharmacyERP.IntegrationTests/Api/PurchaseReceivingAndVendorReturns
 
 ### 5. Verification & Arabic Explanation Gate
 - Run `dotnet build PharmacyERP.sln --no-restore` (`0 Error(s), 0 Warning(s)`) and `dotnet test PharmacyERP.sln --no-restore` (`100% Passed, 0 Failed, 0 Skipped`).
-- Provide a concise **Arabic debrief** confirming El-Hosseiny's entire Stage 3 track (`EH3-01`..`EH3-08`, `7` endpoints) is complete and ready to merge into `stage3-dev`!
+- Provide a concise **Arabic debrief** confirming El-Hosseiny's entire Stage 3 track (`EH3-01`..`EH3-08`, `8` endpoints) is complete and ready to merge into `stage3-dev`!
