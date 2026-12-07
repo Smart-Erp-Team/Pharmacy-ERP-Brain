@@ -1,8 +1,8 @@
 import { useLocation } from 'react-router-dom';
-import { Badge } from '../components/ui/Badge';
 import { useAuth } from '../hooks/useAuth';
 import { PATHS } from '../routes/paths';
 import { BranchContextControl } from './BranchContextControl';
+import { NodeRuntimeControl } from './NodeRuntimeControl';
 import { NAV_GROUPS } from './navItems';
 
 /**
@@ -11,7 +11,7 @@ import { NAV_GROUPS } from './navItems';
  */
 export function Topbar() {
   const location = useLocation();
-  const { organizationCode, runtime } = useAuth();
+  const { organizationCode } = useAuth();
 
   const allNavItems = NAV_GROUPS.flatMap((group) => group.items);
   const currentLabel =
@@ -32,9 +32,7 @@ export function Topbar() {
         <span className="text-body-sm text-text-secondary">
           {organizationCode ?? 'Organization unavailable'}
         </span>
-        <Badge variant="neutral" dot>
-          {runtime ?? 'Runtime unavailable'}
-        </Badge>
+        <NodeRuntimeControl />
       </div>
     </header>
   );

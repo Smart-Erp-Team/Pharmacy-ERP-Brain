@@ -27,12 +27,16 @@ afterEach(() => {
   cleanup();
   server.resetHandlers();
   toast.dismiss();
-  tokenStorage.clearTokens();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
 });
 afterAll(() => server.close());
 
 beforeEach(() => {
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     isAuthenticated: false,
     isInitializing: false,
@@ -84,6 +88,39 @@ describe('LoginPage', () => {
     await signIn();
 
     expect(await screen.findByText('Home Target')).toBeDefined();
+  });
+
+  it('toggles between Cloud Hub and BranchLocal and shows activation link on BranchLocal', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<LoginPage activateBranchPath="/activate-branch" />, {
+      initialEntries: ['/login'],
+    });
+
+    const cloudButton = screen.getByRole('button', { name: 'Cloud Hub' });
+    const localButton = screen.getByRole('button', { name: 'BranchLocal' });
+
+    expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
+    expect(localButton.getAttribute('aria-pressed')).toBe('false');
+    expect(
+      screen.queryByRole('link', { name: 'Activate branch device' })
+    ).toBeNull();
+
+    await user.click(localButton);
+
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(cloudButton.getAttribute('aria-pressed')).toBe('false');
+    expect(localButton.getAttribute('aria-pressed')).toBe('true');
+    const activateLink = screen.getByRole('link', {
+      name: 'Activate branch device',
+    });
+    expect(activateLink.getAttribute('href')).toBe('/activate-branch');
+
+    await user.click(cloudButton);
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
+    expect(
+      screen.queryByRole('link', { name: 'Activate branch device' })
+    ).toBeNull();
   });
 });
 

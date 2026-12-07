@@ -58,9 +58,9 @@ function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
   return (
     <>
       <Alert variant="warning" title="Single-use short-lived token">
-        Share this token securely with the branch local terminal. It can be
-        redeemed only once and will not be shown again after closing this
-        dialog.
+        Share this token securely with the branch local terminal. It is valid
+        for 15 minutes, can be redeemed only once, and will not be shown again
+        after closing this dialog.
       </Alert>
 
       <div className="border-border bg-background flex items-center justify-between gap-3 rounded-md border p-3">

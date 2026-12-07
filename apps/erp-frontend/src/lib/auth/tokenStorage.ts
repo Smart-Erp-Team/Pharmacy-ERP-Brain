@@ -1,109 +1,252 @@
 /**
- * Pharmacy ERP — Token Storage
+ * Pharmacy ERP — Token Storage (Dual-Node Namespaced)
  *
- * The single authority for reading and writing auth tokens to browser storage.
+ * The single authority for reading and writing auth tokens and the active
+ * backend node preference to browser storage.
  * Follows STRUCTURE.md: lib/auth/tokenStorage.ts is the only file that touches storage.
- * Uses sessionStorage (destroyed on tab close) to enforce security in shared-device POS environments.
- * Includes in-memory fallback for SSR/Node/test environments where window.sessionStorage is unavailable.
+ * - Auth tokens live in per-node `sessionStorage` namespaces (destroyed on tab close)
+ *   to enforce security in shared-device POS environments and isolate Cloud vs BranchLocal sessions.
+ * - Active node preference (`erp_active_node`) lives in `localStorage` with in-memory fallback,
+ *   defaulting to `'cloud'`.
+ * - Legacy un-namespaced Cloud keys (`erp_access_token`, `erp_refresh_token`, `erp_organization_code`)
+ *   are read-fallback only when reading `'cloud'` and cleared on `clearTokens('cloud')`.
  */
 
-const ACCESS_TOKEN_KEY = 'erp_access_token';
-const REFRESH_TOKEN_KEY = 'erp_refresh_token';
-const ORGANIZATION_CODE_KEY = 'erp_organization_code';
+import type { ApiNodeTarget } from '../../types/ui';
 
-// In-memory fallback for environments without sessionStorage (e.g. Node test runners)
-const inMemoryStore = new Map<string, string>();
-
-const getStorage = (): {
+interface StorageLike {
   getItem: (key: string) => string | null;
   setItem: (key: string, value: string) => void;
   removeItem: (key: string) => void;
-} => {
+}
+
+interface NodeTokenKeys {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly organizationCode: string;
+}
+
+const NODE_TOKEN_KEYS: Readonly<Record<ApiNodeTarget, NodeTokenKeys>> = {
+  cloud: {
+    accessToken: 'erp_cloud_access_token',
+    refreshToken: 'erp_cloud_refresh_token',
+    organizationCode: 'erp_cloud_organization_code',
+  },
+  branchLocal: {
+    accessToken: 'erp_branch_local_access_token',
+    refreshToken: 'erp_branch_local_refresh_token',
+    organizationCode: 'erp_branch_local_organization_code',
+  },
+};
+
+const LEGACY_CLOUD_KEYS: NodeTokenKeys = {
+  accessToken: 'erp_access_token',
+  refreshToken: 'erp_refresh_token',
+  organizationCode: 'erp_organization_code',
+};
+
+const ACTIVE_NODE_KEY = 'erp_active_node';
+const DEFAULT_ACTIVE_NODE: ApiNodeTarget = 'cloud';
+
+// In-memory fallbacks for environments without browser storage (e.g. Node test runners)
+const inMemorySessionStore = new Map<string, string>();
+const inMemoryLocalStore = new Map<string, string>();
+
+const isApiNodeTarget = (value: unknown): value is ApiNodeTarget =>
+  value === 'cloud' || value === 'branchLocal';
+
+const createMemoryStorage = (store: Map<string, string>): StorageLike => ({
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    store.set(key, value);
+  },
+  removeItem: (key: string) => {
+    store.delete(key);
+  },
+});
+
+const getSessionStorage = (): StorageLike => {
   if (
     typeof window !== 'undefined' &&
     typeof window.sessionStorage !== 'undefined'
   ) {
     return window.sessionStorage;
   }
-  return {
-    getItem: (key: string) => inMemoryStore.get(key) ?? null,
-    setItem: (key: string, value: string) => inMemoryStore.set(key, value),
-    removeItem: (key: string) => inMemoryStore.delete(key),
-  };
+  return createMemoryStorage(inMemorySessionStore);
+};
+
+const getLocalStorage = (): StorageLike => {
+  if (
+    typeof window !== 'undefined' &&
+    typeof window.localStorage !== 'undefined'
+  ) {
+    return window.localStorage;
+  }
+  return createMemoryStorage(inMemoryLocalStore);
+};
+
+const readSessionValue = (key: string): string | null => {
+  try {
+    return getSessionStorage().getItem(key);
+  } catch {
+    return inMemorySessionStore.get(key) ?? null;
+  }
+};
+
+const readNodeSessionValue = (
+  node: ApiNodeTarget,
+  field: keyof NodeTokenKeys
+): string | null => {
+  const primaryValue = readSessionValue(NODE_TOKEN_KEYS[node][field]);
+  if (primaryValue !== null) {
+    return primaryValue;
+  }
+  if (node === 'cloud') {
+    return readSessionValue(LEGACY_CLOUD_KEYS[field]);
+  }
+  return null;
+};
+
+const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
+  const keys = NODE_TOKEN_KEYS[node];
+  const keysToClear =
+    node === 'cloud'
+      ? [
+          keys.accessToken,
+          keys.refreshToken,
+          keys.organizationCode,
+          LEGACY_CLOUD_KEYS.accessToken,
+          LEGACY_CLOUD_KEYS.refreshToken,
+          LEGACY_CLOUD_KEYS.organizationCode,
+        ]
+      : [keys.accessToken, keys.refreshToken, keys.organizationCode];
+
+  try {
+    const storage = getSessionStorage();
+    for (const key of keysToClear) {
+      storage.removeItem(key);
+    }
+  } catch (error) {
+    console.warn('Unable to clear auth tokens from storage', error);
+  } finally {
+    for (const key of keysToClear) {
+      inMemorySessionStore.delete(key);
+    }
+  }
 };
 
 export const tokenStorage = {
-  getAccessToken(): string | null {
+  getActiveNode(): ApiNodeTarget {
     try {
-      return getStorage().getItem(ACCESS_TOKEN_KEY);
+      const stored = getLocalStorage().getItem(ACTIVE_NODE_KEY);
+      if (isApiNodeTarget(stored)) {
+        return stored;
+      }
     } catch {
-      return inMemoryStore.get(ACCESS_TOKEN_KEY) ?? null;
+      const fallback = inMemoryLocalStore.get(ACTIVE_NODE_KEY);
+      if (isApiNodeTarget(fallback)) {
+        return fallback;
+      }
+    }
+    return DEFAULT_ACTIVE_NODE;
+  },
+
+  setActiveNode(node: ApiNodeTarget): void {
+    try {
+      getLocalStorage().setItem(ACTIVE_NODE_KEY, node);
+    } catch (error) {
+      console.warn(
+        'Unable to persist active node preference to storage',
+        error
+      );
+      inMemoryLocalStore.set(ACTIVE_NODE_KEY, node);
     }
   },
 
-  getRefreshToken(): string | null {
+  resetActiveNode(): void {
     try {
-      return getStorage().getItem(REFRESH_TOKEN_KEY);
-    } catch {
-      return inMemoryStore.get(REFRESH_TOKEN_KEY) ?? null;
+      getLocalStorage().removeItem(ACTIVE_NODE_KEY);
+    } catch (error) {
+      console.warn('Unable to reset active node preference in storage', error);
+    } finally {
+      inMemoryLocalStore.delete(ACTIVE_NODE_KEY);
     }
   },
 
-  getOrganizationCode(): string | null {
-    try {
-      const value = getStorage().getItem(ORGANIZATION_CODE_KEY);
-      return value && value.trim().length > 0 ? value.trim() : null;
-    } catch {
-      const fallback = inMemoryStore.get(ORGANIZATION_CODE_KEY) ?? null;
-      return fallback && fallback.trim().length > 0 ? fallback.trim() : null;
-    }
+  getAccessToken(node?: ApiNodeTarget): string | null {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    return readNodeSessionValue(targetNode, 'accessToken');
   },
 
-  setTokens(accessToken: string, refreshToken?: string | null): void {
+  getRefreshToken(node?: ApiNodeTarget): string | null {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    return readNodeSessionValue(targetNode, 'refreshToken');
+  },
+
+  getOrganizationCode(node?: ApiNodeTarget): string | null {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    const value = readNodeSessionValue(targetNode, 'organizationCode');
+    return value && value.trim().length > 0 ? value.trim() : null;
+  },
+
+  setTokens(
+    accessToken: string,
+    refreshToken?: string | null,
+    node?: ApiNodeTarget
+  ): void {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    const keys = NODE_TOKEN_KEYS[targetNode];
+
     try {
-      const storage = getStorage();
-      storage.setItem(ACCESS_TOKEN_KEY, accessToken);
+      const storage = getSessionStorage();
+      storage.setItem(keys.accessToken, accessToken);
       if (refreshToken) {
-        storage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+        storage.setItem(keys.refreshToken, refreshToken);
       }
     } catch (error) {
       console.warn('Unable to persist auth tokens to storage', error);
-      inMemoryStore.set(ACCESS_TOKEN_KEY, accessToken);
+      inMemorySessionStore.set(keys.accessToken, accessToken);
       if (refreshToken) {
-        inMemoryStore.set(REFRESH_TOKEN_KEY, refreshToken);
+        inMemorySessionStore.set(keys.refreshToken, refreshToken);
       }
     }
   },
 
-  setOrganizationCode(code: string | null): void {
+  setOrganizationCode(code: string | null, node?: ApiNodeTarget): void {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    const keys = NODE_TOKEN_KEYS[targetNode];
     const normalized = code?.trim() ?? '';
+
     try {
-      const storage = getStorage();
+      const storage = getSessionStorage();
       if (normalized.length > 0) {
-        storage.setItem(ORGANIZATION_CODE_KEY, normalized);
+        storage.setItem(keys.organizationCode, normalized);
       } else {
-        storage.removeItem(ORGANIZATION_CODE_KEY);
+        storage.removeItem(keys.organizationCode);
+        if (targetNode === 'cloud') {
+          storage.removeItem(LEGACY_CLOUD_KEYS.organizationCode);
+        }
       }
     } catch (error) {
       console.warn('Unable to persist organization code to storage', error);
       if (normalized.length > 0) {
-        inMemoryStore.set(ORGANIZATION_CODE_KEY, normalized);
+        inMemorySessionStore.set(keys.organizationCode, normalized);
       } else {
-        inMemoryStore.delete(ORGANIZATION_CODE_KEY);
+        inMemorySessionStore.delete(keys.organizationCode);
+        if (targetNode === 'cloud') {
+          inMemorySessionStore.delete(LEGACY_CLOUD_KEYS.organizationCode);
+        }
       }
     }
   },
 
-  clearTokens(): void {
-    try {
-      const storage = getStorage();
-      storage.removeItem(ACCESS_TOKEN_KEY);
-      storage.removeItem(REFRESH_TOKEN_KEY);
-      storage.removeItem(ORGANIZATION_CODE_KEY);
-    } catch (error) {
-      console.warn('Unable to clear auth tokens from storage', error);
-    } finally {
-      inMemoryStore.clear();
-    }
+  clearTokens(node?: ApiNodeTarget): void {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    clearNodeSessionKeys(targetNode);
+  },
+
+  clearAllNodes(): void {
+    clearNodeSessionKeys('cloud');
+    clearNodeSessionKeys('branchLocal');
   },
 };

@@ -1,0 +1,315 @@
+/** @vitest-environment jsdom */
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { setupServer } from 'msw/node';
+import { http, HttpResponse } from 'msw';
+import { cleanup, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Route, Routes } from 'react-router-dom';
+import { syncApiClientBaseUrl } from '../../../lib/api/client';
+import { registerSessionEndHandler } from '../../../lib/auth/sessionEvents';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
+import {
+  handlers,
+  resetMockCapabilities,
+  resetMockLocalNode,
+  setMockLocalNodeState,
+} from '../../../mocks/handlers';
+import { useAuthStore } from '../../../stores/authStore';
+import { renderWithProviders } from '../../../test/renderWithProviders';
+import type { ApiNodeTarget } from '../../../types/ui';
+import { ActivateBranchPage } from './ActivateBranchPage';
+
+const server = setupServer(...handlers);
+
+function setNodeMode(node: ApiNodeTarget) {
+  tokenStorage.setActiveNode(node);
+  syncApiClientBaseUrl(node);
+  useAuthStore.setState({
+    activeNode: node,
+    currentUser: null,
+    organizationCode: null,
+    activeBranchId: null,
+    isAuthenticated: false,
+    isInitializing: false,
+    initError: null,
+  });
+}
+
+beforeAll(() => server.listen());
+
+beforeEach(() => {
+  tokenStorage.clearTokens('cloud');
+  tokenStorage.clearTokens('branchLocal');
+  resetMockCapabilities();
+  resetMockLocalNode();
+  setNodeMode('branchLocal');
+});
+
+afterEach(() => {
+  server.resetHandlers();
+  registerSessionEndHandler(null);
+  tokenStorage.clearTokens('cloud');
+  tokenStorage.clearTokens('branchLocal');
+  setNodeMode('cloud');
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+afterAll(() => server.close());
+
+describe('ActivateBranchPage', () => {
+  it('renders activation form when unenrolled and shows bootstrap summary + sign-in link on success', async () => {
+    const user = userEvent.setup();
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+    const tokenInput = await screen.findByLabelText('Enrollment token');
+    const urlInput = screen.getByLabelText('Cloud Hub URL (optional)');
+
+    await user.type(tokenInput, 'enr_live_fresh_001');
+    await user.type(urlInput, 'http://localhost:5001');
+    await user.click(
+      screen.getByRole('button', { name: 'Activate & Start Sync' })
+    );
+
+    expect(await screen.findByText('Branch terminal activated')).toBeDefined();
+    expect(screen.getByText('MEDCARE')).toBeDefined();
+    expect(
+      screen.getByText('MED-DT · MedCare - Downtown Flagship')
+    ).toBeDefined();
+    expect(screen.getByText('http://localhost:5001')).toBeDefined();
+    expect(screen.getByText('13')).toBeDefined();
+    expect(screen.getByText('12')).toBeDefined();
+    expect(screen.getByText('25')).toBeDefined();
+    expect(screen.getByText('91')).toBeDefined();
+    expect(screen.getByText('210')).toBeDefined();
+    expect(screen.getByText('5')).toBeDefined();
+    expect(screen.getByText('40')).toBeDefined();
+
+    const signInLink = screen.getByRole('link', {
+      name: 'Continue to sign in',
+    });
+    expect(signInLink.getAttribute('href')).toBe('/login');
+  });
+
+  it('validates blank token and invalid URL, and maps 401, 409 (with Retry), and 422 server field errors', async () => {
+    const user = userEvent.setup();
+    const sessionEndHandler = vi.fn();
+    registerSessionEndHandler(sessionEndHandler);
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+    const submitButton = await screen.findByRole('button', {
+      name: 'Activate & Start Sync',
+    });
+
+    // Client-side validation: blank token + invalid URL
+    await user.type(
+      screen.getByLabelText('Cloud Hub URL (optional)'),
+      'ftp://invalid-url'
+    );
+    await user.click(submitButton);
+    expect(
+      await screen.findByText('Enrollment token is required')
+    ).toBeDefined();
+    expect(
+      screen.getByText('Cloud base URL must be a valid http:// or https:// URL')
+    ).toBeDefined();
+
+    // 401 UNAUTHORIZED (invalid-token)
+    await user.clear(screen.getByLabelText('Cloud Hub URL (optional)'));
+    await user.type(screen.getByLabelText('Enrollment token'), 'invalid-token');
+    await user.click(submitButton);
+    expect(
+      await screen.findByText('Invalid or expired enrollment token')
+    ).toBeDefined();
+    expect(sessionEndHandler).not.toHaveBeenCalled();
+
+    // 409 CONFLICT (cloud-unreachable) with diagnostic message + Retry button
+    await user.clear(screen.getByLabelText('Enrollment token'));
+    await user.type(
+      screen.getByLabelText('Enrollment token'),
+      'cloud-unreachable'
+    );
+    await user.click(submitButton);
+    expect(await screen.findByText('Could not reach Cloud Hub')).toBeDefined();
+    expect(
+      screen.getByText(/Unable to reach Cloud API to redeem enrollment token/i)
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+
+    // Retry after Cloud becomes reachable succeeds
+    let retryAttempted = false;
+    server.use(
+      http.post('*/api/v1/local-node/activate', () => {
+        retryAttempted = true;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Activation request failed validation.',
+              trace_id: 'trace-422-server',
+              details: [
+                {
+                  field: 'token',
+                  issue: 'Token format rejected by local node.',
+                },
+                {
+                  field: 'cloud_base_url',
+                  issue: 'Cloud host is not allowlisted.',
+                },
+              ],
+            },
+          },
+          { status: 422 }
+        );
+      })
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(
+      await screen.findByText('Token format rejected by local node.')
+    ).toBeDefined();
+    expect(screen.getByText('Cloud host is not allowlisted.')).toBeDefined();
+    expect(retryAttempted).toBe(true);
+  });
+
+  it('shows bound branch summary when already enrolled and resets back to unenrolled form in dev mode', async () => {
+    const user = userEvent.setup();
+    setMockLocalNodeState({
+      is_enrolled: true,
+      branch_code: 'MED-DT',
+      branch_name: 'MedCare - Downtown Flagship',
+      pending_outbox_count: 3,
+      last_bootstrap_at: '2026-12-07T18:00:00+00:00',
+    });
+
+    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+    expect(
+      await screen.findByText('Branch node already enrolled')
+    ).toBeDefined();
+    expect(
+      screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
+    ).toBeGreaterThan(0);
+    expect(screen.getByText('3')).toBeDefined();
+    expect(
+      screen
+        .getByRole('link', { name: 'Continue to sign in' })
+        .getAttribute('href')
+    ).toBe('/login');
+
+    const resetButton = screen.getByRole('button', {
+      name: 'Reset Local Node',
+    });
+    await user.click(resetButton);
+
+    expect(await screen.findByLabelText('Enrollment token')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Activate & Start Sync' })
+    ).toBeDefined();
+  });
+
+  it('shows informational notice in Cloud mode, switches to BranchLocal, and navigates to login when switching back to Cloud Hub', async () => {
+    const user = userEvent.setup();
+    setNodeMode('cloud');
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/activate-branch"
+          element={<ActivateBranchPage loginPath="/login" homePath="/" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/activate-branch'] }
+    );
+
+    expect(screen.getByText('Switch to BranchLocal to activate')).toBeDefined();
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to BranchLocal' })
+    );
+
+    expect(await screen.findByLabelText('Enrollment token')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Cloud Hub' }));
+    await waitFor(() => {
+      expect(screen.getByText('Login Screen')).toBeDefined();
+    });
+  });
+
+  it('shows status error alert with Retry button and recovers on retry', async () => {
+    const user = userEvent.setup();
+    let shouldFail = true;
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    server.use(
+      http.get('*/api/v1/local-node/status', () => {
+        if (shouldFail) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Local node starting up',
+                details: [],
+                trace_id: 'trace-status-500',
+              },
+            },
+            { status: 500 }
+          );
+        }
+        return HttpResponse.json({
+          runtime_mode: 'BranchLocal',
+          is_enrolled: false,
+          organization_id: null,
+          branch_id: null,
+          branch_code: null,
+          branch_name: null,
+          cloud_base_url: 'http://localhost:5001',
+          last_bootstrap_at: null,
+          pending_outbox_count: 0,
+        });
+      })
+    );
+
+    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+    expect(await screen.findByText('Local node starting up')).toBeDefined();
+    shouldFail = false;
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    const urlInput = await screen.findByLabelText('Cloud Hub URL (optional)');
+    if (!(urlInput instanceof HTMLInputElement)) {
+      throw new Error('Expected Cloud Hub URL input');
+    }
+    expect(urlInput.value).toBe('http://localhost:5001');
+  });
+});

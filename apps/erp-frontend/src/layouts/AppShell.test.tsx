@@ -14,11 +14,19 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { toast } from 'react-toastify';
+import { ToastHost } from '../components/ui/ToastHost';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
+import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
+  ADMIN_MOCK_USER,
   handlers,
+  PHARMACIST_MOCK_USER,
+  resetMockAuth,
   resetMockCapabilities,
+  resetMockLocalNode,
   setMockCapabilities,
+  setMockLocalNodeState,
 } from '../mocks/handlers';
 import {
   PATHS,
@@ -109,6 +117,7 @@ const renderShell = ({
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
+          <Route path={PATHS.LOGIN} element={<div>Login Target</div>} />
           <Route element={<AppShell />}>
             <Route path={PATHS.HOME} element={<div>Overview Content</div>} />
             <Route
@@ -138,6 +147,7 @@ const renderShell = ({
           </Route>
         </Routes>
       </MemoryRouter>
+      <ToastHost />
     </QueryClientProvider>
   );
 };
@@ -155,7 +165,12 @@ function getBranchSelect(): HTMLSelectElement {
 beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
+  resetMockAuth();
   resetMockCapabilities();
+  resetMockLocalNode();
+  toast.dismiss();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
   for (const client of activeQueryClients) {
     client.clear();
   }
@@ -165,8 +180,13 @@ afterEach(() => {
 afterAll(() => server.close());
 
 beforeEach(() => {
+  resetMockAuth();
   resetMockCapabilities();
+  resetMockLocalNode();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -191,7 +211,7 @@ describe('AppShell', () => {
     expect(screen.getByText('MEDCARE')).toBeDefined();
   });
 
-  it('shows the organization and enrollment screens to an Admin on the Cloud runtime', () => {
+  it('shows the organization screens to an Admin on the Cloud runtime without Branch Enrollment', () => {
     useAuthStore.setState({
       currentUser: buildUser(),
       organizationCode: 'MEDCARE',
@@ -205,13 +225,13 @@ describe('AppShell', () => {
     expect(screen.getByRole('link', { name: 'Employees' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'User Accounts' })).toBeDefined();
     expect(
-      screen.getByRole('link', { name: 'Branch Enrollment' })
-    ).toBeDefined();
+      screen.queryByRole('link', { name: 'Branch Enrollment' })
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Inventory' })).toBeDefined();
   });
 
-  it('shows Branches and Branch Enrollment to Pharmacist on Cloud while hiding Employees and User Accounts', () => {
+  it('shows Branches to Pharmacist on Cloud while hiding Employees, User Accounts, and Branch Enrollment', () => {
     useAuthStore.setState({
       currentUser: buildUser({
         user_id: '11111111-4444-4111-8111-000000000005',
@@ -235,8 +255,8 @@ describe('AppShell', () => {
     expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'User Accounts' })).toBeNull();
     expect(
-      screen.getByRole('link', { name: 'Branch Enrollment' })
-    ).toBeDefined();
+      screen.queryByRole('link', { name: 'Branch Enrollment' })
+    ).toBeNull();
     expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
   });
 
@@ -558,5 +578,151 @@ describe('AppShell', () => {
       expect(within(banner).queryByText('Workspace')).toBeNull();
       cleanup();
     }
+  });
+
+  it('renders Cloud Hub badge on Cloud and Stage 2 badge when capabilities report stage 2', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: buildUser({ runtime_mode: 'Cloud' }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderShell();
+
+    const banner = screen.getByRole('banner');
+    expect(within(banner).getByText('Cloud Hub')).toBeDefined();
+    expect(await within(banner).findByText('Stage 2')).toBeDefined();
+  });
+
+  it('renders BranchLocal branch badge + Pending Sync count and allows Sync Now for Admin and Pharmacist', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ pending_outbox_count: 3 });
+    tokenStorage.setActiveNode('branchLocal');
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: ADMIN_MOCK_USER.username,
+      password: 'password123',
+    });
+
+    renderShell();
+
+    const banner = screen.getByRole('banner');
+    expect(
+      await within(banner).findByText(
+        'BranchLocal: MED-DT - MedCare - Downtown Flagship'
+      )
+    ).toBeDefined();
+    expect(await within(banner).findByText('Pending Sync: 3')).toBeDefined();
+
+    await user.click(within(banner).getByRole('button', { name: 'Sync Now' }));
+    expect(
+      await screen.findByText('Synced 3 operation(s); 0 pending.')
+    ).toBeDefined();
+    expect(await within(banner).findByText('Pending Sync: 0')).toBeDefined();
+
+    cleanup();
+    toast.dismiss();
+
+    setMockLocalNodeState({
+      pending_outbox_count: 2,
+      conflict_halted: true,
+      had_transient_failure: false,
+    });
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: PHARMACIST_MOCK_USER.username,
+      password: 'password123',
+    });
+
+    renderShell();
+
+    const pharmBanner = screen.getByRole('banner');
+    await user.click(
+      await within(pharmBanner).findByRole('button', { name: 'Sync Now' })
+    );
+    expect(
+      await screen.findByText(
+        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
+      )
+    ).toBeDefined();
+
+    cleanup();
+    toast.dismiss();
+
+    setMockLocalNodeState({
+      pending_outbox_count: 2,
+      conflict_halted: false,
+      had_transient_failure: true,
+    });
+
+    renderShell();
+
+    const retryBanner = screen.getByRole('banner');
+    await user.click(
+      await within(retryBanner).findByRole('button', { name: 'Sync Now' })
+    );
+    expect(
+      await screen.findByText(
+        'Cloud temporarily unreachable; pending items remain queued.'
+      )
+    ).toBeDefined();
+  });
+
+  it('hides Sync Now button for Cashier on BranchLocal', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ pending_outbox_count: 3 });
+    tokenStorage.setActiveNode('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: buildUser({
+        username: 'cashier@medcare.test',
+        role: 'Cashier',
+        runtime_mode: 'BranchLocal',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+      }),
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT_ID,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderShell();
+
+    const banner = screen.getByRole('banner');
+    expect(
+      await within(banner).findByText(
+        'BranchLocal: MED-DT - MedCare - Downtown Flagship'
+      )
+    ).toBeDefined();
+    expect(
+      within(banner).queryByRole('button', { name: 'Sync Now' })
+    ).toBeNull();
+  });
+
+  it('switches active node cleanly via Topbar Switch Node button', async () => {
+    const user = userEvent.setup();
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: buildUser({ runtime_mode: 'Cloud' }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderShell();
+
+    const banner = screen.getByRole('banner');
+    await user.click(
+      within(banner).getByRole('button', { name: 'Switch to BranchLocal' })
+    );
+
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(await screen.findByText('Login Target')).toBeDefined();
   });
 });

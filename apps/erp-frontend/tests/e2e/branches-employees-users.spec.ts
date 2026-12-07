@@ -50,7 +50,7 @@ test('manages MEDCARE branches, enrollment tokens, and Cloud vs BranchLocal enro
   const rawToken = await issueAndCopyBranchToken(dtRow, page);
   expect(rawToken).toMatch(/^enr_live_med-dt_/);
 
-  await page.getByRole('link', { name: 'Branch Enrollment' }).click();
+  await page.goto('/branch-enrollment');
   await page.getByLabel('Enrollment token').fill(rawToken);
   await page.getByRole('button', { name: 'Activate branch terminal' }).click();
   await expect(page.getByText('Branch terminal enrolled')).toBeVisible();

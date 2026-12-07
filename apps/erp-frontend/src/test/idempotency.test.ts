@@ -118,6 +118,35 @@ describe('Idempotency-Key on the wire', () => {
     expect(enrollmentKeys).toEqual([null]);
   });
 
+  it('omits Idempotency-Key on /local-node/{activate,sync-now,reset} endpoints', async () => {
+    const activateKeys: Array<string | null> = [];
+    const syncNowKeys: Array<string | null> = [];
+    const resetKeys: Array<string | null> = [];
+
+    server.use(
+      http.post('*/api/v1/local-node/activate', ({ request }) => {
+        activateKeys.push(request.headers.get(IDEMPOTENCY_KEY_HEADER));
+        return HttpResponse.json({ bootstrap_applied: true }, { status: 200 });
+      }),
+      http.post('*/api/v1/local-node/sync-now', ({ request }) => {
+        syncNowKeys.push(request.headers.get(IDEMPOTENCY_KEY_HEADER));
+        return HttpResponse.json({ executed: true }, { status: 200 });
+      }),
+      http.post('*/api/v1/local-node/reset', ({ request }) => {
+        resetKeys.push(request.headers.get(IDEMPOTENCY_KEY_HEADER));
+        return HttpResponse.json({ reset: true }, { status: 200 });
+      })
+    );
+
+    await apiClient.post('/local-node/activate', { token: 'enroll-token-1' });
+    await apiClient.post('/local-node/sync-now');
+    await apiClient.post('/local-node/reset');
+
+    expect(activateKeys).toEqual([null]);
+    expect(syncNowKeys).toEqual([null]);
+    expect(resetKeys).toEqual([null]);
+  });
+
   it('sends a valid Idempotency-Key header on regular mutations', async () => {
     const receivedKeys: Array<string | null> = [];
 

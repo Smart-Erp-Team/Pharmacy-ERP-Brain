@@ -22,6 +22,12 @@ import type {
 import { branchHandlers } from './branchHandlers';
 import { employeeHandlers } from './employeeHandlers';
 import { inventoryHandlers } from './inventoryHandlers';
+import {
+  getMockLocalNodeState,
+  localNodeHandlers,
+  resetMockLocalNode,
+  setMockLocalNodeState,
+} from './localNodeHandlers';
 import { productHandlers } from './productHandlers';
 import { resetMockSales, salesHandlers } from './salesHandlers';
 import {
@@ -47,9 +53,12 @@ export {
   CASHIER_MOCK_USER,
   PHARMACIST_MOCK_USER,
   getMockCapabilities,
+  getMockLocalNodeState,
   resetMockCapabilities,
+  resetMockLocalNode,
   resetMockSales,
   setMockCapabilities,
+  setMockLocalNodeState,
 };
 export type { MockCapabilitiesOverride };
 
@@ -241,6 +250,7 @@ export const handlers = [
   ...branchHandlers,
   ...employeeHandlers,
   ...inventoryHandlers,
+  ...localNodeHandlers,
   ...productHandlers,
   ...salesHandlers,
   ...userHandlers,

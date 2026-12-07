@@ -22,8 +22,10 @@ import type {
   Role,
   RuntimeMode,
 } from '../types/api';
+import type { ApiNodeTarget } from '../types/ui';
 
 export interface UseAuthResult {
+  activeNode: ApiNodeTarget;
   currentUser: CurrentUser | null;
   organizationCode: string | null;
   activeBranchId: string | null;
@@ -35,6 +37,7 @@ export interface UseAuthResult {
   roles: readonly Role[];
   scopes: readonly PermissionScope[];
   logout: () => Promise<void>;
+  switchNode: (target: ApiNodeTarget) => Promise<void>;
   setActiveBranch: (branchId: string | null) => void;
   hasRole: (role: Role) => boolean;
   hasAnyRole: (requiredRoles: readonly Role[]) => boolean;
@@ -44,12 +47,14 @@ export interface UseAuthResult {
 }
 
 export function useAuth(): UseAuthResult {
+  const activeNode = useAuthStore((state) => state.activeNode);
   const currentUser = useAuthStore((state) => state.currentUser);
   const organizationCode = useAuthStore((state) => state.organizationCode);
   const activeBranchId = useAuthStore((state) => state.activeBranchId);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isInitializing = useAuthStore((state) => state.isInitializing);
   const logout = useAuthStore((state) => state.logout);
+  const switchNode = useAuthStore((state) => state.switchNode);
   const setActiveBranch = useAuthStore((state) => state.setActiveBranch);
 
   return useMemo<UseAuthResult>(() => {
@@ -60,6 +65,7 @@ export function useAuth(): UseAuthResult {
     const branchIds: readonly string[] = currentUser?.branch_ids ?? [];
 
     return {
+      activeNode,
       currentUser,
       organizationCode,
       activeBranchId,
@@ -71,6 +77,7 @@ export function useAuth(): UseAuthResult {
       roles,
       scopes,
       logout,
+      switchNode,
       setActiveBranch,
       hasRole: (role: Role) => hasRole(roles, role),
       hasAnyRole: (requiredRoles: readonly Role[]) =>
@@ -82,12 +89,14 @@ export function useAuth(): UseAuthResult {
         isAllowedBranch(currentUser, branchId),
     };
   }, [
+    activeNode,
     currentUser,
     organizationCode,
     activeBranchId,
     isAuthenticated,
     isInitializing,
     logout,
+    switchNode,
     setActiveBranch,
   ]);
 }

@@ -14,12 +14,16 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
+import { syncApiClientBaseUrl } from '../lib/api/client';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
+import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   handlers,
   resetMockCapabilities,
+  resetMockLocalNode,
   resetMockSales,
   setMockCapabilities,
+  setMockLocalNodeState,
 } from '../mocks/handlers';
 import { MOCK_SALES_IDS } from '../mocks/salesSeed';
 import {
@@ -119,8 +123,13 @@ beforeAll(() => server.listen());
 
 beforeEach(() => {
   resetMockCapabilities();
+  resetMockLocalNode();
   resetMockSales();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -132,7 +141,11 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   resetMockCapabilities();
+  resetMockLocalNode();
   resetMockSales();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   for (const client of activeQueryClients) {
     client.clear();
   }
@@ -363,6 +376,35 @@ describe('Application router', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Branch Enrollment' })
+    ).toBeDefined();
+  });
+
+  it('opens /activate-branch publicly without authentication', () => {
+    renderRouter(PATHS.ACTIVATE_BRANCH);
+
+    expect(
+      screen.getByRole('heading', { name: 'Activate Branch Terminal' })
+    ).toBeDefined();
+  });
+
+  it('redirects unenrolled BranchLocal visitors from /login to /activate-branch', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: false });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: null,
+      organizationCode: null,
+      activeBranchId: null,
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    renderRouter(PATHS.LOGIN);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
     ).toBeDefined();
   });
 

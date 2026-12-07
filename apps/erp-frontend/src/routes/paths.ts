@@ -5,6 +5,7 @@
 export const PATHS = {
   HOME: '/',
   LOGIN: '/login',
+  ACTIVATE_BRANCH: '/activate-branch',
   BRANCHES: '/branches',
   BRANCH_ENROLLMENT: '/branch-enrollment',
   EMPLOYEES: '/employees',
@@ -48,7 +49,8 @@ export const resolveRedirectPath = (state: unknown): string => {
     !pathname.startsWith('/') ||
     pathname.startsWith('//') ||
     pathname.includes('\\') ||
-    pathname === PATHS.LOGIN
+    pathname === PATHS.LOGIN ||
+    pathname === PATHS.ACTIVATE_BRANCH
   ) {
     return PATHS.HOME;
   }
