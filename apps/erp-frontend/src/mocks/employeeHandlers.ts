@@ -126,6 +126,16 @@ export function resetMockEmployees(): void {
   createdEmployeeCounter = 0;
 }
 
+export function appendMockEmployees(extra: readonly Employee[]): void {
+  const existingIds = new Set(mockEmployees.map((item) => item.employee_id));
+  for (const employee of extra) {
+    if (!existingIds.has(employee.employee_id)) {
+      mockEmployees.push(cloneEmployee(employee));
+      existingIds.add(employee.employee_id);
+    }
+  }
+}
+
 function createMockErrorEnvelope(
   code: ErrorCode,
   message: string,

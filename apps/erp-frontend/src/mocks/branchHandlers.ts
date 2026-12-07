@@ -120,6 +120,16 @@ export function resetMockBranches(): void {
   enrollmentTokenSequence = 0;
 }
 
+export function appendMockBranches(extra: readonly Branch[]): void {
+  const existingIds = new Set(mockBranches.map((item) => item.branch_id));
+  for (const branch of extra) {
+    if (!existingIds.has(branch.branch_id)) {
+      mockBranches.push({ ...branch, address: { ...branch.address } });
+      existingIds.add(branch.branch_id);
+    }
+  }
+}
+
 function createMockErrorEnvelope(
   code: ErrorCode,
   message: string,

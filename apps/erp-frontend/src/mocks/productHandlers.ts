@@ -289,6 +289,16 @@ export function resetMockCatalog(): void {
   idCounter = 100;
 }
 
+export function appendMockProducts(extra: readonly Product[]): void {
+  const existingIds = new Set(mockProducts.map((item) => item.product_id));
+  for (const product of extra) {
+    if (!existingIds.has(product.product_id)) {
+      mockProducts.push(cloneProduct(product));
+      existingIds.add(product.product_id);
+    }
+  }
+}
+
 function createMockUuid(segment: string): string {
   idCounter += 1;
   return `11111111-${segment}-4111-8111-${String(idCounter).padStart(12, '0')}`;

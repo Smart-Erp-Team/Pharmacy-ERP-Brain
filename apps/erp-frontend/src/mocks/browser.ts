@@ -6,7 +6,12 @@
 
 import { http, HttpResponse } from 'msw';
 import { setupWorker } from 'msw/browser';
+import { seedBrowserDevMockData } from './browserDevSeed';
 import { handlers } from './handlers';
+
+if (typeof navigator === 'undefined' || !navigator.webdriver) {
+  seedBrowserDevMockData();
+}
 
 export interface E2eMockResponse {
   method: string;
