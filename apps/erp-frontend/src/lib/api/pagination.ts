@@ -23,6 +23,40 @@ export function hasNextNumberedPage(
   return data !== undefined && data.page * data.page_size < data.total_count;
 }
 
+/**
+ * TanStack Query v5 `placeholderData` predicate for branch-scoped paginated
+ * queries. Keeps prior page/filter results visible while search, status, date,
+ * or page params change within the same `branch_id`, and returns `undefined`
+ * whenever `branch_id` changes so cross-branch data never flashes on screen.
+ */
+export function keepPreviousDataForSameBranch<TData>(
+  currentBranchId: string | null | undefined
+): (
+  previousData: TData | undefined,
+  previousQuery: { readonly queryKey: readonly unknown[] } | undefined
+) => TData | undefined {
+  const normalizedCurrent = currentBranchId?.trim() ?? '';
+
+  return (previousData, previousQuery) => {
+    if (previousData === undefined || !previousQuery) {
+      return undefined;
+    }
+
+    const lastSegment =
+      previousQuery.queryKey[previousQuery.queryKey.length - 1];
+    if (!isPlainRecord(lastSegment)) {
+      return undefined;
+    }
+
+    const previousBranch =
+      typeof lastSegment.branch_id === 'string'
+        ? lastSegment.branch_id.trim()
+        : '';
+
+    return previousBranch === normalizedCurrent ? previousData : undefined;
+  };
+}
+
 export interface PaginationQueryParams {
   page?: number;
   page_size?: number;

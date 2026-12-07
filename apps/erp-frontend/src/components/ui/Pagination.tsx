@@ -5,6 +5,7 @@ export interface PaginationProps {
   pageSize: number;
   itemCount?: number | null;
   hasNextPage: boolean;
+  isDisabled?: boolean;
   onPageChange: (page: number) => void;
   className?: string;
 }
@@ -22,6 +23,7 @@ export function Pagination({
   pageSize,
   itemCount,
   hasNextPage,
+  isDisabled = false,
   onPageChange,
   className = '',
 }: PaginationProps) {
@@ -61,7 +63,7 @@ export function Pagination({
         <button
           type="button"
           onClick={() => onPageChange(safePage - 1)}
-          disabled={isFirst}
+          disabled={isDisabled || isFirst}
           aria-label="Previous page"
           className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-9 w-9 items-center justify-center rounded-sm border disabled:cursor-not-allowed disabled:opacity-45"
         >
@@ -70,7 +72,7 @@ export function Pagination({
         <button
           type="button"
           onClick={() => onPageChange(safePage + 1)}
-          disabled={!hasNextPage}
+          disabled={isDisabled || !hasNextPage}
           aria-label="Next page"
           className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-9 w-9 items-center justify-center rounded-sm border disabled:cursor-not-allowed disabled:opacity-45"
         >

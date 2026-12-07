@@ -488,7 +488,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     renderWithProviders(<CatalogWorkbenchHarness />);
 
-    const loadingRegion = screen.getByRole('status', {
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+    expect(screen.queryByText(/No products/i)).toBeNull();
+
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading products',
     });
     expect(loadingRegion.getAttribute('aria-busy')).toBe('true');
@@ -528,8 +533,8 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await user.type(searchInput, '6221001000026');
     await waitFor(() => {
       expect(screen.queryByText('Augmentin 1g Film-Coated Tablets')).toBeNull();
+      expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
     });
-    expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
 
     // Click product name opens details callback; View button also opens details
     await user.click(

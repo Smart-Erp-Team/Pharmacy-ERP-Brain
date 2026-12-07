@@ -1,5 +1,13 @@
 /** @vitest-environment jsdom */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import authTokenPairFixture from '@contracts/fixtures/auth-token-pair.json';
@@ -341,6 +349,156 @@ describe('authStore (Stage 1)', () => {
     useAuthStore.getState().syncCurrentUser(admin);
     expect(useAuthStore.getState().currentUser?.role).toBe('Admin');
     expect(useAuthStore.getState().activeBranchId).toBe(branchB);
+  });
+
+  it('login() deduplicates concurrent calls so only one POST /api/v1/auth/login and one GET /api/v1/auth/me fire, and clears guard after completion', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+    let meCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        if (loginCalls === 1) {
+          await loginGate;
+        }
+        return HttpResponse.json({
+          ...authTokenPairFixture,
+          user: currentUserContextFixture,
+        });
+      }),
+      http.get('*/api/v1/auth/me', () => {
+        meCalls += 1;
+        return HttpResponse.json(currentUserContextFixture);
+      }),
+      http.post(
+        '*/api/v1/auth/logout',
+        () => new HttpResponse(null, { status: 204 })
+      )
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    expect(meCalls).toBe(0);
+
+    resolveLogin();
+    await Promise.all([firstCall, secondCall]);
+
+    expect(loginCalls).toBe(1);
+    expect(meCalls).toBe(1);
+    const state = useAuthStore.getState();
+    expect(state.isAuthenticated).toBe(true);
+    expect(state.organizationCode).toBe('MEDCARE');
+    expect(state.currentUser?.username).toBe('admin@medcare.test');
+
+    // Subsequent login after logout fires a fresh request
+    await useAuthStore.getState().logout();
+    await useAuthStore.getState().login(creds);
+    expect(loginCalls).toBe(2);
+    expect(meCalls).toBe(2);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('login() rejects both concurrent callers on 401 and clears the guard in finally so a subsequent login succeeds', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        await loginGate;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid organization code or credentials.',
+              details: [],
+              trace_id: 'mock-trace-concurrent-401',
+            },
+          },
+          { status: 401 }
+        );
+      })
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+    const settled = Promise.allSettled([firstCall, secondCall]);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    resolveLogin();
+
+    const [firstResult, secondResult] = await settled;
+    expect(firstResult.status).toBe('rejected');
+    expect(secondResult.status).toBe('rejected');
+    expect(loginCalls).toBe(1);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    server.resetHandlers();
+    await useAuthStore.getState().login(creds);
+
+    const recoveredState = useAuthStore.getState();
+    expect(recoveredState.isAuthenticated).toBe(true);
+    expect(recoveredState.currentUser?.username).toBe('admin@medcare.test');
+  });
+
+  it('login() rejects both concurrent callers on network error and clears the guard in finally so a subsequent login succeeds', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        await loginGate;
+        return HttpResponse.error();
+      })
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+    const settled = Promise.allSettled([firstCall, secondCall]);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    resolveLogin();
+
+    const [firstResult, secondResult] = await settled;
+    expect(firstResult.status).toBe('rejected');
+    expect(secondResult.status).toBe('rejected');
+    expect(loginCalls).toBe(1);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    server.resetHandlers();
+    await useAuthStore.getState().login(creds);
+
+    const recoveredState = useAuthStore.getState();
+    expect(recoveredState.isAuthenticated).toBe(true);
+    expect(recoveredState.currentUser?.username).toBe('admin@medcare.test');
   });
 });
 

@@ -5,7 +5,6 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { ApiClientError } from '../../../lib/api/client';
 import { BranchFormModal } from '../components/BranchFormModal';
 import { BranchesFilterBar } from '../components/BranchesFilterBar';
 import { BranchesTable } from '../components/BranchesTable';
@@ -20,12 +19,6 @@ export function BranchesPage() {
   const { branches, branchesQuery, page, formModalState, tokenModalState } =
     state;
 
-  const queryErrorMessage = branchesQuery.isError
-    ? branchesQuery.error instanceof ApiClientError
-      ? branchesQuery.error.message
-      : 'Unable to load branches.'
-    : null;
-
   const pageData = branchesQuery.data;
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
@@ -33,25 +26,7 @@ export function BranchesPage() {
     !branchesQuery.isError &&
     pageData !== undefined &&
     (branches.length > 0 || page > 1 || hasNextPage);
-
   const isCloudAdmin = state.isAdmin && state.runtime === 'Cloud';
-  const accessNotice =
-    state.runtime !== 'Cloud'
-      ? {
-          title: 'Read-only mode',
-          body: 'Branch changes and enrollment tokens require the Cloud deployment.',
-        }
-      : !state.isAdmin
-        ? {
-            title: 'Read-only access',
-            body: 'Only administrators can create, edit, or issue enrollment tokens for branches.',
-          }
-        : state.branchScope === 'ASSIGNED'
-          ? {
-              title: 'Assigned branch scope',
-              body: 'You can edit and issue enrollment tokens for your assigned branches. Creating branches or changing branch active status requires organization-wide (ALL) access.',
-            }
-          : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -74,9 +49,9 @@ export function BranchesPage() {
         }
       />
 
-      {accessNotice ? (
-        <Alert variant="info" title={accessNotice.title}>
-          {accessNotice.body}
+      {state.accessNotice ? (
+        <Alert variant="info" title={state.accessNotice.title}>
+          {state.accessNotice.body}
         </Alert>
       ) : null}
 
@@ -91,7 +66,8 @@ export function BranchesPage() {
         <BranchesTable
           branches={branches}
           isLoading={branchesQuery.isLoading}
-          errorMessage={queryErrorMessage}
+          isUpdating={state.isUpdating}
+          errorMessage={state.queryErrorMessage}
           togglingBranchId={state.togglingBranchId}
           hasActiveFilters={
             state.searchTerm.trim().length > 0 ||
@@ -125,6 +101,7 @@ export function BranchesPage() {
             pageSize={pageData.page_size || BRANCHES_PAGE_SIZE}
             itemCount={pageData.total_count}
             hasNextPage={hasNextPage}
+            isDisabled={branchesQuery.isPlaceholderData}
             onPageChange={state.handlePageChange}
           />
         ) : null}

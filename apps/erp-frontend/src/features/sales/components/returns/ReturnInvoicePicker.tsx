@@ -6,19 +6,13 @@ import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../../components/ui/Table';
-import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
 } from '../../../../lib/api/pagination';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useSalesInvoicesQuery } from '../../hooks/useSalesInvoices';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
-import { ReturnInvoicePickerRow } from './ReturnInvoicePickerRow';
+import { ReturnInvoicePickerTable } from './ReturnInvoicePickerTable';
 
 const PICKER_SKELETON_ROWS = [0, 1, 2] as const;
 
@@ -45,7 +39,8 @@ export function ReturnInvoicePicker({
     },
     { enabled: Boolean(normalizedBranchId) }
   );
-
+  const showSkeleton = useDelayedLoading(invoicesQuery.isPending);
+  const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
   if (!normalizedBranchId) {
     return (
       <EmptyState
@@ -54,9 +49,8 @@ export function ReturnInvoicePicker({
       />
     );
   }
-
   if (invoicesQuery.isPending) {
-    return (
+    return showSkeleton ? (
       <div
         role="status"
         aria-busy="true"
@@ -67,19 +61,19 @@ export function ReturnInvoicePicker({
           <Skeleton key={row} className="h-9 w-full" />
         ))}
       </div>
+    ) : (
+      <div aria-busy="true" className="min-h-28" />
     );
   }
-
   if (invoicesQuery.isError) {
+    const message = formatSalesReturnQueryError(
+      invoicesQuery.error,
+      'Unable to load invoices for the active branch.'
+    );
     return (
       <Alert variant="danger" title="Could not load branch invoices">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {formatSalesReturnQueryError(
-              invoicesQuery.error,
-              'Unable to load invoices for the active branch.'
-            )}
-          </span>
+          <span>{message}</span>
           <Button
             variant="secondary"
             onClick={() => void invoicesQuery.refetch()}
@@ -90,7 +84,6 @@ export function ReturnInvoicePicker({
       </Alert>
     );
   }
-
   const pageData = invoicesQuery.data;
   const invoices = pageData.items;
   const hasNextPage = hasNextNumberedPage(pageData);
@@ -110,31 +103,14 @@ export function ReturnInvoicePicker({
       />
     );
   }
-
   return (
     <section aria-label="Branch invoices" className="flex flex-col gap-3">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Invoice No</TableHead>
-            <TableHead>Issued At</TableHead>
-            <TableHead>Payment Status</TableHead>
-            <TableHead numeric>Grand Total</TableHead>
-            <TableHead numeric>Refunded</TableHead>
-            <TableHead numeric>Action</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {invoices.map((invoice) => (
-            <ReturnInvoicePickerRow
-              key={invoice.invoice_id}
-              invoice={invoice}
-              buildInvoiceDetailPath={buildInvoiceDetailPath}
-              onSelectInvoice={onSelectInvoice}
-            />
-          ))}
-        </TableBody>
-      </Table>
+      <ReturnInvoicePickerTable
+        invoices={invoices}
+        isUpdating={isUpdating}
+        buildInvoiceDetailPath={buildInvoiceDetailPath}
+        onSelectInvoice={onSelectInvoice}
+      />
       {invoices.length === 0 && <p>No invoices on this page.</p>}
       {(page > 1 || hasNextPage) && (
         <Pagination
@@ -142,6 +118,7 @@ export function ReturnInvoicePicker({
           pageSize={pageData.page_size}
           itemCount={pageData.total_count}
           hasNextPage={hasNextPage}
+          isDisabled={invoicesQuery.isPlaceholderData}
           onPageChange={setPage}
         />
       )}

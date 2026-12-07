@@ -35,6 +35,7 @@ src/
 │   ├── auth/                      login, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx
 │   │   ├── components/LoginForm.tsx
+│   │   ├── hooks/useLoginForm.ts
 │   │   ├── schemas/loginSchema.ts
 │   │   └── api/authService.ts
 │   ├── dashboard/                 home / overview after login
@@ -64,7 +65,7 @@ src/
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
-│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`
 │   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
 │   │   ├── components/            `orders/`, `invoices/`, `returns/`, `checkout/`
 │   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
@@ -80,7 +81,7 @@ src/
 │   │   ├── api/inventoryApi.ts
 │   │   ├── hooks/                 `inventoryKeys.ts`, `useInventoryQueries.ts`, `useInventoryMutations.ts`, `useInventoryBranchState.ts`, `useAdjustmentForm.ts`, `useLedgerHistoryState.ts`
 │   │   ├── schemas/               `inventoryLocationSchema.ts`, `inventoryAdjustmentSchema.ts`, `inventoryErrorMapper.ts`
-│   │   ├── components/            `InventoryBranchBar`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
+│   │   ├── components/            `InventoryBranchBar`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
 │   │   └── pages/InventoryPage.tsx
 │   └── ai/                        (planned) pages: insights, assistant, approvals (Brain service)
 │       └── <each feature contains only the subfolders it requires>
@@ -93,7 +94,7 @@ src/
 ├── components/                    shared across features
 │   ├── ui/                        design system primitives (DESIGN.md): Button, Input, Textarea,
 │   │                              Select, Toggle, Card, Badge, Alert, Table, Tabs, Modal, Pagination,
-│   │                              PageHeading, EmptyState, Skeleton, AddressFields, ToastHost
+│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ToastHost
 │   └── ai/                        (planned) InsightCard, ForecastChart, AssistantChatPanel, ApprovalModal
 │
 ├── lib/
@@ -132,11 +133,13 @@ src/
 │   ├── inventoryHandlers.ts       Stage 1 Slice 4 mock handlers for locations, batches, balances, ledger & adjustments
 │   ├── salesSeed.ts               Stage 2 POS seeded catalog, orders, invoices & returns dataset
 │   ├── salesHandlers.ts           Stage 2 POS MSW request handlers (11 endpoints + BranchLocal/Cloud gating)
+│   ├── browserDevSeed.ts          extended browser-dev-only MSW seed dataset loaded by browser.ts during `npm run dev`
 │   └── browser.ts                 the dev worker started in main.tsx
 │
 ├── hooks/                         generic custom hooks, shared by several features
 │   ├── useAuth.ts                 the session entry point (roles, scopes, runtime, branch)
-│   └── useDebounce.ts             (example of a generic hook)
+│   ├── useDebouncedValue.ts       shared generic debounce hook (default 300ms, instant empty clear)
+│   └── useDelayedLoading.ts       shared delayed-loading hook (default 150ms) to suppress fast loading flashes
 │
 ├── stores/                        Zustand
 │   ├── authStore.ts               authenticated user session, active branch & logout cleanup
@@ -165,20 +168,20 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 
 ## 2. Where each kind of file goes
 
-| What                                                             | Where                                                                                                                         |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| A screen                                                         | `features/<feature>/pages/<Name>Page.tsx`                                                                                     |
-| A component used by one feature                                  | `features/<feature>/components/`                                                                                              |
-| A component used by several features                             | A generic building block → `components/ui/` (follow `DESIGN.md`); otherwise ask the developer (see section 5)                 |
-| A generic building block                                         | `components/ui/` (design system — follow `DESIGN.md`, skill `design-system`)                                                  |
-| An AI surface component                                          | `components/ai/` (follow `DESIGN.md`, skill `design-system`)                                                                  |
-| A query or mutation hook and its query keys                      | `features/<feature>/hooks/`                                                                                                   |
-| A hook used by one feature only                                  | `features/<feature>/hooks/`                                                                                                   |
-| An API function                                                  | `features/<feature>/api/<feature>Api.ts`                                                                                      |
-| A Zod validation schema                                          | `features/<feature>/schemas/<name>Schema.ts`                                                                                  |
-| The Axios instance                                               | `lib/api/client.ts`                                                                                                           |
+| What                                                             | Where                                                                                                                                                        |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| A screen                                                         | `features/<feature>/pages/<Name>Page.tsx`                                                                                                                    |
+| A component used by one feature                                  | `features/<feature>/components/`                                                                                                                             |
+| A component used by several features                             | A generic building block → `components/ui/` (follow `DESIGN.md`); otherwise ask the developer (see section 5)                                                |
+| A generic building block                                         | `components/ui/` (design system — follow `DESIGN.md`, skill `design-system`)                                                                                 |
+| An AI surface component                                          | `components/ai/` (follow `DESIGN.md`, skill `design-system`)                                                                                                 |
+| A query or mutation hook and its query keys                      | `features/<feature>/hooks/`                                                                                                                                  |
+| A hook used by one feature only                                  | `features/<feature>/hooks/`                                                                                                                                  |
+| An API function                                                  | `features/<feature>/api/<feature>Api.ts`                                                                                                                     |
+| A Zod validation schema                                          | `features/<feature>/schemas/<name>Schema.ts`                                                                                                                 |
+| The Axios instance                                               | `lib/api/client.ts`                                                                                                                                          |
 | The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                                                     |
-| POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                           |
+| POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                             |
 | Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/salesNormalizers.ts`, `lib/api/pagination.ts` |
 | Shared inventory cache-invalidation keys/helper                  | `lib/inventoryCache.ts` (shared by `inventory` and `sales`)                                                                                                  |
 | The QueryClient                                                  | `lib/queryClient.ts`                                                                                                                                         |
@@ -189,16 +192,16 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | A Zustand store                                                  | `stores/<name>Store.ts`                                                                                                                                      |
 | A route, a protected route, a path constant                      | `routes/`                                                                                                                                                    |
 | A route guard (role, runtime, scope, or stage)                   | `routes/RoleGate.tsx`, `routes/RuntimeGate.tsx`, `routes/ScopeGate.tsx`, `routes/StageGate.tsx`                                                              |
-| The 403 and 404 screens                                          | `features/errors/pages/ForbiddenPage.tsx`, `NotFoundPage.tsx`                                                                 |
-| A layout                                                         | `layouts/`                                                                                                                    |
-| A frontend-only type                                             | `types/ui.ts`, or next to the component that uses it                                                                          |
-| Contracts & OpenAPI spec (read-only; frontend slice = ask first) | `../../contracts/` at repo root (accessed in app via `@contracts/*` alias)                                                    |
-| Generated API domain types (read-only)                           | `types/generated/` (mirroring repo-root contracts/schemas)                                                                    |
-| Generated path/operation types (read-only)                       | `types/generated/api-paths.ts` — regenerate with `npm run codegen:paths`, then `npm run format`                               |
-| A component or hook unit test                                    | Next to the file it tests: `Name.test.tsx`                                                                                    |
-| Shared test harness (custom render helper)                       | `src/test/renderWithProviders.tsx` (exists — wraps QueryClientProvider + Router)                                              |
-| Shared mock handlers (MSW)                                       | `src/mocks/handlers.ts`, `src/mocks/browser.ts`                                                                               |
-| A Playwright E2E test                                            | `tests/e2e/` inside the frontend app: `apps/erp-frontend/tests/e2e/`                                                          |
+| The 403 and 404 screens                                          | `features/errors/pages/ForbiddenPage.tsx`, `NotFoundPage.tsx`                                                                                                |
+| A layout                                                         | `layouts/`                                                                                                                                                   |
+| A frontend-only type                                             | `types/ui.ts`, or next to the component that uses it                                                                                                         |
+| Contracts & OpenAPI spec (read-only; frontend slice = ask first) | `../../contracts/` at repo root (accessed in app via `@contracts/*` alias)                                                                                   |
+| Generated API domain types (read-only)                           | `types/generated/` (mirroring repo-root contracts/schemas)                                                                                                   |
+| Generated path/operation types (read-only)                       | `types/generated/api-paths.ts` — regenerate with `npm run codegen:paths`, then `npm run format`                                                              |
+| A component or hook unit test                                    | Next to the file it tests: `Name.test.tsx`                                                                                                                   |
+| Shared test harness (custom render helper)                       | `src/test/renderWithProviders.tsx` (exists — wraps QueryClientProvider + Router)                                                                             |
+| Shared mock handlers (MSW)                                       | `src/mocks/handlers.ts`, `src/mocks/browser.ts`                                                                                                              |
+| A Playwright E2E test                                            | `tests/e2e/` inside the frontend app: `apps/erp-frontend/tests/e2e/`                                                                                         |
 
 **Hooks:** a hook used by one feature stays inside that feature's `hooks/` folder. `hooks/` at the top level is only for generic hooks shared by several features (`useAuth`, `useDebounce`, `useMediaQuery`...). Hooks in `hooks/` never call the API and never hold server data.
 

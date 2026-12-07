@@ -1,4 +1,5 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
 import type {
   ListSalesInvoicesParams,
   NormalizedSalesInvoice,
@@ -22,6 +23,7 @@ export function useSalesInvoicesQuery(
   return useQuery({
     queryKey: salesKeys.invoices.list(params),
     queryFn: () => listSalesInvoices(params),
+    placeholderData: keepPreviousDataForSameBranch(params.branch_id),
     enabled: options.enabled ?? true,
   });
 }

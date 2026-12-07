@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 import { useState } from 'react';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
@@ -748,4 +749,125 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       })
     ).toBeNull();
   }, 15_000);
+
+  it('suppresses initial Skeleton on fast load (<150ms), renders accessible Skeleton on slow load (>=150ms), and clears prior branch rows immediately on branch switch', async () => {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    let resolveFast!: () => void;
+    const fastPromise = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/transactions', async () => {
+        await fastPromise;
+        return undefined;
+      })
+    );
+
+    vi.useFakeTimers();
+    const fastView = renderWithProviders(
+      <LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    vi.useRealTimers();
+    resolveFast();
+    expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+    fastView.unmount();
+
+    server.resetHandlers();
+    let resolveSlow!: () => void;
+    const slowPromise = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/transactions', async () => {
+        await slowPromise;
+        return undefined;
+      })
+    );
+
+    vi.useFakeTimers();
+    const slowView = renderWithProviders(
+      <LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const status = screen.getByRole('status', {
+      name: 'Loading ledger history',
+    });
+    expect(status.getAttribute('aria-busy')).toBe('true');
+
+    vi.useRealTimers();
+    resolveSlow();
+    expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading ledger history' })
+    ).toBeNull();
+    slowView.unmount();
+
+    server.resetHandlers();
+    const user = userEvent.setup();
+    let resolveAlexandria!: () => void;
+    let alexandriaRequested = false;
+    const alexandriaPromise = new Promise<void>((resolve) => {
+      resolveAlexandria = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/transactions', async ({ request }) => {
+        const branchId = new URL(request.url).searchParams.get('branch_id');
+        if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA) {
+          alexandriaRequested = true;
+          await alexandriaPromise;
+        }
+        return undefined;
+      })
+    );
+
+    function LedgerBranchHarness() {
+      const [activeBranch, setActiveBranch] =
+        useState<string>(DOWNTOWN_BRANCH_ID);
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => setActiveBranch(MOCK_BRANCH_IDS.ALEXANDRIA)}
+          >
+            Switch to Alexandria
+          </button>
+          <LedgerHistoryTab branchId={activeBranch} />
+        </div>
+      );
+    }
+
+    renderWithProviders(<LedgerBranchHarness />);
+    expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to Alexandria' })
+    );
+    await waitFor(() => {
+      expect(alexandriaRequested).toBe(true);
+    });
+
+    expect(screen.queryByText('TXN-2026-000002')).toBeNull();
+    resolveAlexandria();
+    expect(await screen.findByText('TXN-2026-000003')).toBeDefined();
+  });
 });

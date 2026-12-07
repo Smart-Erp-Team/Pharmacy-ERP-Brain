@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -152,8 +152,8 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByText('INV-MED-ALX-0001')).toBeNull();
+      expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
     });
-    expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
 
     await user.click(screen.getByRole('button', { name: /clear filters/i }));
     await waitFor(() => {
@@ -509,5 +509,303 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
         .getByRole('link', { name: /back to invoices/i })
         .getAttribute('href')
     ).toBe('/sales-invoices');
+  });
+
+  it('debounces invoice number typing, avoids premature page-1 reset from page 2, and resets immediately on clear / Clear filters', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ delay: null });
+      setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+      await signInAs('admin@medcare.test');
+
+      const recordedRequests: Array<{
+        page: string | null;
+        invoiceNo: string | null;
+      }> = [];
+      server.use(
+        http.get('*/api/v1/sales-invoices', ({ request }) => {
+          const url = new URL(request.url);
+          const pageParam = url.searchParams.get('page');
+          const invoiceNoParam = url.searchParams.get('invoice_no');
+          recordedRequests.push({ page: pageParam, invoiceNo: invoiceNoParam });
+
+          if (pageParam === '2' && !invoiceNoParam) {
+            const page2Payload: PagedResult<NormalizedSalesInvoiceSummary> = {
+              items: [
+                {
+                  invoice_id: '99999999-aaaa-4111-8111-000000000026',
+                  branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+                  sales_order_id: MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID,
+                  invoice_no: 'INV-PAGE2-0026',
+                  status: 'ISSUED',
+                  currency_code: 'EGP',
+                  subtotal: 120,
+                  discount_total: 0,
+                  tax_total: 0,
+                  grand_total: 120,
+                  paid_amount: 120,
+                  refunded_amount: 0,
+                  payment_status: 'PAID',
+                  issued_at: '2026-11-30T10:00:00Z',
+                },
+              ],
+              page: 2,
+              page_size: 25,
+              total_count: 26,
+              next_cursor: null,
+            };
+            return HttpResponse.json(page2Payload, { status: 200 });
+          }
+
+          if (!invoiceNoParam) {
+            const page1Payload: PagedResult<NormalizedSalesInvoiceSummary> = {
+              items: [
+                {
+                  invoice_id: '99999999-aaaa-4111-8111-000000000001',
+                  branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+                  sales_order_id: MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID,
+                  invoice_no: 'INV-MED-DT-0001',
+                  status: 'ISSUED',
+                  currency_code: 'EGP',
+                  subtotal: 200,
+                  discount_total: 0,
+                  tax_total: 0,
+                  grand_total: 200,
+                  paid_amount: 200,
+                  refunded_amount: 0,
+                  payment_status: 'PAID',
+                  issued_at: '2026-12-01T10:00:00Z',
+                },
+              ],
+              page: 1,
+              page_size: 25,
+              total_count: 26,
+              next_cursor: '2',
+            };
+            return HttpResponse.json(page1Payload, { status: 200 });
+          }
+
+          return undefined;
+        })
+      );
+
+      renderInvoicesRoute(
+        <SalesInvoicesPage
+          invoicesPath="/sales-invoices"
+          buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+          returnsPath="/sales-returns"
+        />
+      );
+
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+
+      // Navigate to page 2 first
+      await user.click(screen.getByRole('button', { name: /next page/i }));
+      expect(await screen.findByText('INV-PAGE2-0026')).toBeTruthy();
+      expect(screen.getByText('Page 2')).toBeTruthy();
+
+      const invoiceInput = screen.getByLabelText(/invoice number/i);
+      recordedRequests.length = 0;
+
+      // Rapidly type invoice number prefix from page 2 -> zero premature page=1 or per-keystroke requests
+      await user.type(invoiceInput, 'INV-MED-DT-0001');
+      expect(recordedRequests).toEqual([]);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350);
+      });
+      await waitFor(() => {
+        expect(recordedRequests).toEqual([
+          { page: '1', invoiceNo: 'INV-MED-DT-0001' },
+        ]);
+        expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
+        expect(screen.getByText('Page 1')).toBeTruthy();
+      });
+
+      // Clearing input resets immediately without waiting for debounce
+      recordedRequests.length = 0;
+      await user.clear(invoiceInput);
+      await waitFor(() => {
+        expect(recordedRequests).toEqual([{ page: '1', invoiceNo: null }]);
+      });
+
+      // Type another prefix, wait for debounce, then click Clear filters -> resets immediately
+      recordedRequests.length = 0;
+      await user.type(invoiceInput, 'INV-MED-ALX');
+      expect(recordedRequests).toEqual([]);
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(350);
+      });
+      await waitFor(() => {
+        expect(recordedRequests).toEqual([
+          { page: '1', invoiceNo: 'INV-MED-ALX' },
+        ]);
+      });
+
+      recordedRequests.length = 0;
+      await user.click(screen.getByRole('button', { name: /clear filters/i }));
+      await waitFor(() => {
+        expect(recordedRequests).toEqual([{ page: '1', invoiceNo: null }]);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps previous rows without skeleton flash during same-branch search, but clears immediately when switching branches', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+      setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+      await signInAs('admin@medcare.test');
+
+      let releaseSearch: (() => void) | null = null;
+      let releaseBranchSwitch: (() => void) | null = null;
+      let sawSearchGate = false;
+      let sawBranchGate = false;
+
+      server.use(
+        http.get('*/api/v1/sales-invoices', async ({ request }) => {
+          const url = new URL(request.url);
+          const invoiceNo = url.searchParams.get('invoice_no');
+          const branchId = url.searchParams.get('branch_id');
+          if (invoiceNo === 'INV-PENDING') {
+            sawSearchGate = true;
+            await new Promise<void>((resolve) => {
+              releaseSearch = resolve;
+            });
+            return HttpResponse.json({
+              items: [],
+              page: 1,
+              page_size: 25,
+              total_count: 0,
+              next_cursor: null,
+            });
+          }
+          if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA && !invoiceNo) {
+            sawBranchGate = true;
+            await new Promise<void>((resolve) => {
+              releaseBranchSwitch = resolve;
+            });
+            return undefined;
+          }
+          return undefined;
+        })
+      );
+
+      renderInvoicesRoute(
+        <SalesInvoicesPage
+          invoicesPath="/sales-invoices"
+          buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+          returnsPath="/sales-returns"
+        />
+      );
+
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+
+      // Same-branch invoice search keeps previous Downtown rows mounted (no skeleton flash)
+      const invoiceInput = screen.getByLabelText(/invoice number/i);
+      await user.type(invoiceInput, 'INV-PENDING');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawSearchGate).toBe(true);
+      });
+      expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        releaseSearch?.();
+      });
+      expect(
+        await screen.findByText(/no matching sales invoices/i)
+      ).toBeTruthy();
+
+      // Clear search to restore Downtown invoices, then switch branch to Alexandria
+      await user.clear(invoiceInput);
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+
+      await user.selectOptions(
+        screen.getByLabelText(/^branch$/i),
+        MOCK_BRANCH_IDS.ALEXANDRIA
+      );
+      await waitFor(() => {
+        expect(sawBranchGate).toBe(true);
+      });
+
+      // Switching branches MUST NOT leak Downtown invoices under Alexandria, and suppresses <150ms skeleton flash
+      expect(screen.queryByText('INV-MED-DT-0001')).toBeNull();
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150);
+      });
+      expect(
+        screen.getByRole('status', { name: 'Loading sales invoices' })
+      ).toBeTruthy();
+
+      await act(async () => {
+        releaseBranchSwitch?.();
+      });
+      expect(await screen.findByText('INV-MED-ALX-0001')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('suppresses 0ms initial skeleton flash on fast invoice loads and hides pagination while pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+      await signInAs('admin@medcare.test');
+
+      let sawGate = false;
+      let releaseGate: (() => void) | null = null;
+      server.use(
+        http.get('*/api/v1/sales-invoices', async () => {
+          if (!sawGate) {
+            sawGate = true;
+            await new Promise<void>((resolve) => {
+              releaseGate = resolve;
+            });
+          }
+          return undefined;
+        })
+      );
+
+      renderInvoicesRoute(
+        <SalesInvoicesPage
+          invoicesPath="/sales-invoices"
+          buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+          returnsPath="/sales-returns"
+        />
+      );
+
+      await waitFor(() => {
+        expect(sawGate).toBe(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: /next page/i })).toBeNull();
+
+      await act(async () => {
+        releaseGate?.();
+      });
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

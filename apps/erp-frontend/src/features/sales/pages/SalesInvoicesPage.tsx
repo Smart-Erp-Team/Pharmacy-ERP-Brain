@@ -1,30 +1,19 @@
-import { useMemo, useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canReadSales } from '../../../lib/auth/permissions';
 import {
-  DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
 } from '../../../lib/api/pagination';
 import { isPaymentStatus } from '../../../lib/api/salesNormalizers';
-import { useAllBranchesQuery } from '../../branches';
 import { InvoicesFilterBar } from '../components/invoices/InvoicesFilterBar';
 import { SalesInvoicesHeader } from '../components/invoices/SalesInvoicesHeader';
 import { SalesInvoicesTable } from '../components/invoices/SalesInvoicesTable';
-import {
-  EMPTY_INVOICE_FILTERS,
-  buildInvoicesQueryParams,
-  hasActiveInvoiceFilters,
-  type InvoiceFilterState,
-} from '../components/invoices/invoiceFilters';
-import {
-  buildBranchLabelMap,
-  buildBranchOptions,
-  formatInvoicesError,
-} from '../components/invoices/invoiceFormatters';
+import { formatInvoicesError } from '../components/invoices/invoiceFormatters';
 import { useSalesInvoicesQuery } from '../hooks/useSalesInvoices';
+import { useSalesInvoicesFilters } from '../hooks/useSalesInvoicesFilters';
 
 export interface SalesInvoicesPageProps {
   invoicesPath: string;
@@ -39,43 +28,23 @@ export function SalesInvoicesPage({
   const { runtime, scopes, branchScope, activeBranchId } = useAuth();
   const canRead = canReadSales(scopes);
   const showBranchFilter = branchScope === 'ALL';
+  const {
+    filters,
+    page,
+    setPage,
+    branchNameById,
+    branchOptions,
+    hasActiveFilters,
+    queryParams,
+    updateFilter,
+    handleClearFilters,
+  } = useSalesInvoicesFilters(canRead, showBranchFilter, activeBranchId);
 
-  const [lastBranchId, setLastBranchId] = useState(activeBranchId);
-  const [filters, setFilters] = useState<InvoiceFilterState>(() => ({
-    ...EMPTY_INVOICE_FILTERS,
-    branchId: showBranchFilter ? (activeBranchId ?? '') : '',
-  }));
-  const [page, setPage] = useState(DEFAULT_PAGE);
-
-  if (activeBranchId !== lastBranchId) {
-    setLastBranchId(activeBranchId);
-    if (showBranchFilter) {
-      setFilters((prev) => ({ ...prev, branchId: activeBranchId ?? '' }));
-    }
-    setPage(DEFAULT_PAGE);
-  }
-
-  const branchesQuery = useAllBranchesQuery(
-    { include_inactive: false },
-    { enabled: canRead && showBranchFilter }
-  );
-  const branchNameById = useMemo(
-    () => buildBranchLabelMap(branchesQuery.data ?? []),
-    [branchesQuery.data]
-  );
-  const branchOptions = useMemo(
-    () => buildBranchOptions(branchesQuery.data ?? [], branchNameById),
-    [branchesQuery.data, branchNameById]
-  );
-
-  const effectiveBranchId = showBranchFilter
-    ? filters.branchId || undefined
-    : activeBranchId || undefined;
-
-  const invoicesQuery = useSalesInvoicesQuery(
-    buildInvoicesQueryParams(page, filters, effectiveBranchId),
-    { enabled: canRead }
-  );
+  const invoicesQuery = useSalesInvoicesQuery(queryParams, {
+    enabled: canRead,
+  });
+  const showSkeleton = useDelayedLoading(invoicesQuery.isPending);
+  const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
 
   if (!canRead) {
     return (
@@ -85,32 +54,14 @@ export function SalesInvoicesPage({
     );
   }
 
-  const updateFilter = <K extends keyof InvoiceFilterState>(
-    key: K,
-    value: InvoiceFilterState[K]
-  ) => {
-    setFilters((prev) => ({ ...prev, [key]: value }));
-    setPage(DEFAULT_PAGE);
-  };
-
-  const handleClearFilters = () => {
-    setFilters(EMPTY_INVOICE_FILTERS);
-    setPage(DEFAULT_PAGE);
-  };
-
   const pageData = invoicesQuery.data;
-  const hasActiveFilters = hasActiveInvoiceFilters(filters, showBranchFilter);
 
   return (
     <div className="flex flex-col gap-6">
       <SalesInvoicesHeader runtime={runtime} returnsPath={returnsPath} />
       <Card>
         <InvoicesFilterBar
-          invoiceNo={filters.invoiceNo}
-          branchId={filters.branchId}
-          paymentStatus={filters.paymentStatus}
-          fromDate={filters.fromDate}
-          toDate={filters.toDate}
+          {...filters}
           showBranchFilter={showBranchFilter}
           branchOptions={branchOptions}
           hasActiveFilters={hasActiveFilters}
@@ -127,6 +78,9 @@ export function SalesInvoicesPage({
           invoices={pageData?.items ?? []}
           branchNameById={branchNameById}
           isLoading={invoicesQuery.isPending}
+          showSkeleton={showSkeleton}
+          isUpdating={isUpdating}
+          isPaginationDisabled={invoicesQuery.isPlaceholderData}
           errorMessage={formatInvoicesError(
             invoicesQuery.isError,
             invoicesQuery.error

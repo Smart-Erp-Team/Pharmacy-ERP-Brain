@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllPages } from '../../../lib/api/pagination';
+import {
+  fetchAllPages,
+  keepPreviousDataForSameBranch,
+} from '../../../lib/api/pagination';
 import {
   getInventorySummary,
   listInventoryBalances,
@@ -59,6 +62,7 @@ export function useInventoryLocationsQuery(
   return useQuery({
     queryKey: inventoryKeys.locationList(queryParams),
     queryFn: () => listInventoryLocations(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }
@@ -87,6 +91,7 @@ export function useInventoryBalancesQuery(
   return useQuery({
     queryKey: inventoryKeys.balanceList(queryParams),
     queryFn: () => listInventoryBalances(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }
@@ -132,6 +137,7 @@ export function useInventoryTransactionsQuery(
   return useQuery({
     queryKey: inventoryKeys.transactionList(queryParams),
     queryFn: () => listInventoryTransactions(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }

@@ -5,6 +5,7 @@ import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Select } from '../../../../components/ui/Select';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useProductUomsQuery, type Product } from '../../../products';
 import {
   filterSellableProductUoms,
@@ -29,6 +30,7 @@ export function CatalogUomSelector({
   const uomsQuery = useProductUomsQuery(product.product_id, {
     include_inactive: false,
   });
+  const showSkeleton = useDelayedLoading(uomsQuery.isPending);
   const sellableUoms = filterSellableProductUoms(uomsQuery.data ?? []);
   const [selectedUomId, setSelectedUomId] = useState<string>('');
   const [quantityInput, setQuantityInput] = useState<string>('1');
@@ -66,7 +68,13 @@ export function CatalogUomSelector({
   };
 
   if (uomsQuery.isPending) {
-    return <Skeleton className="h-9 w-full" />;
+    return showSkeleton ? (
+      <div role="status" aria-busy="true" aria-label="Loading product units">
+        <Skeleton className="h-9 w-full" />
+      </div>
+    ) : (
+      <div aria-busy="true" className="min-h-14" />
+    );
   }
 
   if (uomsQuery.isError) {

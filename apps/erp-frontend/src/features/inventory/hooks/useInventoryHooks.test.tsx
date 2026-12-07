@@ -863,6 +863,150 @@ describe('useInventoryQueries hooks', () => {
     expect(liveHooks.current.transactions.data?.items).toHaveLength(2);
     expect(liveHooks.current.allTransactions.data).toHaveLength(2);
   });
+
+  it('keeps placeholder data across same-branch page changes and clears immediately on branch switch for locations and balances queries', async () => {
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+
+    let resolveLocPage2!: () => void;
+    let resolveBalPage2!: () => void;
+    let resolveLocAlx!: () => void;
+    let resolveBalAlx!: () => void;
+    const locPage2Gate = new Promise<void>((r) => {
+      resolveLocPage2 = r;
+    });
+    const balPage2Gate = new Promise<void>((r) => {
+      resolveBalPage2 = r;
+    });
+    const locAlxGate = new Promise<void>((r) => {
+      resolveLocAlx = r;
+    });
+    const balAlxGate = new Promise<void>((r) => {
+      resolveBalAlx = r;
+    });
+
+    server.use(
+      http.get('*/api/v1/inventory/locations', async ({ request }) => {
+        const url = new URL(request.url);
+        const branchId = url.searchParams.get('branch_id');
+        const page = url.searchParams.get('page') ?? '1';
+        if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA) {
+          await locAlxGate;
+          return undefined;
+        }
+        if (page === '2') {
+          await locPage2Gate;
+          return HttpResponse.json({
+            items: [INITIAL_LOCATIONS[1]],
+            page: 2,
+            page_size: 1,
+            total_count: 2,
+            next_cursor: null,
+          });
+        }
+        return HttpResponse.json({
+          items: [INITIAL_LOCATIONS[0]],
+          page: 1,
+          page_size: 1,
+          total_count: 2,
+          next_cursor: '2',
+        });
+      }),
+      http.get('*/api/v1/inventory/balances', async ({ request }) => {
+        const url = new URL(request.url);
+        const branchId = url.searchParams.get('branch_id');
+        const page = url.searchParams.get('page') ?? '1';
+        if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA) {
+          await balAlxGate;
+          return undefined;
+        }
+        if (page === '2') {
+          await balPage2Gate;
+          return HttpResponse.json({
+            items: [INITIAL_BALANCES[1]],
+            page: 2,
+            page_size: 1,
+            total_count: 2,
+            next_cursor: null,
+          });
+        }
+        return HttpResponse.json({
+          items: [INITIAL_BALANCES[0]],
+          page: 1,
+          page_size: 1,
+          total_count: 2,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    const initialProps: { branchId: string; page: number } = {
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      page: 1,
+    };
+    const { result, rerender } = renderHook(
+      ({ branchId, page }: { branchId: string; page: number }) => ({
+        locations: useInventoryLocationsQuery({
+          branch_id: branchId,
+          page,
+          page_size: 1,
+        }),
+        balances: useInventoryBalancesQuery({
+          branch_id: branchId,
+          page,
+          page_size: 1,
+        }),
+      }),
+      {
+        wrapper,
+        initialProps,
+      }
+    );
+
+    await waitFor(() => {
+      expect(result.current.locations.isSuccess).toBe(true);
+      expect(result.current.balances.isSuccess).toBe(true);
+    });
+    expect(result.current.locations.data?.items[0]?.location_code).toBe(
+      INITIAL_LOCATIONS[0].location_code
+    );
+    expect(result.current.balances.data?.items[0]?.batch_number).toBe(
+      INITIAL_BALANCES[0].batch_number
+    );
+
+    rerender({ branchId: MOCK_BRANCH_IDS.DOWNTOWN, page: 2 });
+    expect(result.current.locations.isPlaceholderData).toBe(true);
+    expect(result.current.locations.data?.items[0]?.location_code).toBe(
+      INITIAL_LOCATIONS[0].location_code
+    );
+    expect(result.current.balances.isPlaceholderData).toBe(true);
+    expect(result.current.balances.data?.items[0]?.batch_number).toBe(
+      INITIAL_BALANCES[0].batch_number
+    );
+
+    resolveLocPage2();
+    resolveBalPage2();
+    await waitFor(() => {
+      expect(result.current.locations.isPlaceholderData).toBe(false);
+      expect(result.current.balances.isPlaceholderData).toBe(false);
+    });
+    expect(result.current.locations.data?.items[0]?.location_code).toBe(
+      INITIAL_LOCATIONS[1].location_code
+    );
+
+    rerender({ branchId: MOCK_BRANCH_IDS.ALEXANDRIA, page: 1 });
+    expect(result.current.locations.isPlaceholderData).toBe(false);
+    expect(result.current.locations.data).toBeUndefined();
+    expect(result.current.balances.isPlaceholderData).toBe(false);
+    expect(result.current.balances.data).toBeUndefined();
+
+    resolveLocAlx();
+    resolveBalAlx();
+    await waitFor(() => {
+      expect(result.current.locations.isSuccess).toBe(true);
+      expect(result.current.balances.isSuccess).toBe(true);
+    });
+  });
 });
 
 describe('useInventoryMutations hooks', () => {

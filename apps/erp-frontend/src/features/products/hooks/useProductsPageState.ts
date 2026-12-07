@@ -3,6 +3,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -148,7 +150,19 @@ export function useProductsPageState(
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('');
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [page, setPage] = useState(DEFAULT_PAGE);
+
+  const normalizedSearch = searchTerm.trim();
+  const debouncedSearch = useDebouncedValue(normalizedSearch);
+  const scopeKey = `${debouncedSearch}|${selectedCategoryId}|${String(includeInactive)}`;
+  const [paging, setPaging] = useState<{ scope: string; page: number }>({
+    scope: scopeKey,
+    page: DEFAULT_PAGE,
+  });
+  const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
+
+  if (paging.scope !== scopeKey) {
+    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
+  }
   const [categoryModalState, setCategoryModalState] =
     useState<CategoryModalState>({
       open: false,
@@ -167,14 +181,14 @@ export function useProductsPageState(
     include_inactive: true,
   });
 
-  const normalizedSearch = searchTerm.trim();
   const productsQuery = useProductsQuery({
-    page,
+    page: effectivePage,
     page_size: pageSize,
-    search: normalizedSearch || undefined,
+    search: debouncedSearch || undefined,
     category_id: selectedCategoryId || undefined,
     include_inactive: includeInactive,
   });
+  const isProductsUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
 
   const patchProductMutation = usePatchProductMutation();
 
@@ -217,12 +231,13 @@ export function useProductsPageState(
   };
 
   const resetPagination = () => {
-    setPage(DEFAULT_PAGE);
+    setPaging((prev) =>
+      prev.page === DEFAULT_PAGE ? prev : { ...prev, page: DEFAULT_PAGE }
+    );
   };
 
   const handleSearchChange = (nextSearch: string) => {
     setSearchTerm(nextSearch);
-    resetPagination();
   };
 
   const handleCategoryChange = (nextCategoryId: string) => {
@@ -259,10 +274,10 @@ export function useProductsPageState(
     if (!Number.isInteger(nextPage) || nextPage < DEFAULT_PAGE) {
       return;
     }
-    if (nextPage > page && !hasNextPage) {
+    if (nextPage > effectivePage && !hasNextPage) {
       return;
     }
-    setPage(nextPage);
+    setPaging({ scope: scopeKey, page: nextPage });
   };
 
   const openCreateCategoryModal = () => {
@@ -349,7 +364,7 @@ export function useProductsPageState(
     selectedCategoryId,
     includeInactive,
     hasActiveFilters,
-    page,
+    page: effectivePage,
     pageSize,
     totalCount,
     hasNextPage,
@@ -360,6 +375,7 @@ export function useProductsPageState(
     products,
     categoriesQuery,
     productsQuery,
+    isProductsUpdating,
     categoryModalState,
     setCategoryModalState,
     openCreateCategoryModal,

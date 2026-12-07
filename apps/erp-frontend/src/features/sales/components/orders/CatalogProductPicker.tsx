@@ -2,11 +2,14 @@ import { useState, type FormEvent } from 'react';
 import { Search } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
-import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Input } from '../../../../components/ui/Input';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useProductsQuery, type Product } from '../../../products';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
+import { CatalogProductList } from './CatalogProductList';
 import { CatalogUomSelector } from './CatalogUomSelector';
 
 export interface CatalogProductPickerProps {
@@ -18,24 +21,29 @@ export function CatalogProductPicker({
   currencyCode,
   onAddLine,
 }: CatalogProductPickerProps) {
-  const [searchInput, setSearchInput] = useState<string>('');
-  const [submittedSearch, setSubmittedSearch] = useState<string>('');
+  const [searchInput, setSearchInput] = useState('');
+  const [flushedSearch, setFlushedSearch] = useState<string | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
 
+  const trimmedInput = searchInput.trim();
+  const debouncedSearch = useDebouncedValue(trimmedInput);
+  const activeSearch =
+    flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;
+
   const productsQuery = useProductsQuery({
-    search: submittedSearch || undefined,
+    search: activeSearch || undefined,
     include_inactive: false,
     page: 1,
     page_size: 20,
   });
-
+  const showSkeleton = useDelayedLoading(productsQuery.isPending);
+  const isUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
   const activeProducts = (productsQuery.data?.items ?? []).filter(
     (product) => product.is_active
   );
-
   const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setSubmittedSearch(searchInput.trim());
+    setFlushedSearch(trimmedInput);
   };
 
   return (
@@ -53,7 +61,8 @@ export function CatalogProductPicker({
             onChange={(event) => {
               const nextValue = event.target.value;
               setSearchInput(nextValue);
-              setSubmittedSearch(nextValue.trim());
+              if (flushedSearch !== null && nextValue.trim() !== flushedSearch)
+                setFlushedSearch(null);
             }}
           />
         </div>
@@ -63,10 +72,19 @@ export function CatalogProductPicker({
       </form>
 
       {productsQuery.isPending ? (
-        <div className="flex flex-col gap-2" aria-label="Loading catalog">
-          <Skeleton className="h-9 w-full" />
-          <Skeleton className="h-9 w-full" />
-        </div>
+        showSkeleton ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading catalog"
+            className="flex flex-col gap-2"
+          >
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : (
+          <div aria-busy="true" className="min-h-24" />
+        )
       ) : productsQuery.isError ? (
         <Alert variant="danger" title="Catalog search failed">
           <div className="flex items-center gap-2">
@@ -79,45 +97,14 @@ export function CatalogProductPicker({
             </Button>
           </div>
         </Alert>
-      ) : activeProducts.length === 0 ? (
-        <EmptyState
-          title="No active products found"
-          description="Try a different product name, SKU, or barcode."
-        />
       ) : (
-        <ul
-          aria-label="Catalog products"
-          className="border-border divide-border max-h-52 divide-y overflow-y-auto rounded-md border"
-        >
-          {activeProducts.map((product) => {
-            const isSelected =
-              selectedProduct?.product_id === product.product_id;
-            return (
-              <li
-                key={product.product_id}
-                className={`flex items-center justify-between gap-3 px-3 py-2 ${
-                  isSelected ? 'bg-primary-soft' : 'bg-surface'
-                }`}
-              >
-                <div className="flex flex-col">
-                  <span className="text-body text-text font-semibold">
-                    {product.name}
-                  </span>
-                  <span className="text-caption text-text-muted">
-                    SKU: {product.sku}
-                    {product.barcode ? ` · Barcode: ${product.barcode}` : ''}
-                  </span>
-                </div>
-                <Button
-                  variant={isSelected ? 'primary' : 'secondary'}
-                  onClick={() => setSelectedProduct(product)}
-                >
-                  {isSelected ? 'Selected' : 'Select'}
-                </Button>
-              </li>
-            );
-          })}
-        </ul>
+        <UpdatingSurface isUpdating={isUpdating}>
+          <CatalogProductList
+            products={activeProducts}
+            selectedProductId={selectedProduct?.product_id ?? null}
+            onSelectProduct={setSelectedProduct}
+          />
+        </UpdatingSurface>
       )}
 
       {selectedProduct ? (

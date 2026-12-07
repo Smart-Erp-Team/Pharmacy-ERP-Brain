@@ -27,6 +27,7 @@ import {
 } from '@tanstack/react-query';
 import { ApiClientError } from '../../../lib/api/client';
 import { createIdempotencyKey } from '../../../lib/api/idempotency';
+import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { invalidateInventoryAfterSalesMutation } from '../../../lib/inventoryCache';
 import type {
@@ -161,6 +162,7 @@ export function useSalesOrdersQuery(
   return useQuery({
     queryKey: salesKeys.orders.list(params),
     queryFn: () => listSalesOrders(params),
+    placeholderData: keepPreviousDataForSameBranch(params.branch_id),
     enabled: options.enabled ?? true,
   });
 }

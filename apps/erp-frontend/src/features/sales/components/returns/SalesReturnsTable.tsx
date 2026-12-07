@@ -2,6 +2,7 @@ import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -18,6 +19,8 @@ export interface SalesReturnsTableProps {
   items: readonly NormalizedSalesReturnSummary[];
   branchLabelsById: ReadonlyMap<string, string>;
   isPending: boolean;
+  showSkeleton?: boolean;
+  isUpdating?: boolean;
   errorMessage: string | null;
   hasActiveFilters: boolean;
   buildReturnDetailPath: (id: string) => string;
@@ -30,6 +33,8 @@ export function SalesReturnsTable({
   items,
   branchLabelsById,
   isPending,
+  showSkeleton = true,
+  isUpdating = false,
   errorMessage,
   hasActiveFilters,
   buildReturnDetailPath,
@@ -38,7 +43,7 @@ export function SalesReturnsTable({
   onClearFilters,
 }: SalesReturnsTableProps) {
   if (isPending) {
-    return (
+    return showSkeleton ? (
       <div
         role="status"
         aria-busy="true"
@@ -49,6 +54,8 @@ export function SalesReturnsTable({
           <Skeleton key={row} className="h-9 w-full" />
         ))}
       </div>
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
 
@@ -67,56 +74,56 @@ export function SalesReturnsTable({
     );
   }
 
-  if (items.length === 0) {
-    return (
-      <EmptyState
-        title={
-          hasActiveFilters
-            ? 'No sales returns match your filters'
-            : 'No sales returns recorded yet'
-        }
-        description={
-          hasActiveFilters
-            ? 'Try clearing or adjusting the branch, invoice, or date filters.'
-            : 'Posted sales returns for your authorized branch scope will appear here.'
-        }
-        action={
-          hasActiveFilters ? (
-            <Button variant="secondary" onClick={onClearFilters}>
-              Clear filters
-            </Button>
-          ) : undefined
-        }
-      />
-    );
-  }
-
   return (
-    <Table>
-      <TableHeader>
-        <TableRow>
-          <TableHead>Return No</TableHead>
-          <TableHead>Invoice</TableHead>
-          <TableHead>Received At</TableHead>
-          <TableHead>Branch</TableHead>
-          <TableHead>Reason</TableHead>
-          <TableHead>Status</TableHead>
-          <TableHead>Refund Status</TableHead>
-          <TableHead numeric>Refund Amount</TableHead>
-          <TableHead numeric>Actions</TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>
-        {items.map((item) => (
-          <SalesReturnTableRow
-            key={item.return_id}
-            item={item}
-            branchLabel={branchLabelsById.get(item.branch_id)}
-            buildReturnDetailPath={buildReturnDetailPath}
-            buildInvoiceDetailPath={buildInvoiceDetailPath}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <UpdatingSurface isUpdating={isUpdating}>
+      {items.length === 0 ? (
+        <EmptyState
+          title={
+            hasActiveFilters
+              ? 'No sales returns match your filters'
+              : 'No sales returns recorded yet'
+          }
+          description={
+            hasActiveFilters
+              ? 'Try clearing or adjusting the branch, invoice, or date filters.'
+              : 'Posted sales returns for your authorized branch scope will appear here.'
+          }
+          action={
+            hasActiveFilters ? (
+              <Button variant="secondary" onClick={onClearFilters}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Return No</TableHead>
+              <TableHead>Invoice</TableHead>
+              <TableHead>Received At</TableHead>
+              <TableHead>Branch</TableHead>
+              <TableHead>Reason</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Refund Status</TableHead>
+              <TableHead numeric>Refund Amount</TableHead>
+              <TableHead numeric>Actions</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((item) => (
+              <SalesReturnTableRow
+                key={item.return_id}
+                item={item}
+                branchLabel={branchLabelsById.get(item.branch_id)}
+                buildReturnDetailPath={buildReturnDetailPath}
+                buildInvoiceDetailPath={buildInvoiceDetailPath}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </UpdatingSurface>
   );
 }

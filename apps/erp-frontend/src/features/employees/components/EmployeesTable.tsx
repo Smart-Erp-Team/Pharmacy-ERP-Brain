@@ -1,6 +1,8 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -17,6 +19,7 @@ export interface EmployeesTableProps {
   employees: readonly Employee[];
   getBranchLabel: (branchId: string) => string;
   isLoading: boolean;
+  isUpdating?: boolean;
   errorMessage: string | null;
   togglingEmployeeId: string | null;
   hasActiveFilters: boolean;
@@ -43,6 +46,7 @@ export function EmployeesTable({
   employees,
   getBranchLabel,
   isLoading,
+  isUpdating = false,
   errorMessage,
   togglingEmployeeId,
   hasActiveFilters,
@@ -53,6 +57,7 @@ export function EmployeesTable({
   onEdit,
   onToggleActive,
 }: EmployeesTableProps) {
+  const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
@@ -83,6 +88,9 @@ export function EmployeesTable({
   }
 
   if (isLoading) {
+    if (!showInitialSkeleton) {
+      return <div aria-busy="true" className="min-h-40" />;
+    }
     return (
       <div role="status" aria-busy="true" aria-label="Loading employees">
         <Table>
@@ -103,33 +111,33 @@ export function EmployeesTable({
     );
   }
 
-  if (employees.length === 0) {
-    return (
-      <EmployeesTableEmptyState
-        hasActiveFilters={hasActiveFilters}
-        canWrite={canWrite}
-        onResetFilters={onResetFilters}
-        onAddEmployee={onAddEmployee}
-      />
-    );
-  }
-
   return (
-    <Table>
-      {headers}
-      <TableBody>
-        {employees.map((employee) => (
-          <EmployeeTableRow
-            key={employee.employee_id}
-            employee={employee}
-            branchLabel={getBranchLabel(employee.branch_id)}
-            isToggling={togglingEmployeeId === employee.employee_id}
-            canWrite={canWrite}
-            onEdit={onEdit}
-            onToggleActive={onToggleActive}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <UpdatingSurface isUpdating={isUpdating}>
+      {employees.length === 0 ? (
+        <EmployeesTableEmptyState
+          hasActiveFilters={hasActiveFilters}
+          canWrite={canWrite}
+          onResetFilters={onResetFilters}
+          onAddEmployee={onAddEmployee}
+        />
+      ) : (
+        <Table>
+          {headers}
+          <TableBody>
+            {employees.map((employee) => (
+              <EmployeeTableRow
+                key={employee.employee_id}
+                employee={employee}
+                branchLabel={getBranchLabel(employee.branch_id)}
+                isToggling={togglingEmployeeId === employee.employee_id}
+                canWrite={canWrite}
+                onEdit={onEdit}
+                onToggleActive={onToggleActive}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </UpdatingSurface>
   );
 }

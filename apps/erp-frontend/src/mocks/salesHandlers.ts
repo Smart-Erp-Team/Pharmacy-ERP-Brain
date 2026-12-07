@@ -128,6 +128,38 @@ export function resetMockSales(): void {
   resetMockInventory();
 }
 
+export function appendMockSalesData(extra: {
+  products?: readonly Product[];
+  invoices?: readonly SalesInvoice[];
+}): void {
+  if (extra.products) {
+    const existingProductIds = new Set(
+      dataset.catalog.map((item) => item.product_id)
+    );
+    for (const product of extra.products) {
+      if (!existingProductIds.has(product.product_id)) {
+        dataset.catalog.push({
+          ...product,
+          uoms: product.uoms.map((uom) => ({ ...uom })),
+        });
+        existingProductIds.add(product.product_id);
+      }
+    }
+  }
+
+  if (extra.invoices) {
+    const existingInvoiceIds = new Set(
+      dataset.invoices.map((item) => item.invoice_id)
+    );
+    for (const invoice of extra.invoices) {
+      if (!existingInvoiceIds.has(invoice.invoice_id)) {
+        dataset.invoices.push(invoice);
+        existingInvoiceIds.add(invoice.invoice_id);
+      }
+    }
+  }
+}
+
 /**
  * Updates a product UOM price (and optional tax rate) in the active mock sales
  * catalog so tests can verify server-authoritative repricing on draft updates.

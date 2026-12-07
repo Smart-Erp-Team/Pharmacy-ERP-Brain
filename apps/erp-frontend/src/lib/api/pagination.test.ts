@@ -3,6 +3,7 @@ import { ApiClientError } from './client';
 import { ContractValidationError, requireString } from './normalizers';
 import {
   hasNextNumberedPage,
+  keepPreviousDataForSameBranch,
   MAX_PAGE_SIZE,
   buildPaginationQueryParams,
   fetchAllPages,
@@ -337,5 +338,51 @@ describe('Stage 1 pagination helpers', () => {
       name: 'ApiClientError',
       code: 'INVALID_RESPONSE',
     });
+  });
+
+  it('keepPreviousDataForSameBranch keeps data within the same branch and clears across branch switches', () => {
+    const previousPayload = { items: ['inv-1'], page: 1 };
+    const sameBranchPredicate =
+      keepPreviousDataForSameBranch<typeof previousPayload>('branch-dt');
+
+    expect(
+      sameBranchPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', { branch_id: 'branch-dt' }],
+      })
+    ).toBe(previousPayload);
+
+    expect(
+      sameBranchPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', { branch_id: '  branch-dt ' }],
+      })
+    ).toBe(previousPayload);
+
+    expect(
+      sameBranchPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', { branch_id: 'branch-alx' }],
+      })
+    ).toBeUndefined();
+
+    expect(
+      sameBranchPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', {}],
+      })
+    ).toBeUndefined();
+
+    const allBranchesPredicate =
+      keepPreviousDataForSameBranch<typeof previousPayload>(undefined);
+    expect(
+      allBranchesPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', { page: 1 }],
+      })
+    ).toBe(previousPayload);
+
+    expect(
+      allBranchesPredicate(previousPayload, {
+        queryKey: ['sales', 'invoices', 'list', { branch_id: 'branch-dt' }],
+      })
+    ).toBeUndefined();
+
+    expect(allBranchesPredicate(undefined, undefined)).toBeUndefined();
   });
 });

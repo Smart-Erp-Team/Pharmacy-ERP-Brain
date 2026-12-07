@@ -1,5 +1,10 @@
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   getStableAttemptKey,
   type AttemptKeyRecord,
@@ -32,6 +37,7 @@ export function useBranchesQuery(
   return useQuery({
     queryKey: branchesKeys.list(params),
     queryFn: () => listBranches(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }
