@@ -75,8 +75,15 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                 break;
 
             case "SalesReturnLineRequest":
-                SetRequired(schema, "invoice_line_id", "quantity_base", "disposition");
+                SetRequired(schema, "invoice_line_id", "disposition");
                 SetProp(schema, "quantity_base", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });
+                SetProp(schema, "entered_qty", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });
+                break;
+
+            case "SettleSalesReturnRefundRequest":
+                SetProp(schema, "refund_method", p => p.Default = JsonValue.Create("CASH"));
+                SetProp(schema, "note", p => p.MaxLength = 500);
+                EnrichOptionalIdempotencyKey(schema);
                 break;
 
             case "SyncChangeItemDto":
@@ -115,7 +122,7 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                     p.Type = JsonSchemaType.Object;
                     p.AdditionalPropertiesAllowed = true;
                     p.Description =
-                        "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1).";
+                        "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, SettleSalesReturnRefundSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1).";
                 });
                 break;
         }
@@ -172,7 +179,7 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
             return;
         }
 
-        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes")
+        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes" or "api/v1/sales-returns/eligible-approvers")
         {
             UpdateQueryParam(operation, "branch_id", (param, _) => param.Required = true);
             if (relativePath == "api/v1/sync/changes")

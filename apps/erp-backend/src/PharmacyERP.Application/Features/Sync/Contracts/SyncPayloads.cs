@@ -221,3 +221,14 @@ public sealed record PostSalesReturnSyncPayloadV1(
     SyncInventoryTxnFactV1 ReturnStockTxn,
     SyncInventoryTxnFactV1? ScrapOutTxn,
     SyncAuditFactDto Audit);
+
+/// <summary>
+/// Immutable v1 branch-to-cloud sync payload for <see cref="SyncOperationType.SETTLE_SALES_RETURN_REFUND"/>,
+/// carrying exact deferred cash refund settlement and audit facts for an existing <c>NOT_REFUNDED</c> sales return.
+/// </summary>
+public sealed record SettleSalesReturnRefundSyncPayloadV1(
+    Guid SalesReturnId,
+    Guid InvoiceId,
+    SyncSalesRefundFactV1 SalesRefund,
+    string? Note,
+    SyncAuditFactDto Audit);

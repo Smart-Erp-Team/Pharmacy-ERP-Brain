@@ -253,8 +253,8 @@ public sealed class Stage2RuntimeModeGuardAndAuthzTests
 
     [Theory]
     [InlineData("Cashier", true)]
+    [InlineData("Pharmacist", true)]
     [InlineData("Admin", true)]
-    [InlineData("Pharmacist", false)]
     [InlineData("CanonicalReader", false)]
     public async Task PosCashierOrAdmin_EnforcesExpectedRoleMatrix(string role, bool expectedAllowed)
     {
@@ -681,7 +681,7 @@ public sealed class Stage2RuntimeModeGuardAndAuthzTests
         Assert.Contains("return:read", jwtScopes);
         Assert.Contains("return:write", jwtScopes);
         Assert.Equal(expectedSyncRetry, jwtScopes.Contains("sync:retry"));
-        Assert.Equal(role != UserRole.Pharmacist, jwtScopes.Contains("sales:write"));
+        Assert.Contains("sales:write", jwtScopes);
     }
 
     // =========================================================================

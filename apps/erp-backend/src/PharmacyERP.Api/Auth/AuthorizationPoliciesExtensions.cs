@@ -37,10 +37,11 @@ public static class AuthorizationPoliciesExtensions
                 AuthorizationPolicyNames.PlatformProvisionerOnly,
                 policy => policy.RequireAuthenticatedUser().RequireRole("PlatformProvisioner"));
 
-            // Stage 2 POS Sales, Returns, Offline Sync & Canonical Read policies (Blueprint §8.5, §9.1 & API-DIFF-012).
+            // Stage 2 POS Sales, Returns, Offline Sync & Canonical Read policies (Blueprint §8.5, §9.1 & Stage 2 UX Hardening).
+            // Pharmacist is a full superset of Cashier on POS operational writes.
             options.AddPolicy(
                 AuthorizationPolicyNames.PosCashierOrAdmin,
-                policy => policy.RequireAuthenticatedUser().RequireRole("Cashier", "Admin"));
+                policy => policy.RequireAuthenticatedUser().RequireRole("Cashier", "Pharmacist", "Admin"));
 
             options.AddPolicy(
                 AuthorizationPolicyNames.SalesReadAccess,

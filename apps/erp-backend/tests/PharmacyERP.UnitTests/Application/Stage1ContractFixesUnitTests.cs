@@ -574,7 +574,7 @@ public sealed class Stage1ContractFixesUnitTests
         Assert.Contains("inventory:read", loginResult.Value.User.Scopes);
         Assert.Contains("inventory:write", loginResult.Value.User.Scopes);
         Assert.Contains("sales:read", loginResult.Value.User.Scopes);
-        Assert.DoesNotContain("sales:write", loginResult.Value.User.Scopes);
+        Assert.Contains("sales:write", loginResult.Value.User.Scopes);
 
         var meResult = service.GetCurrentUser();
         Assert.True(meResult.IsSuccess);

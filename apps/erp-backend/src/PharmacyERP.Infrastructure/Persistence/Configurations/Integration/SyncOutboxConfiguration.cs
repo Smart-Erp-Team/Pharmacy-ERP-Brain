@@ -11,7 +11,7 @@ public sealed class SyncOutboxConfiguration : IEntityTypeConfiguration<SyncOutbo
         {
             table.HasCheckConstraint(
                 "CK_SYNC_OUTBOX_operation_type",
-                "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN')");
+                "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN', 'SETTLE_SALES_RETURN_REFUND')");
             table.HasCheckConstraint(
                 "CK_SYNC_OUTBOX_sequence_and_retry",
                 "branch_sequence > 0 AND payload_version > 0 AND retry_count >= 0");

@@ -104,7 +104,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sync/bootstrap", "get"),
         ("/api/v1/sync/changes", "get"),
 
-        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (11)
+        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (13)
         ("/api/v1/sales-orders", "post"),
         ("/api/v1/sales-orders", "get"),
         ("/api/v1/sales-orders/{id}", "get"),
@@ -116,6 +116,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sales-returns", "post"),
         ("/api/v1/sales-returns", "get"),
         ("/api/v1/sales-returns/{id}", "get"),
+        ("/api/v1/sales-returns/eligible-approvers", "get"),
+        ("/api/v1/sales-returns/{id}/refund", "post"),
 
         // BranchLocal Self-Enrollment & Local Node Control (4)
         ("/api/v1/local-node/status", "get"),
@@ -460,8 +462,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Contains("supplier.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("purchase-order.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("vendor-return.json", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("26 body-bearing", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("26 body-bearing", rootFrontendMd, StringComparison.Ordinal);
+        Assert.Contains("27 body-bearing", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("27 body-bearing", rootFrontendMd, StringComparison.Ordinal);
 
         // 4. GA-018, GA-031, GA-032, GA-033, GA-047, GA-048: Full OpenAPI parity between openapi.v1.json and root openapi.erp.yaml
         var v1Node = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(backendContractsDir, "openapi.v1.json")))!.AsObject();
@@ -515,7 +517,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         }
 
         Assert.Equal(48, stage1Count);
-        Assert.Equal(19, stage2CoreCount);
+        Assert.Equal(21, stage2CoreCount);
         Assert.Equal(4, stage2LocalNodeCount);
         Assert.Equal(13, created201Count);
 

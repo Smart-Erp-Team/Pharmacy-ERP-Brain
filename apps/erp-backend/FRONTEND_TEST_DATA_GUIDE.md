@@ -234,7 +234,7 @@ dotnet run --project src/PharmacyERP.Api
      - Confirm `GET /api/v1/employees`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`), and `POST /api/v1/products` (on `Cloud`) return **`403 FORBIDDEN`** with standard `ApiErrorEnvelopeDto`.
      - Confirm `POST /api/v1/inventory/adjustments` returns **`404 NOT_FOUND`** when the backend runs in **`Cloud`** mode (runtime-mode guard), and **`403 FORBIDDEN`** when the backend runs in **`BranchLocal`** mode (role guard).
      - Confirm read access to Downtown branches (`GET /api/v1/branches`), paginated stock balances (`GET /api/v1/inventory/balances?branch_id=11111111-2222-4111-8111-000000000001&page=1&page_size=25`), and product summary (`GET /api/v1/inventory/summary?branch_id=11111111-2222-4111-8111-000000000001&product_id=6dbdb1a7-c723-da4c-8e0e-b067c18bc710`) succeeds (`200 OK`).
-   - Log in as `sarah.pharm@medcare.test` (`Pharmacist`): confirm `user.scopes` includes `"inventory:write"` and `"sales:read"` and **excludes** `"sales:write"`, confirm `GET /api/v1/employees` returns **`403 FORBIDDEN`** (`AdminOnly`), and confirm `GET /api/v1/branches`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, and `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`) succeed (`200 OK`).
+   - Log in as `sarah.pharm@medcare.test` (`Pharmacist`): confirm `user.scopes` includes `"inventory:write"`, `"sales:read"`, and **`"sales:write"`** (full POS sales superset of `Cashier`), confirm `GET /api/v1/employees` returns **`403 FORBIDDEN`** (`AdminOnly`), and confirm `GET /api/v1/branches`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, and `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`) succeed (`200 OK`).
 
 3. **Header-Only `Idempotency-Key`, Partial `PATCH` & `REVERSAL` Semantics**
    - Send `POST /api/v1/product-categories` on `Cloud` with header `Idempotency-Key: qa-cat-1` and **no** `idempotency_key` in the JSON body -> confirm **`201 Created`** + `Location` header. Re-send with the same key and different payload -> confirm **`409 IDEMPOTENCY_MISMATCH`**. Omit both header and body -> confirm **`400 MALFORMED_REQUEST`**.
@@ -337,13 +337,14 @@ dotnet run --project src/PharmacyERP.Api
 ### 2. Stage 2 Runtime Mode (`BranchLocal` vs `Cloud`), RBAC & Idempotency Rules
 
 - **POS & Return Write Endpoints (`BranchLocal`-only):**
-  - `POST /api/v1/sales-orders` -> **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` (`Cashier` or `Admin`)
-  - `PUT /api/v1/sales-orders/{id}/lines` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-orders/{id}/cancel` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-orders/{id}/complete` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-returns` -> **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}` (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders` -> **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` (`Cashier`, `Pharmacist`, or `Admin`)
+  - `PUT /api/v1/sales-orders/{id}/lines` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/cancel` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/complete` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-returns` -> **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}` (`Cashier`, `Pharmacist`, or `Admin`; supports both `quantity_base` and `entered_uom_id` + `entered_qty`)
+  - `POST /api/v1/sales-returns/{id}/refund` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`; settles deferred cash refund on `NOT_REFUNDED` returns)
   - Calling any of these write endpoints when the API is running in **`Cloud`** mode returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
-  - Calling `POST /api/v1/sales-orders` (or `/lines`, `/cancel`, `/complete`) as `Pharmacist` (`sarah.pharm@medcare.test`) in `BranchLocal` mode returns **`403 FORBIDDEN`**.
+  - Calling `POST /api/v1/sales-orders` (or `/lines`, `/cancel`, `/complete`) as `Pharmacist` (`sarah.pharm@medcare.test`) in `BranchLocal` mode succeeds (`201`/`200`) for assigned branches (`403 FORBIDDEN_BRANCH` outside assigned branches).
   - Accessing or mutating a branch outside the caller's `branch_ids` or `ENROLLED_BRANCH_ID` returns **`403 FORBIDDEN_BRANCH`**.
 - **Sales Read Endpoints (Available on Both `Cloud` & `BranchLocal` for `Admin`, `Pharmacist`, `Cashier`):**
   - `GET /api/v1/sales-orders?branch_id={branch_id}&status={DRAFT|COMPLETED|CANCELLED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
@@ -351,6 +352,7 @@ dotnet run --project src/PharmacyERP.Api
   - `GET /api/v1/sales-invoices?branch_id={branch_id}&invoice_no={prefix}&payment_status={PAID|PARTIALLY_REFUNDED|REFUNDED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
   - `GET /api/v1/sales-invoices/{id}`
   - `GET /api/v1/sales-returns?branch_id={branch_id}&invoice_id={invoice_id}&from_date={iso}&to_date={iso}&page=1&page_size=25`
+  - `GET /api/v1/sales-returns/eligible-approvers?branch_id={branch_id}`
   - `GET /api/v1/sales-returns/{id}`
   - **Pagination Bounds:** Defaults are `page = 1, page_size = 25`; valid `page_size` range is `1..200` (`page < 1` or `page_size < 1` or `page_size > 200` returns **`422 VALIDATION_ERROR`**).
 - **`Idempotency-Key` Rules (Header or Optional Body):**

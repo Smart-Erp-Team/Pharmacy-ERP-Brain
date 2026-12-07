@@ -2,7 +2,7 @@
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 19 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds, Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**71 total endpoints**: `48` live Stage 1 + `19` live Stage 2 core + `4` live `local-node`).
+> - **Stage 2 (`x-stage: 2`, 21 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices, Cash Payments, Sales Returns/Refunds (incl. eligible approvers & deferred refund settlement), Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**73 total endpoints**: `48` live Stage 1 + `21` live Stage 2 core + `4` live `local-node`).
 > - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
 
 ---
@@ -11,7 +11,7 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **71 total endpoints** (**48 live Stage 1** + **19 live Stage 2 core** [`12` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **73 total endpoints** (**48 live Stage 1** + **21 live Stage 2 core** [`14` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
 | [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
 | [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
@@ -91,7 +91,7 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 | Role | Exact Emitted `scopes[]` | Important Notes |
 | --- | --- | --- |
 | `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` *(Cloud + `ALL`)* · omits `"sync:retry"` on `ASSIGNED` / `BranchLocal` | Does **not** emit `branch:admin` or `employee:admin`; `"sync:retry"` is exclusive to Org Admin (`ALL`) on `Cloud`. |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "return:read", "return:write"]` | **Excludes `sales:write`**; denied (`403`) on `/employees`. |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Full superset of `Cashier` on POS sales & returns (includes `sales:write`); denied (`403`) on `/employees`. |
 | `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Denied (`403`) on `/employees`, `/inventory/transactions`, `/canonical/*`, and all catalog/inventory writes. |
 
 ---
@@ -141,7 +141,7 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 - **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalProductDto>`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
 
 ### 5.3 `Idempotency-Key` Rules
-- **26 body-bearing mutating endpoints (`20` Stage 1 + `6` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
+- **27 body-bearing mutating endpoints (`20` Stage 1 + `7` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
 - **2 bodyless mutating endpoints:** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` **require** the `Idempotency-Key` HTTP header.
 - **Exempt:** `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Responses:**
@@ -211,15 +211,17 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 
 | Endpoint (`x-stage: 2`) | Surface | `Cloud` | `BranchLocal` | Auth / Policy / Roles | Success |
 | --- | :---: | :---: | :---: | --- | --- |
-| `POST /api/v1/sales-orders` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch + `Idempotency-Key` | `201 Created` `SalesOrderDto` + `Location` |
+| `POST /api/v1/sales-orders` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `201 Created` `SalesOrderDto` + `Location` |
 | `GET /api/v1/sales-orders` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | `200 OK` `PagedResult<SalesOrderSummaryDto>` |
 | `GET /api/v1/sales-orders/{id}` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `SalesOrderDto` |
-| `PUT /api/v1/sales-orders/{id}/lines` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` + branch + `Idempotency-Key` | `200 OK` `SalesOrderDto` |
-| `POST /api/v1/sales-orders/{id}/complete` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` + branch + `Idempotency-Key` | `200 OK` `CompleteSalesOrderResultDto` |
-| `POST /api/v1/sales-orders/{id}/cancel` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` + branch + `Idempotency-Key` | `200 OK` `SalesOrderDto` |
+| `PUT /api/v1/sales-orders/{id}/lines` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `SalesOrderDto` |
+| `POST /api/v1/sales-orders/{id}/complete` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `CompleteSalesOrderResultDto` |
+| `POST /api/v1/sales-orders/{id}/cancel` | `erp-pos` | ❌ (`404`) | ✅ | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `SalesOrderDto` |
 | `GET /api/v1/sales-invoices` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `PagedResult<SalesInvoiceSummaryDto>` |
 | `GET /api/v1/sales-invoices/{id}` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `SalesInvoiceDto` |
 | `POST /api/v1/sales-returns` | `erp-pos` | ❌ (`404`) | ✅ | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `201 Created` `SalesReturnDto` + `Location` |
+| `POST /api/v1/sales-returns/{id}/refund` | `erp-pos` | ❌ (`404`) | ✅ | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch + `Idempotency-Key` | `200 OK` `SalesReturnDto` |
+| `GET /api/v1/sales-returns/eligible-approvers` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | `200 OK` `EligibleReturnApproverDto[]` |
 | `GET /api/v1/sales-returns` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `PagedResult<SalesReturnSummaryDto>` |
 | `GET /api/v1/sales-returns/{id}` | `erp-pos` | ✅ | ✅ | `SalesReadAccess` + branch | `200 OK` `SalesReturnDetailDto` |
 | `POST /api/v1/sync/operations` | `sync` | ✅ | ❌ (`404`) | `security: []` + `X-Branch-Enrollment-Token` header | `200 OK` `SyncOperationBatchResponse` |
@@ -251,8 +253,10 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 - Filter query params: `branch_id`, `invoice_no`, `payment_status` (`PAID` | `PARTIALLY_REFUNDED` | `REFUNDED`), `from_date`, `to_date`, `page` (`1`), `page_size` (`25`, `1..200`).
 - Issued invoices are immutable except for settlement projections (`paid_amount`, `refunded_amount`, `payment_status`) updated when returns/refunds post. Detail view (`SalesInvoiceDto`) preserves deactivated products, UOMs, and employees.
 
-### 8.5 Sales Returns & Refunds (`POST /api/v1/sales-returns`, `GET /api/v1/sales-returns*`)
-- Request body: `{ "invoice_id", "reason_code", "lines": [{ "invoice_line_id", "quantity_base", "disposition": "RESTOCK" | "QUARANTINE" | "SCRAP" }], "approved_by_employee_id"?: uuid | null, "refund_method"?: "CASH", "issue_cash_refund"?: true, "idempotency_key"?: string | null }`.
+### 8.5 Sales Returns & Refunds (`POST /api/v1/sales-returns`, `POST /api/v1/sales-returns/{id}/refund`, `GET /api/v1/sales-returns*`)
+- Request body (`POST /api/v1/sales-returns`): `{ "invoice_id", "reason_code", "lines": [{ "invoice_line_id", "quantity_base"?: number, "entered_uom_id"?: uuid, "entered_qty"?: number, "disposition": "RESTOCK" | "QUARANTINE" | "SCRAP" }], "approved_by_employee_id"?: uuid | null, "refund_method"?: "CASH", "issue_cash_refund"?: true, "idempotency_key"?: string | null }`. Each line must specify **either** `quantity_base > 0` (legacy mode) **or** both `entered_uom_id` and `entered_qty > 0` (unit mode; server computes `quantity_base` from `ProductUom.ConversionToBase`).
+- **Eligible Approvers Dropdown:** `GET /api/v1/sales-returns/eligible-approvers?branch_id={branch_id}` returns non-PII `EligibleReturnApproverDto[]` (`{ employee_id, full_name, role, job_title }`) of active `Admin`/`Pharmacist` users authorized for the branch, excluding the caller's own `employee_id`.
+- **Deferred Refund Settlement:** `POST /api/v1/sales-returns/{id}/refund` (`BranchLocal`-only, `SalesReturnWriteAccess`, `Idempotency-Key`) accepts `{ "refund_method"?: "CASH", "note"?: string | null, "idempotency_key"?: string | null }` to settle a `NOT_REFUNDED` posted return later (`NOT_REFUNDED -> REFUNDED`), returning `200 OK` `SalesReturnDto` (or `409 INVALID_STATE_TRANSITION` if already `REFUNDED`) and replicating via `SETTLE_SALES_RETURN_REFUND`.
 - **Never send `batch_id` or `destination_location_id`:** Server derives batch splits from the original posted `SALE_ISSUE` ledger lines and selects branch destination locations (`MAIN-SELLABLE` / original sellable location for `RESTOCK`, `MAIN-QUARANTINE` for `QUARANTINE`, `MAIN-SCRAP` for `SCRAP`).
 - **14-Day Return Window:** Evaluated in `Organization.TimeZoneId` (`currentBusinessDate <= issuedBusinessDate.AddDays(14)`); expired invoices fail with **`422 VALIDATION_ERROR`** (`field: "invoice_id"`). Must be processed at the original invoice branch (`403 FORBIDDEN_BRANCH` otherwise).
 - **Distinct Approver Policy:** When `approved_by_employee_id` is provided, it must differ from the receiving employee (`422` `field: "approved_by_employee_id"` on self-approval) and must reference an active `Admin` or `Pharmacist` authorized for the invoice branch (`403 FORBIDDEN` otherwise).

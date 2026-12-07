@@ -157,6 +157,68 @@ public sealed class SalesReturnQueryService : ISalesReturnQueryService
         }
     }
 
+    /// <inheritdoc />
+    public async Task<Result<IReadOnlyList<EligibleReturnApproverDto>>> GetEligibleApproversAsync(
+        Guid branchId,
+        CancellationToken ct = default)
+    {
+        if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
+        {
+            return Result<IReadOnlyList<EligibleReturnApproverDto>>.Failure(
+                ErrorCode.UNAUTHORIZED,
+                ErrorMessages.Unauthorized);
+        }
+
+        if (!IsOperationalReader())
+        {
+            return Result<IReadOnlyList<EligibleReturnApproverDto>>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        if (branchId == Guid.Empty)
+        {
+            return Result<IReadOnlyList<EligibleReturnApproverDto>>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                [new ApiErrorDetailDto("branch_id", "BranchId is required.")]);
+        }
+
+        if (!_currentUser.CanAccessBranch(branchId))
+        {
+            return Result<IReadOnlyList<EligibleReturnApproverDto>>.Failure(
+                ErrorCode.FORBIDDEN_BRANCH,
+                ErrorMessages.ForbiddenBranch);
+        }
+
+        var organizationId = _tenantContext.OrganizationId.Value;
+
+        // Explicit read transaction binds app.organization_id for PostgreSQL FORCE ROW LEVEL SECURITY.
+        var ownsTransaction = !_unitOfWork.HasActiveTransaction;
+        if (ownsTransaction)
+        {
+            await _unitOfWork.BeginTransactionAsync(ct);
+        }
+
+        try
+        {
+            var approvers = await _returnQueryRepo.GetEligibleApproversAsync(
+                organizationId,
+                branchId,
+                _currentUser.EmployeeId,
+                ct);
+
+            return Result<IReadOnlyList<EligibleReturnApproverDto>>.Success(approvers);
+        }
+        finally
+        {
+            if (ownsTransaction)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
+        }
+    }
+
     private bool IsOperationalReader() =>
         string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.OrdinalIgnoreCase)
         || string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.OrdinalIgnoreCase)

@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **71 live HTTP endpoints** (70 API operations across 19 controllers + `GET /.well-known/jwks.json`), 149 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns, offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **73 live HTTP endpoints** (72 API operations across 19 controllers + `GET /.well-known/jwks.json`), 151 component schemas, Stage 2 sales drafts, checkout, invoices, sales returns (incl. eligible approvers & deferred refund settlement), offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -43,7 +43,7 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `InventoryTransactionStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` *(no `REVERSED`)* | `InventoryTxnDto.status` |
 | `CatalogConfigurationAction` | `"CreateProduct"`, `"UpdateProduct"`, `"AddUom"`, `"UpdateUom"`, `"DeactivateUom"` *(PascalCase)* | `CanonicalProductConfigurationRequest.action` |
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
-| `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"` *(Stage 2 accepts only the first 3)* | `SyncOperationItemRequest.operation_type` |
+| `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"`, `"SETTLE_SALES_RETURN_REFUND"` *(Stage 2 accepts `COMPLETE_SALES_ORDER`, `POST_SALES_RETURN`, `POST_INVENTORY_ADJUSTMENT`, and `SETTLE_SALES_RETURN_REFUND`)* | `SyncOperationItemRequest.operation_type` |
 | `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
 | `OrderChannel` | `"POS"` | `SalesOrderDto.channel`, `SalesOrderSummaryDto.channel` |
 | `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method` |
@@ -114,7 +114,7 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 13. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
 
 ### 1.6 `Idempotency-Key` Protocol Rules
-- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 26 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
+- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 27 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
 - **Header-Only Idempotent Endpoints (2):** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` have no request body, so the `Idempotency-Key` HTTP header is **required**.
 - **Exempt Endpoints:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Validation & Replay:**
@@ -181,7 +181,7 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 | --- | --- | --- |
 | `Admin` (`Cloud` + `ALL`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` | Strictly adheres to Blueprint §8.5 closed vocabulary (excludes undocumented `branch:admin`/`employee:admin`). `sync:retry` is granted **only** when `branch_scope == "ALL"` and `runtime_mode == "Cloud"`. |
 | `Admin` (`ASSIGNED` or `BranchLocal`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Omits `sync:retry` because `/api/v1/sync/*` is Cloud-only and restricted to org-wide Admins. |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "return:read", "return:write"]` | **Excludes `sales:write`** per Blueprint §8.5/§9.1; includes `return:read`/`return:write`; denied on `/employees` (`AdminOnly`). |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Full superset of `Cashier` on POS sales & returns (`sales:write`, `return:read`, `return:write`); denied on `/employees` (`AdminOnly`). |
 | `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Read-only on catalog, branches, and stock balances/summary; authorized for POS sales and sales returns; denied (`403 FORBIDDEN`) on `/employees`, `/inventory/transactions`, `/canonical/inventory`, and all catalog/inventory writes. |
 
 ### 2.4 Hierarchical User Management Rules (`UserManagementAuthorizer.cs`)
@@ -225,7 +225,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 71 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 73 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -282,16 +282,18 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 50 | Sync | `POST /api/v1/sync/operations/{operationId}/retry` | `SyncAdminOnly` (`Admin` + `sync:retry`) + branch | Cloud | Head-of-line inbox | `200` `SyncOperationResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 51 | Sync | `GET /api/v1/sync/bootstrap` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncBootstrapResponse` | `401`, `403`, `404`, `422` |
 | 52 | Sync | `GET /api/v1/sync/changes` | `X-Branch-Enrollment-Token` header *(no Bearer JWT)* | Cloud | None | `200` `SyncChangesResponse` | `401`, `403`, `404`, `409`, `422` |
-| 53 | Sales | `POST /api/v1/sales-orders/{id}/complete` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `CompleteSalesOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 53 | Sales | `POST /api/v1/sales-orders/{id}/complete` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `CompleteSalesOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 54 | Sales Returns | `POST /api/v1/sales-returns` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesReturnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
-| 55 | Sales | `POST /api/v1/sales-orders` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesOrderDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 54b | Sales Returns | `POST /api/v1/sales-returns/{id}/refund` | `SalesReturnWriteAccess` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesReturnDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 55 | Sales | `POST /api/v1/sales-orders` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `201` `SalesOrderDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 56 | Sales | `GET /api/v1/sales-orders` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesOrderSummaryDto>` | `401`, `403`, `422` |
 | 57 | Sales | `GET /api/v1/sales-orders/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesOrderDto` | `401`, `403`, `404` |
-| 58 | Sales | `PUT /api/v1/sales-orders/{id}/lines` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
-| 59 | Sales | `POST /api/v1/sales-orders/{id}/cancel` | `PosCashierOrAdmin` (`Cashier`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 58 | Sales | `PUT /api/v1/sales-orders/{id}/lines` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 59 | Sales | `POST /api/v1/sales-orders/{id}/cancel` | `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, `Admin`) + branch | **BranchLocal** | Header/Body | `200` `SalesOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 60 | Sales Invoices | `GET /api/v1/sales-invoices` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesInvoiceSummaryDto>` | `401`, `403`, `422` |
 | 61 | Sales Invoices | `GET /api/v1/sales-invoices/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesInvoiceDto` | `401`, `403`, `404` |
 | 62 | Sales Returns | `GET /api/v1/sales-returns` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `PagedResult<SalesReturnSummaryDto>` | `401`, `403`, `422` |
+| 62b | Sales Returns | `GET /api/v1/sales-returns/eligible-approvers` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `EligibleReturnApproverDto[]` | `401`, `403`, `422` |
 | 63 | Sales Returns | `GET /api/v1/sales-returns/{id}` | `SalesReadAccess` (`Admin`, `Pharmacist`, `Cashier`) + branch | Both | None | `200` `SalesReturnDetailDto` | `401`, `403`, `404` |
 | 64 | Canonical | `GET /api/v1/canonical/sales` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSaleDto>` | `401`, `403`, `404`, `422` |
 | 65 | Canonical | `GET /api/v1/canonical/orders` | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) + branch | Cloud | None | `200` `PagedResult<CanonicalSalesOrderDto>` | `401`, `403`, `404`, `422` |

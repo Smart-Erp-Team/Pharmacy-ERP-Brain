@@ -77,7 +77,7 @@ public sealed class JwtAndPasswordSecurityTests
         Assert.Contains("inventory:read", scopes);
         Assert.Contains("inventory:write", scopes);
         Assert.Contains("sales:read", scopes);
-        Assert.DoesNotContain("sales:write", scopes);
+        Assert.Contains("sales:write", scopes);
         Assert.False(root.TryGetProperty("scope", out _));
 
         // Admin and Cashier retain sales:write per Blueprint §8.5/§9.1, and Admin excludes undocumented branch:admin/employee:admin scopes.

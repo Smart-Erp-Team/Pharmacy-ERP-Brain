@@ -108,6 +108,15 @@ BEGIN
             IF to_regclass('sales.""SALES_INVOICE""') IS NOT NULL THEN
                 REVOKE DELETE ON sales.""SALES_INVOICE"" FROM erp_app;
             END IF;
+
+            IF to_regclass('sales.""SALES_RETURN""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_RETURN"" FROM erp_app;
+                GRANT UPDATE (refund_status, refund_amount) ON sales.""SALES_RETURN"" TO erp_app;
+            END IF;
+
+            IF to_regclass('sales.""SALES_RETURN_LINE""') IS NOT NULL THEN
+                REVOKE UPDATE, DELETE ON sales.""SALES_RETURN_LINE"" FROM erp_app;
+            END IF;
         END IF;
 
         IF to_regclass('integration.""SYNC_OUTBOX""') IS NOT NULL THEN

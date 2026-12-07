@@ -21,4 +21,12 @@ public interface ISalesReturnQueryService
     Task<Result<SalesReturnDetailDto>> GetReturnByIdAsync(
         Guid returnId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Lists non-PII active Admin and Pharmacist employees eligible to approve sales returns
+    /// at <paramref name="branchId"/>, excluding the caller's own employee ID.
+    /// </summary>
+    Task<Result<IReadOnlyList<EligibleReturnApproverDto>>> GetEligibleApproversAsync(
+        Guid branchId,
+        CancellationToken ct = default);
 }

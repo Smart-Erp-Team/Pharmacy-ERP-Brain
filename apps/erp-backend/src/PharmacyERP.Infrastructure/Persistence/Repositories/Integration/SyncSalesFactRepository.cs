@@ -107,4 +107,76 @@ public sealed class SyncSalesFactRepository : ISyncSalesFactRepository
         ArgumentNullException.ThrowIfNull(salesRefund);
         await _dbContext.SalesRefunds.AddAsync(salesRefund, ct);
     }
+
+    /// <inheritdoc />
+    public async Task<SalesReturn?> GetSalesReturnForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid returnId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+        }
+
+        if (branchId == Guid.Empty)
+        {
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+        }
+
+        if (returnId == Guid.Empty)
+        {
+            throw new ArgumentException("ReturnId is required.", nameof(returnId));
+        }
+
+        var localAdded = _dbContext.SalesReturns.Local.FirstOrDefault(salesReturn =>
+            salesReturn.OrganizationId == organizationId
+            && salesReturn.BranchId == branchId
+            && salesReturn.ReturnId == returnId
+            && _dbContext.Entry(salesReturn).State == EntityState.Added);
+        if (localAdded is not null)
+        {
+            return localAdded;
+        }
+
+        SalesReturn? salesReturn;
+
+        if (_dbContext.Database.IsRelational())
+        {
+            var lockedReturns = await _dbContext.SalesReturns
+                .FromSqlInterpolated(
+                    $@"SELECT * FROM sales.""SALES_RETURN""
+                       WHERE organization_id = {organizationId}
+                         AND branch_id = {branchId}
+                         AND return_id = {returnId}
+                       FOR UPDATE")
+                .IgnoreQueryFilters()
+                .ToListAsync(ct);
+
+            salesReturn = lockedReturns.FirstOrDefault();
+        }
+        else
+        {
+            salesReturn = await _dbContext.SalesReturns
+                .FirstOrDefaultAsync(
+                    candidate => candidate.OrganizationId == organizationId
+                        && candidate.BranchId == branchId
+                        && candidate.ReturnId == returnId,
+                    ct);
+        }
+
+        if (salesReturn is null)
+        {
+            return null;
+        }
+
+        await _dbContext.SalesReturnLines
+            .AsTracking()
+            .Where(line => line.OrganizationId == organizationId && line.ReturnId == returnId)
+            .OrderBy(line => line.ReturnLineId)
+            .ToListAsync(ct);
+
+        return salesReturn;
+    }
 }

@@ -711,7 +711,7 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SalesRefund), "CK_SALES_REFUND_method", "method IN ('CASH')" },
         { typeof(SalesRefund), "CK_SALES_REFUND_amount", "amount > 0" },
 
-        { typeof(SyncOutbox), "CK_SYNC_OUTBOX_operation_type", "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN')" },
+        { typeof(SyncOutbox), "CK_SYNC_OUTBOX_operation_type", "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN', 'SETTLE_SALES_RETURN_REFUND')" },
         { typeof(SyncOutbox), "CK_SYNC_OUTBOX_sequence_and_retry", "branch_sequence > 0 AND payload_version > 0 AND retry_count >= 0" },
 
         { typeof(SyncInbox), "CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED')" },

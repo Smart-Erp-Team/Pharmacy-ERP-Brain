@@ -686,7 +686,7 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal("ASSIGNED", pharmUserEl.GetProperty("branch_scope").GetString());
         Assert.Equal("Cloud", pharmUserEl.GetProperty("runtime_mode").GetString());
         var pharmScopes = pharmUserEl.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.DoesNotContain("sales:write", pharmScopes);
+        Assert.Contains("sales:write", pharmScopes);
         Assert.Contains("inventory:write", pharmScopes);
 
         var pharmToken = pharmLoginDoc.RootElement.GetProperty("access_token").GetString()!;

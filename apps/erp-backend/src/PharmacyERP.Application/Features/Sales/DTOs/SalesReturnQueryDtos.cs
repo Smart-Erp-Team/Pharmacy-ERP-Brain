@@ -90,3 +90,13 @@ public sealed record SalesReturnDetailDto(
     IReadOnlyList<SalesReturnLineDetailDto> Lines,
     IReadOnlyList<SalesReturnStockMovementDto> StockMovements,
     IReadOnlyList<SalesReturnRefundSummaryDto> Refunds);
+
+/// <summary>
+/// Non-PII summary of an active Admin or Pharmacist authorized to approve sales returns at a branch
+/// (<c>GET /api/v1/sales-returns/eligible-approvers</c>).
+/// </summary>
+public sealed record EligibleReturnApproverDto(
+    Guid EmployeeId,
+    string FullName,
+    UserRole Role,
+    string JobTitle);

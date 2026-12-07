@@ -120,8 +120,9 @@ public sealed class SalesCheckoutService : ISalesCheckoutService
                 ErrorMessages.Unauthorized);
         }
 
-        // 4. Enforce POS checkout RBAC: Cashier or Admin only.
+        // 4. Enforce POS checkout RBAC: Cashier, Pharmacist, or Admin only.
         if (!string.Equals(_currentUser.Role, UserRole.Cashier.ToString(), StringComparison.Ordinal)
+            && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal)
             && !string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal))
         {
             return Result<CompleteSalesOrderResultDto>.Failure(
