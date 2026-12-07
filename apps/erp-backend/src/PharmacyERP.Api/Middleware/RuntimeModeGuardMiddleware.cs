@@ -42,6 +42,14 @@ public class RuntimeModeGuardMiddleware
 
     private static bool IsBranchLocalOnlyMutation(string path, string method)
     {
+        // Local node enrollment, status, manual sync, and Development reset endpoints exist exclusively
+        // on BranchLocal deployments across ALL HTTP verbs (GET/POST/etc.).
+        if (path.Equals("/api/v1/local-node", StringComparison.OrdinalIgnoreCase)
+            || path.StartsWith("/api/v1/local-node/", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
         // Read queries (GET/HEAD/OPTIONS) on inventory and sales endpoints remain accessible on both Cloud and BranchLocal.
         if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
         {
@@ -72,9 +80,10 @@ public class RuntimeModeGuardMiddleware
             return false;
         }
 
-        // Catalog & Identity administration writes (branches, enrollment tokens, users, employees)
-        // and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
-        return path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
+        // Catalog & Identity administration writes (branches, enrollment tokens, users, employees),
+        // self-service password changes, and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
+        return path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/products", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/inventory/locations", StringComparison.OrdinalIgnoreCase) ||
                path.EndsWith("/reorder-rule", StringComparison.OrdinalIgnoreCase) ||

@@ -43,4 +43,16 @@ public interface ISyncSalesFactRepository
     /// Stages an immutable <see cref="SalesRefund"/> for insertion.
     /// </summary>
     Task AddSalesRefundAsync(SalesRefund salesRefund, CancellationToken ct = default);
+
+    /// <summary>
+    /// Loads and row-locks (<c>SELECT ... FOR UPDATE</c> on relational providers) the target
+    /// <see cref="SalesReturn"/> (with its lines) within (<paramref name="organizationId"/>, <paramref name="branchId"/>)
+    /// so deferred refund settlement updates serialize safely.
+    /// </summary>
+    Task<SalesReturn?> GetSalesReturnForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid returnId,
+        CancellationToken ct = default)
+        => Task.FromResult<SalesReturn?>(null);
 }

@@ -81,7 +81,8 @@ public sealed class Stage2EnumAndExceptionTests
             ("POST_INVENTORY_ADJUSTMENT", 3),
             ("RECEIVE_PURCHASE_ORDER", 4),
             ("CANCEL_REMAINING_PURCHASE_ORDER", 5),
-            ("POST_VENDOR_RETURN", 6));
+            ("POST_VENDOR_RETURN", 6),
+            ("SETTLE_SALES_RETURN_REFUND", 7));
     }
 
     [Fact]

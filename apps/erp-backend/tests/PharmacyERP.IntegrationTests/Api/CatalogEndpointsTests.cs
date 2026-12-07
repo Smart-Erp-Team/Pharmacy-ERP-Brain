@@ -3134,7 +3134,8 @@ public sealed class CatalogEndpointsTests : IClassFixture<CatalogPostgresFixture
             }
         }
 
-        Assert.Equal(16, totalPublicActionMethods);
+        // 16 Stage 1 actions + GET /api/v1/products/resolve-barcode (Prompt C).
+        Assert.Equal(17, totalPublicActionMethods);
     }
 
     [Fact]

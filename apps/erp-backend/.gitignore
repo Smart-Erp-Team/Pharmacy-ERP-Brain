@@ -482,6 +482,7 @@ $RECYCLE.BIN/
 *.swp
 
 _audit_docs/
+.local-state/
 
 # Ensure shared backend AI rules, skills, and workflows are always tracked in Git
 !.agent/

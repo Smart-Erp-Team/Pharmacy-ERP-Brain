@@ -15,4 +15,10 @@ public interface ISalesInvoiceQueryRepository
         Guid organizationId,
         Guid invoiceId,
         CancellationToken ct = default);
+
+    Task<SalesInvoicesSummaryDto> GetSummaryAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid>? allowedBranchIds,
+        SalesInvoiceSummaryFilter filter,
+        CancellationToken ct = default);
 }

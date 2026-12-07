@@ -15,6 +15,7 @@ public sealed record CreateEmployeeRequest
 
 public sealed record UpdateEmployeeRequest
 {
+    public Guid? BranchId { get; init; }
     [StringLength(150)] public string? FullName { get; init; }
     [EmailAddress, StringLength(254)] public string? Email { get; init; }
     [StringLength(30)] public string? Phone { get; init; }

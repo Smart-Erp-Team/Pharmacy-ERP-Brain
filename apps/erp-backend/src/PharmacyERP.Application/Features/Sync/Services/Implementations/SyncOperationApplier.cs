@@ -12,6 +12,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
     private const string InventoryAdjustmentOutboxTopic = "inventory.adjustment.posted";
     private const string SalesOrderCompletedOutboxTopic = "sales.order.completed";
     private const string SalesReturnPostedOutboxTopic = "sales.return.posted";
+    private const string SalesReturnRefundSettledOutboxTopic = "sales.return.refund_settled";
 
     private readonly IInventoryBatchRepository _batchRepository;
     private readonly IInventoryTxnRepository _inventoryTxnRepository;
@@ -128,6 +129,8 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                     SyncOperationType.COMPLETE_SALES_ORDER => await ApplyCompleteSalesOrderAsync(
                         organizationId, branchId, operationId, expectedPayloadHash, root, ct),
                     SyncOperationType.POST_SALES_RETURN => await ApplyPostSalesReturnAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.SETTLE_SALES_RETURN_REFUND => await ApplySettleSalesReturnRefundAsync(
                         organizationId, branchId, operationId, expectedPayloadHash, root, ct),
                     _ => SyncOperationApplyResult.Conflict(
                         "UNSUPPORTED_OPERATION_TYPE",
@@ -1321,6 +1324,150 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         return SyncOperationApplyResult.Applied(operationType);
     }
 
+    private async Task<SyncOperationApplyResult> ApplySettleSalesReturnRefundAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.SETTLE_SALES_RETURN_REFUND;
+
+        if (!TryDeserializeAndVerifyTypedHash<SettleSalesReturnRefundSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        var refundFact = payload!.SalesRefund;
+        var auditFact = payload.Audit;
+
+        if (refundFact is null || auditFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "SETTLE_SALES_RETURN_REFUND payload requires non-null sales_refund and audit facts.",
+                operationType);
+        }
+
+        if (refundFact.OrganizationId != organizationId || refundFact.BranchId != branchId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Sales refund organization_id or branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (payload.SalesReturnId == Guid.Empty
+            || payload.InvoiceId == Guid.Empty
+            || refundFact.RefundId == Guid.Empty
+            || refundFact.Amount <= 0m
+            || refundFact.RefundedAt == default)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "SETTLE_SALES_RETURN_REFUND payload contains empty IDs, non-positive amount, or missing refunded_at.",
+                operationType);
+        }
+
+        if (refundFact.SalesReturnId != payload.SalesReturnId || refundFact.InvoiceId != payload.InvoiceId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "sales_refund sales_return_id or invoice_id does not match the top-level settlement identifiers.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(auditFact, operationType, payload.SalesReturnId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        // Lock parent SalesInvoice before SalesReturn (matching BranchLocal global lock order).
+        var parentInvoice = await _salesFactRepository.GetSalesInvoiceForUpdateAsync(
+            organizationId,
+            branchId,
+            payload.InvoiceId,
+            ct);
+
+        if (parentInvoice is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "REFERENCE_NOT_FOUND",
+                $"Referenced sales invoice '{payload.InvoiceId}' was not found in Cloud.",
+                operationType);
+        }
+
+        var salesReturn = await _salesFactRepository.GetSalesReturnForUpdateAsync(
+            organizationId,
+            branchId,
+            payload.SalesReturnId,
+            ct);
+
+        if (salesReturn is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "REFERENCE_NOT_FOUND",
+                $"Referenced sales return '{payload.SalesReturnId}' was not found in Cloud.",
+                operationType);
+        }
+
+        if (salesReturn.InvoiceId != parentInvoice.InvoiceId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                $"Sales return '{salesReturn.ReturnId}' does not belong to invoice '{parentInvoice.InvoiceId}'.",
+                operationType);
+        }
+
+        if (salesReturn.Status != SalesReturnStatus.POSTED
+            || salesReturn.RefundStatus != SalesRefundStatus.NOT_REFUNDED)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"Sales return '{salesReturn.ReturnId}' is not eligible for deferred refund settlement (status={salesReturn.Status}, refund_status={salesReturn.RefundStatus}).",
+                operationType);
+        }
+
+        var salesRefund = SalesRefund.CreateCashRefund(
+            organizationId: organizationId,
+            branchId: branchId,
+            salesReturnId: salesReturn.ReturnId,
+            invoiceId: parentInvoice.InvoiceId,
+            processedByEmployeeId: refundFact.ProcessedByEmployeeId,
+            amount: refundFact.Amount,
+            idempotencyKey: refundFact.IdempotencyKey,
+            refundedAt: refundFact.RefundedAt,
+            method: refundFact.Method,
+            refundId: refundFact.RefundId);
+
+        salesReturn.SettleDeferredRefund(salesRefund.Amount);
+        parentInvoice.ApplyRefund(salesRefund.Amount, salesRefund.RefundedAt);
+
+        await _salesFactRepository.AddSalesRefundAsync(salesRefund, ct);
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, auditFact, ct);
+
+        await _outboxService.EnqueueAsync(
+            SalesReturnRefundSettledOutboxTopic,
+            branchId,
+            new
+            {
+                salesReturn.ReturnId,
+                salesReturn.InvoiceId,
+                salesReturn.ReturnNo,
+                salesReturn.RefundAmount,
+                salesReturn.RefundStatus,
+                salesRefund.RefundId,
+                salesRefund.RefundedAt,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
     private async Task<(SyncOperationApplyResult? ConflictResult, bool CreatedAnyBatch)> VerifyAndResolveBatchesAsync(
         Guid organizationId,
         IReadOnlyList<SyncInventoryTxnLineFactV1> lines,
@@ -1613,20 +1760,23 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
     private static bool IsSupportedStage2OperationType(SyncOperationType operationType)
         => operationType is SyncOperationType.POST_INVENTORY_ADJUSTMENT
             or SyncOperationType.COMPLETE_SALES_ORDER
-            or SyncOperationType.POST_SALES_RETURN;
+            or SyncOperationType.POST_SALES_RETURN
+            or SyncOperationType.SETTLE_SALES_RETURN_REFUND;
 
     private static SyncOperationType? TryInferStage2OperationType(JsonElement root)
     {
         var hasInventoryTxn = root.TryGetProperty("inventory_txn", out _);
         var hasSalesOrder = root.TryGetProperty("sales_order", out _);
         var hasSalesReturn = root.TryGetProperty("sales_return", out _);
+        var hasSalesReturnId = root.TryGetProperty("sales_return_id", out _);
+        var hasSalesRefund = root.TryGetProperty("sales_refund", out _);
 
-        if (hasInventoryTxn && !hasSalesOrder && !hasSalesReturn)
+        if (hasInventoryTxn && !hasSalesOrder && !hasSalesReturn && !hasSalesReturnId)
         {
             return SyncOperationType.POST_INVENTORY_ADJUSTMENT;
         }
 
-        if (hasSalesOrder && !hasInventoryTxn && !hasSalesReturn)
+        if (hasSalesOrder && !hasInventoryTxn && !hasSalesReturn && !hasSalesReturnId)
         {
             return SyncOperationType.COMPLETE_SALES_ORDER;
         }
@@ -1634,6 +1784,11 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         if (hasSalesReturn && !hasInventoryTxn && !hasSalesOrder)
         {
             return SyncOperationType.POST_SALES_RETURN;
+        }
+
+        if (hasSalesReturnId && hasSalesRefund && !hasInventoryTxn && !hasSalesOrder && !hasSalesReturn)
+        {
+            return SyncOperationType.SETTLE_SALES_RETURN_REFUND;
         }
 
         return null;

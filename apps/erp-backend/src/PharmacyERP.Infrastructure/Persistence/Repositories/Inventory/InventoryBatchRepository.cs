@@ -244,11 +244,22 @@ public class InventoryBatchRepository : IInventoryBatchRepository
         return result;
     }
 
+    public Task<PagedResult<InventoryBatch>> GetPagedAsync(
+        Guid organizationId,
+        Guid? productId,
+        BatchQualityStatus? status,
+        DateOnly? expiringBefore,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+        => GetPagedAsync(organizationId, productId, status, expiringBefore, null, page, pageSize, ct);
+
     public async Task<PagedResult<InventoryBatch>> GetPagedAsync(
         Guid organizationId,
         Guid? productId,
         BatchQualityStatus? status,
         DateOnly? expiringBefore,
+        string? search,
         int page,
         int pageSize,
         CancellationToken ct = default)
@@ -272,6 +283,29 @@ public class InventoryBatchRepository : IInventoryBatchRepository
             query = query.Where(b => b.ExpiresOn != null && b.ExpiresOn.Value <= expiringBefore.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var trimmedSearch = search.Trim();
+            if (_context.Database.IsNpgsql())
+            {
+                var pattern = $"%{EscapeLikePattern(trimmedSearch)}%";
+                query = query.Where(b =>
+                    EF.Functions.ILike(b.BatchNumber, pattern, "\\")
+                    || EF.Functions.ILike(b.Product.Name, pattern, "\\")
+                    || EF.Functions.ILike(b.Product.Sku, pattern, "\\")
+                    || (b.Product.Barcode != null && EF.Functions.ILike(b.Product.Barcode, pattern, "\\")));
+            }
+            else
+            {
+                var term = trimmedSearch.ToLowerInvariant();
+                query = query.Where(b =>
+                    b.BatchNumber.ToLower().Contains(term)
+                    || b.Product.Name.ToLower().Contains(term)
+                    || b.Product.Sku.ToLower().Contains(term)
+                    || (b.Product.Barcode != null && b.Product.Barcode.ToLower().Contains(term)));
+            }
+        }
+
         var totalCount = await query.CountAsync(ct);
         long offset = (long)(page - 1) * pageSize;
         if (totalCount == 0 || offset >= totalCount)
@@ -289,6 +323,49 @@ public class InventoryBatchRepository : IInventoryBatchRepository
 
         return new PagedResult<InventoryBatch>(items, page, pageSize, totalCount);
     }
+
+    public async Task<InventoryBatch?> GetByProductAndBatchNumberAsync(
+        Guid organizationId,
+        Guid productId,
+        string batchNumber,
+        DateOnly? expiresOn = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(batchNumber))
+        {
+            return null;
+        }
+
+        var normalizedBatch = batchNumber.Trim();
+        var query = _context.InventoryBatches
+            .AsNoTracking()
+            .Where(b => b.OrganizationId == organizationId
+                && b.ProductId == productId
+                && b.BatchNumber == normalizedBatch);
+
+        if (expiresOn.HasValue)
+        {
+            var exactMatch = await query
+                .Where(b => b.ExpiresOn == expiresOn.Value)
+                .OrderByDescending(b => b.UpdatedAt)
+                .FirstOrDefaultAsync(ct);
+            if (exactMatch is not null)
+            {
+                return exactMatch;
+            }
+        }
+
+        return await query
+            .OrderByDescending(b => b.ExpiresOn)
+            .ThenByDescending(b => b.UpdatedAt)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    private static string EscapeLikePattern(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     public async Task AddAsync(InventoryBatch batch, CancellationToken ct = default)
     {

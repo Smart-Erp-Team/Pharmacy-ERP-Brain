@@ -15,5 +15,8 @@ public interface IProductService
     Task<Result<ProductDto>> CreateProductAsync(CreateProductRequest request, CancellationToken ct = default);
 
     Task<Result<ProductDto>> UpdateProductAsync(Guid productId, UpdateProductRequest request, CancellationToken ct = default);
+
+    Task<Result<ResolvedBarcodeDto>> ResolveBarcodeAsync(string? code, Guid? branchId, CancellationToken ct = default)
+        => throw new NotImplementedException();
 }
 

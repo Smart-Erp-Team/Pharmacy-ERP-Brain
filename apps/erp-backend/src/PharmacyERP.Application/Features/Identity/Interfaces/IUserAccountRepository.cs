@@ -13,6 +13,8 @@ public interface IUserAccountRepository
     Task<UserAccount?> GetByIdWithAccessAsync(Guid organizationId, Guid userId, CancellationToken ct = default);
     Task<UserAccount?> GetByIdWithAccessReadOnlyAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
         => GetByIdWithAccessAsync(organizationId, userId, ct);
+    Task<UserAccount?> GetByEmployeeIdWithAccessAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default)
+        => Task.FromResult<UserAccount?>(null);
     Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default);
     Task<bool> ExistsByUsernameAsync(Guid organizationId, string normalizedUsername, CancellationToken ct = default);
     Task<bool> ExistsForEmployeeAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default);

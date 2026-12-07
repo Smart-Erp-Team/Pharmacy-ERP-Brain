@@ -2,12 +2,16 @@ namespace PharmacyERP.Application.Features.Sales.DTOs;
 
 /// <summary>
 /// Client-supplied line item for creating and posting a sales return against an issued invoice line.
-/// Batch, destination location, and refund amount are strictly resolved server-side from the original sale and disposition.
+/// Supports either legacy base quantity (<see cref="QuantityBase"/>) or unit-based entry
+/// (<see cref="EnteredUomId"/> + <see cref="EnteredQty"/>), with server-resolved conversion, batch,
+/// destination location, and refund amount.
 /// </summary>
 public sealed record SalesReturnLineRequest(
     Guid InvoiceLineId,
-    decimal QuantityBase,
-    ReturnDisposition Disposition);
+    decimal? QuantityBase,
+    ReturnDisposition Disposition,
+    Guid? EnteredUomId = null,
+    decimal? EnteredQty = null);
 
 /// <summary>
 /// Request payload to create and post a sales return (<c>POST /api/v1/sales-returns</c>).
@@ -19,6 +23,16 @@ public sealed record CreateSalesReturnRequest(
     Guid? ApprovedByEmployeeId = null,
     PaymentMethod RefundMethod = PaymentMethod.CASH,
     bool IssueCashRefund = true,
+    // Trailing optional parameter prevents Swashbuckle from marking idempotency_key required when sent via Idempotency-Key header.
+    string? IdempotencyKey = null);
+
+/// <summary>
+/// Request payload to settle a deferred cash refund on an existing <c>NOT_REFUNDED</c> posted sales return
+/// (<c>POST /api/v1/sales-returns/{id}/refund</c>).
+/// </summary>
+public sealed record SettleSalesReturnRefundRequest(
+    PaymentMethod RefundMethod = PaymentMethod.CASH,
+    string? Note = null,
     // Trailing optional parameter prevents Swashbuckle from marking idempotency_key required when sent via Idempotency-Key header.
     string? IdempotencyKey = null);
 

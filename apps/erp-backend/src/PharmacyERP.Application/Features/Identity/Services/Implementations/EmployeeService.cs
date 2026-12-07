@@ -14,10 +14,40 @@ public sealed class EmployeeService : IEmployeeService
     private readonly ITenantContext _tenant;
     private readonly ICurrentUser _currentUser;
     private readonly IDateTimeProvider _clock;
+    private readonly IUserAccountRepository? _users;
+    private readonly IUserRefreshTokenRepository? _tokens;
+    private readonly IOrganizationRepository? _organizations;
+    private readonly IUserSecurityStampValidator? _securityStampValidator;
 
-    public EmployeeService(IEmployeeRepository employees, IBranchRepository branches, IUnitOfWork unitOfWork,
-        IAuditLogger audit, IOutboxService outbox, IIdempotencyService idempotency, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock)
-    { _employees = employees; _branches = branches; _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; }
+    public EmployeeService(
+        IEmployeeRepository employees,
+        IBranchRepository branches,
+        IUnitOfWork unitOfWork,
+        IAuditLogger audit,
+        IOutboxService outbox,
+        IIdempotencyService idempotency,
+        ITenantContext tenant,
+        ICurrentUser currentUser,
+        IDateTimeProvider clock,
+        IUserAccountRepository? users = null,
+        IUserRefreshTokenRepository? tokens = null,
+        IOrganizationRepository? organizations = null,
+        IUserSecurityStampValidator? securityStampValidator = null)
+    {
+        _employees = employees;
+        _branches = branches;
+        _unitOfWork = unitOfWork;
+        _audit = audit;
+        _outbox = outbox;
+        _idempotency = idempotency;
+        _tenant = tenant;
+        _currentUser = currentUser;
+        _clock = clock;
+        _users = users;
+        _tokens = tokens;
+        _organizations = organizations;
+        _securityStampValidator = securityStampValidator;
+    }
 
     public async Task<Result<PagedResult<EmployeeDto>>> GetPagedAsync(Guid? branchId, bool includeInactive, string? search, int page, int pageSize, CancellationToken ct = default)
     {
@@ -122,6 +152,21 @@ public sealed class EmployeeService : IEmployeeService
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<EmployeeDto>(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
             }
+
+            var organization = _organizations is not null
+                ? await _organizations.GetByIdAsync(organizationId, ct)
+                : null;
+            var timeZoneId = string.IsNullOrWhiteSpace(organization?.TimeZoneId) ? "UTC" : organization.TimeZoneId;
+            var orgBusinessDate = _clock.GetOrganizationBusinessDate(timeZoneId);
+            if (orgBusinessDate != default && normalizedRequest.HiredOn > orgBusinessDate)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return IdentityResults.Failure<EmployeeDto>(
+                    ErrorCode.VALIDATION_ERROR,
+                    ErrorMessages.ValidationError,
+                    new[] { new ApiErrorDetailDto("hired_on", "Hire date cannot be in the future.") });
+            }
+
             if (await _employees.ExistsByEmployeeNoAsync(organizationId, normalizedRequest.BranchId, normalizedRequest.EmployeeNo, ct))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -158,6 +203,8 @@ public sealed class EmployeeService : IEmployeeService
         var validationErrors = new List<ApiErrorDetailDto>();
         if (idempotencyKey.Length > 100)
             validationErrors.Add(new ApiErrorDetailDto("idempotency_key", "IdempotencyKey cannot exceed 100 characters."));
+        if (request.BranchId.HasValue && request.BranchId.Value == Guid.Empty)
+            validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId cannot be empty."));
         if (request.FullName is not null && string.IsNullOrWhiteSpace(request.FullName))
             validationErrors.Add(new ApiErrorDetailDto("full_name", "FullName cannot be empty."));
         if (request.JobTitle is not null && string.IsNullOrWhiteSpace(request.JobTitle))
@@ -185,8 +232,10 @@ public sealed class EmployeeService : IEmployeeService
 
             try
             {
+                // Use org-scoped (branchId: null) idempotency key because Employee.BranchId can change
+                // during a home-branch transfer; EmployeeId is bound inside idempotencyPayload.
                 var idempotencyCheck = await _idempotency.CheckAsync<object, EmployeeDto>(
-                    "identity.employee.update", idempotencyKey, employee.BranchId, idempotencyPayload, ct);
+                    "identity.employee.update", idempotencyKey, null, idempotencyPayload, ct);
                 if (idempotencyCheck.IsReplay && idempotencyCheck.ReplayedResponse is not null)
                 {
                     await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -197,6 +246,36 @@ public sealed class EmployeeService : IEmployeeService
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<EmployeeDto>(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
+            }
+
+            var previousBranchId = employee.BranchId;
+            var branchTransferred = normalizedRequest.BranchId.HasValue
+                && normalizedRequest.BranchId.Value != previousBranchId;
+            Guid? newBranchId = null;
+
+            if (branchTransferred)
+            {
+                var targetBranchId = normalizedRequest.BranchId!.Value;
+                if (!_currentUser.CanAccessBranch(targetBranchId))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return IdentityResults.Failure<EmployeeDto>(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+                }
+
+                var targetBranch = await _branches.GetByIdReadOnlyAsync(organizationId, targetBranchId, ct);
+                if (targetBranch is null || !targetBranch.IsActive)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return IdentityResults.Failure<EmployeeDto>(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+                }
+
+                if (await _employees.ExistsByEmployeeNoAsync(organizationId, targetBranchId, employee.EmployeeNo, ct))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return IdentityResults.Failure<EmployeeDto>(ErrorCode.CONFLICT, ErrorMessages.DuplicateEmployeeNo);
+                }
+
+                newBranchId = targetBranchId;
             }
 
             var hasDetailUpdates = normalizedRequest.FullName is not null
@@ -223,15 +302,81 @@ public sealed class EmployeeService : IEmployeeService
                 }
             }
             if (normalizedRequest.IsActive.HasValue) employee.SetActive(normalizedRequest.IsActive.Value);
+
+            if (newBranchId.HasValue)
+            {
+                // Flush detail/active updates before transferring BranchId via SQL + detaching from EF tracker.
+                await _unitOfWork.SaveChangesAsync(ct);
+                await _employees.TransferBranchAsync(organizationId, employee.EmployeeId, newBranchId.Value, _clock.UtcNow, ct);
+                employee.ChangeBranch(newBranchId.Value);
+            }
+
+            Guid? invalidatedUserId = null;
+            var isDeactivatingEmployee = normalizedRequest.IsActive.HasValue && !normalizedRequest.IsActive.Value;
+            if (_users is not null && (branchTransferred || isDeactivatingEmployee))
+            {
+                var linkedUser = await _users.GetByEmployeeIdWithAccessAsync(organizationId, employee.EmployeeId, ct);
+                if (linkedUser is not null)
+                {
+                    var userBranchAccessUpdated = false;
+                    var userDeactivated = false;
+                    var outboxAssignedBranchIds = linkedUser.BranchScope == BranchScope.ALL
+                        ? Array.Empty<Guid>()
+                        : linkedUser.BranchAccesses.Select(access => access.BranchId).Distinct().ToArray();
+
+                    if (branchTransferred && linkedUser.BranchScope == BranchScope.ASSIGNED)
+                    {
+                        // Replace the previous home branch with the new home branch while preserving extra branches.
+                        outboxAssignedBranchIds = linkedUser.BranchAccesses
+                            .Select(access => access.BranchId == previousBranchId ? employee.BranchId : access.BranchId)
+                            .Append(employee.BranchId)
+                            .Distinct()
+                            .ToArray();
+                        await _users.ReplaceBranchAccessAsync(organizationId, linkedUser.UserId, outboxAssignedBranchIds, ct);
+                        userBranchAccessUpdated = true;
+                    }
+
+                    // Deactivating an employee must immediately disable login for their linked user account;
+                    // re-activating an employee intentionally leaves the user account disabled for explicit Admin review.
+                    if (isDeactivatingEmployee && linkedUser.IsActive)
+                    {
+                        linkedUser.SetActive(false);
+                        userDeactivated = true;
+                    }
+
+                    if (userBranchAccessUpdated || userDeactivated)
+                    {
+                        linkedUser.RotateSecurityStamp(_clock.UtcNow);
+                        if (_tokens is not null)
+                        {
+                            await _tokens.RevokeAllUserTokensAsync(organizationId, linkedUser.UserId, _clock.UtcNow, ct);
+                        }
+
+                        await _audit.LogAsync("user.updated", "identity", "USER_ACCOUNT", linkedUser.UserId, null,
+                            new { linkedUser.Role, linkedUser.BranchScope, linkedUser.IsActive, AssignedBranchIds = outboxAssignedBranchIds },
+                            employee.BranchId, ct: ct);
+                        await _outbox.EnqueueAsync("identity.user.updated", employee.BranchId,
+                            new { linkedUser.UserId, linkedUser.Role, linkedUser.BranchScope, linkedUser.IsActive, AssignedBranchIds = outboxAssignedBranchIds },
+                            ct: ct);
+                        invalidatedUserId = linkedUser.UserId;
+                    }
+                }
+            }
+
             await _audit.LogAsync("employee.updated", "identity", "EMPLOYEE", employee.EmployeeId, null,
-                new { employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, employee.BranchId, ct: ct);
+                new { employee.BranchId, employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, employee.BranchId, ct: ct);
             await _outbox.EnqueueAsync("identity.employee.updated", employee.BranchId,
-                new { employee.EmployeeId, employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, ct: ct);
+                new { employee.EmployeeId, employee.BranchId, employee.FullName, employee.Email, employee.Phone, employee.JobTitle, employee.IsActive }, ct: ct);
 
             var dto = EmployeeDtoMapper.From(employee);
-            await _idempotency.PersistResponseAsync("identity.employee.update", idempotencyKey, employee.BranchId, idempotencyPayload, dto, ct);
+            await _idempotency.PersistResponseAsync("identity.employee.update", idempotencyKey, null, idempotencyPayload, dto, ct);
 
             await _unitOfWork.CommitTransactionAsync(ct);
+            if (invalidatedUserId is Guid userIdToInvalidate)
+            {
+                _securityStampValidator?.Invalidate(organizationId, userIdToInvalidate);
+            }
+
             return Result<EmployeeDto>.Success(dto);
         }
         catch { await _unitOfWork.RollbackTransactionAsync(CancellationToken.None); throw; }

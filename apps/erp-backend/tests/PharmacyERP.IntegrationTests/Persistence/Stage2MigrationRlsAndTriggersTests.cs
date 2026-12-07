@@ -22,16 +22,17 @@ public sealed class Stage2MigrationRlsAndTriggersTests
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
-        // 1. Verify all 4 migrations were applied in order.
+        // 1. Verify all 5 migrations were applied in order.
         var appliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(4, appliedMigrations.Count);
+        Assert.Equal(5, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
+        Assert.Contains(appliedMigrations, id => id.Contains("Stage2UxHardeningAndDeferredRefund", StringComparison.Ordinal));
 
         // 2. Verify DatabaseSecurityStartupCheck passes across all 31 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
@@ -45,8 +46,6 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             {
                 "sales.\"SALES_ORDER\"",
                 "sales.\"SALES_ORDER_LINE\"",
-                "sales.\"SALES_RETURN\"",
-                "sales.\"SALES_RETURN_LINE\"",
                 "integration.\"SYNC_OUTBOX\"",
                 "integration.\"SYNC_BRANCH_CURSOR\""
             };
@@ -58,6 +57,14 @@ public sealed class Stage2MigrationRlsAndTriggersTests
                 Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "UPDATE"));
                 Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, table, "DELETE"));
             }
+
+            // SALES_RETURN allows SELECT/INSERT plus column-scoped UPDATE(refund_status, refund_amount) only (no DELETE, no table-wide UPDATE).
+            Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "SELECT"));
+            Assert.True(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "INSERT"));
+            Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "DELETE"));
+            Assert.True(await HasColumnPrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "refund_status", "UPDATE"));
+            Assert.True(await HasColumnPrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "refund_amount", "UPDATE"));
+            Assert.False(await HasColumnPrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "sales.\"SALES_RETURN\"", "reason_code", "UPDATE"));
 
             // SALES_INVOICE and SYNC_INBOX allow SELECT/INSERT/UPDATE only (no DELETE).
             foreach (var table in new[] { "sales.\"SALES_INVOICE\"", "integration.\"SYNC_INBOX\"" })
@@ -73,6 +80,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             {
                 "sales.\"SALES_INVOICE_LINE\"",
                 "sales.\"SALES_PAYMENT\"",
+                "sales.\"SALES_RETURN_LINE\"",
                 "sales.\"SALES_REFUND\"",
                 "integration.\"AUDIT_LOG\""
             };
@@ -113,7 +121,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(4, reappliedMigrations.Count);
+        Assert.Equal(5, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }
@@ -161,26 +169,32 @@ public sealed class Stage2MigrationRlsAndTriggersTests
 
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE sales.\"SALES_ORDER\" SET order_status = 'CANCELLED' WHERE sales_order_id = @id", ("@id", salesGraphA.OrderId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE sales.\"SALES_INVOICE\" SET refunded_amount = 1 WHERE invoice_id = @id", ("@id", salesGraphA.InvoiceId)));
-            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE sales.\"SALES_RETURN\" SET reason_code = 'OTHER' WHERE return_id = @id", ("@id", salesGraphA.ReturnId)));
+            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE sales.\"SALES_RETURN\" SET refund_status = 'REFUNDED', refund_amount = 1 WHERE return_id = @id", ("@id", salesGraphA.ReturnId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE integration.\"SYNC_OUTBOX\" SET retry_count = 9 WHERE operation_id = @id", ("@id", salesGraphA.SyncOutboxOperationId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE integration.\"SYNC_INBOX\" SET processing_status = 'FAILED' WHERE operation_id = @id", ("@id", salesGraphA.SyncInboxOperationId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE integration.\"SYNC_BRANCH_CURSOR\" SET last_issued_sequence = 99 WHERE branch_id = @id", ("@id", tenantA.BranchId)));
 
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM sales.\"SALES_ORDER\" WHERE sales_order_id = @id", ("@id", salesGraphA.OrderId)));
-            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM sales.\"SALES_RETURN\" WHERE return_id = @id", ("@id", salesGraphA.ReturnId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM integration.\"SYNC_OUTBOX\" WHERE operation_id = @id", ("@id", salesGraphA.SyncOutboxOperationId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM integration.\"SYNC_BRANCH_CURSOR\" WHERE branch_id = @id", ("@id", tenantA.BranchId)));
 
             await tx.RollbackAsync();
         }
 
-        // Least-privilege grant checks: erp_app is denied DELETE on SALES_INVOICE & SYNC_INBOX (42501).
+        // Least-privilege grant checks: erp_app is denied DELETE on SALES_INVOICE, SALES_RETURN & SYNC_INBOX (42501).
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenantB.OrganizationId,
             "42501",
             "DELETE FROM sales.\"SALES_INVOICE\" WHERE invoice_id = @id;",
             ("@id", salesGraphA.InvoiceId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenantB.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_RETURN\" WHERE return_id = @id;",
+            ("@id", salesGraphA.ReturnId));
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
@@ -564,9 +578,18 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             "DELETE FROM sales.\"SALES_REFUND\" WHERE refund_id = @id;",
             ("@id", graph.RefundId));
 
-        // 3. Posted SALES_RETURN and its SALES_RETURN_LINE: both UPDATE and DELETE fail (P0001).
+        // 3. Posted SALES_RETURN and its SALES_RETURN_LINE:
+        //    - erp_app is blocked by least-privilege grants (42501) from modifying non-settlement columns, deleting SALES_RETURN, or mutating SALES_RETURN_LINE.
+        //    - Trigger (tested via erp_migrator) also blocks all forbidden mutations and DELETE (P0001), while allowing strictly NOT_REFUNDED -> REFUNDED on refund_status/refund_amount.
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "UPDATE sales.\"SALES_RETURN\" SET reason_code = 'TAMPERED' WHERE return_id = @id;",
+            ("@id", graph.ReturnId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "UPDATE sales.\"SALES_RETURN\" SET reason_code = 'TAMPERED' WHERE return_id = @id;",
@@ -575,12 +598,26 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_RETURN\" WHERE return_id = @id;",
+            ("@id", graph.ReturnId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
+            tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_RETURN\" WHERE return_id = @id;",
             ("@id", graph.ReturnId));
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "42501",
+            "UPDATE sales.\"SALES_RETURN_LINE\" SET refund_amount = 1.00 WHERE return_line_id = @id;",
+            ("@id", graph.ReturnLineId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
             tenant.OrganizationId,
             "P0001",
             "UPDATE sales.\"SALES_RETURN_LINE\" SET refund_amount = 1.00 WHERE return_line_id = @id;",
@@ -589,9 +626,54 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenant.OrganizationId,
+            "42501",
+            "DELETE FROM sales.\"SALES_RETURN_LINE\" WHERE return_line_id = @id;",
+            ("@id", graph.ReturnLineId));
+
+        await AssertSqlStateAsync(
+            testDb.MigratorConnectionString,
+            tenant.OrganizationId,
             "P0001",
             "DELETE FROM sales.\"SALES_RETURN_LINE\" WHERE return_line_id = @id;",
             ("@id", graph.ReturnLineId));
+
+        // 3b. Deferred refund settlement trigger transition: NOT_REFUNDED -> REFUNDED succeeds as erp_app; subsequent mutation fails (P0001).
+        var deferredReturnId = Guid.NewGuid();
+        await ExecuteAdminNonQueryAsync(
+            testDb.AdminConnectionString,
+            @"INSERT INTO sales.""SALES_RETURN"" (return_id, organization_id, invoice_id, branch_id, received_by_employee_id, return_no, status, reason_code, refund_amount, refund_status, idempotency_key, received_at)
+              VALUES (@returnId, @orgId, @invoiceId, @branchId, @empId, 'RET-DEFERRED-TRIG', 'POSTED', 'DEFERRED_TEST', 0.00, 'NOT_REFUNDED', 'idem-ret-def-trig', NOW());",
+            ("@returnId", deferredReturnId),
+            ("@orgId", tenant.OrganizationId),
+            ("@invoiceId", graph.InvoiceId),
+            ("@branchId", tenant.BranchId),
+            ("@empId", tenant.EmployeeId));
+
+        await using (var appConn = new NpgsqlConnection(testDb.AppConnectionString))
+        {
+            await appConn.OpenAsync();
+            await using var tx = await appConn.BeginTransactionAsync();
+            await BindTenantAsync(appConn, tx, tenant.OrganizationId);
+
+            var settledRows = await ExecuteNonQueryAsync(
+                appConn,
+                tx,
+                @"UPDATE sales.""SALES_RETURN""
+                  SET refund_status = 'REFUNDED',
+                      refund_amount = 25.00
+                  WHERE return_id = @id;",
+                ("@id", deferredReturnId));
+
+            await tx.CommitAsync();
+            Assert.Equal(1, settledRows);
+        }
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "P0001",
+            "UPDATE sales.\"SALES_RETURN\" SET refund_amount = 30.00 WHERE return_id = @id;",
+            ("@id", deferredReturnId));
 
         // 4. SYNC_INBOX: NULL -> 'APPLIED' succeeds; subsequent 'APPLIED' -> 'CONFLICT' and 'APPLIED' -> NULL fail (P0001).
         await using (var appConn = new NpgsqlConnection(testDb.AppConnectionString))
@@ -1291,6 +1373,23 @@ ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA sa
         cmd.CommandText = "SELECT has_table_privilege(@role, @table, @priv);";
         cmd.Parameters.AddWithValue("@role", roleName);
         cmd.Parameters.AddWithValue("@table", qualifiedTable);
+        cmd.Parameters.AddWithValue("@priv", privilege);
+        var result = await cmd.ExecuteScalarAsync();
+        return result is bool granted && granted;
+    }
+
+    private static async Task<bool> HasColumnPrivilegeAsync(
+        NpgsqlConnection conn,
+        string roleName,
+        string qualifiedTable,
+        string columnName,
+        string privilege)
+    {
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT has_column_privilege(@role, @table, @col, @priv);";
+        cmd.Parameters.AddWithValue("@role", roleName);
+        cmd.Parameters.AddWithValue("@table", qualifiedTable);
+        cmd.Parameters.AddWithValue("@col", columnName);
         cmd.Parameters.AddWithValue("@priv", privilege);
         var result = await cmd.ExecuteScalarAsync();
         return result is bool granted && granted;

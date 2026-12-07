@@ -195,7 +195,7 @@ public class SalesReturnWriteRepository : ISalesReturnWriteRepository
             throw new ArgumentException("InvoiceId cannot be empty.", nameof(invoiceId));
         }
 
-        var groupedRows = await _context.SalesReturnLines
+        var returnLineRows = await _context.SalesReturnLines
             .AsNoTracking()
             .Where(line =>
                 line.OrganizationId == organizationId
@@ -203,18 +203,97 @@ public class SalesReturnWriteRepository : ISalesReturnWriteRepository
                 && line.SalesReturn.OrganizationId == organizationId
                 && line.SalesReturn.InvoiceId == invoiceId
                 && line.SalesReturn.Status == SalesReturnStatus.POSTED)
-            .GroupBy(line => line.InvoiceLineId)
-            .Select(group => new
+            .OrderBy(line => line.ReturnId)
+            .ThenBy(line => line.ReturnLineId)
+            .Select(line => new
             {
-                InvoiceLineId = group.Key,
-                ReturnedQtyBase = group.Sum(line => line.QuantityBase),
-                RefundedAmount = group.Sum(line => line.RefundAmount)
+                line.ReturnId,
+                line.ReturnLineId,
+                line.InvoiceLineId,
+                line.QuantityBase,
+                LineRefundAmount = line.RefundAmount,
+                ReturnRefundStatus = line.SalesReturn.RefundStatus,
+                ReturnRefundAmount = line.SalesReturn.RefundAmount
             })
             .ToListAsync(ct);
 
-        return groupedRows.ToDictionary(
-            row => row.InvoiceLineId,
-            row => (row.ReturnedQtyBase, row.RefundedAmount));
+        Dictionary<Guid, (decimal QuantityBase, decimal LineTotal)>? invoiceLineLookup = null;
+        var totalsByInvoiceLine = new Dictionary<Guid, (decimal ReturnedQtyBase, decimal RefundedAmount)>();
+
+        foreach (var returnGroup in returnLineRows.GroupBy(row => row.ReturnId))
+        {
+            var rows = returnGroup.ToList();
+            var headerStatus = rows[0].ReturnRefundStatus;
+            var headerRefundAmount = rows[0].ReturnRefundAmount;
+            var explicitLineRefundSum = Math.Round(rows.Sum(row => row.LineRefundAmount), 2, MidpointRounding.AwayFromZero);
+
+            if (headerStatus == SalesRefundStatus.NOT_REFUNDED)
+            {
+                foreach (var row in rows)
+                {
+                    totalsByInvoiceLine.TryGetValue(row.InvoiceLineId, out var existing);
+                    totalsByInvoiceLine[row.InvoiceLineId] = (existing.ReturnedQtyBase + row.QuantityBase, existing.RefundedAmount);
+                }
+            }
+            else if (explicitLineRefundSum > 0m || headerRefundAmount <= 0m)
+            {
+                foreach (var row in rows)
+                {
+                    totalsByInvoiceLine.TryGetValue(row.InvoiceLineId, out var existing);
+                    totalsByInvoiceLine[row.InvoiceLineId] = (
+                        existing.ReturnedQtyBase + row.QuantityBase,
+                        Math.Round(existing.RefundedAmount + row.LineRefundAmount, 2, MidpointRounding.AwayFromZero));
+                }
+            }
+            else
+            {
+                // Deferred refund settled later: SALES_RETURN_LINE is immutable (line refund_amount = 0),
+                // so attribute headerRefundAmount proportionally across the return's lines by invoice-line value.
+                invoiceLineLookup ??= await _context.SalesInvoiceLines
+                    .AsNoTracking()
+                    .Where(il => il.OrganizationId == organizationId && il.InvoiceId == invoiceId)
+                    .Select(il => new { il.InvoiceLineId, il.QuantityBase, il.LineTotal })
+                    .ToDictionaryAsync(il => il.InvoiceLineId, il => (il.QuantityBase, il.LineTotal), ct);
+
+                var nominalWeights = rows
+                    .Select(row => invoiceLineLookup.TryGetValue(row.InvoiceLineId, out var il) && il.QuantityBase > 0m
+                        ? il.LineTotal * (row.QuantityBase / il.QuantityBase)
+                        : row.QuantityBase)
+                    .ToArray();
+                decimal totalWeight = nominalWeights.Sum();
+                decimal remainingToDistribute = headerRefundAmount;
+
+                for (int index = 0; index < rows.Count; index++)
+                {
+                    var row = rows[index];
+                    decimal attributedRefund;
+                    if (index == rows.Count - 1)
+                    {
+                        attributedRefund = remainingToDistribute;
+                    }
+                    else if (totalWeight > 0m)
+                    {
+                        decimal share = Math.Round(
+                            headerRefundAmount * (nominalWeights[index] / totalWeight),
+                            2,
+                            MidpointRounding.AwayFromZero);
+                        attributedRefund = Math.Clamp(share, 0m, remainingToDistribute);
+                        remainingToDistribute = Math.Round(remainingToDistribute - attributedRefund, 2, MidpointRounding.AwayFromZero);
+                    }
+                    else
+                    {
+                        attributedRefund = 0m;
+                    }
+
+                    totalsByInvoiceLine.TryGetValue(row.InvoiceLineId, out var existing);
+                    totalsByInvoiceLine[row.InvoiceLineId] = (
+                        existing.ReturnedQtyBase + row.QuantityBase,
+                        Math.Round(existing.RefundedAmount + attributedRefund, 2, MidpointRounding.AwayFromZero));
+                }
+            }
+        }
+
+        return totalsByInvoiceLine;
     }
 
     public async Task<IReadOnlyDictionary<Guid, decimal>> GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
@@ -407,6 +486,130 @@ public class SalesReturnWriteRepository : ISalesReturnWriteRepository
         {
             await _context.SalesRefunds.AddAsync(salesRefund, ct);
         }
+    }
+
+    public async Task<(Guid InvoiceId, Guid BranchId)?> GetReturnHeaderKeysAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (returnId == Guid.Empty)
+        {
+            throw new ArgumentException("ReturnId cannot be empty.", nameof(returnId));
+        }
+
+        var row = await _context.SalesReturns
+            .AsNoTracking()
+            .Where(salesReturn => salesReturn.OrganizationId == organizationId && salesReturn.ReturnId == returnId)
+            .Select(salesReturn => new { salesReturn.InvoiceId, salesReturn.BranchId })
+            .SingleOrDefaultAsync(ct);
+
+        return row is null ? null : (row.InvoiceId, row.BranchId);
+    }
+
+    public async Task<SalesReturn?> GetReturnForRefundUpdateAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (returnId == Guid.Empty)
+        {
+            throw new ArgumentException("ReturnId cannot be empty.", nameof(returnId));
+        }
+
+        SalesReturn? salesReturn;
+
+        if (_context.Database.IsRelational())
+        {
+            // Top-level FromSqlInterpolated acquires a row-level FOR UPDATE lock on SALES_RETURN under FORCE RLS.
+            var returns = await _context.SalesReturns
+                .FromSqlInterpolated(
+                    $@"SELECT *
+                       FROM sales.""SALES_RETURN""
+                       WHERE organization_id = {organizationId}
+                         AND return_id = {returnId}
+                       FOR UPDATE")
+                .IgnoreQueryFilters()
+                .ToListAsync(ct);
+
+            salesReturn = returns.SingleOrDefault();
+        }
+        else
+        {
+            salesReturn = await _context.SalesReturns
+                .AsTracking()
+                .SingleOrDefaultAsync(
+                    candidate => candidate.OrganizationId == organizationId && candidate.ReturnId == returnId,
+                    ct);
+        }
+
+        if (salesReturn is null)
+        {
+            return null;
+        }
+
+        // Load tracked lines and existing refunds so EF Core relationship fixup populates navigation collections.
+        await _context.SalesReturnLines
+            .AsTracking()
+            .Where(line => line.OrganizationId == organizationId && line.ReturnId == returnId)
+            .OrderBy(line => line.ReturnLineId)
+            .ToListAsync(ct);
+
+        await _context.SalesRefunds
+            .AsTracking()
+            .Where(refund => refund.OrganizationId == organizationId && refund.SalesReturnId == returnId)
+            .OrderBy(refund => refund.RefundedAt)
+            .ThenBy(refund => refund.RefundId)
+            .ToListAsync(ct);
+
+        return salesReturn;
+    }
+
+    public async Task AddSalesRefundAsync(SalesRefund salesRefund, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(salesRefund);
+        await _context.SalesRefunds.AddAsync(salesRefund, ct);
+    }
+
+    public async Task<(Guid? ReturnStockTxnId, Guid? ScrapOutTxnId)> GetLinkedReturnInventoryTxnIdsAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (returnId == Guid.Empty)
+        {
+            throw new ArgumentException("ReturnId cannot be empty.", nameof(returnId));
+        }
+
+        var txns = await _context.InventoryTxns
+            .AsNoTracking()
+            .Where(txn => txn.OrganizationId == organizationId && txn.SalesReturnId == returnId)
+            .OrderBy(txn => txn.PostedAt)
+            .ThenBy(txn => txn.InventoryTxnId)
+            .Select(txn => new { txn.InventoryTxnId, txn.TransactionType })
+            .ToListAsync(ct);
+
+        Guid? returnStockTxnId = txns
+            .FirstOrDefault(txn => txn.TransactionType == InventoryTransactionType.SALES_RETURN_IN)?.InventoryTxnId;
+        Guid? scrapOutTxnId = txns
+            .FirstOrDefault(txn => txn.TransactionType == InventoryTransactionType.SCRAP_OUT)?.InventoryTxnId;
+
+        return (returnStockTxnId, scrapOutTxnId);
     }
 
     // Prefer canonical MAIN-* branch default locations (and sellable flag for SELLABLE)

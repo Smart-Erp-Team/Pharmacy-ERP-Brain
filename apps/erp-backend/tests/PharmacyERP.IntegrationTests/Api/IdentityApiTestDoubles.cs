@@ -180,6 +180,9 @@ internal sealed class IdentityApiTestStore
         public Task<UserAccount?> GetByIdWithAccessAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
             => Task.FromResult(Attach(store.Users.FirstOrDefault(x => x.OrganizationId == organizationId && x.UserId == userId)));
 
+        public Task<UserAccount?> GetByEmployeeIdWithAccessAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default)
+            => Task.FromResult(Attach(store.Users.FirstOrDefault(x => x.OrganizationId == organizationId && x.EmployeeId == employeeId)));
+
         public Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
         {
             var user = Attach(store.Users.FirstOrDefault(x => x.OrganizationId == organizationId && x.UserId == userId));

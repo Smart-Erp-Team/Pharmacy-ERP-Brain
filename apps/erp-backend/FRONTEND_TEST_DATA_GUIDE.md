@@ -2,7 +2,7 @@
 
 This guide documents the realistic, English-only multi-tenant dataset automatically seeded into local `erp_db` by `DevDatabaseSeeder` when running the API in `Development` mode (`DevSeed:Enabled = true` in `appsettings.Development.json`).
 
-> **Idempotency & Determinism:** All Organization IDs, Branch IDs, Location IDs, Product IDs, UOM IDs, Batch IDs, and Enrollment Tokens below are deterministic. Running the API multiple times skips re-seeding cleanly once `MEDCARE` exists (`"Development seed data already exists; skipping."`).
+> **Idempotency & Determinism:** All Organization IDs, Branch IDs, Location IDs, Product IDs, UOM IDs, Batch IDs, Sales Document IDs, and Enrollment Tokens below are deterministic. Running the API multiple times skips re-seeding cleanly once Stage 1, Stage 2, and the `MEDCARE` rich QA expansion exist. Existing databases with Stage 1 + base Stage 2 automatically backfill the `MEDCARE` expansion on next `Development` boot without duplicating existing records.
 >
 > **Wire Format (`snake_case` & String-Only Enums):** All Stage 1 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
 
@@ -23,20 +23,23 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 ### Tenant 1 — MedCare Wellness Pharmacies (`MEDCARE`)
 - **Organization ID:** `11111111-1111-4111-8111-111111111101`
 - **Organization Code:** `MEDCARE`
-- **Dataset Size:** 3 Branches · 10 Users (9 active, 1 disabled) · 11 Hierarchical Categories · 32 Products (77 UOMs) · 48 Reorder Rules · 12 Locations · 39 Batches · 11 Posted Ledger Transactions · 142 Stock Balances
+- **Dataset Size:** 3 Branches · 13 Employees · 12 Users (11 active, 1 disabled) · 25 Hierarchical Categories (4 levels deep) · 91 Products (89 active, 2 inactive; 4 pages at `page_size=25`) · 120 Reorder Rules · 15 Locations (`5` per branch incl. `MAIN-SCRAP`) · 137 Batches · 40 Posted Ledger Transactions · 480+ Stock Balances · 18 Sales Orders (`11` `COMPLETED`, `4` `DRAFT`, `3` `CANCELLED`) · 11 Issued Invoices (`7` `PAID`, `3` `PARTIALLY_REFUNDED`, `1` `REFUNDED`) · 4 Posted Sales Returns (`RESTOCK`, `QUARANTINE`, `SCRAP`)
 
-| Email (`username`) | Password | Role | Branch Scope | Assigned Branch Name | Assigned Branch ID | Active |
-| --- | --- | --- | --- | --- | --- | --- |
-| `admin@medcare.test` | `MedCare@2026!` | `Admin` | `ALL` | *(All MedCare Branches)* | — | `true` |
-| `downtown.admin@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | `true` |
-| `maadi.manager@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | `true` |
-| `nasrcity.manager@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | `true` |
-| `sarah.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | `true` |
-| `omar.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | `true` |
-| `lina.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | `true` |
-| `cashier.downtown@medcare.test` | `MedCare@2026!` | `Cashier` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | `true` |
-| `cashier.maadi@medcare.test` | `MedCare@2026!` | `Cashier` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | `true` |
-| `inactive.staff@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | `false` *(403 test)* |
+| Email (`username`) | Password | Role | Branch Scope | Assigned Branch Name | Assigned Branch ID | Employee ID | Active |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `admin@medcare.test` | `MedCare@2026!` | `Admin` | `ALL` | *(All MedCare Branches)* | — | — | `true` |
+| `downtown.admin@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | — | `true` |
+| `maadi.manager@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | — | `true` |
+| `nasrcity.manager@medcare.test` | `MedCare@2026!` | `Admin` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | — | `true` |
+| `sarah.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | `7a30b62d-7835-b247-89e7-afcd415f84d7` | `true` |
+| `omar.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | `ca3772ba-11fb-b044-a360-9fcb4ab4162f` | `true` |
+| `lina.pharm@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | `b598cdb0-f0e9-914d-afc9-c220a61a3684` | `true` |
+| `yasmine.multibranch@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | **Multi-Branch:** Downtown (`MED-DT`) + Maadi (`MED-MD`) | `...0001`, `...0002` | `682de949-13ea-8441-a378-14073bcc7569` | `true` *(multi-branch & `403` on NC)* |
+| `cashier.downtown@medcare.test` | `MedCare@2026!` | `Cashier` | `ASSIGNED` | MedCare - Downtown Flagship | `11111111-2222-4111-8111-000000000001` | `33dc8301-099e-874c-a002-05b7cf3a8b0f` | `true` |
+| `cashier.maadi@medcare.test` | `MedCare@2026!` | `Cashier` | `ASSIGNED` | MedCare - Maadi Medical Plaza | `11111111-2222-4111-8111-000000000002` | `ad1e19cd-aad1-d545-ab54-50a85bb2cfde` | `true` |
+| `cashier.nasrcity@medcare.test` | `MedCare@2026!` | `Cashier` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | `d1ce7f75-bfc7-6345-93f6-76373e8b3594` | `true` |
+| `inactive.staff@medcare.test` | `MedCare@2026!` | `Pharmacist` | `ASSIGNED` | MedCare - Nasr City Hub | `11111111-2222-4111-8111-000000000003` | — | `false` *(403 test)* |
+| *(No UserAccount — Employee Only)* | — | — | — | MedCare - Downtown Flagship (`MED-EMP-013`, Khaled Ibrahim) | `11111111-2222-4111-8111-000000000001` | `eea63df1-8fd9-0d49-8143-4484e2dacbe1` | Employee `true` *(unlinked user test)* |
 
 ### Tenant 2 — Al-Nour Clinical Pharmacy Group (`ALNOUR`)
 - **Organization ID:** `22222222-2222-4222-8222-222222222202`
@@ -85,7 +88,7 @@ dotnet run --project src/PharmacyERP.Api
 | `ALNOUR` | `AN-SZ` | Al-Nour - Sheikh Zayed Clinic | `22222222-2222-4222-8222-000000000002` | `alnour-sheikhzayed-enroll-dev-2026` | `1dcf4d6e-8ad1-924c-98fd-f45080b1b26e` | `b70099b8-8a0c-cb45-9059-2fab82c99f13` | `e23305d0-8a47-0d4a-b09b-0e484f5f9362` |
 | `GREENLEAF` | `GL-DK` | GreenLeaf - Dokki Central | `33333333-2222-4333-8333-000000000001` | `greenleaf-dokki-enroll-dev-2026` | `2eceb0e6-b281-3f4a-a5c6-777c524be943` | `9d7abcb8-d849-c54d-b4e1-ed4d11a284cf` | `6ad86ebd-424d-0d44-bd9a-5ca828e41d8f` |
 
-*(Each branch also has a `BACKROOM-BULK` sellable location. One-time enrollment tokens are valid for 365 days from seed time; once redeemed via `POST /api/v1/branch-enrollment`, an Admin can issue fresh tokens via `POST /api/v1/branches/{branchId}/enrollment-tokens` with required header `Idempotency-Key`.)*
+*(Each branch also has `BACKROOM-BULK` and `MAIN-SCRAP`. `MEDCARE` `BACKROOM-BULK`: DT `c3637b66-0ba5-9e4c-8b12-66e1fd91ac52`, MD `02906420-6057-ef4b-b1d9-171d906ee7da`, NC `bb94a269-5ea0-3c47-90cb-c164b604a833`. `MEDCARE` `MAIN-SCRAP`: DT `5e956001-6e66-7e40-8d85-aba16639147a`, MD `31176041-ef4a-f94f-8889-58c2d59501e4`, NC `b1de0ba8-8c0b-7040-83eb-79c27f6333b9`. One-time enrollment tokens are valid for 365 days from seed time.)*
 
 ---
 
@@ -107,6 +110,52 @@ dotnet run --project src/PharmacyERP.Api
 | `MED-PLV-075` | `6221001000149` | Plavix 75mg Tablets | `0516e0a1-8862-e745-ae84-e738d078820d` | `true` | `TAB=1` (11.50) · `STRIP=14` (158.00) · `BOX=28` (310.00) | **Out-of-Stock** (zero stock with active reorder rule) at Nasr City |
 | `MED-OMR-M3BP` | `6221001000248` | Omron M3 Comfort Blood Pressure Monitor | `b8f60890-97ab-4c45-a312-e6ea002d2790` | `false` | `UNIT=1` (2890.00, `ea266058-4a12-824c-9a66-6cbfc426360d`) | **Non-Lot Tracked** (`NON-LOT` system batch, `expires_on: null`, 14% VAT) |
 | `MED-ACC-STRP` | `6221001000255` | Accu-Chek Instant Blood Glucose Test Strips | `dc3d9bfb-3334-0941-aa88-2c90418ffd20` | `true` | `STRIP=1` (9.00) · `BOX=50` (410.00) | High conversion ratio (`50`), **Near-Expiry** batch, 14% VAT |
+| `MED-CEFT-1000` | `6221001000330` | Ceftriaxone 1g IV/IM Vial | `542bdd5a-a162-b84a-b51f-51b0fdcee520` | `true` | `VIAL=1` (60.00, `0fe8e4d8-9433-8949-b67d-f7550dd661ea`) · `BOX=10` (580.00, `5daffe1d-9644-bc4f-b4c1-fe09d22ff3d9`) · `CASE=100` (`IsSellable=false`, `d894f24f-be6f-e44a-9b92-16ad81e8323f`) · `OLD-PK=5` (**`IsActive=false`**, `36fe9fa5-e022-2341-bc28-a44666434317`) | **Non-Sellable UOM (`CASE`) + Inactive UOM (`OLD-PK`)** validation guard, Low Stock at Maadi, Quarantined batch |
+| `MED-AZI-500` | `6221001000347` | Zithromax 500mg Film-Coated Tablets | `2106dd27-858f-7444-a079-846b1dd82c91` | `true` | `TAB=1` (36.00, `0e96aec7-13fb-6d4b-96bd-d5e70cacde33`) · `BOX=3` (105.00, `e2b881c4-8968-0c47-abb0-b17968855460`) · `CASE=30` (1020.00, `d8da5bd7-ad95-9b4d-9d66-d06f3e28ca85`) | **4-Batch FEFO + Quarantine**, Low Stock at Downtown |
+| `MED-TRES-100` | `6221001000514` | Tresiba FlexTouch 100 U/mL Pen | `fb7e5c73-a93b-5744-9615-87e613dfb383` | `true` | `PEN=1` (285.00, `2f86825d-7a33-1a4a-bd5b-e0a4ebf7a588`) · `BOX=5` (1390.00, `bb3a5398-6718-c146-8d88-c3cad8e0b1fd`) | **Level-4 Category (`RX-DM-INS-BASAL`)**, **Cold Chain**, **3-Batch FEFO**, Low Stock at Downtown |
+| `MED-PAR-PED` | `6221001000729` | Cetal Pediatric Oral Suspension 120mL | `d2e9b31f-c0fa-344b-b29a-ce90f04a852f` | `true` | `ML=1` (0.40, `842b6514-edb9-a44b-8012-e8b78d873121`) · `BTL=120` (45.00, `f83ae596-7d9a-934d-bee0-62931ef0a43c`) · `CASE=1440` (520.00, `21f2acc5-cc1a-f748-86a8-2218c2db5aa9`) | **3-Level `ML/BTL/CASE` (`1440` factor)**, Low Stock at Nasr City |
+| `MED-PAR-500` | `6221001000651` | Panadol Blue 500mg Tablets | `e5dfba6d-08f9-8346-bdf7-4cfcd9b1f702` | `true` | `TAB=1` (2.20, `4cc64ff1-59cf-aa4c-b8d9-7bd299f2ebba`) · `STRIP=12` (25.00, `e7952eaa-87f6-7d4b-ae52-dbc88d8280ec`) · `BOX=24` (48.00, `6ed9fbd7-c5d9-6a4f-b56e-20c7aa638931`) | **High-Stock OTC + 3-Batch FEFO** |
+| `MED-PULSE-OX` | `6221001000873` | Beurer PO 30 Fingertip Pulse Oximeter | `fe65dd7a-39e5-db4b-95a0-3df31441fe25` | `false` | `UNIT=1` (1590.00, `1710a8d8-a2a1-eb4b-944e-516e0a68662a`) | **`NON-LOT`**, 14% VAT (`DEV-DIAG`) |
+| `MED-NEB-OMR` | `6221001000880` | Omron NE-C28P Compressor Nebulizer | `85ef625b-3524-1649-9f7a-7377145ceed0` | `false` | `UNIT=1` (2290.00, `a6f3765a-b3fd-a744-a1c3-7a710354272b`) | **`NON-LOT`**, 14% VAT (`DEV-DIAG`) |
+| `MED-THERM-DIG` | `6221001000897` | Microlife MT 16F1 Digital Thermometer | `e2f06af0-742e-0242-b830-c3af4ec3f987` | `false` | `UNIT=1` (185.00, `068a7eb7-0d47-cc4a-a803-41f1d3a459c9`) | **`NON-LOT`**, 14% VAT (`DEV-DIAG`) |
+| `MED-DISC-001` | `6221001000903` | Zantac 150mg Tablets [Discontinued] | `95812351-1348-514d-ae05-87ca31419618` | `true` | `TAB=1` (2.20) · `BOX=20` (42.00) | **`IsActive = false` (Inactive Product guard)** |
+| `MED-DISC-002` | `6221001000910` | Vioxx 25mg Tablets [Discontinued] | `c995a42b-62b6-904b-bf3f-94ac22228771` | `true` | `TAB=1` (6.00) · `BOX=14` (80.00) | **`IsActive = false` (Inactive Product guard)** |
+
+### MedCare QA Cheat Sheets (Categories, Search `GA-028`, FEFO, Stock Edge Cases & Reversible Txns)
+
+#### A. Multi-Level Category Tree (25 Categories, 4 Levels Deep)
+- `RX` -> `RX-ABX` -> `RX-ABX-CEPH` -> **`RX-ABX-CEPH-3G`** *(4 levels: `MED-CEFT-1000`, `MED-CEFX-400`, `MED-CFOT-1000`)*
+- `RX` -> `RX-ABX` -> `RX-ABX-PEN` / `RX-ABX-MAC` *(3 levels)*
+- `RX` -> `RX-CV` -> `RX-CV-HTN` *(3 levels)*
+- `RX` -> `RX-DM` -> `RX-DM-INS` -> **`RX-DM-INS-BASAL`** *(4 levels: `MED-TRES-100`)*
+- `PED` -> `PED-SYR` · `OPH` -> `OPH-EYE` · `VIT` -> `VIT-MIN` · `DEV` -> `DEV-DIAG` *(2 levels)*
+
+#### B. `GA-028` Brand / Generic / Barcode Search Keywords
+- **Generic Name searches:** `"Amoxicillin"`, `"Azithromycin"`, `"Ceftriaxone"`, `"Insulin"`, `"Paracetamol"`, `"Omeprazole"`, `"Atorvastatin"`.
+- **Brand / Manufacturer searches:** `"Pfizer"`, `"Sanofi"`, `"Novartis"`, `"GSK"`, `"Novo Nordisk"`, `"AstraZeneca"`, `"Haleon"`, `"Beurer"`, `"Omron"`.
+- **Pagination:** `GET /api/v1/products?page=1&page_size=25` returns `89` active products across **4 pages** (`25 + 25 + 25 + 14`); pass `&include_inactive=true` to see all **91** products (`MED-DISC-001`, `MED-DISC-002`).
+
+#### C. FEFO Multi-Batch Flagships (3–4 Batches Each: `~16–24d` -> `~4–6m` -> `~18–22m`)
+- `MED-CON-005` (`ccd9b3db-1890-424f-a04a-c3e4fbd4b60a`), `MED-LIP-020` (`42a59bc9-d8be-ae4b-a60b-0d3dd2b55fd6`), `MED-GLU-1000` (`1904a7dc-e5c2-7841-b3b2-43781c3aa3b7`), `MED-NEX-040` (`8440f9a4-cc67-af4f-830c-9c30be0e57cd`), `MED-AZI-500`, `MED-TRES-100` *(Cold Chain)*, `MED-OMEP-020`, `MED-PAR-500`.
+- Batch naming pattern: `MEDCARE-FEFO-<PREFIX>-18D` -> `MEDCARE-FEFO-<PREFIX>-5M` -> `MEDCARE-FEFO-<PREFIX>-18M` (plus `MEDCARE-LOT-*` & `MEDCARE-QUAR-*`/`MEDCARE-EXP-*`).
+
+#### D. Stock Edge Cases & Cold-Chain / Quarantine / Non-Lot Matrix
+| Scenario | MedCare Downtown (`MED-DT`) | MedCare Maadi (`MED-MD`) | MedCare Nasr City (`MED-NC`) |
+| --- | --- | --- | --- |
+| **Low Stock** *(below reorder rule)* | `MED-LAN-100P`, `MED-TRES-100`, `MED-AZI-500` | `MED-AUG-1000`, `MED-CEFT-1000`, `MED-OMEP-020` | `MED-CLX-040S`, `MED-GLIM-002`, `MED-PAR-PED` |
+| **Out-of-Stock (`0` depleted via `ADJ-OUT`)** | `MED-MONT-010` (`64c2f275-f8df-d540-9c41-f0aa3ec3dbcd`) | `MED-VEN-100I`, `MED-SER-050` (`169a4f07-94b2-9944-8cf5-657a5536292f`) | `MED-ATOR-040` (`d99e615b-9875-714d-bb99-893f3cd979ce`) |
+| **Out-of-Stock (no balance row + reorder rule)** | `MED-SUM-050` (`18737952-414b-4f4e-a9ec-98d25cc75ca9`) | `MED-CEFX-400` (`a4fc64f9-5bf9-6044-9c37-8b9a3307e184`) | `MED-PLV-075`, `MED-BISO-010` (`8a062f1b-b307-d14a-9390-900b64eed912`) |
+| **High-Stock Fast Moving OTC** | `MED-PAR-500`, `MED-IBU-400`, `MED-ORS-SAC`, `MED-CET-SYR`, `MED-VITC-1000`, `MED-ZINC-050` | *(same 6 across all branches)* | *(same 6 across all branches)* |
+| **Cold Chain (`COLD-CHAIN` 2–8°C)** | `MED-LAN-100P`, `MED-CLX-040S`, `MED-TRES-100`, `MED-NVMX-100`, `MED-OZMP-100` | *(same 5 across all branches)* | *(same 5 across all branches)* |
+| **Quarantine / Expired (`MAIN-QUARANTINE`)** | `MEDCARE-EXP-2501`, `MEDCARE-EXP-2508`, `MEDCARE-QUAR-AZI-26`, `MEDCARE-EXP-OMP-25`, `MEDCARE-QUAR-CEFT-26`, `MEDCARE-QUAR-NVMX-26`, `MEDCARE-QUAR-VITC-26` | `MEDCARE-EXP-2508`, `MEDCARE-QUAR-AZI-26`, `MEDCARE-EXP-OMP-25`, `MEDCARE-EXP-CUR-25`, `MEDCARE-EXP-FUC-25` | `MEDCARE-QUAR-AZI-26`, `MEDCARE-EXP-OMP-25`, `MEDCARE-QUAR-CEFT-26`, `MEDCARE-QUAR-NVMX-26`, `MEDCARE-QUAR-VITC-26` |
+
+#### E. Standalone Reversible Adjustments (Un-Reversed) & Audit Reversal Pair
+| Branch | Transaction No | `inventory_txn_id` | Type | Status | QA Usage |
+| --- | --- | --- | --- | --- | --- |
+| `MED-DT` | `ADJ-REV-READY-DT-0001` | `909390ce-6540-7142-a187-709b9c6577f1` | `ADJUSTMENT_IN` | Un-reversed (`POSTED`) | Test `REVERSAL` in UI at Downtown |
+| `MED-MD` | `ADJ-REV-READY-MD-0001` | `8e465fb4-b49f-8f45-8ad9-95e76dc9acb4` | `ADJUSTMENT_IN` | Un-reversed (`POSTED`) | Test `REVERSAL` in UI at Maadi |
+| `MED-NC` | `ADJ-REV-READY-NC-0001` | `738eec14-3f75-344d-9ef8-8ce6cc6086d0` | `ADJUSTMENT_OUT` | Un-reversed (`POSTED`) | Test `REVERSAL` in UI at Nasr City |
+| `MED-DT` | `ADJ-ORIG-DT-0002` | `389e5dc9-9c42-f84d-819a-376820382a65` | `ADJUSTMENT_IN` | Already reversed | Paired with `REV-MED-DT-0001` (`fe47149e-8f63-9845-b4ae-6669ec14dca4`) for reversal history & duplicate-reversal `422/409` guard |
 
 ### Al-Nour (`ALNOUR`) & GreenLeaf (`GREENLEAF`) — Isolation Verification SKUs
 
@@ -175,7 +224,7 @@ dotnet run --project src/PharmacyERP.Api
 1. **Org Admin Login, `/auth/me` Hydration & Dashboard Overview**
    - Log in via `POST /api/v1/auth/login` as `admin@medcare.test` (`organization_code: "MEDCARE"`, password `MedCare@2026!`) and confirm `LoginResponse` emits `token_type: "Bearer"`, `issuer`, `audience`, `key_id` (matching `/.well-known/jwks.json`), and `user.runtime_mode` (`"Cloud"` or `"BranchLocal"`).
    - Verify `GET /api/v1/auth/me` returns a flat `CurrentUserDto` with real `username: "admin@medcare.test"`, `role: "Admin"`, `branch_scope: "ALL"` (in `Cloud` mode; `"ASSIGNED"` in `BranchLocal` mode), `branch_ids`, `runtime_mode`, and closed Blueprint §8.5 `scopes` (`["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"]` — excluding undocumented `branch:admin`/`employee:admin`).
-   - Verify `GET /api/v1/branches` lists all 3 MedCare branches (including `created_at` & `updated_at`), `GET /api/v1/product-categories` shows the 11-node category hierarchy, and `GET /api/v1/products?page_size=50` returns 32 products.
+   - Verify `GET /api/v1/branches` lists all 3 MedCare branches (including `created_at` & `updated_at`), `GET /api/v1/product-categories` shows the 25-node (4-level) category hierarchy, and `GET /api/v1/products?page_size=25` returns 89 active products across 4 pages (91 with `include_inactive=true`).
    - Verify `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001` shows `OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, and internal replenishment transactions (`TRF-OUT-*` / `TRF-IN-*`).
 
 2. **Role, Branch-Scope (`403`), Runtime Mode (`404`) & Deactivated Account Enforcement**
@@ -185,7 +234,7 @@ dotnet run --project src/PharmacyERP.Api
      - Confirm `GET /api/v1/employees`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`), and `POST /api/v1/products` (on `Cloud`) return **`403 FORBIDDEN`** with standard `ApiErrorEnvelopeDto`.
      - Confirm `POST /api/v1/inventory/adjustments` returns **`404 NOT_FOUND`** when the backend runs in **`Cloud`** mode (runtime-mode guard), and **`403 FORBIDDEN`** when the backend runs in **`BranchLocal`** mode (role guard).
      - Confirm read access to Downtown branches (`GET /api/v1/branches`), paginated stock balances (`GET /api/v1/inventory/balances?branch_id=11111111-2222-4111-8111-000000000001&page=1&page_size=25`), and product summary (`GET /api/v1/inventory/summary?branch_id=11111111-2222-4111-8111-000000000001&product_id=6dbdb1a7-c723-da4c-8e0e-b067c18bc710`) succeeds (`200 OK`).
-   - Log in as `sarah.pharm@medcare.test` (`Pharmacist`): confirm `user.scopes` includes `"inventory:write"` and `"sales:read"` and **excludes** `"sales:write"`, confirm `GET /api/v1/employees` returns **`403 FORBIDDEN`** (`AdminOnly`), and confirm `GET /api/v1/branches`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, and `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`) succeed (`200 OK`).
+   - Log in as `sarah.pharm@medcare.test` (`Pharmacist`): confirm `user.scopes` includes `"inventory:write"`, `"sales:read"`, and **`"sales:write"`** (full POS sales superset of `Cashier`), confirm `GET /api/v1/employees` returns **`403 FORBIDDEN`** (`AdminOnly`), and confirm `GET /api/v1/branches`, `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001`, and `GET /api/v1/canonical/inventory?branch_id=11111111-2222-4111-8111-000000000001` (on `Cloud`) succeed (`200 OK`).
 
 3. **Header-Only `Idempotency-Key`, Partial `PATCH` & `REVERSAL` Semantics**
    - Send `POST /api/v1/product-categories` on `Cloud` with header `Idempotency-Key: qa-cat-1` and **no** `idempotency_key` in the JSON body -> confirm **`201 Created`** + `Location` header. Re-send with the same key and different payload -> confirm **`409 IDEMPOTENCY_MISMATCH`**. Omit both header and body -> confirm **`400 MALFORMED_REQUEST`**.
@@ -220,18 +269,54 @@ dotnet run --project src/PharmacyERP.Api
 
 ### 1. Deterministic Stage 2 Seed Records
 
-#### Tenant 1 — MedCare Wellness Pharmacies (`MEDCARE`, Branch `MED-DT` `11111111-2222-4111-8111-000000000001`)
+#### Tenant 1 — MedCare Wellness Pharmacies (`MEDCARE` — All 3 Branches: `MED-DT`, `MED-MD`, `MED-NC`)
 
-| Document Type | Document No | Deterministic ID | Status / Payment | Totals (EGP) | Key Details & Actor |
+##### 1A. Sales Orders (`COMPLETED`, `DRAFT`, `CANCELLED` — 18 Total)
+| Branch | Order No | `sales_order_id` | Status | Total / Est. (EGP) | Key Scenario |
 | --- | --- | --- | --- | --- | --- |
-| Sales Order | `POS-MED-DT-0001` | `1a71b7ce-9e2f-6b49-8b9b-5241d711ffed` | `COMPLETED` (`POS`) | `545.04` | `MED-AUG-1000` (`BOX`, 2 = `28` base, 0% tax) + `MED-BEP-030G` (`TUBE`, 2, 14% VAT); Cashier `MED-EMP-008` (`Youssef Adel`, `33dc8301-099e-874c-a002-05b7cf3a8b0f`) |
-| Sales Invoice | `INV-MED-DT-0001` | `97186b11-459a-344c-be95-190fe90b4e6a` | `ISSUED` · `PARTIALLY_REFUNDED` | `subtotal: 512.00`, `tax_total: 33.04`, `grand_total: 545.04`, `paid_amount: 545.04`, `refunded_amount: 138.00` | Line 1 (`MED-AUG-1000`): `99fe5fe1-85b5-964a-908d-43ece94d6aad` · Line 2 (`MED-BEP-030G`): `5a846906-abca-b142-a3fb-9b3198e93d25` |
-| Cash Payment | — | `741b6073-24ef-1045-80e5-4e3d6032207a` | `CASH` | `amount_due: 545.04`, `cash_tendered_amount: 600.00`, `change_amount: 54.96` | Linked to `INV-MED-DT-0001`; `SALE_ISSUE` txn `SAL-MED-DT-0001` (`f0c73dba-69a3-cd4f-96e0-5302ef61e828`, FEFO batch `MEDCARE-NEAR-2601`) |
-| Sales Return | `RET-MED-DT-0001` | `02c1b35c-e8df-f44c-8156-76b8f1754824` | `POSTED` · `REFUNDED` | `refund_amount: 138.00` | Partial return of `14` base units (`1 BOX`) of `MED-AUG-1000` from Line 1 (`9bbb1397-3817-cd4c-bb50-cdf420be1735`), `RESTOCK`, `CUSTOMER_EXCHANGE`; received by `MED-EMP-008`, approved by `Dr. Sarah Nabil` (`MED-EMP-005`, `7a30b62d-7835-b247-89e7-afcd415f84d7`); `CASH` refund `bfccad0f-1287-f446-909c-165f0c9f8b87`; `SALES_RETURN_IN` txn `RIN-MED-DT-0001` (`bddbf05e-4fd4-8d49-ab3a-2e84e2cc0db8`) |
-| Sales Order | `POS-MED-DT-0002` | `e6e378f1-9aee-224e-a568-d5801e63b5a6` | `COMPLETED` (`POS`) | `3357.60` | `MED-PAN-500X` (`STRIP`, 3 = `24` base, 0% tax) + `MED-OMR-M3BP` (`NON-LOT`, `UNIT`, 1, 14% VAT); Cashier `MED-EMP-008` |
-| Sales Invoice | `INV-MED-DT-0002` | `aec0df98-63ea-4b4a-9e78-e901575406ee` | `ISSUED` · `PAID` | `subtotal: 2953.00`, `tax_total: 404.60`, `grand_total: 3357.60`, `paid_amount: 3357.60`, `refunded_amount: 0.00` | Line 1 (`MED-PAN-500X`): `ce688ec7-9b06-6f46-a166-b4c2a07d27e9` · Line 2 (`MED-OMR-M3BP`): `1f9de82b-8c4d-ad40-b3b3-75b79bce17af` |
-| Cash Payment | — | `8bf3c961-24c3-2a48-a32f-f1c6071bebda` | `CASH` | `amount_due: 3357.60`, `cash_tendered_amount: 3400.00`, `change_amount: 42.40` | Linked to `INV-MED-DT-0002`; `SALE_ISSUE` txn `SAL-MED-DT-0002` (`ad485800-660a-b246-8876-b941d2b2033d`, FEFO `MEDCARE-NEAR-2602` + `NON-LOT`) |
-| **Open Draft Order** | **`POS-MED-DT-0003`** | **`ea712d63-e95b-8c4a-b010-51dca7561e83`** | **`DRAFT` (`POS`)** | **`estimated_grand_total: 537.40`** | Ready for immediate frontend checkout testing: `MED-ZYR-010` (`BOX`, 1 = `20` base, `70.00`, 0% tax) + `MED-ACC-STRP` (`BOX`, 1 = `50` base, `410.00`, 14% VAT = `467.40`); zero stock deducted |
+| `MED-DT` | `POS-MED-DT-0001` | `1a71b7ce-9e2f-6b49-8b9b-5241d711ffed` | `COMPLETED` | `545.04` | `MED-AUG-1000` (`BOX`, 2) + `MED-BEP-030G` (`TUBE`, 2, 14% VAT); Cashier `MED-EMP-008` |
+| `MED-DT` | `POS-MED-DT-0002` | `e6e378f1-9aee-224e-a568-d5801e63b5a6` | `COMPLETED` | `3357.60` | `MED-PAN-500X` (`STRIP`, 3) + `MED-OMR-M3BP` (`NON-LOT`, 1, 14% VAT) |
+| `MED-DT` | **`POS-MED-DT-0003`** | **`ea712d63-e95b-8c4a-b010-51dca7561e83`** | **`DRAFT`** | **`537.40`** | Open draft: `MED-ZYR-010` (`BOX`, 1) + `MED-ACC-STRP` (`BOX`, 1) |
+| `MED-DT` | `POS-MED-DT-0004` | `78c92aa8-a9e3-774b-80ae-da2bc2366761` | `COMPLETED` | `330.00` | Issued **20 days ago** (`>14d` expired return window test) |
+| `MED-DT` | `POS-MED-DT-0005` | `f4d39b08-2910-8942-a664-ddaf64c0ad60` | `COMPLETED` | `456.00` | Fully refunded (`REFUNDED` invoice) via `RET-MED-DT-0002` |
+| `MED-DT` | `POS-MED-DT-0006` | `aa55ebd8-4f01-cd40-87d2-8283cdaa96ed` | `COMPLETED` | `2182.60` | Cold-chain `MED-NVMX-100` (`PEN`, 2) + `NON-LOT` `MED-PULSE-OX` (`UNIT`, 1) |
+| `MED-DT` | **`POS-MED-DT-0007`** | **`978216c5-99d4-2645-9944-671fd65187aa`** | **`DRAFT`** | **`183.00`** | Open draft (FEFO flagships): `MED-CON-005` (`BOX`, 1) + `MED-PAR-500` (`BOX`, 2) |
+| `MED-DT` | `POS-MED-DT-0008` | `797ab7b4-acc9-9440-9a02-cde7162b29be` | `CANCELLED` | `130.00` | Cancelled draft (`MED-TAV-500`, `BOX`, 1) |
+| `MED-MD` | `POS-MED-MD-0001` | `5e7250ce-2597-8543-a6c5-eeddd37876a5` | `COMPLETED` | `244.00` | Partial `SCRAP` return (`RET-MED-MD-0001`); Cashier `MED-EMP-009` |
+| `MED-MD` | `POS-MED-MD-0002` | `8e682234-b98e-0242-b2ec-73898163e6a8` | `COMPLETED` | `850.90` | `MED-JARD-025` (`STRIP`, 2) + `NON-LOT` `MED-THERM-DIG` (`UNIT`, 1, 14% VAT) |
+| `MED-MD` | `POS-MED-MD-0003` | `9c1f2f67-58d4-de4c-8d17-5a6687a7a052` | `COMPLETED` | `481.40` | `MED-IBU-400` (`BOX`, 2) + `MED-VITC-1000` (`TUBE`, 2, 14% VAT) |
+| `MED-MD` | **`POS-MED-MD-0004`** | **`be5eb31d-c998-764d-b735-665db33005e6`** | **`DRAFT`** | **`334.00`** | Open draft at Maadi: `MED-LIP-020` (`BOX`, 1) + `MED-OMEP-020` (`BOX`, 1) |
+| `MED-MD` | `POS-MED-MD-0005` | `884e5b6d-b646-fb4c-aa63-56b26887f75d` | `CANCELLED` | `290.00` | Cancelled draft (`MED-KLC-500`, `BOX`, 1) |
+| `MED-NC` | `POS-MED-NC-0001` | `ab9ef72e-5f04-5f4b-8aca-32c1e28bd35b` | `COMPLETED` | `1440.00` | Mixed `RESTOCK`+`QUARANTINE` return (`RET-MED-NC-0001`); Cashier `MED-EMP-011` |
+| `MED-NC` | `POS-MED-NC-0002` | `26deec7b-f979-2541-8f44-34f8b2b848a1` | `COMPLETED` | `1413.60` | Cold-chain `MED-TRES-100` (`PEN`, 2) + `MED-CRV-454G` (`JAR`, 1, 14% VAT) |
+| `MED-NC` | `POS-MED-NC-0003` | `5401fe08-2284-5b4b-bc9f-54f89d58786a` | `COMPLETED` | `2734.60` | `MED-BRF-SYR` (`BTL`, 2 = `240 ML`) + `NON-LOT` `MED-NEB-OMR` (`UNIT`, 1, 14% VAT) |
+| `MED-NC` | **`POS-MED-NC-0004`** | **`5b4b5468-9885-b448-8690-1e84a07019df`** | **`DRAFT`** | **`224.00`** | Open draft at Nasr City: `MED-GLU-1000` (`BOX`, 1) + `MED-CET-SYR` (`BTL`, 2) |
+| `MED-NC` | `POS-MED-NC-0005` | `1d3aba34-1c6c-1145-bd99-d3dd89a79548` | `CANCELLED` | `440.00` | Cancelled draft (`MED-CRES-020`, `BOX`, 1) |
+
+##### 1B. Issued Sales Invoices (11 Total — Returnable `0–5d`, Expired Window `20d`, `REFUNDED`, `PARTIALLY_REFUNDED`)
+| Branch | Invoice No | `invoice_id` | Payment Status | Grand / Refunded (EGP) | Invoice Lines (`invoice_line_id: qty_base: line_total`) & QA Purpose |
+| --- | --- | --- | --- | --- | --- |
+| `MED-DT` | `INV-MED-DT-0001` | `97186b11-459a-344c-be95-190fe90b4e6a` | `PARTIALLY_REFUNDED` | `545.04` / `138.00` | `99fe5fe1-85b5-964a-908d-43ece94d6aad` (`28`: `276.00`, `14` remaining) · `5a846906-abca-b142-a3fb-9b3198e93d25` (`2`: `269.04`) — Returnable |
+| `MED-DT` | `INV-MED-DT-0002` | `aec0df98-63ea-4b4a-9e78-e901575406ee` | `PAID` | `3357.60` / `0.00` | `ce688ec7-9b06-6f46-a166-b4c2a07d27e9` (`24`: `63.00`) · `1f9de82b-8c4d-ad40-b3b3-75b79bce17af` (`1`: `3294.60`) — Returnable |
+| `MED-DT` | **`INV-MED-DT-0003`** | **`34c4a2ab-ab1d-ac4e-a801-d626a2166e5d`** | `PAID` | `330.00` / `0.00` | `8584431c-a621-6445-9fac-e494895e4e01` (`28`: `252.00`) · `5b1c9613-568c-1444-8334-09da1465c40d` (`20`: `78.00`) — **20 days old (`422` 14-day return window test)** |
+| `MED-DT` | **`INV-MED-DT-0004`** | **`6cbd671c-38d8-f943-b654-3b5d2cc8f449`** | **`REFUNDED`** | `456.00` / `456.00` | `9d0debee-3334-9d4f-884c-24a30d3a057d` (`20`: `456.00`) — **Fully refunded (`0` remaining validation test)** |
+| `MED-DT` | `INV-MED-DT-0005` | `7bd80934-4c68-c249-909f-f85b9fa2f656` | `PAID` | `2182.60` / `0.00` | `99f66712-0fef-c343-8232-869078c6d866` (`2`: `370.00`) · `b8ad9703-1062-ed43-a92a-15727d01321b` (`1`: `1812.60`) — Returnable (Cold-Chain + Device) |
+| `MED-MD` | `INV-MED-MD-0001` | `f1723f6b-2f03-e34b-9f05-c6e4e700c598` | `PARTIALLY_REFUNDED` | `244.00` / `48.00` | `fa714a02-3908-1747-a461-5c23fd8ecb8e` (`72`: `144.00`, `48` remaining) · `692e9b28-1264-214f-bf76-6fe2b6dec060` (`2`: `100.00`) — Returnable |
+| `MED-MD` | `INV-MED-MD-0002` | `c16447c0-7f12-cd43-b98d-e5f8df22c9b4` | `PAID` | `850.90` / `0.00` | `562b2923-04ea-0d46-b8d8-16e6a2cf6a92` (`20`: `640.00`) · `ffc69f47-311c-9c47-88d3-2fcb85f504fd` (`1`: `210.90`) — Returnable |
+| `MED-MD` | `INV-MED-MD-0003` | `129cc00f-acfa-5741-b388-cf4a141d996f` | `PAID` | `481.40` / `0.00` | `2a8c32cf-2b6f-7e41-b291-b6d563ce11c4` (`60`: `128.00`) · `7e3555b0-00d5-e146-a3f0-693462064889` (`2`: `353.40`) — Returnable |
+| `MED-NC` | `INV-MED-NC-0001` | `23af3164-0254-2647-9f72-6d173b36d123` | `PARTIALLY_REFUNDED` | `1440.00` / `720.00` | `22e79748-b980-4f48-b753-a1fa8056e87f` (`56`: `1340.00`, `28` remaining) · `7dfa39b4-86cf-714d-9527-ec8699a391e2` (`2`: `100.00`, `1` remaining) — Returnable |
+| `MED-NC` | `INV-MED-NC-0002` | `77c840ea-f07f-734b-a732-717168760e10` | `PAID` | `1413.60` / `0.00` | `deab2ed5-0568-f14a-a16a-9461c19d48fc` (`2`: `570.00`) · `1a8f5cdd-096d-0e47-8911-2010bc9872bf` (`1`: `843.60`) — Returnable |
+| `MED-NC` | `INV-MED-NC-0003` | `4f4000e2-b963-ed45-b30c-e694382863b2` | `PAID` | `2734.60` / `0.00` | `4a0b9e5b-214b-2e43-92ac-aaeb3cd4e745` (`240`: `124.00`) · `e16d3b5c-0cab-794c-9c91-abbbf88630c0` (`1`: `2610.60`) — Returnable |
+
+##### 1C. Posted Sales Returns (4 Total — `RESTOCK`, `QUARANTINE`, `SCRAP`) & Matching Approver Pairs
+| Branch | Return No | `return_id` | Target Invoice | Refund (EGP) | Disposition & Ledger Txns | Receiver -> Approver (`employee_id`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `MED-DT` | `RET-MED-DT-0001` | `02c1b35c-e8df-f44c-8156-76b8f1754824` | `INV-MED-DT-0001` | `138.00` | `RESTOCK` (`14` base `MED-AUG-1000`); `RIN-MED-DT-0001` (`bddbf05e-4fd4-8d49-ab3a-2e84e2cc0db8`) | `MED-EMP-008` (`33dc8301...`) -> `MED-EMP-005` (`7a30b62d...`) |
+| `MED-DT` | `RET-MED-DT-0002` | `49199d28-d115-5746-a7be-5226791696d5` | `INV-MED-DT-0004` | `456.00` | `QUARANTINE` (`20` base `MED-ZIN-500`); `RIN-MED-DT-0002` (`6a09948d-892b-0443-9ace-216920b5f1b8`) | `MED-EMP-008` (`33dc8301...`) -> `MED-EMP-012` (`682de949...`) |
+| `MED-MD` | `RET-MED-MD-0001` | `0f1a9a80-c49b-da43-8a64-be1832ea2e12` | `INV-MED-MD-0001` | `48.00` | **`SCRAP`** (`24` base `MED-PAR-500` -> `MAIN-SCRAP` net `0`); `RIN-MED-MD-0001` (`c09c7f19...`) + `SCR-MED-MD-0001` (`d56ccb07...`) | `MED-EMP-009` (`ad1e19cd...`) -> `MED-EMP-006` (`ca3772ba...`) |
+| `MED-NC` | `RET-MED-NC-0001` | `1ef56fc2-6a2d-6148-9e3c-2e812904ed90` | `INV-MED-NC-0001` | `720.00` | **Mixed `RESTOCK` + `QUARANTINE`** (`28` `MED-FORX-010` + `1` `MED-FUC-015G`); `RIN-MED-NC-0001` (`0e528d30...`) | `MED-EMP-011` (`d1ce7f75...`) -> `MED-EMP-007` (`b598cdb0...`) |
+
+*(Return Approver Pairs for Manual QA: Downtown `MED-EMP-008` -> `7a30b62d-7835-b247-89e7-afcd415f84d7` [Sarah] or `682de949-13ea-8441-a378-14073bcc7569` [Yasmine]; Maadi `MED-EMP-009` -> `ca3772ba-11fb-b044-a360-9fcb4ab4162f` [Omar] or `682de949-13ea-8441-a378-14073bcc7569` [Yasmine]; Nasr City `MED-EMP-011` -> `b598cdb0-f0e9-914d-afc9-c220a61a3684` [Lina]. Passing `682de949-13ea-8441-a378-14073bcc7569` at Nasr City returns `403 FORBIDDEN` because Yasmine is only assigned to `MED-DT` + `MED-MD`.)*
 
 #### Tenant 2 — Al-Nour Clinical Pharmacy Group (`ALNOUR`, Branch `AN-HEL` `22222222-2222-4222-8222-000000000001`)
 
@@ -252,13 +337,14 @@ dotnet run --project src/PharmacyERP.Api
 ### 2. Stage 2 Runtime Mode (`BranchLocal` vs `Cloud`), RBAC & Idempotency Rules
 
 - **POS & Return Write Endpoints (`BranchLocal`-only):**
-  - `POST /api/v1/sales-orders` -> **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` (`Cashier` or `Admin`)
-  - `PUT /api/v1/sales-orders/{id}/lines` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-orders/{id}/cancel` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-orders/{id}/complete` -> **`200 OK`** (`Cashier` or `Admin`)
-  - `POST /api/v1/sales-returns` -> **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}` (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders` -> **`201 Created`** + `Location: /api/v1/sales-orders/{sales_order_id}` (`Cashier`, `Pharmacist`, or `Admin`)
+  - `PUT /api/v1/sales-orders/{id}/lines` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/cancel` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-orders/{id}/complete` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`)
+  - `POST /api/v1/sales-returns` -> **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}` (`Cashier`, `Pharmacist`, or `Admin`; supports both `quantity_base` and `entered_uom_id` + `entered_qty`)
+  - `POST /api/v1/sales-returns/{id}/refund` -> **`200 OK`** (`Cashier`, `Pharmacist`, or `Admin`; settles deferred cash refund on `NOT_REFUNDED` returns)
   - Calling any of these write endpoints when the API is running in **`Cloud`** mode returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
-  - Calling `POST /api/v1/sales-orders` (or `/lines`, `/cancel`, `/complete`) as `Pharmacist` (`sarah.pharm@medcare.test`) in `BranchLocal` mode returns **`403 FORBIDDEN`**.
+  - Calling `POST /api/v1/sales-orders` (or `/lines`, `/cancel`, `/complete`) as `Pharmacist` (`sarah.pharm@medcare.test`) in `BranchLocal` mode succeeds (`201`/`200`) for assigned branches (`403 FORBIDDEN_BRANCH` outside assigned branches).
   - Accessing or mutating a branch outside the caller's `branch_ids` or `ENROLLED_BRANCH_ID` returns **`403 FORBIDDEN_BRANCH`**.
 - **Sales Read Endpoints (Available on Both `Cloud` & `BranchLocal` for `Admin`, `Pharmacist`, `Cashier`):**
   - `GET /api/v1/sales-orders?branch_id={branch_id}&status={DRAFT|COMPLETED|CANCELLED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
@@ -266,6 +352,7 @@ dotnet run --project src/PharmacyERP.Api
   - `GET /api/v1/sales-invoices?branch_id={branch_id}&invoice_no={prefix}&payment_status={PAID|PARTIALLY_REFUNDED|REFUNDED}&from_date={iso}&to_date={iso}&page=1&page_size=25`
   - `GET /api/v1/sales-invoices/{id}`
   - `GET /api/v1/sales-returns?branch_id={branch_id}&invoice_id={invoice_id}&from_date={iso}&to_date={iso}&page=1&page_size=25`
+  - `GET /api/v1/sales-returns/eligible-approvers?branch_id={branch_id}`
   - `GET /api/v1/sales-returns/{id}`
   - **Pagination Bounds:** Defaults are `page = 1, page_size = 25`; valid `page_size` range is `1..200` (`page < 1` or `page_size < 1` or `page_size > 200` returns **`422 VALIDATION_ERROR`**).
 - **`Idempotency-Key` Rules (Header or Optional Body):**
@@ -326,7 +413,7 @@ dotnet run --project src/PharmacyERP.Api
 3. Complete with `POST /api/v1/sales-orders/{sales_order_id}/complete` (or test cancellation with `POST /api/v1/sales-orders/{sales_order_id}/cancel` and body `{ "reason": "Customer changed mind" }` + `Idempotency-Key` header).
 
 #### Flow C — Sales Return & Distinct Approver Validation (14-Day Return Window)
-- **Return Window:** Returns are permitted only within **14 calendar days** of `invoice.issued_at` in the organization's IANA timezone (`Africa/Cairo`). Both seeded MedCare invoices (`INV-MED-DT-0001`, `INV-MED-DT-0002`) and Al-Nour invoices (`INV-AN-HEL-0001`, `INV-AN-HEL-0002`) are seeded within the last 3 days so they are immediately returnable.
+- **Return Window:** Returns are permitted only within **14 calendar days** of `invoice.issued_at` in the organization's IANA timezone (`Africa/Cairo`). Recent MedCare invoices (`0–5` days old across all 3 branches) and Al-Nour invoices are immediately returnable, while **`INV-MED-DT-0003` (`34c4a2ab-ab1d-ac4e-a801-d626a2166e5d`)** is seeded **20 days ago** specifically to verify **`422 VALIDATION_ERROR`** (`"Sales return window of 14 days has expired."`), and **`INV-MED-DT-0004` (`6cbd671c-38d8-f943-b654-3b5d2cc8f449`)** is **`REFUNDED`** to verify zero-remaining-quantity validation.
 - **Distinct Approver Pairs (Separation of Duties):**
   - `MEDCARE` (`MED-DT`): Cashier `cashier.downtown@medcare.test` (`employee_id: 33dc8301-099e-874c-a002-05b7cf3a8b0f`) submits with approver `Dr. Sarah Nabil` (`approved_by_employee_id: 7a30b62d-7835-b247-89e7-afcd415f84d7`). Passing the receiver's own `employee_id` returns **`422 VALIDATION_ERROR`** (`approved_by_employee_id`).
   - `ALNOUR` (`AN-HEL`): Pharmacist `pharmacist@alnour.test` (`employee_id: 4fc34044-556a-634e-b1a6-574fc6844f00`) submits with approver `Dr. Mahmoud El-Shazly` (`approved_by_employee_id: d4ee808f-26c0-2d4d-acbc-cb086816d676`).

@@ -1,4 +1,5 @@
 using System.Net;
+using PharmacyERP.Application.Features.Identity.DTOs;
 
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
@@ -59,6 +60,16 @@ public interface ICloudSyncHttpClient
         Guid branchId,
         string? sinceCursor,
         int limit,
+        string? traceparent = null,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Calls Cloud's anonymous <c>POST /api/v1/branch-enrollment</c> endpoint to redeem a one-time
+    /// enrollment token for a branch runtime credential.
+    /// </summary>
+    Task<CloudSyncHttpResult<RedeemBranchEnrollmentResponse>> RedeemBranchEnrollmentAsync(
+        string enrollmentToken,
+        string cloudBaseUrl,
         string? traceparent = null,
         CancellationToken ct = default);
 }

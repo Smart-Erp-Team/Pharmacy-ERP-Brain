@@ -13,5 +13,9 @@ public interface IInventoryBatchRepository
         IReadOnlyCollection<(Guid ProductId, string BatchNumber, DateOnly? ExpiresOn, DateOnly? ManufacturedOn)> requests,
         CancellationToken ct = default);
     Task<PagedResult<InventoryBatch>> GetPagedAsync(Guid organizationId, Guid? productId, BatchQualityStatus? status, DateOnly? expiringBefore, int page, int pageSize, CancellationToken ct = default);
+    Task<PagedResult<InventoryBatch>> GetPagedAsync(Guid organizationId, Guid? productId, BatchQualityStatus? status, DateOnly? expiringBefore, string? search, int page, int pageSize, CancellationToken ct = default)
+        => GetPagedAsync(organizationId, productId, status, expiringBefore, page, pageSize, ct);
+    Task<InventoryBatch?> GetByProductAndBatchNumberAsync(Guid organizationId, Guid productId, string batchNumber, DateOnly? expiresOn = null, CancellationToken ct = default)
+        => Task.FromResult<InventoryBatch?>(null);
     Task AddAsync(InventoryBatch batch, CancellationToken ct = default);
 }

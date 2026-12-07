@@ -483,9 +483,9 @@ public sealed class SalesCheckoutServiceSmokeTests
     }
 
     [Fact]
-    public async Task CompleteOrderAsync_PharmacistRole_Returns403WithoutOpeningTransaction()
+    public async Task CompleteOrderAsync_NonOperationalRole_Returns403WithoutOpeningTransaction()
     {
-        _currentUserMock.SetupGet(x => x.Role).Returns(UserRole.Pharmacist.ToString());
+        _currentUserMock.SetupGet(x => x.Role).Returns("CanonicalReader");
         var request = new CompleteSalesOrderRequest(50m, IdempotencyKey: "idem-role");
 
         var result = await CreateSut().CompleteOrderAsync(Guid.NewGuid(), request);

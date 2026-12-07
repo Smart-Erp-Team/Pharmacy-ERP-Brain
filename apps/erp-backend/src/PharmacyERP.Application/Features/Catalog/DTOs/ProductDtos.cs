@@ -49,3 +49,18 @@ public sealed record ProductDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt);
 
+/// <summary>
+/// Parsed barcode metadata and optional catalog product / batch matches from
+/// <c>GET /api/v1/products/resolve-barcode</c>.
+/// </summary>
+public sealed record ResolvedBarcodeDto(
+    string RawCode,
+    BarcodeFormatType Format,
+    string? Gtin14,
+    string? Ean13,
+    string? BatchNumber,
+    DateOnly? ExpiresOn,
+    string? SerialNumber,
+    ProductDto? Product,
+    InventoryBatchDto? MatchedBatch);
+

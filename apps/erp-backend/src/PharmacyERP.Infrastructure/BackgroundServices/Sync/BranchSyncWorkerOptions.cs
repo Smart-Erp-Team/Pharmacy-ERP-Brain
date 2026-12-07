@@ -32,6 +32,13 @@ public sealed class BranchSyncWorkerOptions
     public Guid? OrganizationId { get; set; }
 
     /// <summary>
+    /// Optional explicit JSON file path for persisting encrypted self-enrolled <c>BranchLocal</c> node state.
+    /// When omitted, defaults to a per-instance hashed file under <c>%LOCALAPPDATA%/PharmacyERP/</c>
+    /// (or workspace-local <c>.local-state/</c> fallback).
+    /// </summary>
+    public string? StateFilePath { get; set; }
+
+    /// <summary>
     /// Maximum number of pending <c>SYNC_OUTBOX</c> operations pushed per batch request (clamped to <c>1..100</c>).
     /// Defaults to <c>25</c>.
     /// </summary>

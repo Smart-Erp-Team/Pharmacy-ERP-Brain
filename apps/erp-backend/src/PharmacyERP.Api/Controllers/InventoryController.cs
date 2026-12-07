@@ -30,11 +30,14 @@ public class InventoryController : ControllerBase
         [FromQuery(Name = "product_id")] Guid? productId,
         [FromQuery(Name = "status")] BatchQualityStatus? status,
         [FromQuery(Name = "expiring_before")] DateOnly? expiringBefore,
+        [FromQuery(Name = "search")] string? search = null,
         [FromQuery(Name = "page")] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 25,
         CancellationToken ct = default)
     {
-        var result = await _queryService.GetBatchesAsync(productId, status, expiringBefore, page, pageSize, ct);
+        var result = string.IsNullOrWhiteSpace(search)
+            ? await _queryService.GetBatchesAsync(productId, status, expiringBefore, page, pageSize, ct)
+            : await _queryService.GetBatchesAsync(productId, status, expiringBefore, search, page, pageSize, ct);
         return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
     }
 
@@ -49,11 +52,15 @@ public class InventoryController : ControllerBase
         [FromQuery(Name = "product_id")] Guid? productId,
         [FromQuery(Name = "location_id")] Guid? locationId,
         [FromQuery(Name = "batch_id")] Guid? batchId,
+        [FromQuery(Name = "search")] string? search = null,
+        [FromQuery(Name = "stock_status")] InventoryStockStatusFilter? stockStatus = null,
         [FromQuery(Name = "page")] int page = 1,
         [FromQuery(Name = "page_size")] int pageSize = 25,
         CancellationToken ct = default)
     {
-        var result = await _queryService.GetBalancesAsync(branchId, productId, locationId, batchId, page, pageSize, ct);
+        var result = string.IsNullOrWhiteSpace(search) && !stockStatus.HasValue
+            ? await _queryService.GetBalancesAsync(branchId, productId, locationId, batchId, page, pageSize, ct)
+            : await _queryService.GetBalancesAsync(branchId, productId, locationId, batchId, search, stockStatus, page, pageSize, ct);
         return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
     }
 

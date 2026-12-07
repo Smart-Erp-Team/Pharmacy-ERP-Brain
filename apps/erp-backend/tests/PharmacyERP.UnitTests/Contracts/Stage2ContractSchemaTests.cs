@@ -203,7 +203,7 @@ public sealed class Stage2ContractSchemaTests
         using var returnRequestDoc = JsonDocument.Parse(JsonSerializer.Serialize(returnRequest, ApiJson));
         AssertExactKeys(returnRequestDoc.RootElement, "invoice_id", "reason_code", "lines", "approved_by_employee_id",
             "refund_method", "issue_cash_refund", "idempotency_key");
-        AssertExactKeys(returnRequestDoc.RootElement.GetProperty("lines")[0], "invoice_line_id", "quantity_base", "disposition");
+        AssertExactKeys(returnRequestDoc.RootElement.GetProperty("lines")[0], "invoice_line_id", "quantity_base", "disposition", "entered_uom_id", "entered_qty");
         AssertJsonNumber(returnRequestDoc.RootElement.GetProperty("lines")[0], "quantity_base", 1m);
         foreach (var forbidden in new[] { "batch_id", "destination_location_id", "refund_amount", "refund_id" })
         {
@@ -520,7 +520,7 @@ public sealed class Stage2ContractSchemaTests
         {
             foreach (var property in element.EnumerateObject())
             {
-                if (decimalFieldNames.Contains(property.Name))
+                if (decimalFieldNames.Contains(property.Name) && property.Value.ValueKind != JsonValueKind.Null)
                 {
                     Assert.Equal(JsonValueKind.Number, property.Value.ValueKind);
                 }

@@ -15,4 +15,14 @@ public interface ISalesReturnService
     Task<Result<SalesReturnDto>> CreateReturnAsync(
         CreateSalesReturnRequest request,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Settles a deferred cash refund for an existing <c>POSTED</c>, <c>NOT_REFUNDED</c> sales return
+    /// in <see cref="ErpRuntimeMode.BranchLocal"/> mode, updating the parent invoice settlement projection
+    /// and emitting audit, outbox, sync outbox, and idempotency records.
+    /// </summary>
+    Task<Result<SalesReturnDto>> SettleDeferredRefundAsync(
+        Guid returnId,
+        SettleSalesReturnRefundRequest request,
+        CancellationToken ct = default);
 }

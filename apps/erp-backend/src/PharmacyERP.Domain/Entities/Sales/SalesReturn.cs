@@ -160,6 +160,44 @@ public sealed class SalesReturn
         };
     }
 
+    /// <summary>
+    /// Transitions a <see cref="SalesReturnStatus.POSTED"/> sales return from
+    /// <see cref="SalesRefundStatus.NOT_REFUNDED"/> to <see cref="SalesRefundStatus.REFUNDED"/>
+    /// when a deferred cash refund is settled later.
+    /// </summary>
+    public void SettleDeferredRefund(decimal refundAmount)
+    {
+        if (Status != SalesReturnStatus.POSTED)
+        {
+            throw new SalesDomainException("Only POSTED sales returns can settle a deferred refund.");
+        }
+
+        if (RefundStatus != SalesRefundStatus.NOT_REFUNDED)
+        {
+            throw new SalesDomainException("Deferred refund settlement is only allowed for NOT_REFUNDED sales returns.");
+        }
+
+        decimal normalizedRefundAmount = Math.Round(refundAmount, 2, MidpointRounding.AwayFromZero);
+        if (normalizedRefundAmount <= 0m || normalizedRefundAmount != refundAmount)
+        {
+            throw new InvalidSalesRefundAmountException(
+                "Deferred refund amount must be strictly positive with at most 2 decimal places.");
+        }
+
+        if (Lines.Count > 0)
+        {
+            decimal lineRefundSum = Math.Round(Lines.Sum(line => line.RefundAmount), 2, MidpointRounding.AwayFromZero);
+            if (lineRefundSum > 0m && normalizedRefundAmount != lineRefundSum)
+            {
+                throw new InvalidSalesRefundAmountException(
+                    "Deferred refund amount must equal the sum of return line refund amounts.");
+            }
+        }
+
+        RefundAmount = normalizedRefundAmount;
+        RefundStatus = SalesRefundStatus.REFUNDED;
+    }
+
     private static string NormalizeRequiredText(string value, int maxLength, string paramName, string label)
     {
         if (string.IsNullOrWhiteSpace(value))

@@ -26,70 +26,143 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     private readonly BranchSyncWorkerOptions _options;
     private readonly IDateTimeProvider _dateTimeProvider;
     private readonly ILogger<BranchSyncBackgroundWorker> _logger;
+    private readonly IBranchNodeStateStore? _stateStore;
+    private readonly SemaphoreSlim _cycleLock = new(1, 1);
+    private readonly SemaphoreSlim _wakeupSignal = new(0, 1);
 
     private Guid? _discoveredOrganizationId;
     private bool _localBranchVerified;
     private Guid? _haltedConflictOperationId;
     private DateTimeOffset? _lastConflictProbeAtUtc;
     private int _consecutiveTransientFailures;
+    private bool _loggedStandbyWaiting;
+    private Guid? _lastLoggedBranchId;
 
     public BranchSyncBackgroundWorker(
         IServiceScopeFactory scopeFactory,
         IRuntimeModeProvider runtimeMode,
         IOptions<BranchSyncWorkerOptions> options,
         IDateTimeProvider dateTimeProvider,
-        ILogger<BranchSyncBackgroundWorker> logger)
+        ILogger<BranchSyncBackgroundWorker> logger,
+        IBranchNodeStateStore? stateStore = null)
     {
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _runtimeMode = runtimeMode ?? throw new ArgumentNullException(nameof(runtimeMode));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _dateTimeProvider = dateTimeProvider ?? throw new ArgumentNullException(nameof(dateTimeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _stateStore = stateStore;
     }
 
     public Guid? DiscoveredOrganizationId => _discoveredOrganizationId;
     public Guid? HaltedConflictOperationId => _haltedConflictOperationId;
     public int ConsecutiveTransientFailures => _consecutiveTransientFailures;
 
+    /// <summary>
+    /// Clears cached branch/organization discovery and conflict state and immediately wakes the
+    /// background sync loop after live self-enrollment so the 5-second sync cycle begins without restart.
+    /// </summary>
+    public void NotifyEnrollmentChanged()
+    {
+        ResetInMemoryState();
+        try
+        {
+            if (_wakeupSignal.CurrentCount == 0)
+            {
+                _wakeupSignal.Release();
+            }
+        }
+        catch (SemaphoreFullException)
+        {
+            // Already signaled.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Worker already stopped.
+        }
+    }
+
+    /// <summary>
+    /// Resets cached per-branch discovery and conflict-halt state (e.g., after local node reset or re-enrollment).
+    /// </summary>
+    public void ResetInMemoryState()
+    {
+        _discoveredOrganizationId = null;
+        _localBranchVerified = false;
+        _haltedConflictOperationId = null;
+        _lastConflictProbeAtUtc = null;
+        _consecutiveTransientFailures = 0;
+        _loggedStandbyWaiting = false;
+        _lastLoggedBranchId = null;
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!TryValidateConfiguration(out var enrolledBranchId))
+        if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
         {
+            _logger.LogDebug("BranchSyncBackgroundWorker disabled because runtime mode is {RuntimeMode}.", _runtimeMode.CurrentMode);
             return;
         }
 
-        _logger.LogInformation(
-            "BranchSyncBackgroundWorker started in BranchLocal mode for enrolled branch {BranchId}.",
-            enrolledBranchId);
+        if (!_options.WorkerEnabled)
+        {
+            _logger.LogDebug("BranchSyncBackgroundWorker disabled via Sync:WorkerEnabled=false.");
+            return;
+        }
 
         while (!stoppingToken.IsCancellationRequested)
         {
             TimeSpan nextDelay;
-            try
+
+            if (!TryValidateConfiguration(out var enrolledBranchId, ignoreWorkerEnabledFlag: false, emitDiagnosticLogs: false))
             {
-                var outcome = await RunSyncCycleAsync(stoppingToken);
-                nextDelay = outcome.HadTransientFailure
-                    ? ComputeBackoffDelay(_consecutiveTransientFailures)
-                    : _options.GetEffectivePollingInterval();
+                if (!_loggedStandbyWaiting)
+                {
+                    _loggedStandbyWaiting = true;
+                    _lastLoggedBranchId = null;
+                    _logger.LogInformation(
+                        "BranchSyncBackgroundWorker is standing by in BranchLocal mode awaiting local node activation (POST /api/v1/local-node/activate).");
+                }
+
+                nextDelay = _options.GetEffectivePollingInterval();
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            else
             {
-                break;
-            }
-            catch (Exception exception)
-            {
-                _consecutiveTransientFailures++;
-                nextDelay = ComputeBackoffDelay(_consecutiveTransientFailures);
-                _logger.LogError(
-                    exception,
-                    "Unexpected error during BranchLocal sync cycle (consecutive failures: {ConsecutiveFailures}). Backing off for {BackoffSeconds:F1}s.",
-                    _consecutiveTransientFailures,
-                    nextDelay.TotalSeconds);
+                if (_lastLoggedBranchId != enrolledBranchId)
+                {
+                    _lastLoggedBranchId = enrolledBranchId;
+                    _loggedStandbyWaiting = false;
+                    _logger.LogInformation(
+                        "BranchSyncBackgroundWorker started in BranchLocal mode for enrolled branch {BranchId}.",
+                        enrolledBranchId);
+                }
+
+                try
+                {
+                    var outcome = await RunSyncCycleAsync(stoppingToken);
+                    nextDelay = outcome.HadTransientFailure
+                        ? ComputeBackoffDelay(_consecutiveTransientFailures)
+                        : _options.GetEffectivePollingInterval();
+                }
+                catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+                {
+                    break;
+                }
+                catch (Exception exception)
+                {
+                    _consecutiveTransientFailures++;
+                    nextDelay = ComputeBackoffDelay(_consecutiveTransientFailures);
+                    _logger.LogError(
+                        exception,
+                        "Unexpected error during BranchLocal sync cycle (consecutive failures: {ConsecutiveFailures}). Backing off for {BackoffSeconds:F1}s.",
+                        _consecutiveTransientFailures,
+                        nextDelay.TotalSeconds);
+                }
             }
 
             try
             {
-                await Task.Delay(nextDelay, stoppingToken);
+                await _wakeupSignal.WaitAsync(nextDelay, stoppingToken);
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -102,48 +175,68 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
     /// Executes one full synchronization cycle: organization discovery (or initial bootstrap),
     /// ordered outbound push, and incremental inbound pull.
     /// </summary>
-    public async Task<BranchSyncCycleOutcome> RunSyncCycleAsync(CancellationToken ct = default)
+    public Task<BranchSyncCycleOutcome> RunSyncCycleAsync(CancellationToken ct = default)
+        => RunSyncCycleAsync(ignoreWorkerEnabledFlag: false, ct);
+
+    /// <summary>
+    /// Executes one full synchronization cycle, optionally bypassing <see cref="BranchSyncWorkerOptions.WorkerEnabled"/>
+    /// for explicit operator-triggered <c>POST /api/v1/local-node/sync-now</c> requests.
+    /// </summary>
+    public async Task<BranchSyncCycleOutcome> RunSyncCycleAsync(bool ignoreWorkerEnabledFlag, CancellationToken ct = default)
     {
-        if (!TryValidateConfiguration(out var branchId))
+        if (!TryValidateConfiguration(out var branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: true))
         {
             return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
         }
 
-        var (organizationId, initialBootstrapApplied, discoveryTransientFailure) =
-            await DiscoverOrBootstrapOrganizationAsync(branchId, ct);
-
-        if (discoveryTransientFailure)
+        await _cycleLock.WaitAsync(ct);
+        try
         {
-            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true);
-        }
+            if (!TryValidateConfiguration(out branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: false))
+            {
+                return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
+            }
 
-        if (!organizationId.HasValue)
-        {
-            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false);
-        }
+            var (organizationId, initialBootstrapApplied, discoveryTransientFailure) =
+                await DiscoverOrBootstrapOrganizationAsync(branchId, ct);
 
-        var pushResult = await ExecutePushCycleAsync(organizationId.Value, branchId, ct);
-        if (pushResult.HadTransientFailure)
-        {
-            // Cloud is currently unreachable or returning 5xx/429; skip pull in this cycle and back off.
+            if (discoveryTransientFailure)
+            {
+                return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true);
+            }
+
+            if (!organizationId.HasValue)
+            {
+                return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false);
+            }
+
+            var pushResult = await ExecutePushCycleAsync(organizationId.Value, branchId, ct);
+            if (pushResult.HadTransientFailure)
+            {
+                // Cloud is currently unreachable or returning 5xx/429; skip pull in this cycle and back off.
+                return new BranchSyncCycleOutcome(
+                    Executed: true,
+                    SyncedOperationsCount: pushResult.SyncedOperationsCount,
+                    ConflictHalted: pushResult.ConflictHalted,
+                    PullPagesApplied: 0,
+                    BootstrapApplied: initialBootstrapApplied,
+                    HadTransientFailure: true);
+            }
+
+            var pullResult = await ExecutePullCycleAsync(organizationId.Value, branchId, ct);
+
             return new BranchSyncCycleOutcome(
                 Executed: true,
                 SyncedOperationsCount: pushResult.SyncedOperationsCount,
                 ConflictHalted: pushResult.ConflictHalted,
-                PullPagesApplied: 0,
-                BootstrapApplied: initialBootstrapApplied,
-                HadTransientFailure: true);
+                PullPagesApplied: pullResult.PullPagesApplied,
+                BootstrapApplied: initialBootstrapApplied || pullResult.BootstrapApplied,
+                HadTransientFailure: pullResult.HadTransientFailure);
         }
-
-        var pullResult = await ExecutePullCycleAsync(organizationId.Value, branchId, ct);
-
-        return new BranchSyncCycleOutcome(
-            Executed: true,
-            SyncedOperationsCount: pushResult.SyncedOperationsCount,
-            ConflictHalted: pushResult.ConflictHalted,
-            PullPagesApplied: pullResult.PullPagesApplied,
-            BootstrapApplied: initialBootstrapApplied || pullResult.BootstrapApplied,
-            HadTransientFailure: pullResult.HadTransientFailure);
+        finally
+        {
+            _cycleLock.Release();
+        }
     }
 
     /// <summary>
@@ -449,38 +542,70 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         return TimeSpan.FromSeconds(exponentialSeconds + jitterSeconds);
     }
 
-    private bool TryValidateConfiguration(out Guid enrolledBranchId)
+    private bool TryValidateConfiguration(
+        out Guid enrolledBranchId,
+        bool ignoreWorkerEnabledFlag = false,
+        bool emitDiagnosticLogs = true)
     {
         enrolledBranchId = Guid.Empty;
 
         if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
         {
-            _logger.LogDebug("BranchSyncBackgroundWorker disabled because runtime mode is {RuntimeMode}.", _runtimeMode.CurrentMode);
+            if (emitDiagnosticLogs)
+            {
+                _logger.LogDebug("BranchSyncBackgroundWorker disabled because runtime mode is {RuntimeMode}.", _runtimeMode.CurrentMode);
+            }
+
             return false;
         }
 
-        if (!_options.WorkerEnabled)
+        if (!ignoreWorkerEnabledFlag && !_options.WorkerEnabled)
         {
-            _logger.LogDebug("BranchSyncBackgroundWorker disabled via Sync:WorkerEnabled=false.");
+            if (emitDiagnosticLogs)
+            {
+                _logger.LogDebug("BranchSyncBackgroundWorker disabled via Sync:WorkerEnabled=false.");
+            }
+
             return false;
         }
 
         if (!_runtimeMode.EnrolledBranchId.HasValue || _runtimeMode.EnrolledBranchId.Value == Guid.Empty)
         {
-            _logger.LogWarning("BranchSyncBackgroundWorker cannot run because ENROLLED_BRANCH_ID is not configured.");
+            if (emitDiagnosticLogs)
+            {
+                _logger.LogWarning("BranchSyncBackgroundWorker cannot run because ENROLLED_BRANCH_ID is not configured.");
+            }
+
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(_options.CloudBaseUrl)
-            || !Uri.TryCreate(_options.CloudBaseUrl.Trim(), UriKind.Absolute, out _))
+        var dynamicState = _stateStore?.GetCurrentState();
+        var hasStaticToken = !string.IsNullOrWhiteSpace(_options.EnrollmentToken);
+        var effectiveCloudBaseUrl = !hasStaticToken && !string.IsNullOrWhiteSpace(dynamicState?.CloudBaseUrl)
+            ? dynamicState.CloudBaseUrl
+            : !string.IsNullOrWhiteSpace(_options.CloudBaseUrl)
+                ? _options.CloudBaseUrl
+                : dynamicState?.CloudBaseUrl;
+
+        if (string.IsNullOrWhiteSpace(effectiveCloudBaseUrl)
+            || !Uri.TryCreate(effectiveCloudBaseUrl.Trim(), UriKind.Absolute, out _))
         {
-            _logger.LogWarning("BranchSyncBackgroundWorker cannot run because Sync:CloudBaseUrl is missing or invalid.");
+            if (emitDiagnosticLogs)
+            {
+                _logger.LogWarning("BranchSyncBackgroundWorker cannot run because Sync:CloudBaseUrl is missing or invalid.");
+            }
+
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(_options.EnrollmentToken))
+        var hasCredential = hasStaticToken || !string.IsNullOrWhiteSpace(dynamicState?.RuntimeCredential);
+        if (!hasCredential)
         {
-            _logger.LogWarning("BranchSyncBackgroundWorker cannot run because Sync:EnrollmentToken is not configured.");
+            if (emitDiagnosticLogs)
+            {
+                _logger.LogWarning("BranchSyncBackgroundWorker cannot run because Sync:EnrollmentToken is not configured.");
+            }
+
             return false;
         }
 
@@ -497,9 +622,13 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             return (_discoveredOrganizationId, false, false);
         }
 
-        if (_options.OrganizationId.HasValue && _options.OrganizationId.Value != Guid.Empty)
+        var knownOrganizationId = _options.OrganizationId.HasValue && _options.OrganizationId.Value != Guid.Empty
+            ? _options.OrganizationId.Value
+            : _runtimeMode.EnrolledOrganizationId;
+
+        if (knownOrganizationId.HasValue && knownOrganizationId.Value != Guid.Empty)
         {
-            var configuredOrganizationId = _options.OrganizationId.Value;
+            var configuredOrganizationId = knownOrganizationId.Value;
 
             // Even when Sync:OrganizationId is configured, verify the enrolled Branch row exists locally
             // under tenant-bound RLS (no AllowSystemBypass) before steady-state push/pull so a fresh
@@ -619,6 +748,17 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             branchId,
             bootstrapResult.Value.Cursors.LastAppliedSequence,
             ct);
+
+        if (_stateStore is not null)
+        {
+            await _stateStore.UpdateBootstrapMetadataAsync(
+                bootstrapResult.Value.OrganizationId,
+                branchId,
+                bootstrapResult.Value.Branch.BranchCode,
+                bootstrapResult.Value.Branch.Name,
+                _dateTimeProvider.UtcNow,
+                ct);
+        }
 
         _discoveredOrganizationId = bootstrapResult.Value.OrganizationId;
         _localBranchVerified = true;

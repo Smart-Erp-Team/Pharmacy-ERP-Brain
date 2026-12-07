@@ -125,6 +125,15 @@ public sealed class UserService : IUserService
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<UserDto>(ErrorCode.CONFLICT, ErrorMessages.EmployeeAlreadyHasAccount);
             }
+            if (normalizedRequest.BranchScope == BranchScope.ASSIGNED
+                && !normalizedRequest.BranchIds.Contains(employee.BranchId))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return IdentityResults.Failure<UserDto>(
+                    ErrorCode.VALIDATION_ERROR,
+                    ErrorMessages.ValidationError,
+                    new[] { new ApiErrorDetailDto("branch_ids", "Permitted branches must include the employee's home branch.") });
+            }
             if (!await ValidateBranchesAsync(organizationId, normalizedRequest.BranchScope, normalizedRequest.BranchIds, ct))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);

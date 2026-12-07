@@ -57,6 +57,26 @@ DECLARE
 BEGIN
     IF TG_TABLE_NAME = 'SALES_RETURN' THEN
         IF OLD.status = 'POSTED' THEN
+            -- Allow strictly the one-way deferred refund settlement transition (NOT_REFUNDED -> REFUNDED)
+            -- updating only refund_status and refund_amount while keeping all other columns immutable.
+            IF TG_OP = 'UPDATE'
+               AND OLD.refund_status = 'NOT_REFUNDED'
+               AND NEW.refund_status = 'REFUNDED'
+               AND NEW.refund_amount > 0
+               AND NEW.return_id IS NOT DISTINCT FROM OLD.return_id
+               AND NEW.organization_id IS NOT DISTINCT FROM OLD.organization_id
+               AND NEW.invoice_id IS NOT DISTINCT FROM OLD.invoice_id
+               AND NEW.branch_id IS NOT DISTINCT FROM OLD.branch_id
+               AND NEW.received_by_employee_id IS NOT DISTINCT FROM OLD.received_by_employee_id
+               AND NEW.approved_by_employee_id IS NOT DISTINCT FROM OLD.approved_by_employee_id
+               AND NEW.return_no IS NOT DISTINCT FROM OLD.return_no
+               AND NEW.status IS NOT DISTINCT FROM OLD.status
+               AND NEW.reason_code IS NOT DISTINCT FROM OLD.reason_code
+               AND NEW.idempotency_key IS NOT DISTINCT FROM OLD.idempotency_key
+               AND NEW.received_at IS NOT DISTINCT FROM OLD.received_at THEN
+                RETURN NEW;
+            END IF;
+
             RAISE EXCEPTION 'sales.SALES_RETURN % is POSTED and immutable. % operations are strictly forbidden.', OLD.return_id, TG_OP;
         END IF;
     ELSIF TG_TABLE_NAME = 'SALES_RETURN_LINE' THEN

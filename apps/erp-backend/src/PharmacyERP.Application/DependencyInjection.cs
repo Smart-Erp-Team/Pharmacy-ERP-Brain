@@ -2,6 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using PharmacyERP.Application.Extensions;
 using PharmacyERP.Application.Features.Catalog.Services.Implementations;
+using PharmacyERP.Application.Features.Dashboard.Services.Implementations;
+using PharmacyERP.Application.Features.Dashboard.Services.Interfaces;
 using PharmacyERP.Application.Features.Identity.Services.Implementations;
 using PharmacyERP.Application.Features.Integration.Services.Implementations;
 using PharmacyERP.Application.Features.Inventory.Services.Implementations;
@@ -41,6 +43,7 @@ public static class DependencyInjection
         services.AddScoped<ICanonicalInventoryService, CanonicalInventoryService>();
 
         // Stage 2 Modular Feature Registrations
+        services.AddScoped<IDashboardOverviewService, DashboardOverviewService>();
         services.AddSalesDraftApplicationServices();
         services.AddSalesCheckoutAndReturnsApplicationServices();
         services.AddSyncApplicationServices();

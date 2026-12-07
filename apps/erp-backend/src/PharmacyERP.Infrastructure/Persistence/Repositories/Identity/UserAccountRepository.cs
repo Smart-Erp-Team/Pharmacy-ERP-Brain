@@ -57,6 +57,10 @@ public sealed class UserAccountRepository : IUserAccountRepository
         => _db.UserAccounts.AsNoTrackingWithIdentityResolution().Include(x => x.Employee).Include(x => x.BranchAccesses)
             .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.UserId == userId, ct);
 
+    public Task<UserAccount?> GetByEmployeeIdWithAccessAsync(Guid organizationId, Guid employeeId, CancellationToken ct = default)
+        => _db.UserAccounts.Include(x => x.Employee).Include(x => x.BranchAccesses)
+            .FirstOrDefaultAsync(x => x.OrganizationId == organizationId && x.EmployeeId == employeeId, ct);
+
     public async Task<(bool IsActive, Guid SecurityStamp)?> GetSecurityStateAsync(Guid organizationId, Guid userId, CancellationToken ct = default)
     {
         var now = DateTimeOffset.UtcNow;

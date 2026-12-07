@@ -101,3 +101,30 @@ public sealed record SalesInvoiceQueryFilter(
     DateTimeOffset? ToDate,
     int Page = 1,
     int PageSize = 25);
+
+/// <summary>
+/// Query filter parameters for aggregated sales invoice and return totals (<c>GET /api/v1/sales-invoices/summary</c>).
+/// </summary>
+public sealed record SalesInvoiceSummaryFilter(
+    Guid? BranchId,
+    string? InvoiceNo,
+    SalesPaymentStatus? PaymentStatus,
+    DateTimeOffset? FromDate,
+    DateTimeOffset? ToDate);
+
+/// <summary>
+/// Server-computed sales financial summary and pending-refund totals for a branch and date range.
+/// </summary>
+public sealed record SalesInvoicesSummaryDto(
+    string CurrencyCode,
+    int InvoiceCount,
+    decimal GrossSales,
+    decimal TotalSubtotal,
+    decimal TotalDiscount,
+    decimal TotalTax,
+    decimal TotalPaid,
+    decimal TotalRefunded,
+    decimal NetSales,
+    int ReturnsCount,
+    int PendingRefundReturnsCount,
+    decimal PendingRefundAmount);

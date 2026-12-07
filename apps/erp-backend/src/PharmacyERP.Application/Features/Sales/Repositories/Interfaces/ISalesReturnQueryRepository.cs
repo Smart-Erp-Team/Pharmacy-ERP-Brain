@@ -24,4 +24,15 @@ public interface ISalesReturnQueryRepository
         Guid organizationId,
         Guid returnId,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Lists active Admin and Pharmacist employees authorized to approve sales returns at
+    /// <paramref name="branchId"/>, excluding <paramref name="excludeEmployeeId"/> for separation of duties.
+    /// </summary>
+    Task<IReadOnlyList<EligibleReturnApproverDto>> GetEligibleApproversAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid? excludeEmployeeId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<EligibleReturnApproverDto>>(Array.Empty<EligibleReturnApproverDto>());
 }

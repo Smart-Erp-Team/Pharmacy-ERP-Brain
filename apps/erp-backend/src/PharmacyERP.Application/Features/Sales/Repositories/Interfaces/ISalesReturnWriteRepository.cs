@@ -116,4 +116,43 @@ public interface ISalesReturnWriteRepository
         SalesReturn salesReturn,
         SalesRefund? salesRefund,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Resolves the parent <c>InvoiceId</c> and <c>BranchId</c> of a sales return without locking so callers
+    /// can lock <c>SALES_INVOICE</c> before <c>SALES_RETURN</c> in a consistent global lock order.
+    /// </summary>
+    Task<(Guid InvoiceId, Guid BranchId)?> GetReturnHeaderKeysAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+        => Task.FromResult<(Guid InvoiceId, Guid BranchId)?>(null);
+
+    /// <summary>
+    /// Acquires a pessimistic <c>FOR UPDATE</c> row lock on the target <see cref="SalesReturn"/>
+    /// (on relational providers) and loads its tracked <see cref="SalesReturnLine"/> and <see cref="SalesRefund"/>
+    /// collections in deterministic order.
+    /// </summary>
+    Task<SalesReturn?> GetReturnForRefundUpdateAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+        => Task.FromResult<SalesReturn?>(null);
+
+    /// <summary>
+    /// Stages a newly created <see cref="SalesRefund"/> in the current unit of work without committing.
+    /// </summary>
+    Task AddSalesRefundAsync(
+        SalesRefund salesRefund,
+        CancellationToken ct = default)
+        => Task.CompletedTask;
+
+    /// <summary>
+    /// Loads the posted <c>SALES_RETURN_IN</c> and optional <c>SCRAP_OUT</c> inventory transaction IDs
+    /// linked to an existing <see cref="SalesReturn"/>.
+    /// </summary>
+    Task<(Guid? ReturnStockTxnId, Guid? ScrapOutTxnId)> GetLinkedReturnInventoryTxnIdsAsync(
+        Guid organizationId,
+        Guid returnId,
+        CancellationToken ct = default)
+        => Task.FromResult<(Guid? ReturnStockTxnId, Guid? ScrapOutTxnId)>((null, null));
 }

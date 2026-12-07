@@ -2,13 +2,37 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace PharmacyERP.Infrastructure.Auth;
 
-/// <summary>Process-scoped RSA signing key. Private key parameters are never exported.</summary>
+/// <summary>
+/// Process-scoped RSA signing key. Private key parameters are never exported.
+/// In <c>Development</c>, an optional local PEM private key at <c>Jwt:SigningKeyPath</c> may be
+/// loaded so local demo tooling can sign <c>PlatformProvisioner</c> onboarding tokens against the
+/// running Cloud instance without exposing any unauthenticated token-minting endpoint.
+/// </summary>
 public sealed class JwksKeyProvider : IDisposable
 {
     private readonly RSA _rsa;
     public string KeyId { get; } = Guid.NewGuid().ToString("N");
 
-    public JwksKeyProvider() => _rsa = RSA.Create(3072);
+    public JwksKeyProvider()
+        : this(configuration: null, environment: null)
+    {
+    }
+
+    [ActivatorUtilitiesConstructor]
+    public JwksKeyProvider(IConfiguration? configuration, IHostEnvironment? environment = null)
+    {
+        var rsa = RSA.Create(3072);
+        var keyPath = configuration?["Jwt:SigningKeyPath"];
+        if (environment?.IsDevelopment() == true
+            && !string.IsNullOrWhiteSpace(keyPath)
+            && File.Exists(keyPath.Trim()))
+        {
+            var pem = File.ReadAllText(keyPath.Trim());
+            rsa.ImportFromPem(pem);
+        }
+
+        _rsa = rsa;
+    }
 
     public SigningCredentials CreateSigningCredentials()
         => new(new RsaSecurityKey(_rsa) { KeyId = KeyId }, SecurityAlgorithms.RsaSha256);

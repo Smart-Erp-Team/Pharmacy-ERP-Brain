@@ -23,6 +23,8 @@ public sealed class Stage2DevDatabaseSeederTests
     private static readonly Guid GreenLeafOrgId = Guid.Parse("33333333-3333-4333-8333-333333333303");
 
     private static readonly Guid MedCareDowntownBranchId = Guid.Parse("11111111-2222-4111-8111-000000000001");
+    private static readonly Guid MedCareMaadiBranchId = Guid.Parse("11111111-2222-4111-8111-000000000002");
+    private static readonly Guid MedCareNasrCityBranchId = Guid.Parse("11111111-2222-4111-8111-000000000003");
     private static readonly Guid AlNourHeliopolisBranchId = Guid.Parse("22222222-2222-4222-8222-000000000001");
     private static readonly Guid GreenLeafDokkiBranchId = Guid.Parse("33333333-2222-4333-8333-000000000001");
 
@@ -93,7 +95,7 @@ public sealed class Stage2DevDatabaseSeederTests
             Assert.Equal(59, preUpgradeCounts.Products);
             Assert.Equal(24, preUpgradeCounts.InventoryTxns);
 
-            // Running full SeedAsync on an existing Stage 1 DB must populate Stage 2 without duplicating Stage 1.
+            // Running full SeedAsync on an existing Stage 1 DB must populate Stage 2 + MEDCARE expansion without duplicating Stage 1.
             using (var upgradeScope = provider.CreateScope())
             {
                 var seeder = upgradeScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>();
@@ -103,11 +105,62 @@ public sealed class Stage2DevDatabaseSeederTests
             var postUpgradeStage1Counts = await CaptureStage1CountsAsync(provider);
             Assert.Equal(preUpgradeCounts.Organizations, postUpgradeStage1Counts.Organizations);
             Assert.Equal(preUpgradeCounts.Branches, postUpgradeStage1Counts.Branches);
-            Assert.Equal(preUpgradeCounts.Products, postUpgradeStage1Counts.Products);
-            Assert.Equal(11 + 8 + 5 + 3 + 3, postUpgradeStage1Counts.InventoryTxns);
+            Assert.Equal(59 + 59, postUpgradeStage1Counts.Products);
 
             var snapshot = await CaptureStage2SnapshotAsync(provider);
             AssertExpectedStage2Dataset(snapshot);
+            Assert.Equal(
+                snapshot.MedCare.Txns.Count + snapshot.AlNour.Txns.Count + snapshot.GreenLeaf.Txns.Count,
+                postUpgradeStage1Counts.InventoryTxns);
+        }
+        finally
+        {
+            await ThrowawayPostgresDatabaseProvisioner.DropDatabaseAsync(provisioned.MaintenanceConnectionString, dbName);
+        }
+    }
+
+    [SkipWhenPostgresUnavailableFact]
+    public async Task SeedAsync_WhenBaseStage1AndStage2Exist_UpgradesWithMedCareRichExpansionWithoutDuplicatingBaseRecords()
+    {
+        var rawAdminConnStr = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()
+            ?? throw new InvalidOperationException("ERP_IT_POSTGRES must be configured.");
+
+        var dbName = "erp_seed2_rich_upg_it_" + Guid.NewGuid().ToString("N");
+        var provisioned = await ThrowawayPostgresDatabaseProvisioner.CreateAndProvisionDatabaseAsync(rawAdminConnStr, dbName);
+
+        try
+        {
+            await using var provider = BuildInfrastructureProvider(provisioned.AppConnectionString);
+
+            // Simulate an already-seeded Stage 1 + Stage 2 base local database prior to MEDCARE expansion.
+            using (var baseScope = provider.CreateScope())
+            {
+                var seeder = baseScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>();
+                await InvokeStage1MethodAsync(seeder, "SeedMedCareTenantAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedAlNourTenantAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedGreenLeafTenantAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedStage2MedCareAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedStage2AlNourAsync");
+                await InvokeSeedSyncCursorsOnlyAsync(seeder);
+            }
+
+            // Running SeedAsync on the existing DB must backfill MEDCARE rich expansion idempotently.
+            using (var upgradeScope = provider.CreateScope())
+            {
+                await upgradeScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>().SeedAsync();
+            }
+
+            var firstUpgradeSnapshot = await CaptureStage2SnapshotAsync(provider);
+            AssertExpectedStage2Dataset(firstUpgradeSnapshot);
+
+            // Second run must skip cleanly with zero duplicate rows.
+            using (var secondScope = provider.CreateScope())
+            {
+                await secondScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>().SeedAsync();
+            }
+
+            var secondSnapshot = await CaptureStage2SnapshotAsync(provider);
+            AssertSnapshotsEqual(firstUpgradeSnapshot, secondSnapshot);
         }
         finally
         {
@@ -128,12 +181,15 @@ public sealed class Stage2DevDatabaseSeederTests
         {
             await using var provider = BuildInfrastructureProvider(provisioned.AppConnectionString);
 
+            // Simulate an older pre-GA029 Stage 1 dev DB by seeding Stage 1 and removing all MAIN-SCRAP rows via admin connection.
             using (var seedScope = provider.CreateScope())
             {
-                await seedScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>().SeedAsync();
+                var seeder = seedScope.ServiceProvider.GetRequiredService<DevDatabaseSeeder>();
+                await InvokeStage1MethodAsync(seeder, "SeedMedCareTenantAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedAlNourTenantAsync");
+                await InvokeStage1MethodAsync(seeder, "SeedGreenLeafTenantAsync");
             }
 
-            // Simulate an older pre-GA029 seeded dev DB by removing all MAIN-SCRAP rows via admin connection.
             await using (var adminConn = new NpgsqlConnection(provisioned.AdminConnectionString))
             {
                 await adminConn.OpenAsync();
@@ -313,6 +369,14 @@ public sealed class Stage2DevDatabaseSeederTests
         await task;
     }
 
+    private static async Task InvokeSeedSyncCursorsOnlyAsync(DevDatabaseSeeder seeder)
+    {
+        var method = typeof(DevDatabaseSeeder).GetMethod("SeedStage2SyncCursorsOnlyAsync", BindingFlags.Instance | BindingFlags.NonPublic)
+            ?? throw new InvalidOperationException("Method 'SeedStage2SyncCursorsOnlyAsync' not found on DevDatabaseSeeder.");
+        var task = (Task)method.Invoke(seeder, [GreenLeafOrgId, "GREENLEAF", CancellationToken.None])!;
+        await task;
+    }
+
     private static async Task<(int Organizations, int Branches, int Products, int InventoryTxns)> CaptureStage1CountsAsync(
         ServiceProvider provider)
     {
@@ -356,6 +420,11 @@ public sealed class Stage2DevDatabaseSeederTests
         await uow.BeginTransactionAsync();
         try
         {
+            var employees = await db.Employees.AsNoTracking().OrderBy(e => e.EmployeeNo).ToListAsync();
+            var users = await db.UserAccounts.AsNoTracking().Include(u => u.BranchAccesses).OrderBy(u => u.Username).ToListAsync();
+            var categories = await db.ProductCategories.AsNoTracking().OrderBy(c => c.Code).ToListAsync();
+            var products = await db.Products.AsNoTracking().Include(p => p.Uoms).OrderBy(p => p.Sku).ToListAsync();
+            var reorderRulesCount = await db.ProductReorderRules.AsNoTracking().CountAsync();
             var orders = await db.SalesOrders.AsNoTracking().Include(o => o.Lines).OrderBy(o => o.OrderNo).ToListAsync();
             var invoices = await db.SalesInvoices.AsNoTracking().Include(i => i.Lines).OrderBy(i => i.InvoiceNo).ToListAsync();
             var payments = await db.SalesPayments.AsNoTracking().OrderBy(p => p.PaidAt).ToListAsync();
@@ -369,6 +438,11 @@ public sealed class Stage2DevDatabaseSeederTests
             var auditLogs = await db.AuditLogs.AsNoTracking().ToListAsync();
 
             return new TenantStage2Snapshot(
+                employees,
+                users,
+                categories,
+                products,
+                reorderRulesCount,
                 orders,
                 invoices,
                 payments,
@@ -391,13 +465,17 @@ public sealed class Stage2DevDatabaseSeederTests
     {
         // --- MEDCARE ---
         var mc = snapshot.MedCare;
-        Assert.Equal(3, mc.Orders.Count);
-        Assert.Equal(2, mc.Orders.Count(o => o.OrderStatus == SalesOrderStatus.COMPLETED));
-        Assert.Equal(1, mc.Orders.Count(o => o.OrderStatus == SalesOrderStatus.DRAFT));
-        Assert.Equal(2, mc.Invoices.Count(i => i.Status == SalesInvoiceStatus.ISSUED));
-        Assert.Equal(2, mc.Payments.Count(p => p.Method == PaymentMethod.CASH));
-        Assert.Equal(1, mc.Returns.Count(r => r.Status == SalesReturnStatus.POSTED));
-        Assert.Equal(1, mc.Refunds.Count(r => r.Method == PaymentMethod.CASH));
+        Assert.Equal(18, mc.Orders.Count);
+        Assert.Equal(11, mc.Orders.Count(o => o.OrderStatus == SalesOrderStatus.COMPLETED));
+        Assert.Equal(4, mc.Orders.Count(o => o.OrderStatus == SalesOrderStatus.DRAFT));
+        Assert.Equal(3, mc.Orders.Count(o => o.OrderStatus == SalesOrderStatus.CANCELLED));
+        Assert.Equal(11, mc.Invoices.Count(i => i.Status == SalesInvoiceStatus.ISSUED));
+        Assert.Equal(7, mc.Invoices.Count(i => i.PaymentStatus == SalesPaymentStatus.PAID));
+        Assert.Equal(3, mc.Invoices.Count(i => i.PaymentStatus == SalesPaymentStatus.PARTIALLY_REFUNDED));
+        Assert.Equal(1, mc.Invoices.Count(i => i.PaymentStatus == SalesPaymentStatus.REFUNDED));
+        Assert.Equal(11, mc.Payments.Count(p => p.Method == PaymentMethod.CASH));
+        Assert.Equal(4, mc.Returns.Count(r => r.Status == SalesReturnStatus.POSTED));
+        Assert.Equal(4, mc.Refunds.Count(r => r.Method == PaymentMethod.CASH));
         Assert.Equal(3, mc.Cursors.Count);
 
         var mcOrder1 = Assert.Single(mc.Orders, o => o.OrderNo == "POS-MED-DT-0001");
@@ -447,6 +525,7 @@ public sealed class Stage2DevDatabaseSeederTests
         Assert.Equal("MEDCARE-NEAR-2601", mc.Batches[augSaleLine.BatchId].BatchNumber);
         Assert.Equal(-28m, augSaleLine.QuantityDeltaBase);
 
+        AssertMedCareRichExpansion(mc);
         AssertStockReconcilesWithLedger(mc);
 
         // --- ALNOUR ---
@@ -502,6 +581,96 @@ public sealed class Stage2DevDatabaseSeederTests
         AssertStockReconcilesWithLedger(gl);
     }
 
+    private static void AssertMedCareRichExpansion(TenantStage2Snapshot mc)
+    {
+        // 1. Staff & Users (13 employees, 12 users incl. Nasr City cashier, DT+MD multi-branch pharmacist, unlinked technician)
+        Assert.Equal(13, mc.Employees.Count);
+        Assert.Equal(12, mc.Users.Count);
+
+        var ncCashier = Assert.Single(mc.Users, u => u.Username == "cashier.nasrcity@medcare.test");
+        Assert.Equal(UserRole.Cashier, ncCashier.Role);
+        Assert.True(ncCashier.IsActive);
+        Assert.Equal([MedCareNasrCityBranchId], ncCashier.BranchAccesses.Select(a => a.BranchId).ToArray());
+
+        var multiPharm = Assert.Single(mc.Users, u => u.Username == "yasmine.multibranch@medcare.test");
+        Assert.Equal(UserRole.Pharmacist, multiPharm.Role);
+        Assert.Equal(BranchScope.ASSIGNED, multiPharm.BranchScope);
+        Assert.Equal(
+            new[] { MedCareDowntownBranchId, MedCareMaadiBranchId }.OrderBy(x => x),
+            multiPharm.BranchAccesses.Select(a => a.BranchId).OrderBy(x => x));
+
+        var clerkEmp = Assert.Single(mc.Employees, e => e.EmployeeNo == "MED-EMP-013");
+        Assert.DoesNotContain(mc.Users, u => u.EmployeeId == clerkEmp.EmployeeId);
+
+        // 2. Deep Category Hierarchy (25 categories, 4 levels deep)
+        Assert.Equal(25, mc.Categories.Count);
+        var catByCode = mc.Categories.ToDictionary(c => c.Code, StringComparer.Ordinal);
+        Assert.Equal(catByCode["RX-ABX-CEPH"].CategoryId, catByCode["RX-ABX-CEPH-3G"].ParentCategoryId);
+        Assert.Equal(catByCode["RX-ABX"].CategoryId, catByCode["RX-ABX-CEPH"].ParentCategoryId);
+        Assert.Equal(catByCode["RX"].CategoryId, catByCode["RX-ABX"].ParentCategoryId);
+        Assert.Equal(catByCode["RX-DM-INS"].CategoryId, catByCode["RX-DM-INS-BASAL"].ParentCategoryId);
+
+        // 3. Rich Catalog (91 products, 2 inactive, non-sellable & inactive UOMs, 120 reorder rules)
+        Assert.Equal(91, mc.Products.Count);
+        Assert.Equal(2, mc.Products.Count(p => !p.IsActive));
+        Assert.Equal(120, mc.ReorderRulesCount);
+
+        var ceftProduct = Assert.Single(mc.Products, p => p.Sku == "MED-CEFT-1000");
+        Assert.Contains(ceftProduct.Uoms, u => u.UomCode == "CASE" && !u.IsSellable && u.IsPurchasable && u.IsActive);
+        Assert.Contains(ceftProduct.Uoms, u => u.UomCode == "OLD-PK" && !u.IsActive);
+
+        // 4. Multi-batch FEFO, Quarantine/Expired & Scale Targets
+        Assert.True(mc.Batches.Count >= 130, $"Expected >=130 batches, found {mc.Batches.Count}.");
+        Assert.True(mc.Balances.Count >= 300, $"Expected >=300 stock balances, found {mc.Balances.Count}.");
+        Assert.True(mc.Txns.Count(t => t.Status == InventoryTransactionStatus.POSTED) >= 30);
+
+        foreach (var sku in new[] { "MED-CON-005", "MED-LIP-020", "MED-GLU-1000", "MED-NEX-040", "MED-AZI-500", "MED-TRES-100", "MED-OMEP-020", "MED-PAR-500" })
+        {
+            var prod = Assert.Single(mc.Products, p => p.Sku == sku);
+            int availBatches = mc.Batches.Values.Count(b => b.ProductId == prod.ProductId && b.QualityStatus == BatchQualityStatus.AVAILABLE);
+            Assert.True(availBatches >= 3, $"Flagship FEFO SKU '{sku}' has only {availBatches} available batches.");
+        }
+
+        // 5. Un-reversed standalone adjustments (one per branch) + 1 already-reversed pair
+        var revReadyDt = Assert.Single(mc.Txns, t => t.TransactionNo == "ADJ-REV-READY-DT-0001");
+        var revReadyMd = Assert.Single(mc.Txns, t => t.TransactionNo == "ADJ-REV-READY-MD-0001");
+        var revReadyNc = Assert.Single(mc.Txns, t => t.TransactionNo == "ADJ-REV-READY-NC-0001");
+        foreach (var unreversed in new[] { revReadyDt, revReadyMd, revReadyNc })
+        {
+            Assert.Equal(InventoryTransactionStatus.POSTED, unreversed.Status);
+            Assert.DoesNotContain(mc.Txns, t => t.ReversesInventoryTxnId == unreversed.InventoryTxnId);
+        }
+
+        var origAdj = Assert.Single(mc.Txns, t => t.TransactionNo == "ADJ-ORIG-DT-0002");
+        var revPair = Assert.Single(mc.Txns, t => t.TransactionNo == "REV-MED-DT-0001");
+        Assert.Equal(InventoryTransactionType.REVERSAL, revPair.TransactionType);
+        Assert.Equal(origAdj.InventoryTxnId, revPair.ReversesInventoryTxnId);
+
+        // 6. Stage 2 Edge Cases: >14d expired window invoice, REFUNDED invoice, SCRAP return dual-txn, multi-branch drafts & cancelled orders
+        var expiredWindowInv = Assert.Single(mc.Invoices, i => i.InvoiceNo == "INV-MED-DT-0003");
+        Assert.True(expiredWindowInv.IssuedAt <= DateTimeOffset.UtcNow.AddDays(-19));
+        Assert.Equal(SalesPaymentStatus.PAID, expiredWindowInv.PaymentStatus);
+
+        var refundedInv = Assert.Single(mc.Invoices, i => i.InvoiceNo == "INV-MED-DT-0004");
+        Assert.Equal(SalesPaymentStatus.REFUNDED, refundedInv.PaymentStatus);
+        Assert.Equal(refundedInv.PaidAmount, refundedInv.RefundedAmount);
+
+        var scrapReturn = Assert.Single(mc.Returns, r => r.ReturnNo == "RET-MED-MD-0001");
+        var scrapReturnLine = Assert.Single(scrapReturn.Lines);
+        Assert.Equal(ReturnDisposition.SCRAP, scrapReturnLine.Disposition);
+        var maadiScrapLocId = DeterministicGuid("MEDCARE:loc:MED-MD:MAIN-SCRAP");
+        Assert.Equal(maadiScrapLocId, scrapReturnLine.DestinationLocationId);
+        Assert.Single(mc.Txns, t => t.TransactionNo == "RIN-MED-MD-0001" && t.TransactionType == InventoryTransactionType.SALES_RETURN_IN);
+        Assert.Single(mc.Txns, t => t.TransactionNo == "SCR-MED-MD-0001" && t.TransactionType == InventoryTransactionType.SCRAP_OUT);
+        var scrapBal = Assert.Single(mc.Balances, b => b.LocationId == maadiScrapLocId && b.BatchId == scrapReturnLine.BatchId);
+        Assert.Equal(0m, scrapBal.OnHandQtyBase);
+
+        // Draft orders across all 3 branches
+        Assert.Contains(mc.Orders, o => o.BranchId == MedCareDowntownBranchId && o.OrderStatus == SalesOrderStatus.DRAFT);
+        Assert.Contains(mc.Orders, o => o.BranchId == MedCareMaadiBranchId && o.OrderStatus == SalesOrderStatus.DRAFT);
+        Assert.Contains(mc.Orders, o => o.BranchId == MedCareNasrCityBranchId && o.OrderStatus == SalesOrderStatus.DRAFT);
+    }
+
     private static void AssertStockReconcilesWithLedger(TenantStage2Snapshot tenant)
     {
         var postedLines = tenant.Txns
@@ -533,6 +702,11 @@ public sealed class Stage2DevDatabaseSeederTests
 
     private static void AssertTenantEqual(TenantStage2Snapshot expected, TenantStage2Snapshot actual)
     {
+        Assert.Equal(expected.Employees.Count, actual.Employees.Count);
+        Assert.Equal(expected.Users.Count, actual.Users.Count);
+        Assert.Equal(expected.Categories.Count, actual.Categories.Count);
+        Assert.Equal(expected.Products.Count, actual.Products.Count);
+        Assert.Equal(expected.ReorderRulesCount, actual.ReorderRulesCount);
         Assert.Equal(expected.Orders.Count, actual.Orders.Count);
         Assert.Equal(expected.Invoices.Count, actual.Invoices.Count);
         Assert.Equal(expected.Payments.Count, actual.Payments.Count);
@@ -562,6 +736,11 @@ public sealed class Stage2DevDatabaseSeederTests
     }
 
     private sealed record TenantStage2Snapshot(
+        List<Employee> Employees,
+        List<UserAccount> Users,
+        List<ProductCategory> Categories,
+        List<Product> Products,
+        int ReorderRulesCount,
         List<SalesOrder> Orders,
         List<SalesInvoice> Invoices,
         List<SalesPayment> Payments,

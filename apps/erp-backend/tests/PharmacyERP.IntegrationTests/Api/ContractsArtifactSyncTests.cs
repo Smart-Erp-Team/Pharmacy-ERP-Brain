@@ -8,7 +8,7 @@ namespace PharmacyERP.IntegrationTests.Api;
 /// <summary>
 /// Automated contract-completeness and drift tests ensuring:
 /// (1) <c>contracts/openapi.v1.json</c> exactly matches live <c>/swagger/v1/swagger.json</c>,
-/// (2) 100% of live HTTP endpoints (65 controller actions + <c>GET /.well-known/jwks.json</c> = 66 endpoints) exist,
+/// (2) 100% of live HTTP endpoints (75 controller actions + <c>GET /.well-known/jwks.json</c> = 76 endpoints) exist,
 /// (3) every non-204 response defines a concrete JSON schema, and
 /// (4) <c>contracts/schemas/canonical-capabilities.schema.json</c> and <c>api-error-envelope.schema.json</c>
 /// stay synchronized with live runtime responses and <see cref="ErrorCode"/> definitions.
@@ -26,10 +26,11 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // JWKS (1)
         ("/.well-known/jwks.json", "get"),
 
-        // Auth (4)
+        // Auth (5)
         ("/api/v1/auth/login", "post"),
         ("/api/v1/auth/refresh", "post"),
         ("/api/v1/auth/logout", "post"),
+        ("/api/v1/auth/change-password", "post"),
         ("/api/v1/auth/me", "get"),
 
         // Organizations (1)
@@ -63,8 +64,9 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/product-categories/{id}", "get"),
         ("/api/v1/product-categories/{id}", "patch"),
 
-        // Products & UOMs (7)
+        // Products & UOMs (8)
         ("/api/v1/products", "get"),
+        ("/api/v1/products/resolve-barcode", "get"),
         ("/api/v1/products", "post"),
         ("/api/v1/products/{id}", "get"),
         ("/api/v1/products/{id}", "patch"),
@@ -103,18 +105,30 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/sync/bootstrap", "get"),
         ("/api/v1/sync/changes", "get"),
 
-        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (11)
+        // POS Sales Drafts, Orders, Invoice Queries, Checkout & Sales Returns (14)
         ("/api/v1/sales-orders", "post"),
         ("/api/v1/sales-orders", "get"),
         ("/api/v1/sales-orders/{id}", "get"),
         ("/api/v1/sales-orders/{id}/lines", "put"),
         ("/api/v1/sales-orders/{id}/cancel", "post"),
         ("/api/v1/sales-invoices", "get"),
+        ("/api/v1/sales-invoices/summary", "get"),
         ("/api/v1/sales-invoices/{id}", "get"),
         ("/api/v1/sales-orders/{id}/complete", "post"),
         ("/api/v1/sales-returns", "post"),
         ("/api/v1/sales-returns", "get"),
-        ("/api/v1/sales-returns/{id}", "get")
+        ("/api/v1/sales-returns/{id}", "get"),
+        ("/api/v1/sales-returns/eligible-approvers", "get"),
+        ("/api/v1/sales-returns/{id}/refund", "post"),
+
+        // Workspace Dashboard (1)
+        ("/api/v1/dashboard/overview", "get"),
+
+        // BranchLocal Self-Enrollment & Local Node Control (4)
+        ("/api/v1/local-node/status", "get"),
+        ("/api/v1/local-node/activate", "post"),
+        ("/api/v1/local-node/sync-now", "post"),
+        ("/api/v1/local-node/reset", "post")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
@@ -250,7 +264,9 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             typeof(SalesPaymentStatus),
             typeof(SalesReturnStatus),
             typeof(SalesRefundStatus),
-            typeof(ReturnDisposition)
+            typeof(ReturnDisposition),
+            typeof(InventoryStockStatusFilter),
+            typeof(BarcodeFormatType)
         })
         {
             var enumSchema = schemas.GetProperty(enumType.Name);
@@ -453,8 +469,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Contains("supplier.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("purchase-order.json", rootReadme, StringComparison.Ordinal);
         Assert.Contains("vendor-return.json", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("25 body-bearing", rootReadme, StringComparison.Ordinal);
-        Assert.Contains("25 body-bearing", rootFrontendMd, StringComparison.Ordinal);
+        Assert.Contains("27 body-bearing", rootReadme, StringComparison.Ordinal);
+        Assert.Contains("27 body-bearing", rootFrontendMd, StringComparison.Ordinal);
 
         // 4. GA-018, GA-031, GA-032, GA-033, GA-047, GA-048: Full OpenAPI parity between openapi.v1.json and root openapi.erp.yaml
         var v1Node = JsonNode.Parse(await File.ReadAllTextAsync(Path.Combine(backendContractsDir, "openapi.v1.json")))!.AsObject();
@@ -466,7 +482,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Equal(ExpectedLiveEndpoints.Length, erpPaths.Sum(p => p.Value!.AsObject().Count(m => m.Key is "get" or "post" or "put" or "patch" or "delete")));
 
         var stage1Count = 0;
-        var stage2Count = 0;
+        var stage2CoreCount = 0;
+        var stage2LocalNodeCount = 0;
         var created201Count = 0;
 
         foreach (var (path, method) in ExpectedLiveEndpoints)
@@ -475,8 +492,10 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             var opErp = erpPaths[path]![method]!.AsObject();
 
             var xStage = opErp["x-stage"]!.GetValue<long>();
+            var xSurface = opErp["x-surface"]?.GetValue<string>();
             if (xStage == 1) stage1Count++;
-            else if (xStage == 2) stage2Count++;
+            else if (xStage == 2 && string.Equals(xSurface, "local-node", StringComparison.Ordinal)) stage2LocalNodeCount++;
+            else if (xStage == 2) stage2CoreCount++;
             else Assert.Fail($"Unexpected x-stage={xStage} on {method} {path}");
 
             // Parameters parity (GA-032)
@@ -505,8 +524,22 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         }
 
         Assert.Equal(48, stage1Count);
-        Assert.Equal(18, stage2Count);
+        Assert.Equal(24, stage2CoreCount);
+        Assert.Equal(4, stage2LocalNodeCount);
         Assert.Equal(13, created201Count);
+
+        // Local-node setup endpoints are strictly BranchLocal-only.
+        foreach (var (localPath, localMethod) in new[]
+        {
+            ("/api/v1/local-node/status", "get"),
+            ("/api/v1/local-node/activate", "post"),
+            ("/api/v1/local-node/sync-now", "post"),
+            ("/api/v1/local-node/reset", "post")
+        })
+        {
+            Assert.Equal("BranchLocal", erpPaths[localPath]![localMethod]!["x-runtime"]!.GetValue<string>());
+            Assert.Equal("local-node", erpPaths[localPath]![localMethod]!["x-surface"]!.GetValue<string>());
+        }
 
         // GA-031: All 5 canonical GET routes include CanonicalReader
         foreach (var canonicalReadPath in new[]

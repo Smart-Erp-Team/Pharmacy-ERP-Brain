@@ -412,7 +412,7 @@ public sealed class SalesCheckoutAndReturnValidatorTests
             (paymentDto, ["payment_id", "organization_id", "branch_id", "invoice_id", "received_by_employee_id", "amount_due", "cash_tendered_amount", "change_amount", "method", "idempotency_key", "paid_at", "note"]),
             (completedLineDto, ["invoice_line_id", "source_order_line_id", "product_id", "product_uom_id", "entered_qty", "conversion_snapshot", "quantity_base", "unit_price_snapshot", "discount_amount", "tax_rate_snapshot", "tax_amount", "net_amount", "line_total", "unit_cost_snapshot"]),
             (completeResultDto, ["sales_order_id", "order_no", "order_status", "completed_at", "invoice_id", "invoice_no", "invoice_status", "payment_status", "currency_code", "subtotal", "discount_total", "tax_total", "grand_total", "paid_amount", "refunded_amount", "issued_at", "payment", "inventory_txn_id", "inventory_txn_no", "lines"]),
-            (returnLineReq, ["invoice_line_id", "quantity_base", "disposition"]),
+            (returnLineReq, ["invoice_line_id", "quantity_base", "disposition", "entered_uom_id", "entered_qty"]),
             (createReturnReq, ["invoice_id", "reason_code", "lines", "approved_by_employee_id", "refund_method", "issue_cash_refund", "idempotency_key"]),
             (returnLineDto, ["return_line_id", "invoice_line_id", "product_id", "batch_id", "destination_location_id", "quantity_base", "refund_amount", "disposition"]),
             (refundDto, ["refund_id", "sales_return_id", "invoice_id", "branch_id", "processed_by_employee_id", "amount", "method", "idempotency_key", "refunded_at"]),

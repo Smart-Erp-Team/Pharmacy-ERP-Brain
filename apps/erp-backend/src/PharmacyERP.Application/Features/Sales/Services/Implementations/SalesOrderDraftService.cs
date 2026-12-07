@@ -252,7 +252,9 @@ public sealed class SalesOrderDraftService : ISalesOrderDraftService
             || !_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId == Guid.Empty
             || !_currentUser.EmployeeId.HasValue || _currentUser.EmployeeId == Guid.Empty)
             return Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
-        if (_currentUser.Role != UserRole.Cashier.ToString() && _currentUser.Role != UserRole.Admin.ToString())
+        if (_currentUser.Role != UserRole.Cashier.ToString()
+            && _currentUser.Role != UserRole.Pharmacist.ToString()
+            && _currentUser.Role != UserRole.Admin.ToString())
             return Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
         if (branchId.HasValue && !_currentUser.CanAccessBranch(branchId.Value))
             return Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);

@@ -52,4 +52,24 @@ public partial class SalesReturnsController
         var result = await queryService.GetReturnByIdAsync(id, ct);
         return ApiResultMapper.ToActionResult(this, result, currentUser.TraceId);
     }
+
+    /// <summary>
+    /// Lists non-PII active Admin and Pharmacist employees authorized to approve sales returns at a branch,
+    /// excluding the authenticated caller's own employee ID to enforce separation of duties upfront.
+    /// </summary>
+    [HttpGet("eligible-approvers")]
+    [Authorize(Policy = AuthorizationPolicyNames.SalesReadAccess)]
+    [ProducesResponseType(typeof(IReadOnlyList<EligibleReturnApproverDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> GetEligibleApprovers(
+        [FromQuery(Name = "branch_id")] Guid branchId,
+        [FromServices] ISalesReturnQueryService queryService = null!,
+        [FromServices] ICurrentUser currentUser = null!,
+        CancellationToken ct = default)
+    {
+        var result = await queryService.GetEligibleApproversAsync(branchId, ct);
+        return ApiResultMapper.ToActionResult(this, result, currentUser.TraceId);
+    }
 }
