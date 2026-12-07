@@ -175,12 +175,7 @@ public class InventoryTxn
          decimal quantityDeltaBase,
          decimal unitCostBase)
     {
-        EnsureDraft();
-
-        var line = InventoryTxnLine.Create(
-            organizationId: OrganizationId,
-            inventoryTxnId: InventoryTxnId,
-            branchId: BranchId,
+        AddLineCore(
             productId: productId,
             locationId: locationId,
             batchId: batchId,
@@ -188,10 +183,7 @@ public class InventoryTxn
             enteredQty: enteredQty,
             conversionSnapshot: conversionSnapshot,
             quantityDeltaBase: quantityDeltaBase,
-            unitCostBase: unitCostBase,
-            transactionType: TransactionType);
-
-        Lines.Add(line);
+            unitCostBase: unitCostBase);
     }
 
     /// <summary>
@@ -208,6 +200,70 @@ public class InventoryTxn
         decimal unitCostBase,
         Guid? salesOrderLineId,
         Guid? salesReturnLineId = null,
+        Guid? inventoryTxnLineId = null)
+    {
+        AddLineCore(
+            productId: productId,
+            locationId: locationId,
+            batchId: batchId,
+            productUomId: productUomId,
+            enteredQty: enteredQty,
+            conversionSnapshot: conversionSnapshot,
+            quantityDeltaBase: quantityDeltaBase,
+            unitCostBase: unitCostBase,
+            salesOrderLineId: salesOrderLineId,
+            salesReturnLineId: salesReturnLineId,
+            inventoryTxnLineId: inventoryTxnLineId);
+    }
+
+    /// <summary>
+    /// Creates and appends a purchasing- or cross-module-linked ledger line with optional explicit identifier
+    /// for deterministic sync replay and purchasing receipt/return traceability.
+    /// </summary>
+    public void AddLine(
+        Guid productId,
+        Guid locationId,
+        Guid batchId,
+        Guid productUomId,
+        decimal enteredQty,
+        decimal conversionSnapshot,
+        decimal quantityDeltaBase,
+        decimal unitCostBase,
+        Guid? salesOrderLineId,
+        Guid? salesReturnLineId,
+        Guid? purchaseOrderLineId,
+        Guid? vendorReturnLineId = null,
+        Guid? inventoryTxnLineId = null)
+    {
+        AddLineCore(
+            productId: productId,
+            locationId: locationId,
+            batchId: batchId,
+            productUomId: productUomId,
+            enteredQty: enteredQty,
+            conversionSnapshot: conversionSnapshot,
+            quantityDeltaBase: quantityDeltaBase,
+            unitCostBase: unitCostBase,
+            salesOrderLineId: salesOrderLineId,
+            salesReturnLineId: salesReturnLineId,
+            purchaseOrderLineId: purchaseOrderLineId,
+            vendorReturnLineId: vendorReturnLineId,
+            inventoryTxnLineId: inventoryTxnLineId);
+    }
+
+    private void AddLineCore(
+        Guid productId,
+        Guid locationId,
+        Guid batchId,
+        Guid productUomId,
+        decimal enteredQty,
+        decimal conversionSnapshot,
+        decimal quantityDeltaBase,
+        decimal unitCostBase,
+        Guid? salesOrderLineId = null,
+        Guid? salesReturnLineId = null,
+        Guid? purchaseOrderLineId = null,
+        Guid? vendorReturnLineId = null,
         Guid? inventoryTxnLineId = null)
     {
         EnsureDraft();
@@ -227,6 +283,8 @@ public class InventoryTxn
             transactionType: TransactionType,
             salesOrderLineId: salesOrderLineId,
             salesReturnLineId: salesReturnLineId,
+            purchaseOrderLineId: purchaseOrderLineId,
+            vendorReturnLineId: vendorReturnLineId,
             inventoryTxnLineId: inventoryTxnLineId);
 
         Lines.Add(line);
