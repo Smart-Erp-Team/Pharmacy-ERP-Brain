@@ -921,4 +921,107 @@ describe('EmployeesPage', () => {
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
   });
+
+  it('keeps previous rows and empty state mounted without skeleton flash during slow searches, and delays aria-busy past 150ms', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+
+      let releaseSearch: (() => void) | null = null;
+      let gatedSearch: string | null = null;
+      let sawGatedRequest = false;
+
+      server.use(
+        http.get('*/api/v1/employees', async ({ request }) => {
+          const url = new URL(request.url);
+          const search = url.searchParams.get('search');
+          if (gatedSearch !== null && search === gatedSearch) {
+            sawGatedRequest = true;
+            await new Promise<void>((resolve) => {
+              releaseSearch = resolve;
+            });
+            return HttpResponse.json({
+              items: [],
+              page: 1,
+              page_size: 25,
+              total_count: 0,
+              next_cursor: null,
+            });
+          }
+          return undefined;
+        })
+      );
+
+      renderWithProviders(<EmployeesPage />);
+      expect(await screen.findByText('Omar Khaled')).toBeDefined();
+
+      const searchInput = screen.getByLabelText('Search employees');
+      gatedSearch = 'omd';
+      await user.type(searchInput, 'omd');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawGatedRequest).toBe(true);
+      });
+
+      // Previous rows remain mounted with zero skeleton flash and no premature aria-busy (<150ms)
+      expect(screen.getByText('Omar Khaled')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+      expect(
+        screen
+          .getByRole('table')
+          .parentElement?.parentElement?.getAttribute('aria-busy')
+      ).toBeNull();
+
+      // After 150ms, subtle updating cue activates while keeping rows mounted
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(160);
+      });
+      expect(screen.getByText('Omar Khaled')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+      expect(
+        screen
+          .getByRole('table')
+          .parentElement?.parentElement?.getAttribute('aria-busy')
+      ).toBe('true');
+
+      // Resolving the search swaps cleanly to EmptyState without any skeleton in between
+      await act(async () => {
+        releaseSearch?.();
+      });
+      expect(
+        await screen.findByText('No employees match your filters')
+      ).toBeDefined();
+
+      // Typing another slow character from EmptyState keeps EmptyState mounted with zero skeleton flash
+      sawGatedRequest = false;
+      releaseSearch = null;
+      gatedSearch = 'omdd';
+      await user.type(searchInput, 'd');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawGatedRequest).toBe(true);
+      });
+      expect(screen.getByText('No employees match your filters')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+
+      await act(async () => {
+        releaseSearch?.();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

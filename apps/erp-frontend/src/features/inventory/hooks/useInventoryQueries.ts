@@ -1,5 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
-import { fetchAllPages } from '../../../lib/api/pagination';
+import {
+  fetchAllPages,
+  keepPreviousDataForSameBranch,
+} from '../../../lib/api/pagination';
 import {
   getInventorySummary,
   listInventoryBalances,
@@ -132,6 +135,7 @@ export function useInventoryTransactionsQuery(
   return useQuery({
     queryKey: inventoryKeys.transactionList(queryParams),
     queryFn: () => listInventoryTransactions(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }

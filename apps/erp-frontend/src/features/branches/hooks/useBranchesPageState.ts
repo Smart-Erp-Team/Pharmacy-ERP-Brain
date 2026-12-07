@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import type { Branch, EnrollmentToken } from '../../../types/api';
@@ -56,6 +57,29 @@ export function useBranchesPageState() {
     include_inactive: statusFilter === 'all',
     ...(debouncedSearch.length > 0 ? { search: debouncedSearch } : {}),
   });
+  const isUpdating = useDelayedLoading(branchesQuery.isPlaceholderData);
+  const queryErrorMessage = branchesQuery.isError
+    ? branchesQuery.error instanceof ApiClientError
+      ? branchesQuery.error.message
+      : 'Unable to load branches.'
+    : null;
+  const accessNotice =
+    runtime !== 'Cloud'
+      ? {
+          title: 'Read-only mode',
+          body: 'Branch changes and enrollment tokens require the Cloud deployment.',
+        }
+      : !isAdmin
+        ? {
+            title: 'Read-only access',
+            body: 'Only administrators can create, edit, or issue enrollment tokens for branches.',
+          }
+        : branchScope === 'ASSIGNED'
+          ? {
+              title: 'Assigned branch scope',
+              body: 'You can edit and issue enrollment tokens for your assigned branches. Creating branches or changing branch active status requires organization-wide (ALL) access.',
+            }
+          : null;
   const patchBranchMutation = usePatchBranchMutation();
   const enrollmentTokenMutation = useCreateEnrollmentTokenMutation();
 
@@ -161,6 +185,9 @@ export function useBranchesPageState() {
     page: effectivePage,
     branches: branchesQuery.data?.items ?? [],
     branchesQuery,
+    isUpdating,
+    queryErrorMessage,
+    accessNotice,
     formModalState,
     setFormModalState,
     tokenModalState,

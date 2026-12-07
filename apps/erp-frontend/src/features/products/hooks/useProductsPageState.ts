@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -187,6 +188,7 @@ export function useProductsPageState(
     category_id: selectedCategoryId || undefined,
     include_inactive: includeInactive,
   });
+  const isProductsUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
 
   const patchProductMutation = usePatchProductMutation();
 
@@ -373,6 +375,7 @@ export function useProductsPageState(
     products,
     categoriesQuery,
     productsQuery,
+    isProductsUpdating,
     categoryModalState,
     setCategoryModalState,
     openCreateCategoryModal,

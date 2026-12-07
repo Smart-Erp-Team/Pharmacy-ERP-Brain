@@ -1,6 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -26,6 +27,7 @@ export interface UsersTableProps {
   getBranchAccessDisplay: (user: User) => BranchAccessDisplay;
   referenceNowMs: number;
   isLoading: boolean;
+  isUpdating?: boolean;
   errorMessage: string | null;
   togglingUserIds: readonly string[];
   hasActiveFilters: boolean;
@@ -47,26 +49,14 @@ const COLUMNS = [
   { label: 'Actions', skeleton: 'h-8 w-56' },
 ] as const;
 
-export function UsersTable({
-  users,
-  currentUserId,
-  canWrite,
-  canManageUser,
-  getEmployeeDisplay,
-  getBranchAccessDisplay,
-  referenceNowMs,
-  isLoading,
-  errorMessage,
-  togglingUserIds,
-  hasActiveFilters,
-  onRetry,
-  onResetFilters,
-  onAddUser,
-  onEdit,
-  onResetPassword,
-  onRevokeSessions,
-  onToggleActive,
-}: UsersTableProps) {
+export function UsersTable(props: UsersTableProps) {
+  const { users, currentUserId, canWrite, canManageUser } = props;
+  const {
+    isLoading,
+    isUpdating = false,
+    errorMessage,
+    togglingUserIds,
+  } = props;
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
@@ -87,7 +77,7 @@ export function UsersTable({
         <Alert variant="danger" title="Could not load user accounts">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" onClick={props.onRetry}>
               Retry
             </Button>
           </div>
@@ -117,39 +107,39 @@ export function UsersTable({
     );
   }
 
-  if (users.length === 0) {
-    return (
-      <UsersTableEmptyState
-        hasActiveFilters={hasActiveFilters}
-        canWrite={canWrite}
-        onResetFilters={onResetFilters}
-        onAddUser={onAddUser}
-      />
-    );
-  }
-
   return (
-    <Table>
-      {headers}
-      <TableBody>
-        {users.map((user) => (
-          <UserTableRow
-            key={user.user_id}
-            user={user}
-            employeeDisplay={getEmployeeDisplay(user.employee_id)}
-            branchAccessDisplay={getBranchAccessDisplay(user)}
-            referenceNowMs={referenceNowMs}
-            isSelf={currentUserId === user.user_id}
-            canWrite={canWrite}
-            canManage={canManageUser(user)}
-            isToggling={togglingUserIds.includes(user.user_id)}
-            onEdit={onEdit}
-            onResetPassword={onResetPassword}
-            onRevokeSessions={onRevokeSessions}
-            onToggleActive={onToggleActive}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <UpdatingSurface isUpdating={isUpdating}>
+      {users.length === 0 ? (
+        <UsersTableEmptyState
+          hasActiveFilters={props.hasActiveFilters}
+          canWrite={canWrite}
+          onResetFilters={props.onResetFilters}
+          onAddUser={props.onAddUser}
+        />
+      ) : (
+        <Table>
+          {headers}
+          <TableBody>
+            {users.map((user) => (
+              <UserTableRow
+                key={user.user_id}
+                user={user}
+                employeeDisplay={props.getEmployeeDisplay(user.employee_id)}
+                branchAccessDisplay={props.getBranchAccessDisplay(user)}
+                referenceNowMs={props.referenceNowMs}
+                isSelf={currentUserId === user.user_id}
+                canWrite={canWrite}
+                canManage={canManageUser(user)}
+                isToggling={togglingUserIds.includes(user.user_id)}
+                onEdit={props.onEdit}
+                onResetPassword={props.onResetPassword}
+                onRevokeSessions={props.onRevokeSessions}
+                onToggleActive={props.onToggleActive}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </UpdatingSurface>
   );
 }

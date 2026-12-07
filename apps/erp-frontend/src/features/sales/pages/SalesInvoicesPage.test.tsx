@@ -652,4 +652,105 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       vi.useRealTimers();
     }
   });
+
+  it('keeps previous rows without skeleton flash during same-branch search, but clears immediately when switching branches', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+      setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+      await signInAs('admin@medcare.test');
+
+      let releaseSearch: (() => void) | null = null;
+      let releaseBranchSwitch: (() => void) | null = null;
+      let sawSearchGate = false;
+      let sawBranchGate = false;
+
+      server.use(
+        http.get('*/api/v1/sales-invoices', async ({ request }) => {
+          const url = new URL(request.url);
+          const invoiceNo = url.searchParams.get('invoice_no');
+          const branchId = url.searchParams.get('branch_id');
+          if (invoiceNo === 'INV-PENDING') {
+            sawSearchGate = true;
+            await new Promise<void>((resolve) => {
+              releaseSearch = resolve;
+            });
+            return HttpResponse.json({
+              items: [],
+              page: 1,
+              page_size: 25,
+              total_count: 0,
+              next_cursor: null,
+            });
+          }
+          if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA && !invoiceNo) {
+            sawBranchGate = true;
+            await new Promise<void>((resolve) => {
+              releaseBranchSwitch = resolve;
+            });
+            return undefined;
+          }
+          return undefined;
+        })
+      );
+
+      renderInvoicesRoute(
+        <SalesInvoicesPage
+          invoicesPath="/sales-invoices"
+          buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+          returnsPath="/sales-returns"
+        />
+      );
+
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+
+      // Same-branch invoice search keeps previous Downtown rows mounted (no skeleton flash)
+      const invoiceInput = screen.getByLabelText(/invoice number/i);
+      await user.type(invoiceInput, 'INV-PENDING');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawSearchGate).toBe(true);
+      });
+      expect(screen.getByText('INV-MED-DT-0001')).toBeTruthy();
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        releaseSearch?.();
+      });
+      expect(
+        await screen.findByText(/no matching sales invoices/i)
+      ).toBeTruthy();
+
+      // Clear search to restore Downtown invoices, then switch branch to Alexandria
+      await user.clear(invoiceInput);
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+
+      await user.selectOptions(
+        screen.getByLabelText(/^branch$/i),
+        MOCK_BRANCH_IDS.ALEXANDRIA
+      );
+      await waitFor(() => {
+        expect(sawBranchGate).toBe(true);
+      });
+
+      // Switching branches MUST NOT leak Downtown invoices under Alexandria
+      expect(screen.queryByText('INV-MED-DT-0001')).toBeNull();
+      expect(
+        screen.getByRole('status', { name: 'Loading sales invoices' })
+      ).toBeTruthy();
+
+      await act(async () => {
+        releaseBranchSwitch?.();
+      });
+      expect(await screen.findByText('INV-MED-ALX-0001')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

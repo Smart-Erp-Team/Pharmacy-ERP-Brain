@@ -3,6 +3,7 @@ import { toast } from 'react-toastify';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -50,6 +51,7 @@ export function useEmployeesPageState() {
     include_inactive: statusFilter === 'all',
     search: debouncedSearch || undefined,
   });
+  const isUpdating = useDelayedLoading(employeesQuery.isPlaceholderData);
 
   const patchEmployeeMutation = usePatchEmployeeMutation();
 
@@ -164,6 +166,7 @@ export function useEmployeesPageState() {
     branchesQuery,
     employees,
     employeesQuery,
+    isUpdating,
     formModalState,
     setFormModalState,
     togglingEmployeeId,

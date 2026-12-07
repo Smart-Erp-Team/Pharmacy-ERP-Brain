@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canReadSales } from '../../../lib/auth/permissions';
 import {
   DEFAULT_PAGE,
@@ -65,7 +66,6 @@ export function SalesInvoicesPage({
     setPageState({ scope, page: DEFAULT_PAGE });
   }
   const page = pageState.scope === scope ? pageState.page : DEFAULT_PAGE;
-
   const branchesQuery = useAllBranchesQuery(
     { include_inactive: false },
     { enabled: canRead && showBranchFilter }
@@ -78,11 +78,11 @@ export function SalesInvoicesPage({
     () => buildBranchOptions(branchesQuery.data ?? [], branchNameById),
     [branchesQuery.data, branchNameById]
   );
-
   const invoicesQuery = useSalesInvoicesQuery(
     buildInvoicesQueryParams(page, queryFilters, effectiveBranchId),
     { enabled: canRead }
   );
+  const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
 
   if (!canRead) {
     return (
@@ -127,6 +127,8 @@ export function SalesInvoicesPage({
           invoices={pageData?.items ?? []}
           branchNameById={branchNameById}
           isLoading={invoicesQuery.isPending}
+          isUpdating={isUpdating}
+          isPaginationDisabled={invoicesQuery.isPlaceholderData}
           errorMessage={formatInvoicesError(
             invoicesQuery.isError,
             invoicesQuery.error

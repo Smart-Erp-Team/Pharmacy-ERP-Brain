@@ -1,6 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -17,6 +18,7 @@ export interface EmployeesTableProps {
   employees: readonly Employee[];
   getBranchLabel: (branchId: string) => string;
   isLoading: boolean;
+  isUpdating?: boolean;
   errorMessage: string | null;
   togglingEmployeeId: string | null;
   hasActiveFilters: boolean;
@@ -43,6 +45,7 @@ export function EmployeesTable({
   employees,
   getBranchLabel,
   isLoading,
+  isUpdating = false,
   errorMessage,
   togglingEmployeeId,
   hasActiveFilters,
@@ -103,33 +106,33 @@ export function EmployeesTable({
     );
   }
 
-  if (employees.length === 0) {
-    return (
-      <EmployeesTableEmptyState
-        hasActiveFilters={hasActiveFilters}
-        canWrite={canWrite}
-        onResetFilters={onResetFilters}
-        onAddEmployee={onAddEmployee}
-      />
-    );
-  }
-
   return (
-    <Table>
-      {headers}
-      <TableBody>
-        {employees.map((employee) => (
-          <EmployeeTableRow
-            key={employee.employee_id}
-            employee={employee}
-            branchLabel={getBranchLabel(employee.branch_id)}
-            isToggling={togglingEmployeeId === employee.employee_id}
-            canWrite={canWrite}
-            onEdit={onEdit}
-            onToggleActive={onToggleActive}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <UpdatingSurface isUpdating={isUpdating}>
+      {employees.length === 0 ? (
+        <EmployeesTableEmptyState
+          hasActiveFilters={hasActiveFilters}
+          canWrite={canWrite}
+          onResetFilters={onResetFilters}
+          onAddEmployee={onAddEmployee}
+        />
+      ) : (
+        <Table>
+          {headers}
+          <TableBody>
+            {employees.map((employee) => (
+              <EmployeeTableRow
+                key={employee.employee_id}
+                employee={employee}
+                branchLabel={getBranchLabel(employee.branch_id)}
+                isToggling={togglingEmployeeId === employee.employee_id}
+                canWrite={canWrite}
+                onEdit={onEdit}
+                onToggleActive={onToggleActive}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </UpdatingSurface>
   );
 }

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { fetchAllPages } from '../../../lib/api/pagination';
 import {
   getProduct,
@@ -52,6 +52,7 @@ export function useProductsQuery(
   return useQuery({
     queryKey: productsKeys.list(params),
     queryFn: () => listProducts(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }

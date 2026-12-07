@@ -1,5 +1,10 @@
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   getStableAttemptKey,
   type AttemptKeyRecord,
@@ -29,6 +34,7 @@ export function useEmployeesQuery(
   return useQuery({
     queryKey: employeesKeys.list(params),
     queryFn: () => listEmployees(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }

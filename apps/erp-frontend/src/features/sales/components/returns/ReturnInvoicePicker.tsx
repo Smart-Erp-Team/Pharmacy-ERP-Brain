@@ -5,6 +5,7 @@ import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -16,6 +17,7 @@ import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
 } from '../../../../lib/api/pagination';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useSalesInvoicesQuery } from '../../hooks/useSalesInvoices';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { ReturnInvoicePickerRow } from './ReturnInvoicePickerRow';
@@ -45,7 +47,7 @@ export function ReturnInvoicePicker({
     },
     { enabled: Boolean(normalizedBranchId) }
   );
-
+  const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
   if (!normalizedBranchId) {
     return (
       <EmptyState
@@ -54,7 +56,6 @@ export function ReturnInvoicePicker({
       />
     );
   }
-
   if (invoicesQuery.isPending) {
     return (
       <div
@@ -69,17 +70,15 @@ export function ReturnInvoicePicker({
       </div>
     );
   }
-
   if (invoicesQuery.isError) {
+    const message = formatSalesReturnQueryError(
+      invoicesQuery.error,
+      'Unable to load invoices for the active branch.'
+    );
     return (
       <Alert variant="danger" title="Could not load branch invoices">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {formatSalesReturnQueryError(
-              invoicesQuery.error,
-              'Unable to load invoices for the active branch.'
-            )}
-          </span>
+          <span>{message}</span>
           <Button
             variant="secondary"
             onClick={() => void invoicesQuery.refetch()}
@@ -90,7 +89,6 @@ export function ReturnInvoicePicker({
       </Alert>
     );
   }
-
   const pageData = invoicesQuery.data;
   const invoices = pageData.items;
   const hasNextPage = hasNextNumberedPage(pageData);
@@ -110,31 +108,32 @@ export function ReturnInvoicePicker({
       />
     );
   }
-
   return (
     <section aria-label="Branch invoices" className="flex flex-col gap-3">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Invoice No</TableHead>
-            <TableHead>Issued At</TableHead>
-            <TableHead>Payment Status</TableHead>
-            <TableHead numeric>Grand Total</TableHead>
-            <TableHead numeric>Refunded</TableHead>
-            <TableHead numeric>Action</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {invoices.map((invoice) => (
-            <ReturnInvoicePickerRow
-              key={invoice.invoice_id}
-              invoice={invoice}
-              buildInvoiceDetailPath={buildInvoiceDetailPath}
-              onSelectInvoice={onSelectInvoice}
-            />
-          ))}
-        </TableBody>
-      </Table>
+      <UpdatingSurface isUpdating={isUpdating}>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Invoice No</TableHead>
+              <TableHead>Issued At</TableHead>
+              <TableHead>Payment Status</TableHead>
+              <TableHead numeric>Grand Total</TableHead>
+              <TableHead numeric>Refunded</TableHead>
+              <TableHead numeric>Action</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {invoices.map((invoice) => (
+              <ReturnInvoicePickerRow
+                key={invoice.invoice_id}
+                invoice={invoice}
+                buildInvoiceDetailPath={buildInvoiceDetailPath}
+                onSelectInvoice={onSelectInvoice}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      </UpdatingSurface>
       {invoices.length === 0 && <p>No invoices on this page.</p>}
       {(page > 1 || hasNextPage) && (
         <Pagination
@@ -142,6 +141,7 @@ export function ReturnInvoicePicker({
           pageSize={pageData.page_size}
           itemCount={pageData.total_count}
           hasNextPage={hasNextPage}
+          isDisabled={invoicesQuery.isPlaceholderData}
           onPageChange={setPage}
         />
       )}

@@ -1,6 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -16,6 +17,7 @@ import { BranchTableRow } from './BranchTableRow';
 export interface BranchesTableProps {
   branches: readonly Branch[];
   isLoading: boolean;
+  isUpdating?: boolean;
   errorMessage: string | null;
   togglingBranchId: string | null;
   hasActiveFilters: boolean;
@@ -52,31 +54,19 @@ function renderHeaders(columns: readonly { label: string }[]) {
   );
 }
 
-export function BranchesTable({
-  branches,
-  isLoading,
-  errorMessage,
-  togglingBranchId,
-  hasActiveFilters,
-  canCreateBranch,
-  canToggleBranchStatus,
-  canEditBranch,
-  canIssueEnrollmentToken,
-  showActionsWhileLoading,
-  onRetry,
-  onResetFilters,
-  onAddBranch,
-  onEdit,
-  onToggleActive,
-  onGenerateToken,
-}: BranchesTableProps) {
+export function BranchesTable(props: BranchesTableProps) {
+  const { branches, isLoading, isUpdating = false, errorMessage } = props;
+  const { togglingBranchId, hasActiveFilters, canCreateBranch } = props;
+  const { canToggleBranchStatus, canEditBranch, canIssueEnrollmentToken } =
+    props;
+
   if (errorMessage) {
     return (
       <div className="p-6">
         <Alert variant="danger" title="Could not load branches">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" onClick={props.onRetry}>
               Retry
             </Button>
           </div>
@@ -86,7 +76,7 @@ export function BranchesTable({
   }
 
   if (isLoading) {
-    const skeletonColumns = showActionsWhileLoading
+    const skeletonColumns = props.showActionsWhileLoading
       ? BRANCH_COLUMNS
       : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');
     return (
@@ -107,17 +97,6 @@ export function BranchesTable({
     );
   }
 
-  if (branches.length === 0) {
-    return (
-      <BranchesTableEmptyState
-        hasActiveFilters={hasActiveFilters}
-        canCreateBranch={canCreateBranch}
-        onResetFilters={onResetFilters}
-        onAddBranch={onAddBranch}
-      />
-    );
-  }
-
   const showActionsColumn = branches.some(
     (branch) =>
       canEditBranch(branch.branch_id) ||
@@ -128,24 +107,35 @@ export function BranchesTable({
     : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');
 
   return (
-    <Table>
-      {renderHeaders(visibleColumns)}
-      <TableBody>
-        {branches.map((branch) => (
-          <BranchTableRow
-            key={branch.branch_id}
-            branch={branch}
-            isToggling={togglingBranchId === branch.branch_id}
-            canToggleStatus={canToggleBranchStatus}
-            canEdit={canEditBranch(branch.branch_id)}
-            canIssueToken={canIssueEnrollmentToken(branch.branch_id)}
-            showActionsColumn={showActionsColumn}
-            onEdit={onEdit}
-            onToggleActive={onToggleActive}
-            onGenerateToken={onGenerateToken}
-          />
-        ))}
-      </TableBody>
-    </Table>
+    <UpdatingSurface isUpdating={isUpdating}>
+      {branches.length === 0 ? (
+        <BranchesTableEmptyState
+          hasActiveFilters={hasActiveFilters}
+          canCreateBranch={canCreateBranch}
+          onResetFilters={props.onResetFilters}
+          onAddBranch={props.onAddBranch}
+        />
+      ) : (
+        <Table>
+          {renderHeaders(visibleColumns)}
+          <TableBody>
+            {branches.map((branch) => (
+              <BranchTableRow
+                key={branch.branch_id}
+                branch={branch}
+                isToggling={togglingBranchId === branch.branch_id}
+                canToggleStatus={canToggleBranchStatus}
+                canEdit={canEditBranch(branch.branch_id)}
+                canIssueToken={canIssueEnrollmentToken(branch.branch_id)}
+                showActionsColumn={showActionsColumn}
+                onEdit={props.onEdit}
+                onToggleActive={props.onToggleActive}
+                onGenerateToken={props.onGenerateToken}
+              />
+            ))}
+          </TableBody>
+        </Table>
+      )}
+    </UpdatingSurface>
   );
 }

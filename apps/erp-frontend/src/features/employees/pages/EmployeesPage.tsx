@@ -25,6 +25,7 @@ export function EmployeesPage() {
     branchesQuery,
     employees,
     employeesQuery,
+    isUpdating,
     formModalState,
     setFormModalState,
     togglingEmployeeId,
@@ -88,6 +89,7 @@ export function EmployeesPage() {
           employees={employees}
           getBranchLabel={getBranchLabel}
           isLoading={employeesQuery.isPending}
+          isUpdating={isUpdating}
           errorMessage={queryErrorMessage}
           togglingEmployeeId={togglingEmployeeId}
           hasActiveFilters={hasActiveFilters}
@@ -114,6 +116,7 @@ export function EmployeesPage() {
             pageSize={pageSize}
             itemCount={totalCount}
             hasNextPage={hasNextPage}
+            isDisabled={employeesQuery.isPlaceholderData}
             onPageChange={handlePageChange}
           />
         ) : null}

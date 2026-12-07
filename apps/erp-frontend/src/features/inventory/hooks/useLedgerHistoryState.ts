@@ -5,6 +5,7 @@ import {
 } from '../../../features/employees';
 import { useAllProductsQuery, type Product } from '../../../features/products';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { isInventoryTransactionType } from '../../../lib/api/catalogInventoryNormalizers';
 import { ApiClientError } from '../../../lib/api/client';
 import {
@@ -280,6 +281,7 @@ export function useLedgerHistoryState({
     },
     { enabled: canReadLedger }
   );
+  const isUpdating = useDelayedLoading(transactionsQuery.isPlaceholderData);
 
   const productsQuery = useAllProductsQuery(
     { include_inactive: true },
@@ -475,6 +477,7 @@ export function useLedgerHistoryState({
     pageSize,
     itemCount: totalCount,
     hasNextPage,
+    isDisabled: transactionsQuery.isPlaceholderData,
     onPageChange: handlePageChange,
   };
 
@@ -506,6 +509,7 @@ export function useLedgerHistoryState({
     detailModalProps,
     paginationProps,
     transactionsQuery,
+    isUpdating,
     retryList: () => void transactionsQuery.refetch(),
     listErrorMessage: transactionsQuery.isError
       ? formatInventoryApiError(

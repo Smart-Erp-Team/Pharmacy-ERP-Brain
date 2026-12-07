@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
@@ -64,6 +65,7 @@ export function SalesReturnsHistoryCard({
     page,
     page_size: DEFAULT_PAGE_SIZE,
   });
+  const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
 
   const items = returnsQuery.data?.items ?? [];
   const pageData = returnsQuery.data;
@@ -113,6 +115,7 @@ export function SalesReturnsHistoryCard({
         items={items}
         branchLabelsById={branchLabelsById}
         isPending={returnsQuery.isPending}
+        isUpdating={isUpdating}
         errorMessage={
           returnsQuery.isError
             ? formatSalesReturnQueryError(
@@ -134,6 +137,7 @@ export function SalesReturnsHistoryCard({
           pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
           itemCount={pageData.total_count}
           hasNextPage={hasNextPage}
+          isDisabled={returnsQuery.isPlaceholderData}
           onPageChange={(nextPage) =>
             setPaginationState({ scopeKey: filterScopeKey, page: nextPage })
           }
