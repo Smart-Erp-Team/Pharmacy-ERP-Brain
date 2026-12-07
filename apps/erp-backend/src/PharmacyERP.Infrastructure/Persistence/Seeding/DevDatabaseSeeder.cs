@@ -5,7 +5,7 @@ namespace PharmacyERP.Infrastructure.Persistence.Seeding;
 /// English-only multi-tenant pharmaceutical data while respecting PostgreSQL RLS and
 /// ledger/audit immutability triggers.
 /// </summary>
-public sealed class DevDatabaseSeeder
+public sealed partial class DevDatabaseSeeder
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<DevDatabaseSeeder> _logger;
@@ -37,16 +37,27 @@ public sealed class DevDatabaseSeeder
         if (await IsStage2AlreadySeededAsync(ct))
         {
             _logger.LogInformation("Stage 2 development seed data already exists; skipping Stage 2.");
+        }
+        else
+        {
+            _logger.LogInformation("Seeding realistic multi-tenant Stage 2 sales and sync development data into erp_db...");
+
+            await SeedStage2MedCareAsync(ct);
+            await SeedStage2AlNourAsync(ct);
+            await SeedStage2SyncCursorsOnlyAsync(DevSeedConstants.GreenLeafOrgId, "GREENLEAF", ct);
+
+            _logger.LogInformation("Stage 2 development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+        }
+
+        if (await IsMedCareRichExpansionAlreadySeededAsync(ct))
+        {
+            _logger.LogInformation("MEDCARE rich QA expansion seed data already exists; skipping expansion.");
             return;
         }
 
-        _logger.LogInformation("Seeding realistic multi-tenant Stage 2 sales and sync development data into erp_db...");
-
-        await SeedStage2MedCareAsync(ct);
-        await SeedStage2AlNourAsync(ct);
-        await SeedStage2SyncCursorsOnlyAsync(DevSeedConstants.GreenLeafOrgId, "GREENLEAF", ct);
-
-        _logger.LogInformation("Stage 2 development seed data completed cleanly across 3 tenants (MedCare, Al-Nour, GreenLeaf).");
+        _logger.LogInformation("Seeding MEDCARE rich QA expansion dataset into erp_db...");
+        await SeedMedCareRichExpansionAsync(ct);
+        _logger.LogInformation("MEDCARE rich QA expansion seed data completed cleanly.");
     }
 
     /// <summary>
