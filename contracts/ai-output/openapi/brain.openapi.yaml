@@ -1,0 +1,176 @@
+openapi: 3.1.0
+info:
+  title: ERP Brain API
+  version: 1.0.0-proposed
+  description: |
+    Read endpoints (Ibrahim; forecasts Mostafa), the proposal/approval flow and the assistant (Ahmed Emad),
+    and operations endpoints (Ibrahim). Revised 21 Oct 2026 for polling (D-23..D-28): pipeline status no
+    longer reports event-stream fields; recommendation, proposal, assistant, health and admin job endpoints added.
+    The Brain never writes ERP business state except through an approved proposal (D-11).
+    Errors use common/error.schema.json. Rules for errors, idempotency and tenancy:
+    contracts/internal/BRAIN_CONTRACTS.md sections 6 and 7.
+    Tenancy (D-34): the tenant is ONLY the verified JWT `tenant_id` claim (= ERP organization id). No endpoint
+    accepts a tenant in the path, query or body; every response contains only that tenant's data. A token whose
+    tenant is not `active` in the Brain's tenant registry gets 403 FORBIDDEN, detail TENANT_NOT_ACTIVE (D-46).
+    Grain (D-48): forecasts, insights and recommendations are per organization and product. There is no branch
+    or location dimension, and the Brain never sums branch stock.
+    Inventory (D-49, N-09): organization stock comes only from canonical.OrganizationInventory and is used only
+    when it passes the checks in BRAIN_CONTRACTS.md 7.13. While a tenant's inventory_source is "none" (the
+    default, Option D), or the stock fails a check, no create_purchase_order recommendation is produced.
+    Scopes (D-37), issued by the ERP Identity module from the user's ERP permissions (x-required-scope on
+    each operation; missing token 401, missing scope 403):
+      brain:read     every GET except /health and /admin/*, and POST /assistant/messages
+      agent:approve  POST /proposals/{id}/decision, and POST /recommendations/{id}/proposal [pending N-04]
+      brain:admin    GET /admin/jobs only. It grants no job execution and no ERP action.
+servers:
+  - url: http://brain-api:8000
+security:
+  - bearer: []
+paths:
+  /api/v1/brain/health:
+    get:
+      operationId: getHealth
+      x-required-scope: none
+      security: []
+      description: No auth. Used by the Docker healthcheck. 200 when status is ok or degraded, 503 when down.
+      responses:
+        '200': {description: Up, content: {application/json: {schema: {$ref: '../schemas/brain/health.schema.json'}}}}
+        '503': {description: Database unreachable, content: {application/json: {schema: {$ref: '../schemas/brain/health.schema.json'}}}}
+  /api/v1/brain/insights:
+    get:
+      operationId: listInsights
+      x-required-scope: brain:read
+      parameters:
+        - {name: entity_type, in: query, required: false, schema: {const: product}}
+        - {name: entity_id, in: query, required: false, schema: {type: string, format: uuid}}
+        - {name: severity, in: query, required: false, schema: {enum: [low, medium, high]}}
+      responses:
+        '200': {description: Insights, content: {application/json: {schema: {$ref: '../schemas/brain/insight_list.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/forecasts/{product_id}:
+    get:
+      operationId: getLatestForecast
+      x-required-scope: brain:read
+      parameters:
+        - {name: product_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200': {description: Latest forecast generation, content: {application/json: {schema: {$ref: '../schemas/brain/forecast.schema.json'}}}}
+        '404': {description: No forecast yet for this product (cold start before the first end-of-day run), content: {application/json: {schema: {$ref: '../schemas/common/error.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/recommendations:
+    get:
+      operationId: listRecommendations
+      x-required-scope: brain:read
+      parameters:
+        - {name: status, in: query, required: false, schema: {enum: [active, dismissed, superseded, expired], default: active}}
+        - {name: product_id, in: query, required: false, schema: {type: string, format: uuid}}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {description: 'Recommendations, newest first', content: {application/json: {schema: {$ref: '../schemas/brain/recommendation_list.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/recommendations/{recommendation_id}/proposal:
+    post:
+      operationId: createProposalFromRecommendation
+      x-required-scope: agent:approve
+      description: |
+        Deterministic proposal from an active create_purchase_order recommendation (D-18); no LLM, no body.
+        Idempotent: if a pending, approved or executing proposal already exists for this recommendation it is
+        returned with 200 instead of creating a second one. 409 CONFLICT if the recommendation is not active
+        or has expired. 422 VALIDATION_ERROR if its type is not create_purchase_order. One live proposal per
+        recommendation is also enforced by the database (D-30), so concurrent calls return the same proposal.
+        Branch (D-49): until N-10 defines the target branch of a draft PO, a tenant whose Canonical location
+        register lists more than one active location gets 409 CONFLICT with detail BRANCH_DECISION_REQUIRED and
+        no proposal is created. The recommendation itself stays visible. 503 DEPENDENCY_UNAVAILABLE if the location
+        register cannot be read (the Brain never guesses the location count).
+      parameters:
+        - {name: recommendation_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '201': {description: Proposal created, content: {application/json: {schema: {$ref: '../schemas/brain/action_proposal.schema.json'}}}}
+        '200': {description: Existing live proposal for this recommendation, content: {application/json: {schema: {$ref: '../schemas/brain/action_proposal.schema.json'}}}}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/proposals:
+    get:
+      operationId: listProposals
+      x-required-scope: brain:read
+      parameters:
+        - {name: status, in: query, required: false, schema: {enum: [pending, approved, rejected, expired, cancelled, executing, succeeded, failed], default: pending}}
+        - {$ref: '#/components/parameters/Limit'}
+      responses:
+        '200': {description: 'Proposals, newest first', content: {application/json: {schema: {$ref: '../schemas/brain/proposal_list.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/proposals/{proposal_id}:
+    get:
+      operationId: getProposal
+      x-required-scope: brain:read
+      parameters: [{$ref: '#/components/parameters/ProposalId'}]
+      responses:
+        '200': {description: Proposal, content: {application/json: {schema: {$ref: '../schemas/brain/action_proposal.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/proposals/{proposal_id}/decision:
+    post:
+      operationId: decideProposal
+      x-required-scope: agent:approve
+      description: |
+        Requires scope agent:approve. Approver = JWT sub. Hash mismatch, expired proposal or a conflicting
+        repeat decision returns 409 CONFLICT. On approval the Brain executes immediately with the proposal's
+        idempotency key and returns the result. A repeat of the SAME decision returns the stored result
+        (200 for approve, 204 for reject) and never calls the adapter twice.
+        Re-approval (D-43): a failed proposal whose latest attempt ended with an unknown outcome accepts a new
+        decision (the next approval round). Approval resends the same body with the same idempotency key, so a
+        PO that was already created is returned instead of duplicated. A failed proposal is never re-opened
+        without this new human decision.
+        Approval validity (D-44): an approval authorises execution for 24 h from the server time of that decision
+        (now() <= decided_at + 24 h); a re-approval starts its own 24 h. Starting an execution after that returns
+        409 CONFLICT and needs a new decision.
+      parameters: [{$ref: '#/components/parameters/ProposalId'}]
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '../schemas/brain/approval_request.schema.json'}}}
+      responses:
+        '200': {description: Decision recorded (and execution result when approved), content: {application/json: {schema: {$ref: '../schemas/brain/action_result.schema.json'}}}}
+        '204': {description: Rejection recorded; the adapter is never called}
+        '409': {$ref: '#/components/responses/Error'}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/assistant/messages:
+    post:
+      operationId: sendAssistantMessage
+      x-required-scope: brain:read
+      description: |
+        Optional conversational path (D-17, D-18). Works offline with reply.source = offline.
+        The assistant may create a proposal (same shape and rules as createProposalFromRecommendation) but
+        can never approve or execute one. Message text is never logged.
+      requestBody:
+        required: true
+        content: {application/json: {schema: {$ref: '../schemas/brain/assistant_request.schema.json'}}}
+      responses:
+        '200': {description: Reply, content: {application/json: {schema: {$ref: '../schemas/brain/assistant_reply.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/pipeline/status:
+    get:
+      operationId: getPipelineStatus
+      x-required-scope: brain:read
+      responses:
+        '200': {description: Freshness and health, content: {application/json: {schema: {$ref: '../schemas/brain/pipeline_status.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+  /api/v1/brain/admin/jobs:
+    get:
+      operationId: listJobStatus
+      x-required-scope: brain:admin
+      description: |
+        Scope brain:admin. Last status of every job from ingest.sync_checkpoint.
+        Manual runs use only the worker CLI `brain-worker run <job>` (D-38; it prints one JobRun JSON line,
+        schemas/brain/job_run.schema.json). There is deliberately no HTTP endpoint that starts a job.
+      responses:
+        '200': {description: Job states, content: {application/json: {schema: {$ref: '../schemas/brain/job_status_list.schema.json'}}}}
+        default: {$ref: '#/components/responses/Error'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer, bearerFormat: JWT}
+  parameters:
+    ProposalId: {name: proposal_id, in: path, required: true, schema: {type: string, format: uuid}}
+    Limit: {name: limit, in: query, required: false, schema: {type: integer, minimum: 1, maximum: 200, default: 50}}
+  responses:
+    Error:
+      description: Error envelope
+      content: {application/json: {schema: {$ref: '../schemas/common/error.schema.json'}}}

@@ -1,0 +1,5 @@
+services:
+  erp-backend:
+    environment:
+      ENROLLED_BRANCH_ID: ${ENROLLED_BRANCH_ID:-}
+      Sync__WorkerEnabled: ${SYNC_WORKER_ENABLED:-false}

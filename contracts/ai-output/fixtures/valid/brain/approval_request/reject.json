@@ -1,0 +1,8 @@
+{
+  "$schema_ref": "schemas/brain/approval_request.schema.json",
+  "document": {
+    "decision": "rejected",
+    "seen_arguments_sha256": "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce",
+    "reason_code": "stock_arriving"
+  }
+}

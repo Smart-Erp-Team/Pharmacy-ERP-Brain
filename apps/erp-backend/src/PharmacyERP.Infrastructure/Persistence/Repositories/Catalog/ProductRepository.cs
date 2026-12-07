@@ -52,6 +52,59 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
             .FirstOrDefaultAsync(p => p.OrganizationId == organizationId && p.ProductId == productId, ct);
     }
 
+    public async Task<Product?> GetActiveByBarcodeOrSkuCandidatesAsync(
+        Guid organizationId,
+        IReadOnlyCollection<string> barcodeCandidates,
+        string? skuCandidate,
+        CancellationToken ct = default)
+    {
+        var distinctBarcodes = barcodeCandidates
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        string? normalizedSkuLower = string.IsNullOrWhiteSpace(skuCandidate)
+            ? null
+            : skuCandidate.Trim().ToLowerInvariant();
+
+        if (distinctBarcodes.Count == 0 && normalizedSkuLower is null)
+        {
+            return null;
+        }
+
+        var matches = await _dbSet
+            .AsNoTrackingWithIdentityResolution()
+            .Include(p => p.Uoms)
+            .Include(p => p.Category)
+            .Where(p => p.OrganizationId == organizationId
+                && p.IsActive
+                && ((p.Barcode != null && distinctBarcodes.Contains(p.Barcode))
+                    || (normalizedSkuLower != null && p.Sku.ToLower() == normalizedSkuLower)))
+            .ToListAsync(ct);
+
+        if (matches.Count == 0)
+        {
+            return null;
+        }
+
+        foreach (var candidate in distinctBarcodes)
+        {
+            var barcodeMatch = matches.FirstOrDefault(p => string.Equals(p.Barcode, candidate, StringComparison.Ordinal));
+            if (barcodeMatch is not null)
+            {
+                return barcodeMatch;
+            }
+        }
+
+        if (normalizedSkuLower is not null)
+        {
+            return matches.FirstOrDefault(p => string.Equals(p.Sku.Trim(), skuCandidate!.Trim(), StringComparison.OrdinalIgnoreCase));
+        }
+
+        return matches[0];
+    }
+
     public async Task<bool> ExistsBySkuAsync(Guid organizationId, string sku, Guid? excludeProductId = null, CancellationToken ct = default)
     {
         var query = _dbSet.AsNoTracking().Where(p => p.OrganizationId == organizationId && p.Sku == sku);
@@ -142,10 +195,21 @@ public class ProductRepository : GenericRepository<Product>, IProductRepository
 
         if (!string.IsNullOrWhiteSpace(search))
         {
-            var term = search.Trim().ToLower();
+            var trimmedSearch = search.Trim();
+            var term = trimmedSearch.ToLower();
+            var parsedBarcode = PharmacyERP.Application.Common.Barcodes.Gs1BarcodeParser.Parse(trimmedSearch);
+            string? extractedEan13 = parsedBarcode.Format is BarcodeFormatType.GS1_DATAMATRIX or BarcodeFormatType.GTIN_14
+                ? parsedBarcode.Ean13
+                : null;
+            string? extractedGtin14 = parsedBarcode.Format is BarcodeFormatType.GS1_DATAMATRIX or BarcodeFormatType.GTIN_14
+                ? parsedBarcode.Gtin14
+                : null;
+
             query = query.Where(p => p.Name.ToLower().Contains(term)
                                   || p.Sku.ToLower().Contains(term)
                                   || (p.Barcode != null && p.Barcode.ToLower().Contains(term))
+                                  || (extractedEan13 != null && p.Barcode == extractedEan13)
+                                  || (extractedGtin14 != null && p.Barcode == extractedGtin14)
                                   || (p.GenericName != null && p.GenericName.ToLower().Contains(term))
                                   || (p.BrandName != null && p.BrandName.ToLower().Contains(term)));
         }

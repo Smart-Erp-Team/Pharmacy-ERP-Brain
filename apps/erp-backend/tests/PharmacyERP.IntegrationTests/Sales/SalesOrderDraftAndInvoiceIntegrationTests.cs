@@ -138,8 +138,9 @@ public sealed class SalesOrderDraftAndInvoiceIntegrationTests : IClassFixture<Sa
         Assert.Equal(HttpStatusCode.OK, (await cloudClient.GetAsync("/api/v1/sales-invoices")).StatusCode);
 
         using var pharmacistClient = _fixture.Factory.CreateAuthenticatedClient(role: "Pharmacist");
-        using var pharmacistWrite = CreateJsonRequest(HttpMethod.Post, "/api/v1/sales-orders", branchRequest, "pharmacist-denied-" + Guid.NewGuid().ToString("N"));
-        await AssertErrorAsync(await pharmacistClient.SendAsync(pharmacistWrite), HttpStatusCode.Forbidden, "FORBIDDEN");
+        using var pharmacistWrite = CreateJsonRequest(HttpMethod.Post, "/api/v1/sales-orders", branchRequest, "pharmacist-allowed-" + Guid.NewGuid().ToString("N"));
+        var pharmacistWriteResponse = await pharmacistClient.SendAsync(pharmacistWrite);
+        Assert.Equal(HttpStatusCode.Created, pharmacistWriteResponse.StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await pharmacistClient.GetAsync("/api/v1/sales-orders")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await pharmacistClient.GetAsync("/api/v1/sales-invoices")).StatusCode);
     }

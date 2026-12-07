@@ -17,6 +17,7 @@ dependencies = [
 [dependency-groups]
 dev = [
   "httpx>=0.28,<1.0",
+  "jsonschema>=4.23,<5",
   "mypy>=1.14,<2.0",
   "pytest>=9.1,<10.0",
   "ruff>=0.9,<1.0",
@@ -29,7 +30,7 @@ package = false
 minversion = "8.0"
 testpaths = ["tests", "brain_db/tests"]
 addopts = "-ra --strict-markers"
-pythonpath = [".", "brain_db/python"]
+pythonpath = [".", "brain_db/python", "tests/unit"]
 
 [tool.ruff]
 force-exclude = true

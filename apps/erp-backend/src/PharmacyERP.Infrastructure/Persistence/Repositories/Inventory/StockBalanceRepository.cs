@@ -210,7 +210,7 @@ public class StockBalanceRepository : IStockBalanceRepository
             .ToListAsync(ct);
     }
 
-    public async Task<PagedResult<StockBalance>> GetPagedBalancesWithDetailsAsync(
+    public Task<PagedResult<StockBalance>> GetPagedBalancesWithDetailsAsync(
         Guid organizationId,
         Guid branchId,
         Guid? productId = null,
@@ -219,8 +219,41 @@ public class StockBalanceRepository : IStockBalanceRepository
         int page = 1,
         int pageSize = 25,
         CancellationToken ct = default)
+        => GetPagedBalancesWithDetailsAsync(
+            organizationId,
+            branchId,
+            productId,
+            locationId,
+            batchId,
+            null,
+            null,
+            DateOnly.FromDateTime(DateTime.UtcNow),
+            page,
+            pageSize,
+            ct);
+
+    public async Task<PagedResult<StockBalance>> GetPagedBalancesWithDetailsAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid? productId,
+        Guid? locationId,
+        Guid? batchId,
+        string? search,
+        InventoryStockStatusFilter? stockStatus,
+        DateOnly organizationBusinessDate,
+        int page = 1,
+        int pageSize = 25,
+        CancellationToken ct = default)
     {
-        var countQuery = BuildFilteredBalancesQuery(organizationId, branchId, productId, locationId, batchId);
+        var countQuery = BuildFilteredBalancesQuery(
+            organizationId,
+            branchId,
+            productId,
+            locationId,
+            batchId,
+            search,
+            stockStatus,
+            organizationBusinessDate);
         var totalCount = await countQuery.CountAsync(ct);
         long offset = (long)(page - 1) * pageSize;
         if (totalCount == 0 || offset >= totalCount)
@@ -228,7 +261,15 @@ public class StockBalanceRepository : IStockBalanceRepository
             return new PagedResult<StockBalance>(Array.Empty<StockBalance>(), page, pageSize, totalCount);
         }
 
-        var items = await BuildDetailedBalancesQuery(organizationId, branchId, productId, locationId, batchId)
+        var items = await BuildDetailedBalancesQuery(
+                organizationId,
+                branchId,
+                productId,
+                locationId,
+                batchId,
+                search,
+                stockStatus,
+                organizationBusinessDate)
             .OrderBy(sb => sb.Batch.ProductId)
             .ThenBy(sb => sb.LocationId)
             .ThenBy(sb => sb.Batch.ExpiresOn)
@@ -245,7 +286,10 @@ public class StockBalanceRepository : IStockBalanceRepository
         Guid branchId,
         Guid? productId,
         Guid? locationId,
-        Guid? batchId)
+        Guid? batchId,
+        string? search = null,
+        InventoryStockStatusFilter? stockStatus = null,
+        DateOnly organizationBusinessDate = default)
     {
         IQueryable<StockBalance> query = _context.StockBalances
             .AsNoTracking()
@@ -266,20 +310,89 @@ public class StockBalanceRepository : IStockBalanceRepository
             query = query.Where(sb => sb.BatchId == batchId.Value);
         }
 
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var trimmedSearch = search.Trim();
+            if (_context.Database.IsNpgsql())
+            {
+                var pattern = $"%{EscapeLikePattern(trimmedSearch)}%";
+                query = query.Where(sb =>
+                    EF.Functions.ILike(sb.Batch.Product.Name, pattern, "\\")
+                    || EF.Functions.ILike(sb.Batch.Product.Sku, pattern, "\\")
+                    || (sb.Batch.Product.Barcode != null && EF.Functions.ILike(sb.Batch.Product.Barcode, pattern, "\\"))
+                    || (sb.Batch.Product.GenericName != null && EF.Functions.ILike(sb.Batch.Product.GenericName, pattern, "\\"))
+                    || (sb.Batch.Product.BrandName != null && EF.Functions.ILike(sb.Batch.Product.BrandName, pattern, "\\"))
+                    || EF.Functions.ILike(sb.Batch.BatchNumber, pattern, "\\"));
+            }
+            else
+            {
+                var term = trimmedSearch.ToLowerInvariant();
+                query = query.Where(sb =>
+                    sb.Batch.Product.Name.ToLower().Contains(term)
+                    || sb.Batch.Product.Sku.ToLower().Contains(term)
+                    || (sb.Batch.Product.Barcode != null && sb.Batch.Product.Barcode.ToLower().Contains(term))
+                    || (sb.Batch.Product.GenericName != null && sb.Batch.Product.GenericName.ToLower().Contains(term))
+                    || (sb.Batch.Product.BrandName != null && sb.Batch.Product.BrandName.ToLower().Contains(term))
+                    || sb.Batch.BatchNumber.ToLower().Contains(term));
+            }
+        }
+
+        if (stockStatus.HasValue)
+        {
+            query = stockStatus.Value switch
+            {
+                InventoryStockStatusFilter.IN_STOCK => query.Where(sb => sb.OnHandQtyBase > 0m),
+                InventoryStockStatusFilter.OUT_OF_STOCK => query.Where(sb => sb.OnHandQtyBase <= 0m),
+                InventoryStockStatusFilter.LOW_STOCK => query.Where(sb =>
+                    sb.OnHandQtyBase > 0m
+                    && _context.ProductReorderRules.Any(rule =>
+                        rule.OrganizationId == organizationId
+                        && rule.BranchId == branchId
+                        && rule.ProductId == sb.Batch.ProductId
+                        && rule.IsActive
+                        && sb.OnHandQtyBase <= rule.ReorderPointBase)),
+                InventoryStockStatusFilter.EXPIRED => query.Where(sb =>
+                    sb.Batch.ExpiresOn != null && sb.Batch.ExpiresOn.Value <= organizationBusinessDate),
+                InventoryStockStatusFilter.NEAR_EXPIRY => query.Where(sb =>
+                    sb.Batch.ExpiresOn != null
+                    && sb.Batch.ExpiresOn.Value > organizationBusinessDate
+                    && sb.Batch.ExpiresOn.Value <= organizationBusinessDate.AddDays(
+                        sb.Batch.Product.ExpiryAlertDays > 0 ? sb.Batch.Product.ExpiryAlertDays : 30)),
+                _ => query
+            };
+        }
+
         return query;
     }
+
+    private static string EscapeLikePattern(string value) =>
+        value
+            .Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 
     private IQueryable<StockBalance> BuildDetailedBalancesQuery(
         Guid organizationId,
         Guid branchId,
         Guid? productId,
         Guid? locationId,
-        Guid? batchId)
+        Guid? batchId,
+        string? search = null,
+        InventoryStockStatusFilter? stockStatus = null,
+        DateOnly organizationBusinessDate = default)
     {
         // Location, Batch, and Batch.Product are strictly many-to-one navigations, so a single flat
         // joined SQL query avoids Cartesian explosion and multi-statement AsSplitQuery subqueries under FORCE RLS.
         // Callers (GetBalancesWithDetailsAsync and GetPagedBalancesWithDetailsAsync) do not read ReorderRules.
-        return BuildFilteredBalancesQuery(organizationId, branchId, productId, locationId, batchId)
+        return BuildFilteredBalancesQuery(
+                organizationId,
+                branchId,
+                productId,
+                locationId,
+                batchId,
+                search,
+                stockStatus,
+                organizationBusinessDate)
             .Include(sb => sb.Location)
             .Include(sb => sb.Batch)
                 .ThenInclude(batch => batch.Product);

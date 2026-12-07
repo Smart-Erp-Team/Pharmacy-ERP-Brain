@@ -12,8 +12,11 @@ namespace PharmacyERP.Application.Features.Sales.Services.Implementations;
 public sealed class SalesReturnService : ISalesReturnService
 {
     private const string IdempotencyScope = "sales.returns.post";
+    private const string SettleRefundIdempotencyScope = "sales.return.settle_refund";
     private const string OutboxTopic = "sales.return.posted";
+    private const string RefundSettledOutboxTopic = "sales.return.refund_settled";
     private const string AuditAction = "POST_RETURN";
+    private const string SettleRefundAuditAction = "SETTLE_REFUND";
     private const int MaxConcurrencyRetryAttempts = 3;
 
     private readonly ISalesReturnWriteRepository _returnWriteRepo;
@@ -226,8 +229,21 @@ public sealed class SalesReturnService : ISalesReturnService
                         policyResult.ErrorDetails);
                 }
 
+                // 9b. Resolve unit-based return quantities (entered_uom_id + entered_qty) to authoritative base UOM quantities.
+                var resolvedLinesResult = await ResolveReturnLineQuantitiesAsync(organizationId, invoice, request.Lines, ct);
+                if (!resolvedLinesResult.IsSuccess || resolvedLinesResult.Value is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        resolvedLinesResult.ErrorCode ?? ErrorCode.VALIDATION_ERROR,
+                        resolvedLinesResult.ErrorMessage ?? ErrorMessages.ValidationError,
+                        resolvedLinesResult.ErrorDetails);
+                }
+
+                var resolvedLines = resolvedLinesResult.Value;
+
                 // 10. Load original SALE_ISSUE allocations, prior posted returns, and branch locations to plan splits & refunds.
-                var requestedInvoiceLineIds = request.Lines
+                var requestedInvoiceLineIds = resolvedLines
                     .Select(line => line.InvoiceLineId)
                     .Where(id => id != Guid.Empty)
                     .ToHashSet();
@@ -282,7 +298,7 @@ public sealed class SalesReturnService : ISalesReturnService
 
                 var calculationResult = _calculator.Calculate(
                     invoice,
-                    request.Lines,
+                    resolvedLines,
                     originalSaleAllocations,
                     alreadyReturnedQtyByLineAndBatch,
                     alreadyReturnedTotalsByLine,
@@ -559,7 +575,7 @@ public sealed class SalesReturnService : ISalesReturnService
                 returnInTxn.Post(now);
                 scrapOutTxn?.Post(now);
 
-                var responseDto = BuildResultDto(salesReturn, salesRefund, returnInTxn, scrapOutTxn);
+                var responseDto = BuildResultDto(salesReturn, salesRefund, returnInTxn.InventoryTxnId, scrapOutTxn?.InventoryTxnId);
 
                 // 16. Record audit log, integration outbox, v1 sync outbox, and idempotency response inside the transaction.
                 Guid auditLogId = await _auditLogger.LogWithIdAsync(
@@ -618,6 +634,467 @@ public sealed class SalesReturnService : ISalesReturnService
         }
     }
 
+    /// <inheritdoc />
+    public async Task<Result<SalesReturnDto>> SettleDeferredRefundAsync(
+        Guid returnId,
+        SettleSalesReturnRefundRequest request,
+        CancellationToken ct = default)
+    {
+        // 1. Pre-transaction request validation.
+        var validationErrors = SalesReturnValidators.ValidateSettleRefund(request);
+        if (validationErrors.Count > 0)
+        {
+            return Result<SalesReturnDto>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                validationErrors);
+        }
+
+        // 2. Deferred refund settlement mutates branch-local cash ledgers, so it is strictly BranchLocal-only.
+        if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
+        {
+            return Result<SalesReturnDto>.Failure(
+                ErrorCode.NOT_FOUND,
+                ErrorMessages.NotFound);
+        }
+
+        // 3. Require bound tenant context and authenticated employee actor.
+        if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty
+            || !_currentUser.EmployeeId.HasValue || _currentUser.EmployeeId.Value == Guid.Empty)
+        {
+            return Result<SalesReturnDto>.Failure(
+                ErrorCode.UNAUTHORIZED,
+                ErrorMessages.Unauthorized);
+        }
+
+        // 4. Enforce sales return RBAC: Cashier, Pharmacist, or Admin only.
+        if (!string.Equals(_currentUser.Role, UserRole.Cashier.ToString(), StringComparison.Ordinal)
+            && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal)
+            && !string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal))
+        {
+            return Result<SalesReturnDto>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        if (returnId == Guid.Empty)
+        {
+            return Result<SalesReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+        }
+
+        Guid organizationId = _tenantContext.OrganizationId.Value;
+        Guid employeeId = _currentUser.EmployeeId.Value;
+        string idempotencyKey = request.IdempotencyKey!.Trim();
+        string? normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+        var normalizedRequest = request with { IdempotencyKey = idempotencyKey, Note = normalizedNote };
+        var idempotencyPayload = new { ReturnId = returnId, Request = normalizedRequest };
+
+        for (int attempt = 1; ; attempt++)
+        {
+            await _unitOfWork.BeginTransactionAsync(ct);
+
+            try
+            {
+                // 5. Acquire locks in deterministic global order (SALES_INVOICE -> SALES_RETURN) to prevent deadlocks.
+                SalesInvoice? invoice = null;
+                SalesReturn? salesReturn;
+
+                var headerKeys = await _returnWriteRepo.GetReturnHeaderKeysAsync(organizationId, returnId, ct);
+                if (headerKeys.HasValue)
+                {
+                    if (!_currentUser.CanAccessBranch(headerKeys.Value.BranchId))
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<SalesReturnDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+                    }
+
+                    if (_runtimeMode.CurrentMode == ErpRuntimeMode.BranchLocal
+                        && (!_runtimeMode.EnrolledBranchId.HasValue || headerKeys.Value.BranchId != _runtimeMode.EnrolledBranchId.Value))
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<SalesReturnDto>.Failure(
+                            ErrorCode.FORBIDDEN_BRANCH,
+                            "Deferred sales return refunds must be settled at the original return branch.");
+                    }
+
+                    invoice = await _returnWriteRepo.GetInvoiceForReturnUpdateAsync(organizationId, headerKeys.Value.InvoiceId, ct);
+                    salesReturn = await _returnWriteRepo.GetReturnForRefundUpdateAsync(organizationId, returnId, ct);
+                }
+                else
+                {
+                    salesReturn = await _returnWriteRepo.GetReturnForRefundUpdateAsync(organizationId, returnId, ct);
+                }
+
+                if (salesReturn is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+                }
+
+                // 6. Enforce branch access and BranchLocal enrolled-branch boundary before revealing idempotency or state.
+                if (!_currentUser.CanAccessBranch(salesReturn.BranchId))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+                }
+
+                if (_runtimeMode.CurrentMode == ErpRuntimeMode.BranchLocal
+                    && (!_runtimeMode.EnrolledBranchId.HasValue || salesReturn.BranchId != _runtimeMode.EnrolledBranchId.Value))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        ErrorCode.FORBIDDEN_BRANCH,
+                        "Deferred sales return refunds must be settled at the original return branch.");
+                }
+
+                // 7. Check idempotency bound to returnId inside the transaction.
+                try
+                {
+                    var idempotencyResult = await _idempotency.CheckAsync<object, SalesReturnDto>(
+                        SettleRefundIdempotencyScope,
+                        idempotencyKey,
+                        salesReturn.BranchId,
+                        idempotencyPayload,
+                        ct);
+
+                    if (idempotencyResult.IsReplay && idempotencyResult.ReplayedResponse is not null)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<SalesReturnDto>.Success(idempotencyResult.ReplayedResponse);
+                    }
+                }
+                catch (IntegrationDomainException exception) when (string.Equals(exception.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
+                }
+
+                // 8. Verify sales return is POSTED and currently NOT_REFUNDED.
+                if (salesReturn.Status != SalesReturnStatus.POSTED
+                    || salesReturn.RefundStatus != SalesRefundStatus.NOT_REFUNDED)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        ErrorMessages.InvalidStateTransition);
+                }
+
+                invoice ??= await _returnWriteRepo.GetInvoiceForReturnUpdateAsync(organizationId, salesReturn.InvoiceId, ct);
+                if (invoice is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+                }
+
+                if (invoice.Status != SalesInvoiceStatus.ISSUED)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        ErrorMessages.InvalidStateTransition);
+                }
+
+                // 9. Compute authoritative deferred refund amount from return lines + invoice (enforcing GA-001 cap).
+                var alreadyReturnedTotalsByLine = await _returnWriteRepo.GetAlreadyReturnedTotalsByInvoiceLineAsync(
+                    organizationId,
+                    invoice.InvoiceId,
+                    ct) ?? new Dictionary<Guid, (decimal ReturnedQtyBase, decimal RefundedAmount)>();
+
+                var alreadyReturnedNonRefundedQtyByLine = await _returnWriteRepo.GetAlreadyReturnedNonRefundedQtyByInvoiceLineAsync(
+                    organizationId,
+                    invoice.InvoiceId,
+                    ct) ?? new Dictionary<Guid, decimal>();
+
+                decimal rawRefundAmount = ComputeAuthoritativeDeferredRefundAmount(
+                    salesReturn,
+                    invoice,
+                    alreadyReturnedTotalsByLine,
+                    alreadyReturnedNonRefundedQtyByLine);
+
+                decimal maxInvoiceRefundable = Math.Round(
+                    invoice.PaidAmount - invoice.RefundedAmount,
+                    2,
+                    MidpointRounding.AwayFromZero);
+
+                decimal settledAmount = Math.Min(rawRefundAmount, maxInvoiceRefundable);
+                if (settledAmount <= 0m)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SalesReturnDto>.Failure(
+                        ErrorCode.VALIDATION_ERROR,
+                        ErrorMessages.ValidationError,
+                        [new ApiErrorDetailDto("return_id", "Sales return has no remaining refundable balance.")]);
+                }
+
+                // 10. Capture pre-settlement snapshot, record cash refund, and transition return + invoice atomically.
+                var beforeSettlementSnapshot = new
+                {
+                    salesReturn.ReturnId,
+                    salesReturn.InvoiceId,
+                    salesReturn.RefundStatus,
+                    salesReturn.RefundAmount,
+                    InvoiceRefundedAmount = invoice.RefundedAmount,
+                    InvoicePaymentStatus = invoice.PaymentStatus
+                };
+
+                var now = _dateTimeProvider.UtcNow;
+                var salesRefund = SalesRefund.CreateCashRefund(
+                    organizationId: organizationId,
+                    branchId: salesReturn.BranchId,
+                    salesReturnId: salesReturn.ReturnId,
+                    invoiceId: invoice.InvoiceId,
+                    processedByEmployeeId: employeeId,
+                    amount: settledAmount,
+                    idempotencyKey: idempotencyKey,
+                    refundedAt: now,
+                    method: request.RefundMethod);
+
+                salesReturn.SettleDeferredRefund(settledAmount);
+                invoice.ApplyRefund(settledAmount, now);
+
+                await _returnWriteRepo.AddSalesRefundAsync(salesRefund, ct);
+
+                var (returnStockTxnId, scrapOutTxnId) = await _returnWriteRepo.GetLinkedReturnInventoryTxnIdsAsync(
+                    organizationId,
+                    salesReturn.ReturnId,
+                    ct);
+
+                var responseDto = BuildResultDto(salesReturn, salesRefund, returnStockTxnId, scrapOutTxnId);
+
+                // 11. Record audit log, integration outbox, v1 sync outbox, and idempotency response inside the transaction.
+                Guid auditLogId = await _auditLogger.LogWithIdAsync(
+                    action: SettleRefundAuditAction,
+                    entitySchema: "sales",
+                    entityName: "SALES_RETURN",
+                    entityId: salesReturn.ReturnId,
+                    beforeData: beforeSettlementSnapshot,
+                    afterData: new { sales_return = responseDto, note = normalizedNote },
+                    branchId: salesReturn.BranchId,
+                    ct: ct);
+
+                await _outbox.EnqueueAsync(RefundSettledOutboxTopic, salesReturn.BranchId, responseDto, ct: ct);
+
+                var syncPayload = BuildSettleRefundSyncPayload(
+                    salesReturn,
+                    salesRefund,
+                    normalizedNote,
+                    auditLogId,
+                    beforeSettlementSnapshot,
+                    responseDto,
+                    now);
+
+                await _syncOutboxWriter.EnqueueAsync(
+                    salesReturn.BranchId,
+                    SyncOperationType.SETTLE_SALES_RETURN_REFUND,
+                    salesReturn.ReturnId,
+                    syncPayload,
+                    payloadVersion: SyncPayloadVersions.SupportedPayloadVersion,
+                    ct: ct);
+
+                await _idempotency.PersistResponseAsync<object, SalesReturnDto>(
+                    SettleRefundIdempotencyScope,
+                    idempotencyKey,
+                    salesReturn.BranchId,
+                    idempotencyPayload,
+                    responseDto,
+                    ct);
+
+                await _unitOfWork.CommitTransactionAsync(ct);
+
+                return Result<SalesReturnDto>.Success(responseDto);
+            }
+            catch (Exception exception) when (attempt < MaxConcurrencyRetryAttempts && IsTransientConcurrencyException(exception))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                await Task.Delay(Random.Shared.Next(15, 50) * attempt, ct);
+            }
+            catch (Exception)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
+    }
+
+    private async Task<Result<IReadOnlyList<SalesReturnLineRequest>>> ResolveReturnLineQuantitiesAsync(
+        Guid organizationId,
+        SalesInvoice invoice,
+        IReadOnlyList<SalesReturnLineRequest> requestedLines,
+        CancellationToken ct)
+    {
+        var distinctEnteredUomIds = requestedLines
+            .Where(line => line.EnteredUomId.HasValue && line.EnteredUomId.Value != Guid.Empty)
+            .Select(line => line.EnteredUomId!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (distinctEnteredUomIds.Length == 0)
+        {
+            return Result<IReadOnlyList<SalesReturnLineRequest>>.Success(requestedLines);
+        }
+
+        var loadedUoms = await _productUomRepo.GetByIdsAsync(organizationId, distinctEnteredUomIds, ct)
+            ?? Array.Empty<ProductUom>();
+        var uomsById = loadedUoms.ToDictionary(uom => uom.ProductUomId);
+        var invoiceLinesById = invoice.Lines.ToDictionary(line => line.InvoiceLineId);
+
+        var resolvedLines = new List<SalesReturnLineRequest>(requestedLines.Count);
+        var errors = new List<ApiErrorDetailDto>();
+
+        for (int index = 0; index < requestedLines.Count; index++)
+        {
+            var line = requestedLines[index];
+            if (!line.EnteredUomId.HasValue)
+            {
+                resolvedLines.Add(line);
+                continue;
+            }
+
+            string prefix = $"lines[{index}]";
+            if (!invoiceLinesById.TryGetValue(line.InvoiceLineId, out var invoiceLine))
+            {
+                errors.Add(new ApiErrorDetailDto(
+                    $"{prefix}.invoice_line_id",
+                    $"Invoice line {line.InvoiceLineId} does not belong to invoice {invoice.InvoiceId}."));
+                continue;
+            }
+
+            // Allow inactive/historical UOMs only when they match the invoice line's original sold ProductUomId
+            // so past invoices remain returnable after catalog UOM updates.
+            if (!uomsById.TryGetValue(line.EnteredUomId.Value, out var productUom)
+                || productUom.ProductId != invoiceLine.ProductId
+                || (!productUom.IsActive && productUom.ProductUomId != invoiceLine.ProductUomId))
+            {
+                errors.Add(new ApiErrorDetailDto(
+                    $"{prefix}.entered_uom_id",
+                    "EnteredUomId must belong to the invoice line's product and be active (or match the originally sold UOM)."));
+                continue;
+            }
+
+            decimal conversionToBase = productUom.ConversionToBase;
+            decimal resolvedQuantityBase = Math.Round(
+                line.EnteredQty!.Value * conversionToBase,
+                SalesReturnValidators.MaxQuantityDecimalPlaces,
+                MidpointRounding.AwayFromZero);
+
+            if (resolvedQuantityBase <= 0m)
+            {
+                errors.Add(new ApiErrorDetailDto(
+                    $"{prefix}.entered_qty",
+                    "Resolved base quantity must be greater than zero."));
+                continue;
+            }
+
+            resolvedLines.Add(line with { QuantityBase = resolvedQuantityBase });
+        }
+
+        if (errors.Count > 0)
+        {
+            return Result<IReadOnlyList<SalesReturnLineRequest>>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                errors);
+        }
+
+        return Result<IReadOnlyList<SalesReturnLineRequest>>.Success(resolvedLines);
+    }
+
+    private static decimal ComputeAuthoritativeDeferredRefundAmount(
+        SalesReturn salesReturn,
+        SalesInvoice invoice,
+        IReadOnlyDictionary<Guid, (decimal ReturnedQtyBase, decimal RefundedAmount)> alreadyReturnedTotalsByLine,
+        IReadOnlyDictionary<Guid, decimal> alreadyReturnedNonRefundedQtyByLine)
+    {
+        decimal explicitLineRefundSum = Math.Round(
+            salesReturn.Lines.Sum(line => line.RefundAmount),
+            2,
+            MidpointRounding.AwayFromZero);
+
+        if (explicitLineRefundSum > 0m)
+        {
+            return explicitLineRefundSum;
+        }
+
+        var invoiceLinesById = invoice.Lines.ToDictionary(line => line.InvoiceLineId);
+        decimal totalRefund = 0m;
+
+        foreach (var returnLineGroup in salesReturn.Lines.GroupBy(line => line.InvoiceLineId))
+        {
+            if (!invoiceLinesById.TryGetValue(returnLineGroup.Key, out var invoiceLine) || invoiceLine.QuantityBase <= 0m)
+            {
+                continue;
+            }
+
+            decimal returnQtyForLine = returnLineGroup.Sum(line => line.QuantityBase);
+            var (totalReturnedQty, priorRefunded) = alreadyReturnedTotalsByLine.TryGetValue(invoiceLine.InvoiceLineId, out var priorTotals)
+                ? priorTotals
+                : (returnQtyForLine, 0m);
+
+            decimal allNonRefundedQty = alreadyReturnedNonRefundedQtyByLine.TryGetValue(invoiceLine.InvoiceLineId, out var nonRefQty)
+                ? nonRefQty
+                : returnQtyForLine;
+            // Exclude THIS return's quantity from other unrefunded returns on the same invoice line.
+            decimal otherUnrefundedQty = Math.Max(0m, allNonRefundedQty - returnQtyForLine);
+
+            decimal refundableLineCap = otherUnrefundedQty == 0m
+                ? invoiceLine.LineTotal
+                : Math.Round(invoiceLine.LineTotal * ((invoiceLine.QuantityBase - otherUnrefundedQty) / invoiceLine.QuantityBase), 2, MidpointRounding.AwayFromZero);
+            decimal maxLineRefundRemaining = Math.Max(0m, Math.Round(refundableLineCap - priorRefunded, 2, MidpointRounding.AwayFromZero));
+
+            decimal rawLineRefund = totalReturnedQty == invoiceLine.QuantityBase && otherUnrefundedQty == 0m
+                ? maxLineRefundRemaining
+                : Math.Round(invoiceLine.LineTotal * (returnQtyForLine / invoiceLine.QuantityBase), 2, MidpointRounding.AwayFromZero);
+
+            totalRefund += Math.Clamp(rawLineRefund, 0m, maxLineRefundRemaining);
+        }
+
+        return Math.Round(totalRefund, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private SettleSalesReturnRefundSyncPayloadV1 BuildSettleRefundSyncPayload(
+        SalesReturn salesReturn,
+        SalesRefund salesRefund,
+        string? note,
+        Guid auditLogId,
+        object beforeSettlementSnapshot,
+        SalesReturnDto responseDto,
+        DateTimeOffset settledAt)
+    {
+        var refundFact = new SyncSalesRefundFactV1(
+            RefundId: salesRefund.RefundId,
+            OrganizationId: salesRefund.OrganizationId,
+            BranchId: salesRefund.BranchId,
+            SalesReturnId: salesRefund.SalesReturnId,
+            InvoiceId: salesRefund.InvoiceId,
+            ProcessedByEmployeeId: salesRefund.ProcessedByEmployeeId,
+            Amount: salesRefund.Amount,
+            Method: salesRefund.Method,
+            IdempotencyKey: salesRefund.IdempotencyKey,
+            RefundedAt: salesRefund.RefundedAt);
+
+        var auditFact = new SyncAuditFactDto(
+            AuditLogId: auditLogId,
+            ActorUserId: _currentUser.UserId,
+            ActorEmployeeId: _currentUser.EmployeeId,
+            ActorType: _currentUser.IsAuthenticated ? AuditActorType.USER : AuditActorType.SYSTEM,
+            Action: SettleRefundAuditAction,
+            EntitySchema: "sales",
+            EntityName: "SALES_RETURN",
+            EntityId: salesReturn.ReturnId,
+            SourcePromptId: null,
+            TraceId: _currentUser.TraceId ?? string.Empty,
+            CreatedAt: settledAt,
+            BeforeData: AuditLogger.SerializeAuditPayload(beforeSettlementSnapshot),
+            AfterData: AuditLogger.SerializeAuditPayload(new { sales_return = responseDto, note }));
+
+        return new SettleSalesReturnRefundSyncPayloadV1(
+            SalesReturnId: salesReturn.ReturnId,
+            InvoiceId: salesReturn.InvoiceId,
+            SalesRefund: refundFact,
+            Note: note,
+            Audit: auditFact);
+    }
+
     private static object CreateBeforeInvoiceSnapshot(SalesInvoice invoice) =>
         new
         {
@@ -663,8 +1140,8 @@ public sealed class SalesReturnService : ISalesReturnService
     private static SalesReturnDto BuildResultDto(
         SalesReturn salesReturn,
         SalesRefund? salesRefund,
-        InventoryTxn returnInTxn,
-        InventoryTxn? scrapOutTxn)
+        Guid? returnStockTxnId,
+        Guid? scrapOutTxnId)
     {
         SalesRefundDto? refundDto = salesRefund is null
             ? null
@@ -705,8 +1182,8 @@ public sealed class SalesReturnService : ISalesReturnService
             RefundStatus: salesReturn.RefundStatus,
             IdempotencyKey: salesReturn.IdempotencyKey,
             ReceivedAt: salesReturn.ReceivedAt,
-            ReturnStockTxnId: returnInTxn.InventoryTxnId,
-            ScrapOutTxnId: scrapOutTxn?.InventoryTxnId,
+            ReturnStockTxnId: returnStockTxnId,
+            ScrapOutTxnId: scrapOutTxnId,
             Refund: refundDto,
             Lines: lineDtos);
     }

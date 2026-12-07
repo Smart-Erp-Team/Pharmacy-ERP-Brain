@@ -426,7 +426,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             }
             else
             {
-                SetProperty(existing, nameof(Employee.BranchId), dto.BranchId);
+                var branchChanged = existing.BranchId != dto.BranchId;
                 SetProperty(existing, nameof(Employee.EmployeeNo), dto.EmployeeNo.Trim());
                 SetProperty(existing, nameof(Employee.FullName), dto.FullName.Trim());
                 SetProperty(existing, nameof(Employee.Email), normalizedEmail);
@@ -436,6 +436,11 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 SetProperty(existing, nameof(Employee.HiredOn), dto.HiredOn);
                 SetProperty(existing, nameof(Employee.IsActive), dto.IsActive);
                 SetProperty(existing, nameof(Employee.UpdatedAt), timestamp);
+
+                if (branchChanged)
+                {
+                    await ApplyEmployeeBranchChangeSafeAsync(existing, dto.BranchId, timestamp, ct);
+                }
             }
         }
     }
@@ -975,7 +980,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
             case "identity.employee.created":
             case "identity.employee.updated":
-                return await ApplyEmployeeChangeAsync(organizationId, eventType, payload, occurredAt, ct);
+                return await ApplyEmployeeChangeAsync(organizationId, branchId, eventType, payload, occurredAt, ct);
 
             case "identity.user.created":
             case "identity.user.updated":
@@ -1453,6 +1458,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
     private async Task<string?> ApplyEmployeeChangeAsync(
         Guid organizationId,
+        Guid enrolledBranchId,
         string eventType,
         JsonElement payload,
         DateTimeOffset occurredAt,
@@ -1468,13 +1474,37 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         if (existing is null)
         {
-            // Ignore cross-branch updates for employees unrelated to this branch (GA-030).
+            // Trigger bootstrap refresh if an employee was transferred into this enrolled branch.
             if (string.Equals(eventType, "identity.employee.updated", StringComparison.Ordinal))
             {
+                if (TryGetGuid(payload, "BranchId", out var transferredToBranchId)
+                    && transferredToBranchId == enrolledBranchId)
+                {
+                    return $"{eventType} requires bootstrap refresh for transferred employee {employeeId}.";
+                }
+
+                // Ignore cross-branch updates for employees unrelated to this branch (GA-030).
                 return null;
             }
 
             return $"identity.employee requires bootstrap refresh for missing employee {employeeId}.";
+        }
+
+        Guid? pendingBranchTransferId = null;
+        if (TryGetGuid(payload, "BranchId", out var incomingBranchId)
+            && incomingBranchId != Guid.Empty
+            && incomingBranchId != existing.BranchId)
+        {
+            var branchExistsLocally = await _dbContext.Branches
+                .AsNoTracking()
+                .AnyAsync(branch => branch.OrganizationId == organizationId && branch.BranchId == incomingBranchId, ct);
+
+            if (!branchExistsLocally)
+            {
+                return $"{eventType} requires bootstrap refresh for employee {employeeId} branch transfer to {incomingBranchId}.";
+            }
+
+            pendingBranchTransferId = incomingBranchId;
         }
 
         if (TryGetString(payload, "FullName", out var fullName) && !string.IsNullOrWhiteSpace(fullName))
@@ -1504,12 +1534,44 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         SetProperty(existing, nameof(Employee.UpdatedAt), occurredAt);
 
+        if (pendingBranchTransferId.HasValue)
+        {
+            await ApplyEmployeeBranchChangeSafeAsync(existing, pendingBranchTransferId.Value, occurredAt, ct);
+        }
+
         if (!HasNormalizedProperty(payload, "FullName") || !HasNormalizedProperty(payload, "JobTitle"))
         {
             return $"{eventType} summary payload requires bootstrap refresh for full employee fields.";
         }
 
         return null;
+    }
+
+    private async Task ApplyEmployeeBranchChangeSafeAsync(
+        Employee existing,
+        Guid newBranchId,
+        DateTimeOffset updatedAt,
+        CancellationToken ct)
+    {
+        if (_dbContext.Database.IsRelational())
+        {
+            // Employee configures an alternate key containing BranchId, so EF Core ChangeTracker forbids
+            // mutating BranchId on a tracked entity; save scalar updates, detach, and update BranchId in SQL.
+            await _dbContext.SaveChangesAsync(ct);
+            _dbContext.Entry(existing).State = EntityState.Detached;
+            await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                $@"UPDATE identity.""EMPLOYEE""
+                   SET branch_id = {newBranchId},
+                       updated_at = {updatedAt}
+                   WHERE organization_id = {existing.OrganizationId} AND employee_id = {existing.EmployeeId};", ct);
+            return;
+        }
+
+        _dbContext.Employees.Remove(existing);
+        await _dbContext.SaveChangesAsync(ct);
+        SetProperty(existing, nameof(Employee.Branch), null);
+        SetProperty(existing, nameof(Employee.BranchId), newBranchId);
+        await _dbContext.Employees.AddAsync(existing, ct);
     }
 
     private async Task<string?> ApplyUserChangeAsync(

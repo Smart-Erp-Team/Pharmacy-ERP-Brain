@@ -98,7 +98,7 @@ public sealed class SalesReturnAllocationAndRefundCalculator
                 lineValid = false;
             }
 
-            if (requestedLine.QuantityBase <= 0m)
+            if (!requestedLine.QuantityBase.HasValue || requestedLine.QuantityBase.Value <= 0m)
             {
                 structuralErrors.Add(new ApiErrorDetailDto(
                     $"{prefix}.quantity_base",
@@ -174,11 +174,12 @@ public sealed class SalesReturnAllocationAndRefundCalculator
                 }
             }
 
-            if (requestedLine.QuantityBase > totalRemainingReturnableQtyBase)
+            var requestedQtyBase = requestedLine.QuantityBase!.Value;
+            if (requestedQtyBase > totalRemainingReturnableQtyBase)
             {
                 quantityErrors.Add(new ApiErrorDetailDto(
                     $"lines[{requestLineIndex}].quantity_base",
-                    $"Requested return quantity {requestedLine.QuantityBase:0.####} exceeds remaining returnable quantity {totalRemainingReturnableQtyBase:0.####} for invoice line {invoiceLine.InvoiceLineId}."));
+                    $"Requested return quantity {requestedQtyBase:0.####} exceeds remaining returnable quantity {totalRemainingReturnableQtyBase:0.####} for invoice line {invoiceLine.InvoiceLineId}."));
             }
             else
             {
@@ -199,7 +200,8 @@ public sealed class SalesReturnAllocationAndRefundCalculator
         foreach (var (requestLineIndex, requestedLine, invoiceLine, remainingAllocations) in remainingByRequestLine)
         {
             var rawSlices = new List<(SoldAllocationFact Allocation, decimal QuantityBase, Guid DestinationLocationId)>();
-            var remainingToAllocate = requestedLine.QuantityBase;
+            var requestedQtyBase = requestedLine.QuantityBase!.Value;
+            var remainingToAllocate = requestedQtyBase;
 
             foreach (var (allocation, availableQty) in remainingAllocations)
             {
@@ -254,9 +256,9 @@ public sealed class SalesReturnAllocationAndRefundCalculator
 
                 // Final full-remaining return settles the exact refundable residual (refundableLineCap - priorRefunded),
                 // excluding prior issue_cash_refund = false returns while keeping non-final steps on per-step rounding.
-                decimal rawLineRefund = priorReturnedQty + requestedLine.QuantityBase == soldQtyBase
+                decimal rawLineRefund = priorReturnedQty + requestedQtyBase == soldQtyBase
                     ? Math.Round(refundableLineCap - priorRefunded, 2, MidpointRounding.AwayFromZero)
-                    : Math.Round(lineTotal * (requestedLine.QuantityBase / soldQtyBase), 2, MidpointRounding.AwayFromZero);
+                    : Math.Round(lineTotal * (requestedQtyBase / soldQtyBase), 2, MidpointRounding.AwayFromZero);
 
                 lineRefund = Math.Clamp(rawLineRefund, 0m, maxLineRefundRemaining);
             }
@@ -280,7 +282,7 @@ public sealed class SalesReturnAllocationAndRefundCalculator
                 else
                 {
                     var proportional = Math.Round(
-                        lineRefund * (sliceQty / requestedLine.QuantityBase),
+                        lineRefund * (sliceQty / requestedQtyBase),
                         2,
                         MidpointRounding.AwayFromZero);
                     sliceRefund = Math.Clamp(proportional, 0m, remainingLineRefund);

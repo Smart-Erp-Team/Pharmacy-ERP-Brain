@@ -1,14 +1,16 @@
+using System.Globalization;
 using PharmacyERP.Application.Features.Identity.Common;
 
 namespace PharmacyERP.Application.Features.Identity.Services.Implementations;
 
 /// <summary>
 /// Handles tenant-scoped authentication, refresh-token rotation with reuse detection,
-/// session logout, and current-user context projection.
+/// session logout, self-service password changes, and current-user context projection.
 /// </summary>
 public sealed class AuthService : IAuthService
 {
     private static readonly TimeSpan RefreshLifetime = TimeSpan.FromDays(30);
+    private static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(5);
     private readonly IOrganizationRepository _organizations;
     private readonly IUserAccountRepository _users;
     private readonly IUserRefreshTokenRepository _tokens;
@@ -22,16 +24,19 @@ public sealed class AuthService : IAuthService
     private readonly IDateTimeProvider _clock;
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly IUserSecurityStampValidator? _securityStampValidator;
+    private readonly IIdempotencyService? _idempotency;
 
     public AuthService(IOrganizationRepository organizations, IUserAccountRepository users, IUserRefreshTokenRepository tokens,
         IPasswordHasherService passwords, IJwtTokenGenerator jwt, IUnitOfWork unitOfWork, IAuditLogger audit,
         IOutboxService outbox, ITenantContext tenant, ICurrentUser currentUser, IDateTimeProvider clock,
         IRuntimeModeProvider runtimeMode,
-        IUserSecurityStampValidator? securityStampValidator = null)
+        IUserSecurityStampValidator? securityStampValidator = null,
+        IIdempotencyService? idempotency = null)
     {
         _organizations = organizations; _users = users; _tokens = tokens; _passwords = passwords; _jwt = jwt;
         _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _tenant = tenant; _currentUser = currentUser;
         _clock = clock; _runtimeMode = runtimeMode; _securityStampValidator = securityStampValidator;
+        _idempotency = idempotency;
     }
 
     public async Task<Result<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken ct = default)
@@ -72,22 +77,29 @@ public sealed class AuthService : IAuthService
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.FORBIDDEN, ErrorMessages.AccountInactive);
             }
-            if (user.LockoutEnd > now)
+            if (user.LockoutEnd is DateTimeOffset activeLockoutEnd && activeLockoutEnd > now)
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                return IdentityResults.Failure<LoginResponse>(ErrorCode.FORBIDDEN, ErrorMessages.AccountLocked);
+                return IdentityResults.Failure<LoginResponse>(
+                    ErrorCode.FORBIDDEN,
+                    ErrorMessages.AccountLocked,
+                    BuildLockoutDetails(activeLockoutEnd, now));
             }
 
             if (!_passwords.VerifyPassword(user, user.PasswordHash, request.Password))
             {
                 var (failedCount, lockoutEnd) = await _users.RecordLoginFailureAsync(
-                    organization.OrganizationId, user.UserId, now, 5, TimeSpan.FromMinutes(15), ct);
+                    organization.OrganizationId, user.UserId, now, 5, LockoutDuration, ct);
                 await _audit.LogAsync("auth.login.failed", "identity", "USER_ACCOUNT", user.UserId,
                     null, new { AccessFailedCount = failedCount, LockoutEnd = lockoutEnd }, branchId: user.Employee.BranchId, ct: ct);
                 await _unitOfWork.CommitTransactionAsync(ct);
                 if (lockoutEnd.HasValue && lockoutEnd.Value > now)
                 {
                     _securityStampValidator?.Invalidate(organization.OrganizationId, user.UserId);
+                    return IdentityResults.Failure<LoginResponse>(
+                        ErrorCode.FORBIDDEN,
+                        ErrorMessages.AccountLocked,
+                        BuildLockoutDetails(lockoutEnd.Value, now));
                 }
                 return IdentityResults.Failure<LoginResponse>(ErrorCode.UNAUTHORIZED, ErrorMessages.InvalidCredentials);
             }
@@ -224,6 +236,124 @@ public sealed class AuthService : IAuthService
         }
     }
 
+    public async Task<Result> ChangePasswordAsync(ChangePasswordRequest request, CancellationToken ct = default)
+    {
+        if (_runtimeMode.CurrentMode == ErpRuntimeMode.BranchLocal)
+        {
+            return IdentityResults.Failure(ErrorCode.NOT_FOUND, ErrorMessages.CloudOnlyOperationUnavailable);
+        }
+
+        if (!_currentUser.IsAuthenticated
+            || _tenant.OrganizationId is not Guid organizationId
+            || _currentUser.UserId is not Guid userId)
+        {
+            return IdentityResults.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.IdempotencyKey))
+        {
+            return IdentityResults.MissingIdempotencyKey();
+        }
+
+        var idempotencyKey = request.IdempotencyKey.Trim();
+        var validationErrors = new List<ApiErrorDetailDto>();
+        if (idempotencyKey.Length > 100)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("idempotency_key", "IdempotencyKey cannot exceed 100 characters."));
+        }
+        if (string.IsNullOrEmpty(request.CurrentPassword))
+        {
+            validationErrors.Add(new ApiErrorDetailDto("current_password", "CurrentPassword is required."));
+        }
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length < 12)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("new_password", "NewPassword must be at least 12 characters long."));
+        }
+        else if (string.Equals(request.NewPassword, request.CurrentPassword, StringComparison.Ordinal))
+        {
+            validationErrors.Add(new ApiErrorDetailDto("new_password", "NewPassword must be different from the current password."));
+        }
+
+        if (validationErrors.Count > 0)
+        {
+            return IdentityResults.Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, validationErrors);
+        }
+
+        var idempotencyPayload = new
+        {
+            UserId = userId,
+            CurrentPasswordSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.CurrentPassword))),
+            NewPasswordSha256 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.NewPassword)))
+        };
+
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            if (_idempotency is not null)
+            {
+                try
+                {
+                    var idempotencyCheck = await _idempotency.CheckAsync<object, IdempotencyVoidResult>(
+                        "auth.password_change", idempotencyKey, null, idempotencyPayload, ct);
+                    if (idempotencyCheck.IsReplay)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result.Success();
+                    }
+                }
+                catch (IntegrationDomainException ex) when (string.Equals(ex.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return IdentityResults.Failure(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
+                }
+            }
+
+            var user = await _users.GetByIdWithAccessAsync(organizationId, userId, ct);
+            if (user is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return IdentityResults.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+            }
+
+            if (!user.IsActive || !user.Employee.IsActive)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return IdentityResults.Failure(ErrorCode.FORBIDDEN, ErrorMessages.AccountInactive);
+            }
+
+            if (!_passwords.VerifyPassword(user, user.PasswordHash, request.CurrentPassword))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return IdentityResults.Failure(
+                    ErrorCode.VALIDATION_ERROR,
+                    ErrorMessages.ValidationError,
+                    new[] { new ApiErrorDetailDto("current_password", "Current password is incorrect.") });
+            }
+
+            var now = _clock.UtcNow;
+            var newPasswordHash = _passwords.HashPassword(user, request.NewPassword);
+            user.UpdatePasswordHash(newPasswordHash, now);
+            await _tokens.RevokeAllUserTokensAsync(organizationId, userId, now, ct);
+            await _audit.LogAsync("auth.password_changed", "identity", "USER_ACCOUNT", userId, null,
+                new { refreshSessionsRevoked = true }, user.Employee.BranchId, ct: ct);
+            await _outbox.EnqueueAsync("identity.user.password_reset", user.Employee.BranchId, new { user.UserId }, ct: ct);
+            if (_idempotency is not null)
+            {
+                await _idempotency.PersistResponseAsync(
+                    "auth.password_change", idempotencyKey, null, idempotencyPayload, new IdempotencyVoidResult(true), ct);
+            }
+
+            await _unitOfWork.CommitTransactionAsync(ct);
+            _securityStampValidator?.Invalidate(organizationId, userId);
+            return Result.Success();
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
     public Result<CurrentUserDto> GetCurrentUser()
     {
         if (!_currentUser.IsAuthenticated || _currentUser.UserId is not Guid userId || _currentUser.EmployeeId is not Guid employeeId || _currentUser.OrganizationId is not Guid organizationId)
@@ -289,6 +419,16 @@ public sealed class AuthService : IAuthService
             return true;
 
         return user.BranchAccesses.Any(access => access.BranchId == enrolledBranchId);
+    }
+
+    private static IReadOnlyList<ApiErrorDetailDto> BuildLockoutDetails(DateTimeOffset lockoutEnd, DateTimeOffset now)
+    {
+        var remainingSeconds = Math.Max(1, (int)Math.Ceiling((lockoutEnd - now).TotalSeconds));
+        return
+        [
+            new ApiErrorDetailDto("lockout_end", lockoutEnd.ToString("O", CultureInfo.InvariantCulture)),
+            new ApiErrorDetailDto("retry_after_seconds", remainingSeconds.ToString(CultureInfo.InvariantCulture))
+        ];
     }
 
     private static byte[] HashToken(string value) => SHA256.HashData(Encoding.UTF8.GetBytes(value));

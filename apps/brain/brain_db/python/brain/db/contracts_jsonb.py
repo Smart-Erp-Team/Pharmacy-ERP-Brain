@@ -204,14 +204,52 @@ class RiskCalculation(_Strict):
 
 
 class RecommendationCalculation(_Strict):
-    """intel.recommendation.calculation (formula inputs and constraints checked)"""
-    formula: str = "demand_over_lead + safety_stock - available"
-    demand_over_lead: Optional[float] = None
-    safety_stock: Optional[float] = None
-    available: Optional[float] = None
-    order_qty: Optional[float] = None
-    bound_used: Literal["median", "upper"] = "median"
-    open_po_check: Literal["passed", "blocked", "skipped_no_capability"] = "skipped_no_capability"
+    """intel.recommendation.calculation for create_purchase_order (ERP Stage 3, D-21).
+    Field for field the `calculation` object of contracts/ai-output/schemas/brain/recommendation.schema.json
+    (conflict C-2 resolved: the schema wins)."""
+    rule_version: str
+    forecast_demand: Decimal = Field(ge=0)
+    lead_time_days: int = Field(ge=0)
+    review_period_days: int = Field(ge=0)
+    safety_stock: Decimal = Field(ge=0)
+    target: Decimal = Field(ge=0)
+    available: Decimal = Field(ge=0)
+    open_po_qty: Decimal = Field(ge=0)
+    raw_quantity: Decimal
+    pack_multiple: int = Field(ge=1)
+    cap_applied: bool
+
+
+class ReorderRuleCalculation(_Strict):
+    """intel.recommendation.calculation for upsert_reorder_rule (D-52, D-55). Every input of the formula, so the
+    suggestion can be recomputed and explained without the forecast tables."""
+    rule_version: str
+    demand_per_day: Decimal = Field(ge=0)
+    sigma_daily: Optional[Decimal] = Field(default=None, ge=0)
+    lead_time_days: int = Field(ge=0)
+    lead_time_source: Literal["configured", "supplier"]
+    service_level_z: Decimal = Field(ge=0)
+    safety_stock: Decimal = Field(ge=0)
+    safety_stock_method: Literal["sigma", "days_of_mean_demand"]
+    order_cycle_days: int = Field(ge=1)
+    pack_multiple: int = Field(ge=1)
+    available: Decimal                                # ERP value as reported; negative is real data (D-53)
+    current_reorder_point: Optional[Decimal] = Field(default=None, ge=0)
+    reorder_point: Decimal = Field(ge=0)
+    reorder_quantity: Decimal = Field(gt=0)
+    change_ratio: Optional[Decimal] = None            # |new - current| / current; None when no current rule
+    min_change_ratio: Decimal = Field(ge=0)
+    rules: List[RuleTrace] = Field(default_factory=list)  # e.g. safety_stock with z and safety-stock days
+
+
+class ReorderRuleArguments(_Strict):
+    """Arguments of the upsert_reorder_rule tool = body of PUT /api/v1/canonical/configuration/reorder-rules
+    without the request ids (contracts/schemas/canonical.json CanonicalReorderRuleConfigurationRequest)."""
+    branch_id: UUID
+    product_id: UUID
+    reorder_point_base: Decimal = Field(ge=0)
+    reorder_quantity_base: Decimal = Field(gt=0)
+    max_quantity_base: Optional[Decimal] = Field(default=None, gt=0)
 
 
 class PurchaseOrderLine(_Strict):
@@ -227,6 +265,10 @@ class PurchaseOrderArguments(_Strict):
 
 class PurchaseOrderRecommendationPayload(PurchaseOrderArguments):
     """Recommendation.payload for type create_purchase_order: copied unchanged into the proposal arguments."""
+
+
+class ReorderRuleRecommendationPayload(ReorderRuleArguments):
+    """Recommendation.payload for type upsert_reorder_rule: copied unchanged into the proposal arguments (D-52)."""
 
 
 class ReviewAnomalyPayload(_Strict):
@@ -302,6 +344,9 @@ class PlatformParams(_Strict):
     # (create_purchase_order) is generated. "organization_inventory" only after the ERP owners confirm the Canonical
     # OrganizationInventory guarantees for this tenant. Absent from the seed on purpose, so every tenant starts on "none".
     inventory_source: Literal["none", "organization_inventory"] = "none"
+    # D-54: lead time used by risk and reorder rules until the ERP serves supplier lead times (Stage 3).
+    # No default on purpose: unset means LEAD_TIME_UNKNOWN, never a guessed number.
+    default_lead_time_days: Optional[int] = Field(default=None, ge=0, le=365)
 
 
 class AnomalyRuleParams(_Strict):
@@ -324,6 +369,11 @@ class RecommendationRuleParams(_Strict):
     recommendation_ttl_hours: int = Field(default=24, ge=1)
     quantity_rounding: Literal["ceil", "round"] = "ceil"
     suppress_if_open_po: bool = False                 # needs a Canonical PO read capability (OD-05)
+    # D-21 / D-55 (6 Dec 2026). Defaults marked "to confirm" in DECISIONS_2026-12-06_ERP_ALIGNMENT.md.
+    service_level_z: float = Field(default=1.65, ge=0)
+    review_period_days: int = Field(default=0, ge=0)          # Stage 3 draft POs only (D-21)
+    order_cycle_days: int = Field(default=7, ge=1)            # reorder quantity covers this many days (D-55)
+    min_change_ratio: float = Field(default=0.10, ge=0, le=1) # suggest only if the reorder point moves this much
 
 
 class ForecastRuleParams(_Strict):

@@ -302,4 +302,45 @@ public sealed class SalesReturnQueryRepository : ISalesReturnQueryRepository
             stockMovements,
             refundSummaries);
     }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<EligibleReturnApproverDto>> GetEligibleApproversAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid? excludeEmployeeId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (branchId == Guid.Empty)
+        {
+            throw new ArgumentException("BranchId cannot be empty.", nameof(branchId));
+        }
+
+        // Project strictly non-PII scalar fields (omitting email, phone, address, and username)
+        // and filter active Admin/Pharmacist accounts authorized for the requested branch.
+        return await _dbContext.UserAccounts
+            .AsNoTracking()
+            .Where(account =>
+                account.OrganizationId == organizationId
+                && account.IsActive
+                && account.Employee.OrganizationId == organizationId
+                && account.Employee.IsActive
+                && (account.Role == UserRole.Admin || account.Role == UserRole.Pharmacist)
+                && (account.BranchScope == BranchScope.ALL
+                    || account.BranchAccesses.Any(access =>
+                        access.OrganizationId == organizationId && access.BranchId == branchId))
+                && (!excludeEmployeeId.HasValue || account.EmployeeId != excludeEmployeeId.Value))
+            .OrderBy(account => account.Employee.FullName)
+            .ThenBy(account => account.EmployeeId)
+            .Select(account => new EligibleReturnApproverDto(
+                account.EmployeeId,
+                account.Employee.FullName,
+                account.Role,
+                account.Employee.JobTitle))
+            .ToListAsync(ct);
+    }
 }

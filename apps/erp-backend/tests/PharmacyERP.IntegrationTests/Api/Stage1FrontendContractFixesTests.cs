@@ -686,7 +686,7 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal("ASSIGNED", pharmUserEl.GetProperty("branch_scope").GetString());
         Assert.Equal("Cloud", pharmUserEl.GetProperty("runtime_mode").GetString());
         var pharmScopes = pharmUserEl.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
-        Assert.DoesNotContain("sales:write", pharmScopes);
+        Assert.Contains("sales:write", pharmScopes);
         Assert.Contains("inventory:write", pharmScopes);
 
         var pharmToken = pharmLoginDoc.RootElement.GetProperty("access_token").GetString()!;
@@ -725,14 +725,23 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/branches")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync($"/api/v1/branches/{branchId}")).StatusCode);
 
-        // Trigger lockout on cashier.one (5 failed logins) and confirm Admin GET /api/v1/users/{id} surfaces last_login_at and lockout_end
+        // Trigger lockout on cashier.one (5 failed logins: attempts 1..4 = 401, 5th = 403 + Retry-After) and confirm Admin GET /api/v1/users/{id} surfaces last_login_at and lockout_end
         client.DefaultRequestHeaders.Authorization = null;
         for (int attempt = 0; attempt < 5; attempt++)
         {
             using var failResp = await client.PostAsync(
                 "/api/v1/auth/login",
                 new StringContent("""{"organization_code":"POLISHORG","username":"cashier.one","password":"WrongPassword123!"}""", Encoding.UTF8, "application/json"));
-            Assert.Equal(HttpStatusCode.Unauthorized, failResp.StatusCode);
+            if (attempt < 4)
+            {
+                Assert.Equal(HttpStatusCode.Unauthorized, failResp.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, failResp.StatusCode);
+                Assert.True(failResp.Headers.TryGetValues("Retry-After", out var retryValues));
+                Assert.InRange(int.Parse(Assert.Single(retryValues)), 1, 300);
+            }
         }
 
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);

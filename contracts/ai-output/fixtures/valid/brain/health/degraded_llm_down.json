@@ -1,0 +1,13 @@
+{
+  "$schema_ref": "schemas/brain/health.schema.json",
+  "document": {
+    "status": "degraded",
+    "version": "0.1.0",
+    "contract_version": "1.0",
+    "checks": {
+      "database": "ok",
+      "canonical": "ok",
+      "llm": "down"
+    }
+  }
+}

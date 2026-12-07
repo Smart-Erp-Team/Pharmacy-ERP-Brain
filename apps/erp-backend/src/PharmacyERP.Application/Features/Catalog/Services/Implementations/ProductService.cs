@@ -17,6 +17,7 @@ public class ProductService : IProductService
     private readonly IOutboxService _outboxService;
     private readonly INonLotBatchInitializer _nonLotBatchInitializer;
     private readonly IProductInventoryUsageChecker _usageChecker;
+    private readonly IInventoryBatchRepository? _inventoryBatchRepository;
 
     public ProductService(
         IProductRepository productRepository,
@@ -29,7 +30,8 @@ public class ProductService : IProductService
         IAuditLogger auditLogger,
         IOutboxService outboxService,
         INonLotBatchInitializer nonLotBatchInitializer,
-        IProductInventoryUsageChecker usageChecker)
+        IProductInventoryUsageChecker usageChecker,
+        IInventoryBatchRepository? inventoryBatchRepository = null)
     {
         _productRepository = productRepository;
         _categoryRepository = categoryRepository;
@@ -42,6 +44,7 @@ public class ProductService : IProductService
         _outboxService = outboxService;
         _nonLotBatchInitializer = nonLotBatchInitializer;
         _usageChecker = usageChecker;
+        _inventoryBatchRepository = inventoryBatchRepository;
     }
 
     public async Task<Result<PagedResult<ProductDto>>> GetProductsAsync(
@@ -421,6 +424,112 @@ public class ProductService : IProductService
         {
             await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
             throw;
+        }
+    }
+
+    public async Task<Result<ResolvedBarcodeDto>> ResolveBarcodeAsync(
+        string? code,
+        Guid? branchId,
+        CancellationToken ct = default)
+    {
+        if (!_tenantContext.OrganizationId.HasValue || _tenantContext.OrganizationId.Value == Guid.Empty)
+            return Result<ResolvedBarcodeDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+
+        if (!IsAuthorizedForRead())
+            return Result<ResolvedBarcodeDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+
+        var validationErrors = new List<ApiErrorDetailDto>();
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            validationErrors.Add(new ApiErrorDetailDto("code", "Barcode code is required."));
+        }
+        else if (code.Trim().Length > 300)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("code", "Barcode code cannot exceed 300 characters."));
+        }
+
+        if (branchId.HasValue && branchId.Value == Guid.Empty)
+        {
+            validationErrors.Add(new ApiErrorDetailDto("branch_id", "BranchId cannot be empty."));
+        }
+
+        if (validationErrors.Count > 0)
+            return Result<ResolvedBarcodeDto>.Failure(ErrorCode.VALIDATION_ERROR, ErrorMessages.ValidationError, validationErrors);
+
+        if (branchId.HasValue && !_currentUser.CanAccessBranch(branchId.Value))
+            return Result<ResolvedBarcodeDto>.Failure(ErrorCode.FORBIDDEN_BRANCH, ErrorMessages.ForbiddenBranch);
+
+        Guid orgId = _tenantContext.OrganizationId.Value;
+        var parsed = PharmacyERP.Application.Common.Barcodes.Gs1BarcodeParser.Parse(code);
+        var strippedCode = PharmacyERP.Application.Common.Barcodes.Gs1BarcodeParser.StripSymbologyIdentifier(parsed.RawCode);
+
+        var barcodeCandidates = new List<string>(4);
+        if (!string.IsNullOrWhiteSpace(parsed.Ean13))
+            barcodeCandidates.Add(parsed.Ean13);
+        if (!string.IsNullOrWhiteSpace(parsed.Gtin14))
+            barcodeCandidates.Add(parsed.Gtin14);
+        if (!string.IsNullOrWhiteSpace(strippedCode))
+            barcodeCandidates.Add(strippedCode);
+        if (!string.IsNullOrWhiteSpace(parsed.RawCode))
+            barcodeCandidates.Add(parsed.RawCode);
+
+        var ownsTransaction = !_unitOfWork.HasActiveTransaction;
+        try
+        {
+            if (ownsTransaction)
+            {
+                await _unitOfWork.BeginTransactionAsync(ct);
+            }
+
+            var product = await _productRepository.GetActiveByBarcodeOrSkuCandidatesAsync(
+                orgId,
+                barcodeCandidates,
+                strippedCode,
+                ct);
+
+            InventoryBatchDto? matchedBatchDto = null;
+            if (product is not null
+                && !string.IsNullOrWhiteSpace(parsed.BatchNumber)
+                && _inventoryBatchRepository is not null)
+            {
+                var matchedBatch = await _inventoryBatchRepository.GetByProductAndBatchNumberAsync(
+                    orgId,
+                    product.ProductId,
+                    parsed.BatchNumber,
+                    parsed.ExpiresOn,
+                    ct);
+
+                if (matchedBatch is not null)
+                {
+                    matchedBatchDto = new InventoryBatchDto(
+                        matchedBatch.BatchId,
+                        matchedBatch.OrganizationId,
+                        matchedBatch.ProductId,
+                        matchedBatch.BatchNumber,
+                        matchedBatch.ManufacturedOn,
+                        matchedBatch.ExpiresOn,
+                        matchedBatch.QualityStatus,
+                        matchedBatch.UpdatedAt);
+                }
+            }
+
+            return Result<ResolvedBarcodeDto>.Success(new ResolvedBarcodeDto(
+                parsed.RawCode,
+                parsed.Format,
+                parsed.Gtin14,
+                parsed.Ean13,
+                parsed.BatchNumber,
+                parsed.ExpiresOn,
+                parsed.SerialNumber,
+                product is null ? null : MapToDto(product),
+                matchedBatchDto));
+        }
+        finally
+        {
+            if (ownsTransaction && _unitOfWork.HasActiveTransaction)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
         }
     }
 

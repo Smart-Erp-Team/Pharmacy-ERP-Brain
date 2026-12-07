@@ -19,6 +19,19 @@ public interface IStockBalanceRepository
         int page = 1,
         int pageSize = 25,
         CancellationToken ct = default);
+    Task<PagedResult<StockBalance>> GetPagedBalancesWithDetailsAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid? productId,
+        Guid? locationId,
+        Guid? batchId,
+        string? search,
+        InventoryStockStatusFilter? stockStatus,
+        DateOnly organizationBusinessDate,
+        int page = 1,
+        int pageSize = 25,
+        CancellationToken ct = default)
+        => GetPagedBalancesWithDetailsAsync(organizationId, branchId, productId, locationId, batchId, page, pageSize, ct);
     Task<(IReadOnlyList<StockBalance> Balances, int TotalGroups, bool HasMore)> GetCanonicalInventoryPageAsync(
         Guid organizationId,
         Guid branchId,

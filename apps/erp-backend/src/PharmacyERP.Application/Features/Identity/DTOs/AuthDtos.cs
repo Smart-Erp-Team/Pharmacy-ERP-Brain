@@ -10,6 +10,13 @@ public sealed record LoginRequest
 public sealed record RefreshTokenRequest { [Required] public string RefreshToken { get; init; } = string.Empty; }
 public sealed record LogoutRequest { [Required] public string RefreshToken { get; init; } = string.Empty; }
 
+public sealed record ChangePasswordRequest
+{
+    [Required] public string CurrentPassword { get; init; } = string.Empty;
+    [Required, MinLength(12)] public string NewPassword { get; init; } = string.Empty;
+    public string? IdempotencyKey { get; init; }
+}
+
 public sealed record CurrentUserDto(
     Guid UserId,
     Guid EmployeeId,

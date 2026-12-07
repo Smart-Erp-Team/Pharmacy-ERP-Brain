@@ -536,14 +536,14 @@ public sealed class SalesCheckoutEndpointsAndConcurrencyTests : IClassFixture<Sa
 
         using var branchLocalClient = _fixture.BranchLocalFactory.CreateClient();
 
-        // 2. Pharmacist role lacks PosCashierOrAdmin policy -> 403 FORBIDDEN.
+        // 2. Pharmacist assigned only to Branch 1 attempting checkout on Branch 2 order -> 403 FORBIDDEN_BRANCH.
         var pharmacistJwt = IssueJwt(_fixture.BranchLocalFactory.Services, pharmacistBranch1.User, [branch1Id]);
-        using (var roleRequest = CreateCheckoutRequest(orderBranch1.SalesOrderId, pharmacistJwt, $"role-{Guid.NewGuid():N}", 25.00m))
+        using (var pharmBranchRequest = CreateCheckoutRequest(orderBranch2.SalesOrderId, pharmacistJwt, $"pharm-br-{Guid.NewGuid():N}", 25.00m))
         {
-            using var roleResponse = await branchLocalClient.SendAsync(roleRequest);
-            var roleJson = await roleResponse.Content.ReadAsStringAsync();
-            Assert.Equal(HttpStatusCode.Forbidden, roleResponse.StatusCode);
-            AssertApiErrorEnvelope(roleJson, ErrorCode.FORBIDDEN);
+            using var pharmBranchResponse = await branchLocalClient.SendAsync(pharmBranchRequest);
+            var pharmBranchJson = await pharmBranchResponse.Content.ReadAsStringAsync();
+            Assert.Equal(HttpStatusCode.Forbidden, pharmBranchResponse.StatusCode);
+            AssertApiErrorEnvelope(pharmBranchJson, ErrorCode.FORBIDDEN_BRANCH);
         }
 
         // 3. Cashier assigned only to Branch 1 attempting checkout on Branch 2 order -> 403 FORBIDDEN_BRANCH.
@@ -566,11 +566,26 @@ public sealed class SalesCheckoutEndpointsAndConcurrencyTests : IClassFixture<Sa
             AssertApiErrorEnvelope(rlsJson, ErrorCode.NOT_FOUND);
         }
 
-        await using var verifyDb = _fixture.CreateAdminDbContext();
-        var untouchedOrder1 = await verifyDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch1.SalesOrderId);
-        var untouchedOrder2 = await verifyDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch2.SalesOrderId);
-        Assert.Equal(SalesOrderStatus.DRAFT, untouchedOrder1.OrderStatus);
-        Assert.Equal(SalesOrderStatus.DRAFT, untouchedOrder2.OrderStatus);
+        await using (var verifyBeforeDb = _fixture.CreateAdminDbContext())
+        {
+            var untouchedOrder1 = await verifyBeforeDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch1.SalesOrderId);
+            var untouchedOrder2 = await verifyBeforeDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch2.SalesOrderId);
+            Assert.Equal(SalesOrderStatus.DRAFT, untouchedOrder1.OrderStatus);
+            Assert.Equal(SalesOrderStatus.DRAFT, untouchedOrder2.OrderStatus);
+        }
+
+        // 5. Pharmacist assigned to Branch 1 now has full POS sales parity (PosCashierOrAdmin) -> 200 OK.
+        using (var pharmOkRequest = CreateCheckoutRequest(orderBranch1.SalesOrderId, pharmacistJwt, $"pharm-ok-{Guid.NewGuid():N}", 25.00m))
+        {
+            using var pharmOkResponse = await branchLocalClient.SendAsync(pharmOkRequest);
+            Assert.Equal(HttpStatusCode.OK, pharmOkResponse.StatusCode);
+        }
+
+        await using var verifyAfterDb = _fixture.CreateAdminDbContext();
+        var completedOrder1 = await verifyAfterDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch1.SalesOrderId);
+        var stillDraftOrder2 = await verifyAfterDb.SalesOrders.AsNoTracking().SingleAsync(o => o.SalesOrderId == orderBranch2.SalesOrderId);
+        Assert.Equal(SalesOrderStatus.COMPLETED, completedOrder1.OrderStatus);
+        Assert.Equal(SalesOrderStatus.DRAFT, stillDraftOrder2.OrderStatus);
     }
 
     private static HttpRequestMessage CreateCheckoutRequest(Guid salesOrderId, string jwt, string idempotencyKey, decimal tenderedAmount)

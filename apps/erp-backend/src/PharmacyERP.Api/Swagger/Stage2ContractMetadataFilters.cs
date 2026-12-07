@@ -31,6 +31,10 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                 EnrichOptionalIdempotencyKey(schema);
                 break;
 
+            case "ChangePasswordRequest":
+                EnrichOptionalIdempotencyKey(schema);
+                break;
+
             case "CompleteSalesOrderRequest":
                 SetRequired(schema, "cash_tendered_amount");
                 SetProp(schema, "cash_tendered_amount", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });
@@ -71,8 +75,15 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                 break;
 
             case "SalesReturnLineRequest":
-                SetRequired(schema, "invoice_line_id", "quantity_base", "disposition");
+                SetRequired(schema, "invoice_line_id", "disposition");
                 SetProp(schema, "quantity_base", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });
+                SetProp(schema, "entered_qty", p => { p.Minimum = "0"; p.ExclusiveMinimum = "0"; });
+                break;
+
+            case "SettleSalesReturnRefundRequest":
+                SetProp(schema, "refund_method", p => p.Default = JsonValue.Create("CASH"));
+                SetProp(schema, "note", p => p.MaxLength = 500);
+                EnrichOptionalIdempotencyKey(schema);
                 break;
 
             case "SyncChangeItemDto":
@@ -111,7 +122,7 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                     p.Type = JsonSchemaType.Object;
                     p.AdditionalPropertiesAllowed = true;
                     p.Description =
-                        "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1).";
+                        "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, SettleSalesReturnRefundSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1).";
                 });
                 break;
         }
@@ -168,7 +179,7 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
             return;
         }
 
-        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes")
+        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes" or "api/v1/sales-returns/eligible-approvers")
         {
             UpdateQueryParam(operation, "branch_id", (param, _) => param.Required = true);
             if (relativePath == "api/v1/sync/changes")
@@ -179,6 +190,15 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
                     schema.Maximum = "200";
                 });
             }
+        }
+        else if (relativePath == "api/v1/products/resolve-barcode")
+        {
+            UpdateQueryParam(operation, "code", (param, schema) =>
+            {
+                param.Required = true;
+                schema.MinLength = 1;
+                schema.MaxLength = 300;
+            });
         }
         else if (relativePath is "api/v1/canonical/sales" or "api/v1/canonical/orders" or "api/v1/canonical/returns")
         {
@@ -201,6 +221,10 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
             {
                 UpdateQueryParam(operation, "invoice_no", (_, schema) => schema.MaxLength = 40);
             }
+        }
+        else if (relativePath == "api/v1/sales-invoices/summary")
+        {
+            UpdateQueryParam(operation, "invoice_no", (_, schema) => schema.MaxLength = 40);
         }
     }
 

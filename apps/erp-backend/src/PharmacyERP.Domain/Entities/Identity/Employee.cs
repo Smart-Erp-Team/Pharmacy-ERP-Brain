@@ -56,4 +56,11 @@ public sealed class Employee
         IsActive = isActive;
         UpdatedAt = DateTimeOffset.UtcNow;
     }
+
+    public void ChangeBranch(Guid newBranchId)
+    {
+        if (newBranchId == Guid.Empty) throw new ArgumentException("Branch ID is required.", nameof(newBranchId));
+        BranchId = newBranchId;
+        UpdatedAt = DateTimeOffset.UtcNow;
+    }
 }

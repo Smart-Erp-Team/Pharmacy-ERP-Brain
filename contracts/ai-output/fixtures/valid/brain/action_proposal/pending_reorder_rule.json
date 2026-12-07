@@ -1,0 +1,24 @@
+{
+  "$schema_ref": "schemas/brain/action_proposal.schema.json",
+  "document": {
+    "id": "a0000000-0000-4000-8000-000000000002",
+    "tool_name": "upsert_reorder_rule",
+    "tool_version": "1.0",
+    "arguments": {
+      "branch_id": "d0000000-0000-4000-8000-0000000000b1",
+      "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+      "reorder_point_base": 144,
+      "reorder_quantity_base": 170,
+      "max_quantity_base": null
+    },
+    "arguments_sha256": "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce",
+    "proposed_by": "rules",
+    "reason": "Raise the reorder point for Amoxicillin at this branch from 60 to 144: 24 units a day over a 5-day configured lead time plus 1 day of safety stock.",
+    "recommendation_id": "e0000000-0000-4000-8000-000000000002",
+    "risk_assessment_id": "f0000000-0000-4000-8000-000000000001",
+    "idempotency_key": "a0000000-0000-4000-8000-000000000002",
+    "status": "pending",
+    "created_at": "2026-10-17T11:00:00Z",
+    "expires_at": "2026-10-18T11:00:00Z"
+  }
+}

@@ -28,7 +28,10 @@ public static class SyncDependencyInjection
         services.AddScoped<ISyncSalesFactRepository, SyncSalesFactRepository>();
 
         services.Configure<BranchSyncWorkerOptions>(configuration.GetSection(BranchSyncWorkerOptions.SectionName));
+        services.TryAddSingleton<IBranchNodeStateStore, FileBranchNodeStateStore>();
+        services.TryAddSingleton<IBranchSyncCycleRunner, BranchSyncCycleRunner>();
         services.AddScoped<IBranchSyncApplier, BranchSyncApplier>();
+        services.AddScoped<ILocalNodeActivationService, LocalNodeActivationService>();
         services.AddHttpClient<ICloudSyncHttpClient, CloudSyncHttpClient>((serviceProvider, httpClient) =>
         {
             var workerOptions = serviceProvider.GetRequiredService<IOptions<BranchSyncWorkerOptions>>().Value;

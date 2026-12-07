@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Forecast generation",
+  "description": "Immutable generation. confidence_low <= predicted_demand <= confidence_high is checked by tests, not by JSON Schema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "forecast_id",
+    "product_id",
+    "model_version",
+    "feature_set_version",
+    "origin_date",
+    "generated_at",
+    "horizon_days",
+    "forecast_confidence",
+    "cold_start",
+    "quality_flags",
+    "points"
+  ],
+  "properties": {
+    "forecast_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "product_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid"
+    },
+    "model_version": {
+      "type": "string"
+    },
+    "feature_set_version": {
+      "type": "string"
+    },
+    "origin_date": {
+      "$ref": "../common/defs.schema.json#/$defs/business_date"
+    },
+    "generated_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "horizon_days": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 90
+    },
+    "forecast_confidence": {
+      "$ref": "../common/defs.schema.json#/$defs/severity"
+    },
+    "cold_start": {
+      "type": "boolean"
+    },
+    "quality_flags": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "cold_start",
+          "censored_by_stockout",
+          "incomplete_history",
+          "fallback_model",
+          "stale_inputs"
+        ]
+      }
+    },
+    "points": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "target_date",
+          "predicted_demand",
+          "confidence_low",
+          "confidence_high"
+        ],
+        "properties": {
+          "target_date": {
+            "$ref": "../common/defs.schema.json#/$defs/business_date"
+          },
+          "predicted_demand": {
+            "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+          },
+          "confidence_low": {
+            "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+          },
+          "confidence_high": {
+            "$ref": "../common/defs.schema.json#/$defs/non_negative_quantity"
+          }
+        }
+      }
+    }
+  }
+}

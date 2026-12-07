@@ -1,0 +1,48 @@
+{
+  "algorithm": "sha256(RFC 8785 JCS canonical JSON of arguments), lowercase hex (D-13)",
+  "vectors": [
+    {
+      "arguments": {
+        "supplier_id": "c0ffee00-0000-4000-8000-000000000001",
+        "lines": [
+          {
+            "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+            "quantity": 110
+          }
+        ]
+      },
+      "canonical_json": "{\"lines\":[{\"product_id\":\"b3f1c2a0-4e51-4a2e-9d3e-000000000001\",\"quantity\":110}],\"supplier_id\":\"c0ffee00-0000-4000-8000-000000000001\"}",
+      "sha256": "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce"
+    },
+    {
+      "arguments": {
+        "lines": [
+          {
+            "quantity": 110,
+            "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001"
+          }
+        ],
+        "supplier_id": "c0ffee00-0000-4000-8000-000000000001"
+      },
+      "canonical_json": "{\"lines\":[{\"product_id\":\"b3f1c2a0-4e51-4a2e-9d3e-000000000001\",\"quantity\":110}],\"supplier_id\":\"c0ffee00-0000-4000-8000-000000000001\"}",
+      "sha256": "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce"
+    },
+    {
+      "arguments": {
+        "supplier_id": "c0ffee00-0000-4000-8000-000000000001",
+        "lines": [
+          {
+            "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+            "quantity": 110
+          },
+          {
+            "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000002",
+            "quantity": 20.5
+          }
+        ]
+      },
+      "canonical_json": "{\"lines\":[{\"product_id\":\"b3f1c2a0-4e51-4a2e-9d3e-000000000001\",\"quantity\":110},{\"product_id\":\"b3f1c2a0-4e51-4a2e-9d3e-000000000002\",\"quantity\":20.5}],\"supplier_id\":\"c0ffee00-0000-4000-8000-000000000001\"}",
+      "sha256": "772179ee3388574a938bc540ad8b7dd0c7e22f6137d47a499fb19798d186704f"
+    }
+  ]
+}

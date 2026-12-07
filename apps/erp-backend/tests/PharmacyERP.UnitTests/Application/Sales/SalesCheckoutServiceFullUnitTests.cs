@@ -513,7 +513,7 @@ public sealed class SalesCheckoutServiceFullUnitTests
     [Theory]
     [InlineData(null)]
     [InlineData("")]
-    [InlineData("Pharmacist")]
+    [InlineData("CanonicalReader")]
     [InlineData("Auditor")]
     public async Task CompleteOrderAsync_UnauthorizedRoles_Returns403WithoutOpeningTransaction(string? role)
     {

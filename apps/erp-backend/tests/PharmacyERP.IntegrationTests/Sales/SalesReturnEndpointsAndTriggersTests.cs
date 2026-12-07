@@ -207,12 +207,18 @@ public sealed class SalesReturnEndpointsAndTriggersTests : IClassFixture<SalesRe
             r.OrganizationId == orgId && r.BranchId == branchId && r.OperationScope == "sales.returns.post" && r.IdempotencyKey == idempotencyKey));
 
         // Verify PostgreSQL immutability triggers and least-privilege grants forbid tampering with posted return, refund, and invoice snapshot columns.
-        await AssertImmutabilityTriggerRejectsAsync(
+        await AssertAppRolePermissionDeniedAsync(
             orgId,
             """UPDATE sales."SALES_RETURN" SET reason_code = 'TAMPERED' WHERE return_id = @id;""",
             returnId);
-        await AssertImmutabilityTriggerRejectsAsync(
+        await AssertAdminTriggerRejectsAsync(
+            """UPDATE sales."SALES_RETURN" SET reason_code = 'TAMPERED' WHERE return_id = @id;""",
+            returnId);
+        await AssertAppRolePermissionDeniedAsync(
             orgId,
+            """UPDATE sales."SALES_RETURN_LINE" SET refund_amount = 999.00 WHERE return_id = @id;""",
+            returnId);
+        await AssertAdminTriggerRejectsAsync(
             """UPDATE sales."SALES_RETURN_LINE" SET refund_amount = 999.00 WHERE return_id = @id;""",
             returnId);
         await AssertAppRolePermissionDeniedAsync(

@@ -3,16 +3,16 @@
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 18 active Stage 2 endpoints (11 erp-pos, 4 sync, 3 canonical)
-#   and Stage 2 DTO/enum schemas derived verbatim from the 4 reconciled Stage 2
-#   backend task specs (ahmed-hassan.md, el-hosseiny.md, yassin.md, ahmed-salah.md).
-# Total: 66 endpoints.
+# Stage 2 (x-stage: 2): 24 active Stage 2 core endpoints (17 erp-pos/identity, 4 sync, 3 canonical)
+#   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node)
+#   and Stage 2 DTO/enum schemas derived verbatim from the live backend contract.
+# Total: 76 endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
 #   - Native JSON numbers for all decimals, prices, quantities, and tax rates.
 #   - String-only enums (integer enum values rejected with 422 VALIDATION_ERROR).
-#   - x-stage (1 | 2), x-surface (erp-pos | sync | canonical on Stage 2),
+#   - x-stage (1 | 2), x-surface (erp-pos | sync | canonical | local-node on Stage 2),
 #     x-runtime (Cloud | BranchLocal | Both), and x-roles metadata.
 #   - Stage 3 (Purchasing) endpoints and schemas are intentionally excluded.
 # =============================================================================
@@ -246,6 +246,113 @@ paths:
                 $ref: '#/components/schemas/ApiErrorEnvelopeDto'
       x-stage: 1
       x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
+  /api/v1/auth/change-password:
+    post:
+      tags:
+      - Auth
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Cloud
       x-roles:
       - Admin
       - Pharmacist
@@ -1323,6 +1430,74 @@ paths:
       - Admin
       - Pharmacist
       - CanonicalReader
+  /api/v1/dashboard/overview:
+    get:
+      tags:
+      - Dashboard
+      summary: Get live workspace overview KPIs
+      description: Computes live daily and monthly sales totals, open draft orders, pending refund returns, active catalog products, low/out-of-stock balances, near-expiry/expired batches, and pending BranchLocal sync outbox count inside a single RLS read transaction.
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/DashboardOverviewDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
   /api/v1/employees:
     get:
       tags:
@@ -1730,6 +1905,10 @@ paths:
         schema:
           type: string
           format: date
+      - name: search
+        in: query
+        schema:
+          type: string
       - name: page
         in: query
         schema:
@@ -1810,6 +1989,15 @@ paths:
         schema:
           type: string
           format: uuid
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: stock_status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/InventoryStockStatusFilter'
       - name: page
         in: query
         schema:
@@ -3199,6 +3387,81 @@ paths:
       x-roles:
       - Admin
       - Pharmacist
+  /api/v1/products/resolve-barcode:
+    get:
+      tags:
+      - Products
+      summary: Resolve an Egyptian GS1 DataMatrix, GTIN-14, EAN-13, or SKU barcode
+      description: Parses optional symbology identifiers, GS1 AI (01) GTIN-14/EAN-13, AI (17) expiry date (including YYMM00 end-of-month), AI (10) batch number, and AI (21) serial number, then resolves matching active ProductDto and InventoryBatchDto when present in the tenant catalog.
+      parameters:
+      - name: code
+        in: query
+        required: true
+        schema:
+          minLength: 1
+          maxLength: 300
+          type: string
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ResolvedBarcodeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
   /api/v1/products/{id}:
     get:
       tags:
@@ -4535,7 +4798,7 @@ paths:
       tags:
       - SalesOrders
       summary: Create a POS draft sales order
-      description: Creates a non-posting DRAFT POS sales order in BranchLocal mode with server-authoritative catalog pricing and tax snapshots (zero stock reservation or mutation). Policy PosCashierOrAdmin (Cashier, Admin) + branch scope.
+      description: Creates a non-posting DRAFT POS sales order in BranchLocal mode with server-authoritative catalog pricing and tax snapshots (zero stock reservation or mutation). Policy PosCashierOrAdmin (Cashier, Pharmacist, Admin) + branch scope.
       parameters:
       - name: Idempotency-Key
         in: header
@@ -4652,6 +4915,7 @@ paths:
       x-runtime: BranchLocal
       x-roles:
       - Cashier
+      - Pharmacist
       - Admin
     get:
       tags:
@@ -4942,6 +5206,7 @@ paths:
       x-runtime: BranchLocal
       x-roles:
       - Cashier
+      - Pharmacist
       - Admin
   /api/v1/sales-orders/{id}/complete:
     post:
@@ -5066,6 +5331,7 @@ paths:
       x-runtime: BranchLocal
       x-roles:
       - Cashier
+      - Pharmacist
       - Admin
   /api/v1/sales-orders/{id}/cancel:
     post:
@@ -5190,6 +5456,7 @@ paths:
       x-runtime: BranchLocal
       x-roles:
       - Cashier
+      - Pharmacist
       - Admin
   /api/v1/sales-invoices:
     get:
@@ -5251,6 +5518,94 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/SalesInvoiceSummaryDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
+  /api/v1/sales-invoices/summary:
+    get:
+      tags:
+      - SalesInvoices
+      summary: Get aggregated sales invoices and pending-refund summary
+      description: Computes server-side SQL aggregates (gross sales, subtotal, discount, tax, paid, refunded, net sales, returns count, and pending refund count/amount) for the same filter criteria as GET /api/v1/sales-invoices. Policy SalesReadAccess + branch scope.
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: invoice_no
+        in: query
+        schema:
+          maxLength: 40
+          type: string
+      - name: payment_status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/SalesPaymentStatus'
+      - name: from_date
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: to_date
+        in: query
+        schema:
+          type: string
+          format: date-time
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SalesInvoicesSummaryDto'
         '401':
           description: Unauthorized
           content:
@@ -5653,6 +6008,206 @@ paths:
       - Admin
       - Pharmacist
       - Cashier
+  /api/v1/sales-returns/eligible-approvers:
+    get:
+      tags:
+      - SalesReturns
+      summary: List eligible sales return approvers for a branch
+      description: Returns non-PII active Admin and Pharmacist employees authorized for the target branch, excluding the authenticated caller's own employee ID for separation of duties. Policy SalesReadAccess (Admin, Pharmacist, Cashier).
+      parameters:
+      - name: branch_id
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EligibleReturnApproverDto'
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EligibleReturnApproverDto'
+            text/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EligibleReturnApproverDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+      - Cashier
+  /api/v1/sales-returns/{id}/refund:
+    post:
+      tags:
+      - SalesReturns
+      summary: Settle a deferred cash refund on a NOT_REFUNDED sales return
+      description: Settles a deferred cash refund for an existing POSTED NOT_REFUNDED sales return in BranchLocal mode, transitioning refund_status to REFUNDED, updating parent invoice settlement projections, and enqueueing SETTLE_SALES_RETURN_REFUND for Cloud sync. Policy SalesReturnWriteAccess + branch scope.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SettleSalesReturnRefundRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SettleSalesReturnRefundRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SettleSalesReturnRefundRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SalesReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SalesReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SalesReturnDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: erp-pos
+      x-runtime: BranchLocal
+      x-roles:
+      - Cashier
+      - Pharmacist
+      - Admin
   /api/v1/sync/operations:
     post:
       tags:
@@ -6409,6 +6964,258 @@ paths:
       - Admin
       - Pharmacist
       - CanonicalReader
+  /api/v1/local-node/status:
+    get:
+      tags:
+      - LocalNode
+      summary: Get BranchLocal node enrollment and outbox status
+      description: BranchLocal-only anonymous status probe returning live enrollment state, bound organization/branch metadata, Cloud URL, last bootstrap timestamp, and pending SYNC_OUTBOX count. Returns 404 NOT_FOUND on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeStatusDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
+  /api/v1/local-node/activate:
+    post:
+      tags:
+      - LocalNode
+      summary: Self-enroll BranchLocal node and run initial Cloud bootstrap
+      description: BranchLocal-only anonymous activation endpoint that redeems a one-time Cloud enrollment token, persists the DataProtection-encrypted runtime credential, refreshes RuntimeModeProvider in memory, applies the branch initial bootstrap snapshot, and starts background sync immediately. Returns 404 NOT_FOUND on Cloud.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ActivateLocalNodeRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ActivateLocalNodeResponse'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
+  /api/v1/local-node/sync-now:
+    post:
+      tags:
+      - LocalNode
+      summary: Trigger immediate BranchLocal synchronization cycle
+      description: BranchLocal-only operator endpoint (Admin or Pharmacist) that executes one immediate push/pull sync cycle and returns the cycle outcome plus remaining pending outbox count. Returns 404 NOT_FOUND on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeSyncNowResponse'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/local-node/reset:
+    post:
+      tags:
+      - LocalNode
+      summary: Clear persisted BranchLocal node state (Development-only)
+      description: Development-only BranchLocal helper that deletes the local encrypted node state file so branch activation can be re-demonstrated. Returns 404 NOT_FOUND outside Development and on Cloud.
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/LocalNodeResetResponse'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 2
+      x-surface: local-node
+      x-runtime: BranchLocal
+      x-roles: []
 components:
   schemas:
     AddressDto:
@@ -6475,6 +7282,13 @@ components:
           allOf:
           - $ref: '#/components/schemas/ApiErrorBodyDto'
       additionalProperties: false
+    BarcodeFormatType:
+      enum:
+      - GS1_DATAMATRIX
+      - GTIN_14
+      - EAN_13
+      - RAW
+      type: string
     BatchQualityStatus:
       enum:
       - AVAILABLE
@@ -7248,6 +8062,84 @@ components:
           allOf:
           - $ref: '#/components/schemas/ErpRuntimeMode'
       additionalProperties: false
+    DashboardOverviewDto:
+      type: object
+      properties:
+        runtime_mode:
+          allOf:
+          - $ref: '#/components/schemas/ErpRuntimeMode'
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        currency_code:
+          type: string
+        as_of_business_date:
+          type: string
+          format: date
+        today_sales_count:
+          type: integer
+          format: int32
+        today_gross_sales:
+          type: number
+          format: double
+        today_refunded:
+          type: number
+          format: double
+        today_net_sales:
+          type: number
+          format: double
+        month_sales_count:
+          type: integer
+          format: int32
+        month_gross_sales:
+          type: number
+          format: double
+        month_refunded:
+          type: number
+          format: double
+        month_net_sales:
+          type: number
+          format: double
+        open_draft_orders_count:
+          type: integer
+          format: int32
+        pending_refund_returns_count:
+          type: integer
+          format: int32
+        active_products_count:
+          type: integer
+          format: int32
+        low_stock_count:
+          type: integer
+          format: int32
+        out_of_stock_count:
+          type: integer
+          format: int32
+        near_expiry_batches_count:
+          type: integer
+          format: int32
+        expired_batches_count:
+          type: integer
+          format: int32
+        pending_sync_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
+    EligibleReturnApproverDto:
+      type: object
+      properties:
+        employee_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        role:
+          allOf:
+          - $ref: '#/components/schemas/UserRole'
+        job_title:
+          type: string
+      additionalProperties: false
     EmployeeDto:
       type: object
       properties:
@@ -7417,6 +8309,14 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    InventoryStockStatusFilter:
+      enum:
+      - IN_STOCK
+      - LOW_STOCK
+      - OUT_OF_STOCK
+      - NEAR_EXPIRY
+      - EXPIRED
+      type: string
     InventorySummaryDto:
       type: object
       properties:
@@ -8015,6 +8915,10 @@ components:
     UpdateEmployeeRequest:
       type: object
       properties:
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
         full_name:
           maxLength: 150
           minLength: 0
@@ -8307,7 +9211,7 @@ components:
       - SCRAP
       type: string
     SyncOperationType:
-      description: Closed Blueprint §8.9.11 DB CHECK vocabulary; Stage 2 handlers accept strictly COMPLETE_SALES_ORDER, POST_SALES_RETURN, and POST_INVENTORY_ADJUSTMENT.
+      description: Closed Blueprint §8.9.11 DB CHECK vocabulary extended for deferred sales return refund settlement; Stage 2 handlers accept COMPLETE_SALES_ORDER, POST_SALES_RETURN, POST_INVENTORY_ADJUSTMENT, and SETTLE_SALES_RETURN_REFUND.
       enum:
       - COMPLETE_SALES_ORDER
       - POST_SALES_RETURN
@@ -8315,6 +9219,7 @@ components:
       - RECEIVE_PURCHASE_ORDER
       - CANCEL_REMAINING_PURCHASE_ORDER
       - POST_VENDOR_RETURN
+      - SETTLE_SALES_RETURN_REFUND
       type: string
     SyncDeliveryOutcome:
       enum:
@@ -8439,6 +9344,45 @@ components:
           type: number
           format: double
       additionalProperties: false
+    SalesInvoicesSummaryDto:
+      type: object
+      properties:
+        currency_code:
+          type: string
+        invoice_count:
+          type: integer
+          format: int32
+        gross_sales:
+          type: number
+          format: double
+        total_subtotal:
+          type: number
+          format: double
+        total_discount:
+          type: number
+          format: double
+        total_tax:
+          type: number
+          format: double
+        total_paid:
+          type: number
+          format: double
+        total_refunded:
+          type: number
+          format: double
+        net_sales:
+          type: number
+          format: double
+        returns_count:
+          type: integer
+          format: int32
+        pending_refund_returns_count:
+          type: integer
+          format: int32
+        pending_refund_amount:
+          type: number
+          format: double
+      additionalProperties: false
     SalesOrderDto:
       type: object
       properties:
@@ -8547,6 +9491,24 @@ components:
           format: int32
         next_cursor:
           type: string
+          nullable: true
+      additionalProperties: false
+    ChangePasswordRequest:
+      required:
+      - current_password
+      - new_password
+      type: object
+      properties:
+        current_password:
+          minLength: 1
+          type: string
+        new_password:
+          minLength: 12
+          type: string
+        idempotency_key:
+          maxLength: 100
+          type: string
+          description: Optional when the Idempotency-Key HTTP header is provided (max 100 characters).
           nullable: true
       additionalProperties: false
     CompleteSalesOrderRequest:
@@ -8955,9 +9917,8 @@ components:
       additionalProperties: false
     SalesReturnLineRequest:
       required:
-      - invoice_line_id
-      - quantity_base
       - disposition
+      - invoice_line_id
       type: object
       properties:
         invoice_line_id:
@@ -8968,9 +9929,37 @@ components:
           format: double
           exclusiveMinimum: true
           minimum: 0
+          nullable: true
         disposition:
           allOf:
           - $ref: '#/components/schemas/ReturnDisposition'
+        entered_uom_id:
+          type: string
+          format: uuid
+          nullable: true
+        entered_qty:
+          type: number
+          format: double
+          exclusiveMinimum: true
+          minimum: 0
+          nullable: true
+      additionalProperties: false
+    SettleSalesReturnRefundRequest:
+      type: object
+      properties:
+        refund_method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethod'
+          default: CASH
+        note:
+          maxLength: 500
+          type: string
+          nullable: true
+        idempotency_key:
+          maxLength: 100
+          type: string
+          description: Optional when the Idempotency-Key HTTP header is provided (max 100 characters).
+          nullable: true
       additionalProperties: false
     CreateSalesReturnRequest:
       required:
@@ -9427,6 +10416,39 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/SyncOperationResultDto'
+      additionalProperties: false
+    ResolvedBarcodeDto:
+      type: object
+      properties:
+        raw_code:
+          type: string
+        format:
+          allOf:
+          - $ref: '#/components/schemas/BarcodeFormatType'
+        gtin14:
+          type: string
+          nullable: true
+        ean13:
+          type: string
+          nullable: true
+        batch_number:
+          type: string
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        serial_number:
+          type: string
+          nullable: true
+        product:
+          allOf:
+          - $ref: '#/components/schemas/ProductDto'
+          nullable: true
+        matched_batch:
+          allOf:
+          - $ref: '#/components/schemas/InventoryBatchDto'
+          nullable: true
       additionalProperties: false
     RetrySyncOperationRequest:
       required:
@@ -10149,6 +11171,129 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    ActivateLocalNodeRequest:
+      required:
+      - token
+      type: object
+      properties:
+        token:
+          minLength: 1
+          type: string
+        cloud_base_url:
+          type: string
+          nullable: true
+      additionalProperties: false
+    ActivateLocalNodeResponse:
+      type: object
+      properties:
+        organization_id:
+          type: string
+          format: uuid
+        organization_code:
+          type: string
+        branch_id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+        branch_name:
+          type: string
+        cloud_base_url:
+          type: string
+        credential_expires_at:
+          type: string
+          format: date-time
+        bootstrap_applied:
+          type: boolean
+        synced_at:
+          type: string
+          format: date-time
+        employees_synced:
+          type: integer
+          format: int32
+        users_synced:
+          type: integer
+          format: int32
+        categories_synced:
+          type: integer
+          format: int32
+        products_synced:
+          type: integer
+          format: int32
+        product_uoms_synced:
+          type: integer
+          format: int32
+        locations_synced:
+          type: integer
+          format: int32
+        reorder_rules_synced:
+          type: integer
+          format: int32
+      additionalProperties: false
+    LocalNodeResetResponse:
+      type: object
+      properties:
+        reset:
+          type: boolean
+        is_enrolled:
+          type: boolean
+        message:
+          type: string
+      additionalProperties: false
+    LocalNodeStatusDto:
+      type: object
+      properties:
+        runtime_mode:
+          allOf:
+          - $ref: '#/components/schemas/ErpRuntimeMode'
+        is_enrolled:
+          type: boolean
+        organization_id:
+          type: string
+          format: uuid
+          nullable: true
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        branch_code:
+          type: string
+          nullable: true
+        branch_name:
+          type: string
+          nullable: true
+        cloud_base_url:
+          type: string
+          nullable: true
+        last_bootstrap_at:
+          type: string
+          format: date-time
+          nullable: true
+        pending_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
+    LocalNodeSyncNowResponse:
+      type: object
+      properties:
+        executed:
+          type: boolean
+        synced_operations_count:
+          type: integer
+          format: int32
+        conflict_halted:
+          type: boolean
+        pull_pages_applied:
+          type: integer
+          format: int32
+        bootstrap_applied:
+          type: boolean
+        had_transient_failure:
+          type: boolean
+        pending_outbox_count:
+          type: integer
+          format: int32
+      additionalProperties: false
   securitySchemes:
     Bearer:
       type: http
@@ -10164,9 +11309,11 @@ tags:
 - name: CanonicalCatalog
 - name: CanonicalInventory
 - name: CanonicalSales
+- name: Dashboard
 - name: Employees
 - name: Inventory
 - name: InventoryLocations
+- name: LocalNode
 - name: Organizations
 - name: ProductCategories
 - name: Products

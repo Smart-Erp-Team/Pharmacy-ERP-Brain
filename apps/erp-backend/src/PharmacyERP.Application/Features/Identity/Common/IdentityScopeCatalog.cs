@@ -37,13 +37,14 @@ public static class IdentityScopeCatalog
                 "return:read",
                 "return:write"
             ],
-            // Blueprint §8.5/§9.1: Pharmacist is read-only on POS sales (excludes sales:write)
-            // while permitted to read and process sales returns.
+            // Pharmacist is a full superset of Cashier on POS operational writes (sales:write + return:write)
+            // in addition to inventory read/write permissions.
             UserRole.Pharmacist =>
             [
                 "inventory:read",
                 "inventory:write",
                 "sales:read",
+                "sales:write",
                 "return:read",
                 "return:write"
             ],

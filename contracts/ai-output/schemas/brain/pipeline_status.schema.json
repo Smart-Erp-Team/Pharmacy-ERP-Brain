@@ -1,0 +1,206 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Pipeline status",
+  "description": "GET /api/v1/brain/pipeline/status. v1.0.0-proposed, revised 21 Oct for polling (D-23..D-27): the event-era `ingestion` block (consumer lag, dead letters) is replaced by `sales_poll`, and `end_of_day` is added. Every value is read from ingest.sync_checkpoint, ingest.ingest_failure, ingest.sales_day_coverage and intel.model_registry.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "generated_at",
+    "sales_poll",
+    "sync",
+    "intelligence_window",
+    "end_of_day",
+    "llm"
+  ],
+  "properties": {
+    "generated_at": {
+      "$ref": "../common/defs.schema.json#/$defs/instant"
+    },
+    "sales_poll": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_success_at",
+        "last_attempt_at",
+        "sales_high_watermark",
+        "consecutive_failures",
+        "open_failures",
+        "stale_since"
+      ],
+      "properties": {
+        "last_success_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_attempt_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sales_high_watermark": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "consecutive_failures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_failures": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open ingest.ingest_failure rows (all resources)."
+        },
+        "stale_since": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when no poll has succeeded for longer than 3 x sales_poll_interval_seconds; drives the 'data is stale since ...' banner. null = fresh."
+        }
+      }
+    },
+    "sync": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_reconcile_at",
+        "incomplete_dates"
+      ],
+      "properties": {
+        "last_reconcile_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "incomplete_dates": {
+          "type": "array",
+          "items": {
+            "$ref": "../common/defs.schema.json#/$defs/business_date"
+          },
+          "uniqueItems": true,
+          "description": "sales_day_coverage rows with status 'gap' in the reconcile lookback window."
+        }
+      }
+    },
+    "intelligence_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_run_at",
+        "status",
+        "dirty_products"
+      ],
+      "properties": {
+        "last_run_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "idle",
+            "running",
+            "succeeded",
+            "failed"
+          ]
+        },
+        "dirty_products": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Products whose sales_fact changed after the window's watermark (waiting for the next window)."
+        }
+      }
+    },
+    "end_of_day": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "last_run_at",
+        "status",
+        "last_trained_at",
+        "validated_models"
+      ],
+      "properties": {
+        "last_run_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "status": {
+          "enum": [
+            "idle",
+            "running",
+            "succeeded",
+            "failed"
+          ]
+        },
+        "last_trained_at": {
+          "anyOf": [
+            {
+              "$ref": "../common/defs.schema.json#/$defs/instant"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "validated_models": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "llm": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "available",
+        "checked_at"
+      ],
+      "properties": {
+        "available": {
+          "type": "boolean"
+        },
+        "checked_at": {
+          "$ref": "../common/defs.schema.json#/$defs/instant"
+        }
+      }
+    }
+  }
+}

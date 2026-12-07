@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
+using PharmacyERP.Application.Features.Identity.DTOs;
 
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
@@ -27,15 +28,18 @@ public sealed class CloudSyncHttpClient : ICloudSyncHttpClient
     private readonly HttpClient _httpClient;
     private readonly BranchSyncWorkerOptions _options;
     private readonly ILogger<CloudSyncHttpClient> _logger;
+    private readonly IBranchNodeStateStore? _stateStore;
 
     public CloudSyncHttpClient(
         HttpClient httpClient,
         IOptions<BranchSyncWorkerOptions> options,
-        ILogger<CloudSyncHttpClient> logger)
+        ILogger<CloudSyncHttpClient> logger,
+        IBranchNodeStateStore? stateStore = null)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _stateStore = stateStore;
     }
 
     /// <inheritdoc />
@@ -103,8 +107,52 @@ public sealed class CloudSyncHttpClient : ICloudSyncHttpClient
         return await SendAndClassifyAsync<SyncChangesResponse>(message, "GET /api/v1/sync/changes", ct);
     }
 
-    private Uri BuildRequestUri(string relativePath)
+    /// <inheritdoc />
+    public async Task<CloudSyncHttpResult<RedeemBranchEnrollmentResponse>> RedeemBranchEnrollmentAsync(
+        string enrollmentToken,
+        string cloudBaseUrl,
+        string? traceparent = null,
+        CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(enrollmentToken))
+        {
+            throw new ArgumentException("Enrollment token is required.", nameof(enrollmentToken));
+        }
+
+        if (string.IsNullOrWhiteSpace(cloudBaseUrl))
+        {
+            throw new ArgumentException("Cloud base URL is required.", nameof(cloudBaseUrl));
+        }
+
+        var requestUri = BuildRequestUri("api/v1/branch-enrollment", baseUrlOverride: cloudBaseUrl);
+        using var message = CreateRequestMessage(HttpMethod.Post, requestUri, traceparent, includeEnrollmentToken: false);
+        var payload = new RedeemBranchEnrollmentRequest { Token = enrollmentToken.Trim() };
+        var jsonBody = JsonSerializer.Serialize(payload, WireJsonOptions);
+        message.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
+
+        return await SendAndClassifyAsync<RedeemBranchEnrollmentResponse>(message, "POST /api/v1/branch-enrollment", ct);
+    }
+
+    private Uri BuildRequestUri(string relativePath, string? baseUrlOverride = null)
+    {
+        if (!string.IsNullOrWhiteSpace(baseUrlOverride)
+            && Uri.TryCreate(baseUrlOverride.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var explicitBaseUri))
+        {
+            return new Uri(explicitBaseUri, relativePath);
+        }
+
+        var dynamicState = _stateStore?.GetCurrentState();
+        var hasStaticEnrollmentToken = !string.IsNullOrWhiteSpace(_options.EnrollmentToken);
+
+        // When the node is dynamically self-enrolled (no static EnrollmentToken), prefer its persisted CloudBaseUrl
+        // so live activation can override or supply the Cloud hub URL without process restart.
+        if (!hasStaticEnrollmentToken
+            && !string.IsNullOrWhiteSpace(dynamicState?.CloudBaseUrl)
+            && Uri.TryCreate(dynamicState.CloudBaseUrl.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var dynamicBaseUri))
+        {
+            return new Uri(dynamicBaseUri, relativePath);
+        }
+
         if (_httpClient.BaseAddress is not null)
         {
             return new Uri(relativePath, UriKind.Relative);
@@ -116,19 +164,36 @@ public sealed class CloudSyncHttpClient : ICloudSyncHttpClient
             return new Uri(configuredBaseUri, relativePath);
         }
 
+        if (!string.IsNullOrWhiteSpace(dynamicState?.CloudBaseUrl)
+            && Uri.TryCreate(dynamicState.CloudBaseUrl.Trim().TrimEnd('/') + "/", UriKind.Absolute, out var fallbackDynamicBaseUri))
+        {
+            return new Uri(fallbackDynamicBaseUri, relativePath);
+        }
+
         throw new InvalidOperationException(
-            "Cloud sync BaseAddress is not configured. Set Sync:CloudBaseUrl before invoking CloudSyncHttpClient.");
+            "Cloud sync BaseAddress is not configured. Set Sync:CloudBaseUrl or activate the BranchLocal node before invoking CloudSyncHttpClient.");
     }
 
-    private HttpRequestMessage CreateRequestMessage(HttpMethod method, Uri requestUri, string? traceparent)
+    private HttpRequestMessage CreateRequestMessage(
+        HttpMethod method,
+        Uri requestUri,
+        string? traceparent,
+        bool includeEnrollmentToken = true)
     {
         var request = new HttpRequestMessage(method, requestUri);
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        if (!string.IsNullOrWhiteSpace(_options.EnrollmentToken))
+        if (includeEnrollmentToken)
         {
-            // Never log the enrollment token value anywhere in diagnostics or exceptions.
-            request.Headers.TryAddWithoutValidation(EnrollmentTokenHeaderName, _options.EnrollmentToken.Trim());
+            var effectiveToken = !string.IsNullOrWhiteSpace(_options.EnrollmentToken)
+                ? _options.EnrollmentToken.Trim()
+                : _stateStore?.GetCurrentState()?.RuntimeCredential;
+
+            if (!string.IsNullOrWhiteSpace(effectiveToken))
+            {
+                // Never log the enrollment token value anywhere in diagnostics or exceptions (GA-014).
+                request.Headers.TryAddWithoutValidation(EnrollmentTokenHeaderName, effectiveToken.Trim());
+            }
         }
 
         var resolvedTraceparent = ResolveW3CTraceparent(traceparent);
