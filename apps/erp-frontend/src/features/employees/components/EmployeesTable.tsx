@@ -2,6 +2,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -56,6 +57,7 @@ export function EmployeesTable({
   onEdit,
   onToggleActive,
 }: EmployeesTableProps) {
+  const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
@@ -86,6 +88,9 @@ export function EmployeesTable({
   }
 
   if (isLoading) {
+    if (!showInitialSkeleton) {
+      return <div aria-busy="true" className="min-h-40" />;
+    }
     return (
       <div role="status" aria-busy="true" aria-label="Loading employees">
         <Table>

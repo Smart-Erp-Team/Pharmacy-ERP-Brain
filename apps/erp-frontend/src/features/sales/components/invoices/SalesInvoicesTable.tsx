@@ -1,12 +1,10 @@
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Pagination } from '../../../../components/ui/Pagination';
-import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -15,11 +13,13 @@ import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import { resolveBranchLabel } from './invoiceFormatters';
 import { SalesInvoiceRow } from './SalesInvoiceRow';
 import { SalesInvoicesTableEmptyState } from './SalesInvoicesTableEmptyState';
+import { SalesInvoicesTableSkeleton } from './SalesInvoicesTableSkeleton';
 
 export interface SalesInvoicesTableProps {
   invoices: readonly NormalizedSalesInvoiceSummary[];
   branchNameById: ReadonlyMap<string, string>;
   isLoading: boolean;
+  showSkeleton?: boolean;
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
@@ -58,7 +58,13 @@ const HEADERS = (
 );
 
 export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
-  const { invoices, branchNameById, isLoading, isUpdating = false } = props;
+  const {
+    invoices,
+    branchNameById,
+    isLoading,
+    showSkeleton = true,
+    isUpdating = false,
+  } = props;
   const { errorMessage, hasActiveFilters, page, pageSize, totalCount } = props;
   const { hasNextPage, buildInvoiceDetailPath } = props;
 
@@ -78,23 +84,10 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
   }
 
   if (isLoading) {
-    return (
-      <div role="status" aria-busy="true" aria-label="Loading sales invoices">
-        <Table>
-          {HEADERS}
-          <TableBody>
-            {[0, 1, 2, 3, 4].map((row) => (
-              <TableRow key={row}>
-                {COLUMNS.map((col) => (
-                  <TableCell key={col.label} numeric={col.numeric}>
-                    <Skeleton className={col.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    return showSkeleton ? (
+      <SalesInvoicesTableSkeleton headers={HEADERS} columns={COLUMNS} />
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
 

@@ -14,6 +14,7 @@ import { http, HttpResponse } from 'msw';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { DEFAULT_DEBOUNCE_DELAY_MS } from '../../../hooks/useDebouncedValue';
+import { DEFAULT_LOADING_DELAY_MS } from '../../../hooks/useDelayedLoading';
 import {
   branchHandlers,
   MOCK_BRANCH_IDS,
@@ -448,5 +449,79 @@ describe('ProductsPage integration', () => {
       { page: '1', search: 'Panadol' },
       { page: '1', search: null },
     ]);
+  });
+
+  it('suppresses initial products loading skeleton for fast responses (<150ms) and reveals it once loading exceeds 150ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    // 1) Fast response (<150ms): no Skeleton, no EmptyState, no Pagination flash
+    let resolveFast: (() => void) | undefined;
+    const fastGate = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/products', async () => {
+        await fastGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<ProductsPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+    expect(screen.queryByText(/No products/i)).toBeNull();
+    expect(screen.queryByText(/Page 1/i)).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS - 10);
+    });
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    resolveFast?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    cleanup();
+    server.resetHandlers();
+
+    // 2) Slow response (>=150ms): shows accessible skeleton after 150ms
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let resolveSlow: (() => void) | undefined;
+    const slowGate = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/products', async () => {
+        await slowGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<ProductsPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS);
+    });
+    const loadingRegion = screen.getByRole('status', {
+      name: 'Loading products',
+    });
+    expect(loadingRegion.getAttribute('aria-busy')).toBe('true');
+
+    resolveSlow?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
   });
 });

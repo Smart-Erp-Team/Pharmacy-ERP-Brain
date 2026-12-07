@@ -62,6 +62,7 @@ export function useInventoryLocationsQuery(
   return useQuery({
     queryKey: inventoryKeys.locationList(queryParams),
     queryFn: () => listInventoryLocations(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }
@@ -90,6 +91,7 @@ export function useInventoryBalancesQuery(
   return useQuery({
     queryKey: inventoryKeys.balanceList(queryParams),
     queryFn: () => listInventoryBalances(queryParams),
+    placeholderData: keepPreviousDataForSameBranch(normalizedBranchId),
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
 }

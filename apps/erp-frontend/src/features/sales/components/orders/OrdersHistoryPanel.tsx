@@ -44,6 +44,7 @@ export function OrdersHistoryPanel({
     page,
     page_size: SALES_ORDERS_PAGE_SIZE,
   });
+  const showSkeleton = useDelayedLoading(ordersQuery.isPending);
   const isUpdating = useDelayedLoading(ordersQuery.isPlaceholderData);
 
   const items = ordersQuery.data?.items ?? [];
@@ -96,12 +97,16 @@ export function OrdersHistoryPanel({
         onClearFilters={handleClearFilters}
       />
       {ordersQuery.isPending ? (
-        <OrdersHistoryStateView
-          mode="loading"
-          hasActiveFilters={hasActiveFilters}
-          onRetry={() => void ordersQuery.refetch()}
-          onClearFilters={handleClearFilters}
-        />
+        showSkeleton ? (
+          <OrdersHistoryStateView
+            mode="loading"
+            hasActiveFilters={hasActiveFilters}
+            onRetry={() => void ordersQuery.refetch()}
+            onClearFilters={handleClearFilters}
+          />
+        ) : (
+          <div aria-busy="true" className="min-h-40" />
+        )
       ) : ordersQuery.isError ? (
         <OrdersHistoryStateView
           mode="error"

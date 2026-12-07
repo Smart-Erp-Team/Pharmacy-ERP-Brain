@@ -281,6 +281,7 @@ export function useLedgerHistoryState({
     },
     { enabled: canReadLedger }
   );
+  const showInitialSkeleton = useDelayedLoading(transactionsQuery.isLoading);
   const isUpdating = useDelayedLoading(transactionsQuery.isPlaceholderData);
 
   const productsQuery = useAllProductsQuery(
@@ -509,6 +510,7 @@ export function useLedgerHistoryState({
     detailModalProps,
     paginationProps,
     transactionsQuery,
+    showInitialSkeleton,
     isUpdating,
     retryList: () => void transactionsQuery.refetch(),
     listErrorMessage: transactionsQuery.isError

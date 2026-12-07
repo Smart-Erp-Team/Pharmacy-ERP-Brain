@@ -739,8 +739,15 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
         expect(sawBranchGate).toBe(true);
       });
 
-      // Switching branches MUST NOT leak Downtown invoices under Alexandria
+      // Switching branches MUST NOT leak Downtown invoices under Alexandria, and suppresses <150ms skeleton flash
       expect(screen.queryByText('INV-MED-DT-0001')).toBeNull();
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150);
+      });
       expect(
         screen.getByRole('status', { name: 'Loading sales invoices' })
       ).toBeTruthy();
@@ -749,6 +756,54 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
         releaseBranchSwitch?.();
       });
       expect(await screen.findByText('INV-MED-ALX-0001')).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('suppresses 0ms initial skeleton flash on fast invoice loads and hides pagination while pending', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+      await signInAs('admin@medcare.test');
+
+      let sawGate = false;
+      let releaseGate: (() => void) | null = null;
+      server.use(
+        http.get('*/api/v1/sales-invoices', async () => {
+          if (!sawGate) {
+            sawGate = true;
+            await new Promise<void>((resolve) => {
+              releaseGate = resolve;
+            });
+          }
+          return undefined;
+        })
+      );
+
+      renderInvoicesRoute(
+        <SalesInvoicesPage
+          invoicesPath="/sales-invoices"
+          buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+          returnsPath="/sales-returns"
+        />
+      );
+
+      await waitFor(() => {
+        expect(sawGate).toBe(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales invoices' })
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: /next page/i })).toBeNull();
+
+      await act(async () => {
+        releaseGate?.();
+      });
+      expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
     } finally {
       vi.useRealTimers();
     }

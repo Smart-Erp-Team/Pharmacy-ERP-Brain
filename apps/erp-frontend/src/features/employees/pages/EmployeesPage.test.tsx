@@ -101,7 +101,15 @@ describe('EmployeesPage', () => {
 
     renderWithProviders(<EmployeesPage />);
 
-    const loadingRegion = screen.getByRole('status', {
+    // Fast (<150ms) initial load suppresses the skeleton and avoids empty-state/pagination flashes
+    expect(
+      screen.queryByRole('status', { name: 'Loading employees' })
+    ).toBeNull();
+    expect(screen.queryByText(/No employees/i)).toBeNull();
+    expect(screen.queryByText(/Showing /)).toBeNull();
+
+    // Once initial loading exceeds the 150ms threshold, the accessible skeleton appears
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading employees',
     });
     expect(loadingRegion).toBeDefined();

@@ -1,12 +1,13 @@
 import { useQueries } from '@tanstack/react-query';
 import { getProduct } from '../../products/api/catalogApi';
 import { productsKeys } from '../../products/hooks/productsKeys';
-import { useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import type { BadgeVariant } from '../../../components/ui/Badge';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -489,6 +490,8 @@ export function useStockBalancesState(branchId: string) {
     page,
     page_size: STOCK_BALANCES_PAGE_SIZE,
   });
+  const showInitialSkeleton = useDelayedLoading(balancesQ.isLoading);
+  const isUpdating = useDelayedLoading(balancesQ.isPlaceholderData);
   const locationsQ = useAllInventoryLocationsQuery({
     branch_id: branchId,
     include_inactive: true,
@@ -628,6 +631,30 @@ export function useStockBalancesState(branchId: string) {
     productDetails.retry();
   };
 
+  const filterSelects = [
+    {
+      label: 'Location type',
+      options: BALANCE_LOCATION_OPTIONS,
+      value: locationType,
+      onChange: (e: ChangeEvent<HTMLSelectElement>) =>
+        setLocationType(parseLocationFilter(e.target.value)),
+    },
+    {
+      label: 'Storage location',
+      options: locationOptions,
+      value: locationId,
+      onChange: (e: ChangeEvent<HTMLSelectElement>) =>
+        setLocationId(e.target.value),
+    },
+    {
+      label: 'Expiry status',
+      options: BALANCE_EXPIRY_OPTIONS,
+      value: expiryFilter,
+      onChange: (e: ChangeEvent<HTMLSelectElement>) =>
+        setExpiryFilter(parseExpiryFilter(e.target.value)),
+    },
+  ];
+
   return {
     search,
     setSearch,
@@ -638,6 +665,7 @@ export function useStockBalancesState(branchId: string) {
     locationOptions,
     expiryFilter,
     setExpiryFilter,
+    filterSelects,
     page,
     totalCount,
     hasNextPage,
@@ -652,6 +680,7 @@ export function useStockBalancesState(branchId: string) {
       pageSize: STOCK_BALANCES_PAGE_SIZE,
       itemCount: totalCount,
       hasNextPage,
+      isDisabled: balancesQ.isPlaceholderData,
       onPageChange: handlePageChange,
     },
     expandedIds,
@@ -663,6 +692,8 @@ export function useStockBalancesState(branchId: string) {
       locationId !== '' ||
       expiryFilter !== 'ALL',
     isLoading: balancesQ.isLoading,
+    showInitialSkeleton,
+    isUpdating,
     isError: balancesQ.isError,
     hasLookupError: locationsQ.isError || productDetails.isError,
     clearFilters,
@@ -714,6 +745,8 @@ export function useStorageLocationsState(branchId: string) {
     page,
     page_size: STORAGE_LOCATIONS_PAGE_SIZE,
   });
+  const showInitialSkeleton = useDelayedLoading(locationsQ.isLoading);
+  const isUpdating = useDelayedLoading(locationsQ.isPlaceholderData);
   const patchMutation = usePatchInventoryLocationMutation();
 
   const totalCount = locationsQ.data?.total_count ?? null;
@@ -772,6 +805,16 @@ export function useStorageLocationsState(branchId: string) {
     hasNextPage,
     locations: locationsQ.data?.items ?? [],
     isLoading: locationsQ.isLoading,
+    showInitialSkeleton,
+    isUpdating,
+    paginationProps: {
+      page,
+      pageSize: STORAGE_LOCATIONS_PAGE_SIZE,
+      itemCount: totalCount,
+      hasNextPage,
+      isDisabled: locationsQ.isPlaceholderData,
+      onPageChange: handlePageChange,
+    },
     isError: locationsQ.isError,
     retry: () => void locationsQ.refetch(),
     modal,

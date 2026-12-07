@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
+import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -862,6 +864,272 @@ describe('StockBalancesTab', () => {
     });
     expect(screen.queryByText('Could not load inventory overview')).toBeNull();
   });
+
+  it('keeps prior rows mounted without Skeleton flash and disables Pagination while paging or filtering within the same branch, then clears rows immediately on branch switch', async () => {
+    const user = userEvent.setup();
+    let resolvePage2!: () => void;
+    let resolveFilter!: () => void;
+    let resolveAlexandria!: () => void;
+    let page2Requested = false;
+    let filterRequested = false;
+    let alexandriaRequested = false;
+
+    const page2Promise = new Promise<void>((resolve) => {
+      resolvePage2 = resolve;
+    });
+    const filterPromise = new Promise<void>((resolve) => {
+      resolveFilter = resolve;
+    });
+    const alexandriaPromise = new Promise<void>((resolve) => {
+      resolveAlexandria = resolve;
+    });
+
+    const augBalance = INITIAL_BALANCES[0];
+    const panadolBalance = INITIAL_BALANCES.find(
+      (b) => b.product_sku === 'MED-PAN-500'
+    );
+    const vitDBalance = INITIAL_BALANCES.find(
+      (b) => b.product_sku === 'MED-VIT-D3'
+    );
+    const alxBalance = INITIAL_BALANCES.find(
+      (b) => b.branch_id === MOCK_BRANCH_IDS.ALEXANDRIA
+    );
+    if (!panadolBalance || !vitDBalance || !alxBalance) {
+      throw new Error('Expected seeded MEDCARE balances');
+    }
+
+    server.use(
+      http.get('*/api/v1/inventory/balances', async ({ request }) => {
+        const url = new URL(request.url);
+        const branchId = url.searchParams.get('branch_id');
+        const page = url.searchParams.get('page') ?? '1';
+        const locationId = url.searchParams.get('location_id') ?? '';
+
+        if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA) {
+          alexandriaRequested = true;
+          await alexandriaPromise;
+          return HttpResponse.json({
+            items: [alxBalance],
+            page: 1,
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (locationId === MOCK_LOCATION_IDS.QUAR_01) {
+          filterRequested = true;
+          await filterPromise;
+          return HttpResponse.json({
+            items: [
+              {
+                ...vitDBalance,
+                location_id: MOCK_LOCATION_IDS.QUAR_01,
+                location_code: 'QUAR-01',
+                location_type: 'QUARANTINE',
+              },
+            ],
+            page: 1,
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (page === '2') {
+          page2Requested = true;
+          await page2Promise;
+          return HttpResponse.json({
+            items: [panadolBalance],
+            page: 2,
+            page_size: 1,
+            total_count: 2,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [augBalance],
+          page: 1,
+          page_size: 1,
+          total_count: 2,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    function BalancesBranchHarness() {
+      const [activeBranch, setActiveBranch] =
+        useState<string>(DOWNTOWN_BRANCH_ID);
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => setActiveBranch(MOCK_BRANCH_IDS.ALEXANDRIA)}
+          >
+            Switch to Alexandria
+          </button>
+          <StockBalancesTab branchId={activeBranch} />
+        </div>
+      );
+    }
+
+    renderWithProviders(<BalancesBranchHarness />);
+
+    expect(
+      await screen.findByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => {
+      expect(page2Requested).toBe(true);
+    });
+
+    expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading stock balances' })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+
+    resolvePage2();
+    expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(false);
+
+    await user.selectOptions(
+      screen.getByLabelText('Storage location'),
+      MOCK_LOCATION_IDS.QUAR_01
+    );
+    await waitFor(() => {
+      expect(filterRequested).toBe(true);
+    });
+
+    expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading stock balances' })
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(true);
+
+    resolveFilter();
+    expect(await screen.findByText('Vitamin D3 5000 IU')).toBeDefined();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to Alexandria' })
+    );
+    await waitFor(() => {
+      expect(alexandriaRequested).toBe(true);
+    });
+
+    expect(screen.queryByText('Vitamin D3 5000 IU')).toBeNull();
+    expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+
+    resolveAlexandria();
+    expect(
+      await screen.findByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
+  });
+
+  it('suppresses initial Skeleton on fast load (<150ms) and renders accessible Skeleton on slow load (>=150ms)', async () => {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    let resolveFast!: () => void;
+    const fastPromise = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/balances', async () => {
+        await fastPromise;
+        return HttpResponse.json({
+          items: [INITIAL_BALANCES[0]],
+          page: 1,
+          page_size: 25,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    vi.useFakeTimers();
+    const fastView = renderWithProviders(
+      <StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    vi.useRealTimers();
+    resolveFast();
+    expect(
+      await screen.findByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+    fastView.unmount();
+
+    let resolveSlow!: () => void;
+    const slowPromise = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/balances', async () => {
+        await slowPromise;
+        return HttpResponse.json({
+          items: [INITIAL_BALANCES[0]],
+          page: 1,
+          page_size: 25,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    vi.useFakeTimers();
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const status = screen.getByRole('status', {
+      name: 'Loading stock balances',
+    });
+    expect(status.getAttribute('aria-busy')).toBe('true');
+
+    vi.useRealTimers();
+    resolveSlow();
+    expect(
+      await screen.findByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading stock balances' })
+    ).toBeNull();
+  });
 });
 
 describe('StorageLocationsTab', () => {
@@ -1130,5 +1398,258 @@ describe('StorageLocationsTab', () => {
     } finally {
       resetMockCapabilities();
     }
+  });
+
+  it('keeps prior rows mounted without Skeleton flash and disables Pagination while paging or filtering within the same branch, then clears rows immediately on branch switch', async () => {
+    const user = userEvent.setup();
+    let resolvePage2!: () => void;
+    let resolveFilter!: () => void;
+    let resolveAlexandria!: () => void;
+    let page2Requested = false;
+    let filterRequested = false;
+    let alexandriaRequested = false;
+
+    const page2Promise = new Promise<void>((resolve) => {
+      resolvePage2 = resolve;
+    });
+    const filterPromise = new Promise<void>((resolve) => {
+      resolveFilter = resolve;
+    });
+    const alexandriaPromise = new Promise<void>((resolve) => {
+      resolveAlexandria = resolve;
+    });
+
+    const generatedLocations: InventoryLocation[] = Array.from(
+      { length: 22 },
+      (_, index) => ({
+        ...INITIAL_LOCATIONS[0],
+        location_id: `11111111-8888-4111-8111-${String(index + 1).padStart(12, '0')}`,
+        location_code: `BIN-${String(index + 1).padStart(2, '0')}`,
+        name: `Shelf Bin ${index + 1}`,
+      })
+    );
+    const alxLocation = INITIAL_LOCATIONS.find(
+      (loc) => loc.branch_id === MOCK_BRANCH_IDS.ALEXANDRIA
+    );
+    if (!alxLocation) {
+      throw new Error('Expected seeded Alexandria location');
+    }
+
+    server.use(
+      http.get('*/api/v1/inventory/locations', async ({ request }) => {
+        const url = new URL(request.url);
+        const branchId = url.searchParams.get('branch_id');
+        const page = Number(url.searchParams.get('page') ?? '1');
+        const isSellable = url.searchParams.get('is_sellable');
+
+        if (branchId === MOCK_BRANCH_IDS.ALEXANDRIA) {
+          alexandriaRequested = true;
+          await alexandriaPromise;
+          return HttpResponse.json({
+            items: [alxLocation],
+            page: 1,
+            page_size: 20,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (isSellable === 'true') {
+          filterRequested = true;
+          await filterPromise;
+          return HttpResponse.json({
+            items: [INITIAL_LOCATIONS[0]],
+            page: 1,
+            page_size: 20,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (page === 2) {
+          page2Requested = true;
+          await page2Promise;
+          return HttpResponse.json({
+            items: generatedLocations.slice(20, 22),
+            page: 2,
+            page_size: 20,
+            total_count: 22,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: generatedLocations.slice(0, 20),
+          page: 1,
+          page_size: 20,
+          total_count: 22,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    function LocationsBranchHarness() {
+      const [activeBranch, setActiveBranch] =
+        useState<string>(DOWNTOWN_BRANCH_ID);
+      return (
+        <div>
+          <button
+            type="button"
+            onClick={() => setActiveBranch(MOCK_BRANCH_IDS.ALEXANDRIA)}
+          >
+            Switch to Alexandria
+          </button>
+          <StorageLocationsTab branchId={activeBranch} />
+        </div>
+      );
+    }
+
+    renderWithProviders(<LocationsBranchHarness />);
+
+    expect(await screen.findByText('BIN-01')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => {
+      expect(page2Requested).toBe(true);
+    });
+
+    expect(screen.getByText('BIN-01')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading storage locations' })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(true);
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+
+    resolvePage2();
+    expect(await screen.findByText('BIN-21')).toBeDefined();
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(false);
+
+    await user.selectOptions(
+      screen.getByLabelText('Sellable filter'),
+      'SELLABLE'
+    );
+    await waitFor(() => {
+      expect(filterRequested).toBe(true);
+    });
+
+    expect(screen.getByText('BIN-21')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading storage locations' })
+    ).toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Previous page' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(true);
+
+    resolveFilter();
+    expect(await screen.findByText('MAIN-SELLABLE')).toBeDefined();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to Alexandria' })
+    );
+    await waitFor(() => {
+      expect(alexandriaRequested).toBe(true);
+    });
+
+    expect(screen.queryByText('MAIN-SELLABLE')).toBeNull();
+    expect(screen.queryByText('BIN-21')).toBeNull();
+
+    resolveAlexandria();
+    expect(await screen.findByText('ALX-SELL-01')).toBeDefined();
+  });
+
+  it('suppresses initial Skeleton on fast load (<150ms) and renders accessible Skeleton on slow load (>=150ms)', async () => {
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
+    let resolveFast!: () => void;
+    const fastPromise = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/locations', async () => {
+        await fastPromise;
+        return HttpResponse.json({
+          items: [INITIAL_LOCATIONS[0]],
+          page: 1,
+          page_size: 20,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    vi.useFakeTimers();
+    const fastView = renderWithProviders(
+      <StorageLocationsTab branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(100);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    vi.useRealTimers();
+    resolveFast();
+    expect(await screen.findByText('MAIN-SELLABLE')).toBeDefined();
+    expect(screen.queryByRole('status')).toBeNull();
+    fastView.unmount();
+
+    let resolveSlow!: () => void;
+    const slowPromise = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/inventory/locations', async () => {
+        await slowPromise;
+        return HttpResponse.json({
+          items: [INITIAL_LOCATIONS[0]],
+          page: 1,
+          page_size: 20,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    vi.useFakeTimers();
+    renderWithProviders(<StorageLocationsTab branchId={DOWNTOWN_BRANCH_ID} />);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    const status = screen.getByRole('status', {
+      name: 'Loading storage locations',
+    });
+    expect(status.getAttribute('aria-busy')).toBe('true');
+
+    vi.useRealTimers();
+    resolveSlow();
+    expect(await screen.findByText('MAIN-SELLABLE')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading storage locations' })
+    ).toBeNull();
   });
 });

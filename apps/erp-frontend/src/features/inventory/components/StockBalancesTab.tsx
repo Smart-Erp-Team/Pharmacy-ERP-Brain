@@ -6,7 +6,6 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
   TableBody,
@@ -14,13 +13,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
-import {
-  BALANCE_EXPIRY_OPTIONS,
-  BALANCE_LOCATION_OPTIONS,
-  parseExpiryFilter,
-  parseLocationFilter,
-  useStockBalancesState,
-} from '../hooks/useInventoryBranchState';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useStockBalancesState } from '../hooks/useInventoryBranchState';
+import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { StockBalanceProductRow } from './StockBalanceProductRow';
 
 export interface StockBalancesTabProps {
@@ -45,28 +40,9 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
             value={state.search}
             onChange={(e) => state.setSearch(e.target.value)}
           />
-          <Select
-            label="Location type"
-            options={BALANCE_LOCATION_OPTIONS}
-            value={state.locationType}
-            onChange={(e) =>
-              state.setLocationType(parseLocationFilter(e.target.value))
-            }
-          />
-          <Select
-            label="Storage location"
-            options={state.locationOptions}
-            value={state.locationId}
-            onChange={(e) => state.setLocationId(e.target.value)}
-          />
-          <Select
-            label="Expiry status"
-            options={BALANCE_EXPIRY_OPTIONS}
-            value={state.expiryFilter}
-            onChange={(e) =>
-              state.setExpiryFilter(parseExpiryFilter(e.target.value))
-            }
-          />
+          {state.filterSelects.map((select) => (
+            <Select key={select.label} {...select} />
+          ))}
           <Button
             variant="secondary"
             onClick={state.clearFilters}
@@ -94,10 +70,10 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
           </Alert>
         ) : null}
         {state.isLoading ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
+          <InventoryTabLoadingState
+            showSkeleton={state.showInitialSkeleton}
+            label="Loading stock balances"
+          />
         ) : state.isError ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Alert variant="danger" title="Could not load stock balances">
@@ -107,53 +83,55 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
               Retry
             </Button>
           </div>
-        ) : state.groupedProducts.length === 0 ? (
-          <>
-            <EmptyState
-              title="No matching stock balances"
-              description={
-                state.hasFilters
-                  ? 'Try adjusting or clearing your search and filter criteria.'
-                  : 'No stock balances are recorded in this branch yet.'
-              }
-              action={
-                state.hasFilters ? (
-                  <Button variant="secondary" onClick={state.clearFilters}>
-                    Clear filters
-                  </Button>
-                ) : undefined
-              }
-            />
+        ) : (
+          <UpdatingSurface
+            isUpdating={state.isUpdating}
+            className="flex flex-col gap-4"
+          >
+            {state.groupedProducts.length === 0 ? (
+              <EmptyState
+                title="No matching stock balances"
+                description={
+                  state.hasFilters
+                    ? 'Try adjusting or clearing your search and filter criteria.'
+                    : 'No stock balances are recorded in this branch yet.'
+                }
+                action={
+                  state.hasFilters ? (
+                    <Button variant="secondary" onClick={state.clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead numeric>On-hand (shown rows)</TableHead>
+                    <TableHead numeric>Available (shown rows)</TableHead>
+                    <TableHead numeric>Avg cost (shown rows)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.groupedProducts.map(([productId, group]) => (
+                    <StockBalanceProductRow
+                      key={productId}
+                      productId={productId}
+                      product={group.product}
+                      items={group.items}
+                      expanded={state.expandedIds.includes(productId)}
+                      onToggleExpand={() => state.toggleExpand(productId)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            )}
             {state.showPagination ? (
               <Pagination {...state.paginationProps} />
             ) : null}
-          </>
-        ) : (
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Product</TableHead>
-                  <TableHead numeric>On-hand (shown rows)</TableHead>
-                  <TableHead numeric>Available (shown rows)</TableHead>
-                  <TableHead numeric>Avg cost (shown rows)</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {state.groupedProducts.map(([productId, group]) => (
-                  <StockBalanceProductRow
-                    key={productId}
-                    productId={productId}
-                    product={group.product}
-                    items={group.items}
-                    expanded={state.expandedIds.includes(productId)}
-                    onToggleExpand={() => state.toggleExpand(productId)}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-            <Pagination {...state.paginationProps} />
-          </>
+          </UpdatingSurface>
         )}
       </div>
     </Card>

@@ -3,6 +3,7 @@ import { Button } from '../../../components/ui/Button';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -62,6 +63,7 @@ const HEADERS = (
 );
 
 export function ProductsTable(p: ProductsTableProps) {
+  const showInitialSkeleton = useDelayedLoading(p.isLoading);
   if (p.errorMessage) {
     return (
       <div className="p-6">
@@ -77,7 +79,7 @@ export function ProductsTable(p: ProductsTableProps) {
     );
   }
   if (p.isLoading) {
-    return (
+    return showInitialSkeleton ? (
       <div role="status" aria-busy="true" aria-label="Loading products">
         <Table>
           {HEADERS}
@@ -94,13 +96,10 @@ export function ProductsTable(p: ProductsTableProps) {
           </TableBody>
         </Table>
       </div>
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
-  const showPagination = p.products.length > 0 || p.page > 1 || p.hasNextPage;
-  const resolveCategory = (id: string) =>
-    p.getCategoryName
-      ? p.getCategoryName(id)
-      : (p.categoryNameById.get(id) ?? 'Category unavailable');
   return (
     <>
       <UpdatingSurface isUpdating={p.isUpdating ?? false}>
@@ -119,7 +118,11 @@ export function ProductsTable(p: ProductsTableProps) {
                 <ProductTableRow
                   key={product.product_id}
                   product={product}
-                  categoryName={resolveCategory(product.category_id)}
+                  categoryName={
+                    p.getCategoryName?.(product.category_id) ??
+                    p.categoryNameById.get(product.category_id) ??
+                    'Category unavailable'
+                  }
                   canWriteCatalog={p.canWriteCatalog}
                   isToggling={p.togglingProductIds.includes(product.product_id)}
                   onView={p.onViewProduct}
@@ -131,7 +134,7 @@ export function ProductsTable(p: ProductsTableProps) {
           </Table>
         )}
       </UpdatingSurface>
-      {showPagination ? (
+      {p.products.length > 0 || p.page > 1 || p.hasNextPage ? (
         <Pagination
           className="border-border border-t px-4 py-3"
           page={p.page}

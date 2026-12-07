@@ -14,6 +14,7 @@ import { http, HttpResponse } from 'msw';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
+import { DEFAULT_LOADING_DELAY_MS } from '../../../hooks/useDelayedLoading';
 import { handlers } from '../../../mocks/handlers';
 import {
   MOCK_BRANCH_IDS,
@@ -913,5 +914,79 @@ describe('BranchesPage', () => {
 
       cleanup();
     }
+  });
+
+  it('suppresses initial loading skeleton for fast responses (<150ms) and reveals it once loading exceeds 150ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    // 1) Fast response (<150ms): resolves before threshold without ever flashing Skeleton or EmptyState
+    let resolveFast: (() => void) | undefined;
+    const fastGate = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/branches', async () => {
+        await fastGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<BranchesPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading branches' })
+    ).toBeNull();
+    expect(screen.queryByText(/No branches/i)).toBeNull();
+    expect(screen.queryByText(/Page 1/i)).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS - 10);
+    });
+    expect(
+      screen.queryByRole('status', { name: 'Loading branches' })
+    ).toBeNull();
+
+    resolveFast?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading branches' })
+    ).toBeNull();
+
+    cleanup();
+    server.resetHandlers();
+
+    // 2) Slow response (>=150ms): reveals accessible loading skeleton after threshold
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let resolveSlow: (() => void) | undefined;
+    const slowGate = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/branches', async () => {
+        await slowGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<BranchesPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading branches' })
+    ).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS);
+    });
+    const loadingRegion = screen.getByRole('status', {
+      name: 'Loading branches',
+    });
+    expect(loadingRegion.getAttribute('aria-busy')).toBe('true');
+
+    resolveSlow?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).toBeDefined();
   });
 });

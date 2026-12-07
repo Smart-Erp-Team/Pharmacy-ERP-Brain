@@ -488,7 +488,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     renderWithProviders(<CatalogWorkbenchHarness />);
 
-    const loadingRegion = screen.getByRole('status', {
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+    expect(screen.queryByText(/No products/i)).toBeNull();
+
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading products',
     });
     expect(loadingRegion.getAttribute('aria-busy')).toBe('true');

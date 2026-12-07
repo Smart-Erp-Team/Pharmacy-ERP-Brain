@@ -600,4 +600,199 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     ]);
     expect(await screen.findByText(/Record not found/i)).toBeDefined();
   });
+
+  it('suppresses 0ms skeleton flash for fast ReturnInvoicePicker & returns history loads, shows delayed skeleton >=150ms, and keeps rows stable across same-branch pages', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+      await signInMockUser(ADMIN_MOCK_USER, 'BranchLocal');
+
+      const dataset = createInitialSalesDataset();
+      const downtown = dataset.invoices.find(
+        (item) => item.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+      );
+      const alex = dataset.invoices.find(
+        (item) => item.branch_id === MOCK_BRANCH_IDS.ALEXANDRIA
+      );
+      if (!downtown || !alex) {
+        throw new Error('Missing branch invoice fixtures');
+      }
+
+      const pagedDowntown = [
+        ...Array.from({ length: 25 }, (_, index) => ({
+          ...downtown,
+          invoice_id: `99999999-1111-4111-8111-000000000${String(index + 1).padStart(3, '0')}`,
+          invoice_no: `INV-FAST-${index + 1}`,
+        })),
+        downtown,
+      ];
+
+      let returnsCalls = 0;
+      let releaseReturnsGate: (() => void) | null = null;
+      let sawReturnsGate = false;
+
+      let pickerMode: 'fast' | 'slow-branch' | 'slow-page2' = 'fast';
+      let releaseFastPicker: (() => void) | null = null;
+      let sawFastPicker = false;
+      let releaseSlowBranch: (() => void) | null = null;
+      let sawSlowBranch = false;
+      let releasePage2: (() => void) | null = null;
+      let sawPage2 = false;
+
+      server.use(
+        http.get('*/api/v1/sales-returns', async () => {
+          returnsCalls += 1;
+          if (returnsCalls === 1) {
+            sawReturnsGate = true;
+            await new Promise<void>((resolve) => {
+              releaseReturnsGate = resolve;
+            });
+          }
+          return undefined;
+        }),
+        http.get('*/api/v1/sales-invoices', async ({ request }) => {
+          const query = new URL(request.url).searchParams;
+          const branchId = query.get('branch_id');
+          const page = Number(query.get('page') ?? '1');
+          const size = Number(query.get('page_size') ?? '25');
+
+          if (pickerMode === 'fast' && page === 1 && !sawFastPicker) {
+            sawFastPicker = true;
+            await new Promise<void>((resolve) => {
+              releaseFastPicker = resolve;
+            });
+          } else if (
+            pickerMode === 'slow-branch' &&
+            branchId === MOCK_BRANCH_IDS.ALEXANDRIA
+          ) {
+            sawSlowBranch = true;
+            await new Promise<void>((resolve) => {
+              releaseSlowBranch = resolve;
+            });
+            return HttpResponse.json({
+              items: [alex],
+              page: 1,
+              page_size: size,
+              total_count: 1,
+              next_cursor: null,
+            });
+          } else if (pickerMode === 'slow-page2' && page === 2) {
+            sawPage2 = true;
+            await new Promise<void>((resolve) => {
+              releasePage2 = resolve;
+            });
+          }
+
+          if (branchId === MOCK_BRANCH_IDS.DOWNTOWN) {
+            return HttpResponse.json({
+              items: pagedDowntown.slice((page - 1) * size, page * size),
+              page,
+              page_size: size,
+              total_count: pagedDowntown.length,
+              next_cursor: page === 1 ? '2' : null,
+            });
+          }
+          return undefined;
+        })
+      );
+
+      renderSalesReturnsApp(['/sales-returns']);
+
+      // Returns history delayed skeleton: hidden <150ms, visible >=150ms, pagination hidden while pending
+      await waitFor(() => {
+        expect(sawReturnsGate).toBe(true);
+      });
+      expect(
+        screen.queryByRole('status', { name: 'Loading sales returns' })
+      ).toBeNull();
+      expect(screen.queryByRole('button', { name: /Next page/i })).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150);
+      });
+      expect(
+        screen.getByRole('status', { name: 'Loading sales returns' })
+      ).toBeTruthy();
+
+      await act(async () => {
+        releaseReturnsGate?.();
+      });
+      expect(await screen.findByText('RET-MED-DT-0001')).toBeDefined();
+
+      // Open ReturnInvoicePicker: fast load (<150ms) shows NO Loading branch invoices skeleton flash
+      await user.click(
+        screen.getByRole('button', { name: /New sales return/i })
+      );
+      await waitFor(() => {
+        expect(sawFastPicker).toBe(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      expect(
+        screen.queryByRole('status', { name: 'Loading branch invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        releaseFastPicker?.();
+      });
+      expect(await screen.findByText('INV-FAST-1')).toBeDefined();
+
+      // Same-branch page 2 keeps page 1 rows stable without Skeleton even after >=150ms
+      pickerMode = 'slow-page2';
+      const pickerRegion = () =>
+        within(screen.getByRole('region', { name: 'Branch invoices' }));
+      await user.click(
+        pickerRegion().getByRole('button', { name: 'Next page' })
+      );
+      await waitFor(() => {
+        expect(sawPage2).toBe(true);
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(160);
+      });
+      expect(pickerRegion().getByText('INV-FAST-1')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading branch invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        releasePage2?.();
+      });
+      expect(
+        await pickerRegion().findByText(downtown.invoice_no)
+      ).toBeDefined();
+
+      // Slow branch switch (>=150ms): no skeleton at 0ms, Loading branch invoices skeleton at >=150ms
+      pickerMode = 'slow-branch';
+      act(() =>
+        useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA })
+      );
+      await waitFor(() => {
+        expect(sawSlowBranch).toBe(true);
+      });
+      expect(
+        screen.queryByRole('status', { name: 'Loading branch invoices' })
+      ).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(150);
+      });
+      expect(
+        screen.getByRole('status', { name: 'Loading branch invoices' })
+      ).toBeTruthy();
+
+      await act(async () => {
+        releaseSlowBranch?.();
+      });
+      const updatedRegion = await screen.findByRole('region', {
+        name: 'Branch invoices',
+      });
+      expect(within(updatedRegion).getByText('INV-MED-ALX-0001')).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

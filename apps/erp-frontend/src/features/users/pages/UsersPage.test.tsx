@@ -120,7 +120,13 @@ describe('UsersPage', () => {
 
     renderWithProviders(<UsersPage />);
 
-    const loadingRegion = screen.getByRole('status', {
+    expect(
+      screen.queryByRole('status', { name: 'Loading user accounts' })
+    ).toBeNull();
+    expect(screen.queryByText(/No user accounts/i)).toBeNull();
+    expect(screen.queryByText(/Showing /)).toBeNull();
+
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading user accounts',
     });
     expect(loadingRegion.getAttribute('aria-busy')).toBe('true');

@@ -2,6 +2,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -56,6 +57,7 @@ function renderHeaders(columns: readonly { label: string }[]) {
 
 export function BranchesTable(props: BranchesTableProps) {
   const { branches, isLoading, isUpdating = false, errorMessage } = props;
+  const showInitialSkeleton = useDelayedLoading(isLoading);
   const { togglingBranchId, hasActiveFilters, canCreateBranch } = props;
   const { canToggleBranchStatus, canEditBranch, canIssueEnrollmentToken } =
     props;
@@ -76,24 +78,29 @@ export function BranchesTable(props: BranchesTableProps) {
   }
 
   if (isLoading) {
+    if (!showInitialSkeleton) {
+      return <div aria-busy="true" className="min-h-40" />;
+    }
     const skeletonColumns = props.showActionsWhileLoading
       ? BRANCH_COLUMNS
       : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');
     return (
-      <Table aria-busy="true" aria-label="Loading branches">
-        {renderHeaders(skeletonColumns)}
-        <TableBody>
-          {[0, 1, 2, 3].map((row) => (
-            <TableRow key={row}>
-              {skeletonColumns.map((col) => (
-                <TableCell key={col.label}>
-                  <Skeleton className={col.skeleton} />
-                </TableCell>
-              ))}
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+      <div role="status" aria-busy="true" aria-label="Loading branches">
+        <Table>
+          {renderHeaders(skeletonColumns)}
+          <TableBody>
+            {[0, 1, 2, 3].map((row) => (
+              <TableRow key={row}>
+                {skeletonColumns.map((col) => (
+                  <TableCell key={col.label}>
+                    <Skeleton className={col.skeleton} />
+                  </TableCell>
+                ))}
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
     );
   }
 

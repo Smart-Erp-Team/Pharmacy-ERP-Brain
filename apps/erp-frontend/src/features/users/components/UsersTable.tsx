@@ -2,6 +2,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -50,13 +51,9 @@ const COLUMNS = [
 ] as const;
 
 export function UsersTable(props: UsersTableProps) {
-  const { users, currentUserId, canWrite, canManageUser } = props;
-  const {
-    isLoading,
-    isUpdating = false,
-    errorMessage,
-    togglingUserIds,
-  } = props;
+  const { users, currentUserId, canWrite, canManageUser, isLoading } = props;
+  const { isUpdating = false, errorMessage, togglingUserIds } = props;
+  const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
@@ -87,6 +84,9 @@ export function UsersTable(props: UsersTableProps) {
   }
 
   if (isLoading) {
+    if (!showInitialSkeleton) {
+      return <div aria-busy="true" className="min-h-40" />;
+    }
     return (
       <div role="status" aria-busy="true" aria-label="Loading user accounts">
         <Table>

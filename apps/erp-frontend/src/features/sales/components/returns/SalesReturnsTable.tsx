@@ -19,6 +19,7 @@ export interface SalesReturnsTableProps {
   items: readonly NormalizedSalesReturnSummary[];
   branchLabelsById: ReadonlyMap<string, string>;
   isPending: boolean;
+  showSkeleton?: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
   hasActiveFilters: boolean;
@@ -32,6 +33,7 @@ export function SalesReturnsTable({
   items,
   branchLabelsById,
   isPending,
+  showSkeleton = true,
   isUpdating = false,
   errorMessage,
   hasActiveFilters,
@@ -41,7 +43,7 @@ export function SalesReturnsTable({
   onClearFilters,
 }: SalesReturnsTableProps) {
   if (isPending) {
-    return (
+    return showSkeleton ? (
       <div
         role="status"
         aria-busy="true"
@@ -52,6 +54,8 @@ export function SalesReturnsTable({
           <Skeleton key={row} className="h-9 w-full" />
         ))}
       </div>
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
 

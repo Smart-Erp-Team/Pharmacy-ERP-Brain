@@ -5,7 +5,6 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
@@ -19,6 +18,7 @@ import {
   LEDGER_HEADERS,
   useLedgerHistoryState,
 } from '../hooks/useLedgerHistoryState';
+import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { LedgerTxnDetailModal } from './LedgerTxnDetailModal';
 import { LedgerTxnTableRow } from './LedgerTxnTableRow';
 
@@ -97,15 +97,11 @@ export function LedgerHistoryTab({
           </Alert>
         </div>
       ) : txnsQuery.isLoading ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Loading ledger history"
-          className="flex flex-col gap-2 p-4"
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
+        <InventoryTabLoadingState
+          showSkeleton={ledger.showInitialSkeleton}
+          label="Loading ledger history"
+          className="p-4"
+        />
       ) : (
         <UpdatingSurface isUpdating={ledger.isUpdating}>
           {ledger.tableRows.length === 0 ? (
