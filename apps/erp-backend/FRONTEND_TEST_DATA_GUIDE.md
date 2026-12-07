@@ -4,7 +4,7 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 > **Idempotency & Determinism:** All Organization IDs, Branch IDs, Location IDs, Product IDs, UOM IDs, Batch IDs, Sales Document IDs, and Enrollment Tokens below are deterministic. Running the API multiple times skips re-seeding cleanly once Stage 1, Stage 2, and the `MEDCARE` rich QA expansion exist. Existing databases with Stage 1 + base Stage 2 automatically backfill the `MEDCARE` expansion on next `Development` boot without duplicating existing records.
 >
-> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
+> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1 & Stage 2 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
 
 ---
 
@@ -44,7 +44,7 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 ### Tenant 2 — Al-Nour Clinical Pharmacy Group (`ALNOUR`)
 - **Organization ID:** `22222222-2222-4222-8222-222222222202`
 - **Organization Code:** `ALNOUR`
-- **Dataset Size:** 2 Branches · 3 Users · 7 Categories · 16 Products (40 UOMs) · 16 Reorder Rules · 8 Locations · 23 Batches · 8 Posted Ledger Transactions · 68 Stock Balances
+- **Dataset Size:** 2 Branches · 3 Users · 7 Categories · 16 Products (40 UOMs) · 16 Reorder Rules · 10 Locations (`5` per branch incl. `MAIN-SCRAP`) · 23 Batches · 11 Posted Ledger Transactions (`8` Stage 1 + `2` `SALE_ISSUE` + `1` `SALES_RETURN_IN`) · 68 Stock Balances · 2 Sales Orders (`COMPLETED`) · 2 Issued Invoices (`1` `PAID`, `1` `PARTIALLY_REFUNDED`) · 1 Posted Sales Return (`QUARANTINE`)
 
 | Email (`username`) | Password | Role | Branch Scope | Assigned Branch Name | Assigned Branch ID | Active |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -55,7 +55,7 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 ### Tenant 3 — GreenLeaf Family Pharmacy (`GREENLEAF`)
 - **Organization ID:** `33333333-3333-4333-8333-333333333303`
 - **Organization Code:** `GREENLEAF`
-- **Dataset Size:** 1 Branch · 2 Users · 4 Categories · 11 Products (16 UOMs) · 8 Reorder Rules · 4 Locations · 17 Batches · 5 Posted Ledger Transactions · 27 Stock Balances
+- **Dataset Size:** 1 Branch · 2 Users · 4 Categories · 11 Products (16 UOMs) · 8 Reorder Rules · 5 Locations (`MAIN-SELLABLE`, `BACKROOM-BULK`, `COLD-CHAIN`, `MAIN-QUARANTINE`, `MAIN-SCRAP`) · 17 Batches · 5 Posted Ledger Transactions · 27 Stock Balances
 
 | Email (`username`) | Password | Role | Branch Scope | Assigned Branch Name | Assigned Branch ID | Active |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -64,14 +64,22 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 ---
 
-## 2. Branch Enrollment Tokens & `BranchLocal` Runtime Mode Testing
+## 2. Branch Enrollment Tokens, LocalNode Self-Enrollment & `BranchLocal` Runtime Mode
 
-In Stage 1, inventory stock mutations (`POST /api/v1/inventory/adjustments`) are only permitted when the backend runs in `BranchLocal` mode:
-- On **`Cloud`** mode, `RuntimeModeGuardMiddleware` short-circuits `POST /api/v1/inventory/adjustments` **before authentication/authorization** and returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
-- On **`BranchLocal`** mode, `POST /api/v1/inventory/adjustments` is enabled for `Admin` and `Pharmacist` (returning **`201 Created`** + `Location`), while `Cashier` receives **`403 FORBIDDEN`** (`ApiErrorEnvelopeDto`). Conversely, Cloud-only administration & canonical routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, and write methods on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
+Operational stock and POS mutations (`POST /api/v1/inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns`, and `/api/v1/sales-returns/{id}/refund`) are permitted **only** when the backend runs in `BranchLocal` mode:
+- On **`Cloud`** mode, `RuntimeModeGuardMiddleware` short-circuits `BranchLocal`-only mutations and `/api/v1/local-node/*` **before authentication/authorization** and returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
+- On **`BranchLocal`** mode:
+  - Self-enrollment is supported via `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate` (redeems a Cloud enrollment token and pulls `GET /api/v1/sync/bootstrap` automatically), `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and `POST /api/v1/local-node/reset` (`Development`-only).
+  - `POST /api/v1/inventory/adjustments` is enabled for `Admin` and `Pharmacist` (returning **`201 Created`** + `Location`), while `Cashier` receives **`403 FORBIDDEN`**.
+  - POS orders (`/sales-orders*`), sales returns (`/sales-returns`), and deferred refunds (`/sales-returns/{id}/refund`) are enabled for `Cashier`, `Pharmacist`, and `Admin`.
+  - Conversely, Cloud-only routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, `/api/v1/sync/*`, `POST /api/v1/auth/change-password`, and writes on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
 
-### How to Start the Backend in `BranchLocal` Mode (e.g., MedCare Downtown)
+### How to Start Dual Demo (`Cloud :5001` + `BranchLocal :5002`) or Manual `BranchLocal`
 ```powershell
+# Recommended: start both Cloud (:5001) and Self-Enrolling BranchLocal (:5002) nodes:
+powershell -ExecutionPolicy Bypass -File .\start-dual-demo.ps1
+
+# Or start a static BranchLocal instance (e.g., MedCare Downtown):
 $env:ERP_RUNTIME_MODE = "BranchLocal"
 $env:ENROLLED_BRANCH_ID = "11111111-2222-4111-8111-000000000001"
 dotnet run --project src/PharmacyERP.Api
@@ -94,7 +102,9 @@ dotnet run --project src/PharmacyERP.Api
 
 ## 3. Sample Catalog SKUs, EAN-13 Barcodes, UOMs & Batches
 
-> **Barcode Search Endpoint:** In Stage 1, barcode and SKU lookups use `GET /api/v1/products?search={barcode_or_sku}` (matches `name`, `sku`, and `barcode` case-insensitively and returns full `uoms[]` conversions & prices).
+> **Barcode Search & GS1 DataMatrix Resolution:**
+> - **Dedicated Scanner Endpoint:** `GET /api/v1/products/resolve-barcode?code={rawCode}&branch_id={optionalBranchId}` parses Egyptian **GS1 DataMatrix** (`]d2`/`]C1`/`]E0`/`]Q3` + AI `(01)`/`(17)`/`(10)`/`(21)` including `YYMM00` end-of-month expiry), **`GTIN_14`**, **`EAN_13`**, and **`RAW`**, returning `product` (with `uoms[]`) and `matched_batch` (or `product: null` with parsed fields if unmatched).
+> - **Catalog Search:** `GET /api/v1/products?search={barcode_or_sku_or_gs1}` matches `name`, `sku`, `barcode`, `generic_name`, and `brand_name` case-insensitively and automatically extracts `EAN-13`/`GTIN-14` when a GS1 DataMatrix string is pasted or scanned.
 
 ### MedCare Wellness Pharmacies (`MEDCARE`) — Key Test Products
 
@@ -221,11 +231,12 @@ dotnet run --project src/PharmacyERP.Api
 
 ## 4. Recommended Frontend QA Test Checklist
 
-1. **Org Admin Login, `/auth/me` Hydration & Dashboard Overview**
+1. **Org Admin Login, `/auth/me`, Change Password, 5-Min Lockout & Dashboard Overview**
    - Log in via `POST /api/v1/auth/login` as `admin@medcare.test` (`organization_code: "MEDCARE"`, password `MedCare@2026!`) and confirm `LoginResponse` emits `token_type: "Bearer"`, `issuer`, `audience`, `key_id` (matching `/.well-known/jwks.json`), and `user.runtime_mode` (`"Cloud"` or `"BranchLocal"`).
-   - Verify `GET /api/v1/auth/me` returns a flat `CurrentUserDto` with real `username: "admin@medcare.test"`, `role: "Admin"`, `branch_scope: "ALL"` (in `Cloud` mode; `"ASSIGNED"` in `BranchLocal` mode), `branch_ids`, `runtime_mode`, and closed Blueprint §8.5 `scopes` (`["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write"]` — excluding undocumented `branch:admin`/`employee:admin`).
-   - Verify `GET /api/v1/branches` lists all 3 MedCare branches (including `created_at` & `updated_at`), `GET /api/v1/product-categories` shows the 25-node (4-level) category hierarchy, and `GET /api/v1/products?page_size=25` returns 89 active products across 4 pages (91 with `include_inactive=true`).
-   - Verify `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001` shows `OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, and internal replenishment transactions (`TRF-OUT-*` / `TRF-IN-*`).
+   - Verify `GET /api/v1/auth/me` returns a flat `CurrentUserDto` with real `username: "admin@medcare.test"`, `role: "Admin"`, `branch_scope: "ALL"` (in `Cloud` mode; `"ASSIGNED"` in `BranchLocal` mode), `branch_ids`, `runtime_mode`, and closed Blueprint §8.5 `scopes` (`["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` on `Cloud` `ALL`; omits `sync:retry` on `BranchLocal`/`ASSIGNED`).
+   - Verify **5-minute lockout** (`5` consecutive wrong passwords -> `403 FORBIDDEN` with `Retry-After` header and `error.details[]`: `lockout_end`, `retry_after_seconds`) and **self-service password change** (`POST /api/v1/auth/change-password`, `Cloud`-only, `Idempotency-Key` header/body, rotates `security_stamp`).
+   - Verify `GET /api/v1/dashboard/overview` returns live sales, draft, pending refund, low/out-of-stock, and expiry KPIs; `GET /api/v1/sales-invoices/summary` returns financial aggregates; `GET /api/v1/branches` lists all 3 MedCare branches; `GET /api/v1/product-categories` shows the 25-node (4-level) category hierarchy; and `GET /api/v1/products?page_size=25` returns 89 active products across 4 pages (91 with `include_inactive=true`).
+   - Verify `GET /api/v1/inventory/transactions?branch_id=11111111-2222-4111-8111-000000000001` shows `OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, and `REVERSAL` transactions.
 
 2. **Role, Branch-Scope (`403`), Runtime Mode (`404`) & Deactivated Account Enforcement**
    - Attempt login as `inactive.staff@medcare.test` (`MedCare@2026!`) -> confirm `403 FORBIDDEN` (`ApiErrorEnvelopeDto`, `error.code: "FORBIDDEN"`).
@@ -247,12 +258,12 @@ dotnet run --project src/PharmacyERP.Api
    - Call `GET /api/v1/products/6dbdb1a7-c723-da4c-8e0e-b067c18bc710/uoms` -> confirm only **active** UOMs return by default (`include_inactive=false`), and pass `?include_inactive=true` to include deactivated UOMs.
 
 5. **Near-Expiry, Expired/Quarantine, Product Summary, Low-Stock & Out-of-Stock Filtering**
-   - Query `GET /api/v1/inventory/batches?expiring_before=2027-02-15` -> confirm near-expiry (`MEDCARE-NEAR-*`) and expired (`MEDCARE-EXP-*`) batches with `expires_on <= 2027-02-15` (inclusive) appear.
+   - Query `GET /api/v1/inventory/batches?expiring_before=2027-02-15` (plus optional `&search=MEDCARE-NEAR`) -> confirm near-expiry (`MEDCARE-NEAR-*`) and expired (`MEDCARE-EXP-*`) batches with `expires_on <= 2027-02-15` (inclusive) appear.
    - Query `GET /api/v1/inventory/batches?status=EXPIRED` -> confirm `MEDCARE-EXP-2501` (Augmentin) and `MEDCARE-EXP-2508` (Cataflam) appear and are stocked only inside `MAIN-QUARANTINE`.
-   - Query `GET /api/v1/inventory/summary?branch_id=11111111-2222-4111-8111-000000000001&product_id=6dbdb1a7-c723-da4c-8e0e-b067c18bc710` -> confirm `total_on_hand_qty_base`, `total_available_qty_base`, `weighted_average_unit_cost_base`, and `locations_and_lots[]`.
-   - Compare paginated branch stock balances (`GET /api/v1/inventory/balances?branch_id=...&page=1&page_size=25` — returns `PagedResult<StockBalanceDto>` with additive `row_version` on each item) against branch reorder rules (`GET /api/v1/branches/{branchId}/products/{productId}/reorder-rule`):
+   - Query `GET /api/v1/inventory/balances?branch_id=11111111-2222-4111-8111-000000000001&stock_status=LOW_STOCK` (or `OUT_OF_STOCK`, `NEAR_EXPIRY`, `EXPIRED`, `IN_STOCK`, plus `&search=...`) to verify server-side filtering before pagination (`PagedResult<StockBalanceDto>` with `row_version` on each item):
      - **Low-Stock:** `MED-LAN-100P` (Downtown), `MED-AUG-1000` (Maadi), `MED-CLX-040S` (Nasr City).
      - **Out-of-Stock:** `MED-VEN-100I` at Maadi (`0` on-hand), `MED-PLV-075` at Nasr City (no stock row + active reorder rule).
+   - Query `GET /api/v1/inventory/summary?branch_id=11111111-2222-4111-8111-000000000001&product_id=6dbdb1a7-c723-da4c-8e0e-b067c18bc710` -> confirm `total_on_hand_qty_base`, `total_available_qty_base`, `weighted_average_unit_cost_base`, and `locations_and_lots[]`.
 
 6. **Cross-Tenant PostgreSQL RLS Isolation Check (`MEDCARE` vs. `ALNOUR`)**
    - Log in as `admin@alnour.test` (`organization_code: "ALNOUR"` / `AlNour@2026!`).
@@ -417,7 +428,7 @@ dotnet run --project src/PharmacyERP.Api
 - **Distinct Approver Pairs (Separation of Duties):**
   - `MEDCARE` (`MED-DT`): Cashier `cashier.downtown@medcare.test` (`employee_id: 33dc8301-099e-874c-a002-05b7cf3a8b0f`) submits with approver `Dr. Sarah Nabil` (`approved_by_employee_id: 7a30b62d-7835-b247-89e7-afcd415f84d7`). Passing the receiver's own `employee_id` returns **`422 VALIDATION_ERROR`** (`approved_by_employee_id`).
   - `ALNOUR` (`AN-HEL`): Pharmacist `pharmacist@alnour.test` (`employee_id: 4fc34044-556a-634e-b1a6-574fc6844f00`) submits with approver `Dr. Mahmoud El-Shazly` (`approved_by_employee_id: d4ee808f-26c0-2d4d-acbc-cb086816d676`).
-- Post the remaining `14` base units (`1 BOX`) of `MED-AUG-1000` on `INV-MED-DT-0001` via `POST /api/v1/sales-returns` with header `Idempotency-Key: qa-return-med-002`:
+- Post the remaining `1` `BOX` (`14` base units) of `MED-AUG-1000` on `INV-MED-DT-0001` via `POST /api/v1/sales-returns` with header `Idempotency-Key: qa-return-med-002` (using unit mode `entered_uom_id` + `entered_qty`, or `quantity_base: 14` in legacy mode; optionally set `"issue_cash_refund": false` to test deferred settlement via `POST /api/v1/sales-returns/{return_id}/refund` with `{ "refund_method": "CASH", "note": "Deferred cash payout" }`):
 ```json
 {
   "invoice_id": "97186b11-459a-344c-be95-190fe90b4e6a",
@@ -428,13 +439,15 @@ dotnet run --project src/PharmacyERP.Api
   "lines": [
     {
       "invoice_line_id": "99fe5fe1-85b5-964a-908d-43ece94d6aad",
-      "quantity_base": 14,
+      "entered_uom_id": "db06a376-50a7-224c-b9c5-4f342c45debb",
+      "entered_qty": 1,
       "disposition": "RESTOCK"
     }
   ]
 }
 ```
-  - Confirm **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}`, `refund_amount: 138.00`, and verify `GET /api/v1/sales-invoices/97186b11-459a-344c-be95-190fe90b4e6a` shows `refunded_amount: 276.00` (with `payment_status: "PARTIALLY_REFUNDED"` until Line 2 `MED-BEP-030G` is also returned, at which point `payment_status` becomes `"REFUNDED"`). Attempting to return more than `14` remaining base units on Line 1 returns **`422 VALIDATION_ERROR`**.
+  - Confirm **`201 Created`** + `Location: /api/v1/sales-returns/{return_id}`, `refund_amount: 138.00` (or `0.00` + `refund_status: "NOT_REFUNDED"` when `issue_cash_refund: false`, then `200 OK` on `POST /api/v1/sales-returns/{return_id}/refund`), and verify `GET /api/v1/sales-invoices/97186b11-459a-344c-be95-190fe90b4e6a` shows `refunded_amount: 276.00` (with `payment_status: "PARTIALLY_REFUNDED"` until Line 2 `MED-BEP-030G` is also returned, at which point `payment_status` becomes `"REFUNDED"`). Attempting to return more than `14` remaining base units on Line 1 returns **`422 VALIDATION_ERROR`**.
+  - Fetch eligible approvers dynamically via `GET /api/v1/sales-returns/eligible-approvers?branch_id=11111111-2222-4111-8111-000000000001`.
 
 ---
 

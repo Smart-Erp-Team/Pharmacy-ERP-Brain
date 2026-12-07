@@ -19,7 +19,7 @@
 All controllers, middlewares (`ExceptionHandlingMiddleware`, `RuntimeModeGuardMiddleware`), and auth handlers (`ApiErrorAuthorizationMiddlewareResultHandler`, `JwtBearerEvents`) share `DependencyInjection.ApiJsonSerializerOptions`:
 - **Property Naming Policy:** `JsonNamingPolicy.SnakeCaseLower` — **all JSON request and response properties are strictly `snake_case`** (`organization_code`, `branch_id`, `sale_unit_price`, `on_hand_qty_base`, `last_login_at`, `trace_id`). Sending `camelCase` fails validation because `organizationCode` does not match `organization_code`.
 - **Property Name Case Insensitivity:** `PropertyNameCaseInsensitive = true` (matches `snake_case` case-insensitively, e.g., `branch_id`, not `branchId`).
-- **Query Parameters:** **All query parameters across all 18 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, etc.).
+- **Query Parameters:** **All query parameters across all 20 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, `stock_status`, etc.).
 - **Route Parameters:** Route GUID segments (`{id}`, `{branchId}`, `{productId}`, `{uomId}`) are positional path segments (names are OpenAPI/routing metadata only).
 - **Null Serialization:** Default `JsonIgnoreCondition.Never` — nullable properties are always serialized explicitly as `"field": null` (e.g., `"next_cursor": null`, `"barcode": null`, `"last_login_at": null`).
 - **Timestamps & Dates:**
@@ -694,7 +694,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 ### 5.10 POS Sales Checkout & Sales Returns (Stage 2)
 
 #### 53. `POST /api/v1/sales-orders/{id}/complete`
-- **Auth:** **`PosCashierOrAdmin`** policy (`Cashier` or `Admin`; **`Pharmacist` receives `403 FORBIDDEN`**) + branch scope (`_currentUser.CanAccessBranch`). **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` characters (trimmed HTTP header takes precedence).
+- **Auth:** **`PosCashierOrAdmin`** policy (`Cashier`, `Pharmacist`, or `Admin`) + branch scope (`_currentUser.CanAccessBranch`). **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` characters (trimmed HTTP header takes precedence).
 - **Route Params:** `id` (`Guid`, sales order ID).
 - **Request (`CompleteSalesOrderRequest`):**
   - `cash_tendered_amount`: `decimal`, required (`> 0`, max `2` decimal places, and must be `>= grand_total`).
@@ -709,20 +709,26 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Request (`CreateSalesReturnRequest`):**
   - `invoice_id`: `Guid`, non-empty required (must be within the 14-day return window evaluated in the organization's IANA timezone).
   - `reason_code`: `string`, required, maxLength `40`.
-  - `lines`: `SalesReturnLineRequest[]`, required (`1..200` items, distinct `invoice_line_id` per request): each has `invoice_line_id` (non-empty `Guid`), `quantity_base` (`decimal > 0`, max `4` decimal places, `<=` remaining returnable quantity), `disposition` (`ReturnDisposition`: `"RESTOCK" | "QUARANTINE" | "SCRAP"`).
+  - `lines`: `SalesReturnLineRequest[]`, required (`1..200` items, distinct `invoice_line_id` per request): each has `invoice_line_id` (non-empty `Guid`), **either** `entered_uom_id` (`Guid?`) + `entered_qty` (`decimal? > 0`, max `4` decimals) **or** legacy `quantity_base` (`decimal? > 0`, max `4` decimals; mutually exclusive, `<=` remaining returnable quantity), and `disposition` (`ReturnDisposition`: `"RESTOCK" | "QUARANTINE" | "SCRAP"`).
   - `approved_by_employee_id`: `Guid?`, optional (must be non-empty when supplied, distinct from receiving employee, and an active `Admin` or `Pharmacist` authorized for the invoice branch).
   - `refund_method`: `PaymentMethod`, optional (default `"CASH"`; only `"CASH"` is accepted).
-  - `issue_cash_refund`: `bool`, optional (default `true`).
+  - `issue_cash_refund`: `bool`, optional (default `true`; `false` creates a `POSTED` return with `refund_status: "NOT_REFUNDED"` and `refund_amount: 0` for later settlement).
   - `idempotency_key`: `string?`, optional in body when `Idempotency-Key` header is provided, maxLength `100`.
 - **Response (`201 Created`, `Location: /api/v1/sales-returns/{return_id}`):** `SalesReturnDto` (`return_id`, `organization_id`, `branch_id`, `invoice_id`, `return_no`, `status: "POSTED"`, `reason_code`, `received_by_employee_id`, `approved_by_employee_id`, `refund_amount`, `refund_status`, `idempotency_key`, `received_at`, `return_stock_txn_id`, `scrap_out_txn_id`, `refund: SalesRefundDto?`, `lines: SalesReturnLineDto[]`). Batch splits, destination locations, and refund amounts are strictly resolved server-side.
-- **Errors:** `400 MALFORMED_REQUEST` (null body or missing `Idempotency-Key`), `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (invoice missing or `Cloud` runtime guard), `409 INVALID_STATE_TRANSITION` / `CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (e.g., expired 14-day return window, self-approval, invalid approver, `lines[0].quantity_base`, `reason_code`, `idempotency_key`).
+- **Errors:** `400 MALFORMED_REQUEST` (null body or missing `Idempotency-Key`), `401 UNAUTHORIZED`, `403 FORBIDDEN` / `FORBIDDEN_BRANCH`, `404 NOT_FOUND` (invoice missing or `Cloud` runtime guard), `409 INVALID_STATE_TRANSITION` / `CONFLICT` / `IDEMPOTENCY_MISMATCH`, `422 VALIDATION_ERROR` (e.g., expired 14-day return window, self-approval, invalid approver, `lines[0].quantity_base`, `reason_code`, `idempotency_key`), `422 EXPIRY_POLICY_VIOLATION` (`RESTOCK` on expired/quarantined/recalled batch).
+
+#### 54b. `POST /api/v1/sales-returns/{id}/refund`
+- **Auth:** **`SalesReturnWriteAccess`** policy (`Cashier`, `Pharmacist`, or `Admin`) + branch scope + enrolled branch check. **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` chars.
+- **Request (`SettleSalesReturnRefundRequest`):** `refund_method` (`PaymentMethod`, `"CASH"`), `note` (`string?`, <=500), `idempotency_key` (`string?`, <=100).
+- **Response (`200 OK`):** Updated `SalesReturnDto` (`refund_status: "REFUNDED"`, `refund_amount > 0`, populated `refund: SalesRefundDto`), atomically updating parent `SALES_INVOICE` settlement projections and staging `SETTLE_SALES_RETURN_REFUND` in `SYNC_OUTBOX`.
+- **Errors:** `400`, `401`, `403`, `404`, `409 INVALID_STATE_TRANSITION` / `IDEMPOTENCY_MISMATCH`, `422`.
 
 ### 5.11 Sales Order Drafts & Invoice Queries (Stage 2)
 
 All list query parameters below use explicit `snake_case` names. Pagination defaults to `page=1` and `page_size=25`; invalid `page < 1` or `page_size` outside `1..200` returns `422 VALIDATION_ERROR`.
 
 #### 55. `POST /api/v1/sales-orders`
-- **Auth:** `PosCashierOrAdmin` (`Cashier` or `Admin`). **Runtime:** `BranchLocal` only (`Cloud` returns `404 NOT_FOUND`). **Idempotency:** A trimmed HTTP `Idempotency-Key` takes precedence over body `idempotency_key`; if both are empty, return `400 MALFORMED_REQUEST`; keys longer than 100 characters return `422`.
+- **Auth:** `PosCashierOrAdmin` (`Cashier`, `Pharmacist`, or `Admin`). **Runtime:** `BranchLocal` only (`Cloud` returns `404 NOT_FOUND`). **Idempotency:** A trimmed HTTP `Idempotency-Key` takes precedence over body `idempotency_key`; if both are empty, return `400 MALFORMED_REQUEST`; keys longer than 100 characters return `422`.
 - **Request (`CreateSalesOrderRequest`):** `branch_id`, `lines[]` (`product_id`, `product_uom_id`, `entered_qty`), optional `idempotency_key`. The server resolves prices, taxes and totals; drafts do not reserve or mutate stock.
 - **Response (`201 Created`):** `SalesOrderDto` with `Location: /api/v1/sales-orders/{sales_order_id}`.
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
@@ -776,6 +782,11 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Response (`200 OK`):** `PagedResult<SalesReturnSummaryDto>`.
 - **Errors:** `401`, `403`, `422`.
 
+#### 62b. `GET /api/v1/sales-returns/eligible-approvers`
+- **Auth:** `SalesReadAccess` + branch access. **Runtime:** Both (`Cloud` & `BranchLocal`). **Query Params:** `branch_id` (**required** non-empty `Guid`).
+- **Response (`200 OK`):** Raw JSON array `EligibleReturnApproverDto[]` (`employee_id`, `full_name`, `role`, `job_title`), pre-filtered to active `Admin`/`Pharmacist` accounts authorized for `branch_id` and excluding the caller's own `employee_id`.
+- **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
+
 #### 63. `GET /api/v1/sales-returns/{id}`
 - **Auth:** `SalesReadAccess`. **Runtime:** Both (`Cloud` & `BranchLocal`).
 - **Response (`200 OK`):** `SalesReturnDetailDto`, including returned lines, linked stock ledger movements, and refund snapshot.
@@ -798,4 +809,29 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Query Params:** `organization_id` (`Guid?`; `403 FORBIDDEN` on mismatch), `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`).
 - **Response (`200 OK`):** `PagedResult<CanonicalSaleReturnDto>` (`schema: "canonical.SaleReturn"`, `version: "1.0"`).
 - **Errors:** `401`, `403`, `404`, `422`.
+
+---
+
+### 5.13 Self-Enrolling `BranchLocal` Node Endpoints (Stage 2)
+
+#### 67. `GET /api/v1/local-node/status`
+- **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`).
+- **Response (`200 OK`):** `LocalNodeStatusDto` (`runtime_mode`, `is_enrolled`, `organization_id`, `branch_id`, `branch_code`, `branch_name`, `cloud_base_url`, `last_bootstrap_at`, `pending_outbox_count`).
+- **Errors:** `404 NOT_FOUND`.
+
+#### 68. `POST /api/v1/local-node/activate`
+- **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`).
+- **Request (`ActivateLocalNodeRequest`):** `token` (`string`, required), `cloud_base_url` (`string?`, optional HTTP/HTTPS URL defaulting to `Sync:CloudBaseUrl`).
+- **Response (`200 OK`):** `ActivateLocalNodeResponse` (`organization_id`, `organization_code`, `branch_id`, `branch_code`, `branch_name`, `cloud_base_url`, `credential_expires_at`, `bootstrap_applied`, `synced_at`, `employees_synced`, `users_synced`, `categories_synced`, `products_synced`, `product_uoms_synced`, `locations_synced`, `reorder_rules_synced`).
+- **Errors:** `400`, `401`, `403`, `404`, `409 CONFLICT` (Cloud unreachable / already enrolled), `422`.
+
+#### 69. `POST /api/v1/local-node/sync-now`
+- **Auth:** `Admin,Pharmacist` (`Cashier` receives `403 FORBIDDEN`) + enrolled branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`).
+- **Response (`200 OK`):** `LocalNodeSyncNowResponse` (`executed`, `synced_operations_count`, `conflict_halted`, `pull_pages_applied`, `bootstrap_applied`, `had_transient_failure`, `pending_outbox_count`).
+- **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404`, `409 CONFLICT` (node not enrolled).
+
+#### 70. `POST /api/v1/local-node/reset`
+- **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal` + `Development` environment only** (`404 NOT_FOUND` on `Cloud` or outside `Development`).
+- **Response (`200 OK`):** `LocalNodeResetResponse` (`reset: true`, `is_enrolled: false`, `message`).
+- **Errors:** `404 NOT_FOUND`.
 

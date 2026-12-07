@@ -5,7 +5,7 @@ description: Always-on backend safety, architecture, security/RLS, contract, and
 
 # PharmacyERP Backend Guardrails (`apps/erp-backend/`)
 
-These rules apply automatically to every backend developer and AI agent operating in `apps/erp-backend/` across Stage 1, Stage 2 (Sales), and Stage 3 (Purchasing).
+These rules apply automatically to every backend developer and AI agent operating in `apps/erp-backend/` across all backend stages (Stage 1, Stage 2, Stage 3, Stage 4+, etc.).
 
 ---
 
@@ -53,7 +53,7 @@ Execute commands strictly with working directory inside `apps/erp-backend/` (tar
   - Keep `src/PharmacyERP.Infrastructure/Persistence/Database/PharmacyDbContext.cs` minimal and untouched — add module `DbSet<T>` properties in partial classes (`PharmacyDbContext.Sales.cs`, `PharmacyDbContext.Purchasing.cs`, matching `.Identity.cs`, `.Catalog.cs`, `.Inventory.cs`, `.Integration.cs`).
   - Use **one `IEntityTypeConfiguration<T>` per entity** under `src/PharmacyERP.Infrastructure/Persistence/Configurations/<Module>/` (discovered via `ApplyConfigurationsFromAssembly`).
   - Maintain a **single database (`erp_db`)**, a **single `PharmacyDbContext`**, and unified EF Core migrations under `src/PharmacyERP.Infrastructure/Persistence/Migrations/`.
-- **Protect Approved Stage 1 Baseline:** Apply `.agent/skills/pharmacy-stage1-baseline/SKILL.md` whenever touching Stage 1 modules or cross-module contracts (`IBranchDefaultLocationSeeder`, `INonLotBatchInitializer`/`2`, `IProductInventoryUsageChecker`/`2`).
+- **Protect Completed Prior-Stage Baselines:** Apply `.agent/skills/pharmacy-stage1-baseline/SKILL.md` whenever touching Stage 1 modules, completed prior-stage baselines, or cross-module contracts (`IBranchDefaultLocationSeeder`, `INonLotBatchInitializer`/`2`, `IProductInventoryUsageChecker`/`2`).
 
 ---
 
@@ -97,5 +97,5 @@ Execute commands strictly with working directory inside `apps/erp-backend/` (tar
 At the end of **EVERY** completed backend task, always write a clear, educational debrief in **Arabic** (keeping technical terms, class names, routes, SQL concepts, and file paths in English) covering:
 1. **What was built** and which files were added or modified.
 2. **Why** key architectural, security (RLS/authz), concurrency, or financial design decisions were made.
-3. **How** the work connects to the rest of PharmacyERP (Stage 1 foundation, teammates' modules, or frontend contracts).
+3. **How** the work connects to the rest of PharmacyERP (prior-stage foundations, teammates' modules, or frontend contracts).
 4. **Verification proof** (build warnings/errors, unit & integration test results, and smoke check outcome).
