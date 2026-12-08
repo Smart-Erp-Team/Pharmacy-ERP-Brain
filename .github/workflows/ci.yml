@@ -87,7 +87,7 @@ jobs:
       - name: Build Frontend
         run: npm run build
 
-  # 3. AI Brain: brain_db migrations, generator drift and the 41 integration/isolation tests (Stage 6)
+  # 3. AI Brain: brain_db migrations, generator drift and the 52 integration/isolation tests (Stage 6)
   brain-ci:
     # ubuntu-24.04 ships PostgreSQL 16; pinned (not ubuntu-latest) so the major version cannot change under the tests.
     runs-on: ubuntu-24.04
@@ -203,11 +203,11 @@ jobs:
           git diff --exit-code -- .
           test -z "$(git status --porcelain -- .)"
 
-      - name: Integration and isolation tests (41, none skipped)
+      - name: Integration and isolation tests (52, none skipped)
         run: |
           set -euo pipefail
           python -m pytest -q -p no:cacheprovider 2>&1 | tee "$RUNNER_TEMP/pytest.log"
-          tail -1 "$RUNNER_TEMP/pytest.log" | grep -Eq '^41 passed( in |, [0-9]+ warnings? in )'
+          tail -1 "$RUNNER_TEMP/pytest.log" | grep -Eq '^52 passed( in |, [0-9]+ warnings? in )'
 
       - name: Stop PostgreSQL
         if: always()
