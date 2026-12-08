@@ -11,7 +11,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, ProgrammingError
 
 from brain.db.session import UnsafeLoginError, create_brain_engine, registry_scan, unit_of_work
-from harness import A, B, P, PW, ctx, owner_url, url
+from harness import A, B, BRANCH, P, PW, ctx, owner_url, url
 
 SALES = text("SELECT tenant_id FROM ingest.sales_fact")
 
@@ -71,8 +71,8 @@ def test_each_tenant_reads_only_its_own_rows(two_tenants, engine_for):
 def test_insert_without_tenant_id_fails(two_tenants, engine_for):
     with pytest.raises(DBAPIError) as e:
         with unit_of_work(engine_for("brain_worker"), ctx(A)) as s:
-            s.execute(text("INSERT INTO ingest.sales_fact (product_id, sales_date, day_status, source_updated_at) "
-                           "VALUES (:p, '2026-10-02', 'closed', now())"), {"p": P})
+            s.execute(text("INSERT INTO ingest.sales_fact (branch_id, product_id, sales_date, day_status, source_updated_at) "
+                           "VALUES (:br, :p, '2026-10-02', 'closed', now())"), {"br": BRANCH, "p": P})
     assert pgcode(e.value) in ("23502", "42501")   # NOT NULL, or RLS WITH CHECK on the NULL tenant
 
 
@@ -81,8 +81,8 @@ def test_a_write_for_another_tenant_is_refused_and_rolled_back(two_tenants, engi
     with pytest.raises(ProgrammingError, match="row-level security"):
         with unit_of_work(worker, ctx(A)) as s:
             s.execute(text("INSERT INTO ingest.sync_checkpoint (tenant_id, resource) VALUES (:t, 'sales_poll')"), {"t": A})
-            s.execute(text("INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, "
-                           "day_status, source_updated_at) VALUES (:t, :p, '2026-10-03', 1, 0, 1, 'closed', now())"), {"t": B, "p": P})
+            s.execute(text("INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, "
+                           "day_status, source_updated_at) VALUES (:t, :br, :p, '2026-10-03', 1, 0, 1, 'closed', now())"), {"t": B, "br": BRANCH, "p": P})
     with unit_of_work(worker, ctx(A)) as s:   # the whole unit rolled back, including A's own row
         assert s.execute(text("SELECT count(*) FROM ingest.sync_checkpoint")).scalar() == 0
 

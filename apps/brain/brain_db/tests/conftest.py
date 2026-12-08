@@ -6,7 +6,7 @@ import pytest
 from sqlalchemy import text
 
 from brain.db.session import create_brain_engine, unit_of_work
-from harness import A, B, H, LOGINS, P, PW, Tenants, bootstrap_roles, connect, ctx, fresh_database, provision, url
+from harness import A, B, BRANCH, H, LOGINS, P, PW, Tenants, bootstrap_roles, connect, ctx, fresh_database, provision, url
 
 
 @pytest.fixture(scope="session")
@@ -49,9 +49,9 @@ def two_tenants(engine_for):
     proposals = {}
     for t in (A, B):
         with unit_of_work(worker, ctx(t, actor="system:sales_poll")) as s:
-            s.execute(text("INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, "
-                           "day_status, source_updated_at) VALUES (:t, :p, :d, 5, 0, 5, 'closed', now())"),
-                      {"t": t, "p": P, "d": date(2026, 10, 16)})
+            s.execute(text("INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, "
+                           "day_status, source_updated_at) VALUES (:t, :br, :p, :d, 5, 0, 5, 'closed', now())"),
+                      {"t": t, "br": BRANCH, "p": P, "d": date(2026, 10, 16)})
         pid = uuid4()
         with unit_of_work(app, ctx(t, actor="u-1")) as s:
             s.execute(text("INSERT INTO agent.agent_session (tenant_id, user_actor_id, expires_at) VALUES (:t, 'u-1', now() + interval '4 hours')"),

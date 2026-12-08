@@ -73,6 +73,7 @@ LABEL_COLUMNS: tuple = ("y_units", "y_status", "is_outlier")
 
 class FeatureVector(_Strict):
     tenant_id: UUID
+    branch_id: UUID  # ERP branch id: feature rows are per branch and product (D-56)
     product_id: UUID
     feature_date: date
     feature_set_version: int

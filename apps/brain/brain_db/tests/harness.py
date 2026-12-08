@@ -32,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]          # brain_db/
 A = UUID("00000000-0000-0000-0000-000000000001")    # tenant A (rule sets seeded by migration 0005)
 B = UUID("00000000-0000-0000-0000-000000000002")    # tenant B
 P = UUID("b3f1c2a0-4e51-4a2e-9d3e-000000000001")
+BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")                                # ERP branch of every pipeline row (D-56)
 H = "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce"
 DAY = date(2026, 10, 16)                            # the same business date in both tenants
 MODEL_VERSION = "lgbm-global-1"                     # the same model version in both tenants

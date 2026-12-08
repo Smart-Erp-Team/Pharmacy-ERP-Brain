@@ -7,8 +7,10 @@ D-56 decided by Ibrahim on 8 Dec 2026; applied in the internal contract v1.4 (`b
 **Applied in:** `contracts/ai-output/internal/brain_ports.py` (v1.1.0-proposed) and its copy `apps/brain/brain/ports.py`,
 `apps/brain/brain_db/python/brain/db/contracts_jsonb.py`, `contracts/ai-output/schemas/brain/recommendation.schema.json`,
 the risk and recommendation engines (`apps/brain/brain/risk/`, `apps/brain/brain/recommendation/`).
-**Not yet applied:** migration `0009` (`branch_id` columns, new tool), JWT/JWKS auth, Canonical client and daily
-aggregator, write executor. They are listed in §3.
+**Applied in migration `0009` (D-56):** `branch_id` on the seven pipeline tables with keys and indexes per branch,
+per-branch sales day coverage, and the `upsert_reorder_rule` recommendation type (D-52).
+**Not yet applied:** the `upsert_reorder_rule` tool itself, JWT/JWKS auth, Canonical client and daily aggregator,
+write executor. They are listed in §3.
 
 | ID | Topic | Decision | Replaces or amends |
 | --- | --- | --- | --- |

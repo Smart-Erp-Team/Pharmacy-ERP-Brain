@@ -81,6 +81,7 @@ erDiagram
     forecast {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid model_id FK
         uuid job_run_id
@@ -111,6 +112,7 @@ erDiagram
     anomaly_event {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date observation_date
         text anomaly_type
@@ -139,6 +141,7 @@ erDiagram
     risk_assessment {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         text risk_type
@@ -167,6 +170,7 @@ erDiagram
     recommendation {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         uuid risk_assessment_id FK
@@ -191,6 +195,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
     }
