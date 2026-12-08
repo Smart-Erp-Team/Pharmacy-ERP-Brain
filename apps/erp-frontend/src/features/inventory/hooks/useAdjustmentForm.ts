@@ -1,4 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useFieldArray,
@@ -9,18 +15,22 @@ import {
 } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import type { SelectOption } from '../../../components/ui/Select';
-import {
-  useAllProductsQuery,
-  type Product,
-  type ProductUom,
-} from '../../../features/products';
 import { useAuth } from '../../../hooks/useAuth';
+import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { isAdjustmentsTxnType } from '../../../lib/api/catalogInventoryNormalizers';
+import { pickDefaultStockUom } from '../../../lib/uomSelection';
 import type {
   AdjustmentsTxnType,
   InventoryLocation,
   InventoryTxn,
 } from '../../../types/api';
+import {
+  useAllProductsQuery,
+  useResolveBarcodeLookup,
+  type Product,
+  type ProductUom,
+  type ResolvedBarcode,
+} from '../../products';
 import {
   createEmptyAdjustmentLine,
   createInventoryAdjustmentFormSchema,
@@ -41,6 +51,52 @@ export interface UseAdjustmentFormOptions {
   branchId: string;
   initialReversalTxn?: InventoryTxn | null;
   onClearReversal?: () => void;
+}
+
+export interface AdjustmentScanFeedback {
+  readonly variant: 'success' | 'info' | 'warning' | 'danger';
+  readonly message: string;
+}
+
+function buildScanFeedback(
+  resolved: ResolvedBarcode,
+  selectedUom: ProductUom | null
+): AdjustmentScanFeedback {
+  if (resolved.product === null) {
+    const parsedParts: string[] = [];
+    if (resolved.batch_number) {
+      parsedParts.push(`batch ${resolved.batch_number}`);
+    }
+    if (resolved.expires_on) {
+      parsedParts.push(`expires ${resolved.expires_on}`);
+    }
+    const detailSuffix =
+      parsedParts.length > 0 ? ` (parsed GS1 ${parsedParts.join(', ')})` : '';
+    return {
+      variant: 'warning',
+      message: `No catalog product matched the scanned barcode${detailSuffix}.`,
+    };
+  }
+
+  if (resolved.matched_batch !== null) {
+    return {
+      variant: 'success',
+      message: `Matched existing batch ${resolved.matched_batch.batch_number} (${resolved.matched_batch.quality_status}, expires ${resolved.matched_batch.expires_on ?? 'N/A'}) for ${resolved.product.name}.`,
+    };
+  }
+
+  if (resolved.batch_number) {
+    return {
+      variant: 'info',
+      message: `New batch ${resolved.batch_number} (expires ${resolved.expires_on ?? 'N/A'}) for ${resolved.product.name} — will be created when posted.`,
+    };
+  }
+
+  const uomCode = selectedUom?.uom_code ?? resolved.product.base_uom_code;
+  return {
+    variant: 'success',
+    message: `Selected ${resolved.product.name} (${uomCode}) from scanned barcode.`,
+  };
 }
 
 export function isAdjustmentTxnType(
@@ -282,31 +338,39 @@ export function useAdjustmentForm({
   const { hasAnyRole, can, runtime } = useAuth();
   const canAccessTab =
     hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read');
+  const isBranchLocalRuntime = runtime === 'BranchLocal';
   const canWriteAdjustments =
-    runtime === 'BranchLocal' &&
+    isBranchLocalRuntime &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
     can('inventory:write');
+  const shouldLoadLookups = canAccessTab && isBranchLocalRuntime;
 
   const productsQuery = useAllProductsQuery(
     { include_inactive: false },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
   const locationsQuery = useAllInventoryLocationsQuery(
     { branch_id: branchId, include_inactive: false },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
   const transactionsQuery = useAllInventoryTransactionsQuery(
     { branch_id: branchId },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
 
   const createMutation = useCreateInventoryAdjustmentMutation();
+  const { resolve: resolveBarcodeLookup, isResolving: isResolvingBarcode } =
+    useResolveBarcodeLookup();
 
   const [prevBranchId, setPrevBranchId] = useState(branchId);
   const [prevReversalId, setPrevReversalId] = useState<string | null>(
     initialReversalTxn?.inventory_txn_id ?? null
   );
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [scanFeedback, setScanFeedback] =
+    useState<AdjustmentScanFeedback | null>(null);
+  const [manualBarcode, setManualBarcode] = useState('');
+  const [scanResetGeneration, setScanResetGeneration] = useState(0);
 
   const incomingReversalId =
     initialReversalTxn && initialReversalTxn.branch_id === branchId
@@ -316,11 +380,15 @@ export function useAdjustmentForm({
   if (branchId !== prevBranchId) {
     setPrevBranchId(branchId);
     setSubmitError(null);
+    setScanFeedback(null);
+    setManualBarcode('');
   }
   if (incomingReversalId !== prevReversalId) {
     setPrevReversalId(incomingReversalId);
     if (incomingReversalId) {
       setSubmitError(null);
+      setScanFeedback(null);
+      setManualBarcode('');
     }
   }
 
@@ -365,11 +433,25 @@ export function useAdjustmentForm({
 
   const appliedBranchRef = useRef(branchId);
   const appliedReversalIdRef = useRef<string | null>(incomingReversalId);
+  const barcodeInputRef = useRef<HTMLInputElement | null>(null);
+  const scanSessionRef = useRef(0);
+  const hardwareScanHandledRef = useRef(false);
+
+  useEffect(() => {
+    scanSessionRef.current += 1;
+  }, [scanResetGeneration]);
+
+  useEffect(() => {
+    return () => {
+      scanSessionRef.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (appliedBranchRef.current !== branchId) {
       appliedBranchRef.current = branchId;
       appliedReversalIdRef.current = null;
+      scanSessionRef.current += 1;
       reset(DEFAULT_ADJUSTMENT_FORM_VALUES);
     }
     if (
@@ -378,6 +460,7 @@ export function useAdjustmentForm({
       initialReversalTxn
     ) {
       appliedReversalIdRef.current = incomingReversalId;
+      scanSessionRef.current += 1;
       reset(buildReversalFormValues(initialReversalTxn));
     } else if (!incomingReversalId) {
       appliedReversalIdRef.current = null;
@@ -428,6 +511,11 @@ export function useAdjustmentForm({
         setValue(`lines.${index}.unit_cost_entered`, '', { shouldDirty: true });
         clearErrors(`lines.${index}.unit_cost_entered`);
       }
+    }
+    if (nextType === 'REVERSAL') {
+      scanSessionRef.current += 1;
+      setScanFeedback(null);
+      setManualBarcode('');
     }
   };
 
@@ -514,6 +602,9 @@ export function useAdjustmentForm({
       const created = await createMutation.mutateAsync({
         payload: toCreateInventoryAdjustmentPayload(values, branchId),
       });
+      setScanResetGeneration((gen) => gen + 1);
+      setScanFeedback(null);
+      setManualBarcode('');
       reset(DEFAULT_ADJUSTMENT_FORM_VALUES);
       onClearReversal?.();
       toast.success(
@@ -541,6 +632,149 @@ export function useAdjustmentForm({
     productsQuery.isError ||
     locationsQuery.isError ||
     (transactionType === 'REVERSAL' && transactionsQuery.isError);
+
+  const isScannerEnabled =
+    canWriteAdjustments &&
+    transactionType !== 'REVERSAL' &&
+    !isFormDisabled &&
+    !isLoadingLookups &&
+    !hasLookupsError;
+
+  const applyResolvedBarcode = (resolved: ResolvedBarcode) => {
+    if (resolved.product === null) {
+      setScanFeedback(buildScanFeedback(resolved, null));
+      toast.warn('No catalog product matched the scanned barcode.');
+      return;
+    }
+
+    const selectedUom = pickDefaultStockUom(resolved.product.uoms);
+    const defaultUomId = selectedUom?.product_uom_id ?? '';
+    const isLotTracked = resolved.product.lot_tracking_required;
+    const nextBatchNumber = isLotTracked ? (resolved.batch_number ?? '') : '';
+    const nextExpiresOn = isLotTracked ? (resolved.expires_on ?? '') : '';
+
+    const currentLines = getValues('lines');
+    const blankIndex = currentLines.findIndex(
+      (line) => !line.product_id.trim()
+    );
+
+    const targetIndex = blankIndex >= 0 ? blankIndex : currentLines.length;
+    if (blankIndex === -1) {
+      append(createEmptyAdjustmentLine());
+    }
+
+    setValue(`lines.${targetIndex}.product_id`, resolved.product.product_id, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    clearErrors(`lines.${targetIndex}.product_id`);
+
+    setValue(`lines.${targetIndex}.product_uom_id`, defaultUomId, {
+      shouldDirty: true,
+      shouldValidate: Boolean(defaultUomId),
+    });
+    if (defaultUomId) {
+      clearErrors(`lines.${targetIndex}.product_uom_id`);
+    }
+
+    clearErrors([
+      `lines.${targetIndex}.batch_number`,
+      `lines.${targetIndex}.manufactured_on`,
+      `lines.${targetIndex}.expires_on`,
+    ]);
+
+    if (isLotTracked) {
+      setValue(`lines.${targetIndex}.batch_number`, nextBatchNumber, {
+        shouldDirty: true,
+        shouldValidate: Boolean(nextBatchNumber),
+      });
+      setValue(`lines.${targetIndex}.expires_on`, nextExpiresOn, {
+        shouldDirty: true,
+        shouldValidate: Boolean(nextExpiresOn),
+      });
+    } else {
+      setValue(`lines.${targetIndex}.batch_number`, '', {
+        shouldDirty: true,
+      });
+      setValue(`lines.${targetIndex}.manufactured_on`, '', {
+        shouldDirty: true,
+      });
+      setValue(`lines.${targetIndex}.expires_on`, '', {
+        shouldDirty: true,
+      });
+    }
+
+    setScanFeedback(buildScanFeedback(resolved, selectedUom));
+  };
+
+  const handleBarcodeResolve = async (rawCode: string): Promise<void> => {
+    const trimmed = rawCode.trim();
+    if (!trimmed || !isScannerEnabled) {
+      return;
+    }
+
+    const session = scanSessionRef.current;
+    try {
+      const resolved = await resolveBarcodeLookup({
+        code: trimmed,
+        branch_id: branchId,
+      });
+      if (scanSessionRef.current !== session) {
+        return;
+      }
+      applyResolvedBarcode(resolved);
+    } catch (error: unknown) {
+      if (scanSessionRef.current !== session) {
+        return;
+      }
+      const message = formatInventoryApiError(
+        error,
+        'Could not resolve the scanned barcode.'
+      );
+      setScanFeedback({ variant: 'danger', message });
+      toast.error(message);
+    }
+  };
+
+  const handleHardwareScan = (scannedCode: string) => {
+    hardwareScanHandledRef.current = true;
+    queueMicrotask(() => {
+      hardwareScanHandledRef.current = false;
+    });
+    setManualBarcode('');
+    void handleBarcodeResolve(scannedCode);
+  };
+
+  const handleManualBarcodeSubmit = () => {
+    const trimmed = manualBarcode.trim();
+    if (!trimmed || !isScannerEnabled) {
+      return;
+    }
+    setManualBarcode('');
+    void handleBarcodeResolve(trimmed);
+  };
+
+  const handleManualBarcodeKeyDown = (
+    event: KeyboardEvent<HTMLInputElement>
+  ) => {
+    if (event.key !== 'Enter') {
+      return;
+    }
+    event.preventDefault();
+    const candidateCode = event.currentTarget.value.trim();
+    queueMicrotask(() => {
+      if (!hardwareScanHandledRef.current && candidateCode) {
+        setManualBarcode('');
+        void handleBarcodeResolve(candidateCode);
+      }
+    });
+  };
+
+  useBarcodeScanner({
+    enabled: isScannerEnabled,
+    onScan: handleHardwareScan,
+    allowInInputRef: barcodeInputRef,
+  });
 
   const retryLookups = () => {
     if (productsQuery.isError) void productsQuery.refetch();
@@ -573,17 +807,12 @@ export function useAdjustmentForm({
       : undefined);
 
   const readOnlyNotice =
-    runtime !== 'BranchLocal'
+    runtime === 'BranchLocal' && !canWriteAdjustments
       ? {
-          title: 'BranchLocal runtime required',
-          body: 'Stock adjustments and opening balances must be posted on the BranchLocal runtime.',
+          title: 'Read-only access',
+          body: 'Posting stock adjustments requires the inventory:write permission.',
         }
-      : !canWriteAdjustments
-        ? {
-            title: 'Read-only access',
-            body: 'Posting stock adjustments requires the inventory:write permission.',
-          }
-        : null;
+      : null;
 
   const lineRowBaseProps = {
     totalLines: fields.length,
@@ -594,6 +823,20 @@ export function useAdjustmentForm({
     control,
     onProductChange: handleLineProductChange,
     onRemove: handleRemoveLine,
+  };
+
+  const showScanBar = canWriteAdjustments && transactionType !== 'REVERSAL';
+
+  const scanBarProps = {
+    inputRef: barcodeInputRef,
+    code: manualBarcode,
+    isResolving: isResolvingBarcode,
+    disabled: isFormDisabled || isResolvingBarcode,
+    feedback: scanFeedback,
+    onCodeChange: setManualBarcode,
+    onKeyDown: handleManualBarcodeKeyDown,
+    onSubmitCode: handleManualBarcodeSubmit,
+    onDismissFeedback: () => setScanFeedback(null),
   };
 
   return {
@@ -608,6 +851,8 @@ export function useAdjustmentForm({
     lookupsErrorMessage,
     linesError,
     readOnlyNotice,
+    showScanBar,
+    scanBarProps,
     headerProps,
     lineRowBaseProps,
     retryLookups,

@@ -14,12 +14,16 @@ import { cleanup, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
+import { syncApiClientBaseUrl } from '../lib/api/client';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
+import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   handlers,
   resetMockCapabilities,
+  resetMockLocalNode,
   resetMockSales,
   setMockCapabilities,
+  setMockLocalNodeState,
 } from '../mocks/handlers';
 import { MOCK_SALES_IDS } from '../mocks/salesSeed';
 import {
@@ -119,8 +123,13 @@ beforeAll(() => server.listen());
 
 beforeEach(() => {
   resetMockCapabilities();
+  resetMockLocalNode();
   resetMockSales();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -132,7 +141,11 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   resetMockCapabilities();
+  resetMockLocalNode();
   resetMockSales();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   for (const client of activeQueryClients) {
     client.clear();
   }
@@ -192,7 +205,12 @@ describe('Application router', () => {
             branch_ids: [BRANCH_DT_ID],
             scopes:
               role === 'Pharmacist'
-                ? ['inventory:read', 'inventory:write', 'sales:read']
+                ? [
+                    'inventory:read',
+                    'inventory:write',
+                    'sales:read',
+                    'sales:write',
+                  ]
                 : ['inventory:read', 'sales:read', 'sales:write'],
             runtime_mode: runtimeMode,
           }),
@@ -358,6 +376,35 @@ describe('Application router', () => {
 
     expect(
       screen.getByRole('heading', { name: 'Branch Enrollment' })
+    ).toBeDefined();
+  });
+
+  it('opens /activate-branch publicly without authentication', () => {
+    renderRouter(PATHS.ACTIVATE_BRANCH);
+
+    expect(
+      screen.getByRole('heading', { name: 'Activate Branch Terminal' })
+    ).toBeDefined();
+  });
+
+  it('redirects unenrolled BranchLocal visitors from /login to /activate-branch', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: false });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: null,
+      organizationCode: null,
+      activeBranchId: null,
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    renderRouter(PATHS.LOGIN);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
     ).toBeDefined();
   });
 
@@ -562,5 +609,51 @@ describe('Application router', () => {
     expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+  });
+
+  it('opens /change-password for Admin, Pharmacist, and Cashier on both Cloud and BranchLocal', () => {
+    for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+      for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
+        useAuthStore.setState({
+          activeNode: runtimeMode === 'BranchLocal' ? 'branchLocal' : 'cloud',
+          currentUser: buildUser({
+            username: `${role.toLowerCase()}@medcare.test`,
+            role,
+            branch_scope:
+              role === 'Admin' && runtimeMode === 'Cloud' ? 'ALL' : 'ASSIGNED',
+            branch_ids:
+              role === 'Admin' && runtimeMode === 'Cloud' ? [] : [BRANCH_DT_ID],
+            scopes:
+              role === 'Admin'
+                ? ['user:admin', 'inventory:read']
+                : ['inventory:read'],
+            runtime_mode: runtimeMode,
+          }),
+          organizationCode: 'MEDCARE',
+          activeBranchId:
+            role === 'Admin' && runtimeMode === 'Cloud' ? null : BRANCH_DT_ID,
+          isAuthenticated: true,
+          isInitializing: false,
+        });
+
+        renderRouter(PATHS.CHANGE_PASSWORD);
+
+        expect(
+          screen.getByRole('heading', { name: 'Change Password' })
+        ).toBeDefined();
+        if (runtimeMode === 'BranchLocal') {
+          expect(
+            screen.getByText(
+              'Password changes must be performed while connected to Cloud Hub (and will sync automatically to this branch).'
+            )
+          ).toBeDefined();
+          expect(screen.queryByLabelText('Current password')).toBeNull();
+        } else {
+          expect(screen.getByLabelText('Current password')).toBeDefined();
+        }
+
+        cleanup();
+      }
+    }
   });
 });

@@ -101,7 +101,10 @@ export async function createPharmacistUserViaDialog(
   await expect(dialog.getByText(/at least 12 characters/i)).toBeVisible();
   await dialog.getByLabel('Password').fill(input.validPassword);
   await dialog.getByLabel('Role').selectOption('Pharmacist');
-  await dialog.getByRole('button', { name: input.branchPattern }).click();
+  const homeBtn = dialog.getByRole('button', { name: input.branchPattern });
+  await expect(homeBtn).toBeDisabled();
+  await expect(homeBtn).toHaveAttribute('aria-pressed', 'true');
+  await expect(homeBtn).toContainText('Home Branch (Required)');
   await dialog.getByRole('button', { name: 'Create user' }).click();
 }
 

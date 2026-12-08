@@ -1,8 +1,10 @@
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
+import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatCurrencyAmount,
   getRefundStatusBadgeVariant,
@@ -12,6 +14,9 @@ import {
 export interface SalesReturnTableRowProps {
   item: NormalizedSalesReturnSummary;
   branchLabel?: string;
+  canSettleRefund?: boolean;
+  isBranchLocal?: boolean;
+  onSettleRefund?: (item: NormalizedSalesReturnSummary) => void;
   buildReturnDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
 }
@@ -19,11 +24,18 @@ export interface SalesReturnTableRowProps {
 export function SalesReturnTableRow({
   item,
   branchLabel,
+  canSettleRefund = false,
+  isBranchLocal = false,
+  onSettleRefund,
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnTableRowProps) {
   const detailHref = buildReturnDetailPath(item.return_id);
   const invoiceHref = buildInvoiceDetailPath(item.invoice_id);
+  const showSettleAction =
+    canSettleRefund &&
+    item.status === 'POSTED' &&
+    item.refund_status === 'NOT_REFUNDED';
 
   return (
     <TableRow>
@@ -54,12 +66,32 @@ export function SalesReturnTableRow({
         {formatCurrencyAmount(item.refund_amount)}
       </TableCell>
       <TableCell numeric>
-        <Link
-          to={detailHref}
-          className="text-primary text-body-sm font-semibold hover:underline"
-        >
-          View details
-        </Link>
+        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+          {showSettleAction ? (
+            <span
+              className="inline-flex"
+              title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
+            >
+              <Button
+                variant="secondary"
+                disabled={!isBranchLocal}
+                aria-description={
+                  isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
+                }
+                className="min-h-8 px-2.5 text-xs"
+                onClick={() => onSettleRefund?.(item)}
+              >
+                Settle Cash Refund
+              </Button>
+            </span>
+          ) : null}
+          <Link
+            to={detailHref}
+            className="text-primary text-body-sm font-semibold hover:underline"
+          >
+            View details
+          </Link>
+        </div>
       </TableCell>
     </TableRow>
   );

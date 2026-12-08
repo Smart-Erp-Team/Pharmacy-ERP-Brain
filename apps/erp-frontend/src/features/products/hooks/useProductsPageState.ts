@@ -581,7 +581,9 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     handleSubmit,
     setError,
     setValue,
+    getValues,
     clearErrors,
+    reset,
     formState: { errors },
   } = useForm<CreateProductFormValues>({
     resolver: zodResolver(createProductFormSchema),
@@ -590,17 +592,77 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
   });
 
   const handleClose = () => {
-    if (!isPending) onClose();
+    if (isPending) return;
+    reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
+    setSubmitError(null);
+    onClose();
   };
 
-  const handleSellableChange = (nextSellable: boolean) => {
-    setValue('base_uom.is_sellable', nextSellable, {
+  const handleSellableForUnit = (
+    uomKey: 'base_uom' | 'strip_uom' | 'box_uom',
+    nextSellable: boolean
+  ) => {
+    setValue(`${uomKey}.is_sellable`, nextSellable, {
       shouldDirty: true,
       shouldValidate: true,
     });
     if (!nextSellable) {
-      setValue('base_uom.sale_unit_price', '', { shouldDirty: true });
-      clearErrors('base_uom.sale_unit_price');
+      setValue(`${uomKey}.sale_unit_price`, '', { shouldDirty: true });
+      clearErrors(`${uomKey}.sale_unit_price`);
+    }
+  };
+
+  const handleSellableChange = (nextSellable: boolean) => {
+    handleSellableForUnit('base_uom', nextSellable);
+  };
+
+  const handleSubUnitSellableChange = (
+    uomKey: 'strip_uom' | 'box_uom',
+    nextSellable: boolean
+  ) => {
+    handleSellableForUnit(uomKey, nextSellable);
+  };
+
+  const handleSubUnitsToggle = (nextSoldInSubUnits: boolean) => {
+    setValue('sold_in_sub_units', nextSoldInSubUnits, {
+      shouldDirty: true,
+      shouldValidate: false,
+    });
+    const currentCode = getValues('base_uom.uom_code').trim();
+    const currentDisplayName = getValues('base_uom.display_name').trim();
+
+    if (nextSoldInSubUnits) {
+      if (currentCode === '' || currentCode.toUpperCase() === 'BOX') {
+        setValue('base_uom.uom_code', 'TAB', { shouldDirty: true });
+        if (
+          currentDisplayName === '' ||
+          currentDisplayName.toLowerCase() === 'box'
+        ) {
+          setValue('base_uom.display_name', 'Tablet', { shouldDirty: true });
+        }
+      }
+      return;
+    }
+
+    if (currentCode === '' || currentCode.toUpperCase() === 'TAB') {
+      setValue('base_uom.uom_code', 'BOX', { shouldDirty: true });
+      if (
+        currentDisplayName === '' ||
+        currentDisplayName.toLowerCase() === 'tablet'
+      ) {
+        setValue('base_uom.display_name', 'Box', { shouldDirty: true });
+      }
+    }
+    clearErrors(['strip_uom', 'box_uom']);
+  };
+
+  const handleIncludeStripToggle = (nextIncludeStrip: boolean) => {
+    setValue('include_strip', nextIncludeStrip, {
+      shouldDirty: true,
+      shouldValidate: false,
+    });
+    if (!nextIncludeStrip) {
+      clearErrors('strip_uom');
     }
   };
 
@@ -612,9 +674,12 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
         payload: toCreateProductPayload(values),
       });
       toast.success(`Product "${values.name.trim()}" created`);
+      reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
       onClose();
     } catch (error) {
-      const formError = applyCreateProductFormApiError(error, setError);
+      const formError = applyCreateProductFormApiError(error, setError, {
+        includeStrip: values.sold_in_sub_units && values.include_strip,
+      });
       if (formError) {
         setSubmitError(formError);
         toast.error(formError);
@@ -631,6 +696,9 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     errors,
     handleClose,
     handleSellableChange,
+    handleSubUnitSellableChange,
+    handleSubUnitsToggle,
+    handleIncludeStripToggle,
     handleFormSubmit,
   };
 }

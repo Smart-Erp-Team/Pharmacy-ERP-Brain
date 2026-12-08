@@ -15,7 +15,9 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
+import { toast } from 'react-toastify';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { resetMockBranches } from '../../../mocks/branchHandlers';
 import { resetMockEmployees } from '../../../mocks/employeeHandlers';
 import { handlers } from '../../../mocks/handlers';
@@ -41,8 +43,28 @@ import { LedgerHistoryTab } from './LedgerHistoryTab';
 import { StockAdjustmentsTab } from './StockAdjustmentsTab';
 
 const DOWNTOWN_BRANCH_ID = MOCK_BRANCH_IDS.DOWNTOWN;
+const MOCK_BARCODE_TOKEN = 'mock-access-inv-adjustments-barcode-test';
 
 const server = setupServer(...handlers);
+
+function emitBarcodeBurst(target: EventTarget, payload: string): void {
+  for (const ch of payload) {
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: ch,
+        bubbles: true,
+        cancelable: true,
+      })
+    );
+  }
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key: 'Enter',
+      bubbles: true,
+      cancelable: true,
+    })
+  );
+}
 
 interface SeedAuthOverrides {
   role?: Role;
@@ -82,6 +104,24 @@ function seedAuth(
   overrides: SeedAuthOverrides = {},
   activeBranchId: string | null = DOWNTOWN_BRANCH_ID
 ) {
+  sessionStorage.setItem(
+    'erp.msw.auth-session',
+    JSON.stringify({
+      access_token: MOCK_BARCODE_TOKEN,
+      refresh_token: 'mock-refresh-inv-adjustments-barcode-test',
+      username: 'admin@medcare.test',
+    })
+  );
+  tokenStorage.setTokens(
+    MOCK_BARCODE_TOKEN,
+    'mock-refresh-inv-adjustments-barcode-test',
+    'cloud'
+  );
+  tokenStorage.setTokens(
+    MOCK_BARCODE_TOKEN,
+    'mock-refresh-inv-adjustments-barcode-test',
+    'branchLocal'
+  );
   useAuthStore.setState({
     currentUser: buildAuthUser(overrides),
     organizationCode: 'MEDCARE',
@@ -182,6 +222,8 @@ beforeEach(() => {
 
 afterEach(() => {
   server.resetHandlers();
+  tokenStorage.clearAllNodes();
+  sessionStorage.removeItem('erp.msw.auth-session');
   useAuthStore.setState({
     currentUser: null,
     organizationCode: null,
@@ -228,8 +270,15 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     }
   });
 
-  it('shows BranchLocal notice and disables writes for Admin on Cloud while Ledger resolves Omar Khaled & Mona Adel and opens inline detail modal with zero GET /transactions/:id calls', async () => {
+  it('replaces the adjustment form with BranchLocal banner & Switch to BranchLocal CTA for Admin on Cloud while Ledger resolves Omar Khaled & Mona Adel and opens inline detail modal with zero GET /transactions/:id calls', async () => {
     const user = userEvent.setup();
+    const originalSwitchNode = useAuthStore.getState().switchNode;
+    const switchNodeMock = vi.fn().mockResolvedValue(undefined);
+    onTestFinished(() => {
+      useAuthStore.setState({ switchNode: originalSwitchNode });
+    });
+    useAuthStore.setState({ switchNode: switchNodeMock });
+
     seedAuth({
       role: 'Admin',
       scopes: ['user:admin', 'inventory:read', 'inventory:write'],
@@ -254,8 +303,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
 
       expect(
-        await screen.findByText(
-          /Stock adjustments and opening balances must be posted on the BranchLocal runtime\./i
+        await screen.findByText('BranchLocal runtime required')
+      ).toBeDefined();
+      expect(
+        screen.getByText(
+          'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
         )
       ).toBeDefined();
       expect(
@@ -265,10 +317,17 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
       const adjSection = getAdjustmentsFormSection();
       expect(
-        (
-          await within(adjSection).findByLabelText('Transaction type')
-        ).hasAttribute('disabled')
-      ).toBe(true);
+        within(adjSection).queryByLabelText('Transaction type')
+      ).toBeNull();
+      expect(within(adjSection).queryByLabelText('Reason code')).toBeNull();
+
+      await user.click(
+        within(adjSection).getByRole('button', {
+          name: 'Switch to BranchLocal',
+        })
+      );
+      expect(switchNodeMock).toHaveBeenCalledTimes(1);
+      expect(switchNodeMock).toHaveBeenCalledWith('branchLocal');
 
       const ledgerSection = getLedgerSection();
       expect(
@@ -869,5 +928,215 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(screen.queryByText('TXN-2026-000002')).toBeNull();
     resolveAlexandria();
     expect(await screen.findByText('TXN-2026-000003')).toBeDefined();
+  });
+
+  it('auto-fills line 1 from a global GS1 DataMatrix burst (matched batch), appends line 2 on a second scan (new batch), and supports manual barcode submit for non-lot products', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+
+    const adjSection = getAdjustmentsFormSection();
+    const line1 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+    expect(within(adjSection).getByText('GS1 Scanner Ready')).toBeDefined();
+
+    // 1. Global GS1 DataMatrix burst for Augmentin 1g matching existing batch MEDCARE-LOT-2601
+    act(() => {
+      emitBarcodeBurst(
+        window,
+        ']d201062210010000191727120010MEDCARE-LOT-2601\u001D21SN-9901'
+      );
+    });
+
+    expect(
+      await within(adjSection).findByText(
+        'Matched existing batch MEDCARE-LOT-2601 (AVAILABLE, expires 2027-07-31) for Augmentin 1g Film-Coated Tablets.'
+      )
+    ).toBeDefined();
+    expect(getSelect(line1, 'Product').value).toBe(
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    );
+    expect(getSelect(line1, 'Unit of measure').value).toBe(
+      MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
+    );
+    expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
+    expect(getInput(line1, 'Expiry date').value).toBe('2027-12-31');
+
+    // 2. Second GS1 DataMatrix burst when line 1 already has a product -> appends line 2 automatically with "New batch" hint
+    act(() => {
+      emitBarcodeBurst(
+        window,
+        ']d201062210010000261727120010PAN-NEW-2712\u001D21SN-9902'
+      );
+    });
+
+    expect(
+      await within(adjSection).findByText(
+        'New batch PAN-NEW-2712 (expires 2027-12-31) for Panadol Extra 500mg — will be created when posted.'
+      )
+    ).toBeDefined();
+    const line2 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 2',
+    });
+    expect(getSelect(line2, 'Product').value).toBe(
+      MOCK_PRODUCT_IDS.PANADOL_EXTRA
+    );
+    expect(getSelect(line2, 'Unit of measure').value).toBe(
+      MOCK_PRODUCT_UOM_IDS.PANADOL_BOX
+    );
+    expect(getInput(line2, 'Batch number').value).toBe('PAN-NEW-2712');
+    expect(getInput(line2, 'Expiry date').value).toBe('2027-12-31');
+
+    // 3. Manual barcode input + Scan / Resolve for non-lot Vitamin D3 clears batch/expiry and appends line 3
+    const barcodeInput = getInput(adjSection, 'Barcode / GS1 DataMatrix');
+    expect(barcodeInput.getAttribute('data-barcode-input')).toBe('true');
+    await user.type(barcodeInput, '6221001000033');
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Scan / Resolve' })
+    );
+
+    expect(
+      await within(adjSection).findByText(
+        'Selected Vitamin D3 5000 IU (BOTTLE) from scanned barcode.'
+      )
+    ).toBeDefined();
+    const line3 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 3',
+    });
+    expect(getSelect(line3, 'Product').value).toBe(MOCK_PRODUCT_IDS.VITAMIN_D3);
+    expect(getSelect(line3, 'Unit of measure').value).toBe(
+      MOCK_PRODUCT_UOM_IDS.VITAMIN_D3_BOTTLE
+    );
+    expect(getInput(line3, 'Batch number').value).toBe('');
+    expect(getInput(line3, 'Expiry date').value).toBe('');
+    expect(barcodeInput.value).toBe('');
+
+    // Dismiss feedback status banner
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Dismiss scan status' })
+    );
+    expect(
+      within(adjSection).queryByText(
+        'Selected Vitamin D3 5000 IU (BOTTLE) from scanned barcode.'
+      )
+    ).toBeNull();
+  });
+
+  it('shows warning toast and inline GS1 feedback on unmatched barcode without mutating existing lines', async () => {
+    const warnSpy = vi.spyOn(toast, 'warn').mockImplementation(() => 'toast-1');
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+
+    const adjSection = getAdjustmentsFormSection();
+    const line1 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+
+    // Populate line 1 first
+    act(() => {
+      emitBarcodeBurst(
+        window,
+        ']d201062210010000191727120010MEDCARE-LOT-2601\u001D21SN-KEEP'
+      );
+    });
+    expect(
+      await within(adjSection).findByText(/Matched existing batch/i)
+    ).toBeDefined();
+
+    // Scan unknown GS1 DataMatrix -> warning toast + inline warning with parsed batch/expiry, zero line mutations
+    act(() => {
+      emitBarcodeBurst(
+        window,
+        ']d201062299999999991727120010GHOST-LOT-99\u001D21SN-UNKNOWN'
+      );
+    });
+
+    expect(
+      await within(adjSection).findByText(
+        'No catalog product matched the scanned barcode (parsed GS1 batch GHOST-LOT-99, expires 2027-12-31).'
+      )
+    ).toBeDefined();
+    expect(warnSpy).toHaveBeenCalledWith(
+      'No catalog product matched the scanned barcode.'
+    );
+    expect(
+      within(adjSection).queryByRole('group', { name: 'Adjustment line 2' })
+    ).toBeNull();
+    expect(getSelect(line1, 'Product').value).toBe(
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    );
+    expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
+  });
+
+  it('never fires barcode resolution on Cloud runtime or in REVERSAL mode', async () => {
+    const user = userEvent.setup();
+    const barcodeRequests: string[] = [];
+    const recordBarcodeRequest = ({ request }: { request: Request }) => {
+      if (
+        new URL(request.url).pathname.endsWith(
+          '/api/v1/products/resolve-barcode'
+        )
+      ) {
+        barcodeRequests.push(request.url);
+      }
+    };
+    server.events.on('request:start', recordBarcodeRequest);
+
+    try {
+      // 1. Cloud runtime -> scanner disabled & scan bar hidden
+      seedAuth({
+        role: 'Admin',
+        scopes: ['user:admin', 'inventory:read', 'inventory:write'],
+        runtime_mode: 'Cloud',
+      });
+      const cloudView = renderWithProviders(
+        <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
+      );
+      expect(
+        await screen.findByText('BranchLocal runtime required')
+      ).toBeDefined();
+      expect(screen.queryByText('GS1 Scanner Ready')).toBeNull();
+
+      act(() => {
+        emitBarcodeBurst(
+          window,
+          ']d201062210010000191727120010MEDCARE-LOT-2601\u001D21SN-CLOUD'
+        );
+      });
+      await waitFor(() => {
+        expect(barcodeRequests).toHaveLength(0);
+      });
+      cloudView.unmount();
+
+      // 2. BranchLocal in REVERSAL mode -> scanner disabled & scan bar hidden
+      seedAuth({
+        role: 'Admin',
+        scopes: ['user:admin', 'inventory:read', 'inventory:write'],
+        runtime_mode: 'BranchLocal',
+      });
+      renderWithProviders(
+        <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
+      );
+
+      const adjSection = getAdjustmentsFormSection();
+      await within(adjSection).findByText('GS1 Scanner Ready');
+
+      await user.selectOptions(
+        getSelect(adjSection, 'Transaction type'),
+        'REVERSAL'
+      );
+      expect(within(adjSection).queryByText('GS1 Scanner Ready')).toBeNull();
+
+      act(() => {
+        emitBarcodeBurst(
+          window,
+          ']d201062210010000191727120010MEDCARE-LOT-2601\u001D21SN-REV'
+        );
+      });
+      await waitFor(() => {
+        expect(barcodeRequests).toHaveLength(0);
+      });
+    } finally {
+      server.events.removeListener('request:start', recordBarcodeRequest);
+    }
   });
 });

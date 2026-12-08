@@ -22,6 +22,7 @@ import type {
   ErrorCode,
   InventoryBatch,
   InventoryLocation,
+  InventoryStockStatusFilter,
   InventorySummary,
   InventoryTxn,
   InventoryTxnLine,
@@ -30,15 +31,18 @@ import type {
   PagedResult,
   Product,
   ProductUom,
+  ReorderRule,
   StockBalance,
 } from '../types/api';
 import { MOCK_BRANCH_IDS } from './branchHandlers';
 import { INITIAL_EMPLOYEES } from './employeeHandlers';
 import {
   INITIAL_PRODUCTS,
+  INITIAL_REORDER_RULES,
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
   ORGANIZATION_ID,
+  registerMockBatchLookup,
 } from './productHandlers';
 
 export {
@@ -488,10 +492,24 @@ function cloneTxn(txn: InventoryTxn): InventoryTxn {
   };
 }
 
+function cloneProduct(product: Product): Product {
+  return {
+    ...product,
+    uoms: product.uoms.map((uom) => ({ ...uom })),
+  };
+}
+
+function cloneReorderRule(rule: ReorderRule): ReorderRule {
+  return { ...rule };
+}
+
 let mockLocations: InventoryLocation[] = INITIAL_LOCATIONS.map(cloneLocation);
 let mockBatches: InventoryBatch[] = INITIAL_BATCHES.map(cloneBatch);
 let mockBalances: StockBalance[] = INITIAL_BALANCES.map(cloneBalance);
 let mockTransactions: InventoryTxn[] = INITIAL_TRANSACTIONS.map(cloneTxn);
+let mockExtraProducts: Product[] = [];
+let mockReorderRules: ReorderRule[] =
+  INITIAL_REORDER_RULES.map(cloneReorderRule);
 let idempotencyStore = new Map<string, IdempotencyEntry>();
 let idCounter = 100;
 let txnCounter = 3;
@@ -501,9 +519,63 @@ export function resetMockInventory(): void {
   mockBatches = INITIAL_BATCHES.map(cloneBatch);
   mockBalances = INITIAL_BALANCES.map(cloneBalance);
   mockTransactions = INITIAL_TRANSACTIONS.map(cloneTxn);
+  mockExtraProducts = [];
+  mockReorderRules = INITIAL_REORDER_RULES.map(cloneReorderRule);
   idempotencyStore = new Map<string, IdempotencyEntry>();
   idCounter = 100;
   txnCounter = 3;
+}
+
+export interface SeedMockInventoryOptions {
+  readonly balances?: readonly StockBalance[];
+  readonly batches?: readonly InventoryBatch[];
+  readonly products?: readonly Product[];
+  readonly reorderRules?: readonly ReorderRule[];
+  readonly replace?: boolean;
+}
+
+export function seedMockInventoryBalances(
+  balances: readonly StockBalance[],
+  options: Omit<SeedMockInventoryOptions, 'balances'> = {}
+): void {
+  const replace = options.replace ?? true;
+  mockBalances = replace
+    ? balances.map(cloneBalance)
+    : [...mockBalances, ...balances.map(cloneBalance)];
+
+  if (options.batches) {
+    mockBatches = replace
+      ? options.batches.map(cloneBatch)
+      : [...mockBatches, ...options.batches.map(cloneBatch)];
+  }
+  if (options.products) {
+    mockExtraProducts = replace
+      ? options.products.map(cloneProduct)
+      : [...mockExtraProducts, ...options.products.map(cloneProduct)];
+  }
+  if (options.reorderRules) {
+    mockReorderRules = replace
+      ? options.reorderRules.map(cloneReorderRule)
+      : [...mockReorderRules, ...options.reorderRules.map(cloneReorderRule)];
+  }
+}
+
+export function seedMockInventoryBatches(
+  batches: readonly InventoryBatch[],
+  options: {
+    readonly products?: readonly Product[];
+    readonly replace?: boolean;
+  } = {}
+): void {
+  const replace = options.replace ?? true;
+  mockBatches = replace
+    ? batches.map(cloneBatch)
+    : [...mockBatches, ...batches.map(cloneBatch)];
+  if (options.products) {
+    mockExtraProducts = replace
+      ? options.products.map(cloneProduct)
+      : [...mockExtraProducts, ...options.products.map(cloneProduct)];
+  }
 }
 
 export function snapshotMockBalances(): StockBalance[] {
@@ -517,6 +589,21 @@ export function getMockInventoryLocations(): readonly InventoryLocation[] {
 export function findMockInventoryBatch(batchId: string) {
   return mockBatches.find((batch) => batch.batch_id === batchId);
 }
+
+export function findMockInventoryBatchByProductAndNumber(
+  productId: string,
+  batchNumber: string
+): InventoryBatch | undefined {
+  const normalized = batchNumber.trim().toUpperCase();
+  const match = mockBatches.find(
+    (batch) =>
+      batch.product_id === productId &&
+      batch.batch_number.trim().toUpperCase() === normalized
+  );
+  return match ? cloneBatch(match) : undefined;
+}
+
+registerMockBatchLookup(findMockInventoryBatchByProductAndNumber);
 
 export function commitMockStock(
   balances: StockBalance[],
@@ -1027,8 +1114,140 @@ function recomputeBalanceAvailabilityForLocation(
   });
 }
 
+const INVENTORY_STOCK_STATUS_FILTERS = [
+  'IN_STOCK',
+  'LOW_STOCK',
+  'OUT_OF_STOCK',
+  'NEAR_EXPIRY',
+  'EXPIRED',
+] as const satisfies readonly InventoryStockStatusFilter[];
+
+function isInventoryStockStatusFilter(
+  value: unknown
+): value is InventoryStockStatusFilter {
+  return (
+    typeof value === 'string' &&
+    INVENTORY_STOCK_STATUS_FILTERS.some((status) => status === value)
+  );
+}
+
+function addDaysToIsoDate(isoDate: string, days: number): string {
+  const [yearStr, monthStr, dayStr] = isoDate.split('-');
+  const utcMs = Date.UTC(
+    Number(yearStr),
+    Number(monthStr) - 1,
+    Number(dayStr) + days
+  );
+  return new Date(utcMs).toISOString().slice(0, 10);
+}
+
 function findCatalogProduct(productId: string): Product | undefined {
-  return INITIAL_PRODUCTS.find((item) => item.product_id === productId);
+  return (
+    mockExtraProducts.find((item) => item.product_id === productId) ??
+    INITIAL_PRODUCTS.find((item) => item.product_id === productId)
+  );
+}
+
+function matchesBatchSearch(
+  batch: InventoryBatch,
+  product: Product | undefined,
+  searchTerm: string
+): boolean {
+  if (!searchTerm) {
+    return true;
+  }
+  const candidates: Array<string | null | undefined> = [
+    batch.batch_number,
+    product?.name,
+    product?.sku,
+    product?.barcode,
+  ];
+  return candidates.some(
+    (value) =>
+      typeof value === 'string' && value.toLowerCase().includes(searchTerm)
+  );
+}
+
+function matchesBalanceSearch(
+  balance: StockBalance,
+  product: Product | undefined,
+  searchTerm: string
+): boolean {
+  if (!searchTerm) {
+    return true;
+  }
+  const candidates: Array<string | null | undefined> = [
+    balance.product_name,
+    product?.name,
+    balance.product_sku,
+    product?.sku,
+    product?.generic_name,
+    product?.brand_name,
+    product?.barcode,
+    balance.batch_number,
+  ];
+  return candidates.some(
+    (value) =>
+      typeof value === 'string' && value.toLowerCase().includes(searchTerm)
+  );
+}
+
+function matchesBalanceStockStatus(
+  balance: StockBalance,
+  stockStatus: InventoryStockStatusFilter,
+  product: Product | undefined,
+  batch: InventoryBatch | undefined,
+  businessDate: string
+): boolean {
+  const expiresOn = batch?.expires_on ?? balance.expires_on;
+  const qualityStatus = batch?.quality_status ?? balance.quality_status;
+
+  switch (stockStatus) {
+    case 'IN_STOCK':
+      return balance.on_hand_qty_base > 0;
+    case 'OUT_OF_STOCK':
+      return balance.on_hand_qty_base <= 0;
+    case 'LOW_STOCK': {
+      if (balance.on_hand_qty_base <= 0) {
+        return false;
+      }
+      const activeRule = mockReorderRules.find(
+        (rule) =>
+          rule.organization_id === balance.organization_id &&
+          rule.branch_id === balance.branch_id &&
+          rule.product_id === balance.product_id &&
+          rule.is_active
+      );
+      return (
+        activeRule !== undefined &&
+        balance.on_hand_qty_base <= activeRule.reorder_point_base
+      );
+    }
+    case 'EXPIRED':
+      return (
+        qualityStatus === 'EXPIRED' ||
+        (expiresOn !== null && expiresOn <= businessDate)
+      );
+    case 'NEAR_EXPIRY': {
+      if (
+        qualityStatus === 'EXPIRED' ||
+        expiresOn === null ||
+        expiresOn <= businessDate
+      ) {
+        return false;
+      }
+      const alertDays =
+        product && product.expiry_alert_days > 0
+          ? product.expiry_alert_days
+          : 30;
+      const cutoffDate = addDaysToIsoDate(businessDate, alertDays);
+      return expiresOn <= cutoffDate;
+    }
+    default: {
+      const exhaustiveCheck: never = stockStatus;
+      return exhaustiveCheck;
+    }
+  }
 }
 
 function findActiveProductUoms(
@@ -1388,6 +1607,8 @@ export const inventoryHandlers = [
     const statusParam = url.searchParams.get('status')?.trim() ?? '';
     const expiringBefore =
       url.searchParams.get('expiring_before')?.trim() ?? '';
+    const searchTerm =
+      url.searchParams.get('search')?.trim().toLowerCase() ?? '';
 
     if (statusParam && !isBatchQualityStatus(statusParam)) {
       details.push({
@@ -1426,6 +1647,12 @@ export const inventoryHandlers = [
         ) {
           return false;
         }
+        if (searchTerm) {
+          const product = findCatalogProduct(batch.product_id);
+          if (!matchesBatchSearch(batch, product, searchTerm)) {
+            return false;
+          }
+        }
         return true;
       })
       .sort(compareFefoBatches);
@@ -1451,6 +1678,22 @@ export const inventoryHandlers = [
     const productId = url.searchParams.get('product_id')?.trim() ?? '';
     const locationId = url.searchParams.get('location_id')?.trim() ?? '';
     const batchId = url.searchParams.get('batch_id')?.trim() ?? '';
+    const searchTerm =
+      url.searchParams.get('search')?.trim().toLowerCase() ?? '';
+    const stockStatusRaw = url.searchParams.get('stock_status')?.trim() ?? '';
+
+    let stockStatusFilter: InventoryStockStatusFilter | undefined;
+    if (stockStatusRaw) {
+      if (isInventoryStockStatusFilter(stockStatusRaw)) {
+        stockStatusFilter = stockStatusRaw;
+      } else {
+        details.push({
+          field: 'stock_status',
+          issue:
+            'stock_status must be IN_STOCK, LOW_STOCK, OUT_OF_STOCK, NEAR_EXPIRY, or EXPIRED.',
+        });
+      }
+    }
 
     const { page, pageSize } = validatePaginationParams(url, details);
 
@@ -1461,6 +1704,7 @@ export const inventoryHandlers = [
       );
     }
 
+    const businessDate = todayUtcDateString();
     const filtered = mockBalances.filter((balance) => {
       if (balance.branch_id !== branchId) {
         return false;
@@ -1473,6 +1717,26 @@ export const inventoryHandlers = [
       }
       if (batchId && balance.batch_id !== batchId) {
         return false;
+      }
+      if (searchTerm || stockStatusFilter !== undefined) {
+        const product = findCatalogProduct(balance.product_id);
+        if (searchTerm && !matchesBalanceSearch(balance, product, searchTerm)) {
+          return false;
+        }
+        if (stockStatusFilter !== undefined) {
+          const batch = findMockInventoryBatch(balance.batch_id);
+          if (
+            !matchesBalanceStockStatus(
+              balance,
+              stockStatusFilter,
+              product,
+              batch,
+              businessDate
+            )
+          ) {
+            return false;
+          }
+        }
       }
       return true;
     });

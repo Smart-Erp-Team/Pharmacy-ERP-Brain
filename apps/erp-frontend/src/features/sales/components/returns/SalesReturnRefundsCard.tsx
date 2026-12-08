@@ -1,5 +1,6 @@
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import {
   Table,
@@ -13,6 +14,7 @@ import type {
   NormalizedSalesReturnRefundSummary,
   SalesRefundStatus,
 } from '../../../../types/api';
+import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatCurrencyAmount,
   formatDateTime,
@@ -22,11 +24,17 @@ import {
 export interface SalesReturnRefundsCardProps {
   refundStatus: SalesRefundStatus;
   refunds: readonly NormalizedSalesReturnRefundSummary[];
+  showSettleRefund?: boolean;
+  isBranchLocal?: boolean;
+  onSettleRefund?: () => void;
 }
 
 export function SalesReturnRefundsCard({
   refundStatus,
   refunds,
+  showSettleRefund = false,
+  isBranchLocal = false,
+  onSettleRefund,
 }: SalesReturnRefundsCardProps) {
   const showNoRefundNotice =
     refunds.length === 0 || refundStatus === 'NOT_REFUNDED';
@@ -37,9 +45,28 @@ export function SalesReturnRefundsCard({
         title="Refunds"
         description="Cash refund disbursements recorded for this sales return."
         action={
-          <Badge variant={getRefundStatusBadgeVariant(refundStatus)}>
-            {refundStatus}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={getRefundStatusBadgeVariant(refundStatus)}>
+              {refundStatus}
+            </Badge>
+            {showSettleRefund ? (
+              <span
+                className="inline-flex"
+                title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
+              >
+                <Button
+                  variant="primary"
+                  disabled={!isBranchLocal}
+                  aria-description={
+                    isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
+                  }
+                  onClick={onSettleRefund}
+                >
+                  Settle Cash Refund
+                </Button>
+              </span>
+            ) : null}
+          </div>
         }
       />
       {showNoRefundNotice ? (

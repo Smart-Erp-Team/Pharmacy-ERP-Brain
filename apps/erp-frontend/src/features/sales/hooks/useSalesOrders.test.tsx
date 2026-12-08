@@ -16,7 +16,9 @@ import {
 } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
+import { localNodeKeys } from '../../../lib/api/useLocalNode';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
+import { DASHBOARD_OVERVIEW_QUERY_KEY } from '../../../lib/dashboardCache';
 import {
   INVENTORY_BALANCES_KEY,
   INVENTORY_SUMMARY_KEY,
@@ -904,9 +906,12 @@ describe('useSalesOrders hooks — queries, contract errors, durable idempotency
     );
     expect(invalidatedKeys).toContainEqual(salesKeys.orders.lists());
     expect(invalidatedKeys).toContainEqual(salesKeys.invoices.lists());
+    expect(invalidatedKeys).toContainEqual(salesKeys.invoices.summaries());
     expect(invalidatedKeys).toContainEqual(INVENTORY_BALANCES_KEY);
     expect(invalidatedKeys).toContainEqual(INVENTORY_SUMMARY_KEY);
     expect(invalidatedKeys).toContainEqual(INVENTORY_TRANSACTIONS_KEY);
+    expect(invalidatedKeys).toContainEqual(localNodeKeys.all);
+    expect(invalidatedKeys).toContainEqual(DASHBOARD_OVERVIEW_QUERY_KEY);
 
     expect(
       queryClient.getQueryState([

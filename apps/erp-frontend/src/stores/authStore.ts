@@ -8,13 +8,14 @@
 import axios from 'axios';
 import { create } from 'zustand';
 import { authService } from '../features/auth/api/authService';
-import { ApiClientError } from '../lib/api/client';
+import { ApiClientError, syncApiClientBaseUrl } from '../lib/api/client';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { isAllowedBranch } from '../lib/auth/permissions';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { notifySessionEnd } from '../lib/auth/sessionEvents';
 import { queryClient } from '../lib/queryClient';
 import type { CurrentUser, LoginRequest } from '../types/api';
+import type { ApiNodeTarget } from '../types/ui';
 import { useCartStore } from './cartStore';
 
 const DEFAULT_SESSION_INIT_ERROR =
@@ -61,6 +62,7 @@ function isDefinitiveAuthRejection(error: unknown): boolean {
 }
 
 export interface AuthState {
+  activeNode: ApiNodeTarget;
   currentUser: CurrentUser | null;
   organizationCode: string | null;
   activeBranchId: string | null;
@@ -70,30 +72,42 @@ export interface AuthState {
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   initialize: () => Promise<void>;
+  switchNode: (target: ApiNodeTarget) => Promise<void>;
   syncCurrentUser: (user: CurrentUser) => void;
   setActiveBranch: (branchId: string | null) => void;
   resetSession: () => void;
 }
 
-async function hydrateSession(set: (state: Partial<AuthState>) => void) {
+async function hydrateSession(
+  set: (state: Partial<AuthState>) => void,
+  expectedNode: ApiNodeTarget
+) {
   try {
     const user = await authService.getCurrentUser();
+    if (tokenStorage.getActiveNode() !== expectedNode) {
+      return;
+    }
     set({
+      activeNode: expectedNode,
       currentUser: user,
-      organizationCode: tokenStorage.getOrganizationCode(),
+      organizationCode: tokenStorage.getOrganizationCode(expectedNode),
       activeBranchId: resolveInitialBranchId(user),
       isAuthenticated: true,
       isInitializing: false,
       initError: null,
     });
   } catch (error) {
+    if (tokenStorage.getActiveNode() !== expectedNode) {
+      return;
+    }
     const rejected = isDefinitiveAuthRejection(error);
     if (rejected) {
-      tokenStorage.clearTokens();
+      tokenStorage.clearTokens(expectedNode);
       clearPosSessionState();
       queryClient.clear();
     }
     set({
+      activeNode: expectedNode,
       currentUser: null,
       organizationCode: null,
       activeBranchId: null,
@@ -112,6 +126,7 @@ async function hydrateSession(set: (state: Partial<AuthState>) => void) {
 let inFlightLogin: Promise<void> | null = null;
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
+  activeNode: tokenStorage.getActiveNode(),
   currentUser: null,
   organizationCode: null,
   activeBranchId: null,
@@ -125,10 +140,12 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     const pending: Promise<void> = (async () => {
+      const targetNode = tokenStorage.getActiveNode();
+      syncApiClientBaseUrl(targetNode);
       // 1. Authenticate with credentials and store tokens + organization code
       await authService.login(credentials);
 
-      await hydrateSession(set);
+      await hydrateSession(set, targetNode);
     })().finally(() => {
       if (inFlightLogin === pending) {
         inFlightLogin = null;
@@ -156,12 +173,15 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   initialize: async () => {
-    set({ isInitializing: true, initError: null });
+    const activeNode = tokenStorage.getActiveNode();
+    syncApiClientBaseUrl(activeNode);
+    set({ activeNode, isInitializing: true, initError: null });
 
-    const token = tokenStorage.getAccessToken();
+    const token = tokenStorage.getAccessToken(activeNode);
 
     if (!token) {
       set({
+        activeNode,
         currentUser: null,
         organizationCode: null,
         activeBranchId: null,
@@ -173,10 +193,38 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     try {
-      await hydrateSession(set);
+      await hydrateSession(set, activeNode);
     } catch (error) {
       console.warn('Failed to restore auth session from storage', error);
     }
+  },
+
+  switchNode: async (target: ApiNodeTarget) => {
+    if (
+      target === get().activeNode &&
+      tokenStorage.getActiveNode() === target
+    ) {
+      syncApiClientBaseUrl(target);
+      return;
+    }
+
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    clearPosSessionState();
+    tokenStorage.setActiveNode(target);
+    syncApiClientBaseUrl(target);
+
+    set({
+      activeNode: target,
+      currentUser: null,
+      organizationCode: null,
+      activeBranchId: null,
+      isAuthenticated: false,
+      isInitializing: true,
+      initError: null,
+    });
+
+    await get().initialize();
   },
 
   syncCurrentUser: (user: CurrentUser) => {

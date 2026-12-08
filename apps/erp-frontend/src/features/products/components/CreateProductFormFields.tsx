@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   Controller,
+  useWatch,
   type Control,
   type FieldErrors,
   type UseFormRegister,
@@ -9,9 +10,13 @@ import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { ProductCategory } from '../../../types/api';
-import { buildProductCategoryOptions } from '../hooks/useProductsPageState';
+import {
+  buildProductCategoryOptions,
+  EDIT_PRODUCT_TEXT_FIELDS,
+} from '../hooks/useProductsPageState';
 import type { CreateProductFormValues } from '../schemas/productSchema';
 import { ProductBaseUomFields } from './ProductBaseUomFields';
+import { ProductSubUnitsFields } from './ProductSubUnitsFields';
 
 export interface CreateProductFormFieldsProps {
   categories: readonly ProductCategory[];
@@ -20,11 +25,27 @@ export interface CreateProductFormFieldsProps {
   control: Control<CreateProductFormValues>;
   errors: FieldErrors<CreateProductFormValues>;
   onSellableChange: (nextSellable: boolean) => void;
+  onSubUnitsToggle: (nextSoldInSubUnits: boolean) => void;
+  onIncludeStripToggle: (nextIncludeStrip: boolean) => void;
+  onSubUnitSellableChange: (
+    uomKey: 'strip_uom' | 'box_uom',
+    nextSellable: boolean
+  ) => void;
 }
 
 export function CreateProductFormFields(props: CreateProductFormFieldsProps) {
-  const { categories, disabled, register, control, errors, onSellableChange } =
-    props;
+  const {
+    categories,
+    disabled,
+    register,
+    control,
+    errors,
+    onSellableChange,
+    onSubUnitsToggle,
+    onIncludeStripToggle,
+    onSubUnitSellableChange,
+  } = props;
+  const soldInSubUnits = useWatch({ control, name: 'sold_in_sub_units' });
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -51,67 +72,20 @@ export function CreateProductFormFields(props: CreateProductFormFieldsProps) {
           error={errors.sku?.message}
           {...register('sku')}
         />
-        <Input
-          label="Product name"
-          placeholder="Panadol 500mg Tablets"
-          maxLength={180}
-          disabled={disabled}
-          error={errors.name?.message}
-          {...register('name')}
-        />
-        <Input
-          label="Barcode (optional)"
-          placeholder="6221048001234"
-          maxLength={80}
-          disabled={disabled}
-          error={errors.barcode?.message}
-          {...register('barcode')}
-        />
-        <Input
-          label="Generic name (optional)"
-          placeholder="Paracetamol 500mg"
-          maxLength={180}
-          disabled={disabled}
-          error={errors.generic_name?.message}
-          {...register('generic_name')}
-        />
-        <Input
-          label="Brand name (optional)"
-          placeholder="Panadol"
-          maxLength={180}
-          disabled={disabled}
-          error={errors.brand_name?.message}
-          {...register('brand_name')}
-        />
-        <Input
-          type="url"
-          label="Product image URL (optional)"
-          placeholder="https://cdn.pharmaplus.eg/products/item.jpg"
-          maxLength={300}
-          disabled={disabled}
-          error={errors.image_url?.message}
-          {...register('image_url')}
-        />
-        <Input
-          type="text"
-          inputMode="decimal"
-          label="Tax rate (%)"
-          placeholder="14"
-          hint="Percentage 0–100 (stored as 0–1 decimal, e.g. 14 → 0.14)"
-          disabled={disabled}
-          error={errors.tax_percent?.message}
-          {...register('tax_percent')}
-        />
-        <Input
-          type="text"
-          inputMode="numeric"
-          label="Expiry alert days"
-          placeholder="30"
-          hint="Whole days between 0 and 3650"
-          disabled={disabled}
-          error={errors.expiry_alert_days?.message}
-          {...register('expiry_alert_days')}
-        />
+        {EDIT_PRODUCT_TEXT_FIELDS.map((field) => (
+          <Input
+            key={field.name}
+            type={field.type}
+            inputMode={'inputMode' in field ? field.inputMode : undefined}
+            label={field.label}
+            placeholder={field.placeholder}
+            maxLength={'maxLength' in field ? field.maxLength : undefined}
+            hint={'hint' in field ? field.hint : undefined}
+            disabled={disabled}
+            error={errors[field.name]?.message}
+            {...register(field.name)}
+          />
+        ))}
       </div>
       <div className="flex flex-col gap-1.5">
         <Controller
@@ -135,11 +109,24 @@ export function CreateProductFormFields(props: CreateProductFormFieldsProps) {
       </div>
       <ProductBaseUomFields
         disabled={disabled}
+        soldInSubUnits={soldInSubUnits}
         register={register}
         control={control}
         errors={errors.base_uom}
+        soldInSubUnitsError={errors.sold_in_sub_units?.message}
+        onSubUnitsToggle={onSubUnitsToggle}
         onSellableChange={onSellableChange}
       />
+      {soldInSubUnits ? (
+        <ProductSubUnitsFields
+          disabled={disabled}
+          register={register}
+          control={control}
+          errors={errors}
+          onIncludeStripChange={onIncludeStripToggle}
+          onSubUnitSellableChange={onSubUnitSellableChange}
+        />
+      ) : null}
     </>
   );
 }

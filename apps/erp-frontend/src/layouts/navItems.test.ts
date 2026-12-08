@@ -18,7 +18,6 @@ const findItem = (label: string) => {
 };
 
 const overviewItem = findItem('Overview');
-const branchEnrollmentItem = findItem('Branch Enrollment');
 const branchesItem = findItem('Branches');
 const employeesItem = findItem('Employees');
 const salesOrdersItem = findItem('Sales Orders');
@@ -73,23 +72,10 @@ describe('Navigation visibility', () => {
     ).toBe(true);
   });
 
-  it('treats Branch Enrollment as Cloud-only across all Stage 1 roles', () => {
-    for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
-      expect(
-        isNavItemVisible(branchEnrollmentItem, {
-          roles: [role],
-          scopes: [],
-          runtime: 'Cloud',
-        })
-      ).toBe(true);
-      expect(
-        isNavItemVisible(branchEnrollmentItem, {
-          roles: [role],
-          scopes: ADMIN_SCOPES,
-          runtime: 'BranchLocal',
-        })
-      ).toBe(false);
-    }
+  it('omits Branch Enrollment from authenticated Sidebar NAV_GROUPS', () => {
+    expect(ALL_ITEMS.some((entry) => entry.label === 'Branch Enrollment')).toBe(
+      false
+    );
   });
 
   it('hides an entry whose required scope is missing', () => {
@@ -112,12 +98,11 @@ describe('Navigation visibility', () => {
     ).toBe(false);
   });
 
-  it('shows all Stage 1 Cloud items for Admin and hides only Cloud-only Branch Enrollment on BranchLocal', () => {
+  it('shows all Stage 1 items for Admin across Cloud and BranchLocal without Branch Enrollment', () => {
     expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud')).toEqual([
       'Overview',
       'Products',
       'Inventory',
-      'Branch Enrollment',
       'Branches',
       'Employees',
       'User Accounts',
@@ -136,13 +121,7 @@ describe('Navigation visibility', () => {
   it('computes exact Stage 1 nav items for Pharmacist and Cashier across Cloud and BranchLocal', () => {
     expect(
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud')
-    ).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Branch Enrollment',
-      'Branches',
-    ]);
+    ).toEqual(['Overview', 'Products', 'Inventory', 'Branches']);
     expect(
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'BranchLocal')
     ).toEqual(['Overview', 'Products', 'Inventory', 'Branches']);
@@ -151,7 +130,6 @@ describe('Navigation visibility', () => {
       'Overview',
       'Products',
       'Inventory',
-      'Branch Enrollment',
       'Branches',
     ]);
     expect(
@@ -247,7 +225,6 @@ describe('Navigation visibility', () => {
       'Sales Orders',
       'Sales Invoices',
       'Sales Returns',
-      'Branch Enrollment',
       'Branches',
       'Employees',
       'User Accounts',

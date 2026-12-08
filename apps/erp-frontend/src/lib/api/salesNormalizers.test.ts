@@ -21,7 +21,9 @@ import {
   isSalesReturnDisposition,
   isSalesReturnStatus,
   normalizeCompleteSalesOrderResult,
+  normalizeEligibleReturnApprover,
   normalizeSalesInvoice,
+  normalizeSalesInvoicesSummary,
   normalizeSalesInvoiceSummary,
   normalizeSalesOrder,
   normalizeSalesOrderSummary,
@@ -523,6 +525,107 @@ describe('normalizeSalesReturn, normalizeSalesReturnSummary & normalizeSalesRetu
           '/sales-returns/2'
         ),
       '/sales-returns/2'
+    );
+  });
+});
+
+describe('normalizeEligibleReturnApprover & normalizeSalesInvoicesSummary', () => {
+  const validApprover = {
+    employee_id: '11111111-3333-4111-8111-000000000003',
+    full_name: 'Karim Hassan',
+    role: 'Pharmacist',
+    job_title: 'Dispensing Pharmacist',
+  };
+
+  const validInvoicesSummary = {
+    currency_code: 'EGP',
+    invoice_count: 5,
+    gross_sales: 1250.5,
+    total_subtotal: 1180.0,
+    total_discount: 10.0,
+    total_tax: 80.5,
+    total_paid: 1250.5,
+    total_refunded: 276.0,
+    net_sales: 974.5,
+    returns_count: 2,
+    pending_refund_returns_count: 1,
+    pending_refund_amount: 138.0,
+  };
+
+  it('normalizes valid EligibleReturnApproverDto and SalesInvoicesSummaryDto payloads', () => {
+    const approver = normalizeEligibleReturnApprover(
+      validApprover,
+      '/sales-returns/eligible-approvers[0]'
+    );
+    expect(approver).toEqual(validApprover);
+
+    const summary = normalizeSalesInvoicesSummary(
+      validInvoicesSummary,
+      '/sales-invoices/summary'
+    );
+    expect(summary).toEqual(validInvoicesSummary);
+  });
+
+  it('rejects malformed EligibleReturnApproverDto payloads (invalid role, empty strings, non-object)', () => {
+    expectInvalidResponse(
+      () =>
+        normalizeEligibleReturnApprover(
+          null,
+          '/sales-returns/eligible-approvers[0]'
+        ),
+      '/sales-returns/eligible-approvers[0]'
+    );
+
+    expectInvalidResponse(
+      () =>
+        normalizeEligibleReturnApprover(
+          { ...validApprover, role: 'Manager' },
+          '/sales-returns/eligible-approvers[0]'
+        ),
+      '/sales-returns/eligible-approvers[0]'
+    );
+
+    expectInvalidResponse(
+      () =>
+        normalizeEligibleReturnApprover(
+          { ...validApprover, full_name: '   ' },
+          '/sales-returns/eligible-approvers[0]'
+        ),
+      '/sales-returns/eligible-approvers[0]'
+    );
+  });
+
+  it('rejects malformed SalesInvoicesSummaryDto payloads (string decimals, non-integer counts, missing fields)', () => {
+    expectInvalidResponse(
+      () => normalizeSalesInvoicesSummary([], '/sales-invoices/summary'),
+      '/sales-invoices/summary'
+    );
+
+    expectInvalidResponse(
+      () =>
+        normalizeSalesInvoicesSummary(
+          { ...validInvoicesSummary, net_sales: '974.50' },
+          '/sales-invoices/summary'
+        ),
+      '/sales-invoices/summary'
+    );
+
+    expectInvalidResponse(
+      () =>
+        normalizeSalesInvoicesSummary(
+          { ...validInvoicesSummary, invoice_count: 2.5 },
+          '/sales-invoices/summary'
+        ),
+      '/sales-invoices/summary'
+    );
+
+    expectInvalidResponse(
+      () =>
+        normalizeSalesInvoicesSummary(
+          { ...validInvoicesSummary, pending_refund_returns_count: '1' },
+          '/sales-invoices/summary'
+        ),
+      '/sales-invoices/summary'
     );
   });
 });

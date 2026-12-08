@@ -4,15 +4,41 @@ import { ApiClientError } from '../../../lib/api/client';
 import type { Employee } from '../../../types/api';
 import { applyEmployeeFormApiError } from './employeeErrorMapper';
 import {
+  createEmployeeFormSchema,
   DEFAULT_EMPLOYEE_FORM_VALUES,
   employeeDtoToFormValues,
   employeeFormSchema,
+  getTodayIsoDate,
   toEmployeeCreatePayload,
-  toEmployeePatchPayload,
+  toUpdateEmployeePayload,
   type EmployeeFormValues,
 } from './employeeSchema';
 
 const VALID_BRANCH_ID = '11111111-2222-4111-8111-000000000001';
+const SECOND_BRANCH_ID = '11111111-2222-4111-8111-000000000002';
+
+const BASE_EMPLOYEE: Employee = {
+  employee_id: '11111111-3333-4111-8111-000000000010',
+  organization_id: '11111111-1111-4111-8111-111111111101',
+  branch_id: VALID_BRANCH_ID,
+  employee_no: 'EMP-010',
+  full_name: 'Nadia Samir',
+  email: null,
+  phone: null,
+  job_title: 'Clinical Pharmacist',
+  hired_on: '2026-02-15',
+  is_active: true,
+  address: {
+    line1: '22 Nile Corniche',
+    line2: null,
+    city: 'Cairo',
+    region: null,
+    postal_code: null,
+    country_code: 'EG',
+  },
+  created_at: '2026-02-15T09:00:00.000Z',
+  updated_at: '2026-02-15T09:00:00.000Z',
+};
 
 describe('employeeSchema', () => {
   it('validates a complete employee payload, omits is_active on create, and omits immutable fields on patch', () => {
@@ -55,7 +81,7 @@ describe('employeeSchema', () => {
     });
     expect('is_active' in createPayload).toBe(false);
 
-    const patchPayload = toEmployeePatchPayload(parsed);
+    const patchPayload = toUpdateEmployeePayload(parsed, BASE_EMPLOYEE);
     expect(patchPayload).toEqual({
       full_name: 'Nadia Samir',
       job_title: 'Clinical Pharmacist',
@@ -74,6 +100,12 @@ describe('employeeSchema', () => {
     expect('branch_id' in patchPayload).toBe(false);
     expect('employee_no' in patchPayload).toBe(false);
     expect('hired_on' in patchPayload).toBe(false);
+
+    const transferPayload = toUpdateEmployeePayload(
+      { ...parsed, branch_id: ` ${SECOND_BRANCH_ID} ` },
+      BASE_EMPLOYEE
+    );
+    expect(transferPayload.branch_id).toBe(SECOND_BRANCH_ID);
   });
 
   it('keeps trimmed non-empty optional email and phone on create and patch payloads', () => {
@@ -101,10 +133,60 @@ describe('employeeSchema', () => {
     expect(createPayload.email).toBe('heba@medcare.test');
     expect(createPayload.phone).toBe('+20 100 000 1111');
 
-    const patchPayload = toEmployeePatchPayload(parsed);
+    const patchPayload = toUpdateEmployeePayload(parsed, BASE_EMPLOYEE);
     expect(patchPayload.job_title).toBe('Shift Lead');
     expect(patchPayload.email).toBe('heba@medcare.test');
     expect(patchPayload.phone).toBe('+20 100 000 1111');
+  });
+
+  it('formats local today ISO date and rejects future hired_on on createEmployeeFormSchema', () => {
+    expect(getTodayIsoDate(new Date(2026, 2, 5))).toBe('2026-03-05');
+
+    const today = getTodayIsoDate();
+    const todayResult = createEmployeeFormSchema.safeParse({
+      branch_id: VALID_BRANCH_ID,
+      employee_no: 'EMP-012',
+      full_name: 'Today Hire',
+      job_title: 'Pharmacist',
+      email: '',
+      phone: '',
+      hired_on: today,
+      is_active: true,
+      address: {
+        ...DEFAULT_EMPLOYEE_FORM_VALUES.address,
+        line1: '10 Nile St',
+        city: 'Cairo',
+      },
+    });
+    expect(todayResult.success).toBe(true);
+
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = getTodayIsoDate(tomorrowDate);
+
+    const futureResult = createEmployeeFormSchema.safeParse({
+      branch_id: VALID_BRANCH_ID,
+      employee_no: 'EMP-013',
+      full_name: 'Future Hire',
+      job_title: 'Pharmacist',
+      email: '',
+      phone: '',
+      hired_on: tomorrow,
+      is_active: true,
+      address: {
+        ...DEFAULT_EMPLOYEE_FORM_VALUES.address,
+        line1: '10 Nile St',
+        city: 'Cairo',
+      },
+    });
+    expect(futureResult.success).toBe(false);
+    if (!futureResult.success) {
+      const hireIssues = futureResult.error.issues.filter(
+        (issue) => issue.path.join('.') === 'hired_on'
+      );
+      expect(hireIssues).toHaveLength(1);
+      expect(hireIssues[0]?.message).toBe('Hire date cannot be in the future.');
+    }
   });
 
   it('rejects missing required fields including job_title, invalid email, and impossible calendar dates', () => {
@@ -284,6 +366,7 @@ describe('applyEmployeeFormApiError', () => {
         message: 'Validation failed',
         trace_id: 'trace-emp-422',
         details: [
+          { field: 'branch_id', issue: 'Target branch is inactive.' },
           { field: 'job_title', issue: 'Job title is required.' },
           { field: 'email', issue: 'Email is already in use.' },
           { field: 'address.city', issue: 'Invalid city.' },
@@ -297,7 +380,11 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(result).toBeNull();
-    expect(setError).toHaveBeenCalledTimes(5);
+    expect(setError).toHaveBeenCalledTimes(6);
+    expect(setError).toHaveBeenCalledWith('branch_id', {
+      type: 'server',
+      message: 'Target branch is inactive.',
+    });
     expect(setError).toHaveBeenCalledWith('job_title', {
       type: 'server',
       message: 'Job title is required.',

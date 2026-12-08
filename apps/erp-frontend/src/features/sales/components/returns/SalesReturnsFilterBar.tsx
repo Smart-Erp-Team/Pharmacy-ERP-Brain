@@ -3,6 +3,8 @@ import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import type { Branch } from '../../../branches';
+import { SalesDatePresetBar } from '../invoices/SalesDatePresetBar';
+import type { SalesDatePresetId } from '../invoices/salesDatePresets';
 
 export interface SalesReturnsFilterBarProps {
   showBranchFilter: boolean;
@@ -12,11 +14,13 @@ export interface SalesReturnsFilterBarProps {
   invoiceId: string;
   fromDate: string;
   toDate: string;
+  activeDatePreset: SalesDatePresetId;
   hasActiveFilters: boolean;
   onBranchChange: (value: string) => void;
   onInvoiceIdChange: (value: string) => void;
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
+  onDatePresetSelect: (preset: SalesDatePresetId) => void;
   onClearFilters: () => void;
 }
 
@@ -28,11 +32,13 @@ export function SalesReturnsFilterBar({
   invoiceId,
   fromDate,
   toDate,
+  activeDatePreset,
   hasActiveFilters,
   onBranchChange,
   onInvoiceIdChange,
   onFromDateChange,
   onToDateChange,
+  onDatePresetSelect,
   onClearFilters,
 }: SalesReturnsFilterBarProps) {
   const branchOptions: SelectOption[] = [
@@ -48,6 +54,10 @@ export function SalesReturnsFilterBar({
 
   return (
     <div className="border-border flex flex-col gap-3 border-b p-4">
+      <SalesDatePresetBar
+        activePreset={activeDatePreset}
+        onSelectPreset={onDatePresetSelect}
+      />
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
         {showBranchFilter ? (
           <Select

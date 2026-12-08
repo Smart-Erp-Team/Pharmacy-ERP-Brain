@@ -5,19 +5,21 @@ import { useForm } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import type { SelectOption } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
+import { useAuth } from '../../../hooks/useAuth';
 import type { AddressDto, Employee } from '../../../types/api';
 import { applyEmployeeFormApiError } from '../schemas/employeeErrorMapper';
 import {
+  createEmployeeFormSchema,
   DEFAULT_EMPLOYEE_FORM_VALUES,
   employeeDtoToFormValues,
   employeeFormSchema,
   toEmployeeCreatePayload,
-  toEmployeePatchPayload,
+  toUpdateEmployeePayload,
   type EmployeeFormValues,
 } from '../schemas/employeeSchema';
 import {
   useCreateEmployeeMutation,
-  usePatchEmployeeMutation,
+  useUpdateEmployeeMutation,
 } from './useEmployees';
 
 export function buildEmployeeBranchOptions(
@@ -25,44 +27,55 @@ export function buildEmployeeBranchOptions(
   isBranchesLoading: boolean,
   isBranchesError: boolean,
   isEdit: boolean,
-  currentBranchId: string
+  currentBranchId: string,
+  canAccessBranch: (branchId: string) => boolean = () => true
 ): SelectOption[] {
+  if (isBranchesError) {
+    return [
+      {
+        value: isEdit ? currentBranchId : '',
+        label: 'Branch unavailable',
+      },
+    ];
+  }
+  if (isBranchesLoading) {
+    return [
+      {
+        value: isEdit ? currentBranchId : '',
+        label: isEdit ? 'Loading branch...' : 'Loading branches...',
+      },
+    ];
+  }
+
+  const activeAccessible = branches
+    .filter((branch) => branch.is_active && canAccessBranch(branch.branch_id))
+    .map((branch) => ({
+      value: branch.branch_id,
+      label: `${branch.branch_code} — ${branch.name}`,
+    }));
+
   if (isEdit) {
-    if (isBranchesError) {
-      return [{ value: currentBranchId, label: 'Branch unavailable' }];
+    const alreadyListed = activeAccessible.some(
+      (option) => option.value === currentBranchId
+    );
+    if (alreadyListed) {
+      return activeAccessible;
     }
-    if (isBranchesLoading) {
-      return [{ value: currentBranchId, label: 'Loading branch...' }];
-    }
-    const matched = branches.find(
+    const currentBranch = branches.find(
       (branch) => branch.branch_id === currentBranchId
     );
     return [
       {
         value: currentBranchId,
-        label: matched
-          ? `${matched.branch_code} — ${matched.name}`
+        label: currentBranch
+          ? `${currentBranch.branch_code} — ${currentBranch.name}`
           : 'Branch unavailable',
       },
+      ...activeAccessible,
     ];
   }
 
-  if (isBranchesError) {
-    return [{ value: '', label: 'Branch unavailable' }];
-  }
-  if (isBranchesLoading) {
-    return [{ value: '', label: 'Loading branches...' }];
-  }
-
-  return [
-    { value: '', label: 'Select home branch' },
-    ...branches
-      .filter((branch) => branch.is_active)
-      .map((branch) => ({
-        value: branch.branch_id,
-        label: `${branch.branch_code} — ${branch.name}`,
-      })),
-  ];
+  return [{ value: '', label: 'Select home branch' }, ...activeAccessible];
 }
 
 export function buildEmployeeAddressRegistrations(
@@ -84,19 +97,44 @@ export function buildEmployeeAddressRegistrations(
 
 export interface UseEmployeeFormOptions {
   employee: Employee | null;
+  branches: readonly Branch[];
+  isBranchesLoading: boolean;
+  isBranchesError: boolean;
   onClose: () => void;
 }
 
-export function useEmployeeForm({ employee, onClose }: UseEmployeeFormOptions) {
+export function useEmployeeForm({
+  employee,
+  branches,
+  isBranchesLoading,
+  isBranchesError,
+  onClose,
+}: UseEmployeeFormOptions) {
   const isEdit = employee !== null;
+  const { runtime, canAccessBranch } = useAuth();
+  const canEditBranch = isEdit && runtime === 'Cloud';
+  const branchOptions = buildEmployeeBranchOptions(
+    branches,
+    isBranchesLoading,
+    isBranchesError,
+    isEdit,
+    employee?.branch_id ?? '',
+    canAccessBranch
+  );
+  const isBranchDisabled =
+    isBranchesLoading || isBranchesError || (isEdit && !canEditBranch);
   const formId = useId();
   const createMutation = useCreateEmployeeMutation();
-  const patchMutation = usePatchEmployeeMutation();
-  const isPending = createMutation.isPending || patchMutation.isPending;
+  const updateMutation = useUpdateEmployeeMutation();
+  const isPending = createMutation.isPending || updateMutation.isPending;
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [pendingDeactivateValues, setPendingDeactivateValues] =
+    useState<EmployeeFormValues | null>(null);
 
   const form = useForm<EmployeeFormValues>({
-    resolver: zodResolver(employeeFormSchema),
+    resolver: zodResolver(
+      isEdit ? employeeFormSchema : createEmployeeFormSchema
+    ),
     mode: 'onTouched',
     defaultValues: employee
       ? employeeDtoToFormValues(employee)
@@ -109,25 +147,57 @@ export function useEmployeeForm({ employee, onClose }: UseEmployeeFormOptions) {
     }
   };
 
-  const handleFormSubmit = form.handleSubmit(async (values) => {
-    if (isPending || (isEdit && !form.formState.isDirty)) {
+  const executeUpdate = async (values: EmployeeFormValues) => {
+    if (!employee || isPending) {
       return;
     }
 
     setSubmitError(null);
     try {
-      if (employee) {
-        await patchMutation.mutateAsync({
-          employeeId: employee.employee_id,
-          payload: toEmployeePatchPayload(values),
-        });
-        toast.success(`Employee "${values.full_name.trim()}" updated`);
+      await updateMutation.mutateAsync({
+        employeeId: employee.employee_id,
+        payload: toUpdateEmployeePayload(values, employee),
+      });
+      if (!employee.is_active && values.is_active) {
+        toast.success(
+          `Employee "${values.full_name.trim()}" reactivated. Linked login account is not automatically re-enabled — re-enable it on User Accounts.`
+        );
       } else {
-        await createMutation.mutateAsync({
-          payload: toEmployeeCreatePayload(values),
-        });
-        toast.success(`Employee "${values.full_name.trim()}" created`);
+        toast.success(`Employee "${values.full_name.trim()}" updated`);
       }
+      onClose();
+    } catch (error) {
+      const formError = applyEmployeeFormApiError(error, form.setError);
+      if (formError) {
+        setSubmitError(formError);
+        toast.error(formError);
+      } else {
+        setPendingDeactivateValues(null);
+      }
+    }
+  };
+
+  const handleFormSubmit = form.handleSubmit(async (values) => {
+    if (isPending || (isEdit && !form.formState.isDirty)) {
+      return;
+    }
+
+    if (employee) {
+      if (employee.is_active && !values.is_active) {
+        setSubmitError(null);
+        setPendingDeactivateValues(values);
+        return;
+      }
+      await executeUpdate(values);
+      return;
+    }
+
+    setSubmitError(null);
+    try {
+      await createMutation.mutateAsync({
+        payload: toEmployeeCreatePayload(values),
+      });
+      toast.success(`Employee "${values.full_name.trim()}" created`);
       onClose();
     } catch (error) {
       const formError = applyEmployeeFormApiError(error, form.setError);
@@ -138,16 +208,35 @@ export function useEmployeeForm({ employee, onClose }: UseEmployeeFormOptions) {
     }
   });
 
+  const confirmDeactivate = async () => {
+    if (pendingDeactivateValues) {
+      await executeUpdate(pendingDeactivateValues);
+    }
+  };
+
+  const cancelDeactivate = () => {
+    if (!isPending) {
+      setPendingDeactivateValues(null);
+      setSubmitError(null);
+    }
+  };
+
   return {
     isEdit,
+    canEditBranch,
+    branchOptions,
+    isBranchDisabled,
     formId,
     isPending,
     submitError,
+    isConfirmingDeactivate: pendingDeactivateValues !== null,
     register: form.register,
     control: form.control,
     errors: form.formState.errors,
     isDirty: form.formState.isDirty,
     handleClose,
     handleFormSubmit,
+    confirmDeactivate,
+    cancelDeactivate,
   };
 }

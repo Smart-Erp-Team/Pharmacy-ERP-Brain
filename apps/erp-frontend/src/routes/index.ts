@@ -3,6 +3,7 @@
  */
 
 export { PATHS, resolveRedirectPath } from './paths';
+export { LocalNodeBootGuard } from './LocalNodeBootGuard';
 export { ProtectedRoute } from './ProtectedRoute';
 export { PublicOnlyRoute } from './PublicOnlyRoute';
 export { RoleGate } from './RoleGate';

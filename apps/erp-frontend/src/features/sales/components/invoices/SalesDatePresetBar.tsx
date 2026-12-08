@@ -1,0 +1,48 @@
+import { Calendar } from 'lucide-react';
+import { Button } from '../../../../components/ui/Button';
+import {
+  SALES_DATE_PRESET_OPTIONS,
+  type SalesDatePresetId,
+} from './salesDatePresets';
+
+export interface SalesDatePresetBarProps {
+  activePreset: SalesDatePresetId;
+  onSelectPreset: (preset: SalesDatePresetId) => void;
+  disabled?: boolean;
+}
+
+export function SalesDatePresetBar({
+  activePreset,
+  onSelectPreset,
+  disabled = false,
+}: SalesDatePresetBarProps) {
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="text-body-sm text-text-secondary inline-flex items-center gap-1.5 font-semibold">
+        <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+        Date range
+      </span>
+      <div
+        role="group"
+        aria-label="Quick date range presets"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        {SALES_DATE_PRESET_OPTIONS.map((option) => {
+          const isActive = activePreset === option.id;
+          return (
+            <Button
+              key={option.id}
+              variant={isActive ? 'primary' : 'secondary'}
+              aria-pressed={isActive}
+              disabled={disabled}
+              className="min-h-8 px-2.5 text-xs"
+              onClick={() => onSelectPreset(option.id)}
+            >
+              {option.label}
+            </Button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

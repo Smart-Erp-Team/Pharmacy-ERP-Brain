@@ -1,4 +1,5 @@
 import { Building2, Lock, User } from 'lucide-react';
+import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { useLoginForm } from '../hooks/useLoginForm';
@@ -15,6 +16,8 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
     isBusy,
     isSubmitDisabled,
     isSameRejectedCredentials,
+    isAccountLocked,
+    formattedLockoutCountdown,
     submitLabel,
     handleFormSubmit,
   } = useLoginForm({ onSuccess, cooldownMs });
@@ -25,6 +28,13 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       onSubmit={handleFormSubmit}
       noValidate
     >
+      {isAccountLocked ? (
+        <div role="alert" aria-live="assertive">
+          <Alert variant="warning">
+            {`Account temporarily locked after 5 failed attempts. Try again in ${formattedLockoutCountdown}.`}
+          </Alert>
+        </div>
+      ) : null}
       <Input
         label="Organization code"
         placeholder="PHARMAPLUS"

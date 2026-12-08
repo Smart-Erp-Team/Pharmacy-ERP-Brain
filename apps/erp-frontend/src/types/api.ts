@@ -26,7 +26,26 @@ export type {
   PagedResult,
 } from './generated/common';
 export * from './generated/auth';
-export * from './generated/identity';
+export type {
+  OrganizationDto,
+  CreateOrganizationRequest,
+  BranchDto,
+  BranchDtoPagedResult,
+  CreateBranchRequest,
+  UpdateBranchRequest,
+  EnrollmentTokenResponse,
+  RedeemBranchEnrollmentRequest,
+  RedeemBranchEnrollmentResponse,
+  EmployeeDto,
+  EmployeeDtoPagedResult,
+  CreateEmployeeRequest,
+  UserDto,
+  UserDtoPagedResult,
+  CreateUserRequest,
+  UpdateUserRequest,
+  ResetPasswordRequest,
+  Customer,
+} from './generated/identity';
 export * from './generated/catalog';
 export * from './generated/inventory';
 export type {
@@ -129,12 +148,18 @@ export type ReturnDisposition = ApiSchemas['ReturnDisposition'];
 export type SalesReturnDisposition = ReturnDisposition;
 export type SyncOperationType = ApiSchemas['SyncOperationType'];
 export type SyncDeliveryOutcome = ApiSchemas['SyncDeliveryOutcome'];
+export type BarcodeFormatType = ApiSchemas['BarcodeFormatType'];
+export type InventoryStockStatusFilter =
+  ApiSchemas['InventoryStockStatusFilter'];
 
-// 4b. Stage 2 POS Request DTOs
+// 4b. Stage 2 POS, Auth, Identity & Local-Node Request DTOs
 // Note: `openapi-typescript` marks defaulted properties (`method`, `refund_method`,
 // `issue_cash_refund`) as required even when omitted from `required` in OpenAPI/JSON
 // Schema (`FRONTEND.md §§8.3, 8.5`). Derived via `Omit` + `Partial<Pick<...>>` so
 // callers may either supply or omit server-defaulted fields cleanly.
+export type UpdateEmployeeRequest = ApiSchemas['UpdateEmployeeRequest'];
+export type ChangePasswordRequest = ApiSchemas['ChangePasswordRequest'];
+export type ActivateLocalNodeRequest = ApiSchemas['ActivateLocalNodeRequest'];
 export type SalesOrderLineRequest = ApiSchemas['SalesOrderLineRequest'];
 export type CreateSalesOrderRequest = ApiSchemas['CreateSalesOrderRequest'];
 export type ReplaceSalesOrderLinesRequest =
@@ -156,9 +181,14 @@ export type CreateSalesReturnRequest = Omit<
       'refund_method' | 'issue_cash_refund'
     >
   >;
+export type SettleSalesReturnRefundRequest = Omit<
+  ApiSchemas['SettleSalesReturnRefundRequest'],
+  'refund_method'
+> &
+  Partial<Pick<ApiSchemas['SettleSalesReturnRefundRequest'], 'refund_method'>>;
 export type RetrySyncOperationRequest = ApiSchemas['RetrySyncOperationRequest'];
 
-// 4c. Stage 2 POS List Query Parameter Types (derived from `paths`)
+// 4c. Stage 2 POS, Dashboard, Barcode & Inventory Query Parameter Types (derived from `paths`)
 export type ListSalesOrdersQueryParams = NonNullable<
   paths['/api/v1/sales-orders']['get']['parameters']['query']
 >;
@@ -171,11 +201,35 @@ export type ListSalesInvoicesQueryParams = NonNullable<
 export type ListSalesInvoicesParams = ListSalesInvoicesQueryParams;
 export type SalesInvoicesQueryParams = ListSalesInvoicesQueryParams;
 
+export type SalesInvoicesSummaryQueryParams = NonNullable<
+  paths['/api/v1/sales-invoices/summary']['get']['parameters']['query']
+>;
+
 export type ListSalesReturnsQueryParams = NonNullable<
   paths['/api/v1/sales-returns']['get']['parameters']['query']
 >;
 export type ListSalesReturnsParams = ListSalesReturnsQueryParams;
 export type SalesReturnsQueryParams = ListSalesReturnsQueryParams;
+
+export type EligibleReturnApproversQueryParams = NonNullable<
+  paths['/api/v1/sales-returns/eligible-approvers']['get']['parameters']['query']
+>;
+
+export type DashboardOverviewQueryParams = NonNullable<
+  paths['/api/v1/dashboard/overview']['get']['parameters']['query']
+>;
+
+export type ResolveBarcodeQueryParams = NonNullable<
+  paths['/api/v1/products/resolve-barcode']['get']['parameters']['query']
+>;
+
+export type ListInventoryBalancesQueryParams = NonNullable<
+  paths['/api/v1/inventory/balances']['get']['parameters']['query']
+>;
+
+export type ListInventoryBatchesQueryParams = NonNullable<
+  paths['/api/v1/inventory/batches']['get']['parameters']['query']
+>;
 
 // 4d. Stage 2 Raw OpenAPI Response DTOs
 export type SalesOrderLineDto = ApiSchemas['SalesOrderLineDto'];
@@ -211,6 +265,16 @@ export type SalesReturnStockMovementDto =
 export type SalesReturnRefundSummaryDto =
   ApiSchemas['SalesReturnRefundSummaryDto'];
 export type SalesReturnDetailDto = ApiSchemas['SalesReturnDetailDto'];
+
+// Stage 2 Dashboard, Barcode, Approvers, Invoices Summary & Local-Node Response DTOs
+export type DashboardOverviewDto = ApiSchemas['DashboardOverviewDto'];
+export type EligibleReturnApproverDto = ApiSchemas['EligibleReturnApproverDto'];
+export type SalesInvoicesSummaryDto = ApiSchemas['SalesInvoicesSummaryDto'];
+export type ResolvedBarcodeDto = ApiSchemas['ResolvedBarcodeDto'];
+export type ActivateLocalNodeResponse = ApiSchemas['ActivateLocalNodeResponse'];
+export type LocalNodeStatusDto = ApiSchemas['LocalNodeStatusDto'];
+export type LocalNodeSyncNowResponse = ApiSchemas['LocalNodeSyncNowResponse'];
+export type LocalNodeResetResponse = ApiSchemas['LocalNodeResetResponse'];
 
 // Stage 2 Sync & Canonical Feed DTOs (external/service boundaries)
 export type SyncOperationItemRequest = ApiSchemas['SyncOperationItemRequest'];
@@ -384,6 +448,23 @@ export type NormalizedSalesReturnDetail = Required<
   refunds: NormalizedSalesReturnRefundSummary[];
 };
 
+export type NormalizedDashboardOverview = Required<DashboardOverviewDto>;
+export type NormalizedEligibleReturnApprover =
+  Required<EligibleReturnApproverDto>;
+export type NormalizedSalesInvoicesSummary = Required<SalesInvoicesSummaryDto>;
+export type NormalizedResolvedBarcode = Required<
+  Omit<ResolvedBarcodeDto, 'product' | 'matched_batch'>
+> & {
+  product: NormalizedProduct | null;
+  matched_batch: NormalizedInventoryBatch | null;
+};
+export type NormalizedActivateLocalNodeResult =
+  Required<ActivateLocalNodeResponse>;
+export type NormalizedLocalNodeStatus = Required<LocalNodeStatusDto>;
+export type NormalizedLocalNodeSyncNowResult =
+  Required<LocalNodeSyncNowResponse>;
+export type NormalizedLocalNodeResetResult = Required<LocalNodeResetResponse>;
+
 // 6. Clean Stage 1 + Stage 2 ergonomic aliases for UI, stores, and feature modules
 export type Role = UserRole;
 export type RuntimeMode = ErpRuntimeMode;
@@ -434,3 +515,12 @@ export type SalesReturnLineDetail = NormalizedSalesReturnLineDetail;
 export type SalesReturnStockMovement = NormalizedSalesReturnStockMovement;
 export type SalesReturnRefundSummary = NormalizedSalesReturnRefundSummary;
 export type SalesReturnDetail = NormalizedSalesReturnDetail;
+
+export type DashboardOverview = NormalizedDashboardOverview;
+export type EligibleReturnApprover = NormalizedEligibleReturnApprover;
+export type SalesInvoicesSummary = NormalizedSalesInvoicesSummary;
+export type ResolvedBarcode = NormalizedResolvedBarcode;
+export type ActivateLocalNodeResult = NormalizedActivateLocalNodeResult;
+export type LocalNodeStatus = NormalizedLocalNodeStatus;
+export type LocalNodeSyncNowResult = NormalizedLocalNodeSyncNowResult;
+export type LocalNodeResetResult = NormalizedLocalNodeResetResult;

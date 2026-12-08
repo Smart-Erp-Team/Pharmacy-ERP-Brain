@@ -8,29 +8,39 @@ import {
   afterAll,
   beforeEach,
   afterEach,
+  vi,
 } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderHook, waitFor } from '@testing-library/react';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import currentUserContext from '@contracts/fixtures/current-user-context.json';
+import { MOCK_BRANCH_IDS } from '../../../mocks/branchHandlers';
 import {
+  appendMockEmployees,
   employeeHandlers,
   INITIAL_EMPLOYEES,
   resetMockEmployees,
 } from '../../../mocks/employeeHandlers';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
+import { USERS_QUERY_KEY } from '../../../lib/usersCache';
+import { useAuthStore } from '../../../stores/authStore';
+import type { CurrentUser } from '../../../types/api';
 import {
   createEmployee,
   getEmployee,
   listEmployees,
   patchEmployee,
 } from '../api/employeesApi';
+import { getTodayIsoDate } from '../schemas/employeeSchema';
+import { employeesKeys } from './employeesKeys';
 import {
   useAllEmployeesQuery,
   useCreateEmployeeMutation,
   useEmployeeQuery,
   useEmployeesQuery,
   usePatchEmployeeMutation,
+  useUpdateEmployeeMutation,
 } from './useEmployees';
 
 const server = setupServer(...employeeHandlers);
@@ -65,7 +75,15 @@ afterEach(() => {
   for (const client of activeQueryClients) {
     client.clear();
   }
+  useAuthStore.setState({
+    currentUser: null,
+    organizationCode: null,
+    activeBranchId: null,
+    isAuthenticated: false,
+    isInitializing: false,
+  });
   server.resetHandlers();
+  vi.restoreAllMocks();
 });
 afterAll(() => server.close());
 
@@ -386,5 +404,137 @@ describe('employeesApi & useEmployees hooks', () => {
         expect.arrayContaining(['full_name', 'job_title'])
       );
     }
+  });
+
+  it('invalidates both employeesKeys.all and users queries on useUpdateEmployeeMutation success', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: {
+        queries: { retry: false, gcTime: Infinity },
+        mutations: { retry: false },
+      },
+    });
+    activeQueryClients.push(queryClient);
+    queryClient.setQueryData(employeesKeys.lists(), { items: [] });
+    queryClient.setQueryData([...USERS_QUERY_KEY, 'list', {}], { items: [] });
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const wrapper = ({ children }: PropsWithChildren) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    const { result } = renderHook(() => useUpdateEmployeeMutation(), {
+      wrapper,
+    });
+    await result.current.mutateAsync({
+      employeeId: OMAR_EMPLOYEE_ID,
+      payload: { is_active: false },
+    });
+
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: employeesKeys.all,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: USERS_QUERY_KEY,
+    });
+    expect(
+      queryClient.getQueryState([...USERS_QUERY_KEY, 'list', {}])?.isInvalidated
+    ).toBe(true);
+  });
+
+  it('rejects future hired_on on POST and enforces branch transfer rules on PATCH', async () => {
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const futureDate = getTodayIsoDate(tomorrow);
+
+    await expect(
+      createEmployee({
+        branch_id: DOWNTOWN_BRANCH_ID,
+        employee_no: 'EMP-077',
+        full_name: 'Future Hire',
+        job_title: 'Pharmacist',
+        email: null,
+        phone: null,
+        hired_on: futureDate,
+        address: {
+          line1: '10 Nile St',
+          line2: null,
+          city: 'Cairo',
+          region: null,
+          postal_code: null,
+          country_code: 'EG',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR',
+      status: 422,
+      details: [
+        {
+          field: 'hired_on',
+          issue: 'Hire date cannot be in the future.',
+        },
+      ],
+    });
+
+    // Inactive target branch -> 404
+    await expect(
+      patchEmployee(OMAR_EMPLOYEE_ID, { branch_id: MOCK_BRANCH_IDS.GIZA })
+    ).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      status: 404,
+    });
+
+    // Assigned admin transferring outside authorized branches -> 403 FORBIDDEN_BRANCH
+    const assignedAdmin: CurrentUser = {
+      user_id: currentUserContext.user_id,
+      employee_id: currentUserContext.employee_id,
+      organization_id: currentUserContext.organization_id,
+      username: currentUserContext.username,
+      role: 'Admin',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [DOWNTOWN_BRANCH_ID],
+      scopes: ['user:admin'],
+      runtime_mode: 'Cloud',
+    };
+    useAuthStore.setState({
+      currentUser: assignedAdmin,
+      organizationCode: 'MEDCARE',
+      activeBranchId: DOWNTOWN_BRANCH_ID,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    await expect(
+      patchEmployee(OMAR_EMPLOYEE_ID, { branch_id: MOCK_BRANCH_IDS.ALEXANDRIA })
+    ).rejects.toMatchObject({
+      code: 'FORBIDDEN_BRANCH',
+      status: 403,
+    });
+
+    // Cloud ALL-scope admin transfers cleanly when no employee_no collision
+    useAuthStore.setState({
+      currentUser: { ...assignedAdmin, branch_scope: 'ALL', branch_ids: [] },
+    });
+    const transferred = await patchEmployee(OMAR_EMPLOYEE_ID, {
+      branch_id: MOCK_BRANCH_IDS.ALEXANDRIA,
+    });
+    expect(transferred.branch_id).toBe(MOCK_BRANCH_IDS.ALEXANDRIA);
+
+    // Duplicate employee_no at target branch -> 409 CONFLICT
+    const duplicateId = '11111111-3333-4111-8111-000000000088';
+    appendMockEmployees([
+      {
+        ...INITIAL_EMPLOYEES[0],
+        employee_id: duplicateId,
+        branch_id: DOWNTOWN_BRANCH_ID,
+        employee_no: 'EMP-002',
+        full_name: 'Duplicate Code',
+      },
+    ]);
+    await expect(
+      patchEmployee(duplicateId, { branch_id: MOCK_BRANCH_IDS.ALEXANDRIA })
+    ).rejects.toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+    });
   });
 });

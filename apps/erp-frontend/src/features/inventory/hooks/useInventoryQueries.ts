@@ -5,6 +5,7 @@ import {
 } from '../../../lib/api/pagination';
 import {
   getInventorySummary,
+  isInventoryStockStatusFilter,
   listInventoryBalances,
   listInventoryBatches,
   listInventoryLocations,
@@ -67,13 +68,72 @@ export function useInventoryLocationsQuery(
   });
 }
 
+function normalizeBatchesKeyParams(
+  params: AllInventoryBatchesKeyParams = {}
+): AllInventoryBatchesKeyParams {
+  const productId = params.product_id?.trim();
+  const expiringBefore = params.expiring_before?.trim();
+  const search = params.search?.trim();
+
+  return {
+    ...(productId ? { product_id: productId } : {}),
+    ...(params.status !== undefined ? { status: params.status } : {}),
+    ...(expiringBefore ? { expiring_before: expiringBefore } : {}),
+    ...(search ? { search } : {}),
+  };
+}
+
+function normalizeBatchesParams(
+  params: ListInventoryBatchesParams = {}
+): ListInventoryBatchesParams {
+  return {
+    ...normalizeBatchesKeyParams(params),
+    ...(params.page !== undefined ? { page: params.page } : {}),
+    ...(params.page_size !== undefined ? { page_size: params.page_size } : {}),
+  };
+}
+
+function normalizeBalancesKeyParams(
+  params: AllInventoryBalancesKeyParams
+): AllInventoryBalancesKeyParams {
+  const normalizedBranchId = params.branch_id.trim();
+  const productId = params.product_id?.trim();
+  const locationId = params.location_id?.trim();
+  const batchId = params.batch_id?.trim();
+  const search = params.search?.trim();
+  const stockStatus = isInventoryStockStatusFilter(params.stock_status)
+    ? params.stock_status
+    : undefined;
+
+  return {
+    branch_id: normalizedBranchId,
+    ...(productId ? { product_id: productId } : {}),
+    ...(locationId ? { location_id: locationId } : {}),
+    ...(batchId ? { batch_id: batchId } : {}),
+    ...(search ? { search } : {}),
+    ...(stockStatus !== undefined ? { stock_status: stockStatus } : {}),
+  };
+}
+
+function normalizeBalancesParams(
+  params: ListInventoryBalancesParams
+): ListInventoryBalancesParams {
+  return {
+    ...normalizeBalancesKeyParams(params),
+    ...(params.page !== undefined ? { page: params.page } : {}),
+    ...(params.page_size !== undefined ? { page_size: params.page_size } : {}),
+  };
+}
+
 export function useInventoryBatchesQuery(
   params: InventoryBatchesQueryParams = {},
   options: UseInventoryQueryOptions = {}
 ) {
+  const queryParams = normalizeBatchesParams(params);
+
   return useQuery({
-    queryKey: inventoryKeys.batchList(params),
-    queryFn: () => listInventoryBatches(params),
+    queryKey: inventoryKeys.batchList(queryParams),
+    queryFn: () => listInventoryBatches(queryParams),
     enabled: options.enabled ?? true,
   });
 }
@@ -82,11 +142,8 @@ export function useInventoryBalancesQuery(
   params: InventoryBalancesQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const queryParams: ListInventoryBalancesParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const queryParams = normalizeBalancesParams(params);
+  const normalizedBranchId = queryParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.balanceList(queryParams),
@@ -170,11 +227,13 @@ export function useAllInventoryBatchesQuery(
   params: AllInventoryBatchesQueryParams = {},
   options: UseInventoryQueryOptions = {}
 ) {
+  const keyParams = normalizeBatchesKeyParams(params);
+
   return useQuery({
-    queryKey: inventoryKeys.allBatchList(params),
+    queryKey: inventoryKeys.allBatchList(keyParams),
     queryFn: () =>
       fetchAllPages((page, pageSize) =>
-        listInventoryBatches({ ...params, page, page_size: pageSize })
+        listInventoryBatches({ ...keyParams, page, page_size: pageSize })
       ),
     enabled: options.enabled ?? true,
   });
@@ -184,11 +243,8 @@ export function useAllInventoryBalancesQuery(
   params: AllInventoryBalancesQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const keyParams: AllInventoryBalancesKeyParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const keyParams = normalizeBalancesKeyParams(params);
+  const normalizedBranchId = keyParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.allBalanceList(keyParams),

@@ -5,9 +5,12 @@ import productFixture from '@contracts/fixtures/product.json';
 import { normalizeProduct } from '../lib/api/catalogInventoryNormalizers';
 import { isPlainRecord } from '../lib/api/normalizers';
 import type {
+  BarcodeFormatType,
   ErrorCode,
+  InventoryBatch,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
+  NormalizedResolvedBarcode,
   PagedResult,
   Product,
   ProductCategory,
@@ -278,6 +281,373 @@ let mockCategories: ProductCategory[] = INITIAL_CATEGORIES.map(cloneCategory);
 let mockProducts: Product[] = INITIAL_PRODUCTS.map(cloneProduct);
 let mockReorderRules = createInitialReorderMap();
 let idCounter = 100;
+
+type MockBatchLookup = (
+  productId: string,
+  batchNumber: string
+) => InventoryBatch | undefined;
+
+let registeredBatchLookup: MockBatchLookup | null = null;
+
+export function registerMockBatchLookup(lookup: MockBatchLookup): void {
+  registeredBatchLookup = lookup;
+}
+
+const AUTH_SESSION_STORAGE_KEY = 'erp.msw.auth-session';
+const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const MAX_BARCODE_CODE_LENGTH = 300;
+
+const FALLBACK_FIXTURE_BATCH: InventoryBatch = {
+  batch_id: inventoryBalanceFixture.batch_id,
+  organization_id: inventoryBalanceFixture.organization_id,
+  product_id: inventoryBalanceFixture.product_id,
+  batch_number: inventoryBalanceFixture.batch_number,
+  manufactured_on: inventoryBalanceFixture.manufactured_on,
+  expires_on: inventoryBalanceFixture.expires_on,
+  quality_status: 'AVAILABLE',
+  updated_at: inventoryBalanceFixture.updated_at,
+};
+
+function isAuthorizedBarcodeRequest(request: Request): boolean {
+  const authHeader = request.headers.get('Authorization')?.trim() ?? '';
+  if (!authHeader.startsWith('Bearer ')) {
+    return false;
+  }
+
+  if (typeof sessionStorage !== 'undefined') {
+    try {
+      const raw = sessionStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+      if (!raw) {
+        return false;
+      }
+      const parsed: unknown = JSON.parse(raw);
+      if (
+        !isPlainRecord(parsed) ||
+        typeof parsed.access_token !== 'string' ||
+        parsed.access_token.length === 0
+      ) {
+        return false;
+      }
+      return authHeader === `Bearer ${parsed.access_token}`;
+    } catch {
+      return false;
+    }
+  }
+
+  return authHeader.slice('Bearer '.length).trim().length > 0;
+}
+
+function unauthorizedResponse(message: string) {
+  return HttpResponse.json(
+    createMockErrorEnvelope(
+      'UNAUTHORIZED',
+      message,
+      'mock-trace-catalog-unauthorized'
+    ),
+    { status: 401 }
+  );
+}
+
+interface ParsedBarcodeComponents {
+  readonly format: BarcodeFormatType;
+  readonly gtin14: string | null;
+  readonly ean13: string | null;
+  readonly batch_number: string | null;
+  readonly expires_on: string | null;
+  readonly serial_number: string | null;
+}
+
+function parseGs1ExpiryDate(yymmdd: string): string | null {
+  if (!/^\d{6}$/.test(yymmdd)) {
+    return null;
+  }
+  const year = 2000 + Number(yymmdd.slice(0, 2));
+  const month = Number(yymmdd.slice(2, 4));
+  const rawDay = Number(yymmdd.slice(4, 6));
+
+  if (month < 1 || month > 12) {
+    return null;
+  }
+
+  const lastDayOfMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+  const resolvedDay = rawDay === 0 ? lastDayOfMonth : rawDay;
+  if (resolvedDay < 1 || resolvedDay > lastDayOfMonth) {
+    return null;
+  }
+
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(resolvedDay).padStart(2, '0')}`;
+}
+
+function deriveEan13FromGtin14(gtin14: string): string | null {
+  return gtin14.startsWith('0') ? gtin14.slice(1) : null;
+}
+
+function parseParenthesizedGs1(
+  working: string
+): ParsedBarcodeComponents | null {
+  if (!working.startsWith('(') || !/^(?:\(\d{2,4}\)[^()]*)+$/.test(working)) {
+    return null;
+  }
+
+  const tokenRegex = /\((\d{2,4})\)([^()]*)/g;
+  let gtin14: string | null = null;
+  let ean13: string | null = null;
+  let batchNumber: string | null = null;
+  let expiresOn: string | null = null;
+  let serialNumber: string | null = null;
+  let recognizedCount = 0;
+
+  let match = tokenRegex.exec(working);
+  while (match !== null) {
+    const ai = match[1] ?? '';
+    const value = (match[2] ?? '').trim();
+    if (ai === '01' && /^\d{14}$/.test(value)) {
+      gtin14 = value;
+      ean13 = deriveEan13FromGtin14(value);
+      recognizedCount += 1;
+    } else if (ai === '17' && /^\d{6}$/.test(value)) {
+      expiresOn = parseGs1ExpiryDate(value);
+      recognizedCount += 1;
+    } else if (ai === '10' && value.length > 0) {
+      batchNumber = value;
+      recognizedCount += 1;
+    } else if (ai === '21' && value.length > 0) {
+      serialNumber = value;
+      recognizedCount += 1;
+    }
+    match = tokenRegex.exec(working);
+  }
+
+  if (recognizedCount === 0) {
+    return null;
+  }
+
+  return {
+    format: 'GS1_DATAMATRIX',
+    gtin14,
+    ean13,
+    batch_number: batchNumber,
+    expires_on: expiresOn,
+    serial_number: serialNumber,
+  };
+}
+
+function parseRawGs1(
+  working: string,
+  hasSymbologyPrefix: boolean
+): ParsedBarcodeComponents | null {
+  const looksLikeRawGs1 =
+    hasSymbologyPrefix ||
+    working.includes('\u001D') ||
+    (working.length >= 16 && /^01\d{14}/.test(working));
+
+  if (!looksLikeRawGs1) {
+    return null;
+  }
+
+  let gtin14: string | null = null;
+  let ean13: string | null = null;
+  let batchNumber: string | null = null;
+  let expiresOn: string | null = null;
+  let serialNumber: string | null = null;
+  let recognizedCount = 0;
+
+  let pos = 0;
+  while (pos < working.length) {
+    while (pos < working.length && working[pos] === '\u001D') {
+      pos += 1;
+    }
+    if (pos + 2 > working.length) {
+      break;
+    }
+
+    const ai = working.slice(pos, pos + 2);
+    if (ai === '01') {
+      const candidate = working.slice(pos + 2, pos + 16);
+      if (candidate.length === 14 && /^\d{14}$/.test(candidate)) {
+        gtin14 = candidate;
+        ean13 = deriveEan13FromGtin14(candidate);
+        recognizedCount += 1;
+        pos += 16;
+        continue;
+      }
+      break;
+    }
+
+    if (ai === '17') {
+      const candidate = working.slice(pos + 2, pos + 8);
+      if (candidate.length === 6 && /^\d{6}$/.test(candidate)) {
+        expiresOn = parseGs1ExpiryDate(candidate);
+        recognizedCount += 1;
+        pos += 8;
+        continue;
+      }
+      break;
+    }
+
+    if (ai === '11' || ai === '13' || ai === '15') {
+      const candidate = working.slice(pos + 2, pos + 8);
+      if (candidate.length === 6 && /^\d{6}$/.test(candidate)) {
+        pos += 8;
+        continue;
+      }
+      break;
+    }
+
+    if (ai === '10' || ai === '21') {
+      const sepIndex = working.indexOf('\u001D', pos + 2);
+      const valueEnd = sepIndex === -1 ? working.length : sepIndex;
+      const value = working.slice(pos + 2, valueEnd).trim();
+      if (value.length > 0) {
+        if (ai === '10') {
+          batchNumber = value;
+        } else {
+          serialNumber = value;
+        }
+        recognizedCount += 1;
+      }
+      pos = sepIndex === -1 ? working.length : sepIndex + 1;
+      continue;
+    }
+
+    break;
+  }
+
+  if (recognizedCount === 0) {
+    return null;
+  }
+
+  return {
+    format: 'GS1_DATAMATRIX',
+    gtin14,
+    ean13,
+    batch_number: batchNumber,
+    expires_on: expiresOn,
+    serial_number: serialNumber,
+  };
+}
+
+function parseBarcodeCode(rawCode: string): ParsedBarcodeComponents {
+  const symbologyPrefixMatch = /^\](?:d2|c1|e0|q3)/i.exec(rawCode);
+  const hasSymbologyPrefix = symbologyPrefixMatch !== null;
+  const working = hasSymbologyPrefix
+    ? rawCode.slice(symbologyPrefixMatch[0].length)
+    : rawCode;
+
+  const parenthesized = parseParenthesizedGs1(working);
+  if (parenthesized) {
+    return parenthesized;
+  }
+
+  const rawGs1 = parseRawGs1(working, hasSymbologyPrefix);
+  if (rawGs1) {
+    return rawGs1;
+  }
+
+  if (/^\d{14}$/.test(working)) {
+    return {
+      format: 'GTIN_14',
+      gtin14: working,
+      ean13: deriveEan13FromGtin14(working),
+      batch_number: null,
+      expires_on: null,
+      serial_number: null,
+    };
+  }
+
+  if (/^\d{13}$/.test(working)) {
+    return {
+      format: 'EAN_13',
+      gtin14: `0${working}`,
+      ean13: working,
+      batch_number: null,
+      expires_on: null,
+      serial_number: null,
+    };
+  }
+
+  return {
+    format: 'RAW',
+    gtin14: null,
+    ean13: null,
+    batch_number: null,
+    expires_on: null,
+    serial_number: null,
+  };
+}
+
+function findMatchingActiveProduct(
+  rawCode: string,
+  parsed: ParsedBarcodeComponents
+): Product | null {
+  const candidateBarcodes = new Set<string>();
+  if (parsed.ean13) {
+    candidateBarcodes.add(parsed.ean13.toUpperCase());
+  }
+  if (parsed.gtin14) {
+    candidateBarcodes.add(parsed.gtin14.toUpperCase());
+  }
+  candidateBarcodes.add(rawCode.toUpperCase());
+
+  const activeProducts = mockProducts.filter((product) => product.is_active);
+
+  const byBarcode = activeProducts.find((product) => {
+    if (!product.barcode) {
+      return false;
+    }
+    const normalized = product.barcode.trim().toUpperCase();
+    if (candidateBarcodes.has(normalized)) {
+      return true;
+    }
+    if (
+      /^\d{13}$/.test(normalized) &&
+      candidateBarcodes.has(`0${normalized}`)
+    ) {
+      return true;
+    }
+    if (
+      /^\d{14}$/.test(normalized) &&
+      normalized.startsWith('0') &&
+      candidateBarcodes.has(normalized.slice(1))
+    ) {
+      return true;
+    }
+    return false;
+  });
+
+  if (byBarcode) {
+    return byBarcode;
+  }
+
+  const normalizedRaw = rawCode.toUpperCase();
+  const bySku = activeProducts.find(
+    (product) => product.sku.trim().toUpperCase() === normalizedRaw
+  );
+
+  return bySku ?? null;
+}
+
+function findMatchedBatchForProduct(
+  productId: string,
+  batchNumber: string
+): InventoryBatch | null {
+  if (registeredBatchLookup) {
+    const found = registeredBatchLookup(productId, batchNumber);
+    return found ? { ...found } : null;
+  }
+
+  if (
+    FALLBACK_FIXTURE_BATCH.product_id === productId &&
+    FALLBACK_FIXTURE_BATCH.batch_number.trim().toUpperCase() ===
+      batchNumber.trim().toUpperCase()
+  ) {
+    return { ...FALLBACK_FIXTURE_BATCH };
+  }
+
+  return null;
+}
 
 const writes = createMockWrites();
 
@@ -1008,6 +1378,74 @@ export const productHandlers = [
       return pageResult.response;
     }
     return HttpResponse.json(pageResult.payload, { status: 200 });
+  }),
+
+  // IMPORTANT: Registered BEFORE `/api/v1/products/:productId` so `:productId`
+  // never intercepts `resolve-barcode`.
+  http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+    if (!isAuthorizedBarcodeRequest(request)) {
+      return unauthorizedResponse(
+        'A valid authenticated session is required to resolve barcodes.'
+      );
+    }
+
+    const url = new URL(request.url);
+    const rawCode = url.searchParams.get('code')?.trim() ?? '';
+    const rawBranchId = url.searchParams.get('branch_id')?.trim() ?? '';
+
+    const details: NormalizedApiErrorDetail[] = [];
+    if (!rawCode) {
+      details.push({
+        field: 'code',
+        issue: 'Barcode code is required.',
+      });
+    } else if (rawCode.length > MAX_BARCODE_CODE_LENGTH) {
+      details.push({
+        field: 'code',
+        issue: `Barcode code must be at most ${MAX_BARCODE_CODE_LENGTH} characters.`,
+      });
+    }
+
+    if (
+      rawBranchId.length > 0 &&
+      (!UUID_REGEX.test(rawBranchId) || rawBranchId === ZERO_UUID)
+    ) {
+      details.push({
+        field: 'branch_id',
+        issue: 'Branch ID must be a valid non-empty UUID.',
+      });
+    }
+
+    if (details.length > 0) {
+      return validationErrorResponse(
+        'Barcode resolution parameters failed validation.',
+        details
+      );
+    }
+
+    const parsed = parseBarcodeCode(rawCode);
+    const matchedProduct = findMatchingActiveProduct(rawCode, parsed);
+    const matchedBatch =
+      matchedProduct && parsed.batch_number
+        ? findMatchedBatchForProduct(
+            matchedProduct.product_id,
+            parsed.batch_number
+          )
+        : null;
+
+    const payload: NormalizedResolvedBarcode = {
+      raw_code: rawCode,
+      format: parsed.format,
+      gtin14: parsed.gtin14,
+      ean13: parsed.ean13,
+      batch_number: parsed.batch_number,
+      expires_on: parsed.expires_on,
+      serial_number: parsed.serial_number,
+      product: matchedProduct ? cloneProduct(matchedProduct) : null,
+      matched_batch: matchedBatch,
+    };
+
+    return HttpResponse.json(payload, { status: 200 });
   }),
 
   http.get('*/api/v1/products/:productId', ({ params }) => {

@@ -34,7 +34,7 @@ const buildUser = (overrides: Partial<CurrentUser> = {}): CurrentUser => ({
   role: 'Pharmacist',
   branch_scope: 'ASSIGNED',
   branch_ids: [BRANCH_DT_ID],
-  scopes: ['inventory:read', 'inventory:write', 'sales:read'],
+  scopes: ['inventory:read', 'inventory:write', 'sales:read', 'sales:write'],
   runtime_mode: 'BranchLocal',
   ...overrides,
 });
@@ -64,8 +64,8 @@ describe('Roles and Permissions Matrix', () => {
       'inventory:read',
       'inventory:write',
       'sales:read',
+      'sales:write',
     ]);
-    expect(ROLE_PERMISSIONS.Pharmacist).not.toContain('sales:write');
     expect(ROLE_PERMISSIONS.Pharmacist).not.toContain('user:admin');
 
     expect(ROLE_PERMISSIONS.Cashier).toEqual([
@@ -206,6 +206,7 @@ describe('Stage 2 permissions matrix and helpers', () => {
       'inventory:read',
       'inventory:write',
       'sales:read',
+      'sales:write',
       'return:read',
       'return:write',
     ]);
@@ -243,12 +244,21 @@ describe('Stage 2 permissions matrix and helpers', () => {
         branchScope: 'ASSIGNED',
       })
     ).not.toContain('sync:retry');
+    expect(getExpectedRolePermissions('Pharmacist', { stage: 1 })).toEqual(
+      ROLE_PERMISSIONS.Pharmacist
+    );
     expect(
       getExpectedRolePermissions('Pharmacist', {
         stage: 2,
         runtime: 'BranchLocal',
       })
     ).toEqual(STAGE2_ROLE_PERMISSIONS.Pharmacist);
+    expect(
+      canWriteSalesOrders('BranchLocal', STAGE2_ROLE_PERMISSIONS.Pharmacist)
+    ).toBe(true);
+    expect(
+      canWriteSalesOrders('Cloud', STAGE2_ROLE_PERMISSIONS.Pharmacist)
+    ).toBe(false);
   });
 
   it('evaluates canReadSales strictly on sales:read', () => {

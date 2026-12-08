@@ -64,12 +64,12 @@ test.describe('@smoke Auth, Service Worker & Session Lifecycle', () => {
 
     const storageAudit = await page.evaluate(() => ({
       hasAccessToken: Boolean(
-        window.sessionStorage.getItem('erp_access_token')
+        window.sessionStorage.getItem('erp_cloud_access_token')
       ),
       hasRefreshToken: Boolean(
-        window.sessionStorage.getItem('erp_refresh_token')
+        window.sessionStorage.getItem('erp_cloud_refresh_token')
       ),
-      orgCode: window.sessionStorage.getItem('erp_organization_code'),
+      orgCode: window.sessionStorage.getItem('erp_cloud_organization_code'),
       localKeys: Object.keys(window.localStorage),
     }));
     expect(storageAudit.hasAccessToken).toBe(true);
@@ -87,7 +87,7 @@ test.describe('@smoke Auth, Service Worker & Session Lifecycle', () => {
       page.getByRole('complementary').getByText(username)
     ).toBeVisible();
     await page.evaluate(() =>
-      sessionStorage.setItem('erp_access_token', 'stale')
+      sessionStorage.setItem('erp_cloud_access_token', 'stale')
     );
     const refreshed = page.waitForResponse(
       (res) => res.url().endsWith('/auth/refresh') && res.status() === 200
@@ -108,9 +108,9 @@ test.describe('@smoke Auth, Service Worker & Session Lifecycle', () => {
     await page.getByRole('button', { name: 'Logout' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
     const afterLogout = await page.evaluate(() => ({
-      access: window.sessionStorage.getItem('erp_access_token'),
-      refresh: window.sessionStorage.getItem('erp_refresh_token'),
-      org: window.sessionStorage.getItem('erp_organization_code'),
+      access: window.sessionStorage.getItem('erp_cloud_access_token'),
+      refresh: window.sessionStorage.getItem('erp_cloud_refresh_token'),
+      org: window.sessionStorage.getItem('erp_cloud_organization_code'),
     }));
     expect(afterLogout).toEqual({ access: null, refresh: null, org: null });
     expect(pageErrors).toEqual([]);

@@ -35,6 +35,7 @@ import type {
   NormalizedLoginResponse,
   RefreshTokenRequest,
 } from '../../types/api';
+import type { ApiNodeTarget } from '../../types/ui';
 
 declare module 'axios' {
   export interface InternalAxiosRequestConfig {
@@ -50,6 +51,7 @@ export interface ApiClientErrorPayload {
   message: string;
   details?: NormalizedApiErrorDetail[];
   trace_id?: string;
+  retryAfterSeconds?: number;
 }
 
 /**
@@ -61,8 +63,13 @@ export class ApiClientError extends Error {
   public readonly status?: number;
   public readonly details: NormalizedApiErrorDetail[];
   public readonly trace_id?: string;
+  public readonly retryAfterSeconds?: number;
 
-  constructor(payload: ApiClientErrorPayload, status?: number) {
+  constructor(
+    payload: ApiClientErrorPayload,
+    status?: number,
+    retryAfterSeconds?: number
+  ) {
     super(payload.message || 'An unexpected API error occurred');
     this.name = 'ApiClientError';
     this.code = payload.code || 'UNKNOWN_ERROR';
@@ -71,6 +78,13 @@ export class ApiClientError extends Error {
     this.trace_id =
       payload.trace_id && payload.trace_id.length > 0
         ? payload.trace_id
+        : undefined;
+    const resolvedRetryAfter = retryAfterSeconds ?? payload.retryAfterSeconds;
+    this.retryAfterSeconds =
+      typeof resolvedRetryAfter === 'number' &&
+      Number.isFinite(resolvedRetryAfter) &&
+      resolvedRetryAfter > 0
+        ? Math.ceil(resolvedRetryAfter)
         : undefined;
   }
 }
@@ -93,24 +107,94 @@ export function toInvalidResponseError(
   );
 }
 
-const resolveBaseUrl = (): string => {
-  if (import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL;
+const DEFAULT_CLOUD_REAL_API_BASE_URL = 'http://localhost:5001/api/v1';
+const DEFAULT_LOCAL_API_BASE_URL = 'http://localhost:5002/api/v1';
+const DEFAULT_NODE_TEST_API_BASE_URL = 'http://localhost/api/v1';
+const DEFAULT_RELATIVE_API_BASE_URL = '/api/v1';
+
+type ApiEnvKey =
+  | 'VITE_CLOUD_API_URL'
+  | 'VITE_LOCAL_API_URL'
+  | 'VITE_API_BASE_URL'
+  | 'VITE_ENABLE_MSW';
+
+const readEnvValue = (key: ApiEnvKey): string | undefined => {
+  const raw: unknown = import.meta.env[key];
+  if (typeof raw !== 'string') {
+    return undefined;
   }
-  // In Node.js testing environments, relative baseURLs cause Invalid URL errors.
-  if (typeof window === 'undefined' || !window.location?.origin) {
-    return 'http://localhost/api/v1';
-  }
-  return '/api/v1';
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
 };
 
+/**
+ * Normalizes a configured API root or base URL so it always ends cleanly with
+ * `/api/v1` and has no trailing slash.
+ */
+export function normalizeApiBaseUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  if (trimmed.length === 0) {
+    return DEFAULT_RELATIVE_API_BASE_URL;
+  }
+  if (/\/api\/v1$/i.test(trimmed)) {
+    return trimmed.replace(/\/api\/v1$/i, '/api/v1');
+  }
+  return `${trimmed}/api/v1`;
+}
+
+/**
+ * Resolves the authoritative API base URL for the requested node target
+ * (`'cloud'` or `'branchLocal'`), defaulting to the currently active node.
+ */
+export function resolveApiBaseUrl(node?: ApiNodeTarget): string {
+  const targetNode: ApiNodeTarget = node ?? tokenStorage.getActiveNode();
+
+  if (targetNode === 'branchLocal') {
+    const localUrl = readEnvValue('VITE_LOCAL_API_URL');
+    return localUrl
+      ? normalizeApiBaseUrl(localUrl)
+      : DEFAULT_LOCAL_API_BASE_URL;
+  }
+
+  const cloudUrl = readEnvValue('VITE_CLOUD_API_URL');
+  if (cloudUrl) {
+    return normalizeApiBaseUrl(cloudUrl);
+  }
+
+  const legacyBaseUrl = readEnvValue('VITE_API_BASE_URL');
+  if (legacyBaseUrl) {
+    return normalizeApiBaseUrl(legacyBaseUrl);
+  }
+
+  if (readEnvValue('VITE_ENABLE_MSW') === 'false') {
+    return DEFAULT_CLOUD_REAL_API_BASE_URL;
+  }
+
+  // In Node.js testing environments, relative baseURLs cause Invalid URL errors.
+  if (typeof window === 'undefined' || !window.location?.origin) {
+    return DEFAULT_NODE_TEST_API_BASE_URL;
+  }
+
+  return DEFAULT_RELATIVE_API_BASE_URL;
+}
+
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: resolveBaseUrl(),
+  baseURL: resolveApiBaseUrl(tokenStorage.getActiveNode()),
   headers: {
     'Content-Type': 'application/json',
   },
   timeout: 15000,
 });
+
+/**
+ * Synchronizes `apiClient.defaults.baseURL` to the resolved URL for `node`
+ * (or the currently active node when omitted) and returns that base URL.
+ */
+export function syncApiClientBaseUrl(node?: ApiNodeTarget): string {
+  const resolvedBaseUrl = resolveApiBaseUrl(node);
+  apiClient.defaults.baseURL = resolvedBaseUrl;
+  return resolvedBaseUrl;
+}
 
 /**
  * Strips the origin, the query string, and trailing slashes from a request URL
@@ -140,18 +224,25 @@ const isAuthTokenPath = (url: string | undefined): boolean => {
 };
 
 /**
- * Unauthenticated device-enrollment redemption returns 401 when the single-use
- * token is invalid or unrecognized. That 401 must surface as an inline form
- * error instead of triggering session-refresh / session-expired redirect.
+ * Unauthenticated device-enrollment and local-node activation return 401 when
+ * the single-use token is invalid or unrecognized. That 401 must surface as an
+ * inline form error instead of triggering session-refresh / session-expired redirect.
  */
-const isBranchEnrollmentPath = (url: string | undefined): boolean =>
-  normalizeApiPath(url).endsWith('/branch-enrollment');
+const isUnauthenticatedEnrollmentPath = (url: string | undefined): boolean => {
+  const path = normalizeApiPath(url);
+  return (
+    path.endsWith('/branch-enrollment') || path.endsWith('/local-node/activate')
+  );
+};
 
 const IDEMPOTENCY_EXEMPT_SUFFIXES = [
   '/auth/login',
   '/auth/refresh',
   '/auth/logout',
   '/branch-enrollment',
+  '/local-node/activate',
+  '/local-node/sync-now',
+  '/local-node/reset',
 ] as const;
 
 /**
@@ -229,7 +320,8 @@ let refreshRequest: Promise<string> | null = null;
  * refresh request never re-enters `apiClient`'s 401 interceptor.
  */
 const requestRefreshedAccessToken = async (): Promise<string> => {
-  const refreshToken = tokenStorage.getRefreshToken();
+  const activeNode = tokenStorage.getActiveNode();
+  const refreshToken = tokenStorage.getRefreshToken(activeNode);
 
   if (!refreshToken) {
     throw new Error('No refresh token is available for this session.');
@@ -238,7 +330,7 @@ const requestRefreshedAccessToken = async (): Promise<string> => {
   const payload: RefreshTokenRequest = { refresh_token: refreshToken };
 
   const response = await axios.post<unknown>(
-    `${apiClient.defaults.baseURL ?? ''}/auth/refresh`,
+    `${resolveApiBaseUrl(activeNode)}/auth/refresh`,
     payload,
     {
       timeout: apiClient.defaults.timeout,
@@ -259,8 +351,14 @@ const requestRefreshedAccessToken = async (): Promise<string> => {
     throw error;
   }
 
-  tokenStorage.setTokens(normalized.access_token, normalized.refresh_token);
-  notifySessionUserUpdated(normalized.user);
+  tokenStorage.setTokens(
+    normalized.access_token,
+    normalized.refresh_token,
+    activeNode
+  );
+  if (tokenStorage.getActiveNode() === activeNode) {
+    notifySessionUserUpdated(normalized.user);
+  }
 
   return normalized.access_token;
 };
@@ -286,23 +384,106 @@ const endExpiredSession = (): void => {
   notifySessionEnd('expired');
 };
 
-const getResponseContentType = (response: AxiosResponse): string => {
-  const headers: unknown = response.headers;
+const getResponseHeader = (
+  response: AxiosResponse | undefined,
+  headerName: string
+): string | null => {
+  const headers: unknown = response?.headers;
   if (!headers || typeof headers !== 'object') {
-    return '';
+    return null;
   }
+
+  const lowerTarget = headerName.toLowerCase();
 
   if ('get' in headers && typeof headers.get === 'function') {
-    const value: unknown = headers.get('content-type');
-    return typeof value === 'string' ? value.toLowerCase() : '';
+    const value: unknown = headers.get(lowerTarget);
+    if (typeof value === 'string') {
+      return value;
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return String(value);
+    }
+    return null;
   }
 
-  if ('content-type' in headers) {
-    const value: unknown = headers['content-type'];
-    return typeof value === 'string' ? value.toLowerCase() : '';
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === lowerTarget) {
+      if (typeof value === 'string') {
+        return value;
+      }
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+      }
+    }
   }
 
-  return '';
+  return null;
+};
+
+const parsePositiveIntegerSeconds = (raw: string): number | undefined => {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+};
+
+const parseTimestampDeltaSeconds = (raw: string): number | undefined => {
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return undefined;
+  }
+  const targetMs = Date.parse(trimmed);
+  if (Number.isNaN(targetMs)) {
+    return undefined;
+  }
+  const deltaSeconds = Math.ceil((targetMs - Date.now()) / 1000);
+  return deltaSeconds > 0 ? deltaSeconds : undefined;
+};
+
+const extractRetryAfterSeconds = (
+  response: AxiosResponse | undefined,
+  details?: readonly NormalizedApiErrorDetail[]
+): number | undefined => {
+  const retryAfterHeader = getResponseHeader(response, 'retry-after');
+  if (retryAfterHeader !== null) {
+    const headerSeconds =
+      parsePositiveIntegerSeconds(retryAfterHeader) ??
+      parseTimestampDeltaSeconds(retryAfterHeader);
+    if (headerSeconds !== undefined) {
+      return headerSeconds;
+    }
+  }
+
+  if (!details || details.length === 0) {
+    return undefined;
+  }
+
+  for (const detail of details) {
+    if (detail.field === 'retry_after_seconds') {
+      const parsed = parsePositiveIntegerSeconds(detail.issue);
+      if (parsed !== undefined) {
+        return parsed;
+      }
+    }
+  }
+
+  for (const detail of details) {
+    if (detail.field === 'lockout_end') {
+      const delta = parseTimestampDeltaSeconds(detail.issue);
+      if (delta !== undefined) {
+        return delta;
+      }
+    }
+  }
+
+  return undefined;
+};
+
+const getResponseContentType = (response: AxiosResponse): string => {
+  const contentType = getResponseHeader(response, 'content-type');
+  return contentType ? contentType.toLowerCase() : '';
 };
 
 /**
@@ -341,10 +522,22 @@ const validateJsonApiResponse = (response: AxiosResponse): AxiosResponse => {
   return response;
 };
 
-// Request Interceptor: Inject Bearer JWT, W3C traceparent, and Stage 1 Idempotency-Key
+// Request Interceptor: Resolve active node baseURL, inject Bearer JWT, W3C traceparent, and Idempotency-Key
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const token = tokenStorage.getAccessToken();
+    const activeNode = tokenStorage.getActiveNode();
+    const hasExplicitBaseUrl =
+      typeof config.baseURL === 'string' &&
+      config.baseURL.length > 0 &&
+      config.baseURL !== apiClient.defaults.baseURL;
+
+    if (!hasExplicitBaseUrl) {
+      const resolvedBaseUrl = resolveApiBaseUrl(activeNode);
+      apiClient.defaults.baseURL = resolvedBaseUrl;
+      config.baseURL = resolvedBaseUrl;
+    }
+
+    const token = tokenStorage.getAccessToken(activeNode);
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -353,9 +546,9 @@ apiClient.interceptors.request.use(
       config.headers.set(TRACEPARENT_HEADER, createTraceparent());
     }
 
-    // Attach Idempotency-Key on every mutating endpoint except the four
-    // Stage 1 contract-exempt paths. Keeping the header on `config` preserves
-    // the same key across retries of the same request.
+    // Attach Idempotency-Key on every mutating endpoint except contract-exempt
+    // paths. Keeping the header on `config` preserves the same key across
+    // retries of the same request.
     if (
       isMutationMethod(config.method) &&
       !isIdempotencyExemptPath(config.url) &&
@@ -384,7 +577,7 @@ apiClient.interceptors.response.use(
       isUnauthorized &&
       originalRequest &&
       !isAuthTokenPath(originalRequest.url) &&
-      !isBranchEnrollmentPath(originalRequest.url)
+      !isUnauthenticatedEnrollmentPath(originalRequest.url)
     ) {
       if (!originalRequest._retry) {
         originalRequest._retry = true;
@@ -405,7 +598,11 @@ apiClient.interceptors.response.use(
                 return Promise.reject(
                   new ApiClientError(
                     refreshEnvelope.error,
-                    refreshError.response?.status
+                    refreshError.response?.status,
+                    extractRetryAfterSeconds(
+                      refreshError.response,
+                      refreshEnvelope.error.details
+                    )
                   )
                 );
               }
@@ -423,7 +620,14 @@ apiClient.interceptors.response.use(
     const normalizedEnvelope = normalizeApiErrorEnvelope(error.response?.data);
     if (normalizedEnvelope) {
       return Promise.reject(
-        new ApiClientError(normalizedEnvelope.error, error.response?.status)
+        new ApiClientError(
+          normalizedEnvelope.error,
+          error.response?.status,
+          extractRetryAfterSeconds(
+            error.response,
+            normalizedEnvelope.error.details
+          )
+        )
       );
     }
 

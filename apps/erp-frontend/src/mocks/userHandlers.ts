@@ -1,6 +1,7 @@
 import { createMockWrites } from './mockWrites';
 import { http, HttpResponse } from 'msw';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
+import { INITIAL_EMPLOYEES } from './employeeHandlers';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
@@ -464,6 +465,19 @@ export const userHandlers = [
         field: 'branch_ids',
         issue: 'Select at least one branch for ASSIGNED scope.',
       });
+    } else if (branchScope === 'ASSIGNED' && employeeId && parsedBranchIds) {
+      const targetEmployee = INITIAL_EMPLOYEES.find(
+        (emp) => emp.employee_id.toLowerCase() === employeeId.toLowerCase()
+      );
+      if (
+        targetEmployee &&
+        !parsedBranchIds.includes(targetEmployee.branch_id)
+      ) {
+        details.push({
+          field: 'branch_ids',
+          issue: "Permitted branches must include the employee's home branch.",
+        });
+      }
     }
 
     if (details.length > 0 || !role || !branchScope || !parsedBranchIds) {

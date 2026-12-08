@@ -12,7 +12,7 @@ import {
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import {
   onTestFinished,
   afterAll,
@@ -38,8 +38,10 @@ import {
   MOCK_LOCATION_IDS,
   ORGANIZATION_ID,
   resetMockInventory,
+  seedMockInventoryBalances,
 } from '../../../mocks/inventoryHandlers';
 import {
+  appendMockProducts,
   productHandlers,
   resetMockCatalog,
 } from '../../../mocks/productHandlers';
@@ -50,10 +52,14 @@ import {
 import { useAuthStore } from '../../../stores/authStore';
 import type {
   CurrentUser,
+  InventoryBatch,
   InventoryLocation,
   PermissionScope,
+  Product,
+  ReorderRule,
   Role,
   RuntimeMode,
+  StockBalance,
 } from '../../../types/api';
 import {
   isBalanceExpired,
@@ -118,13 +124,21 @@ function setAuthUser(options: {
   });
 }
 
-function renderWithProviders(ui: React.ReactElement) {
+function renderWithProviders(
+  ui: React.ReactElement,
+  initialEntries: string[] = ['/']
+) {
   const client = createTestQueryClient();
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>{ui}</MemoryRouter>
+      <MemoryRouter initialEntries={initialEntries}>{ui}</MemoryRouter>
     </QueryClientProvider>
   );
+}
+
+function LocationSearchProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
 }
 
 function BranchSelectorHarness() {
@@ -334,16 +348,17 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('350')).toBeDefined();
     expect(screen.getByText('7.13')).toBeDefined();
 
-    const typeSelect = screen.getByLabelText('Location type');
-    expect(typeSelect).toBeInstanceOf(HTMLSelectElement);
-    if (typeSelect instanceof HTMLSelectElement) {
-      const optionValues = Array.from(typeSelect.options).map((o) => o.value);
+    const statusSelect = screen.getByLabelText('Stock Status');
+    expect(statusSelect).toBeInstanceOf(HTMLSelectElement);
+    if (statusSelect instanceof HTMLSelectElement) {
+      const optionValues = Array.from(statusSelect.options).map((o) => o.value);
       expect(optionValues).toEqual([
-        'ALL',
-        'SELLABLE',
-        'QUARANTINE',
-        'DAMAGED',
-        'SCRAP',
+        '',
+        'IN_STOCK',
+        'LOW_STOCK',
+        'OUT_OF_STOCK',
+        'NEAR_EXPIRY',
+        'EXPIRED',
       ]);
     }
 
@@ -375,31 +390,57 @@ describe('StockBalancesTab', () => {
     expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2);
   });
 
-  it('filters by search, DAMAGED location type, NON_LOT expiry status, and clears filters', async () => {
+  it('filters on the server by debounced search, Storage location, Stock Status (with URL sync), and clears filters without rendering a current-page banner', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    renderWithProviders(
+      <>
+        <LocationSearchProbe />
+        <StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />
+      </>
+    );
 
     await waitFor(() => {
       expect(
         screen.getByText('Augmentin 1g Film-Coated Tablets')
       ).toBeDefined();
     });
+    expect(screen.queryByText(/filter the current page/i)).toBeNull();
 
     await user.type(screen.getByLabelText('Search products'), '6221001000019');
+    await waitFor(() => {
+      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+    });
     expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeDefined();
-    expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
+    expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
 
-    await user.selectOptions(screen.getByLabelText('Location type'), 'DAMAGED');
+    await user.selectOptions(
+      screen.getByLabelText('Storage location'),
+      MOCK_LOCATION_IDS.DMG_01
+    );
+    await waitFor(() => {
+      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+    });
     expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeDefined();
-    expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
-    await user.selectOptions(screen.getByLabelText('Expiry status'), 'NON_LOT');
-    expect(screen.getByText('Vitamin D3 5000 IU')).toBeDefined();
-    expect(screen.queryByText('Augmentin 1g Film-Coated Tablets')).toBeNull();
+    expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+
+    await user.selectOptions(screen.getByLabelText('Stock Status'), 'EXPIRED');
+    await waitFor(() => {
+      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+    });
+    expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeDefined();
+    expect(screen.getByTestId('location-search').textContent).toBe(
+      '?stock_status=EXPIRED'
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('location-search').textContent).toBe('');
+      expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
+    });
   });
 
   it('breaks equal expiry ties by batch_id ascending rather than batch_number', async () => {
@@ -763,15 +804,22 @@ describe('StockBalancesTab', () => {
           next_cursor: null,
         })
       ),
-      http.get('*/api/v1/inventory/balances', () =>
-        HttpResponse.json({
-          items: [sameDayBalance, sellableZeroAvailableBalance],
+      http.get('*/api/v1/inventory/balances', ({ request }) => {
+        const stockStatus = new URL(request.url).searchParams.get(
+          'stock_status'
+        );
+        const items =
+          stockStatus === 'EXPIRED'
+            ? [sameDayBalance]
+            : [sameDayBalance, sellableZeroAvailableBalance];
+        return HttpResponse.json({
+          items,
           page: 1,
           page_size: 25,
-          total_count: 2,
+          total_count: items.length,
           next_cursor: null,
-        })
-      )
+        });
+      })
     );
 
     const { unmount } = renderWithProviders(
@@ -808,9 +856,212 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('LOT-TZ-SYNC')).toBeDefined();
     expect(screen.getAllByText('Expired')).toHaveLength(2);
 
-    await user.selectOptions(screen.getByLabelText('Expiry status'), 'EXPIRED');
+    await user.selectOptions(screen.getByLabelText('Stock Status'), 'EXPIRED');
+    await waitFor(() => {
+      expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
+    });
     expect(screen.getByText('LOT-SAME-DAY')).toBeDefined();
-    expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
+  });
+
+  it('debounces search by 300ms, resets page to 1 when filtering from page 2 without firing stale page=2 queries, and omits the current-page banner', async () => {
+    const user = userEvent.setup();
+    const balanceRequests: Array<{
+      page: string | null;
+      search: string | null;
+      stockStatus: string | null;
+    }> = [];
+
+    server.use(
+      http.get('*/api/v1/inventory/balances', ({ request }) => {
+        const url = new URL(request.url);
+        const page = url.searchParams.get('page');
+        const search = url.searchParams.get('search');
+        const stockStatus = url.searchParams.get('stock_status');
+        balanceRequests.push({ page, search, stockStatus });
+
+        if (search) {
+          return HttpResponse.json({
+            items: [INITIAL_BALANCES[3]],
+            page: Number(page ?? '1'),
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (page === '2') {
+          return HttpResponse.json({
+            items: [INITIAL_BALANCES[3]],
+            page: 2,
+            page_size: 1,
+            total_count: 2,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [INITIAL_BALANCES[0]],
+          page: 1,
+          page_size: 1,
+          total_count: 2,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    await screen.findByText('Augmentin 1g Film-Coated Tablets');
+    expect(screen.queryByText(/filter the current page/i)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await screen.findByText('Panadol Extra 500mg');
+    expect(screen.queryByText(/filter the current page/i)).toBeNull();
+
+    const searchInput = screen.getByLabelText('Search products');
+    const requestCountBeforeTyping = balanceRequests.length;
+    await user.type(searchInput, 'panadol');
+
+    // Immediately after typing (before 300ms debounce), no search request has fired.
+    expect(
+      balanceRequests
+        .slice(requestCountBeforeTyping)
+        .some((req) => req.search !== null)
+    ).toBe(false);
+
+    await waitFor(() => {
+      expect(
+        balanceRequests.some(
+          (req) => req.search === 'panadol' && req.page === '1'
+        )
+      ).toBe(true);
+    });
+    expect(
+      balanceRequests.some(
+        (req) => req.search === 'panadol' && req.page === '2'
+      )
+    ).toBe(false);
+    expect(screen.getByText('Page 1')).toBeDefined();
+  });
+
+  it('compacts pagination after server-side filtering using seedMockInventoryBalances (30 matching out of 50 -> 25 on Page 1 + 5 on Page 2)', async () => {
+    const user = userEvent.setup();
+    const products: Product[] = [];
+    const batches: InventoryBatch[] = [];
+    const balances: StockBalance[] = [];
+    const reorderRules: ReorderRule[] = [];
+
+    for (let i = 1; i <= 50; i += 1) {
+      const isTarget = i <= 30;
+      const isLowStock = i <= 40;
+      const productId = `33333333-1000-4333-8333-${String(i).padStart(12, '0')}`;
+      const batchId = `33333333-2000-4333-8333-${String(i).padStart(12, '0')}`;
+      const product: Product = {
+        product_id: productId,
+        organization_id: ORGANIZATION_ID,
+        category_id: '11111111-5555-4111-8111-000000000001',
+        sku: `SKU-UI-${String(i).padStart(2, '0')}`,
+        barcode: `6228000${String(i).padStart(6, '0')}`,
+        name: isTarget
+          ? `Amoxicillin Comp ${String(i).padStart(2, '0')}`
+          : `Ibuprofen Other ${String(i).padStart(2, '0')}`,
+        generic_name: isTarget ? 'Amoxicillin' : 'Ibuprofen',
+        brand_name: isTarget ? 'TargetBrand' : 'OtherBrand',
+        base_uom_code: 'TAB',
+        tax_rate: 0,
+        image_url: null,
+        lot_tracking_required: true,
+        expiry_alert_days: 30,
+        is_active: true,
+        uoms: [],
+        created_at: '2026-01-01T00:00:00+00:00',
+        updated_at: '2026-01-01T00:00:00+00:00',
+      };
+      const batch: InventoryBatch = {
+        batch_id: batchId,
+        organization_id: ORGANIZATION_ID,
+        product_id: productId,
+        batch_number: `LOT-UI-${String(i).padStart(2, '0')}`,
+        manufactured_on: '2026-01-01',
+        expires_on: '2028-01-01',
+        quality_status: 'AVAILABLE',
+        updated_at: '2026-01-01T00:00:00+00:00',
+      };
+      const onHand = isLowStock ? 5 : 100;
+      const balance: StockBalance = {
+        organization_id: ORGANIZATION_ID,
+        branch_id: DOWNTOWN_BRANCH_ID,
+        product_id: productId,
+        product_sku: product.sku,
+        product_name: product.name,
+        base_uom_code: 'TAB',
+        location_id: MOCK_LOCATION_IDS.MAIN_SELLABLE,
+        location_code: 'MAIN-SELLABLE',
+        location_type: 'SELLABLE',
+        is_location_sellable: true,
+        batch_id: batchId,
+        batch_number: batch.batch_number,
+        manufactured_on: batch.manufactured_on,
+        expires_on: batch.expires_on,
+        quality_status: 'AVAILABLE',
+        on_hand_qty_base: onHand,
+        available_qty_base: onHand,
+        average_unit_cost: 10,
+        updated_at: '2026-01-01T00:00:00+00:00',
+        row_version: 1,
+      };
+      products.push(product);
+      batches.push(batch);
+      balances.push(balance);
+      if (isLowStock) {
+        reorderRules.push({
+          reorder_rule_id: `33333333-8888-4333-8333-${String(i).padStart(12, '0')}`,
+          organization_id: ORGANIZATION_ID,
+          branch_id: DOWNTOWN_BRANCH_ID,
+          product_id: productId,
+          reorder_point_base: 10,
+          reorder_quantity_base: 50,
+          max_quantity_base: 200,
+          is_active: true,
+          updated_at: '2026-01-01T00:00:00+00:00',
+        });
+      }
+    }
+
+    appendMockProducts(products);
+    seedMockInventoryBalances(balances, { products, batches, reorderRules });
+
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    await screen.findByText('Showing 1–25 of 50');
+
+    await user.type(screen.getByLabelText('Search products'), 'amoxicillin');
+    await user.selectOptions(
+      screen.getByLabelText('Stock Status'),
+      'LOW_STOCK'
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Showing 1–25 of 30')).toBeDefined();
+    });
+    expect(screen.queryByText(/filter the current page/i)).toBeNull();
+    const page1Rows = screen.getAllByRole('button', {
+      name: /Toggle batch breakdown for Amoxicillin Comp/,
+    });
+    expect(page1Rows).toHaveLength(25);
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    await waitFor(() => {
+      expect(screen.getByText('Showing 26–30 of 30')).toBeDefined();
+    });
+    const page2Rows = screen.getAllByRole('button', {
+      name: /Toggle batch breakdown for Amoxicillin Comp/,
+    });
+    expect(page2Rows).toHaveLength(5);
+    expect(
+      screen.getByRole('button', { name: 'Next page' }).hasAttribute('disabled')
+    ).toBe(true);
   });
 
   it('renders 10,001 balance rows cleanly with server pagination and bounded overview notice without INVALID_RESPONSE', async () => {
@@ -1355,8 +1606,16 @@ describe('StorageLocationsTab', () => {
       expect(screen.getByText('MAIN-SELLABLE')).toBeDefined();
     });
     expect(screen.getByText('Cloud-only management')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Storage locations are managed on Cloud Hub and replicated automatically.'
+      )
+    ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    expect(
+      screen.queryByRole('switch', { name: /Toggle .* active/i })
+    ).toBeNull();
     branchLocalView.unmount();
 
     for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {

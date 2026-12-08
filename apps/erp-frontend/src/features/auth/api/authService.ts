@@ -8,12 +8,17 @@
 
 import { ApiClientError, apiClient } from '../../../lib/api/client';
 import {
+  buildMutationConfig,
+  type MutationRequestOptions,
+} from '../../../lib/api/idempotency';
+import {
   ContractValidationError,
   normalizeCurrentUser,
   normalizeLoginResponse,
 } from '../../../lib/api/normalizers';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import type {
+  ChangePasswordRequest,
   LoginRequest,
   LogoutRequest,
   NormalizedCurrentUser,
@@ -84,5 +89,20 @@ export const authService = {
     } finally {
       tokenStorage.clearTokens();
     }
+  },
+
+  /**
+   * Self-service password change for the authenticated user (Cloud-only).
+   * Returns 204 No Content and requires an `Idempotency-Key` header.
+   */
+  async changePassword(
+    payload: ChangePasswordRequest,
+    options?: MutationRequestOptions
+  ): Promise<void> {
+    await apiClient.post(
+      '/auth/change-password',
+      payload,
+      buildMutationConfig(options)
+    );
   },
 };

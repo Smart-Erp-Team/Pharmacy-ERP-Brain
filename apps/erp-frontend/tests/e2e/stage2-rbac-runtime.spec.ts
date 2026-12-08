@@ -68,7 +68,7 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     expect(errors).toEqual([]);
   });
 
-  test('BranchLocal Pharmacist has read-only Orders without sales:write while keeping Create Return', async ({
+  test('BranchLocal Pharmacist has POS Orders write parity and Create Return while staying blocked on /employees', async ({
     page,
   }) => {
     const errors = await loginStage2User(page, 'Pharmacist', S2_LOCAL);
@@ -76,16 +76,24 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     const lnk = (name: string) => page.getByRole('link', { name });
 
     await lnk('Sales Orders').click();
-    await expect(page.getByText('Read-only sales orders')).toBeVisible();
-    await expect(btn('New Draft')).toBeHidden();
+    await expect(page.getByText('Read-only sales orders')).toBeHidden();
+    await expect(btn('New Draft')).toBeVisible();
+    await expect(
+      page.getByRole('tab', { name: 'New Draft / POS Cart' })
+    ).toBeVisible();
 
     await lnk(SEEDED_ORDER_DT_DRAFT_NO).click();
-    await expect(page.getByText('Draft is read-only')).toBeVisible();
-    await expect(btn('Proceed to Cash Checkout')).toBeHidden();
+    await expect(page.getByText('Draft is read-only')).toBeHidden();
+    await expect(btn('Proceed to Cash Checkout')).toBeVisible();
+    await expect(btn('Save Line Changes')).toBeVisible();
+    await expect(btn('Cancel Draft')).toBeVisible();
 
     await lnk('Sales Invoices').click();
     await lnk(`View invoice ${SEEDED_INVOICE_DT_PAID_NO}`).click();
     await expect(lnk('Create Return')).toBeVisible();
+
+    await page.goto('/employees');
+    await expect(page.getByTestId('role-gate-forbidden')).toBeVisible();
     expect(errors).toEqual([]);
   });
 

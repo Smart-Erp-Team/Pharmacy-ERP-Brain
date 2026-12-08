@@ -16,6 +16,7 @@ import {
 } from 'vitest';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
+import { DASHBOARD_OVERVIEW_QUERY_KEY } from '../../../lib/dashboardCache';
 import {
   INVENTORY_BALANCES_KEY,
   INVENTORY_CACHE_ROOT,
@@ -240,12 +241,14 @@ describe('inventoryApi and inventoryHandlers Stage 1 integration', () => {
       product_id: '   ',
       status: 'AVAILABLE',
       expiring_before: ' ',
+      search: '   ',
     });
     await listInventoryBalances({
       branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
       product_id: ' ',
       location_id: '',
       batch_id: '  ',
+      search: '  ',
     });
     await getInventorySummary({
       branch_id: ` ${MOCK_BRANCH_IDS.DOWNTOWN} `,
@@ -260,8 +263,16 @@ describe('inventoryApi and inventoryHandlers Stage 1 integration', () => {
       page: 2,
       page_size: 15,
     });
+    await listInventoryBatches({
+      search: '  MEDCARE-LOT  ',
+    });
+    await listInventoryBalances({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      search: '  amoxicillin  ',
+      stock_status: 'LOW_STOCK',
+    });
 
-    expect(requestedUrls).toHaveLength(6);
+    expect(requestedUrls).toHaveLength(8);
 
     const locUrl = new URL(requestedUrls[0] ?? '');
     expect(locUrl.searchParams.get('branch_id')).toBe(MOCK_BRANCH_IDS.DOWNTOWN);
@@ -277,12 +288,15 @@ describe('inventoryApi and inventoryHandlers Stage 1 integration', () => {
     expect(batchUrl.searchParams.get('status')).toBe('AVAILABLE');
     expect(batchUrl.searchParams.has('product_id')).toBe(false);
     expect(batchUrl.searchParams.has('expiring_before')).toBe(false);
+    expect(batchUrl.searchParams.has('search')).toBe(false);
 
     const balUrl = new URL(requestedUrls[3] ?? '');
     expect(balUrl.searchParams.get('branch_id')).toBe(MOCK_BRANCH_IDS.DOWNTOWN);
     expect(balUrl.searchParams.has('product_id')).toBe(false);
     expect(balUrl.searchParams.has('location_id')).toBe(false);
     expect(balUrl.searchParams.has('batch_id')).toBe(false);
+    expect(balUrl.searchParams.has('search')).toBe(false);
+    expect(balUrl.searchParams.has('stock_status')).toBe(false);
 
     const summaryUrl = new URL(requestedUrls[4] ?? '');
     expect(summaryUrl.searchParams.get('branch_id')).toBe(
@@ -297,6 +311,13 @@ describe('inventoryApi and inventoryHandlers Stage 1 integration', () => {
     expect(txnUrl.searchParams.get('page')).toBe('2');
     expect(txnUrl.searchParams.has('from_date')).toBe(false);
     expect(txnUrl.searchParams.has('to_date')).toBe(false);
+
+    const batchSearchUrl = new URL(requestedUrls[6] ?? '');
+    expect(batchSearchUrl.searchParams.get('search')).toBe('MEDCARE-LOT');
+
+    const balFilterUrl = new URL(requestedUrls[7] ?? '');
+    expect(balFilterUrl.searchParams.get('search')).toBe('amoxicillin');
+    expect(balFilterUrl.searchParams.get('stock_status')).toBe('LOW_STOCK');
 
     // Reject legacy string decimals on wire with INVALID_RESPONSE
     server.use(
@@ -1203,6 +1224,112 @@ describe('useInventoryMutations hooks', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: inventoryKeys.transactionLists(),
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DASHBOARD_OVERVIEW_QUERY_KEY,
+    });
+  });
+
+  it('sends search and stock_status through useInventoryBalancesQuery and useInventoryBatchesQuery and invalidates DASHBOARD_OVERVIEW_QUERY_KEY on adjustment and reversal', async () => {
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+
+    const dashboardKey = [
+      ...DASHBOARD_OVERVIEW_QUERY_KEY,
+      MOCK_BRANCH_IDS.DOWNTOWN,
+    ] as const;
+    queryClient.setQueryData(dashboardKey, {
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+
+    const { result } = renderHook(
+      () => ({
+        filteredBalances: useInventoryBalancesQuery({
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+          search: '  Augmentin  ',
+          stock_status: 'LOW_STOCK',
+        }),
+        filteredBatches: useInventoryBatchesQuery({
+          search: '  Panadol  ',
+        }),
+        createAdj: useCreateInventoryAdjustmentMutation(),
+      }),
+      { wrapper }
+    );
+
+    await waitFor(() => {
+      expect(result.current.filteredBalances.isSuccess).toBe(true);
+      expect(result.current.filteredBatches.isSuccess).toBe(true);
+    });
+
+    expect(
+      result.current.filteredBalances.data?.items.map(
+        (item) => item.batch_number
+      )
+    ).toEqual(['MEDCARE-LOT-EXP']);
+    expect(
+      result.current.filteredBatches.data?.items.map(
+        (item) => item.batch_number
+      )
+    ).toEqual(['MEDCARE-PAN-01']);
+
+    const expectedBalKey = inventoryKeys.balanceList({
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      search: 'Augmentin',
+      stock_status: 'LOW_STOCK',
+    });
+    const expectedBatchKey = inventoryKeys.batchList({
+      search: 'Panadol',
+    });
+    expect(queryClient.getQueryData(expectedBalKey)).toBeDefined();
+    expect(queryClient.getQueryData(expectedBatchKey)).toBeDefined();
+
+    await act(async () => {
+      await result.current.createAdj.mutateAsync({
+        payload: {
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+          transaction_type: 'ADJUSTMENT_IN',
+          reason_code: 'DASHBOARD_REFRESH_TEST',
+          note: null,
+          reverses_inventory_txn_id: null,
+          lines: [
+            {
+              product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+              product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_TAB,
+              location_id: MOCK_LOCATION_IDS.MAIN_SELLABLE,
+              batch_number: 'MEDCARE-LOT-2601',
+              manufactured_on: null,
+              expires_on: null,
+              entered_qty: 5,
+              unit_cost_entered: 7.2,
+            },
+          ],
+        },
+      });
+    });
+
+    expect(queryClient.getQueryState(dashboardKey)?.isInvalidated).toBe(true);
+
+    // Reset cached dashboard state to fresh and verify REVERSAL also invalidates it
+    queryClient.setQueryData(dashboardKey, {
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    expect(queryClient.getQueryState(dashboardKey)?.isInvalidated).toBe(false);
+
+    await act(async () => {
+      await result.current.createAdj.mutateAsync({
+        payload: {
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+          transaction_type: 'REVERSAL',
+          reason_code: 'DASHBOARD_REVERSAL_TEST',
+          note: null,
+          reverses_inventory_txn_id:
+            MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN,
+          lines: null,
+        },
+      });
+    });
+
+    expect(queryClient.getQueryState(dashboardKey)?.isInvalidated).toBe(true);
   });
 
   it('executes OPENING_BALANCE, ADJUSTMENT_OUT 409 OUT_OF_STOCK, REVERSAL, live summary/balance invalidation, and idempotency replay/mismatch via useCreateInventoryAdjustmentMutation', async () => {

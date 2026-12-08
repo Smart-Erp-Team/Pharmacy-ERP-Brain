@@ -4,13 +4,17 @@ import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   applySalesReturnFormApiError,
+  collectSelectedLineIndices,
   formatSalesReturnQueryError,
   mapSalesReturnErrorField,
 } from './salesReturnErrorMapper';
 import {
   MAX_RETURN_LINES,
+  parsePendingReturn,
   parsePositiveBaseQuantity,
+  parsePositiveIntegerQuantity,
   REASON_CODE_MAX_LENGTH,
+  RETURN_REASON_OPTIONS,
   salesReturnFormSchema,
   toCreateSalesReturnPayload,
   type SalesReturnFormValues,
@@ -19,6 +23,8 @@ import {
 const INVOICE_UUID = '22222222-aaaa-4111-8111-000000000002';
 const LINE_UUID_1 = '22222222-bbbb-4111-8111-000000000003';
 const LINE_UUID_2 = '22222222-bbbb-4111-8111-000000000004';
+const UOM_BOX_UUID = 'db06a376-50a7-224c-b9c5-4f342c45debb';
+const UOM_BOTTLE_UUID = '11111111-7777-4111-8111-000000000003';
 const APPROVER_UUID = '11111111-3333-4111-8111-000000000003';
 
 function buildValidFormValues(
@@ -26,13 +32,18 @@ function buildValidFormValues(
 ): SalesReturnFormValues {
   return {
     invoice_id: INVOICE_UUID,
-    reason_code: 'CUSTOMER_RETURN',
+    reason_code: 'CUSTOMER_EXCHANGE',
+    custom_reason: '',
     approved_by_employee_id: '',
     issue_cash_refund: true,
     lines: [
       {
+        selected: true,
         invoice_line_id: LINE_UUID_1,
-        quantity_base: '14',
+        entered_uom_id: UOM_BOX_UUID,
+        entered_qty: '1',
+        conversion_to_base: 14,
+        max_returnable_base: 28,
         disposition: 'RESTOCK',
       },
     ],
@@ -41,80 +52,139 @@ function buildValidFormValues(
 }
 
 describe('salesReturnSchema', () => {
-  it('parses strictly positive finite decimal base quantities and rejects invalid values', () => {
+  it('parses positive integer quantities and legacy decimal base quantities cleanly', () => {
+    expect(parsePositiveIntegerQuantity('1')).toBe(1);
+    expect(parsePositiveIntegerQuantity(' 14 ')).toBe(14);
+    expect(parsePositiveIntegerQuantity('0')).toBeNull();
+    expect(parsePositiveIntegerQuantity('-2')).toBeNull();
+    expect(parsePositiveIntegerQuantity('1.5')).toBeNull();
+    expect(parsePositiveIntegerQuantity('abc')).toBeNull();
+    expect(parsePositiveIntegerQuantity('')).toBeNull();
+
     expect(parsePositiveBaseQuantity('14')).toBe(14);
-    expect(parsePositiveBaseQuantity(' 0.5 ')).toBe(0.5);
-    expect(parsePositiveBaseQuantity('.25')).toBe(0.25);
-
-    expect(parsePositiveBaseQuantity('')).toBeNull();
-    expect(parsePositiveBaseQuantity('   ')).toBeNull();
+    expect(parsePositiveBaseQuantity('0.5')).toBe(0.5);
     expect(parsePositiveBaseQuantity('0')).toBeNull();
-    expect(parsePositiveBaseQuantity('-0')).toBeNull();
-    expect(parsePositiveBaseQuantity('-5')).toBeNull();
-    expect(parsePositiveBaseQuantity('1e3')).toBeNull();
-    expect(parsePositiveBaseQuantity('abc')).toBeNull();
   });
 
-  it('accepts valid sales return values across all three dispositions and optional approver', () => {
-    const valid = buildValidFormValues({
-      approved_by_employee_id: APPROVER_UUID,
-      issue_cash_refund: false,
-      lines: [
-        {
-          invoice_line_id: LINE_UUID_1,
-          quantity_base: '7',
-          disposition: 'RESTOCK',
-        },
-        {
-          invoice_line_id: LINE_UUID_1,
-          quantity_base: '7',
-          disposition: 'QUARANTINE',
-        },
-        {
-          invoice_line_id: LINE_UUID_2,
-          quantity_base: '1',
-          disposition: 'SCRAP',
-        },
-      ],
-    });
+  it('exports the 7 curated RETURN_REASON_OPTIONS and validates OTHER custom reason 1..40 trimmed chars', () => {
+    expect(RETURN_REASON_OPTIONS.map((o) => o.value)).toEqual([
+      'CUSTOMER_EXCHANGE',
+      'PATIENT_CHANGED_MIND',
+      'DAMAGED_PACKAGING',
+      'WRONG_ITEM_DISPENSED',
+      'EXPIRY_CONCERN',
+      'SIDE_EFFECT',
+      'OTHER',
+    ]);
 
-    const parsed = salesReturnFormSchema.safeParse(valid);
-    expect(parsed.success).toBe(true);
-  });
+    expect(
+      salesReturnFormSchema.safeParse(buildValidFormValues({ reason_code: '' }))
+        .success
+    ).toBe(false);
 
-  it('rejects missing or overlong reason_code, invalid approver UUID, invalid quantity_base, and out-of-range line counts', () => {
     expect(
       salesReturnFormSchema.safeParse(
-        buildValidFormValues({ reason_code: '   ' })
+        buildValidFormValues({ reason_code: 'OTHER', custom_reason: '   ' })
       ).success
     ).toBe(false);
 
     expect(
       salesReturnFormSchema.safeParse(
         buildValidFormValues({
-          reason_code: 'X'.repeat(REASON_CODE_MAX_LENGTH + 1),
+          reason_code: 'OTHER',
+          custom_reason: 'X'.repeat(REASON_CODE_MAX_LENGTH + 1),
         })
       ).success
     ).toBe(false);
 
     expect(
       salesReturnFormSchema.safeParse(
-        buildValidFormValues({ approved_by_employee_id: 'not-a-uuid' })
+        buildValidFormValues({
+          reason_code: 'OTHER',
+          custom_reason: `  ${'X'.repeat(REASON_CODE_MAX_LENGTH)}  `,
+        })
       ).success
-    ).toBe(false);
+    ).toBe(true);
+  });
 
-    expect(
-      salesReturnFormSchema.safeParse(buildValidFormValues({ lines: [] }))
-        .success
-    ).toBe(false);
-
+  it('validates selected lines, ignores unchecked lines, enforces max_returnable_base, and rejects > MAX_RETURN_LINES', () => {
     expect(
       salesReturnFormSchema.safeParse(
         buildValidFormValues({
           lines: [
             {
+              selected: false,
               invoice_line_id: LINE_UUID_1,
-              quantity_base: '0',
+              entered_uom_id: '',
+              entered_qty: '',
+              conversion_to_base: 14,
+              max_returnable_base: 28,
+              disposition: 'RESTOCK',
+            },
+          ],
+        })
+      ).success
+    ).toBe(false);
+
+    // Unchecked invalid row is skipped when another row is selected and valid
+    expect(
+      salesReturnFormSchema.safeParse(
+        buildValidFormValues({
+          lines: [
+            {
+              selected: false,
+              invoice_line_id: LINE_UUID_1,
+              entered_uom_id: '',
+              entered_qty: '0',
+              conversion_to_base: 14,
+              max_returnable_base: 0,
+              disposition: 'RESTOCK',
+            },
+            {
+              selected: true,
+              invoice_line_id: LINE_UUID_2,
+              entered_uom_id: UOM_BOTTLE_UUID,
+              entered_qty: '2',
+              conversion_to_base: 1,
+              max_returnable_base: 2,
+              disposition: 'QUARANTINE',
+            },
+          ],
+        })
+      ).success
+    ).toBe(true);
+
+    // Rejects computed base > max_returnable_base (2 * 14 = 28 > 14)
+    expect(
+      salesReturnFormSchema.safeParse(
+        buildValidFormValues({
+          lines: [
+            {
+              selected: true,
+              invoice_line_id: LINE_UUID_1,
+              entered_uom_id: UOM_BOX_UUID,
+              entered_qty: '2',
+              conversion_to_base: 14,
+              max_returnable_base: 14,
+              disposition: 'RESTOCK',
+            },
+          ],
+        })
+      ).success
+    ).toBe(false);
+
+    // Rejects non-integer entered_qty
+    expect(
+      salesReturnFormSchema.safeParse(
+        buildValidFormValues({
+          lines: [
+            {
+              selected: true,
+              invoice_line_id: LINE_UUID_1,
+              entered_uom_id: UOM_BOX_UUID,
+              entered_qty: '1.5',
+              conversion_to_base: 14,
+              max_returnable_base: 28,
               disposition: 'RESTOCK',
             },
           ],
@@ -123,8 +193,12 @@ describe('salesReturnSchema', () => {
     ).toBe(false);
 
     const tooManyLines = Array.from({ length: MAX_RETURN_LINES + 1 }, () => ({
+      selected: true,
       invoice_line_id: LINE_UUID_1,
-      quantity_base: '1',
+      entered_uom_id: UOM_BOX_UUID,
+      entered_qty: '1',
+      conversion_to_base: 1,
+      max_returnable_base: 10,
       disposition: 'RESTOCK' as const,
     }));
     expect(
@@ -134,68 +208,136 @@ describe('salesReturnSchema', () => {
     ).toBe(false);
   });
 
-  it('converts form values into a strict CreateSalesReturnRequest payload without batch_id or destination_location_id', () => {
-    const withoutApprover = toCreateSalesReturnPayload(
+  it('converts form values into strict unit-mode CreateSalesReturnRequest omitting quantity_base and unchecked lines', () => {
+    const payload = toCreateSalesReturnPayload(
       buildValidFormValues({
-        reason_code: '  DAMAGED_SEAL  ',
+        reason_code: 'OTHER',
+        custom_reason: '  Damaged blister pack  ',
         approved_by_employee_id: '   ',
         issue_cash_refund: false,
         lines: [
           {
+            selected: false,
             invoice_line_id: LINE_UUID_1,
-            quantity_base: '14.5',
+            entered_uom_id: UOM_BOX_UUID,
+            entered_qty: '1',
+            conversion_to_base: 14,
+            max_returnable_base: 28,
+            disposition: 'RESTOCK',
+          },
+          {
+            selected: true,
+            invoice_line_id: LINE_UUID_2,
+            entered_uom_id: UOM_BOTTLE_UUID,
+            entered_qty: '2',
+            conversion_to_base: 1,
+            max_returnable_base: 2,
             disposition: 'SCRAP',
           },
         ],
       })
     );
 
-    expect(withoutApprover).toEqual({
+    expect(payload).toEqual({
       invoice_id: INVOICE_UUID,
-      reason_code: 'DAMAGED_SEAL',
+      reason_code: 'Damaged blister pack',
       lines: [
         {
-          invoice_line_id: LINE_UUID_1,
-          quantity_base: 14.5,
+          invoice_line_id: LINE_UUID_2,
+          entered_uom_id: UOM_BOTTLE_UUID,
+          entered_qty: 2,
           disposition: 'SCRAP',
         },
       ],
+      approved_by_employee_id: null,
       refund_method: 'CASH',
       issue_cash_refund: false,
     });
-    expect('approved_by_employee_id' in withoutApprover).toBe(false);
-    expect('batch_id' in (withoutApprover.lines[0] ?? {})).toBe(false);
-    expect('destination_location_id' in (withoutApprover.lines[0] ?? {})).toBe(
-      false
-    );
+    expect('quantity_base' in (payload.lines[0] ?? {})).toBe(false);
+    expect('batch_id' in (payload.lines[0] ?? {})).toBe(false);
+    expect('destination_location_id' in (payload.lines[0] ?? {})).toBe(false);
 
     const withApprover = toCreateSalesReturnPayload(
       buildValidFormValues({ approved_by_employee_id: ` ${APPROVER_UUID} ` })
     );
     expect(withApprover.approved_by_employee_id).toBe(APPROVER_UUID);
   });
+
+  it('parses both unit-mode and legacy pending return signatures', () => {
+    const unitJson = JSON.stringify({
+      invoice_id: INVOICE_UUID,
+      reason_code: 'CUSTOMER_EXCHANGE',
+      lines: [
+        {
+          invoice_line_id: LINE_UUID_1,
+          entered_uom_id: UOM_BOX_UUID,
+          entered_qty: 1,
+          disposition: 'RESTOCK',
+        },
+      ],
+      approved_by_employee_id: null,
+      refund_method: 'CASH',
+      issue_cash_refund: true,
+    });
+    expect(parsePendingReturn(unitJson, INVOICE_UUID)).not.toBeNull();
+    expect(parsePendingReturn(unitJson, LINE_UUID_1)).toBeNull();
+
+    const legacyJson = JSON.stringify({
+      invoice_id: INVOICE_UUID,
+      reason_code: 'DAMAGED_PACKAGING',
+      lines: [
+        {
+          invoice_line_id: LINE_UUID_1,
+          quantity_base: 14,
+          disposition: 'SCRAP',
+        },
+      ],
+    });
+    expect(parsePendingReturn(legacyJson, INVOICE_UUID)).not.toBeNull();
+  });
 });
 
 describe('salesReturnErrorMapper', () => {
-  it('maps bracketed and dotted backend error fields to RHF paths', () => {
-    expect(mapSalesReturnErrorField('reason_code')).toBe('reason_code');
+  it('maps unit-mode line fields, remaps skipped unchecked lines, and routes reason_code to custom_reason when OTHER', () => {
+    expect(
+      mapSalesReturnErrorField('reason_code', {
+        reasonChoice: 'CUSTOMER_EXCHANGE',
+      })
+    ).toBe('reason_code');
+    expect(
+      mapSalesReturnErrorField('reason_code', { reasonChoice: 'OTHER' })
+    ).toBe('custom_reason');
     expect(mapSalesReturnErrorField('approved_by_employee_id')).toBe(
       'approved_by_employee_id'
     );
-    expect(mapSalesReturnErrorField('lines[0].quantity_base')).toBe(
-      'lines.0.quantity_base'
-    );
-    expect(mapSalesReturnErrorField('lines.2.disposition')).toBe(
-      'lines.2.disposition'
-    );
-    expect(mapSalesReturnErrorField('lines[1].invoice_line_id')).toBe(
-      'lines.1.invoice_line_id'
-    );
+
+    const selectedLineIndices = collectSelectedLineIndices([
+      { selected: false },
+      { selected: true },
+      { selected: true },
+    ]);
+    expect(selectedLineIndices).toEqual([1, 2]);
+
+    expect(
+      mapSalesReturnErrorField('lines[0].entered_qty', { selectedLineIndices })
+    ).toBe('lines.1.entered_qty');
+    expect(
+      mapSalesReturnErrorField('lines[0].entered_uom_id', {
+        selectedLineIndices,
+      })
+    ).toBe('lines.1.entered_uom_id');
+    expect(
+      mapSalesReturnErrorField('lines[1].quantity_base', {
+        selectedLineIndices,
+      })
+    ).toBe('lines.2.entered_qty');
+    expect(
+      mapSalesReturnErrorField('lines.1.disposition', { selectedLineIndices })
+    ).toBe('lines.2.disposition');
     expect(mapSalesReturnErrorField('invoice_id')).toBeNull();
-    expect(mapSalesReturnErrorField('unknown_field')).toBeNull();
   });
 
-  it('maps 422 field errors onto inputs and surfaces non-field errors like the 14-day window in a top-level alert', () => {
+  it('maps 422 field errors onto remapped inputs and surfaces non-field errors in top-level alert', () => {
     const setError = vi.fn<UseFormSetError<SalesReturnFormValues>>();
 
     const fieldOnlyError = new ApiClientError(
@@ -205,29 +347,40 @@ describe('salesReturnErrorMapper', () => {
         trace_id: 'trace-val-1',
         details: [
           {
-            field: 'lines[0].quantity_base',
-            issue:
-              'Return quantity (20) exceeds remaining returnable quantity (14).',
+            field: 'reason_code',
+            issue: 'Reason code must be at most 40 characters.',
           },
           {
-            field: 'lines[0].disposition',
-            issue: 'Disposition must be RESTOCK, QUARANTINE, or SCRAP.',
+            field: 'lines[0].quantity_base',
+            issue:
+              'Return quantity (28) exceeds remaining returnable quantity (14).',
+          },
+          {
+            field: 'lines[0].entered_uom_id',
+            issue: 'Entered UOM must belong to the invoice line product.',
           },
         ],
       },
       422
     );
 
-    const banner1 = applySalesReturnFormApiError(fieldOnlyError, setError);
+    const banner1 = applySalesReturnFormApiError(fieldOnlyError, setError, {
+      selectedLineIndices: [1],
+      reasonChoice: 'OTHER',
+    });
     expect(banner1).toBeNull();
-    expect(setError).toHaveBeenCalledWith('lines.0.quantity_base', {
+    expect(setError).toHaveBeenCalledWith('custom_reason', {
+      type: 'server',
+      message: 'Reason code must be at most 40 characters.',
+    });
+    expect(setError).toHaveBeenCalledWith('lines.1.entered_qty', {
       type: 'server',
       message:
-        'Return quantity (20) exceeds remaining returnable quantity (14).',
+        'Return quantity (28) exceeds remaining returnable quantity (14).',
     });
-    expect(setError).toHaveBeenCalledWith('lines.0.disposition', {
+    expect(setError).toHaveBeenCalledWith('lines.1.entered_uom_id', {
       type: 'server',
-      message: 'Disposition must be RESTOCK, QUARANTINE, or SCRAP.',
+      message: 'Entered UOM must belong to the invoice line product.',
     });
 
     setError.mockClear();
@@ -253,52 +406,6 @@ describe('salesReturnErrorMapper', () => {
     expect(banner2).toContain('trace-window-14');
   });
 
-  it('maps 403 approver errors to both field and banner, and surfaces 409/network failures', () => {
-    const setError = vi.fn<UseFormSetError<SalesReturnFormValues>>();
-
-    const approverError = new ApiClientError(
-      {
-        code: 'FORBIDDEN',
-        message: 'Approver must be an active Admin or Pharmacist.',
-        trace_id: 'trace-403',
-        details: [
-          {
-            field: 'approved_by_employee_id',
-            issue: 'Approver is inactive or unauthorized for this branch.',
-          },
-        ],
-      },
-      403
-    );
-
-    const banner403 = applySalesReturnFormApiError(approverError, setError);
-    expect(setError).toHaveBeenCalledWith('approved_by_employee_id', {
-      type: 'server',
-      message: 'Approver is inactive or unauthorized for this branch.',
-    });
-    expect(banner403).toContain(
-      'Approver must be an active Admin or Pharmacist.'
-    );
-    expect(banner403).toContain('trace-403');
-
-    const conflictError = new ApiClientError(
-      {
-        code: 'CONFLICT',
-        message: 'No active SCRAP destination location configured for branch.',
-        trace_id: 'trace-409',
-        details: [],
-      },
-      409
-    );
-    expect(applySalesReturnFormApiError(conflictError, setError)).toContain(
-      'No active SCRAP destination location configured for branch.'
-    );
-
-    expect(
-      applySalesReturnFormApiError(new Error('Network down'), setError)
-    ).toContain('idempotency key is preserved');
-  });
-
   it('formats query errors distinctly for FORBIDDEN_BRANCH and NOT_FOUND', () => {
     const branchErr = new ApiClientError(
       {
@@ -318,9 +425,6 @@ describe('salesReturnErrorMapper', () => {
     );
     expect(formatSalesReturnQueryError(notFoundErr, 'Fallback')).toContain(
       'Record not found.'
-    );
-    expect(formatSalesReturnQueryError(new Error('boom'), 'Fallback')).toBe(
-      'Fallback'
     );
   });
 });

@@ -84,6 +84,11 @@ test('creates product with native numeric tax/price, handles SKU conflict, and l
 
   await page.getByRole('button', { name: 'Add product' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add product' });
+  await expect(dialog.getByLabel('Base UOM code')).toHaveValue('BOX');
+  await expect(dialog.getByLabel('Display name')).toHaveValue('Box');
+  await expect(
+    dialog.getByRole('switch', { name: /Sold in smaller sub-units/ })
+  ).toHaveAttribute('aria-checked', 'false');
 
   await dialog.getByLabel('Base UOM code').fill('TAB');
   await dialog.getByLabel('Display name').fill('Tablet');

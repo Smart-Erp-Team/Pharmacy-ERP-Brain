@@ -1,11 +1,14 @@
 import { createMockWrites } from './mockWrites';
 import { http, HttpResponse } from 'msw';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
+import { isAllowedBranch } from '../lib/auth/permissions';
 import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
   MAX_PAGE_SIZE,
 } from '../lib/api/pagination';
+import { useAuthStore } from '../stores/authStore';
+import { MOCK_BRANCH_IDS } from './branchHandlers';
 import type {
   AddressDto,
   Employee,
@@ -16,6 +19,23 @@ import type {
 } from '../types/api';
 
 const ORGANIZATION_ID = currentUserContext.organization_id;
+
+const ACTIVE_MOCK_BRANCH_IDS = new Set<string>([
+  MOCK_BRANCH_IDS.DOWNTOWN,
+  MOCK_BRANCH_IDS.ALEXANDRIA,
+  '11111111-2222-4111-8111-000000000101',
+  '11111111-2222-4111-8111-000000000102',
+  '11111111-2222-4111-8111-000000000103',
+  '11111111-2222-4111-8111-000000000104',
+  '11111111-2222-4111-8111-000000000105',
+  '11111111-2222-4111-8111-000000000106',
+  '11111111-2222-4111-8111-000000000107',
+  '11111111-2222-4111-8111-000000000108',
+  '11111111-2222-4111-8111-000000000109',
+  '11111111-2222-4111-8111-000000000110',
+  '11111111-2222-4111-8111-000000000111',
+  '11111111-2222-4111-8111-000000000112',
+]);
 
 export const INITIAL_EMPLOYEES: readonly Employee[] = [
   {
@@ -166,6 +186,14 @@ function readNullableString(value: unknown): string | null {
   }
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
+}
+
+function getTodayIsoDate(): string {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function isValidIsoDate(value: string): boolean {
@@ -545,6 +573,11 @@ export const employeeHandlers = [
         field: 'hired_on',
         issue: 'Hire date must be a valid YYYY-MM-DD date.',
       });
+    } else if (hiredOn > getTodayIsoDate()) {
+      details.push({
+        field: 'hired_on',
+        issue: 'Hire date cannot be in the future.',
+      });
     }
 
     const email = validateOptionalField(
@@ -613,6 +646,37 @@ export const employeeHandlers = [
 
       const current = mockEmployees[index];
       const details: NormalizedApiErrorDetail[] = [];
+
+      let nextBranchId = current.branch_id;
+      let requestedBranchTransfer = false;
+      if (
+        'branch_id' in body &&
+        body.branch_id !== null &&
+        body.branch_id !== undefined
+      ) {
+        if (typeof body.branch_id !== 'string') {
+          details.push({
+            field: 'branch_id',
+            issue: 'Home branch must be a valid UUID.',
+          });
+        } else {
+          const candidate = body.branch_id.trim();
+          if (!candidate) {
+            details.push({
+              field: 'branch_id',
+              issue: 'Home branch is required.',
+            });
+          } else if (!isValidUuid(candidate)) {
+            details.push({
+              field: 'branch_id',
+              issue: 'Home branch must be a valid UUID.',
+            });
+          } else {
+            nextBranchId = candidate;
+            requestedBranchTransfer = candidate !== current.branch_id;
+          }
+        }
+      }
 
       let nextFullName = current.full_name;
       if (
@@ -690,8 +754,65 @@ export const employeeHandlers = [
         );
       }
 
+      if (requestedBranchTransfer) {
+        if (!ACTIVE_MOCK_BRANCH_IDS.has(nextBranchId)) {
+          return HttpResponse.json(
+            createMockErrorEnvelope(
+              'NOT_FOUND',
+              'Target home branch was not found or is inactive.',
+              'mock-trace-employee-branch-not-found'
+            ),
+            { status: 404 }
+          );
+        }
+
+        const actor = useAuthStore.getState().currentUser;
+        if (actor && !isAllowedBranch(actor, nextBranchId)) {
+          return HttpResponse.json(
+            createMockErrorEnvelope(
+              'FORBIDDEN_BRANCH',
+              'You do not have permission to transfer employees to the selected branch.',
+              'mock-trace-employee-branch-forbidden',
+              [
+                {
+                  field: 'branch_id',
+                  issue: 'You do not have access to the selected branch.',
+                },
+              ]
+            ),
+            { status: 403 }
+          );
+        }
+
+        const duplicateAtTargetBranch = mockEmployees.some(
+          (item) =>
+            item.employee_id !== current.employee_id &&
+            item.branch_id === nextBranchId &&
+            item.employee_no.trim().toUpperCase() ===
+              current.employee_no.trim().toUpperCase()
+        );
+        if (duplicateAtTargetBranch) {
+          return HttpResponse.json(
+            createMockErrorEnvelope(
+              'CONFLICT',
+              `Employee number "${current.employee_no}" already exists at the target branch.`,
+              'mock-trace-employee-branch-conflict',
+              [
+                {
+                  field: 'branch_id',
+                  issue:
+                    'An employee with this employee number already exists at the target branch.',
+                },
+              ]
+            ),
+            { status: 409 }
+          );
+        }
+      }
+
       const updated: Employee = {
         ...current,
+        branch_id: nextBranchId,
         full_name: nextFullName,
         email: nextEmail,
         phone: nextPhone,

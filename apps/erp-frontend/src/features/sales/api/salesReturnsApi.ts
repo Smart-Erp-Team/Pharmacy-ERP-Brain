@@ -1,14 +1,16 @@
 /**
  * Pharmacy ERP — Stage 2 Sales Returns & Refunds API Layer
  *
- * Pure typed async transport functions for the 3 Sales Returns endpoints:
- *  - GET  /api/v1/sales-returns       (`PagedResult<NormalizedSalesReturnSummary>`)
- *  - GET  /api/v1/sales-returns/{id}  (`NormalizedSalesReturnDetail`)
- *  - POST /api/v1/sales-returns       (`NormalizedSalesReturn`)
+ * Pure typed async transport functions for the 5 Sales Returns endpoints:
+ *  - GET  /api/v1/sales-returns                    (`PagedResult<NormalizedSalesReturnSummary>`)
+ *  - GET  /api/v1/sales-returns/{id}               (`NormalizedSalesReturnDetail`)
+ *  - GET  /api/v1/sales-returns/eligible-approvers (`NormalizedEligibleReturnApprover[]`)
+ *  - POST /api/v1/sales-returns                    (`NormalizedSalesReturn`)
+ *  - POST /api/v1/sales-returns/{id}/refund        (`NormalizedSalesReturn`)
  *
  * Architectural invariants (`api-server-state` & `contracts-types`):
  *  - Uses the single shared `apiClient` instance; contains zero React code.
- *  - Keeps POST create (`NormalizedSalesReturn`) strictly separate from GET detail
+ *  - Keeps POST create/settle (`NormalizedSalesReturn`) strictly separate from GET detail
  *    (`NormalizedSalesReturnDetail` with `stock_movements[]` and `refunds[]`).
  *  - Converts every `ContractValidationError` into `ApiClientError('INVALID_RESPONSE')`.
  */
@@ -25,6 +27,7 @@ import {
   parsePagedResult,
 } from '../../../lib/api/pagination';
 import {
+  normalizeEligibleReturnApprover,
   normalizeSalesReturn,
   normalizeSalesReturnDetail,
   normalizeSalesReturnSummary,
@@ -32,10 +35,13 @@ import {
 import type {
   CreateSalesReturnRequest,
   ListSalesReturnsParams,
+  NormalizedEligibleReturnApprover,
   NormalizedSalesReturn,
   NormalizedSalesReturnDetail,
   NormalizedSalesReturnSummary,
   PagedResult,
+  SettleSalesReturnRefundRequest,
+  Uuid,
 } from '../../../types/api';
 
 export type { ListSalesReturnsParams, MutationRequestOptions };
@@ -114,6 +120,46 @@ export async function getSalesReturnById(
 }
 
 /**
+ * Lists non-PII active Admin and Pharmacist employees authorized to approve
+ * sales returns at a target branch (`GET /api/v1/sales-returns/eligible-approvers`),
+ * excluding the caller's own employee ID for separation of duties.
+ */
+export async function listEligibleReturnApprovers(
+  branchId: Uuid
+): Promise<NormalizedEligibleReturnApprover[]> {
+  const normalizedBranchId = branchId.trim();
+  if (!normalizedBranchId) {
+    throw new Error('branchId is required.');
+  }
+
+  const endpoint = '/sales-returns/eligible-approvers';
+  const { data, status } = await apiClient.get<unknown>(endpoint, {
+    params: { branch_id: normalizedBranchId },
+  });
+
+  if (!Array.isArray(data)) {
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        `${endpoint}: Expected an array of EligibleReturnApproverDto.`,
+        endpoint
+      ),
+      status
+    );
+  }
+
+  try {
+    return data.map((item, index) =>
+      normalizeEligibleReturnApprover(item, `${endpoint}[${index}]`)
+    );
+  } catch (error: unknown) {
+    if (error instanceof ContractValidationError) {
+      throw toInvalidResponseError(error, status);
+    }
+    throw error;
+  }
+}
+
+/**
  * Atomically posts a sales return and optional cash refund (`POST /api/v1/sales-returns`,
  * `BranchLocal` runtime only). Returns `NormalizedSalesReturn` (distinct from
  * `NormalizedSalesReturnDetail`).
@@ -126,6 +172,39 @@ export async function createSalesReturn(
   const { data, status } = await apiClient.post<unknown>(
     endpoint,
     payload,
+    buildMutationConfig(options)
+  );
+
+  return normalizeContractResponse(
+    normalizeSalesReturn,
+    data,
+    endpoint,
+    status
+  );
+}
+
+/**
+ * Settles a deferred cash refund for an existing `POSTED` `NOT_REFUNDED` sales
+ * return (`POST /api/v1/sales-returns/{id}/refund`, `BranchLocal` runtime only).
+ */
+export async function settleSalesReturnRefund(
+  returnId: Uuid,
+  payload: SettleSalesReturnRefundRequest = {},
+  options?: MutationRequestOptions
+): Promise<NormalizedSalesReturn> {
+  const normalizedReturnId = returnId.trim();
+  if (!normalizedReturnId) {
+    throw new Error('returnId is required.');
+  }
+
+  const endpoint = `/sales-returns/${encodeURIComponent(normalizedReturnId)}/refund`;
+  const requestBody: SettleSalesReturnRefundRequest = {
+    ...payload,
+    refund_method: payload.refund_method ?? 'CASH',
+  };
+  const { data, status } = await apiClient.post<unknown>(
+    endpoint,
+    requestBody,
     buildMutationConfig(options)
   );
 

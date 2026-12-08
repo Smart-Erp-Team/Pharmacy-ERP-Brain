@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useLocation } from 'react-router-dom';
 import { setupServer } from 'msw/node';
 import {
   afterAll,
@@ -38,6 +39,11 @@ const DOWNTOWN_BRANCH_ID = MOCK_BRANCH_IDS.DOWNTOWN;
 const ALEXANDRIA_BRANCH_ID = MOCK_BRANCH_IDS.ALEXANDRIA;
 
 const server = setupServer(...handlers);
+
+function LocationSearchProbe() {
+  const location = useLocation();
+  return <output data-testid="location-search">{location.search}</output>;
+}
 
 function getSelectByLabel(
   container: HTMLElement,
@@ -226,6 +232,15 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       await screen.findByText('BranchLocal runtime required')
     ).toBeDefined();
     expect(
+      screen.getByText(
+        'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
+      )
+    ).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Switch to BranchLocal' })
+    ).toBeDefined();
+    expect(screen.queryByLabelText('Transaction type')).toBeNull();
+    expect(
       screen.queryByRole('button', { name: 'Submit adjustment' })
     ).toBeNull();
   }, 15_000);
@@ -406,5 +421,107 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
     expect(await screen.findByText('Read-only access')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('auto-selects Stock Balances & Batches from /inventory?stock_status=LOW_STOCK, syncs EXPIRED/clear changes to URL, and ignores invalid values', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['user:admin', 'inventory:read', 'inventory:write'],
+      runtime_mode: 'Cloud',
+      branchScope: 'ALL',
+      branchIds: [],
+      activeBranchId: DOWNTOWN_BRANCH_ID,
+    });
+
+    const requestedBalanceUrls: string[] = [];
+    const recordBalanceRequest = ({ request }: { request: Request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/api/v1/inventory/balances')) {
+        requestedBalanceUrls.push(request.url);
+      }
+    };
+    server.events.on('request:start', recordBalanceRequest);
+
+    try {
+      const { unmount } = renderWithProviders(
+        <>
+          <LocationSearchProbe />
+          <InventoryPage />
+        </>,
+        { initialEntries: ['/inventory?stock_status=LOW_STOCK'] }
+      );
+
+      expect(
+        screen
+          .getByRole('tab', { name: 'Stock Balances & Batches' })
+          .getAttribute('aria-selected')
+      ).toBe('true');
+
+      const stockStatusSelect = getSelectByLabel(document.body, 'Stock Status');
+      expect(stockStatusSelect.value).toBe('LOW_STOCK');
+
+      expect(
+        await screen.findByText('Augmentin 1g Film-Coated Tablets')
+      ).toBeDefined();
+      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+      expect(
+        requestedBalanceUrls.some(
+          (raw) => new URL(raw).searchParams.get('stock_status') === 'LOW_STOCK'
+        )
+      ).toBe(true);
+      expect(screen.getByTestId('location-search').textContent).toBe(
+        '?stock_status=LOW_STOCK'
+      );
+
+      await user.selectOptions(stockStatusSelect, 'EXPIRED');
+      await waitFor(() => {
+        expect(screen.getByTestId('location-search').textContent).toBe(
+          '?stock_status=EXPIRED'
+        );
+        expect(
+          requestedBalanceUrls.some(
+            (raw) => new URL(raw).searchParams.get('stock_status') === 'EXPIRED'
+          )
+        ).toBe(true);
+      });
+      expect(
+        await screen.findByText('Augmentin 1g Film-Coated Tablets')
+      ).toBeDefined();
+      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+
+      await user.selectOptions(stockStatusSelect, '');
+      await waitFor(() => {
+        expect(screen.getByTestId('location-search').textContent).toBe('');
+      });
+      expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+      expect(screen.getByText('Vitamin D3 5000 IU')).toBeDefined();
+
+      unmount();
+      requestedBalanceUrls.length = 0;
+
+      renderWithProviders(
+        <>
+          <LocationSearchProbe />
+          <InventoryPage />
+        </>,
+        { initialEntries: ['/inventory?stock_status=NOT_A_VALID_STATUS'] }
+      );
+
+      expect(
+        screen
+          .getByRole('tab', { name: 'Stock Balances & Batches' })
+          .getAttribute('aria-selected')
+      ).toBe('true');
+      expect(getSelectByLabel(document.body, 'Stock Status').value).toBe('');
+      expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+      expect(
+        requestedBalanceUrls.every(
+          (raw) => !new URL(raw).searchParams.has('stock_status')
+        )
+      ).toBe(true);
+    } finally {
+      server.events.removeListener('request:start', recordBalanceRequest);
+    }
   });
 });

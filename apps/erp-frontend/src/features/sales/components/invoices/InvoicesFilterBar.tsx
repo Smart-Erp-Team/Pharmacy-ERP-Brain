@@ -4,6 +4,8 @@ import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import { PAYMENT_STATUSES } from '../../../../lib/api/salesNormalizers';
 import { formatPaymentStatusLabel } from './invoiceFormatters';
+import { SalesDatePresetBar } from './SalesDatePresetBar';
+import type { SalesDatePresetId } from './salesDatePresets';
 
 const PAYMENT_STATUS_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'All payment statuses' },
@@ -19,6 +21,7 @@ export interface InvoicesFilterBarProps {
   paymentStatus: string;
   fromDate: string;
   toDate: string;
+  activeDatePreset: SalesDatePresetId;
   showBranchFilter: boolean;
   branchOptions: readonly SelectOption[];
   hasActiveFilters: boolean;
@@ -27,6 +30,7 @@ export interface InvoicesFilterBarProps {
   onPaymentStatusChange: (value: string) => void;
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
+  onDatePresetSelect: (preset: SalesDatePresetId) => void;
   onClearFilters: () => void;
 }
 
@@ -36,6 +40,7 @@ export function InvoicesFilterBar({
   paymentStatus,
   fromDate,
   toDate,
+  activeDatePreset,
   showBranchFilter,
   branchOptions,
   hasActiveFilters,
@@ -44,10 +49,15 @@ export function InvoicesFilterBar({
   onPaymentStatusChange,
   onFromDateChange,
   onToDateChange,
+  onDatePresetSelect,
   onClearFilters,
 }: InvoicesFilterBarProps) {
   return (
     <div className="border-border flex flex-col gap-4 border-b p-4">
+      <SalesDatePresetBar
+        activePreset={activeDatePreset}
+        onSelectPreset={onDatePresetSelect}
+      />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
         <Input
           label="Invoice number"

@@ -4,11 +4,26 @@ import type { SalesReturnFormValues } from './salesReturnSchema';
 
 const LINE_FIELD_PATTERN = /^lines(?:\[(\d+)\]|\.(\d+))\.([a-z_]+)$/;
 
+export function collectSelectedLineIndices(
+  lines: readonly { selected: boolean }[]
+): number[] {
+  return lines.flatMap((line, index) => (line.selected ? [index] : []));
+}
+
+export interface SalesReturnErrorMappingContext {
+  selectedLineIndices?: readonly number[];
+  reasonChoice?: string;
+}
+
 export function mapSalesReturnErrorField(
-  field: string
+  field: string,
+  context: SalesReturnErrorMappingContext = {}
 ): Path<SalesReturnFormValues> | null {
   switch (field) {
     case 'reason_code':
+      return context.reasonChoice?.trim() === 'OTHER'
+        ? 'custom_reason'
+        : 'reason_code';
     case 'approved_by_employee_id':
     case 'issue_cash_refund':
     case 'lines':
@@ -21,19 +36,33 @@ export function mapSalesReturnErrorField(
 
       const rawIndex = match[1] ?? match[2] ?? '';
       const subField = match[3] ?? '';
-      const index = Number.parseInt(rawIndex, 10);
-      if (!Number.isInteger(index) || index < 0) {
+      const submittedIndex = Number.parseInt(rawIndex, 10);
+      if (!Number.isInteger(submittedIndex) || submittedIndex < 0) {
+        return null;
+      }
+
+      const formIndex = context.selectedLineIndices
+        ? context.selectedLineIndices[submittedIndex]
+        : submittedIndex;
+      if (
+        formIndex === undefined ||
+        !Number.isInteger(formIndex) ||
+        formIndex < 0
+      ) {
         return null;
       }
 
       switch (subField) {
         case 'invoice_line_id':
-          return `lines.${index}.invoice_line_id`;
+          return `lines.${formIndex}.invoice_line_id`;
+        case 'entered_uom_id':
+          return `lines.${formIndex}.entered_uom_id`;
+        case 'entered_qty':
         case 'quantity_base':
         case 'quantity':
-          return `lines.${index}.quantity_base`;
+          return `lines.${formIndex}.entered_qty`;
         case 'disposition':
-          return `lines.${index}.disposition`;
+          return `lines.${formIndex}.disposition`;
         default:
           return null;
       }
@@ -76,13 +105,14 @@ function formatBannerWithIssues(
 
 /**
  * Maps backend `422` / `409` / `403` `error.details[]` entries directly onto
- * React Hook Form fields via `setError`, and returns a top-level alert message
- * for non-field errors (such as 14-day return window violations, branch access
- * denials, conflicts, idempotency mismatches, or transient failures).
+ * React Hook Form fields via `setError` (remapping filtered submitted line
+ * indices and active reason fields), and returns a top-level alert message
+ * for non-field errors (14-day window, branch access, conflicts, etc.).
  */
 export function applySalesReturnFormApiError(
   error: unknown,
-  setError: UseFormSetError<SalesReturnFormValues>
+  setError: UseFormSetError<SalesReturnFormValues>,
+  context: SalesReturnErrorMappingContext = {}
 ): string | null {
   if (!(error instanceof ApiClientError)) {
     return 'Unable to submit sales return. Check your connection and retry — your idempotency key is preserved to prevent duplicate refunds.';
@@ -100,7 +130,7 @@ export function applySalesReturnFormApiError(
       continue;
     }
 
-    const targetPath = mapSalesReturnErrorField(trimmedField);
+    const targetPath = mapSalesReturnErrorField(trimmedField, context);
     if (targetPath) {
       setError(targetPath, { type: 'server', message: detail.issue });
       mappedFieldError = true;

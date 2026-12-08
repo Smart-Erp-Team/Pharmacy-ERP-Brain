@@ -11,6 +11,7 @@ import {
 import { setupServer } from 'msw/node';
 import { renderHook, act, cleanup } from '@testing-library/react';
 import { handlers } from '../mocks/handlers';
+import { syncApiClientBaseUrl } from '../lib/api/client';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { useAuthStore } from '../stores/authStore';
 import { useAuth } from './useAuth';
@@ -55,14 +56,19 @@ const pharmacistUser: CurrentUser = {
 beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
-  tokenStorage.clearTokens();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   cleanup();
 });
 afterAll(() => server.close());
 
 beforeEach(() => {
-  tokenStorage.clearTokens();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -202,5 +208,25 @@ describe('useAuth', () => {
       result.current.setActiveBranch(null);
     });
     expect(result.current.activeBranchId).toBe(BRANCH_NS_ID);
+  });
+
+  it('exposes activeNode and switchNode action from authStore', async () => {
+    const { result } = renderHook(() => useAuth());
+
+    expect(result.current.activeNode).toBe('cloud');
+
+    await act(async () => {
+      await result.current.switchNode('branchLocal');
+    });
+
+    expect(result.current.activeNode).toBe('branchLocal');
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+
+    await act(async () => {
+      await result.current.switchNode('cloud');
+    });
+
+    expect(result.current.activeNode).toBe('cloud');
+    expect(tokenStorage.getActiveNode()).toBe('cloud');
   });
 });

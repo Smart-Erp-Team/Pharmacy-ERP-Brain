@@ -4,11 +4,13 @@ import productFixture from '@contracts/fixtures/product.json';
 import { ContractValidationError } from './normalizers';
 import {
   ADJUSTMENTS_TXN_TYPES,
+  BARCODE_FORMAT_TYPES,
   BATCH_QUALITY_STATUSES,
   INVENTORY_TRANSACTION_STATUSES,
   INVENTORY_TRANSACTION_TYPES,
   LOCATION_TYPES,
   isAdjustmentsTxnType,
+  isBarcodeFormatType,
   isBatchQualityStatus,
   isInventoryTransactionStatus,
   isInventoryTransactionType,
@@ -22,6 +24,7 @@ import {
   normalizeProductCategory,
   normalizeProductUom,
   normalizeReorderRule,
+  normalizeResolvedBarcode,
   normalizeStockBalance,
   requireNullableNumber,
 } from './catalogInventoryNormalizers';
@@ -955,6 +958,129 @@ describe('normalizeInventoryTxn', () => {
           '/inventory/transactions'
         ),
       '/inventory/transactions'
+    );
+  });
+});
+
+describe('isBarcodeFormatType and normalizeResolvedBarcode', () => {
+  const VALID_RESOLVED_BARCODE = {
+    raw_code: ']d201062210010000191727073110MEDCARE-LOT-2601\u001D21SN1001',
+    format: 'GS1_DATAMATRIX',
+    gtin14: '06221001000019',
+    ean13: '6221001000019',
+    batch_number: 'MEDCARE-LOT-2601',
+    expires_on: '2027-07-31',
+    serial_number: 'SN1001',
+    product: productFixture,
+    matched_batch: VALID_BATCH_PAYLOAD,
+  };
+
+  it('validates BarcodeFormatType closed vocabulary', () => {
+    expect(BARCODE_FORMAT_TYPES).toEqual([
+      'GS1_DATAMATRIX',
+      'GTIN_14',
+      'EAN_13',
+      'RAW',
+    ]);
+    for (const format of BARCODE_FORMAT_TYPES) {
+      expect(isBarcodeFormatType(format)).toBe(true);
+    }
+    expect(isBarcodeFormatType('QR_CODE')).toBe(false);
+    expect(isBarcodeFormatType('ean_13')).toBe(false);
+    expect(isBarcodeFormatType(null)).toBe(false);
+    expect(isBarcodeFormatType(undefined)).toBe(false);
+  });
+
+  it('normalizes matched GS1 DataMatrix response with product and matched_batch', () => {
+    const normalized = normalizeResolvedBarcode(
+      VALID_RESOLVED_BARCODE,
+      '/products/resolve-barcode'
+    );
+    expect(normalized).toEqual(VALID_RESOLVED_BARCODE);
+    expect(normalized.product?.product_id).toBe(productFixture.product_id);
+    expect(normalized.matched_batch?.batch_number).toBe('MEDCARE-LOT-2601');
+  });
+
+  it('normalizes unmatched response with product: null and matched_batch: null', () => {
+    const unmatched = normalizeResolvedBarcode(
+      {
+        raw_code: 'UNKNOWN-999999',
+        format: 'RAW',
+        gtin14: null,
+        ean13: null,
+        batch_number: null,
+        expires_on: null,
+        serial_number: null,
+        product: null,
+        matched_batch: null,
+      },
+      '/products/resolve-barcode'
+    );
+    expect(unmatched.format).toBe('RAW');
+    expect(unmatched.product).toBeNull();
+    expect(unmatched.matched_batch).toBeNull();
+    expect(unmatched.gtin14).toBeNull();
+    expect(unmatched.ean13).toBeNull();
+  });
+
+  it('rejects invalid ResolvedBarcodeDto payloads with INVALID_RESPONSE', () => {
+    expectInvalidResponse(
+      () => normalizeResolvedBarcode(null, '/products/resolve-barcode'),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          { ...VALID_RESOLVED_BARCODE, raw_code: '   ' },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          { ...VALID_RESOLVED_BARCODE, format: 'UPC_A' },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          { ...VALID_RESOLVED_BARCODE, product: undefined },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          { ...VALID_RESOLVED_BARCODE, matched_batch: undefined },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          {
+            ...VALID_RESOLVED_BARCODE,
+            product: { ...productFixture, tax_rate: '0.0' },
+          },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeResolvedBarcode(
+          {
+            ...VALID_RESOLVED_BARCODE,
+            matched_batch: { ...VALID_BATCH_PAYLOAD, quality_status: 'BAD' },
+          },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
     );
   });
 });

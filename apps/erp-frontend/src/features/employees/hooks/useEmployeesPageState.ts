@@ -12,7 +12,7 @@ import {
 } from '../../../lib/api/pagination';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
-import { useEmployeesQuery, usePatchEmployeeMutation } from './useEmployees';
+import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export function useEmployeesPageState() {
   const { runtime } = useAuth();
@@ -39,6 +39,9 @@ export function useEmployeesPageState() {
   const [togglingEmployeeId, setTogglingEmployeeId] = useState<string | null>(
     null
   );
+  const [pendingDeactivateEmployee, setPendingDeactivateEmployee] =
+    useState<Employee | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   const branchesQuery = useAllBranchesQuery({
     include_inactive: true,
@@ -53,7 +56,7 @@ export function useEmployeesPageState() {
   });
   const isUpdating = useDelayedLoading(employeesQuery.isPlaceholderData);
 
-  const patchEmployeeMutation = usePatchEmployeeMutation();
+  const updateEmployeeMutation = useUpdateEmployeeMutation();
 
   const branches: readonly Branch[] = useMemo(
     () => branchesQuery.data ?? [],
@@ -132,15 +135,25 @@ export function useEmployeesPageState() {
     if (!canWrite) {
       return;
     }
+    if (employee.is_active && !nextActive) {
+      setDeactivateError(null);
+      setPendingDeactivateEmployee(employee);
+      return;
+    }
+
     setTogglingEmployeeId(employee.employee_id);
     try {
-      await patchEmployeeMutation.mutateAsync({
+      await updateEmployeeMutation.mutateAsync({
         employeeId: employee.employee_id,
         payload: { is_active: nextActive },
       });
-      toast.success(
-        `${employee.full_name} marked ${nextActive ? 'active' : 'inactive'}`
-      );
+      if (!employee.is_active && nextActive) {
+        toast.success(
+          `${employee.full_name} marked active. Linked login account is not automatically re-enabled — re-enable it on User Accounts.`
+        );
+      } else {
+        toast.success(`${employee.full_name} marked inactive`);
+      }
     } catch (error) {
       toast.error(
         error instanceof ApiClientError
@@ -150,6 +163,46 @@ export function useEmployeesPageState() {
     } finally {
       setTogglingEmployeeId(null);
     }
+  };
+
+  const confirmDeactivateEmployee = async () => {
+    if (
+      !canWrite ||
+      !pendingDeactivateEmployee ||
+      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+    ) {
+      return;
+    }
+    setDeactivateError(null);
+    setTogglingEmployeeId(pendingDeactivateEmployee.employee_id);
+    try {
+      await updateEmployeeMutation.mutateAsync({
+        employeeId: pendingDeactivateEmployee.employee_id,
+        payload: { is_active: false },
+      });
+      toast.success(`${pendingDeactivateEmployee.full_name} marked inactive`);
+      setPendingDeactivateEmployee(null);
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to update employee status.';
+      setDeactivateError(message);
+      toast.error(message);
+    } finally {
+      setTogglingEmployeeId(null);
+    }
+  };
+
+  const cancelDeactivateEmployee = () => {
+    if (
+      pendingDeactivateEmployee &&
+      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+    ) {
+      return;
+    }
+    setPendingDeactivateEmployee(null);
+    setDeactivateError(null);
   };
 
   return {
@@ -170,11 +223,15 @@ export function useEmployeesPageState() {
     formModalState,
     setFormModalState,
     togglingEmployeeId,
+    pendingDeactivateEmployee,
+    deactivateError,
     handleSearchChange,
     handleBranchChange,
     handleStatusChange,
     resetFilters,
     handlePageChange,
     handleToggleActive,
+    confirmDeactivateEmployee,
+    cancelDeactivateEmployee,
   };
 }

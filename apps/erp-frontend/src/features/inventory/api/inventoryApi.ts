@@ -16,20 +16,39 @@ import {
   parsePagedResult,
 } from '../../../lib/api/pagination';
 import type {
-  BatchQualityStatus,
   CreateInventoryAdjustmentRequest,
   CreateInventoryLocationRequest,
   InventoryBatch,
   InventoryLocation,
+  InventoryStockStatusFilter,
   InventorySummary,
   InventoryTransactionType,
   InventoryTxn,
+  ListInventoryBalancesQueryParams,
+  ListInventoryBatchesQueryParams,
   PagedResult,
   StockBalance,
   UpdateInventoryLocationRequest,
 } from '../../../types/api';
 
 export type { MutationRequestOptions };
+
+export const INVENTORY_STOCK_STATUS_FILTERS = [
+  'IN_STOCK',
+  'LOW_STOCK',
+  'OUT_OF_STOCK',
+  'NEAR_EXPIRY',
+  'EXPIRED',
+] as const satisfies readonly InventoryStockStatusFilter[];
+
+export function isInventoryStockStatusFilter(
+  value: unknown
+): value is InventoryStockStatusFilter {
+  return (
+    typeof value === 'string' &&
+    INVENTORY_STOCK_STATUS_FILTERS.some((status) => status === value)
+  );
+}
 
 export interface ListInventoryLocationsParams {
   branch_id: string;
@@ -39,22 +58,14 @@ export interface ListInventoryLocationsParams {
   page_size?: number;
 }
 
-export interface ListInventoryBatchesParams {
-  product_id?: string;
-  status?: BatchQualityStatus;
-  expiring_before?: string;
-  page?: number;
-  page_size?: number;
-}
+export type ListInventoryBatchesParams = ListInventoryBatchesQueryParams;
 
-export interface ListInventoryBalancesParams {
+export type ListInventoryBalancesParams = Omit<
+  ListInventoryBalancesQueryParams,
+  'branch_id'
+> & {
   branch_id: string;
-  product_id?: string;
-  location_id?: string;
-  batch_id?: string;
-  page?: number;
-  page_size?: number;
-}
+};
 
 export interface GetInventorySummaryParams {
   branch_id: string;
@@ -163,6 +174,7 @@ export async function listInventoryBatches(
   const endpoint = '/inventory/batches';
   const productId = params.product_id?.trim();
   const expiringBefore = params.expiring_before?.trim();
+  const search = params.search?.trim();
   const queryParams: ListInventoryBatchesParams = {
     ...buildPaginationQueryParams({
       page: params.page,
@@ -171,6 +183,7 @@ export async function listInventoryBatches(
     ...(productId ? { product_id: productId } : {}),
     ...(params.status !== undefined ? { status: params.status } : {}),
     ...(expiringBefore ? { expiring_before: expiringBefore } : {}),
+    ...(search ? { search } : {}),
   };
 
   const { data } = await apiClient.get<unknown>(endpoint, {
@@ -193,6 +206,10 @@ export async function listInventoryBalances(
   const productId = params.product_id?.trim();
   const locationId = params.location_id?.trim();
   const batchId = params.batch_id?.trim();
+  const search = params.search?.trim();
+  const stockStatus = isInventoryStockStatusFilter(params.stock_status)
+    ? params.stock_status
+    : undefined;
   const queryParams: ListInventoryBalancesParams = {
     ...buildPaginationQueryParams({
       page: params.page,
@@ -202,6 +219,8 @@ export async function listInventoryBalances(
     ...(productId ? { product_id: productId } : {}),
     ...(locationId ? { location_id: locationId } : {}),
     ...(batchId ? { batch_id: batchId } : {}),
+    ...(search ? { search } : {}),
+    ...(stockStatus !== undefined ? { stock_status: stockStatus } : {}),
   };
 
   const { data } = await apiClient.get<unknown>(endpoint, {

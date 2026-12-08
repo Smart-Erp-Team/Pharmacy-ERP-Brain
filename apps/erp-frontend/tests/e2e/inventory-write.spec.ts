@@ -22,6 +22,14 @@ test('Pharmacist on BranchLocal posts atomic immediate adjustment and reverses T
     page.getByRole('heading', { name: 'Inventory', level: 1 })
   ).toBeVisible();
 
+  await page.getByRole('tab', { name: 'Storage Locations' }).click();
+  await expect(
+    page.getByText(
+      'Storage locations are managed on Cloud Hub and replicated automatically.'
+    )
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add Location' })).toBeHidden();
+
   await page
     .getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
     .click();

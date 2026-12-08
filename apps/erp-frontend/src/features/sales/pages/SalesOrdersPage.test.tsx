@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
+import { toast } from 'react-toastify';
 import {
   afterAll,
   afterEach,
@@ -24,7 +25,10 @@ import {
   resetMockSales,
   setMockCapabilities,
 } from '../../../mocks/handlers';
-import { resetMockCatalog } from '../../../mocks/productHandlers';
+import {
+  INITIAL_PRODUCTS,
+  resetMockCatalog,
+} from '../../../mocks/productHandlers';
 import { setMockSalesProductPrice } from '../../../mocks/salesHandlers';
 import {
   ADMIN_MOCK_USER,
@@ -107,6 +111,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  toast.dismiss();
   server.resetHandlers();
   posSessionStorage.clearAllPosSessionStorage();
   tokenStorage.clearTokens();
@@ -118,7 +123,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesOrdersPage & SalesOrderDetailPage', () => {
-  it('enforces Cloud read-only mode and Pharmacist read-only mode without New Draft controls', async () => {
+  it('enforces Cloud read-only mode, grants BranchLocal Pharmacist POS write controls, and shows read-only notice when sales:write is missing', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
 
@@ -132,15 +137,57 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     cleanup();
 
-    // Pharmacist on BranchLocal is also read-only (lacks sales:write)
-    await seedUserSession(
+    // Pharmacist on BranchLocal has sales:write and full POS write parity
+    const pharmacist = await seedUserSession(
       PHARMACIST_MOCK_USER,
       'BranchLocal',
       MOCK_BRANCH_IDS.DOWNTOWN
     );
+    expect(pharmacist.scopes).toContain('sales:write');
     renderSalesRoutes();
-    expect(await screen.findByText(/sales:write is required/i)).toBeTruthy();
+    expect(await screen.findByText('POS-MED-DT-0003')).toBeTruthy();
+    expect(screen.queryByText(/Read-only sales orders/i)).toBeNull();
+    expect(screen.queryByText(/sales:write is required/i)).toBeNull();
+    expect(screen.getByRole('button', { name: /^New Draft$/i })).toBeTruthy();
+    expect(
+      screen.getByRole('tab', { name: /New Draft \/ POS Cart/i })
+    ).toBeTruthy();
+
+    cleanup();
+
+    // Pharmacist on BranchLocal also gets full draft edit/checkout/cancel controls on detail route
+    renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+    expect(
+      await screen.findByRole('heading', { name: 'POS-MED-DT-0003' })
+    ).toBeTruthy();
+    expect(screen.queryByText(/Draft is read-only/i)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Save Line Changes/i })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Proceed to Cash Checkout/i })
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Cancel Draft/i })).toBeTruthy();
+
+    cleanup();
+
+    // Dedicated check: an actor on BranchLocal genuinely lacking sales:write sees read-only notice
+    useAuthStore.setState({
+      currentUser: {
+        ...pharmacist,
+        scopes: ['inventory:read', 'inventory:write', 'sales:read'],
+      },
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    renderSalesRoutes();
+    expect(await screen.findByText(/Read-only sales orders/i)).toBeTruthy();
+    expect(screen.getByText(/sales:write is required/i)).toBeTruthy();
     expect(screen.queryByRole('tab', { name: /New Draft/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /New Draft/i })).toBeNull();
   });
 
   it('supports loading skeleton, error retry, Orders History filters, empty state, and 1-based pagination', async () => {
@@ -324,6 +371,33 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     ];
 
     server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const search =
+          new URL(request.url).searchParams
+            .get('search')
+            ?.trim()
+            .toLowerCase() ?? '';
+        const activeItems = INITIAL_PRODUCTS.filter((p) => {
+          if (!p.is_active) return false;
+          if (!search) return true;
+          return (
+            p.name.toLowerCase().includes(search) ||
+            p.sku.toLowerCase().includes(search) ||
+            (p.barcode ?? '').toLowerCase().includes(search)
+          );
+        }).map((item) =>
+          item.product_id === MOCK_PRODUCT_IDS.AUGMENTIN_1G
+            ? { ...item, uoms: [] }
+            : item
+        );
+        return HttpResponse.json({
+          items: activeItems,
+          page: 1,
+          page_size: 20,
+          total_count: activeItems.length,
+          next_cursor: null,
+        });
+      }),
       http.get(`*/api/v1/products/${MOCK_PRODUCT_IDS.AUGMENTIN_1G}/uoms`, () =>
         HttpResponse.json(mixedUoms)
       )
@@ -363,10 +437,12 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(optionTexts.join(' ')).not.toContain('Unpriced Tablet');
     expect(optionTexts.join(' ')).not.toContain('Archived Pack');
 
-    const qtyInput = screen.getByLabelText(/^Quantity$/i);
+    const qtyInput = screen.getByLabelText(
+      /^Quantity for Augmentin 1g Film-Coated Tablets$/i
+    );
     await user.clear(qtyInput);
     await user.type(qtyInput, '2');
-    await user.click(screen.getByRole('button', { name: /Add line/i }));
+    await user.click(screen.getByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
     expect(screen.queryByText(/276\.00 EGP/)).toBeNull();
@@ -486,7 +562,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     });
     expect(selectButtons.length).toBeGreaterThan(0);
     await user.click(selectButtons[0]!);
-    await user.click(await screen.findByRole('button', { name: /Add line/i }));
+    await user.click(await screen.findByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
     // Switch active branch -> cart clears & history switches cleanly without stale Downtown rows
@@ -840,7 +916,16 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
               releaseCatalogGate = resolve;
             });
           }
-          return undefined;
+          const activeItems = INITIAL_PRODUCTS.filter((p) => p.is_active).map(
+            (item) => ({ ...item, uoms: [] })
+          );
+          return HttpResponse.json({
+            items: activeItems,
+            page: 1,
+            page_size: 20,
+            total_count: activeItems.length,
+            next_cursor: null,
+          });
         }),
         http.get(
           `*/api/v1/products/${MOCK_PRODUCT_IDS.AUGMENTIN_1G}/uoms`,
@@ -943,8 +1028,8 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       );
       expect(augmentinSelect.textContent).toContain('Box of 14 (BOX)');
 
-      // Switch to Panadol whose /uoms is delayed (>=150ms):
-      // 1) Augmentin's UOMs MUST vanish immediately and NEVER be displayed for Panadol
+      // Stage Panadol alongside Augmentin; Panadol's /uoms is delayed (>=150ms):
+      // 1) Panadol's row never displays Augmentin's UOMs
       // 2) No skeleton before 150ms; Loading product units skeleton appears at >=150ms
       await user.click(
         within(panadolItem).getByRole('button', { name: /^Select$/i })
@@ -952,10 +1037,6 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await waitFor(() => {
         expect(sawPanadolUoms).toBe(true);
       });
-      expect(screen.queryByText(/Box of 14 \(BOX\)/i)).toBeNull();
-      expect(
-        screen.queryByLabelText(/Sellable unit for Augmentin/i)
-      ).toBeNull();
       expect(
         screen.queryByRole('status', { name: 'Loading product units' })
       ).toBeNull();
@@ -966,7 +1047,6 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       expect(
         screen.getByRole('status', { name: 'Loading product units' })
       ).toBeTruthy();
-      expect(screen.queryByText(/Box of 14 \(BOX\)/i)).toBeNull();
 
       await act(async () => {
         releasePanadolUoms?.();
@@ -976,8 +1056,189 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       );
       expect(panadolSelect.textContent).toContain('Panadol Box 24 (BOX)');
       expect(panadolSelect.textContent).not.toContain('Box of 14');
+      expect(
+        screen.getByLabelText(
+          /Sellable unit for Augmentin 1g Film-Coated Tablets/i
+        ).textContent
+      ).toContain('Box of 14 (BOX)');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('supports multi-select staging queue with BOX default, auto-clear & refocus, inline Clear button, and always-on GS1 DataMatrix burst scan', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+
+    const resolvedQueries: Array<{
+      code: string | null;
+      branchId: string | null;
+    }> = [];
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', async ({ request }) => {
+        const url = new URL(request.url);
+        resolvedQueries.push({
+          code: url.searchParams.get('code'),
+          branchId: url.searchParams.get('branch_id'),
+        });
+        return undefined;
+      })
+    );
+
+    renderSalesRoutes();
+    await user.click(
+      await screen.findByRole('tab', { name: /New Draft \/ POS Cart/i })
+    );
+
+    const searchInput = screen.getByLabelText(/Search catalog/i);
+    expect(searchInput.getAttribute('data-barcode-input')).toBe('true');
+
+    // Inline x Clear button appears when typing and refocuses input on click
+    await user.type(searchInput, 'Augmentin');
+    const clearSearchBtn = screen.getByRole('button', {
+      name: /Clear search/i,
+    });
+    await user.click(clearSearchBtn);
+    expect(searchInput instanceof HTMLInputElement && searchInput.value).toBe(
+      ''
+    );
+    expect(document.activeElement).toBe(searchInput);
+
+    // Search and select Augmentin -> enqueued with smart default BOX (not TAB), search auto-cleared & refocused
+    await user.type(searchInput, 'MED-AUG-1000');
+    await waitFor(() => {
+      const list = screen.getByRole('list', { name: /Catalog products/i });
+      expect(within(list).queryByText(/Panadol Extra 500mg/i)).toBeNull();
+    });
+    const list = screen.getByRole('list', { name: /Catalog products/i });
+    await user.click(within(list).getByRole('button', { name: /^Select$/i }));
+
+    expect(searchInput instanceof HTMLInputElement && searchInput.value).toBe(
+      ''
+    );
+    expect(document.activeElement).toBe(searchInput);
+    expect(
+      screen.getByRole('heading', { name: /Selected Drugs Queue/i })
+    ).toBeTruthy();
+
+    const augSelect = screen.getByLabelText(
+      /Sellable unit for Augmentin 1g Film-Coated Tablets/i
+    );
+    expect(augSelect instanceof HTMLSelectElement && augSelect.value).toBe(
+      MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
+    );
+
+    // Re-selecting Augmentin increments qty to 2 without duplicating row
+    await user.click(
+      within(
+        screen
+          .getByRole('list', { name: /Catalog products/i })
+          .querySelectorAll('li')[0]!
+      ).getByRole('button', { name: /^Select$/i })
+    );
+    const augQty = screen.getByLabelText(
+      /^Quantity for Augmentin 1g Film-Coated Tablets$/i
+    );
+    expect(augQty instanceof HTMLInputElement && augQty.value).toBe('2');
+
+    // Always-on GS1 DataMatrix burst scan (< 50ms + Enter) enqueues Panadol with GS1 badge & BOX UOM
+    const panadolGs1 =
+      ']C117280200010622100100002610MEDCARE-PAN-01\u001D21SN-LEAP';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => {
+        for (let i = 0; i < panadolGs1.length; i += 1) {
+          if (i > 0) vi.advanceTimersByTime(10);
+          searchInput.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: panadolGs1[i],
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+        }
+        vi.advanceTimersByTime(10);
+        searchInput.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(
+      await screen.findByText(/GS1 · Lot MEDCARE-PAN-01 · Exp 2027-03-31/i)
+    ).toBeTruthy();
+    expect(resolvedQueries[0]).toEqual({
+      code: panadolGs1,
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    expect(searchInput instanceof HTMLInputElement && searchInput.value).toBe(
+      ''
+    );
+    expect(document.activeElement).toBe(searchInput);
+
+    // Unmatched barcode scan shows warning toast WITHOUT clearing staged items
+    const unknownBurst = ']d20199999999999999';
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      act(() => {
+        for (let i = 0; i < unknownBurst.length; i += 1) {
+          if (i > 0) vi.advanceTimersByTime(10);
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key: unknownBurst[i],
+              bubbles: true,
+              cancelable: true,
+            })
+          );
+        }
+        vi.advanceTimersByTime(10);
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(
+      await screen.findByText(/No active product matched scanned barcode/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Quantity for Augmentin 1g Film-Coated Tablets$/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Quantity for Panadol Extra 500mg$/i)
+    ).toBeTruthy();
+
+    // Add All to Order commits both products to POS cart and clears staging queue
+    await user.click(screen.getByRole('button', { name: /Add All to Order/i }));
+    expect(
+      screen.queryByRole('heading', { name: /Selected Drugs Queue/i })
+    ).toBeNull();
+    expect(useCartStore.getState().items).toHaveLength(2);
+    expect(useCartStore.getState().items[0]).toMatchObject({
+      productId: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      productUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+      quantity: 2,
+    });
+    expect(useCartStore.getState().items[1]).toMatchObject({
+      productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+      productUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+      quantity: 1,
+    });
   });
 });

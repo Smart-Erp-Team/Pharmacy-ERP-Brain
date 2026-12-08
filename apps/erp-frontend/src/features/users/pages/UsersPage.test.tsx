@@ -1475,4 +1475,122 @@ describe('UsersPage', () => {
     ).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
   });
+
+  it('auto-selects and locks the employee home branch on ASSIGNED scope, allows toggling extra branches, updates on employee switch, and submits locked + extra branches', async () => {
+    const user = userEvent.setup();
+    const LAYLA_EMPLOYEE_ID = '11111111-3333-4111-8111-000000000005';
+    const capturedPayloads: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.get('*/api/v1/employees', () =>
+        HttpResponse.json({
+          items: [
+            ...INITIAL_EMPLOYEES,
+            {
+              ...INITIAL_EMPLOYEES[2],
+              employee_id: LAYLA_EMPLOYEE_ID,
+              branch_id: MED_ALX_ID,
+              employee_no: 'EMP-005',
+              full_name: 'Layla Mansour',
+              email: 'layla.mansour@medcare.test',
+              is_active: true,
+            },
+          ],
+          page: 1,
+          page_size: 200,
+          total_count: INITIAL_EMPLOYEES.length + 1,
+          next_cursor: null,
+        })
+      ),
+      http.post('*/api/v1/users', async ({ request }) => {
+        const body: unknown = await request.json().catch(() => null);
+        if (isRecord(body)) {
+          capturedPayloads.push(body);
+        }
+        return HttpResponse.json(
+          {
+            user_id: '11111111-4444-4111-8111-000000000055',
+            employee_id: LAYLA_EMPLOYEE_ID,
+            organization_id: ORGANIZATION_ID,
+            username: 'ph.layla@medcare.test',
+            role: 'Pharmacist',
+            branch_scope: 'ASSIGNED',
+            branch_ids: [MED_ALX_ID, MED_DT_ID],
+            is_active: true,
+            access_failed_count: 0,
+            lockout_end: null,
+            last_login_at: null,
+          },
+          { status: 201 }
+        );
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+    await screen.findByText('admin@medcare.test');
+
+    await user.click(screen.getByRole('button', { name: 'Add user' }));
+    const dialog = screen.getByRole('dialog');
+    const employeeSelect = within(dialog).getByLabelText('Employee');
+    await waitFor(() => {
+      expect(employeeSelect.hasAttribute('disabled')).toBe(false);
+    });
+
+    // 1. Select Karim (home branch MED-DT): MED-DT auto-selected, disabled, and labeled "Home Branch (Required)"
+    await user.selectOptions(employeeSelect, KARIM_EMPLOYEE_ID);
+    const dtChip = await within(dialog).findByRole('button', {
+      name: /MED-DT/i,
+    });
+    const alxChip = within(dialog).getByRole('button', { name: /MED-ALX/i });
+
+    await waitFor(() => {
+      expect(dtChip.getAttribute('aria-pressed')).toBe('true');
+      expect(dtChip.hasAttribute('disabled')).toBe(true);
+    });
+    expect(within(dtChip).getByText('Home Branch (Required)')).toBeDefined();
+    expect(within(alxChip).queryByText('Home Branch (Required)')).toBeNull();
+    expect(alxChip.hasAttribute('disabled')).toBe(false);
+    expect(alxChip.getAttribute('aria-pressed')).toBe('false');
+
+    // Clicking locked home branch cannot uncheck it; extra branch can be checked and unchecked freely
+    await user.click(dtChip);
+    expect(dtChip.getAttribute('aria-pressed')).toBe('true');
+    await user.click(alxChip);
+    expect(alxChip.getAttribute('aria-pressed')).toBe('true');
+    await user.click(alxChip);
+    expect(alxChip.getAttribute('aria-pressed')).toBe('false');
+
+    // 2. Switch to Layla (home branch MED-ALX): MED-ALX becomes auto-selected & locked, MED-DT unlocks
+    await user.selectOptions(employeeSelect, LAYLA_EMPLOYEE_ID);
+    await waitFor(() => {
+      expect(alxChip.getAttribute('aria-pressed')).toBe('true');
+      expect(alxChip.hasAttribute('disabled')).toBe(true);
+      expect(dtChip.hasAttribute('disabled')).toBe(false);
+    });
+    expect(within(alxChip).getByText('Home Branch (Required)')).toBeDefined();
+    expect(within(dtChip).queryByText('Home Branch (Required)')).toBeNull();
+    expect(dtChip.getAttribute('aria-pressed')).toBe('false');
+
+    // 3. Add MED-DT as extra branch and submit -> POST payload contains locked home branch + extra branch
+    await user.click(dtChip);
+    expect(dtChip.getAttribute('aria-pressed')).toBe('true');
+    await user.type(
+      within(dialog).getByLabelText('Username'),
+      'ph.layla@medcare.test'
+    );
+    await user.type(within(dialog).getByLabelText('Password'), 'StrongPass12!');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Create user' })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(capturedPayloads).toHaveLength(1);
+    expect(capturedPayloads[0]).toMatchObject({
+      employee_id: LAYLA_EMPLOYEE_ID,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MED_ALX_ID, MED_DT_ID],
+    });
+  });
 });

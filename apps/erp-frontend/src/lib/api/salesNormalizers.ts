@@ -20,10 +20,12 @@
 import type {
   NormalizedCompletedSaleLine,
   NormalizedCompleteSalesOrderResult,
+  NormalizedEligibleReturnApprover,
   NormalizedSalesInvoice,
   NormalizedSalesInvoiceLine,
   NormalizedSalesInvoicePaymentSummary,
   NormalizedSalesInvoiceRefundSummary,
+  NormalizedSalesInvoicesSummary,
   NormalizedSalesInvoiceSummary,
   NormalizedSalesOrder,
   NormalizedSalesOrderLine,
@@ -56,6 +58,7 @@ import {
 import {
   ContractValidationError,
   isPlainRecord,
+  isUserRole,
   requireArray,
   requireEnum,
   requireInteger,
@@ -67,10 +70,12 @@ import {
 export type {
   NormalizedCompletedSaleLine,
   NormalizedCompleteSalesOrderResult,
+  NormalizedEligibleReturnApprover,
   NormalizedSalesInvoice,
   NormalizedSalesInvoiceLine,
   NormalizedSalesInvoicePaymentSummary,
   NormalizedSalesInvoiceRefundSummary,
+  NormalizedSalesInvoicesSummary,
   NormalizedSalesInvoiceSummary,
   NormalizedSalesOrder,
   NormalizedSalesOrderLine,
@@ -741,9 +746,79 @@ export function normalizeSalesInvoiceSummary(
   };
 }
 
+/**
+ * Validates and normalizes a `SalesInvoicesSummaryDto`
+ * (`GET /sales-invoices/summary`).
+ */
+export function normalizeSalesInvoicesSummary(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSalesInvoicesSummary {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SalesInvoicesSummaryDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  return {
+    currency_code: requireString(raw, 'currency_code', endpoint),
+    invoice_count: requireInteger(raw, 'invoice_count', endpoint),
+    gross_sales: requireNumber(raw, 'gross_sales', endpoint),
+    total_subtotal: requireNumber(raw, 'total_subtotal', endpoint),
+    total_discount: requireNumber(raw, 'total_discount', endpoint),
+    total_tax: requireNumber(raw, 'total_tax', endpoint),
+    total_paid: requireNumber(raw, 'total_paid', endpoint),
+    total_refunded: requireNumber(raw, 'total_refunded', endpoint),
+    net_sales: requireNumber(raw, 'net_sales', endpoint),
+    returns_count: requireInteger(raw, 'returns_count', endpoint),
+    pending_refund_returns_count: requireInteger(
+      raw,
+      'pending_refund_returns_count',
+      endpoint
+    ),
+    pending_refund_amount: requireNumber(
+      raw,
+      'pending_refund_amount',
+      endpoint
+    ),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Sales Return & Refund DTO normalizers
 // ---------------------------------------------------------------------------
+
+/**
+ * Validates and normalizes an `EligibleReturnApproverDto`
+ * (`GET /sales-returns/eligible-approvers` array items).
+ */
+export function normalizeEligibleReturnApprover(
+  raw: unknown,
+  endpoint?: string
+): NormalizedEligibleReturnApprover {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'EligibleReturnApproverDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  return {
+    employee_id: requireString(raw, 'employee_id', endpoint),
+    full_name: requireString(raw, 'full_name', endpoint),
+    role: requireEnum(raw, 'role', isUserRole, endpoint),
+    job_title: requireString(raw, 'job_title', endpoint),
+  };
+}
 
 /**
  * Validates and normalizes a `SalesReturnLineDto`

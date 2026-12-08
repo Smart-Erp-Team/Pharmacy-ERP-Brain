@@ -17,6 +17,9 @@ import {
   ApiClientError,
   apiClient,
   createTraceparent,
+  normalizeApiBaseUrl,
+  resolveApiBaseUrl,
+  syncApiClientBaseUrl,
 } from '../lib/api/client';
 import { IDEMPOTENCY_KEY_HEADER } from '../lib/api/idempotency';
 import {
@@ -64,7 +67,10 @@ afterEach(() => {
   resetMockBranches();
   registerSessionEndHandler(null);
   registerSessionUserUpdatedHandler(null);
-  tokenStorage.clearTokens();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 afterAll(() => server.close());
@@ -818,5 +824,288 @@ describe('MSW mandatory Idempotency-Key enforcement on branch mutations (Audit #
       }
     );
     expect(oversizedHeaderResponse.status).toBe(422);
+  });
+});
+
+describe('Dual-node baseURL resolution, local-node transport rules & Retry-After extraction', () => {
+  it('normalizeApiBaseUrl appends /api/v1 idempotently and strips trailing slashes', () => {
+    expect(normalizeApiBaseUrl('http://localhost:5002')).toBe(
+      'http://localhost:5002/api/v1'
+    );
+    expect(normalizeApiBaseUrl('http://localhost:5002/')).toBe(
+      'http://localhost:5002/api/v1'
+    );
+    expect(normalizeApiBaseUrl('http://localhost:5002/api/v1/')).toBe(
+      'http://localhost:5002/api/v1'
+    );
+    expect(normalizeApiBaseUrl('/api/v1/')).toBe('/api/v1');
+    expect(normalizeApiBaseUrl('  ')).toBe('/api/v1');
+  });
+
+  it('resolveApiBaseUrl resolves cloud and branchLocal defaults and environment overrides', () => {
+    expect(resolveApiBaseUrl('branchLocal')).toBe(
+      'http://localhost:5002/api/v1'
+    );
+
+    vi.stubEnv('VITE_LOCAL_API_URL', 'http://127.0.0.1:6002/');
+    expect(resolveApiBaseUrl('branchLocal')).toBe(
+      'http://127.0.0.1:6002/api/v1'
+    );
+
+    vi.stubEnv('VITE_CLOUD_API_URL', 'https://cloud.medcare.test');
+    expect(resolveApiBaseUrl('cloud')).toBe(
+      'https://cloud.medcare.test/api/v1'
+    );
+
+    vi.stubEnv('VITE_CLOUD_API_URL', '');
+    vi.stubEnv('VITE_API_BASE_URL', 'https://legacy.medcare.test/api/v1/');
+    expect(resolveApiBaseUrl('cloud')).toBe(
+      'https://legacy.medcare.test/api/v1'
+    );
+
+    vi.stubEnv('VITE_API_BASE_URL', '');
+    vi.stubEnv('VITE_ENABLE_MSW', 'false');
+    expect(resolveApiBaseUrl('cloud')).toBe('http://localhost:5001/api/v1');
+  });
+
+  it('routes requests and 401 refresh calls to the active node baseURL while preserving explicit per-request baseURL', async () => {
+    let localStatusCalled = false;
+    let localRefreshCalled = false;
+    let customOverrideCalled = false;
+
+    server.use(
+      http.get('http://localhost:5002/api/v1/local-node/status', () => {
+        localStatusCalled = true;
+        return HttpResponse.json({
+          runtime_mode: 'BranchLocal',
+          is_enrolled: false,
+          organization_id: null,
+          branch_id: null,
+          branch_code: null,
+          branch_name: null,
+          cloud_base_url: null,
+          last_bootstrap_at: null,
+          pending_outbox_count: 0,
+        });
+      }),
+      http.get(
+        'http://localhost:5002/api/v1/protected-local',
+        ({ request }) => {
+          if (
+            request.headers.get('Authorization') ===
+            `Bearer ${ROTATED_ACCESS_TOKEN}`
+          ) {
+            return HttpResponse.json({ ok: true });
+          }
+          return unauthorized();
+        }
+      ),
+      http.post('http://localhost:5002/api/v1/auth/refresh', () => {
+        localRefreshCalled = true;
+        return HttpResponse.json({
+          ...authTokenPair,
+          access_token: ROTATED_ACCESS_TOKEN,
+          refresh_token: ROTATED_REFRESH_TOKEN,
+        });
+      }),
+      http.get('http://custom.local:7000/api/v1/ping', () => {
+        customOverrideCalled = true;
+        return HttpResponse.json({ pong: true });
+      })
+    );
+
+    tokenStorage.setActiveNode('branchLocal');
+    tokenStorage.setTokens(
+      'stale_local_access',
+      'valid_local_refresh',
+      'branchLocal'
+    );
+
+    await apiClient.get('/local-node/status');
+    expect(localStatusCalled).toBe(true);
+
+    const protectedRes = await apiClient.get<{ ok: boolean }>(
+      '/protected-local'
+    );
+    expect(protectedRes.data.ok).toBe(true);
+    expect(localRefreshCalled).toBe(true);
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe(
+      ROTATED_ACCESS_TOKEN
+    );
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+
+    const customRes = await apiClient.get<{ pong: boolean }>('/ping', {
+      baseURL: 'http://custom.local:7000/api/v1',
+    });
+    expect(customRes.data.pong).toBe(true);
+    expect(customOverrideCalled).toBe(true);
+  });
+
+  it('bypasses 401 refresh on POST /local-node/activate and exempts local-node endpoints from Idempotency-Key', async () => {
+    let refreshCalls = 0;
+    const capturedIdempotency: Record<string, string | null> = {};
+    const sessionEndHandler = vi.fn();
+    registerSessionEndHandler(sessionEndHandler);
+
+    server.use(
+      http.post(
+        'http://localhost:5002/api/v1/local-node/activate',
+        ({ request }) => {
+          capturedIdempotency.activate = request.headers.get(
+            IDEMPOTENCY_KEY_HEADER
+          );
+          return HttpResponse.json(
+            errorEnvelope(
+              'UNAUTHORIZED',
+              'Enrollment token is invalid or expired.',
+              'trace-activate-401'
+            ),
+            { status: 401 }
+          );
+        }
+      ),
+      http.post(
+        'http://localhost:5002/api/v1/local-node/sync-now',
+        ({ request }) => {
+          capturedIdempotency.syncNow = request.headers.get(
+            IDEMPOTENCY_KEY_HEADER
+          );
+          return HttpResponse.json({
+            executed: true,
+            synced_operations_count: 0,
+            conflict_halted: false,
+            pull_pages_applied: 0,
+            bootstrap_applied: false,
+            had_transient_failure: false,
+            pending_outbox_count: 0,
+          });
+        }
+      ),
+      http.post(
+        'http://localhost:5002/api/v1/local-node/reset',
+        ({ request }) => {
+          capturedIdempotency.reset = request.headers.get(
+            IDEMPOTENCY_KEY_HEADER
+          );
+          return HttpResponse.json({
+            reset: true,
+            is_enrolled: false,
+            message: 'Reset completed.',
+          });
+        }
+      ),
+      http.post('http://localhost:5002/api/v1/auth/refresh', () => {
+        refreshCalls += 1;
+        return HttpResponse.json(authTokenPair);
+      })
+    );
+
+    tokenStorage.setActiveNode('branchLocal');
+
+    await expect(
+      apiClient.post('/local-node/activate', { token: 'invalid-token' })
+    ).rejects.toMatchObject({
+      name: 'ApiClientError',
+      status: 401,
+      code: 'UNAUTHORIZED',
+      trace_id: 'trace-activate-401',
+    });
+
+    await apiClient.post('/local-node/sync-now');
+    await apiClient.post('/local-node/reset');
+
+    expect(refreshCalls).toBe(0);
+    expect(sessionEndHandler).not.toHaveBeenCalled();
+    expect(capturedIdempotency.activate).toBeNull();
+    expect(capturedIdempotency.syncNow).toBeNull();
+    expect(capturedIdempotency.reset).toBeNull();
+  });
+
+  it('extracts retryAfterSeconds from Retry-After header, retry_after_seconds detail, and lockout_end timestamp', async () => {
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          errorEnvelope('UNAUTHORIZED', 'Account locked.', 'trace-lock-hdr'),
+          {
+            status: 429,
+            headers: { 'Retry-After': '120' },
+          }
+        )
+      )
+    );
+
+    await expect(
+      apiClient.post('/auth/login', {
+        organization_code: 'MEDCARE',
+        username: 'admin@medcare.test',
+        password: 'wrong',
+      })
+    ).rejects.toMatchObject({
+      name: 'ApiClientError',
+      status: 429,
+      retryAfterSeconds: 120,
+    });
+
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Account temporarily locked.',
+              details: [{ field: 'retry_after_seconds', issue: '45' }],
+              trace_id: 'trace-lock-detail',
+            },
+          },
+          { status: 401 }
+        )
+      )
+    );
+
+    await expect(
+      apiClient.post('/auth/login', {
+        organization_code: 'MEDCARE',
+        username: 'admin@medcare.test',
+        password: 'wrong',
+      })
+    ).rejects.toMatchObject({
+      name: 'ApiClientError',
+      status: 401,
+      retryAfterSeconds: 45,
+    });
+
+    const futureLockoutIso = new Date(Date.now() + 90_000).toISOString();
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Locked until future timestamp.',
+              details: [{ field: 'lockout_end', issue: futureLockoutIso }],
+              trace_id: 'trace-lock-iso',
+            },
+          },
+          { status: 401 }
+        )
+      )
+    );
+
+    let capturedError: unknown;
+    try {
+      await apiClient.post('/auth/login', {
+        organization_code: 'MEDCARE',
+        username: 'admin@medcare.test',
+        password: 'wrong',
+      });
+    } catch (error: unknown) {
+      capturedError = error;
+    }
+
+    expect(capturedError).toBeInstanceOf(ApiClientError);
+    if (capturedError instanceof ApiClientError) {
+      expect(capturedError.retryAfterSeconds).toBeGreaterThanOrEqual(85);
+      expect(capturedError.retryAfterSeconds).toBeLessThanOrEqual(92);
+    }
   });
 });

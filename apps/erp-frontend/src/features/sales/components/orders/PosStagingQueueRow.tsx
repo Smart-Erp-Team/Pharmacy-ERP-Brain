@@ -1,0 +1,148 @@
+import { Minus, Plus, X } from 'lucide-react';
+import { Alert } from '../../../../components/ui/Alert';
+import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
+import { Input } from '../../../../components/ui/Input';
+import { Select } from '../../../../components/ui/Select';
+import { Skeleton } from '../../../../components/ui/Skeleton';
+import {
+  useStagingRowController,
+  type PosStagedQueueItem,
+  type PosStagingQueueActions,
+} from '../../hooks/usePosStagingQueue';
+import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
+
+export interface PosStagingQueueRowProps {
+  item: PosStagedQueueItem;
+  currencyCode?: string;
+  actions: PosStagingQueueActions;
+  onCommitRow: (queueItemId: string, line: PickedCatalogLineInput) => void;
+}
+
+export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
+  const row = useStagingRowController(props);
+  const removeBtn = (
+    <Button
+      variant="ghost"
+      aria-label={`Remove ${row.product.name} from queue`}
+      onClick={row.onRemove}
+    >
+      <X className="h-4 w-4" aria-hidden="true" />
+    </Button>
+  );
+
+  if (row.isPending) {
+    return (
+      <li className="border-border bg-surface rounded-md border p-3">
+        {row.showSkeleton ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading product units"
+          >
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : (
+          <div aria-busy="true" className="min-h-14" />
+        )}
+      </li>
+    );
+  }
+
+  if (row.alert) {
+    return (
+      <li className="border-border bg-surface rounded-md border p-3">
+        <Alert variant={row.alert.variant} title={row.alert.title}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{row.alert.message}</span>
+            <div className="flex items-center gap-2">
+              {row.alert.canRetry ? (
+                <Button variant="secondary" onClick={row.refetch}>
+                  Retry
+                </Button>
+              ) : null}
+              {removeBtn}
+            </div>
+          </div>
+        </Alert>
+      </li>
+    );
+  }
+
+  return (
+    <li className="border-border bg-surface flex flex-col gap-2.5 rounded-md border p-3">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="flex flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-body text-text font-semibold">
+              {row.product.name}
+            </span>
+            {row.scanBadge ? (
+              <Badge variant="info">{row.scanBadge}</Badge>
+            ) : null}
+          </div>
+          <span className="text-caption text-text-muted">
+            SKU: {row.product.sku}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="secondary"
+            disabled={!row.vm.pickedLine}
+            onClick={row.onCommit}
+          >
+            + Add
+          </Button>
+          {removeBtn}
+        </div>
+      </div>
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-[220px] flex-1">
+          <Select
+            label={`Sellable unit for ${row.product.name}`}
+            value={row.selectedUomId}
+            options={row.vm.uomOptions}
+            onChange={row.onUomChange}
+          />
+        </div>
+        <div className="flex items-end gap-1">
+          <Button
+            variant="secondary"
+            aria-label={`Decrease quantity for ${row.product.name}`}
+            disabled={!row.canDecrement}
+            onClick={row.onDec}
+          >
+            <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+          <div className="w-20">
+            <Input
+              aria-label={`Quantity for ${row.product.name}`}
+              type="number"
+              min={1}
+              step={1}
+              value={row.quantityInput}
+              error={row.vm.isQtyValid ? undefined : 'Qty >= 1'}
+              onChange={row.onQtyChange}
+              onBlur={row.onBlurQty}
+            />
+          </div>
+          <Button
+            variant="secondary"
+            aria-label={`Increase quantity for ${row.product.name}`}
+            onClick={row.onInc}
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        </div>
+        <div className="flex min-w-[150px] flex-col items-end">
+          <span className="text-caption text-text-muted">
+            Unit: {row.vm.unitPriceFormatted}
+          </span>
+          <span className="text-body text-text font-semibold">
+            Est: {row.vm.lineTotalFormatted}
+          </span>
+        </div>
+      </div>
+    </li>
+  );
+}

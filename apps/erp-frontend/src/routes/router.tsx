@@ -15,6 +15,7 @@
  */
 
 import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { LocalNodeBootGuard } from './LocalNodeBootGuard';
 import { ProtectedRoute } from './ProtectedRoute';
 import { PublicOnlyRoute } from './PublicOnlyRoute';
 import { RoleGate } from './RoleGate';
@@ -29,8 +30,10 @@ import {
 } from './paths';
 import { AppShell } from '../layouts/AppShell';
 import { LoginPage } from '../features/auth/pages/LoginPage';
+import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { DashboardPage } from '../features/dashboard/pages/DashboardPage';
 import { BranchesPage } from '../features/branches/pages/BranchesPage';
+import { ActivateBranchPage } from '../features/branches/pages/ActivateBranchPage';
 import { BranchEnrollmentPage } from '../features/branches/pages/BranchEnrollmentPage';
 import { EmployeesPage } from '../features/employees/pages/EmployeesPage';
 import { UsersPage } from '../features/users/pages/UsersPage';
@@ -57,9 +60,17 @@ export const routes: RouteObject[] = [
   {
     path: PATHS.LOGIN,
     element: (
-      <PublicOnlyRoute>
-        <LoginPage />
-      </PublicOnlyRoute>
+      <LocalNodeBootGuard>
+        <PublicOnlyRoute>
+          <LoginPage activateBranchPath={PATHS.ACTIVATE_BRANCH} />
+        </PublicOnlyRoute>
+      </LocalNodeBootGuard>
+    ),
+  },
+  {
+    path: PATHS.ACTIVATE_BRANCH,
+    element: (
+      <ActivateBranchPage loginPath={PATHS.LOGIN} homePath={PATHS.HOME} />
     ),
   },
   {
@@ -70,14 +81,34 @@ export const routes: RouteObject[] = [
   },
   {
     element: (
-      <ProtectedRoute>
-        <AppShell />
-      </ProtectedRoute>
+      <LocalNodeBootGuard>
+        <ProtectedRoute>
+          <AppShell />
+        </ProtectedRoute>
+      </LocalNodeBootGuard>
     ),
     children: [
       {
         path: PATHS.HOME,
-        element: <DashboardPage />,
+        element: (
+          <DashboardPage
+            inventoryPath={PATHS.INVENTORY}
+            salesOrdersPath={PATHS.SALES_ORDERS}
+            salesReturnsPath={PATHS.SALES_RETURNS}
+            salesInvoicesPath={PATHS.SALES_INVOICES}
+            productsPath={PATHS.PRODUCTS}
+          />
+        ),
+      },
+      {
+        path: PATHS.CHANGE_PASSWORD,
+        element: (
+          <RoleGate allowedRoles={ALL_ROLES}>
+            <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+              <ChangePasswordPage loginPath={PATHS.LOGIN} />
+            </RuntimeGate>
+          </RoleGate>
+        ),
       },
       {
         path: PATHS.BRANCHES,
