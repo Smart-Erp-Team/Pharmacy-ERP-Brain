@@ -28,7 +28,9 @@
       "type": "string"
     },
     "feature_set_version": {
-      "type": "string"
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 32767
     },
     "origin_date": {
       "$ref": "../common/defs.schema.json#/$defs/business_date"

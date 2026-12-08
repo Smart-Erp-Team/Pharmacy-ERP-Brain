@@ -116,7 +116,7 @@ jobs:
 
       - name: brain/ports.py is the recorded copy of contracts/internal/brain_ports.py (D-6b)
         working-directory: apps/brain
-        run: echo "601ed1434814b05e15b5f9b3f4d6e8eb9e4cbfc9b32d261f099998a98156152e  brain/ports.py" | sha256sum -c -
+        run: echo "b828700b6c1d85b7b0951fe17f5462f0b759797fcacb59b391816227ed4723de  brain/ports.py" | sha256sum -c -
 
       - name: CI-only role and CREATEROLE never appear in deployment configuration
         working-directory: .

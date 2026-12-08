@@ -639,7 +639,7 @@ COMMENT ON COLUMN intel.forecast.interval_method IS 'How bounds were produced: q
 COMMENT ON COLUMN intel.forecast.interval_coverage IS 'Nominal coverage of [lower, upper], e.g. 0.800 for P10-P90.';
 COMMENT ON COLUMN intel.forecast.feature_set_version IS 'Feature definition version used.';
 COMMENT ON COLUMN intel.forecast.inputs_max_updated_at IS 'max(sales_fact.updated_at) of the inputs (reproducibility fingerprint).';
-COMMENT ON COLUMN intel.forecast.quality_flags IS 'Data-quality flags, e.g. gap_filled, sparse_history, outlier_winsorised.';
+COMMENT ON COLUMN intel.forecast.quality_flags IS 'Data-quality flags, a subset of: cold_start, censored_by_stockout, incomplete_history, fallback_model, stale_inputs (forecast.schema.json).';
 COMMENT ON COLUMN intel.forecast.factors IS 'Explainability factors[] (e.g. ''7-day mean 22 percent above 28-day mean'').';
 COMMENT ON COLUMN intel.forecast.trace_id IS 'W3C trace-id (32 lowercase hex) linking the work to the originating request/job.';
 COMMENT ON COLUMN intel.forecast.created_at IS 'Row creation time (UTC).';

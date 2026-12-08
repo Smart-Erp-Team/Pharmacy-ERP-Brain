@@ -1039,7 +1039,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | `interval_coverage` | `NUMERIC(4,3)` | yes |  |  | Nominal coverage of [lower, upper], e.g. 0.800 for P10-P90. |
 | `feature_set_version` | `SMALLINT` | yes |  |  | Feature definition version used. |
 | `inputs_max_updated_at` | `TIMESTAMPTZ` | yes |  |  | max(sales_fact.updated_at) of the inputs (reproducibility fingerprint). |
-| `quality_flags` | `TEXT[]` | no | `'{}'::text[]` |  | Data-quality flags, e.g. gap_filled, sparse_history, outlier_winsorised. |
+| `quality_flags` | `TEXT[]` | no | `'{}'::text[]` |  | Data-quality flags, a subset of: cold_start, censored_by_stockout, incomplete_history, fallback_model, stale_inputs (forecast.schema.json). |
 | `factors` | `JSONB` | no | `'[]'::jsonb` |  | Explainability factors[] (e.g. '7-day mean 22% above 28-day mean'). |
 | `trace_id` | `CHAR(32)` | yes |  |  | W3C trace-id (32 lowercase hex) linking the work to the originating request/job. |
 | `created_at` | `TIMESTAMPTZ` | no | `now()` |  | Row creation time (UTC). |

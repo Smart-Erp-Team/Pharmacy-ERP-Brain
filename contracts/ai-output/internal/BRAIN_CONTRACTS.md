@@ -1,4 +1,4 @@
-# Brain layer contracts (internal): v1.2.0-proposed
+# Brain layer contracts (internal): v1.3.0-proposed
 
 **Date:** 21 Oct 2026. **Owner:** Ibrahim (contracts kit owner, D-02). **Status:** proposed; becomes v1.0.0 with the rest of `contracts/` once the owners in `CODEOWNERS` approve.
 
@@ -27,6 +27,15 @@ This file covers everything **inside** the Brain that the wire contracts in `con
 > calculation's). Its `safety_stock` rule records the method, z (`service_level_z`) and `safety_stock_days` used, so
 > an empty `sigma_daily` is explained and the safety stock can be recomputed (D-55). Fixtures:
 > `reorder_rule_negative_stock.json` and `negative_stock_insight.json` under `fixtures/valid/brain/`.
+>
+> **v1.3 (8 Dec 2026): feature builder sync (BB-09).** `brain_ports.py` is again the source of `brain/ports.py`, with
+> two additive changes the feature builder introduced: (1) `DailyObservation.updated_at: datetime | None = None`, the
+> `sales_fact.updated_at` of the row, used for the feature freshness fingerprint (`inputs_max_updated_at`); (2)
+> `FeatureBuilder.build` takes keyword-only arguments after `dates`: `tenant_id`, `business_today`, `computed_at`,
+> `compute_mode` (`incremental`, `nightly_full` or `backfill`) and the optional `outlier_keys` and
+> `history_days_by_key`. Callers that pass only the positional arguments must now pass the four required keywords.
+> Correction: `forecast.schema.json` `feature_set_version` is an integer from 1 to 32767 (it was a string), matching
+> the `SMALLINT` columns in brain_db and `FEATURE_SET_VERSION = 1`; the `amoxicillin_3d.json` fixture uses `1`.
 
 ---
 
