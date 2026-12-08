@@ -13,7 +13,7 @@ import hashlib
 import json
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any, Dict, List, Literal, Optional, Protocol, Sequence
+from typing import Any, Dict, List, Literal, Optional, Protocol, Sequence, Tuple
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -117,11 +117,12 @@ class FeatureNotAvailable(Exception):
 
 
 class FeatureStore(Protocol):
-    """Documented interface: FeatureStore.get_features(product_id, date). tenant comes from the request context."""
+    """Documented interface: FeatureStore.get_features(branch_id, product_id, date). Feature rows are per branch and
+    product (D-56); batch keys are (branch_id, product_id) pairs. tenant comes from the request context."""
 
-    def get_features(self, product_id: UUID, feature_date: date) -> FeatureVector: ...
-    def get_features_batch(self, product_ids: Sequence[UUID], feature_date: date) -> List[FeatureVector]: ...
-    def get_training_frame(self, product_id: UUID, start: date, end: date) -> List[FeatureVector]:
+    def get_features(self, branch_id: UUID, product_id: UUID, feature_date: date) -> FeatureVector: ...
+    def get_features_batch(self, keys: Sequence[Tuple[UUID, UUID]], feature_date: date) -> List[FeatureVector]: ...
+    def get_training_frame(self, branch_id: UUID, product_id: UUID, start: date, end: date) -> List[FeatureVector]:
         """Rows with y_status in (observed, zero_filled) only; trailing-window features; no row at or after the training cutoff."""
         ...
 

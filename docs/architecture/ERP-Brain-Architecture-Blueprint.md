@@ -952,7 +952,7 @@ Nine people map onto five workstreams. One deliberate staffing call worth statin
 - **Exact tasks:** `event_consumer.py` (Redis Streams consumer group), `canonical_client.py` (HTTP client + retry/backoff), normalization models, feature tables + nightly recompute job, Alembic migrations.
 - **Deliverables:** `brain/app/ingestion/*`, `brain/app/normalization/*`, `brain/app/features/*`, `brain/app/db/*`.
 - **Depends on:** ERP's outbox + `/api/v1/canonical/*` existing (real, from Phase 3 onward) or mocked (from Phase 0).
-- **Interfaces implemented:** `CanonicalClient.get_inventory()/get_sales()/...`, `FeatureStore.get_features(product_id, date)`.
+- **Interfaces implemented:** `CanonicalClient.get_inventory()/get_sales()/...`, `FeatureStore.get_features(branch_id, product_id, date)`.
 - **Must NOT modify:** `erp_db`; Ibrahim's model code (coordinates via the feature-table contract instead).
 - **Definition of Done:** an event published by the ERP is observably reflected in `brain_db` feature tables within the expected latency window, with an integration test proving it.
 - **Testing:** consumer contract tests against `/contracts` fixtures; migration tests in CI.

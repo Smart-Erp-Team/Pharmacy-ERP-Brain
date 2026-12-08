@@ -3,18 +3,25 @@ from __future__ import annotations
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from brain.features.jobs import FeatureJobs
-from brain.ports import RunContext
+from brain.features.jobs import FeatureJobs, FeatureJobSettings
+from brain.ports import RunContext, SeriesKey
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 PRODUCT = UUID("00000000-0000-0000-0000-000000000002")
+BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")
+OTHER_BRANCH = UUID("d0000000-0000-4000-8000-0000000000b2")
+SERIES = SeriesKey(BRANCH, PRODUCT)
+OTHER_SERIES = SeriesKey(OTHER_BRANCH, PRODUCT)
 
 
 class FakeRepository:
     def __init__(self):
         self.watermark = None
         self.written = []
-        self.changes = ([(PRODUCT, date(2026, 12, 5))], datetime(2026, 12, 6, tzinfo=UTC))
+        self.stored = {}
+        self.loads = []
+        self.changes = ([(SERIES, date(2026, 12, 5))], datetime(2026, 12, 6, tzinfo=UTC))
+        self.series = [SERIES]
         self.lock_acquired = True
 
     def try_feature_pipeline_lock(self, ctx, resource):
@@ -26,26 +33,26 @@ class FakeRepository:
     def changed_sales(self, ctx, since, overlap_minutes):
         return self.changes
 
-    def load_build_inputs(self, ctx, product_ids, start, end, business_today):
+    def load_build_inputs(self, ctx, series, start, end, business_today):
+        self.loads.append(list(series))
         return (
             [],
             {},
-            {
-                (product_id, day): 0
-                for product_id in product_ids
-                for day in (start + (end - start) * 0, end)
-            },
+            {(key, day): 0 for key in series for day in (start, end)},
         )
 
     def upsert(self, ctx, rows):
         self.written.extend(rows)
+        for row in rows:
+            key = (row["tenant_id"], row["branch_id"], row["product_id"], row["feature_date"])
+            self.stored[key] = dict(row)
         return len(rows)
 
     def set_feature_watermark(self, ctx, resource, watermark):
         self.watermark = watermark
 
-    def all_product_ids(self, ctx):
-        return [PRODUCT]
+    def all_series_keys(self, ctx):
+        return list(self.series)
 
 
 def context() -> RunContext:
@@ -97,7 +104,7 @@ def test_calendar_recompute_does_not_extend_sales_windows() -> None:
 
 def test_incremental_skips_changes_outside_feature_retention_but_advances_watermark() -> None:
     repo = FakeRepository()
-    repo.changes = ([(PRODUCT, date(2020, 1, 1))], datetime(2020, 1, 2, tzinfo=UTC))
+    repo.changes = ([(SERIES, date(2020, 1, 1))], datetime(2020, 1, 2, tzinfo=UTC))
     result = FeatureJobs(repo).incremental(context())
     assert result.rows_built == 0
     assert result.date_from is None
@@ -111,3 +118,42 @@ def test_feature_jobs_skip_when_the_shared_pipeline_lock_is_held() -> None:
     assert result.status == "skipped_locked"
     assert result.rows_built == 0
     assert repo.watermark is None
+
+
+def test_nightly_full_builds_every_series_it_is_given_in_order() -> None:
+    repo = FakeRepository()
+    repo.series = [SERIES, OTHER_SERIES]
+    result = FeatureJobs(repo).nightly_full(context())
+    built = list(dict.fromkeys((row["branch_id"], row["product_id"]) for row in repo.written))
+    assert built == [(BRANCH, PRODUCT), (OTHER_BRANCH, PRODUCT)]
+    assert result.products_processed == 2
+
+
+def test_incremental_rebuilds_only_the_changed_branch() -> None:
+    repo = FakeRepository()
+    repo.series = [SERIES, OTHER_SERIES]
+    repo.changes = ([(OTHER_SERIES, date(2026, 12, 5))], datetime(2026, 12, 6, tzinfo=UTC))
+    FeatureJobs(repo).incremental(context())
+    assert {row["branch_id"] for row in repo.written} == {OTHER_BRANCH}
+    assert repo.loads == [[OTHER_SERIES]]
+
+
+def test_chunking_splits_series_keys() -> None:
+    repo = FakeRepository()
+    repo.series = [SERIES, OTHER_SERIES]
+    settings = FeatureJobSettings(max_products_per_batch=1)
+    FeatureJobs(repo, settings=settings).backfill(context(), date(2026, 12, 1), date(2026, 12, 1))
+    assert repo.loads == [[SERIES], [OTHER_SERIES]]
+
+
+def test_nightly_full_twice_over_two_branches_writes_the_same_rows_and_no_extra_rows() -> None:
+    repo = FakeRepository()
+    repo.series = [SERIES, OTHER_SERIES]
+    jobs = FeatureJobs(repo)
+    jobs.nightly_full(context())
+    first_written, first_stored = list(repo.written), dict(repo.stored)
+    repo.written.clear()
+    jobs.nightly_full(context())
+    assert repo.written == first_written
+    assert repo.stored == first_stored
+    assert len(repo.stored) == len(first_written)
