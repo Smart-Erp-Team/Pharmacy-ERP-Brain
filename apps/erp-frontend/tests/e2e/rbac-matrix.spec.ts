@@ -36,7 +36,7 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
         branchSel.locator('option', { hasText: code })
       ).toBeAttached();
     }
-    await page.getByRole('link', { name: 'Products' }).click();
+    await page.getByRole('link', { name: 'Products', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Add product' })
     ).toBeVisible();
@@ -103,7 +103,7 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
     const enroll = page.getByRole('link', { name: 'Branch Enrollment' });
     await expect(enroll).toBeHidden();
     await expectReadOnlyBranchesPage(page, 'Read-only mode');
-    await page.getByRole('link', { name: 'Products' }).click();
+    await page.getByRole('link', { name: 'Products', exact: true }).click();
     const cloudNotice = 'Catalog changes require the Cloud deployment.';
     await expect(page.getByText(cloudNotice)).toBeVisible();
     for (const name of ['Add product', 'Add category']) {

@@ -13,7 +13,7 @@ async function fitsViewport(page: Page): Promise<boolean> {
   );
 }
 
-test('renders flat username in Sidebar, MEDCARE + Cloud + MED-DT/MED-ALX in Topbar, and aligns grid at 1280px & 1180px', async ({
+test('renders flat username in Sidebar, MEDCARE + Cloud Hub + MED-DT/MED-ALX in Topbar, and aligns grid at 1280px & 1180px', async ({
   page,
 }) => {
   const errors = trackUncaughtErrors(page);
@@ -25,9 +25,12 @@ test('renders flat username in Sidebar, MEDCARE + Cloud + MED-DT/MED-ALX in Topb
   await expect(sidebar.getByText('admin@medcare.test')).toBeVisible();
   await expect(sidebar.getByText('Admin', { exact: true })).toBeVisible();
   await expect(
+    sidebar.getByRole('link', { name: 'Change password' })
+  ).toBeVisible();
+  await expect(
     topbar.getByText(MEDCARE_ORG_CODE, { exact: true })
   ).toBeVisible();
-  await expect(topbar.getByText('Cloud', { exact: true })).toBeVisible();
+  await expect(topbar.getByText('Cloud Hub', { exact: true })).toBeVisible();
 
   const branchSelect = topbar.getByLabel('Active branch');
   for (const label of [

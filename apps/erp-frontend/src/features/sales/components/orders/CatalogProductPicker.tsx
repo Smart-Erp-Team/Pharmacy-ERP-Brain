@@ -1,16 +1,14 @@
-import { useState, type FormEvent } from 'react';
-import { Search } from 'lucide-react';
+import { useRef } from 'react';
+import { Search, X } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
-import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
-import { useProductsQuery, type Product } from '../../../products';
+import { useCatalogPickerController } from '../../hooks/usePosStagingQueue';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
 import { CatalogProductList } from './CatalogProductList';
-import { CatalogUomSelector } from './CatalogUomSelector';
+import { PosStagingQueue } from './PosStagingQueue';
 
 export interface CatalogProductPickerProps {
   currencyCode?: string;
@@ -21,58 +19,49 @@ export function CatalogProductPicker({
   currencyCode,
   onAddLine,
 }: CatalogProductPickerProps) {
-  const [searchInput, setSearchInput] = useState('');
-  const [flushedSearch, setFlushedSearch] = useState<string | null>(null);
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-
-  const trimmedInput = searchInput.trim();
-  const debouncedSearch = useDebouncedValue(trimmedInput);
-  const activeSearch =
-    flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;
-
-  const productsQuery = useProductsQuery({
-    search: activeSearch || undefined,
-    include_inactive: false,
-    page: 1,
-    page_size: 20,
-  });
-  const showSkeleton = useDelayedLoading(productsQuery.isPending);
-  const isUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
-  const activeProducts = (productsQuery.data?.items ?? []).filter(
-    (product) => product.is_active
-  );
-  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setFlushedSearch(trimmedInput);
-  };
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const picker = useCatalogPickerController(searchInputRef);
 
   return (
     <div className="flex flex-col gap-3">
       <form
-        onSubmit={handleSearchSubmit}
+        onSubmit={picker.handleSearchSubmit}
         className="flex flex-wrap items-end gap-2"
       >
-        <div className="min-w-[240px] flex-1">
+        <div className="relative min-w-[240px] flex-1">
           <Input
+            ref={searchInputRef}
+            data-barcode-input="true"
             label="Search catalog"
-            placeholder="Search by product name, SKU, or barcode..."
+            placeholder="Search by product name, SKU, or scan GS1 barcode..."
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={searchInput}
-            onChange={(event) => {
-              const nextValue = event.target.value;
-              setSearchInput(nextValue);
-              if (flushedSearch !== null && nextValue.trim() !== flushedSearch)
-                setFlushedSearch(null);
-            }}
+            className={picker.searchInput.length > 0 ? 'pr-9' : ''}
+            value={picker.searchInput}
+            onChange={(event) => picker.handleSearchChange(event.target.value)}
           />
+          {picker.searchInput.length > 0 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              aria-label="Clear search"
+              onClick={picker.resetAndFocusSearch}
+              className="absolute right-1 bottom-0.5 !min-h-8 !px-2"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          ) : null}
         </div>
-        <Button type="submit" variant="secondary">
+        <Button
+          type="submit"
+          variant="secondary"
+          isLoading={picker.isResolving}
+        >
           Search
         </Button>
       </form>
 
-      {productsQuery.isPending ? (
-        showSkeleton ? (
+      {picker.productsQuery.isPending ? (
+        picker.showSkeleton ? (
           <div
             role="status"
             aria-busy="true"
@@ -85,40 +74,35 @@ export function CatalogProductPicker({
         ) : (
           <div aria-busy="true" className="min-h-24" />
         )
-      ) : productsQuery.isError ? (
+      ) : picker.productsQuery.isError ? (
         <Alert variant="danger" title="Catalog search failed">
           <div className="flex items-center gap-2">
             <span>Unable to load active catalog products.</span>
             <Button
               variant="secondary"
-              onClick={() => void productsQuery.refetch()}
+              onClick={() => void picker.productsQuery.refetch()}
             >
               Retry
             </Button>
           </div>
         </Alert>
       ) : (
-        <UpdatingSurface isUpdating={isUpdating}>
+        <UpdatingSurface isUpdating={picker.isUpdating}>
           <CatalogProductList
-            products={activeProducts}
-            selectedProductId={selectedProduct?.product_id ?? null}
-            onSelectProduct={setSelectedProduct}
+            products={picker.activeProducts}
+            selectedProductId={null}
+            onSelectProduct={picker.handleSelectProduct}
           />
         </UpdatingSurface>
       )}
 
-      {selectedProduct ? (
-        <CatalogUomSelector
-          key={selectedProduct.product_id}
-          product={selectedProduct}
-          currencyCode={currencyCode}
-          onAddLine={(line) => {
-            onAddLine(line);
-            setSelectedProduct(null);
-          }}
-          onCancelSelection={() => setSelectedProduct(null)}
-        />
-      ) : null}
+      <PosStagingQueue
+        items={picker.queue.items}
+        currencyCode={currencyCode}
+        actions={picker.queue.actions}
+        onAddLine={onAddLine}
+        onAfterCommit={picker.focusSearch}
+      />
     </div>
   );
 }

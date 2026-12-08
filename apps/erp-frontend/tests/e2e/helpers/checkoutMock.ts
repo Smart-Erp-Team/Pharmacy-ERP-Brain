@@ -20,6 +20,8 @@ export const test = base.extend<{ checkoutMock: CheckoutMock }>({
       define: {
         'import.meta.env.VITE_ENABLE_MSW': JSON.stringify('false'),
         'import.meta.env.VITE_API_BASE_URL': JSON.stringify('/api/v1'),
+        'import.meta.env.VITE_CLOUD_API_URL': JSON.stringify('/api/v1'),
+        'import.meta.env.VITE_LOCAL_API_URL': JSON.stringify('/api/v1'),
       },
     });
     try {
@@ -48,7 +50,7 @@ export const test = base.extend<{ checkoutMock: CheckoutMock }>({
           throw new Error('Unhandled local mock request: ' + request.url);
         return response;
       }
-      await page.route(origin + '/api/v1/**', async (route) => {
+      await page.route('**/api/v1/**', async (route) => {
         const incoming = route.request();
         const headers = await incoming.allHeaders();
         if (headers.authorization) authorization = headers.authorization;

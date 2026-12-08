@@ -42,6 +42,7 @@ import {
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
   ORGANIZATION_ID,
+  registerMockBatchLookup,
 } from './productHandlers';
 
 export {
@@ -588,6 +589,21 @@ export function getMockInventoryLocations(): readonly InventoryLocation[] {
 export function findMockInventoryBatch(batchId: string) {
   return mockBatches.find((batch) => batch.batch_id === batchId);
 }
+
+export function findMockInventoryBatchByProductAndNumber(
+  productId: string,
+  batchNumber: string
+): InventoryBatch | undefined {
+  const normalized = batchNumber.trim().toUpperCase();
+  const match = mockBatches.find(
+    (batch) =>
+      batch.product_id === productId &&
+      batch.batch_number.trim().toUpperCase() === normalized
+  );
+  return match ? cloneBatch(match) : undefined;
+}
+
+registerMockBatchLookup(findMockInventoryBatchByProductAndNumber);
 
 export function commitMockStock(
   balances: StockBalance[],

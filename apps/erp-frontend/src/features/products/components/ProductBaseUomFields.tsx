@@ -11,17 +11,23 @@ import type { CreateProductFormValues } from '../schemas/productSchema';
 
 export interface ProductBaseUomFieldsProps {
   disabled: boolean;
+  soldInSubUnits: boolean;
   register: UseFormRegister<CreateProductFormValues>;
   control: Control<CreateProductFormValues>;
   errors: FieldErrors<CreateProductFormValues>['base_uom'];
+  soldInSubUnitsError?: string;
+  onSubUnitsToggle: (nextSoldInSubUnits: boolean) => void;
   onSellableChange: (nextSellable: boolean) => void;
 }
 
 export function ProductBaseUomFields({
   disabled,
+  soldInSubUnits,
   register,
   control,
   errors,
+  soldInSubUnitsError,
+  onSubUnitsToggle,
   onSellableChange,
 }: ProductBaseUomFieldsProps) {
   const isSellable = useWatch({
@@ -35,13 +41,35 @@ export function ProductBaseUomFields({
         Base unit of measure
       </legend>
       <p className="text-body-sm text-text-muted -mt-1">
-        Created as the product base UOM with conversion factor fixed at 1.
+        {soldInSubUnits
+          ? 'Smallest base unit of measure with conversion factor fixed at 1.'
+          : 'Single-unit product preset with conversion factor fixed at 1.'}
       </p>
+
+      <div className="flex flex-col gap-1">
+        <Toggle
+          label="Sold in smaller sub-units (Strip / Tablet)?"
+          description="Enable when a box contains smaller strips or tablets for unit-level sales."
+          checked={soldInSubUnits}
+          onChange={onSubUnitsToggle}
+          disabled={disabled}
+        />
+        {soldInSubUnitsError ? (
+          <p role="alert" className="text-body-sm text-danger font-medium">
+            {soldInSubUnitsError}
+          </p>
+        ) : null}
+      </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Base UOM code"
-          placeholder="tablet"
+          placeholder={soldInSubUnits ? 'TAB' : 'BOX'}
+          hint={
+            soldInSubUnits
+              ? 'Base unit (e.g. TAB, STRIP, CAPS) with factor fixed at 1.'
+              : undefined
+          }
           maxLength={20}
           disabled={disabled}
           error={errors?.uom_code?.message}
@@ -49,7 +77,7 @@ export function ProductBaseUomFields({
         />
         <Input
           label="Display name"
-          placeholder="Tablet (base)"
+          placeholder={soldInSubUnits ? 'Tablet' : 'Box'}
           maxLength={50}
           disabled={disabled}
           error={errors?.display_name?.message}

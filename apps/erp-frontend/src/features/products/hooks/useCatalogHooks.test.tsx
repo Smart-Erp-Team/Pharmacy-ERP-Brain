@@ -17,6 +17,7 @@ import {
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import productFixture from '@contracts/fixtures/product.json';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import {
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
@@ -45,6 +46,7 @@ import {
   patchProduct,
   patchProductCategory,
   patchProductUom,
+  resolveBarcode,
   upsertReorderRule,
 } from '../api/catalogApi';
 import { productsKeys } from './productsKeys';
@@ -65,6 +67,8 @@ import {
   useProductsQuery,
   useProductUomsQuery,
   useReorderRuleQuery,
+  useResolveBarcodeLookup,
+  useResolveBarcodeQuery,
 } from './useCatalogQueries';
 
 const server = setupServer(...productHandlers);
@@ -98,6 +102,8 @@ beforeEach(() => {
 });
 afterEach(() => {
   server.resetHandlers();
+  tokenStorage.clearAllNodes();
+  sessionStorage.removeItem('erp.msw.auth-session');
   if (activeQueryClient) {
     activeQueryClient.clear();
     activeQueryClient = null;
@@ -117,6 +123,8 @@ describe('products read-only barrel', () => {
       'useProductUomsQuery',
       'useProductsQuery',
       'useReorderRuleQuery',
+      'useResolveBarcodeLookup',
+      'useResolveBarcodeQuery',
     ]);
   });
 });
@@ -806,6 +814,100 @@ describe('useCatalogQueries hooks', () => {
     expect(liveQueries.current.uoms.data).toHaveLength(3);
     expect(liveQueries.current.reorderRule.data?.reorder_point_base).toBe(50);
     expect(liveQueries.current.missingReorderRule.data).toBeNull();
+  });
+
+  it('resolves barcodes via resolveBarcode, useResolveBarcodeQuery, and imperative useResolveBarcodeLookup', async () => {
+    const mockToken = 'mock-access-catalog-barcode-test';
+    sessionStorage.setItem(
+      'erp.msw.auth-session',
+      JSON.stringify({
+        access_token: mockToken,
+        refresh_token: 'mock-refresh-catalog-barcode-test',
+        username: 'admin@medcare.test',
+      })
+    );
+    tokenStorage.setTokens(mockToken, 'mock-refresh-catalog-barcode-test');
+
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+
+    const directResult = await resolveBarcode({
+      code: ' 6221001000019 ',
+      branch_id: ` ${MOCK_BRANCH_IDS.DOWNTOWN} `,
+    });
+    expect(directResult.format).toBe('EAN_13');
+    expect(directResult.gtin14).toBe('06221001000019');
+    expect(directResult.ean13).toBe('6221001000019');
+    expect(directResult.product?.product_id).toBe(
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    );
+
+    const { result: guardedQueries } = renderHook(
+      () => ({
+        nullParams: useResolveBarcodeQuery(null),
+        blankCode: useResolveBarcodeQuery({ code: '   ' }),
+        disabled: useResolveBarcodeQuery(
+          { code: '6221001000019' },
+          { enabled: false }
+        ),
+        active: useResolveBarcodeQuery({
+          code: ' 06221001000026 ',
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+        }),
+      }),
+      { wrapper }
+    );
+
+    expect(guardedQueries.current.nullParams.fetchStatus).toBe('idle');
+    expect(guardedQueries.current.blankCode.fetchStatus).toBe('idle');
+    expect(guardedQueries.current.disabled.fetchStatus).toBe('idle');
+
+    await waitFor(() => {
+      expect(guardedQueries.current.active.isSuccess).toBe(true);
+    });
+    expect(guardedQueries.current.active.data?.format).toBe('GTIN_14');
+    expect(guardedQueries.current.active.data?.product?.product_id).toBe(
+      MOCK_PRODUCT_IDS.PANADOL_EXTRA
+    );
+
+    const fetchQuerySpy = vi.spyOn(queryClient, 'fetchQuery');
+    const { result: lookupHook } = renderHook(() => useResolveBarcodeLookup(), {
+      wrapper,
+    });
+    expect(lookupHook.current.isResolving).toBe(false);
+
+    const lookupResults: Array<
+      Awaited<ReturnType<typeof lookupHook.current.resolve>>
+    > = [];
+    await act(async () => {
+      lookupResults.push(
+        await lookupHook.current.resolve({
+          code: '6221001000019',
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+        })
+      );
+    });
+
+    expect(lookupHook.current.isResolving).toBe(false);
+    expect(fetchQuerySpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryKey: productsKeys.barcode({
+          code: '6221001000019',
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+        }),
+      })
+    );
+    expect(lookupResults).toHaveLength(1);
+    expect(lookupResults[0]?.product?.sku).toBe('MED-AUG-1000');
+
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', () =>
+        HttpResponse.json({ raw_code: '6221001000019', format: 'UNKNOWN' })
+      )
+    );
+    await expect(
+      resolveBarcode({ code: '6221001000019' })
+    ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
   });
 });
 

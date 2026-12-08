@@ -6,8 +6,13 @@ export {
   useProductsQuery,
   useProductUomsQuery,
   useReorderRuleQuery,
+  useResolveBarcodeLookup,
+  useResolveBarcodeQuery,
 } from './hooks/useCatalogQueries';
-export type { UseCatalogQueryOptions } from './hooks/useCatalogQueries';
+export type {
+  UseCatalogQueryOptions,
+  UseResolveBarcodeLookupResult,
+} from './hooks/useCatalogQueries';
 export type {
   AllProductCategoriesKeyParams,
   AllProductsKeyParams,
@@ -18,6 +23,7 @@ export type {
   ListProductUomsParams,
 } from './api/catalogApi';
 export type {
+  BarcodeFormatType,
   Product,
   ProductCategory,
   ProductCategoryDto,
@@ -26,4 +32,7 @@ export type {
   ProductUomDto,
   ReorderRule,
   ReorderRuleDto,
+  ResolveBarcodeQueryParams,
+  ResolvedBarcode,
+  ResolvedBarcodeDto,
 } from '../../types/api';

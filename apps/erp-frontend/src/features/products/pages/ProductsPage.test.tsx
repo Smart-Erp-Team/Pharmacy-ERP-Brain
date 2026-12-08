@@ -265,11 +265,12 @@ describe('ProductsPage integration', () => {
       within(prodDialog).getByLabelText('Product name'),
       'Brufen 400mg Tablets'
     );
-    await user.type(within(prodDialog).getByLabelText('Base UOM code'), 'TAB');
-    await user.type(
-      within(prodDialog).getByLabelText('Display name'),
-      'Tablet'
-    );
+    const baseCodeInput = within(prodDialog).getByLabelText('Base UOM code');
+    await user.clear(baseCodeInput);
+    await user.type(baseCodeInput, 'TAB');
+    const baseNameInput = within(prodDialog).getByLabelText('Display name');
+    await user.clear(baseNameInput);
+    await user.type(baseNameInput, 'Tablet');
     await user.type(
       within(prodDialog).getByLabelText('Sale unit price'),
       '2.50'
@@ -284,6 +285,55 @@ describe('ProductsPage integration', () => {
     expect(
       await screen.findByRole('button', { name: 'Brufen 400mg Tablets' })
     ).toBeDefined();
+  });
+
+  it('creates a 2-UOM (TAB + BOX) product through MSW when sub-units toggle is enabled', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ProductsPage />);
+
+    await screen.findByRole('button', { name: AUGMENTIN.name });
+
+    await user.click(screen.getByRole('button', { name: /Add product/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.selectOptions(
+      within(dialog).getByLabelText('Category'),
+      INITIAL_CATEGORIES[2].category_id
+    );
+    await user.type(within(dialog).getByLabelText('SKU'), 'MED-2UOM-24');
+    await user.type(
+      within(dialog).getByLabelText('Product name'),
+      'Ibuprofen 200mg Pack'
+    );
+    await user.click(
+      within(dialog).getByRole('switch', {
+        name: 'Sold in smaller sub-units (Strip / Tablet)?',
+      })
+    );
+    await user.type(within(dialog).getByLabelText('Sale unit price'), '2.00');
+    await user.type(
+      within(dialog).getByLabelText('Total base units per box'),
+      '24'
+    );
+    await user.type(
+      within(dialog).getByLabelText('Box sale unit price'),
+      '45.00'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /Create product/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    const createdButton = await screen.findByRole('button', {
+      name: 'Ibuprofen 200mg Pack',
+    });
+    await user.click(createdButton);
+    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    expect(await screen.findByText('Tablet')).toBeDefined();
+    expect(screen.getByText('Box')).toBeDefined();
   });
 
   it('enforces single read-only banner on BranchLocal and allows Cashier read-only Branch Reorder Settings on Cloud', async () => {

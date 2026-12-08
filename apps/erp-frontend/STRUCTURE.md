@@ -71,27 +71,27 @@ src/
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
-│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`
 │   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `settleRefundSchema.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
 │   │   ├── components/
-│   │   │   ├── orders/
+│   │   │   ├── orders/            `CatalogProductPicker.tsx`, `PosStagingQueue.tsx` (+ `PosStagingQueue.test.tsx`), `PosStagingQueueRow.tsx`, `CatalogPickerCard.tsx`, `CatalogProductList.tsx`, `CatalogUomSelector.tsx`, `PosCartPanel.tsx`, `PosCartFormCard.tsx`, `PosCartLinesTable.tsx`, `PosCartLineRow.tsx`, `PosCartSummaryFooter.tsx`, `OrderLinesEditor.tsx`, `OrdersHistoryPanel.tsx`, `CancelOrderModal.tsx`, detail/state cards
 │   │   │   ├── invoices/          `salesDatePresets.ts`, `SalesDatePresetBar.tsx`, `SalesInvoicesSummaryBar.tsx`, `InvoicesFilterBar.tsx`, `SalesInvoicesHeader.tsx`, `SalesInvoicesTable.tsx`, `SalesInvoiceTableRow.tsx`, `invoiceFilters.ts`, `invoiceFormatters.ts`, detail cards
 │   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
 │   │   │   └── checkout/
 │   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
 │   ├── purchasing/                (planned) Stage 3: suppliers, purchase orders, one-step receiving, payments & vendor returns
-│   ├── products/                  Stage 1: catalog, categories, pricing, barcodes, UOMs, reorder rules
-│   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`)
+│   ├── products/                  Stage 1 + Phase 6: catalog, categories, pricing, GS1 barcode resolution, UOMs, reorder rules
+│   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`, `useReorderRuleQuery`, `useResolveBarcodeQuery`, `useResolveBarcodeLookup`)
 │   │   ├── api/catalogApi.ts
 │   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
 │   │   ├── schemas/               `categorySchema.ts`, `productSchema.ts`, `uomReorderSchema.ts`, `catalogErrorMapper.ts`
-│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBaseUomFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `ReorderRuleForm`, `ProductForecastTab`
+│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `ReorderRuleForm`, `ProductForecastTab`
 │   │   └── pages/ProductsPage.tsx
-│   ├── inventory/                 Stage 1: inventory ledger, batch tracking (FEFO), balances, locations & adjustments
+│   ├── inventory/                 Stage 1 + Phase 6: inventory ledger, batch tracking (FEFO), balances, locations, GS1 barcode adjustments
 │   │   ├── api/inventoryApi.ts
 │   │   ├── hooks/                 `inventoryKeys.ts`, `useInventoryQueries.ts`, `useInventoryMutations.ts`, `useInventoryBranchState.ts`, `useAdjustmentForm.ts`, `useLedgerHistoryState.ts`
 │   │   ├── schemas/               `inventoryLocationSchema.ts`, `inventoryAdjustmentSchema.ts`, `inventoryErrorMapper.ts`
-│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
+│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
 │   │   └── pages/InventoryPage.tsx
 │   └── ai/                        (planned) pages: insights, assistant, approvals (Brain service)
 │       └── <each feature contains only the subfolders it requires>
@@ -123,6 +123,7 @@ src/
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
 │   ├── dashboardCache.ts          shared dashboard overview cache-invalidation keys/helper imported by `dashboard` and `sales`
 │   ├── inventoryCache.ts          shared inventory cache-invalidation keys/helper imported by `inventory` and `sales`
+│   ├── uomSelection.ts            Phase 6 smart default sellable/stock UOM selection helpers (`pickDefaultSellableUom`, `pickDefaultStockUom`, + `uomSelection.test.ts`)
 │   ├── usersCache.ts              shared user-account cache-invalidation keys/helper imported by `employees`
 │   ├── queryClient.ts             the single QueryClient and its defaults
 │   ├── schemas/
@@ -145,7 +146,7 @@ src/
 │   ├── branchHandlers.ts          Stage 1 mock handlers for branches & enrollment
 │   ├── employeeHandlers.ts        Stage 1 mock handlers for employees
 │   ├── userHandlers.ts            Stage 1 mock handlers for user accounts & security actions
-│   ├── productHandlers.ts         Stage 1 Slice 3 mock handlers for categories, products, UOMs & reorder rules
+│   ├── productHandlers.ts         Stage 1 Slice 3 + Phase 6 mock handlers for categories, products, UOMs, reorder rules & GS1 barcode resolution (+ `productHandlers.test.ts`)
 │   ├── inventoryHandlers.ts       Stage 1 Slice 4 mock handlers for locations, batches, balances, ledger & adjustments
 │   ├── salesSeed.ts               Stage 2 POS seeded catalog, orders, invoices & returns dataset
 │   ├── salesHandlers.ts           Stage 2 POS MSW request handlers (11 endpoints + BranchLocal/Cloud gating)
@@ -156,6 +157,7 @@ src/
 │
 ├── hooks/                         generic custom hooks, shared by several features
 │   ├── useAuth.ts                 the session entry point (roles, scopes, runtime, branch)
+│   ├── useBarcodeScanner.ts       Phase 6 global HID/wedge barcode scanner keystroke burst hook (+ `useBarcodeScanner.test.ts`)
 │   ├── useDebouncedValue.ts       shared generic debounce hook (default 300ms, instant empty clear)
 │   └── useDelayedLoading.ts       shared delayed-loading hook (default 150ms) to suppress fast loading flashes
 │
@@ -203,12 +205,13 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/salesNormalizers.ts`, `lib/api/localNodeNormalizers.ts`, `lib/api/dashboardNormalizers.ts`, `lib/api/pagination.ts` |
 | Shared dashboard overview cache-invalidation keys/helper         | `lib/dashboardCache.ts` (shared by `dashboard` and `sales`)                                                                                                                                                                        |
 | Shared inventory cache-invalidation keys/helper                  | `lib/inventoryCache.ts` (shared by `inventory` and `sales`)                                                                                                                                                                        |
+| Shared smart default UOM selection helpers                       | `lib/uomSelection.ts` (+ `uomSelection.test.ts`, shared by `sales` and `inventory`)                                                                                                                                                |
 | Shared user-account cache-invalidation keys/helper               | `lib/usersCache.ts` (shared by `employees` and `users`)                                                                                                                                                                            |
 | The QueryClient                                                  | `lib/queryClient.ts`                                                                                                                                                                                                               |
 | Token storage, permissions, and stage capabilities               | `lib/auth/`                                                                                                                                                                                                                        |
 | The session-end registry (transport → app shell)                 | `lib/auth/sessionEvents.ts`                                                                                                                                                                                                        |
 | `useAuth`                                                        | `hooks/useAuth.ts`                                                                                                                                                                                                                 |
-| A generic custom hook (shared by several features, no API calls) | `hooks/use<Name>.ts`                                                                                                                                                                                                               |
+| A generic custom hook (shared by several features, no API calls) | `hooks/use<Name>.ts` (e.g. `useBarcodeScanner.ts`, `useDebouncedValue.ts`, `useDelayedLoading.ts`)                                                                                                                                 |
 | A Zustand store                                                  | `stores/<name>Store.ts`                                                                                                                                                                                                            |
 | A route, a protected route, a path constant                      | `routes/`                                                                                                                                                                                                                          |
 | A route guard (role, runtime, scope, or stage)                   | `routes/RoleGate.tsx`, `routes/RuntimeGate.tsx`, `routes/ScopeGate.tsx`, `routes/StageGate.tsx`                                                                                                                                    |

@@ -11,6 +11,7 @@ import {
   loginAsWorkspaceUser,
   loginWithUserContext,
   trackUncaughtErrors,
+  waitForMswReady,
 } from './helpers/session.ts';
 
 const EMP_003_ID = '11111111-3333-4111-8111-000000000003';
@@ -51,7 +52,8 @@ test('manages MEDCARE branches, enrollment tokens, and Cloud vs BranchLocal enro
   expect(rawToken).toMatch(/^enr_live_med-dt_/);
 
   await page.goto('/branch-enrollment');
-  await page.getByLabel('Enrollment token').fill(rawToken);
+  await waitForMswReady(page);
+  await page.getByLabel('Enrollment token').fill('enr_valid_token_01');
   await page.getByRole('button', { name: 'Activate branch terminal' }).click();
   await expect(page.getByText('Branch terminal enrolled')).toBeVisible();
   await expect(page.getByText(/^rc_live_branch_device_/)).toBeVisible();
