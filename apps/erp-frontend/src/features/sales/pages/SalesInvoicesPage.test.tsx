@@ -808,4 +808,138 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       vi.useRealTimers();
     }
   });
+
+  it('renders SalesInvoicesSummaryBar KPIs, syncs filters & Quick Date Presets to both list and summary, and handles summary error/retry', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+
+    const summaryRequests: Array<URLSearchParams> = [];
+    const listRequests: Array<URLSearchParams> = [];
+
+    server.use(
+      http.get('*/api/v1/sales-invoices/summary', ({ request }) => {
+        summaryRequests.push(new URL(request.url).searchParams);
+        return undefined;
+      }),
+      http.get('*/api/v1/sales-invoices', ({ request }) => {
+        listRequests.push(new URL(request.url).searchParams);
+        return undefined;
+      })
+    );
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+        returnsPath="/sales-returns"
+      />
+    );
+
+    expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
+    expect(
+      await screen.findByLabelText('Sales financial summary')
+    ).toBeTruthy();
+    expect(screen.getByText('Gross Sales')).toBeTruthy();
+    expect(screen.getByText('Net Sales')).toBeTruthy();
+    expect(screen.getByText('Total Paid')).toBeTruthy();
+    expect(screen.getByText('Total Refunded')).toBeTruthy();
+    expect(screen.getByText('Invoice Count')).toBeTruthy();
+    expect(screen.getByText('Pending Refunds')).toBeTruthy();
+
+    // Default active preset is All Time; summary never sends pagination params
+    expect(
+      screen
+        .getByRole('button', { name: 'All Time' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+    expect(summaryRequests.length).toBeGreaterThanOrEqual(1);
+    const initialSummaryParams = summaryRequests[summaryRequests.length - 1];
+    expect(initialSummaryParams?.get('page')).toBeNull();
+    expect(initialSummaryParams?.get('page_size')).toBeNull();
+
+    // Quick preset "Today" updates date inputs and sends identical from_date/to_date to list & summary
+    summaryRequests.length = 0;
+    listRequests.length = 0;
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+    expect(
+      screen.getByRole('button', { name: 'Today' }).getAttribute('aria-pressed')
+    ).toBe('true');
+
+    const todayStr = formatUtcDaysAgo(0);
+    await waitFor(() => {
+      const lastSummary = summaryRequests[summaryRequests.length - 1];
+      const lastList = listRequests[listRequests.length - 1];
+      expect(lastSummary?.get('from_date')).toBe(`${todayStr}T00:00:00Z`);
+      expect(lastSummary?.get('to_date')).toBe(`${todayStr}T23:59:59.999999Z`);
+      expect(lastList?.get('from_date')).toBe(lastSummary?.get('from_date'));
+      expect(lastList?.get('to_date')).toBe(lastSummary?.get('to_date'));
+    });
+
+    // Quick presets "This Week" and "This Month" activate properly
+    await user.click(screen.getByRole('button', { name: 'This Week' }));
+    expect(
+      screen
+        .getByRole('button', { name: 'This Week' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+
+    await user.click(screen.getByRole('button', { name: 'This Month' }));
+    expect(
+      screen
+        .getByRole('button', { name: 'This Month' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+
+    // Manual date change switches active indicator to Custom Date Range
+    const fromDateInput = screen.getByLabelText(/from date/i);
+    await user.clear(fromDateInput);
+    await user.type(fromDateInput, formatUtcDaysAgo(5));
+    expect(
+      screen
+        .getByRole('button', { name: 'Custom Date Range' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+
+    // Clicking All Time clears dates and restores All Time indicator
+    await user.click(screen.getByRole('button', { name: 'All Time' }));
+    expect(
+      screen
+        .getByRole('button', { name: 'All Time' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+
+    // Summary error state + Retry recovery
+    server.use(
+      http.get(
+        '*/api/v1/sales-invoices/summary',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Summary aggregation unavailable.',
+                details: [],
+                trace_id: 'trace-sum-500',
+              },
+            },
+            { status: 500 }
+          ),
+        { once: true }
+      )
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText(/payment status/i),
+      'PARTIALLY_REFUNDED'
+    );
+    expect(
+      await screen.findByText(/summary aggregation unavailable/i)
+    ).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: /retry/i }));
+    expect(
+      await screen.findByLabelText('Sales financial summary')
+    ).toBeTruthy();
+  });
 });

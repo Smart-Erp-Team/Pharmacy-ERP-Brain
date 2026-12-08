@@ -24,7 +24,9 @@ import {
 import { parsePagedResult } from '../lib/api/pagination';
 import {
   normalizeCompleteSalesOrderResult,
+  normalizeEligibleReturnApprover,
   normalizeSalesInvoice,
+  normalizeSalesInvoicesSummary,
   normalizeSalesInvoiceSummary,
   normalizeSalesOrder,
   normalizeSalesOrderSummary,
@@ -1396,5 +1398,453 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
       invoiceBeforeNoRefund.refunded_amount
     );
     expect(invoiceAfterNoRefund.payment_status).toBe('PARTIALLY_REFUNDED');
+  });
+
+  it('serves GET /sales-returns/eligible-approvers before :id with branch & UUID validation, caller exclusion, and Cloud/BranchLocal parity', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const cashier = await loginAs('cashier');
+
+    // Missing / invalid branch_id -> 422 field: 'branch_id'
+    const missingRes = await apiFetch('/sales-returns/eligible-approvers', {
+      token: cashier.accessToken,
+    });
+    expect(missingRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await missingRes.json())?.error.details[0]
+        ?.field
+    ).toBe('branch_id');
+
+    const badUuidRes = await apiFetch(
+      '/sales-returns/eligible-approvers?branch_id=not-a-uuid',
+      { token: cashier.accessToken }
+    );
+    expect(badUuidRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await badUuidRes.json())?.error.details[0]
+        ?.field
+    ).toBe('branch_id');
+
+    // Unauthorized branch -> 403 FORBIDDEN_BRANCH
+    const forbiddenRes = await apiFetch(
+      `/sales-returns/eligible-approvers?branch_id=${MOCK_BRANCH_IDS.ALEXANDRIA}`,
+      { token: cashier.accessToken }
+    );
+    expect(forbiddenRes.status).toBe(403);
+    expect(
+      normalizeApiErrorEnvelope(await forbiddenRes.json())?.error.code
+    ).toBe('FORBIDDEN_BRANCH');
+
+    // Downtown for Cashier -> active Admin + Pharmacists authorized for Downtown
+    const cashierListRes = await apiFetch(
+      `/sales-returns/eligible-approvers?branch_id=${MOCK_BRANCH_IDS.DOWNTOWN}`,
+      { token: cashier.accessToken }
+    );
+    expect(cashierListRes.status).toBe(200);
+    const cashierRaw: unknown = await cashierListRes.json();
+    expect(Array.isArray(cashierRaw)).toBe(true);
+    const cashierApprovers = Array.isArray(cashierRaw)
+      ? cashierRaw.map((item) => normalizeEligibleReturnApprover(item))
+      : [];
+    expect(cashierApprovers.map((item) => item.employee_id)).toEqual(
+      expect.arrayContaining([
+        MOCK_SALES_EMPLOYEE_IDS.ADMIN_OMAR,
+        MOCK_SALES_EMPLOYEE_IDS.PHARM_MONA,
+        MOCK_SALES_EMPLOYEE_IDS.PHARM_KARIM,
+        MOCK_SALES_EMPLOYEE_IDS.PHARM_SARAH,
+      ])
+    );
+    expect(
+      cashierApprovers.some(
+        (item) =>
+          item.employee_id === MOCK_SALES_EMPLOYEE_IDS.CASHIER_YOUSSEF ||
+          item.employee_id === MOCK_SALES_EMPLOYEE_IDS.INACTIVE_SALMA ||
+          item.employee_id === MOCK_SALES_EMPLOYEE_IDS.PHARM_ALX_NADIA
+      )
+    ).toBe(false);
+
+    // BranchLocal parity for Pharmacist -> excludes Sarah (self)
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const pharm = await loginAs('sarah.pharm@medcare.test');
+    const pharmListRes = await apiFetch(
+      `/sales-returns/eligible-approvers?branch_id=${MOCK_BRANCH_IDS.DOWNTOWN}`,
+      { token: pharm.accessToken }
+    );
+    expect(pharmListRes.status).toBe(200);
+    const pharmRaw: unknown = await pharmListRes.json();
+    const pharmApprovers = Array.isArray(pharmRaw)
+      ? pharmRaw.map((item) => normalizeEligibleReturnApprover(item))
+      : [];
+    expect(
+      pharmApprovers.some(
+        (item) => item.employee_id === MOCK_SALES_EMPLOYEE_IDS.PHARM_SARAH
+      )
+    ).toBe(false);
+    expect(pharmApprovers).toHaveLength(3);
+  });
+
+  it('serves GET /sales-invoices/summary before :id, settles POST /sales-returns/:id/refund with idempotency & state checks, and updates summary totals', async () => {
+    // Cloud blocks POST /sales-returns/:id/refund with 404 NOT_FOUND while summary succeeds
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const cloudAdmin = await loginAs('admin@medcare.test');
+
+    const cloudSummaryRes = await apiFetch('/sales-invoices/summary', {
+      token: cloudAdmin.accessToken,
+    });
+    expect(cloudSummaryRes.status).toBe(200);
+    const cloudSummary = normalizeSalesInvoicesSummary(
+      await cloudSummaryRes.json()
+    );
+    expect(cloudSummary.currency_code).toBe('EGP');
+    expect(cloudSummary.invoice_count).toBe(5);
+    expect(cloudSummary.returns_count).toBe(2);
+    expect(cloudSummary.pending_refund_returns_count).toBe(0);
+    expect(cloudSummary.pending_refund_amount).toBe(0);
+    expect(cloudSummary.net_sales).toBe(
+      Number(
+        (cloudSummary.gross_sales - cloudSummary.total_refunded).toFixed(2)
+      )
+    );
+
+    const cloudSettleRes = await apiFetch(
+      `/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}/refund`,
+      {
+        method: 'POST',
+        token: cloudAdmin.accessToken,
+        idempotencyKey: 'cloud-settle-blocked-0001',
+        body: { refund_method: 'CASH' },
+      }
+    );
+    expect(cloudSettleRes.status).toBe(404);
+    expect(
+      normalizeApiErrorEnvelope(await cloudSettleRes.json())?.error.code
+    ).toBe('NOT_FOUND');
+
+    // BranchLocal: create a NOT_REFUNDED return, verify pending summary, then settle
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const pharm = await loginAs('sarah.pharm@medcare.test');
+
+    // Unauthorized branch summary -> 403 FORBIDDEN_BRANCH
+    const forbiddenSummary = await apiFetch(
+      `/sales-invoices/summary?branch_id=${MOCK_BRANCH_IDS.ALEXANDRIA}`,
+      { token: pharm.accessToken }
+    );
+    expect(forbiddenSummary.status).toBe(403);
+    expect(
+      normalizeApiErrorEnvelope(await forbiddenSummary.json())?.error.code
+    ).toBe('FORBIDDEN_BRANCH');
+
+    const summaryBefore = normalizeSalesInvoicesSummary(
+      await (
+        await apiFetch(
+          `/sales-invoices/summary?branch_id=${MOCK_BRANCH_IDS.DOWNTOWN}`,
+          { token: pharm.accessToken }
+        )
+      ).json()
+    );
+    expect(summaryBefore.pending_refund_returns_count).toBe(0);
+    expect(summaryBefore.pending_refund_amount).toBe(0);
+
+    const deferredCreateRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: pharm.accessToken,
+      idempotencyKey: 'deferred-create-for-settle-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'DEFERRED_CASH_PICKUP',
+        issue_cash_refund: false,
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            entered_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+            entered_qty: 1,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(deferredCreateRes.status).toBe(201);
+    const deferredReturn = normalizeSalesReturn(await deferredCreateRes.json());
+    expect(deferredReturn.refund_status).toBe('NOT_REFUNDED');
+    expect(deferredReturn.refund_amount).toBe(0);
+    expect(deferredReturn.lines[0]?.quantity_base).toBe(14);
+
+    // Summary now reflects 1 pending refund return worth 138.00
+    const summaryPending = normalizeSalesInvoicesSummary(
+      await (
+        await apiFetch(
+          `/sales-invoices/summary?branch_id=${MOCK_BRANCH_IDS.DOWNTOWN}`,
+          { token: pharm.accessToken }
+        )
+      ).json()
+    );
+    expect(summaryPending.pending_refund_returns_count).toBe(1);
+    expect(summaryPending.pending_refund_amount).toBe(138);
+    expect(summaryPending.total_refunded).toBe(summaryBefore.total_refunded);
+
+    // Validation errors on settle: note > 500 and invalid refund_method
+    const longNoteRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'settle-long-note-0001',
+        body: { refund_method: 'CASH', note: 'x'.repeat(501) },
+      }
+    );
+    expect(longNoteRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await longNoteRes.json())?.error.details[0]
+        ?.field
+    ).toBe('note');
+
+    const badMethodRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'settle-bad-method-0001',
+        body: { refund_method: 'CARD' },
+      }
+    );
+    expect(badMethodRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await badMethodRes.json())?.error.details[0]
+        ?.field
+    ).toBe('refund_method');
+
+    // Already REFUNDED return -> 409 INVALID_STATE_TRANSITION
+    const alreadyRefundedRes = await apiFetch(
+      `/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'settle-already-refunded-0001',
+        body: { refund_method: 'CASH' },
+      }
+    );
+    expect(alreadyRefundedRes.status).toBe(409);
+    expect(
+      normalizeApiErrorEnvelope(await alreadyRefundedRes.json())?.error.code
+    ).toBe('INVALID_STATE_TRANSITION');
+
+    // Settle the NOT_REFUNDED return -> 200 OK
+    const settleKey = 'settle-deferred-return-0001';
+    const settlePayload = { refund_method: 'CASH', note: 'Paid at counter' };
+    const settleRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: settleKey,
+        body: settlePayload,
+      }
+    );
+    expect(settleRes.status).toBe(200);
+    const settled = normalizeSalesReturn(await settleRes.json());
+    expect(settled.refund_status).toBe('REFUNDED');
+    expect(settled.refund_amount).toBe(138);
+    expect(settled.refund).toMatchObject({
+      sales_return_id: deferredReturn.return_id,
+      amount: 138,
+      method: 'CASH',
+    });
+
+    // Exact replay returns 200 without double-refunding
+    const replayRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: settleKey,
+        body: settlePayload,
+      }
+    );
+    expect(replayRes.status).toBe(200);
+    expect(normalizeSalesReturn(await replayRes.json())).toEqual(settled);
+
+    // Same key with different payload -> 409 IDEMPOTENCY_MISMATCH
+    const mismatchRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: settleKey,
+        body: { refund_method: 'CASH', note: 'Different note' },
+      }
+    );
+    expect(mismatchRes.status).toBe(409);
+    expect(
+      normalizeApiErrorEnvelope(await mismatchRes.json())?.error.code
+    ).toBe('IDEMPOTENCY_MISMATCH');
+
+    // Different key on now-REFUNDED return -> 409 INVALID_STATE_TRANSITION
+    const secondSettleRes = await apiFetch(
+      `/sales-returns/${deferredReturn.return_id}/refund`,
+      {
+        method: 'POST',
+        token: pharm.accessToken,
+        idempotencyKey: 'settle-deferred-return-0002',
+        body: settlePayload,
+      }
+    );
+    expect(secondSettleRes.status).toBe(409);
+    expect(
+      normalizeApiErrorEnvelope(await secondSettleRes.json())?.error.code
+    ).toBe('INVALID_STATE_TRANSITION');
+
+    // Parent invoice & summary updated accurately
+    const updatedInvoice = normalizeSalesInvoice(
+      await (
+        await apiFetch(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`, {
+          token: pharm.accessToken,
+        })
+      ).json()
+    );
+    expect(updatedInvoice.refunded_amount).toBe(138);
+    expect(updatedInvoice.payment_status).toBe('PARTIALLY_REFUNDED');
+    expect(updatedInvoice.refunds).toHaveLength(1);
+
+    const summaryAfter = normalizeSalesInvoicesSummary(
+      await (
+        await apiFetch(
+          `/sales-invoices/summary?branch_id=${MOCK_BRANCH_IDS.DOWNTOWN}`,
+          { token: pharm.accessToken }
+        )
+      ).json()
+    );
+    expect(summaryAfter.pending_refund_returns_count).toBe(0);
+    expect(summaryAfter.pending_refund_amount).toBe(0);
+    expect(summaryAfter.total_refunded).toBe(
+      Number((summaryBefore.total_refunded + 138).toFixed(2))
+    );
+    expect(summaryAfter.net_sales).toBe(
+      Number(
+        (summaryAfter.gross_sales - summaryAfter.total_refunded).toFixed(2)
+      )
+    );
+  });
+
+  it('validates POST /sales-returns unit mode (entered_uom_id + entered_qty), mutual exclusivity, positive integer qty, foreign UOM, and reason_code max 40', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const cashier = await loginAs('cashier');
+
+    // Both quantity_base AND entered_uom_id/entered_qty -> 422 on lines[0].quantity_base
+    const bothModesRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: cashier.accessToken,
+      idempotencyKey: 'unit-mode-both-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'BOTH_MODES',
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            quantity_base: 14,
+            entered_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+            entered_qty: 1,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(bothModesRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await bothModesRes.json())?.error.details[0]
+        ?.field
+    ).toBe('lines[0].quantity_base');
+
+    // Neither quantity_base nor entered_uom_id/entered_qty -> 422 on lines[0].quantity_base
+    const neitherModeRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: cashier.accessToken,
+      idempotencyKey: 'unit-mode-neither-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'NEITHER_MODE',
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(neitherModeRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await neitherModeRes.json())?.error.details[0]
+        ?.field
+    ).toBe('lines[0].quantity_base');
+
+    // Fractional entered_qty -> 422 on lines[0].entered_qty
+    const fractionalQtyRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: cashier.accessToken,
+      idempotencyKey: 'unit-mode-fractional-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'FRACTIONAL_UNIT',
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            entered_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+            entered_qty: 1.5,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(fractionalQtyRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await fractionalQtyRes.json())?.error.details[0]
+        ?.field
+    ).toBe('lines[0].entered_qty');
+
+    // Foreign product UOM -> 422 on lines[0].entered_uom_id
+    const foreignUomRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: cashier.accessToken,
+      idempotencyKey: 'unit-mode-foreign-uom-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'FOREIGN_UOM',
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            entered_uom_id: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+            entered_qty: 1,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(foreignUomRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await foreignUomRes.json())?.error.details[0]
+        ?.field
+    ).toBe('lines[0].entered_uom_id');
+
+    // reason_code > 40 chars -> 422 on reason_code
+    const longReasonRes = await apiFetch('/sales-returns', {
+      method: 'POST',
+      token: cashier.accessToken,
+      idempotencyKey: 'unit-mode-long-reason-0001',
+      body: {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'R'.repeat(41),
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            entered_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+            entered_qty: 1,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+    });
+    expect(longReasonRes.status).toBe(422);
+    expect(
+      normalizeApiErrorEnvelope(await longReasonRes.json())?.error.details[0]
+        ?.field
+    ).toBe('reason_code');
   });
 });

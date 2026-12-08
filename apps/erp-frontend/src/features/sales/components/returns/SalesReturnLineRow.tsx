@@ -1,63 +1,91 @@
-import { Trash2 } from 'lucide-react';
+import { useId, useMemo } from 'react';
 import {
   Controller,
   useWatch,
   type Control,
   type FieldErrors,
+  type UseFormSetValue,
 } from 'react-hook-form';
-import { Button } from '../../../../components/ui/Button';
-import { Input } from '../../../../components/ui/Input';
-import { Select, type SelectOption } from '../../../../components/ui/Select';
 import type {
   NormalizedSalesInvoiceLine,
   ReturnDisposition,
 } from '../../../../types/api';
-import {
-  RETURN_DISPOSITION_DESCRIPTIONS,
-  RETURN_DISPOSITION_OPTIONS,
-  type SalesReturnFormValues,
-  type SalesReturnLineFormValues,
+import { useReturnLineUoms } from '../../hooks/useSalesReturnSubmission';
+import type {
+  SalesReturnFormValues,
+  SalesReturnLineFormValues,
 } from '../../schemas/salesReturnSchema';
 import {
-  formatQuantityValue,
-  formatSoldLineDetailCaption,
+  buildReturnUomSelectOptions,
+  formatReturnLinePreviewCaption,
 } from './returnDisplay';
+import { ReturnLineControlsGrid } from './ReturnLineControlsGrid';
 
 export interface SalesReturnLineRowProps {
   index: number;
-  totalLines: number;
-  invoiceLines: readonly NormalizedSalesInvoiceLine[];
-  lineOptions: readonly SelectOption[];
+  soldLine: NormalizedSalesInvoiceLine | undefined;
+  remainingReturnableBase: number;
   control: Control<SalesReturnFormValues>;
+  setValue: UseFormSetValue<SalesReturnFormValues>;
+  dirtyUom?: boolean;
+  dirtyQty?: boolean;
+  dirtySelected?: boolean;
   lineErrors?: FieldErrors<SalesReturnLineFormValues>;
   disabled: boolean;
-  onRemove: (index: number) => void;
 }
-
-const DISPOSITION_OPTIONS: readonly SelectOption[] =
-  RETURN_DISPOSITION_OPTIONS.map(({ value, label }) => ({ value, label }));
 
 export function SalesReturnLineRow({
   index,
-  totalLines,
-  invoiceLines,
-  lineOptions,
+  soldLine,
+  remainingReturnableBase,
   control,
+  setValue,
+  dirtyUom,
+  dirtyQty,
+  dirtySelected,
   lineErrors,
   disabled,
-  onRemove,
 }: SalesReturnLineRowProps) {
-  const [selectedLineId, selectedDisposition] = useWatch({
-    control,
-    name: [`lines.${index}.invoice_line_id`, `lines.${index}.disposition`],
+  const checkboxId = useId();
+  const [isSelected, selectedUomId, enteredQtyText, selectedDisposition] =
+    useWatch({
+      control,
+      name: [
+        `lines.${index}.selected`,
+        `lines.${index}.entered_uom_id`,
+        `lines.${index}.entered_qty`,
+        `lines.${index}.disposition`,
+      ],
+    });
+
+  const { allowedUoms, baseUomCode, uomsUnavailable } = useReturnLineUoms({
+    index,
+    soldLine,
+    remainingReturnableBase,
+    setValue,
+    dirtyUom,
+    dirtyQty,
+    dirtySelected,
   });
-  const matchedLine = invoiceLines.find(
-    (line) => line.invoice_line_id === selectedLineId
+  const uomOptions = useMemo(
+    () => buildReturnUomSelectOptions(allowedUoms, baseUomCode),
+    [allowedUoms, baseUomCode]
   );
+
+  const isReturnable = remainingReturnableBase > 0;
   const activeDisposition: ReturnDisposition = selectedDisposition ?? 'RESTOCK';
-  const qtyHint = matchedLine
-    ? `Enter quantity_base in base units (sold: ${formatQuantityValue(matchedLine.quantity_base)} base units).`
-    : 'Enter return quantity in base units.';
+  const productLabel =
+    soldLine?.product_name ?? soldLine?.product_sku ?? `Line ${index + 1}`;
+  const previewCaption = soldLine
+    ? formatReturnLinePreviewCaption({
+        soldLine,
+        allowedUoms,
+        selectedUomId: selectedUomId ?? soldLine.product_uom_id,
+        enteredQtyText: enteredQtyText ?? '',
+        isSelected: Boolean(isSelected),
+        remainingReturnableBase,
+      })
+    : '';
 
   return (
     <div
@@ -65,82 +93,49 @@ export function SalesReturnLineRow({
       aria-label={`Return line ${index + 1}`}
       className="border-border bg-background/50 flex flex-col gap-3 rounded-md border p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
+      <label
+        htmlFor={checkboxId}
+        className="flex cursor-pointer items-start gap-2.5"
+      >
+        <Controller
+          control={control}
+          name={`lines.${index}.selected`}
+          render={({ field }) => (
+            <input
+              id={checkboxId}
+              type="checkbox"
+              checked={field.value}
+              disabled={disabled || !isReturnable}
+              onBlur={field.onBlur}
+              onChange={(event) => field.onChange(event.target.checked)}
+              className="border-border-strong accent-primary focus:ring-primary/25 mt-0.5 h-4 w-4 rounded-sm focus:ring-2"
+            />
+          )}
+        />
+        <span className="flex flex-col gap-0.5">
           <span className="text-body text-text font-semibold">
-            Return line {index + 1}
+            {productLabel}
           </span>
-          {matchedLine ? (
+          {previewCaption ? (
             <span className="text-body-sm text-text-secondary">
-              {formatSoldLineDetailCaption(matchedLine)}
+              {previewCaption}
             </span>
           ) : null}
-        </div>
-        <Button
-          variant="ghost"
-          disabled={disabled || totalLines <= 1}
-          aria-label={`Remove return line ${index + 1}`}
-          leadingIcon={<Trash2 className="h-4 w-4" aria-hidden="true" />}
-          onClick={() => onRemove(index)}
-        >
-          Remove
-        </Button>
-      </div>
+        </span>
+      </label>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <Controller
-          control={control}
-          name={`lines.${index}.invoice_line_id`}
-          render={({ field }) => (
-            <Select
-              label="Invoice line"
-              name={field.name}
-              options={lineOptions}
-              value={field.value}
-              disabled={disabled}
-              onBlur={field.onBlur}
-              onChange={(event) => field.onChange(event.target.value)}
-              error={lineErrors?.invoice_line_id?.message}
-            />
-          )}
-        />
-        <Controller
-          control={control}
-          name={`lines.${index}.quantity_base`}
-          render={({ field }) => (
-            <Input
-              label="Quantity (base units)"
-              type="number"
-              inputMode="decimal"
-              step="any"
-              min="0"
-              placeholder="Enter base units"
-              required
-              disabled={disabled}
-              hint={qtyHint}
-              error={lineErrors?.quantity_base?.message}
-              {...field}
-            />
-          )}
-        />
-        <Controller
-          control={control}
-          name={`lines.${index}.disposition`}
-          render={({ field }) => (
-            <Select
-              label="Disposition"
-              name={field.name}
-              options={DISPOSITION_OPTIONS}
-              value={field.value}
-              disabled={disabled}
-              onBlur={field.onBlur}
-              onChange={(event) => field.onChange(event.target.value)}
-              hint={RETURN_DISPOSITION_DESCRIPTIONS[activeDisposition]}
-              error={lineErrors?.disposition?.message}
-            />
-          )}
-        />
-      </div>
+      <ReturnLineControlsGrid
+        index={index}
+        control={control}
+        setValue={setValue}
+        allowedUoms={allowedUoms}
+        uomOptions={uomOptions}
+        uomsUnavailable={uomsUnavailable}
+        activeDisposition={activeDisposition}
+        isSelected={Boolean(isSelected)}
+        controlsDisabled={disabled || !isReturnable || !isSelected}
+        lineErrors={lineErrors}
+      />
     </div>
   );
 }

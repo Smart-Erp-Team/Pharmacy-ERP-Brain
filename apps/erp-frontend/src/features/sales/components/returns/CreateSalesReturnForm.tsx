@@ -5,11 +5,13 @@ import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
-import { useSalesReturnSubmission } from '../../hooks/useSalesReturnSubmission';
+import {
+  useInvoiceReturnedQuantities,
+  useSalesReturnSubmission,
+} from '../../hooks/useSalesReturnSubmission';
+import { collectSelectedLineIndices } from '../../schemas/salesReturnErrorMapper';
 import {
   createDefaultSalesReturnFormValues,
-  createDefaultSalesReturnLine,
-  MAX_RETURN_LINES,
   salesReturnFormSchema,
   toCreateSalesReturnPayload,
   type SalesReturnFormValues,
@@ -34,31 +36,25 @@ export function CreateSalesReturnForm({
   onChangeInvoice,
   onCancel,
 }: CreateSalesReturnFormProps) {
-  const {
-    control,
-    register,
-    handleSubmit,
-    setError,
-    setFocus,
-    formState: { errors, isSubmitting },
-  } = useForm<SalesReturnFormValues>({
+  const form = useForm<SalesReturnFormValues>({
     resolver: zodResolver(salesReturnFormSchema),
     defaultValues: createDefaultSalesReturnFormValues(invoice),
     mode: 'onTouched',
   });
+  const { errors, dirtyFields, isSubmitting } = form.formState;
 
+  const returnedBaseByLineId = useInvoiceReturnedQuantities(invoice.invoice_id);
   const { submit, pending, submitError, isPending } = useSalesReturnSubmission(
     invoice,
     buildReturnDetailPath,
-    setError
+    form.setError,
+    form.getValues
   );
-  const { fields, append, remove } = useFieldArray({ control, name: 'lines' });
+  const { fields } = useFieldArray({ control: form.control, name: 'lines' });
 
   useEffect(() => {
-    if (invoice.lines.length > 0) {
-      setFocus('reason_code');
-    }
-  }, [invoice.lines.length, setFocus]);
+    if (invoice.lines.length > 0) form.setFocus('reason_code');
+  }, [form, invoice.lines.length]);
 
   if (invoice.lines.length === 0) {
     return (
@@ -75,18 +71,7 @@ export function CreateSalesReturnForm({
   }
 
   const isBusy = isSubmitting || isPending;
-
-  const handleAddLine = () => {
-    const usedIds = new Set(fields.map((field) => field.invoice_line_id));
-    const nextLine =
-      invoice.lines.find((line) => !usedIds.has(line.invoice_line_id)) ??
-      invoice.lines[0];
-    if (nextLine && fields.length < MAX_RETURN_LINES) {
-      append(createDefaultSalesReturnLine(nextLine.invoice_line_id));
-    }
-  };
-
-  if (pending)
+  if (pending) {
     return (
       <PendingSalesReturn
         attempt={pending}
@@ -96,9 +81,23 @@ export function CreateSalesReturnForm({
         onRetry={submit}
       />
     );
-  const onValidSubmit = handleSubmit((values) =>
-    submit(toCreateSalesReturnPayload(values))
+  }
+
+  const handleToggleAll = (selected: boolean, indices: readonly number[]) =>
+    indices.forEach((rowIndex) =>
+      form.setValue(`lines.${rowIndex}.selected`, selected, {
+        shouldDirty: true,
+        shouldValidate: true,
+      })
+    );
+
+  const onValidSubmit = form.handleSubmit((values) =>
+    submit(toCreateSalesReturnPayload(values), undefined, {
+      selectedLineIndices: collectSelectedLineIndices(values.lines),
+      reasonChoice: values.reason_code,
+    })
   );
+
   return (
     <form onSubmit={onValidSubmit} className="flex flex-col gap-4" noValidate>
       <ReturnInvoiceContextBar
@@ -107,25 +106,28 @@ export function CreateSalesReturnForm({
         disabled={isBusy}
         onChangeInvoice={onChangeInvoice}
       />
-      {submitError ? (
+      {submitError && (
         <Alert variant="danger" title="Could not post sales return">
           {submitError}
         </Alert>
-      ) : null}
+      )}
       <ReturnFormMetadataFields
-        control={control}
-        register={register}
+        branchId={invoice.branch_id}
+        control={form.control}
+        register={form.register}
         errors={errors}
         disabled={isBusy}
       />
       <SalesReturnLinesFieldList
         fields={fields}
         invoiceLines={invoice.lines}
-        control={control}
+        returnedBaseByLineId={returnedBaseByLineId}
+        control={form.control}
+        setValue={form.setValue}
+        dirtyLines={dirtyFields.lines}
         errors={errors}
         disabled={isBusy}
-        onAddLine={handleAddLine}
-        onRemoveLine={(rowIndex) => remove(rowIndex)}
+        onToggleAll={handleToggleAll}
       />
       <div className="border-border flex flex-wrap items-center justify-end gap-2 border-t pt-4">
         <Button variant="secondary" disabled={isBusy} onClick={onCancel}>

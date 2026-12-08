@@ -69,8 +69,12 @@ src/
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
 │   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`
-│   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
-│   │   ├── components/            `orders/`, `invoices/`, `returns/`, `checkout/`
+│   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `settleRefundSchema.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
+│   │   ├── components/
+│   │   │   ├── orders/
+│   │   │   ├── invoices/          `salesDatePresets.ts`, `SalesDatePresetBar.tsx`, `SalesInvoicesSummaryBar.tsx`, `InvoicesFilterBar.tsx`, `SalesInvoicesHeader.tsx`, `SalesInvoicesTable.tsx`, `SalesInvoiceTableRow.tsx`, `invoiceFilters.ts`, `invoiceFormatters.ts`, detail cards
+│   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
+│   │   │   └── checkout/
 │   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
 │   ├── purchasing/                (planned) Stage 3: suppliers, purchase orders, one-step receiving, payments & vendor returns
 │   ├── products/                  Stage 1: catalog, categories, pricing, barcodes, UOMs, reorder rules
@@ -113,6 +117,7 @@ src/
 │   │   ├── useLocalNode.ts                  Phase 2 BranchLocal TanStack Query hooks & `localNodeKeys`
 │   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module for unsaved POS cart & pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
+│   ├── dashboardCache.ts          shared dashboard overview cache-invalidation keys/helper imported by `dashboard` and `sales`
 │   ├── inventoryCache.ts          shared inventory cache-invalidation keys/helper imported by `inventory` and `sales`
 │   ├── usersCache.ts              shared user-account cache-invalidation keys/helper imported by `employees`
 │   ├── queryClient.ts             the single QueryClient and its defaults
@@ -191,6 +196,7 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                                                                                        |
 | POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                                                                |
 | Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/salesNormalizers.ts`, `lib/api/localNodeNormalizers.ts`, `lib/api/pagination.ts` |
+| Shared dashboard overview cache-invalidation keys/helper         | `lib/dashboardCache.ts` (shared by `dashboard` and `sales`)                                                                                                                                     |
 | Shared inventory cache-invalidation keys/helper                  | `lib/inventoryCache.ts` (shared by `inventory` and `sales`)                                                                                                                                     |
 | Shared user-account cache-invalidation keys/helper               | `lib/usersCache.ts` (shared by `employees` and `users`)                                                                                                                                         |
 | The QueryClient                                                  | `lib/queryClient.ts`                                                                                                                                                                            |

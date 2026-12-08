@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { DEFAULT_PAGE } from '../../../lib/api/pagination';
 import { useAllBranchesQuery } from '../../branches';
+import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
 import {
   EMPTY_INVOICE_FILTERS,
   buildInvoicesQueryParams,
@@ -12,6 +13,10 @@ import {
   buildBranchLabelMap,
   buildBranchOptions,
 } from '../components/invoices/invoiceFormatters';
+import {
+  resolveSalesDatePresetRange,
+  type SalesDatePresetId,
+} from '../components/invoices/salesDatePresets';
 
 export function useSalesInvoicesFilters(
   canRead: boolean,
@@ -19,6 +24,8 @@ export function useSalesInvoicesFilters(
   activeBranchId: string | null
 ) {
   const [lastBranchId, setLastBranchId] = useState(activeBranchId);
+  const [activeDatePreset, setActiveDatePreset] =
+    useState<SalesDatePresetId>('ALL_TIME');
   const [filters, setFilters] = useState<InvoiceFilterState>(() => ({
     ...EMPTY_INVOICE_FILTERS,
     branchId: showBranchFilter ? (activeBranchId ?? '') : '',
@@ -59,15 +66,44 @@ export function useSalesInvoicesFilters(
   const updateFilter = <K extends keyof InvoiceFilterState>(
     key: K,
     value: InvoiceFilterState[K]
-  ) => setFilters((prev) => ({ ...prev, [key]: value }));
+  ) => {
+    if (key === 'fromDate' || key === 'toDate') {
+      setActiveDatePreset('CUSTOM');
+    }
+    setFilters((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const applyDatePreset = (preset: SalesDatePresetId) => {
+    setActiveDatePreset(preset);
+    if (preset === 'CUSTOM') {
+      return;
+    }
+    const range = resolveSalesDatePresetRange(preset);
+    setFilters((prev) => ({
+      ...prev,
+      fromDate: range.fromDate,
+      toDate: range.toDate,
+    }));
+  };
 
   const handleClearFilters = () => {
     setFilters(EMPTY_INVOICE_FILTERS);
+    setActiveDatePreset('ALL_TIME');
     setPageState({ scope, page: DEFAULT_PAGE });
+  };
+
+  const summaryParams: SalesInvoicesSummaryQueryParams = {
+    ...(effectiveBranchId ? { branch_id: effectiveBranchId } : {}),
+    ...(debouncedInvoiceNo ? { invoice_no: debouncedInvoiceNo } : {}),
+    ...(filters.paymentStatus ? { payment_status: filters.paymentStatus } : {}),
+    ...(filters.fromDate ? { from_date: filters.fromDate } : {}),
+    ...(filters.toDate ? { to_date: filters.toDate } : {}),
   };
 
   return {
     filters,
+    activeDatePreset,
+    applyDatePreset,
     page,
     setPage: (nextPage: number) => setPageState({ scope, page: nextPage }),
     branchNameById,
@@ -78,6 +114,7 @@ export function useSalesInvoicesFilters(
       queryFilters,
       effectiveBranchId
     ),
+    summaryParams,
     updateFilter,
     handleClearFilters,
   };

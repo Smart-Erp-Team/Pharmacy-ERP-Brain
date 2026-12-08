@@ -38,12 +38,14 @@ import type {
 } from '../../../types/api';
 import {
   getSalesInvoiceById,
+  getSalesInvoicesSummary,
   listSalesInvoices,
 } from '../api/salesInvoicesApi';
 import { salesKeys } from './salesKeys';
 import {
   useSalesInvoiceQuery,
   useSalesInvoicesQuery,
+  useSalesInvoicesSummaryQuery,
 } from './useSalesInvoices';
 
 const server = setupServer(...salesHandlers, ...handlers);
@@ -581,6 +583,120 @@ describe('salesInvoicesApi & useSalesInvoices hooks', () => {
     await signInAs('admin@medcare.test');
     await expect(
       listSalesInvoices({ branch_id: MOCK_BRANCH_IDS.ALEXANDRIA })
+    ).rejects.toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN_BRANCH',
+    });
+  });
+
+  it('fetches normalized SalesInvoicesSummary, forwards/omits query params cleanly, guards enabled:false, and surfaces INVALID_RESPONSE & 403', async () => {
+    const requestedUrls: string[] = [];
+    server.use(
+      http.get('*/api/v1/sales-invoices/summary', ({ request }) => {
+        requestedUrls.push(request.url);
+        return HttpResponse.json({
+          currency_code: 'EGP',
+          invoice_count: 1,
+          gross_sales: 333.75,
+          total_subtotal: 331,
+          total_discount: 0,
+          total_tax: 2.75,
+          total_paid: 333.75,
+          total_refunded: 138,
+          net_sales: 195.75,
+          returns_count: 1,
+          pending_refund_returns_count: 0,
+          pending_refund_amount: 0,
+        });
+      })
+    );
+
+    await getSalesInvoicesSummary({
+      branch_id: ` ${MOCK_BRANCH_IDS.DOWNTOWN} `,
+      invoice_no: ' INV-MED-DT-0001 ',
+      payment_status: 'PARTIALLY_REFUNDED',
+      from_date: ' 2026-11-01 ',
+      to_date: ' 2026-12-02 ',
+    });
+    await getSalesInvoicesSummary({
+      branch_id: '   ',
+      invoice_no: '',
+      from_date: ' ',
+      to_date: '',
+    });
+
+    expect(requestedUrls).toHaveLength(2);
+    const populatedUrl = new URL(requestedUrls[0] ?? '');
+    expect(populatedUrl.pathname).toBe('/api/v1/sales-invoices/summary');
+    expect(populatedUrl.searchParams.get('branch_id')).toBe(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    expect(populatedUrl.searchParams.get('invoice_no')).toBe('INV-MED-DT-0001');
+    expect(populatedUrl.searchParams.get('payment_status')).toBe(
+      'PARTIALLY_REFUNDED'
+    );
+    expect(populatedUrl.searchParams.get('from_date')).toBe(
+      '2026-11-01T00:00:00Z'
+    );
+    expect(populatedUrl.searchParams.get('to_date')).toBe(
+      '2026-12-02T23:59:59.999999Z'
+    );
+
+    const blankUrl = new URL(requestedUrls[1] ?? '');
+    expect(blankUrl.searchParams.has('branch_id')).toBe(false);
+    expect(blankUrl.searchParams.has('invoice_no')).toBe(false);
+    expect(blankUrl.searchParams.has('payment_status')).toBe(false);
+    expect(blankUrl.searchParams.has('from_date')).toBe(false);
+    expect(blankUrl.searchParams.has('to_date')).toBe(false);
+
+    // Malformed summary response -> INVALID_RESPONSE
+    server.use(
+      http.get('*/api/v1/sales-invoices/summary', () =>
+        HttpResponse.json({ currency_code: 'EGP', gross_sales: '100.00' })
+      )
+    );
+    await expect(getSalesInvoicesSummary()).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+      status: 200,
+    });
+
+    // Restore default handlers and verify hook & query key alignment
+    server.resetHandlers();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+
+    const { result: disabledSummary } = renderHook(
+      () => useSalesInvoicesSummaryQuery({}, { enabled: false }),
+      { wrapper }
+    );
+    expect(disabledSummary.current.fetchStatus).toBe('idle');
+
+    const summaryParams = { branch_id: MOCK_BRANCH_IDS.DOWNTOWN };
+    const { result: summaryHook } = renderHook(
+      () => useSalesInvoicesSummaryQuery(summaryParams),
+      { wrapper }
+    );
+    await waitFor(() => expect(summaryHook.current.isSuccess).toBe(true));
+
+    expect(summaryHook.current.data).toMatchObject({
+      currency_code: 'EGP',
+      invoice_count: 3,
+      total_refunded: 138,
+      returns_count: 1,
+      pending_refund_returns_count: 0,
+      pending_refund_amount: 0,
+    });
+    expect(
+      queryClient.getQueryData(salesKeys.invoices.summary(summaryParams))
+    ).toEqual(summaryHook.current.data);
+
+    // Cashier blocked from unauthorized branch summary -> 403 FORBIDDEN_BRANCH
+    await signInAs('cashier');
+    await expect(
+      getSalesInvoicesSummary({ branch_id: MOCK_BRANCH_IDS.ALEXANDRIA })
     ).rejects.toMatchObject({
       status: 403,
       code: 'FORBIDDEN_BRANCH',

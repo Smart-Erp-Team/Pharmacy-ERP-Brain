@@ -1,6 +1,11 @@
 import { useMemo, useState } from 'react';
 import { DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
 import { useAllBranchesQuery } from '../../branches';
+import {
+  resolveSalesDatePresetRange,
+  type SalesDatePresetId,
+} from '../components/invoices/salesDatePresets';
 import { buildBranchLabelsMap } from '../components/returns/returnDisplay';
 
 export function useSalesReturnsHistoryFilters(
@@ -11,6 +16,8 @@ export function useSalesReturnsHistoryFilters(
   const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [activeDatePreset, setActiveDatePreset] =
+    useState<SalesDatePresetId>('ALL_TIME');
 
   const scopedBranchId = showBranchFilter
     ? branchFilter.trim()
@@ -45,12 +52,42 @@ export function useSalesReturnsHistoryFilters(
     toDate.trim()
   );
 
+  const handleFromDateChange = (value: string) => {
+    setFromDate(value);
+    setActiveDatePreset('CUSTOM');
+  };
+
+  const handleToDateChange = (value: string) => {
+    setToDate(value);
+    setActiveDatePreset('CUSTOM');
+  };
+
+  const applyDatePreset = (preset: SalesDatePresetId) => {
+    setActiveDatePreset(preset);
+    if (preset === 'CUSTOM') {
+      return;
+    }
+    const range = resolveSalesDatePresetRange(preset);
+    setFromDate(range.fromDate);
+    setToDate(range.toDate);
+  };
+
   const handleClearFilters = () => {
     setBranchFilter('');
     setInvoiceIdFilter('');
     setFromDate('');
     setToDate('');
+    setActiveDatePreset('ALL_TIME');
     setPaginationState({ scopeKey: filterScopeKey, page: 1 });
+  };
+
+  const summaryParams: Pick<
+    SalesInvoicesSummaryQueryParams,
+    'branch_id' | 'from_date' | 'to_date'
+  > = {
+    ...(scopedBranchId ? { branch_id: scopedBranchId } : {}),
+    ...(fromDate.trim() ? { from_date: fromDate.trim() } : {}),
+    ...(toDate.trim() ? { to_date: toDate.trim() } : {}),
   };
 
   return {
@@ -59,9 +96,11 @@ export function useSalesReturnsHistoryFilters(
     invoiceIdFilter,
     setInvoiceIdFilter,
     fromDate,
-    setFromDate,
+    setFromDate: handleFromDateChange,
     toDate,
-    setToDate,
+    setToDate: handleToDateChange,
+    activeDatePreset,
+    applyDatePreset,
     page,
     setPage: (nextPage: number) =>
       setPaginationState({ scopeKey: filterScopeKey, page: nextPage }),
@@ -70,6 +109,7 @@ export function useSalesReturnsHistoryFilters(
     branchLabelsById,
     hasActiveFilters,
     handleClearFilters,
+    summaryParams,
     queryParams: {
       branch_id: scopedBranchId || undefined,
       invoice_id: invoiceIdFilter.trim() || undefined,

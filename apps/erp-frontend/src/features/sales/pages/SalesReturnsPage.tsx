@@ -79,7 +79,7 @@ export function SalesReturnsPage({
       <PageHeading
         eyebrow="Operations · Sales"
         title="Sales Returns"
-        description="Process branch sales returns in base units, assign stock dispositions, and inspect posted refunds."
+        description="Process branch sales returns by product unit, assign stock dispositions, and settle or inspect cash refunds."
         status={
           runtime ? (
             <Badge variant={runtime === 'BranchLocal' ? 'success' : 'info'}>

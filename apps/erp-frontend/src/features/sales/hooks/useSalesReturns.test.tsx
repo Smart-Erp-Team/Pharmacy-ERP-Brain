@@ -16,7 +16,9 @@ import {
 } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
+import { localNodeKeys } from '../../../lib/api/useLocalNode';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
+import { DASHBOARD_OVERVIEW_QUERY_KEY } from '../../../lib/dashboardCache';
 import {
   INVENTORY_BALANCES_KEY,
   INVENTORY_SUMMARY_KEY,
@@ -44,14 +46,18 @@ import type { CreateSalesReturnRequest } from '../../../types/api';
 import {
   createSalesReturn,
   getSalesReturnById,
+  listEligibleReturnApprovers,
   listSalesReturns,
+  settleSalesReturnRefund,
 } from '../api/salesReturnsApi';
 import { salesKeys } from './salesKeys';
 import {
   CREATE_SALES_RETURN_OPERATION,
   useCreateSalesReturnMutation,
+  useEligibleReturnApproversQuery,
   useSalesReturnQuery,
   useSalesReturnsQuery,
+  useSettleSalesReturnRefundMutation,
 } from './useSalesReturns';
 
 const server = setupServer(...handlers);
@@ -996,12 +1002,15 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
     );
     expect(invalidatedKeys).toContainEqual(salesKeys.returns.lists());
     expect(invalidatedKeys).toContainEqual(salesKeys.invoices.lists());
+    expect(invalidatedKeys).toContainEqual(salesKeys.invoices.summaries());
     expect(invalidatedKeys).toContainEqual(
       salesKeys.invoices.detail(targetInvoiceId)
     );
     expect(invalidatedKeys).toContainEqual(INVENTORY_BALANCES_KEY);
     expect(invalidatedKeys).toContainEqual(INVENTORY_SUMMARY_KEY);
     expect(invalidatedKeys).toContainEqual(INVENTORY_TRANSACTIONS_KEY);
+    expect(invalidatedKeys).toContainEqual(localNodeKeys.all);
+    expect(invalidatedKeys).toContainEqual(DASHBOARD_OVERVIEW_QUERY_KEY);
 
     expect(
       queryClient.getQueryState(salesKeys.returns.list())?.isInvalidated
@@ -1025,5 +1034,168 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
       queryClient.getQueryState([...INVENTORY_TRANSACTIONS_KEY, 'list'])
         ?.isInvalidated
     ).toBe(true);
+  });
+
+  it('lists eligible return approvers via useEligibleReturnApproversQuery, guards blank branchId, excludes caller, and rejects non-array responses', async () => {
+    await setActivePharmacist('BranchLocal');
+
+    await expect(listEligibleReturnApprovers('   ')).rejects.toThrowError(
+      'branchId is required.'
+    );
+
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+
+    const { result: idleHooks } = renderHook(
+      () => ({
+        undefinedBranch: useEligibleReturnApproversQuery(undefined),
+        blankBranch: useEligibleReturnApproversQuery('   '),
+        disabledBranch: useEligibleReturnApproversQuery(
+          MOCK_BRANCH_IDS.DOWNTOWN,
+          { enabled: false }
+        ),
+      }),
+      { wrapper }
+    );
+    expect(idleHooks.current.undefinedBranch.fetchStatus).toBe('idle');
+    expect(idleHooks.current.blankBranch.fetchStatus).toBe('idle');
+    expect(idleHooks.current.disabledBranch.fetchStatus).toBe('idle');
+
+    const { result: approversHook } = renderHook(
+      () => useEligibleReturnApproversQuery(MOCK_BRANCH_IDS.DOWNTOWN),
+      { wrapper }
+    );
+    await waitFor(() => expect(approversHook.current.isSuccess).toBe(true));
+
+    const approvers = approversHook.current.data ?? [];
+    expect(approvers.length).toBeGreaterThanOrEqual(2);
+    // Excludes caller (Sarah Nabil), Cashiers, and inactive employees
+    expect(
+      approvers.some(
+        (item) => item.employee_id === PHARMACIST_MOCK_USER.employee_id
+      )
+    ).toBe(false);
+    expect(
+      approvers.every(
+        (item) => item.role === 'Admin' || item.role === 'Pharmacist'
+      )
+    ).toBe(true);
+    expect(
+      queryClient.getQueryData(
+        salesKeys.returns.eligibleApprovers(MOCK_BRANCH_IDS.DOWNTOWN)
+      )
+    ).toEqual(approvers);
+
+    // Rejects non-array response with INVALID_RESPONSE
+    server.use(
+      http.get('*/api/v1/sales-returns/eligible-approvers', () =>
+        HttpResponse.json({ items: [] })
+      )
+    );
+    await expect(
+      listEligibleReturnApprovers(MOCK_BRANCH_IDS.DOWNTOWN)
+    ).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
+
+  it('settles a deferred refund via useSettleSalesReturnRefundMutation, defaults CASH + Idempotency-Key, and invalidates all 7 cache targets', async () => {
+    await setActivePharmacist('BranchLocal');
+
+    await expect(settleSalesReturnRefund('   ')).rejects.toThrowError(
+      'returnId is required.'
+    );
+
+    // Create a POSTED + NOT_REFUNDED return first
+    const pendingReturn = await createSalesReturn(
+      {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'DEFERRED_REFUND_TEST',
+        issue_cash_refund: false,
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_VIT,
+            quantity_base: 1,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+      { idempotencyKey: 'create-deferred-for-hook-0001' }
+    );
+    expect(pendingReturn.refund_status).toBe('NOT_REFUNDED');
+    expect(pendingReturn.refund).toBeNull();
+
+    const capturedHeaders: string[] = [];
+    const capturedBodies: unknown[] = [];
+    const listener = async ({ request }: { request: Request }) => {
+      if (
+        request.method === 'POST' &&
+        request.url.includes(
+          `/api/v1/sales-returns/${pendingReturn.return_id}/refund`
+        )
+      ) {
+        const key = request.headers.get('Idempotency-Key');
+        if (key) {
+          capturedHeaders.push(key);
+        }
+        const raw = await request.clone().text();
+        if (raw) {
+          capturedBodies.push(JSON.parse(raw));
+        }
+      }
+    };
+    server.events.on('request:start', listener);
+
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
+
+    const { result: settleHook } = renderHook(
+      () => useSettleSalesReturnRefundMutation(),
+      { wrapper }
+    );
+
+    const settled = await act(async () =>
+      settleHook.current.mutateAsync({
+        returnId: pendingReturn.return_id,
+        invoiceId: MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN,
+        payload: { note: 'Customer collected cash later' },
+      })
+    );
+    server.events.removeListener('request:start', listener);
+
+    expect(settled.return_id).toBe(pendingReturn.return_id);
+    expect(settled.refund_status).toBe('REFUNDED');
+    expect(settled.refund_amount).toBe(136.8);
+    expect(settled.refund).toMatchObject({
+      sales_return_id: pendingReturn.return_id,
+      amount: 136.8,
+      method: 'CASH',
+    });
+
+    expect(capturedHeaders).toHaveLength(1);
+    expect((capturedHeaders[0] ?? '').length).toBeGreaterThanOrEqual(16);
+    expect(capturedBodies[0]).toMatchObject({
+      refund_method: 'CASH',
+      note: 'Customer collected cash later',
+    });
+
+    const invalidatedKeys = invalidateSpy.mock.calls.map(
+      (call) => call[0]?.queryKey
+    );
+    expect(invalidatedKeys).toContainEqual(salesKeys.returns.lists());
+    expect(invalidatedKeys).toContainEqual(
+      salesKeys.returns.detail(pendingReturn.return_id)
+    );
+    expect(invalidatedKeys).toContainEqual(salesKeys.invoices.lists());
+    expect(invalidatedKeys).toContainEqual(salesKeys.invoices.summaries());
+    expect(invalidatedKeys).toContainEqual(
+      salesKeys.invoices.detail(settled.invoice_id)
+    );
+    expect(invalidatedKeys).toContainEqual(
+      salesKeys.invoices.detail(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+    );
+    expect(invalidatedKeys).toContainEqual(localNodeKeys.all);
+    expect(invalidatedKeys).toContainEqual(DASHBOARD_OVERVIEW_QUERY_KEY);
   });
 });

@@ -9,12 +9,14 @@ import type {
   ListSalesInvoicesParams,
   ListSalesOrdersParams,
   ListSalesReturnsParams,
+  SalesInvoicesSummaryQueryParams,
 } from '../../../types/api';
 
 export type {
   ListSalesInvoicesParams,
   ListSalesOrdersParams,
   ListSalesReturnsParams,
+  SalesInvoicesSummaryQueryParams,
 };
 
 export const salesKeys = {
@@ -32,6 +34,9 @@ export const salesKeys = {
     lists: () => [...salesKeys.invoices.all, 'list'] as const,
     list: (params: ListSalesInvoicesParams = {}) =>
       [...salesKeys.invoices.lists(), params] as const,
+    summaries: () => [...salesKeys.invoices.all, 'summary'] as const,
+    summary: (params: SalesInvoicesSummaryQueryParams = {}) =>
+      [...salesKeys.invoices.summaries(), params] as const,
     details: () => [...salesKeys.invoices.all, 'detail'] as const,
     detail: (id: string) => [...salesKeys.invoices.details(), id] as const,
   },
@@ -42,5 +47,8 @@ export const salesKeys = {
       [...salesKeys.returns.lists(), params] as const,
     details: () => [...salesKeys.returns.all, 'detail'] as const,
     detail: (id: string) => [...salesKeys.returns.details(), id] as const,
+    approvers: () => [...salesKeys.returns.all, 'eligible-approvers'] as const,
+    eligibleApprovers: (branchId: string) =>
+      [...salesKeys.returns.approvers(), branchId] as const,
   },
 } as const;

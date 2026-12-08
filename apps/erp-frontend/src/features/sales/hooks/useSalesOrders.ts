@@ -29,6 +29,8 @@ import { ApiClientError } from '../../../lib/api/client';
 import { createIdempotencyKey } from '../../../lib/api/idempotency';
 import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
+import { localNodeKeys } from '../../../lib/api/useLocalNode';
+import { invalidateDashboardOverviewQueries } from '../../../lib/dashboardCache';
 import { invalidateInventoryAfterSalesMutation } from '../../../lib/inventoryCache';
 import type {
   CancelSalesOrderRequest,
@@ -295,7 +297,14 @@ export function useCompleteSalesOrderMutation(): UseMutationResult<
         queryClient.invalidateQueries({
           queryKey: salesKeys.invoices.lists(),
         }),
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.invoices.summaries(),
+        }),
         invalidateInventoryAfterSalesMutation(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: localNodeKeys.all,
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
       ]);
     },
   });

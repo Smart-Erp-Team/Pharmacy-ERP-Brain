@@ -36,7 +36,11 @@ import { loginMockSalesUser } from '../../../test/loginMockSalesUser';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser, ErpRuntimeMode } from '../../../types/api';
-import { getSalesReturnById, listSalesReturns } from '../api/salesReturnsApi';
+import {
+  createSalesReturn,
+  getSalesReturnById,
+  listSalesReturns,
+} from '../api/salesReturnsApi';
 import { SalesReturnDetailPage } from './SalesReturnDetailPage';
 import { SalesReturnsPage } from './SalesReturnsPage';
 
@@ -123,7 +127,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesReturnsPage & SalesReturnDetailPage', () => {
-  it('allows Pharmacist (with sales:write and return:write) to create a partial return in quantity_base from ?invoiceId without calling /employees, then navigates to detail view', async () => {
+  it('allows Pharmacist (with sales:write and return:write) to create a partial return in unit mode from ?invoiceId without calling /employees, then navigates to detail view', async () => {
     const user = userEvent.setup();
     const pharmacist = await signInMockUser(
       PHARMACIST_MOCK_USER,
@@ -142,17 +146,23 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
     ]);
 
-    const reasonInput = await screen.findByLabelText(/Reason code/i);
+    const reasonSelect = await screen.findByLabelText(/Return reason/i);
     expect(screen.getByText(/INV-MED-DT-0002/)).toBeDefined();
-    expect(screen.getByText(/^Sold: 2 BOX \(28 base units\)/i)).toBeDefined();
+    expect(
+      screen.getByText(/Sold: 2 BOX \(28 (?:TAB|base units)\)/i)
+    ).toBeDefined();
 
     await waitFor(() => {
-      expect(document.activeElement).toBe(reasonInput);
+      expect(document.activeElement).toBe(reasonSelect);
     });
 
-    await user.type(reasonInput, 'PATIENT_PARTIAL');
-    const qtyInput = screen.getByLabelText(/Quantity \(base units\)/i);
-    await user.type(qtyInput, '14');
+    await user.selectOptions(reasonSelect, 'OTHER');
+    await user.type(screen.getByLabelText(/Custom reason/i), 'PATIENT_PARTIAL');
+
+    // Keep Line 1 (1 BOX = 14 base units) selected, uncheck Line 2 (Vitamin D3)
+    const line2 = screen.getByRole('group', { name: 'Return line 2' });
+    await user.click(within(line2).getByRole('checkbox'));
+
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -193,11 +203,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       })
     );
     const first = renderSalesReturnsApp(path);
-    await user.type(
-      await screen.findByLabelText(/Reason code/i),
-      'RETURN_RECOVERY'
-    );
-    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '7');
+    const reasonSelect = await screen.findByLabelText(/Return reason/i);
+    await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
+    const line2 = screen.getByRole('group', { name: 'Return line 2' });
+    await user.click(within(line2).getByRole('checkbox'));
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -225,7 +234,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(detail.stock_movements).toHaveLength(1);
   });
 
-  it('supports RESTOCK, QUARANTINE, and SCRAP dispositions and renders SALES_RETURN_IN + SCRAP_OUT movements on the detail page', async () => {
+  it('supports RESTOCK and SCRAP dispositions and renders SALES_RETURN_IN + SCRAP_OUT movements on the detail page', async () => {
     const user = userEvent.setup();
     await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
@@ -233,45 +242,20 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
     ]);
 
-    const reasonInput = await screen.findByLabelText(/Reason code/i);
-    await user.type(reasonInput, 'MIXED_DISPOSITIONS');
+    const reasonSelect = await screen.findByLabelText(/Return reason/i);
+    await user.selectOptions(reasonSelect, 'DAMAGED_PACKAGING');
 
-    // Line 1: Augmentin -> 7 base units RESTOCK
+    // Line 1: Augmentin -> 1 BOX RESTOCK
     const line1 = screen.getByRole('group', { name: 'Return line 1' });
-    await user.type(
-      within(line1).getByLabelText(/Quantity \(base units\)/i),
-      '7'
-    );
     await user.selectOptions(
       within(line1).getByLabelText(/Disposition/i),
       'RESTOCK'
     );
 
-    // Line 2: Vitamin D3 -> 1 base unit QUARANTINE
-    await user.click(screen.getByRole('button', { name: /Add return line/i }));
+    // Line 2: Vitamin D3 -> 1 BOTTLE SCRAP
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
-    await user.type(
-      within(line2).getByLabelText(/Quantity \(base units\)/i),
-      '1'
-    );
     await user.selectOptions(
       within(line2).getByLabelText(/Disposition/i),
-      'QUARANTINE'
-    );
-
-    // Line 3: Vitamin D3 -> 1 base unit SCRAP
-    await user.click(screen.getByRole('button', { name: /Add return line/i }));
-    const line3 = screen.getByRole('group', { name: 'Return line 3' });
-    await user.selectOptions(
-      within(line3).getByLabelText(/Invoice line/i),
-      MOCK_SALES_IDS.INVOICE_LINE_DT_2_VIT
-    );
-    await user.type(
-      within(line3).getByLabelText(/Quantity \(base units\)/i),
-      '1'
-    );
-    await user.selectOptions(
-      within(line3).getByLabelText(/Disposition/i),
       'SCRAP'
     );
 
@@ -283,7 +267,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
     expect(screen.getByText('RESTOCK')).toBeDefined();
-    expect(screen.getByText('QUARANTINE')).toBeDefined();
     expect(screen.getByText('SCRAP')).toBeDefined();
     expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
     expect(screen.getByText('SCRAP_OUT')).toBeDefined();
@@ -299,13 +282,20 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PAID}`,
     ]);
 
-    const reasonInput = await screen.findByLabelText(/Reason code/i);
-    await user.type(reasonInput, 'NO_REFUND_QUARANTINE');
-    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '14');
+    const reasonSelect = await screen.findByLabelText(/Return reason/i);
+    await user.selectOptions(reasonSelect, 'OTHER');
+    await user.type(
+      screen.getByLabelText(/Custom reason/i),
+      'NO_REFUND_QUARANTINE'
+    );
+
+    const line1 = screen.getByRole('group', { name: 'Return line 1' });
     await user.selectOptions(
-      screen.getByLabelText(/Disposition/i),
+      within(line1).getByLabelText(/Disposition/i),
       'QUARANTINE'
     );
+    const line2 = screen.getByRole('group', { name: 'Return line 2' });
+    await user.click(within(line2).getByRole('checkbox'));
 
     const refundToggle = screen.getByRole('switch', {
       name: /Issue cash refund/i,
@@ -329,20 +319,21 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
   });
 
-  it('maps server 422 field errors (lines[0].quantity_base), 14-day window alert, and 403 approver errors', async () => {
+  it('maps over-return validation, server 403 approver errors, and 14-day window alert', async () => {
     const user = userEvent.setup();
     await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
-    // 1. Over-returning remaining qty on INVOICE_DT_PARTIAL_RETURN -> lines[0].quantity_base inline error
+    // 1. Over-returning remaining qty on INVOICE_DT_PARTIAL_RETURN -> inline quantity error
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`,
     ]);
 
-    await user.type(
-      await screen.findByLabelText(/Reason code/i),
-      'OVER_RETURN_CHECK'
-    );
-    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '20');
+    const reasonSelect = await screen.findByLabelText(/Return reason/i);
+    await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
+    const line1 = screen.getByRole('group', { name: 'Return line 1' });
+    const qtyInput = within(line1).getByLabelText(/Return quantity/i);
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '2');
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -351,13 +342,34 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       await screen.findByText(/exceeds remaining returnable quantity \(14\)/i)
     ).toBeDefined();
 
-    // 2. Ineligible approver -> 403 maps onto approved_by_employee_id + top-level alert
-    await user.clear(screen.getByLabelText(/Quantity \(base units\)/i));
-    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '14');
-    await user.type(
-      screen.getByLabelText(/Approved by employee ID/i),
-      MOCK_SALES_EMPLOYEE_IDS.INACTIVE_SALMA
+    // 2. Server 403 approver rejection maps onto approved_by_employee_id + top-level alert
+    server.use(
+      http.post(
+        '*/api/v1/sales-returns',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'FORBIDDEN',
+                message:
+                  'Approver must be an active Admin or Pharmacist authorized for this branch.',
+                details: [
+                  {
+                    field: 'approved_by_employee_id',
+                    issue:
+                      'Approver must be an active Admin or Pharmacist authorized for the invoice branch.',
+                  },
+                ],
+                trace_id: 'trace-approver-403',
+              },
+            },
+            { status: 403 }
+          ),
+        { once: true }
+      )
     );
+    await user.clear(qtyInput);
+    await user.type(qtyInput, '1');
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -375,11 +387,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_EXPIRED_WINDOW}`,
     ]);
 
-    await user.type(
-      await screen.findByLabelText(/Reason code/i),
-      'LATE_RETURN'
+    await user.selectOptions(
+      await screen.findByLabelText(/Return reason/i),
+      'EXPIRY_CONCERN'
     );
-    await user.type(screen.getByLabelText(/Quantity \(base units\)/i), '1');
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -407,8 +418,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       within(invoiceRow).getByRole('button', { name: /Select invoice/i })
     );
 
-    expect(await screen.findByLabelText(/Reason code/i)).toBeDefined();
-    expect(screen.getByText(/^Sold: 2 BOX \(28 base units\)/i)).toBeDefined();
+    expect(await screen.findByLabelText(/Return reason/i)).toBeDefined();
+    expect(
+      screen.getByText(/Sold: 2 BOX \(28 (?:TAB|base units)\)/i)
+    ).toBeDefined();
   });
 
   it('pages through branch invoices, resets on branch change and starts a return for invoice 26', async () => {
@@ -484,8 +497,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.click(
       within(row).getByRole('button', { name: /Select invoice/i })
     );
-    expect(await screen.findByLabelText(/Reason code/i)).toBeDefined();
-    expect(screen.getByText(/^Sold: 2 BOX \(28 base units\)/i)).toBeDefined();
+    expect(await screen.findByLabelText(/Return reason/i)).toBeDefined();
+    expect(
+      screen.getByText(/Sold: 2 BOX \(28 (?:TAB|base units)\)/i)
+    ).toBeDefined();
     expect(requests).toContain(`${downtown.branch_id}/2/25`);
   });
 
@@ -794,5 +809,229 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('renders SalesReturnsSummaryBar, updated heading copy, and Quick Date Presets synced with returns history & summary', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
+
+    const summaryRequests: Array<URLSearchParams> = [];
+    const returnsRequests: Array<URLSearchParams> = [];
+
+    server.use(
+      http.get('*/api/v1/sales-invoices/summary', ({ request }) => {
+        summaryRequests.push(new URL(request.url).searchParams);
+        return undefined;
+      }),
+      http.get('*/api/v1/sales-returns', ({ request }) => {
+        returnsRequests.push(new URL(request.url).searchParams);
+        return undefined;
+      })
+    );
+
+    renderSalesReturnsApp(['/sales-returns']);
+
+    expect(
+      await screen.findByText(
+        /by product unit, assign stock dispositions, and settle or inspect cash refunds\./i
+      )
+    ).toBeDefined();
+    expect(await screen.findByLabelText('Sales returns summary')).toBeDefined();
+    expect(screen.getByText('Returns Count')).toBeDefined();
+    expect(screen.getByText('Total Refunded')).toBeDefined();
+    expect(screen.getByText('Pending Refund Returns')).toBeDefined();
+    expect(screen.getByText('Pending Refund Amount')).toBeDefined();
+
+    // Quick preset Today syncs identical from_date/to_date to both /sales-returns and /sales-invoices/summary
+    summaryRequests.length = 0;
+    returnsRequests.length = 0;
+    await user.click(screen.getByRole('button', { name: 'Today' }));
+
+    await waitFor(() => {
+      const lastSummary = summaryRequests[summaryRequests.length - 1];
+      const lastReturns = returnsRequests[returnsRequests.length - 1];
+      expect(lastSummary?.get('from_date')).toBeTruthy();
+      expect(lastReturns?.get('from_date')).toBe(lastSummary?.get('from_date'));
+      expect(lastReturns?.get('to_date')).toBe(lastSummary?.get('to_date'));
+    });
+
+    // Manual date edit switches preset indicator to Custom Date Range
+    const fromInput = screen.getByLabelText(/From date \(UTC\)/i);
+    await user.clear(fromInput);
+    await user.type(fromInput, '2026-12-01');
+    expect(
+      screen
+        .getByRole('button', { name: 'Custom Date Range' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+
+    // Summary error & Retry
+    server.use(
+      http.get(
+        '*/api/v1/sales-invoices/summary',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Returns KPI summary failed.',
+                details: [],
+                trace_id: 'trace-ret-sum-500',
+              },
+            },
+            { status: 500 }
+          ),
+        { once: true }
+      )
+    );
+    await user.click(screen.getByRole('button', { name: 'All Time' }));
+    expect(
+      await screen.findByText(/Returns KPI summary failed/i)
+    ).toBeDefined();
+    await user.click(screen.getByRole('button', { name: /Retry/i }));
+    expect(await screen.findByLabelText('Sales returns summary')).toBeDefined();
+  });
+
+  it('settles deferred cash refund on BranchLocal from both list row and detail page, and disables with tooltip on Cloud', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+
+    // Seed two NOT_REFUNDED returns via API so settlement tests stay decoupled from create form markup
+    const deferredForList = await createSalesReturn(
+      {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'DEFERRED_LIST',
+        issue_cash_refund: false,
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_AUG,
+            quantity_base: 7,
+            disposition: 'RESTOCK',
+          },
+        ],
+      },
+      { idempotencyKey: `settle-list-${crypto.randomUUID()}` }
+    );
+
+    const deferredForDetail = await createSalesReturn(
+      {
+        invoice_id: MOCK_SALES_IDS.INVOICE_DT_PAID,
+        reason_code: 'DEFERRED_DETAIL',
+        issue_cash_refund: false,
+        lines: [
+          {
+            invoice_line_id: MOCK_SALES_IDS.INVOICE_LINE_DT_2_VIT,
+            quantity_base: 1,
+            disposition: 'QUARANTINE',
+          },
+        ],
+      },
+      { idempotencyKey: `settle-detail-${crypto.randomUUID()}` }
+    );
+
+    // 1. Settle from list row on BranchLocal
+    renderSalesReturnsApp(['/sales-returns']);
+    const listRow = (
+      await screen.findByText(deferredForList.return_no)
+    ).closest('tr');
+    if (!listRow) {
+      throw new Error('Expected row for deferred list return');
+    }
+    expect(within(listRow).getByText('NOT_REFUNDED')).toBeDefined();
+
+    // Already refunded return RET-MED-DT-0001 must NOT render Settle Cash Refund
+    const refundedRow = screen.getByText('RET-MED-DT-0001').closest('tr');
+    if (!refundedRow) {
+      throw new Error('Expected row for RET-MED-DT-0001');
+    }
+    expect(
+      within(refundedRow).queryByRole('button', {
+        name: /Settle Cash Refund/i,
+      })
+    ).toBeNull();
+
+    await user.click(
+      within(listRow).getByRole('button', { name: /Settle Cash Refund/i })
+    );
+    expect(await screen.findByRole('dialog')).toBeDefined();
+    await user.type(
+      screen.getByLabelText(/Settlement note/i),
+      'Settled from list'
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cash Refund/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(within(listRow).getByText('REFUNDED')).toBeDefined();
+    });
+
+    cleanup();
+
+    // 2. Cloud runtime disables Settle Cash Refund with tooltip on list row & detail page
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
+    renderSalesReturnsApp(['/sales-returns']);
+
+    const cloudRow = (
+      await screen.findByText(deferredForDetail.return_no)
+    ).closest('tr');
+    if (!cloudRow) {
+      throw new Error('Expected row for deferred detail return on Cloud');
+    }
+    const cloudBtn = within(cloudRow).getByRole('button', {
+      name: /Settle Cash Refund/i,
+    });
+    expect(cloudBtn.hasAttribute('disabled')).toBe(true);
+    expect(
+      within(cloudRow).getByTitle('Switch to BranchLocal to settle cash refund')
+    ).toBeDefined();
+
+    // Navigate to detail page on Cloud -> both Header and Refunds cards show disabled button with tooltip
+    await user.click(
+      within(cloudRow).getByRole('link', { name: deferredForDetail.return_no })
+    );
+    expect(
+      await screen.findByRole('heading', { name: deferredForDetail.return_no })
+    ).toBeDefined();
+    const cloudDetailButtons = screen.getAllByRole('button', {
+      name: /Settle Cash Refund/i,
+    });
+    expect(cloudDetailButtons).toHaveLength(2);
+    for (const btn of cloudDetailButtons) {
+      expect(btn.hasAttribute('disabled')).toBe(true);
+    }
+    expect(
+      screen.getAllByTitle('Switch to BranchLocal to settle cash refund')
+    ).toHaveLength(2);
+
+    cleanup();
+
+    // 3. BranchLocal detail page settles deferred cash refund cleanly
+    await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    renderSalesReturnsApp([`/sales-returns/${deferredForDetail.return_id}`]);
+
+    expect(
+      await screen.findByRole('heading', { name: deferredForDetail.return_no })
+    ).toBeDefined();
+    const detailButtons = screen.getAllByRole('button', {
+      name: /Settle Cash Refund/i,
+    });
+    expect(detailButtons).toHaveLength(2);
+    await user.click(detailButtons[1]);
+
+    expect(await screen.findByRole('dialog')).toBeDefined();
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cash Refund/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getAllByText('REFUNDED').length).toBeGreaterThanOrEqual(2);
+    });
+    expect(screen.getByText('CASH')).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: /Settle Cash Refund/i })
+    ).toBeNull();
   });
 });

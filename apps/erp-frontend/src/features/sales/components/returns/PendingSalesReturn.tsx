@@ -4,8 +4,10 @@ import type { PosPendingAttemptRecord } from '../../../../lib/api/posSessionStor
 import type {
   CreateSalesReturnRequest,
   NormalizedSalesInvoice,
+  SalesReturnLineRequest,
 } from '../../../../types/api';
 import { parsePendingReturn } from '../../schemas/salesReturnSchema';
+import { formatQuantityValue } from './returnDisplay';
 
 interface PendingSalesReturnProps {
   attempt: PosPendingAttemptRecord;
@@ -13,6 +15,23 @@ interface PendingSalesReturnProps {
   error: string | null;
   busy: boolean;
   onRetry: (payload: CreateSalesReturnRequest, key: string) => Promise<void>;
+}
+
+function formatPendingLineQty(
+  line: SalesReturnLineRequest,
+  invoice: NormalizedSalesInvoice
+): string {
+  const sold = invoice.lines.find(
+    (item) => item.invoice_line_id === line.invoice_line_id
+  );
+  if (line.entered_qty != null) {
+    const unitLabel =
+      sold && sold.product_uom_id === line.entered_uom_id
+        ? sold.uom_code?.trim() || 'units'
+        : 'units';
+    return `${formatQuantityValue(line.entered_qty)} ${unitLabel}`;
+  }
+  return `${formatQuantityValue(line.quantity_base)} base units`;
 }
 
 export function PendingSalesReturn({
@@ -38,11 +57,11 @@ export function PendingSalesReturn({
             </p>
             <ul>
               {payload.lines.map((line, index) => (
-                <li key={index}>
+                <li key={`${line.invoice_line_id}-${index}`}>
                   {invoice.lines.find(
                     (sold) => sold.invoice_line_id === line.invoice_line_id
                   )?.product_name ?? line.invoice_line_id}{' '}
-                  · {line.quantity_base} base units · {line.disposition}
+                  · {formatPendingLineQty(line, invoice)} · {line.disposition}
                 </li>
               ))}
             </ul>

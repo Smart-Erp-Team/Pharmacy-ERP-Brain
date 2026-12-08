@@ -10,6 +10,7 @@ import {
 import { isPaymentStatus } from '../../../lib/api/salesNormalizers';
 import { InvoicesFilterBar } from '../components/invoices/InvoicesFilterBar';
 import { SalesInvoicesHeader } from '../components/invoices/SalesInvoicesHeader';
+import { SalesInvoicesSummaryBar } from '../components/invoices/SalesInvoicesSummaryBar';
 import { SalesInvoicesTable } from '../components/invoices/SalesInvoicesTable';
 import { formatInvoicesError } from '../components/invoices/invoiceFormatters';
 import { useSalesInvoicesQuery } from '../hooks/useSalesInvoices';
@@ -30,12 +31,15 @@ export function SalesInvoicesPage({
   const showBranchFilter = branchScope === 'ALL';
   const {
     filters,
+    activeDatePreset,
+    applyDatePreset,
     page,
     setPage,
     branchNameById,
     branchOptions,
     hasActiveFilters,
     queryParams,
+    summaryParams,
     updateFilter,
     handleClearFilters,
   } = useSalesInvoicesFilters(canRead, showBranchFilter, activeBranchId);
@@ -59,9 +63,11 @@ export function SalesInvoicesPage({
   return (
     <div className="flex flex-col gap-6">
       <SalesInvoicesHeader runtime={runtime} returnsPath={returnsPath} />
+      <SalesInvoicesSummaryBar params={summaryParams} enabled={canRead} />
       <Card>
         <InvoicesFilterBar
           {...filters}
+          activeDatePreset={activeDatePreset}
           showBranchFilter={showBranchFilter}
           branchOptions={branchOptions}
           hasActiveFilters={hasActiveFilters}
@@ -72,6 +78,7 @@ export function SalesInvoicesPage({
           }
           onFromDateChange={(v) => updateFilter('fromDate', v)}
           onToDateChange={(v) => updateFilter('toDate', v)}
+          onDatePresetSelect={applyDatePreset}
           onClearFilters={handleClearFilters}
         />
         <SalesInvoicesTable
