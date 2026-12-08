@@ -54,7 +54,7 @@ These labels come from commit `a06db63` ("Stage 6: brain_db under version contro
 | D-6b | The Brain contracts kit needs its own contracts pull request with `/contracts/` owner sign-off | The path table above (no other source found) |
 | D-6c | `.github/workflows/ci.yml` changes the `brain-ci` job only. The database superuser is used in one setup step only (a server version check, then `CREATE ROLE bb_admin`, `CREATE ROLE brain_migrator` and `CREATE DATABASE brain_it`); everything after it runs as `bb_admin` or `brain_migrator`. `bb_admin` and `CREATEROLE` are CI-only: `brain-ci` fails if either appears in `infrastructure/` or `.env.example`, and 13 escalation attempts as `bb_admin` must be refused | Commit message of `a06db63`; `.github/workflows/ci.yml` |
 
-Since 6 Dec 2026 the source of `ports.py` is `contracts/ai-output/internal/brain_ports.py` (v1.1.0-proposed, D-52 to D-55) and the hash checked by `brain-ci` is `b828700b6c1d85b7b0951fe17f5462f0b759797fcacb59b391816227ed4723de` (v1.3, 8 Dec 2026).
+Since 6 Dec 2026 the source of `ports.py` is `contracts/ai-output/internal/brain_ports.py` (v1.4.0-proposed, D-52 to D-56) and the hash checked by `brain-ci` is `3e2fbc7a075b933c7cacb43ac3e18c79bbe998ae8bdd85b08b26bcc3d3bd17a3` (v1.4, 8 Dec 2026).
 
 ## What these documents do not prove
 

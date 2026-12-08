@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 
@@ -10,6 +10,7 @@ from brain.ports import DailySalesRow, JobName, RunContext, SalesPage
 from ingestion.jobs import IngestionJobError, SalesIngestionJobs
 
 NOW = datetime(2026, 10, 29, 12, 0, tzinfo=UTC)
+BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")
 
 
 def context() -> RunContext:
@@ -25,6 +26,7 @@ def context() -> RunContext:
 
 def page(cursor=None, *, watermark=NOW, incomplete=(), rejected=0):
     row = DailySalesRow(
+        branch_id=BRANCH,
         product_id=uuid4(),
         business_date=date(2026, 10, 28),
         units_sold=Decimal("5"),
@@ -41,6 +43,7 @@ def page(cursor=None, *, watermark=NOW, incomplete=(), rejected=0):
         coverage_from=date(2026, 10, 28),
         coverage_to=date(2026, 10, 29),
         incomplete_dates=incomplete,
+        branch_ids=(BRANCH,),
         rejected_rows=rejected,
     )
 

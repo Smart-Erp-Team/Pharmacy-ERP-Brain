@@ -11,12 +11,14 @@ from brain.ports import CalendarFlags, DailyObservation
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 PRODUCT = UUID("00000000-0000-0000-0000-000000000002")
+BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
 TODAY = date(2026, 12, 7)
 
 
 def obs(day: date, status: str = "observed", value: int | None = 10) -> DailyObservation:
     return DailyObservation(
+        branch_id=BRANCH,
         product_id=PRODUCT,
         business_date=day,
         y_units=Decimal(value) if value is not None else None,
