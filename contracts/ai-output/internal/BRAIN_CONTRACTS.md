@@ -34,8 +34,10 @@ This file covers everything **inside** the Brain that the wire contracts in `con
 > `FeatureBuilder.build` takes keyword-only arguments after `dates`: `tenant_id`, `business_today`, `computed_at`,
 > `compute_mode` (`incremental`, `nightly_full` or `backfill`) and the optional `outlier_keys` and
 > `history_days_by_key`. Callers that pass only the positional arguments must now pass the four required keywords.
-> Correction: `forecast.schema.json` `feature_set_version` is an integer from 1 to 32767 (it was a string), matching
-> the `SMALLINT` columns in brain_db and `FEATURE_SET_VERSION = 1`; the `amoxicillin_3d.json` fixture uses `1`.
+> Correction: `forecast.schema.json` `feature_set_version` is an integer from 1 to 32767 or null (it was a string),
+> matching the nullable `SMALLINT` column `intel.forecast.feature_set_version` and `FEATURE_SET_VERSION = 1`; null
+> means the method uses no features (seasonal-naive). The key stays required. Fixtures: `amoxicillin_3d.json` (`1`)
+> and `seasonal_naive_no_features.json` (null).
 
 ---
 
