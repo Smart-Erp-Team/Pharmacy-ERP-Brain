@@ -85,7 +85,7 @@ public class UnitOfWorkTests
             .ThenBy(t => t.Table, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(37, modelTables.Count);
+        Assert.Equal(38, modelTables.Count);
         Assert.Equal(modelTables, configuredTables);
     }
 }

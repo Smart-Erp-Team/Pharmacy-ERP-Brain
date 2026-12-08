@@ -40,6 +40,8 @@ public class InventoryTxn
 
     public Guid? VendorReturnId { get; private set; }
 
+    public string? SupplierInvoiceNo { get; private set; }
+
     public DateTimeOffset CreatedAt { get; private set; }
 
     public DateTimeOffset? PostedAt { get; private set; }
@@ -69,7 +71,8 @@ public class InventoryTxn
         Guid? salesReturnId = null,
         Guid? purchaseOrderId = null,
         Guid? vendorReturnId = null,
-        Guid? inventoryTxnId = null)
+        Guid? inventoryTxnId = null,
+        string? supplierInvoiceNo = null)
     {
         ValidateCreationParameters(organizationId, branchId, transactionNo, idempotencyKey, createdByEmployeeId);
 
@@ -84,6 +87,7 @@ public class InventoryTxn
             throw new ArgumentException("ReversesInventoryTxnId is required for REVERSAL transactions.", nameof(reversesInventoryTxnId));
         }
 
+        string? normalizedSupplierInvoiceNo = NormalizeOptionalSupplierInvoiceNo(supplierInvoiceNo);
         var currentUtc = now ?? DateTimeOffset.UtcNow;
 
         return new InventoryTxn
@@ -103,6 +107,7 @@ public class InventoryTxn
             SalesReturnId = salesReturnId,
             PurchaseOrderId = purchaseOrderId,
             VendorReturnId = vendorReturnId,
+            SupplierInvoiceNo = normalizedSupplierInvoiceNo,
             CreatedAt = currentUtc,
             PostedAt = null
         };
@@ -128,7 +133,8 @@ public class InventoryTxn
         Guid? salesReturnId = null,
         Guid? purchaseOrderId = null,
         Guid? vendorReturnId = null,
-        Guid? inventoryTxnId = null)
+        Guid? inventoryTxnId = null,
+        string? supplierInvoiceNo = null)
     {
         var currentUtc = now ?? DateTimeOffset.UtcNow;
 
@@ -147,7 +153,8 @@ public class InventoryTxn
             salesReturnId,
             purchaseOrderId,
             vendorReturnId,
-            inventoryTxnId);
+            inventoryTxnId,
+            supplierInvoiceNo);
 
         postedTransaction.Status = InventoryTransactionStatus.POSTED;
         postedTransaction.PostedAt = currentUtc;
@@ -342,5 +349,21 @@ public class InventoryTxn
 
         if (createdByEmployeeId == Guid.Empty)
             throw new ArgumentException("CreatedByEmployeeId cannot be empty.", nameof(createdByEmployeeId));
+    }
+
+    private static string? NormalizeOptionalSupplierInvoiceNo(string? supplierInvoiceNo)
+    {
+        if (string.IsNullOrWhiteSpace(supplierInvoiceNo))
+        {
+            return null;
+        }
+
+        string trimmed = supplierInvoiceNo.Trim();
+        if (trimmed.Length > 60)
+        {
+            throw new ArgumentException("SupplierInvoiceNo cannot exceed 60 characters.", nameof(supplierInvoiceNo));
+        }
+
+        return trimmed;
     }
 }

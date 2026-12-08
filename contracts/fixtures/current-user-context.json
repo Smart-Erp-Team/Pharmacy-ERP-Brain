@@ -14,7 +14,10 @@
     "sales:write",
     "return:read",
     "return:write",
-    "sync:retry"
+    "sync:retry",
+    "purchasing:read",
+    "purchasing:write",
+    "purchasing:admin"
   ],
   "runtime_mode": "Cloud"
 }

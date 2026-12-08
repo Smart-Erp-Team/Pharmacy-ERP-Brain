@@ -18,7 +18,9 @@
       "sales:read",
       "sales:write",
       "return:read",
-      "return:write"
+      "return:write",
+      "purchasing:read",
+      "purchasing:write"
     ],
     "runtime_mode": "Cloud"
   },

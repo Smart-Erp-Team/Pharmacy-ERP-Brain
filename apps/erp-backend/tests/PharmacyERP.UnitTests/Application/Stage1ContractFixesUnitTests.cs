@@ -455,7 +455,7 @@ public sealed class Stage1ContractFixesUnitTests
         Assert.DoesNotContain("employee:admin", loginResult.Value.User.Scopes);
         Assert.DoesNotContain("sync:retry", loginResult.Value.User.Scopes);
         Assert.Equal(
-            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write" },
+            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "purchasing:read", "purchasing:write", "purchasing:admin" },
             loginResult.Value.User.Scopes);
     }
 

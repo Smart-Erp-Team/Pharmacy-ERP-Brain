@@ -29,7 +29,9 @@ public sealed record SyncInventoryTxnLineFactV1(
     decimal QuantityDeltaBase,
     decimal UnitCostBase,
     Guid? SalesOrderLineId = null,
-    Guid? SalesReturnLineId = null);
+    Guid? SalesReturnLineId = null,
+    Guid? PurchaseOrderLineId = null,
+    Guid? VendorReturnLineId = null);
 
 /// <summary>
 /// Self-contained immutable v1 fact describing a posted inventory transaction header and all its lines.
@@ -50,7 +52,10 @@ public sealed record SyncInventoryTxnFactV1(
     Guid? SalesReturnId,
     DateTimeOffset CreatedAt,
     DateTimeOffset PostedAt,
-    IReadOnlyList<SyncInventoryTxnLineFactV1> Lines);
+    IReadOnlyList<SyncInventoryTxnLineFactV1> Lines,
+    Guid? PurchaseOrderId = null,
+    Guid? VendorReturnId = null,
+    string? SupplierInvoiceNo = null);
 
 /// <summary>
 /// Self-contained immutable v1 fact describing a single completed sales order line.

@@ -13,6 +13,10 @@ public static class AuthorizationPolicyNames
     public const string SalesReturnWriteAccess = "SalesReturnWriteAccess";
     public const string SyncAdminOnly = "SyncAdminOnly";
     public const string CanonicalRead = "CanonicalRead";
+    public const string PurchasingReadAccess = "PurchasingReadAccess";
+    public const string PurchasingOperationsAccess = "PurchasingOperationsAccess";
+    public const string PurchasingAdminAccess = "PurchasingAdminAccess";
+    public const string CanonicalDraftPoWrite = "CanonicalDraftPoWrite";
 }
 
 /// <summary>
@@ -64,6 +68,23 @@ public static class AuthorizationPoliciesExtensions
             options.AddPolicy(
                 AuthorizationPolicyNames.CanonicalRead,
                 policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Pharmacist", "CanonicalReader"));
+
+            // Stage 3 Purchasing tiered RBAC & canonical draft PO write policies.
+            options.AddPolicy(
+                AuthorizationPolicyNames.PurchasingReadAccess,
+                policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Pharmacist"));
+
+            options.AddPolicy(
+                AuthorizationPolicyNames.PurchasingOperationsAccess,
+                policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Pharmacist"));
+
+            options.AddPolicy(
+                AuthorizationPolicyNames.PurchasingAdminAccess,
+                policy => policy.RequireAuthenticatedUser().RequireRole("Admin"));
+
+            options.AddPolicy(
+                AuthorizationPolicyNames.CanonicalDraftPoWrite,
+                policy => policy.RequireAuthenticatedUser().RequireRole("Admin", "Pharmacist"));
         });
 
         return services;

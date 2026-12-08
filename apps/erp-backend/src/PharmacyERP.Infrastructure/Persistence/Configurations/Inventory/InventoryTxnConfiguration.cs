@@ -33,6 +33,7 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
         builder.Property(x => x.SalesReturnId).HasColumnName("sales_return_id");
         builder.Property(x => x.PurchaseOrderId).HasColumnName("purchase_order_id");
         builder.Property(x => x.VendorReturnId).HasColumnName("vendor_return_id");
+        builder.Property(x => x.SupplierInvoiceNo).HasColumnName("supplier_invoice_no").HasColumnType("varchar(60)").HasMaxLength(60);
 
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.PostedAt).HasColumnName("posted_at").HasColumnType("timestamptz");

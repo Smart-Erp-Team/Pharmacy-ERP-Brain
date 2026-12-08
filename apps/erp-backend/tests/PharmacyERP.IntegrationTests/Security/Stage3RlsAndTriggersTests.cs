@@ -9,11 +9,12 @@ using PharmacyERP.IntegrationTests.Api;
 namespace PharmacyERP.IntegrationTests.Security;
 
 /// <summary>
-/// End-to-end PostgreSQL integration tests verifying Stage 3 Purchasing migration (both fresh and incremental
-/// Stage 2 -&gt; Stage 3 + Down/Up round-trip), <see cref="DatabaseSecurityStartupCheck"/> (37/37 tables),
-/// least-privilege <c>erp_app</c> grants/revokes, cross-tenant RLS isolation across all 6 purchasing tables,
-/// composite foreign keys, partial-receipt vs single-vendor-return-out indexes, immutability triggers,
-/// deferred source-ownership triggers, and <see cref="ProductInventoryUsageChecker"/>.
+/// End-to-end PostgreSQL integration tests verifying Stage 3 Purchasing migrations (both fresh and incremental
+/// Stage 2 -&gt; Stage 3 + Down/Up round-trip including <c>Stage3SupplierCatalogAndReceivingMetadata</c>),
+/// <see cref="DatabaseSecurityStartupCheck"/> (38/38 tables), least-privilege <c>erp_app</c> grants/revokes,
+/// cross-tenant RLS isolation across all 7 purchasing tables, composite foreign keys, partial-receipt vs
+/// single-vendor-return-out indexes, immutability triggers, deferred source-ownership triggers,
+/// and <see cref="ProductInventoryUsageChecker"/>.
 /// </summary>
 public sealed class Stage3RlsAndTriggersTests
 {
@@ -22,7 +23,7 @@ public sealed class Stage3RlsAndTriggersTests
     private const long RoleProvisionAdvisoryLockKey = 7482910421983414L;
 
     [SkipWhenPostgresUnavailableFact]
-    public async Task IncrementalMigration_Stage2ToStage3_StartupCheck37Tables_Grants_AndDownUpRoundTrip_Succeed()
+    public async Task IncrementalMigration_Stage2ToStage3_StartupCheck38Tables_Grants_AndDownUpRoundTrip_Succeed()
     {
         // 1. Provision empty DB and migrate first to the final Stage 2 migration only.
         await using var testDb = await ProvisionMigratedDatabaseAsync("20261207154334_Stage2UxHardeningAndDeferredRefund");
@@ -32,8 +33,9 @@ public sealed class Stage3RlsAndTriggersTests
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
         Assert.Equal(5, stage2Migrations.Count);
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
+        Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 2. Apply Stage 3 incremental migration from Stage 2 -> Stage 3.
+        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (7 cumulative migrations).
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             await migratorContext.Database.MigrateAsync();
@@ -42,10 +44,11 @@ public sealed class Stage3RlsAndTriggersTests
         var stage3Migrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(6, stage3Migrations.Count);
+        Assert.Equal(7, stage3Migrations.Count);
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
+        Assert.Contains(stage3Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 3. Verify DatabaseSecurityStartupCheck passes across all 37/37 tenant-bound tables as erp_it_app.
+        // 3. Verify DatabaseSecurityStartupCheck passes across all 38/38 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
 
         // 4. Verify least-privilege grants for erp_it_app (inheriting erp_app).
@@ -56,6 +59,7 @@ public sealed class Stage3RlsAndTriggersTests
             var fullCrudTables = new[]
             {
                 "purchasing.\"SUPPLIER\"",
+                "purchasing.\"SUPPLIER_PRODUCT\"",
                 "purchasing.\"PURCHASE_ORDER\"",
                 "purchasing.\"PURCHASE_ORDER_LINE\"",
                 "purchasing.\"VENDOR_RETURN\"",
@@ -77,7 +81,21 @@ public sealed class Stage3RlsAndTriggersTests
             Assert.False(await HasTablePrivilegeAsync(adminConn, ThrowawayPostgresDatabaseProvisioner.IntegrationTestAppRoleName, "purchasing.\"SUPPLIER_PAYMENT\"", "DELETE"));
         }
 
-        // 5. Roll back Stage 3 via Down(), verify clean teardown, and re-apply cleanly.
+        // 5a. Roll back Stage3SupplierCatalogAndReceivingMetadata via Down(), verify clean teardown.
+        await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
+        {
+            var migrator = migratorContext.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261207214232_Stage3PurchasingAndSync");
+        }
+
+        var midRollbackMigrations = await QueryStringsAsync(
+            testDb.AdminConnectionString,
+            "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
+        Assert.Equal(6, midRollbackMigrations.Count);
+        Assert.DoesNotContain(midRollbackMigrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
+        Assert.Null(await ExecuteScalarAsync<string?>(testDb.AdminConnectionString, "SELECT to_regclass('purchasing.\"SUPPLIER_PRODUCT\"')::text;"));
+
+        // 5b. Roll back Stage3PurchasingAndSync via Down(), verify clean teardown, and re-apply cleanly.
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             var migrator = migratorContext.GetService<IMigrator>();
@@ -91,6 +109,7 @@ public sealed class Stage3RlsAndTriggersTests
         Assert.DoesNotContain(rolledBackMigrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
 
         Assert.Null(await ExecuteScalarAsync<string?>(testDb.AdminConnectionString, "SELECT to_regclass('purchasing.\"SUPPLIER\"')::text;"));
+        Assert.Null(await ExecuteScalarAsync<string?>(testDb.AdminConnectionString, "SELECT to_regclass('purchasing.\"SUPPLIER_PRODUCT\"')::text;"));
         Assert.Null(await ExecuteScalarAsync<string?>(testDb.AdminConnectionString, "SELECT to_regclass('purchasing.\"PURCHASE_ORDER\"')::text;"));
         Assert.Null(await ExecuteScalarAsync<string?>(testDb.AdminConnectionString, "SELECT to_regclass('purchasing.\"VENDOR_RETURN\"')::text;"));
 
@@ -102,13 +121,13 @@ public sealed class Stage3RlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(6, reappliedMigrations.Count);
+        Assert.Equal(7, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }
 
     [SkipWhenPostgresUnavailableFact]
-    public async Task ThrowawayProvisioner_DatabaseSecurityStartupCheck_PassesAll37Tables()
+    public async Task ThrowawayProvisioner_DatabaseSecurityStartupCheck_PassesAll38Tables()
     {
         var rawConnStr = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()
             ?? throw new InvalidOperationException("ERP_IT_POSTGRES is not configured.");
@@ -126,7 +145,7 @@ public sealed class Stage3RlsAndTriggersTests
     }
 
     [SkipWhenPostgresUnavailableFact]
-    public async Task CrossTenantRlsIsolation_AcrossAll6PurchasingTables_BlocksSelectUpdateDeleteAndCrossTenantInsert()
+    public async Task CrossTenantRlsIsolation_AcrossAll7PurchasingTables_BlocksSelectUpdateDeleteAndCrossTenantInsert()
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
@@ -134,7 +153,7 @@ public sealed class Stage3RlsAndTriggersTests
         var tenantB = await SeedBaseTenantGraphAsync(testDb.AdminConnectionString, "PB");
         var graphA = await SeedPurchasingGraphAsync(testDb.AdminConnectionString, tenantA, "PA1");
 
-        // Positive control: Tenant A reads 1 row from each of the 6 purchasing tables.
+        // Positive control: Tenant A reads 1 row from each of the 7 purchasing tables.
         await using (var appConn = new NpgsqlConnection(testDb.AppConnectionString))
         {
             await appConn.OpenAsync();
@@ -142,6 +161,7 @@ public sealed class Stage3RlsAndTriggersTests
             await BindTenantAsync(appConn, tx, tenantA.OrganizationId);
 
             Assert.Equal(1L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER\""));
+            Assert.Equal(1L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER_PRODUCT\""));
             Assert.Equal(1L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"PURCHASE_ORDER\""));
             Assert.Equal(1L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"PURCHASE_ORDER_LINE\""));
             Assert.Equal(1L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER_PAYMENT\""));
@@ -159,6 +179,7 @@ public sealed class Stage3RlsAndTriggersTests
             await BindTenantAsync(appConn, tx, tenantB.OrganizationId);
 
             Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER\""));
+            Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER_PRODUCT\""));
             Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"PURCHASE_ORDER\""));
             Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"PURCHASE_ORDER_LINE\""));
             Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"SUPPLIER_PAYMENT\""));
@@ -166,6 +187,7 @@ public sealed class Stage3RlsAndTriggersTests
             Assert.Equal(0L, await ExecuteCountAsync(appConn, tx, "SELECT COUNT(*) FROM purchasing.\"VENDOR_RETURN_LINE\""));
 
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE purchasing.\"SUPPLIER\" SET legal_name = 'Tampered' WHERE supplier_id = @id", ("@id", graphA.SupplierId)));
+            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE purchasing.\"SUPPLIER_PRODUCT\" SET unit_cost_entered = 999 WHERE supplier_product_id = @id", ("@id", graphA.SupplierProductId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE purchasing.\"PURCHASE_ORDER\" SET status = 'CANCELLED' WHERE purchase_order_id = @id", ("@id", graphA.PurchaseOrderId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE purchasing.\"PURCHASE_ORDER_LINE\" SET min_remaining_shelf_days = 99 WHERE po_line_id = @id", ("@id", graphA.PoLineId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "UPDATE purchasing.\"VENDOR_RETURN\" SET note = 'Tampered' WHERE vendor_return_id = @id", ("@id", graphA.DraftVendorReturnId)));
@@ -175,12 +197,13 @@ public sealed class Stage3RlsAndTriggersTests
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM purchasing.\"VENDOR_RETURN\" WHERE vendor_return_id = @id", ("@id", graphA.DraftVendorReturnId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM purchasing.\"PURCHASE_ORDER_LINE\" WHERE po_line_id = @id", ("@id", graphA.PoLineId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM purchasing.\"PURCHASE_ORDER\" WHERE purchase_order_id = @id", ("@id", graphA.PurchaseOrderId)));
+            Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM purchasing.\"SUPPLIER_PRODUCT\" WHERE supplier_product_id = @id", ("@id", graphA.SupplierProductId)));
             Assert.Equal(0, await ExecuteNonQueryAsync(appConn, tx, "DELETE FROM purchasing.\"SUPPLIER\" WHERE supplier_id = @id", ("@id", graphA.SupplierId)));
 
             await tx.RollbackAsync();
         }
 
-        // Cross-tenant INSERT attempts as Tenant B targeting Tenant A's organization_id must fail with 42501 on all 6 tables.
+        // Cross-tenant INSERT attempts as Tenant B targeting Tenant A's organization_id must fail with 42501 on all 7 tables.
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
             tenantB.OrganizationId,
@@ -189,6 +212,18 @@ public sealed class Stage3RlsAndTriggersTests
               VALUES (@id, @org, 'SUP-X', 'Cross Tenant Supplier', 3, true, 1, NOW(), NOW(), 'Cairo', 'EG', '10 St');",
             ("@id", Guid.NewGuid()),
             ("@org", tenantA.OrganizationId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenantB.OrganizationId,
+            "42501",
+            @"INSERT INTO purchasing.""SUPPLIER_PRODUCT"" (supplier_product_id, organization_id, supplier_id, product_id, default_product_uom_id, unit_cost_entered, is_preferred, is_active, row_version, created_at, updated_at)
+              VALUES (@id, @org, @sup, @prod, @uom, 12.5000, true, true, 1, NOW(), NOW());",
+            ("@id", Guid.NewGuid()),
+            ("@org", tenantA.OrganizationId),
+            ("@sup", graphA.SupplierId),
+            ("@prod", tenantA.ProductId),
+            ("@uom", tenantA.ProductUomId));
 
         await AssertSqlStateAsync(
             testDb.AppConnectionString,
@@ -366,6 +401,32 @@ public sealed class Stage3RlsAndTriggersTests
             ("@branch", tenant.BranchId),
             ("@emp", tenant.EmployeeId),
             ("@vr", graph1.DraftVendorReturnId));
+
+        // 7. SUPPLIER_PRODUCT composite FK (product_id + default_product_uom_id) rejects mismatched product/UOM with 23503,
+        //    and duplicate (organization_id, supplier_id, product_id) fails with 23505.
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "23503",
+            @"INSERT INTO purchasing.""SUPPLIER_PRODUCT"" (supplier_product_id, organization_id, supplier_id, product_id, default_product_uom_id, unit_cost_entered, is_preferred, is_active, row_version, created_at, updated_at)
+              VALUES (@id, @org, @sup, @wrongProd, @uom, 10.0000, false, true, 1, NOW(), NOW());",
+            ("@id", Guid.NewGuid()),
+            ("@org", tenant.OrganizationId),
+            ("@sup", graph1.SupplierId),
+            ("@wrongProd", secondProduct.ProductId),
+            ("@uom", tenant.ProductUomId));
+
+        await AssertSqlStateAsync(
+            testDb.AppConnectionString,
+            tenant.OrganizationId,
+            "23505",
+            @"INSERT INTO purchasing.""SUPPLIER_PRODUCT"" (supplier_product_id, organization_id, supplier_id, product_id, default_product_uom_id, unit_cost_entered, is_preferred, is_active, row_version, created_at, updated_at)
+              VALUES (@id, @org, @sup, @prod, @uom, 12.0000, false, true, 1, NOW(), NOW());",
+            ("@id", Guid.NewGuid()),
+            ("@org", tenant.OrganizationId),
+            ("@sup", graph1.SupplierId),
+            ("@prod", tenant.ProductId),
+            ("@uom", tenant.ProductUomId));
     }
 
     [SkipWhenPostgresUnavailableFact]
@@ -681,6 +742,51 @@ public sealed class Stage3RlsAndTriggersTests
         await uow.BeginTransactionAsync();
         Assert.True(await checker.HasAnyStockOrPostedHistoryForProductAsync(tenant.OrganizationId, tenant.ProductId));
         Assert.True(await checker.HasAnyStockOrDocumentReferenceForUomAsync(tenant.OrganizationId, tenant.ProductId, tenant.ProductUomId));
+        await uow.RollbackTransactionAsync();
+
+        // Seed a fresh second product with an inactive SupplierProduct -> clean; then activate -> blocked under RLS.
+        var spProductId = Guid.NewGuid();
+        await uow.BeginTransactionAsync();
+        var spProduct = Product.Create(
+            tenant.OrganizationId,
+            tenant.CategoryId,
+            "SKU-SP-CHK",
+            "BAR-SP-CHK",
+            "SP Check Med",
+            "Generic",
+            "Manufacturer",
+            "TAB",
+            0m,
+            null,
+            false,
+            0,
+            new[]
+            {
+                new InitialUomDefinition("TAB", "Tablet", 1m, 5m, true, true, true),
+                new InitialUomDefinition("BOX", "Box", 10m, 45m, false, true, true)
+            },
+            spProductId);
+        var spPackUomId = spProduct.Uoms.Single(u => u.UomCode == "BOX").ProductUomId;
+        var spBaseUomId = spProduct.Uoms.Single(u => u.UomCode == "TAB").ProductUomId;
+        db.Products.Add(spProduct);
+        var spBinding = SupplierProduct.Create(tenant.OrganizationId, supplierId, spProductId, spPackUomId, 40m, isActive: false, createdAt: DateTimeOffset.UtcNow);
+        db.SupplierProducts.Add(spBinding);
+        await uow.CommitTransactionAsync();
+
+        await uow.BeginTransactionAsync();
+        Assert.False(await checker.HasAnyStockOrPostedHistoryForProductAsync(tenant.OrganizationId, spProductId));
+        Assert.False(await checker.HasAnyStockOrDocumentReferenceForUomAsync(tenant.OrganizationId, spProductId, spPackUomId));
+        await uow.RollbackTransactionAsync();
+
+        await uow.BeginTransactionAsync();
+        var trackedBinding = await db.SupplierProducts.SingleAsync(sp => sp.SupplierProductId == spBinding.SupplierProductId);
+        trackedBinding.SetActive(true, DateTimeOffset.UtcNow);
+        await uow.CommitTransactionAsync();
+
+        await uow.BeginTransactionAsync();
+        Assert.True(await checker.HasAnyStockOrPostedHistoryForProductAsync(tenant.OrganizationId, spProductId));
+        Assert.True(await checker.HasAnyStockOrDocumentReferenceForUomAsync(tenant.OrganizationId, spProductId, spPackUomId));
+        Assert.False(await checker.HasAnyStockOrDocumentReferenceForUomAsync(tenant.OrganizationId, spProductId, spBaseUomId));
         await uow.RollbackTransactionAsync();
     }
 
@@ -1069,6 +1175,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA pu
         string suffix)
     {
         var supplierId = await SeedSupplierAsync(adminConnectionString, tenant.OrganizationId, suffix);
+        var supplierProductId = Guid.NewGuid();
         var poId = Guid.NewGuid();
         var poLineId = Guid.NewGuid();
         var paymentId = Guid.NewGuid();
@@ -1078,6 +1185,17 @@ ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA pu
         await using var conn = new NpgsqlConnection(adminConnectionString);
         await conn.OpenAsync();
         await using var tx = await conn.BeginTransactionAsync();
+
+        await ExecuteNonQueryAsync(
+            conn,
+            tx,
+            @"INSERT INTO purchasing.""SUPPLIER_PRODUCT"" (supplier_product_id, organization_id, supplier_id, product_id, default_product_uom_id, unit_cost_entered, is_preferred, is_active, row_version, created_at, updated_at)
+              VALUES (@spId, @orgId, @supId, @prodId, @uomId, 10.0000, true, true, 1, NOW(), NOW());",
+            ("@spId", supplierProductId),
+            ("@orgId", tenant.OrganizationId),
+            ("@supId", supplierId),
+            ("@prodId", tenant.ProductId),
+            ("@uomId", tenant.ProductUomId));
 
         await ExecuteNonQueryAsync(
             conn,
@@ -1143,7 +1261,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA pu
             ("@locId", tenant.LocationId));
 
         await tx.CommitAsync();
-        return new PurchasingGraph(supplierId, poId, poLineId, paymentId, vrId, vrLineId);
+        return new PurchasingGraph(supplierId, supplierProductId, poId, poLineId, paymentId, vrId, vrLineId);
     }
 
     private static Task InsertPurchasingInventoryTxnAsync(
@@ -1320,6 +1438,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE {IntegrationTestMigratorRoleName} IN SCHEMA pu
 
     private sealed record PurchasingGraph(
         Guid SupplierId,
+        Guid SupplierProductId,
         Guid PurchaseOrderId,
         Guid PoLineId,
         Guid SupplierPaymentId,

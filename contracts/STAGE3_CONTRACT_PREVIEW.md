@@ -67,7 +67,7 @@
 ### Key Pharmacist & Accounting Enhancements Included
 - **Supplier Product Catalog (`SUPPLIER_PRODUCT`, Cloud-only, no BranchLocal sync):** Manual agreed `unit_cost_entered` + auto-captured `last_purchased_unit_cost` on PO `APPROVED`/`ORDERED` (never mutating historical POs).
 - **Accounting Safety After `cancel-remaining` (`CLOSED`):** `PurchaseOrderDto` exposes `effective_payable_amount`, `returned_goods_amount`, `effective_outstanding_amount`, `overpaid_credit_amount`, and `is_financially_settled`; `POST /api/v1/supplier-payments` strictly caps payment at `effective_outstanding_amount` (`409` if exceeded); `GET /purchase-orders/summary` sums `effective_outstanding_amount`.
-- **Margin Alert & Bonus Lines:** `PurchaseOrderLineDto` and `ReceiveLineDto` expose `current_selling_price_base` and `is_cost_above_selling_price`; `unit_cost_entered = 0` bonus/free-goods lines are explicitly supported.
+- **Margin Alert, Bonus Lines & Per-Line Receiving Location:** `PurchaseOrderLineDto` and `ReceiveLineDto` expose `current_selling_price_base` and `is_cost_above_selling_price`; `unit_cost_entered = 0` bonus/free-goods lines are explicitly supported; `ReceiveLineRequest` supports optional `location_id` (defaulting to header `location_id` when omitted, enabling shelf + fridge split in one `POST /receive` call).
 - **Receiving Date & Invoice Guard:** `manufactured_on <= received_on` AND `manufactured_on < expires_on` (`422`); optional `supplier_invoice_no` (`<= 60` chars) stored on `INVENTORY_TXN.supplier_invoice_no`.
 - **GS1 DataMatrix Receiving Readiness:** Verified live `GET /api/v1/products/resolve-barcode` already returns `200 OK` with `product`, `batch_number`, `expires_on`, and `matched_batch: null` for newly scanned incoming lots before receiving!
 

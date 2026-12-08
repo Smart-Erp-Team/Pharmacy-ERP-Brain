@@ -21,20 +21,21 @@ public sealed class Stage2MigrationRlsAndTriggersTests
     {
         await using var testDb = await ProvisionMigratedDatabaseAsync();
 
-        // 1. Verify all 6 cumulative migrations were applied in order.
+        // 1. Verify all 7 cumulative migrations were applied in order.
         var appliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(6, appliedMigrations.Count);
+        Assert.Equal(7, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2UxHardeningAndDeferredRefund", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
+        Assert.Contains(appliedMigrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 2. Verify DatabaseSecurityStartupCheck passes across all 37 tenant-bound tables as erp_it_app.
+        // 2. Verify DatabaseSecurityStartupCheck passes across all 38 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
 
         // 3. Verify least-privilege grants for erp_it_app (inheriting erp_app).
@@ -121,7 +122,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(6, reappliedMigrations.Count);
+        Assert.Equal(7, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

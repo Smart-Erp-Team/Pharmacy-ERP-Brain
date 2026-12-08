@@ -1470,6 +1470,11 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<string>("SupplierInvoiceNo")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("supplier_invoice_no");
+
                     b.Property<string>("TransactionNo")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -2096,6 +2101,89 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("CK_SUPPLIER_PAYMENT_amount", "amount > 0");
 
                             t.HasCheckConstraint("CK_SUPPLIER_PAYMENT_method", "method IN ('CASH')");
+                        });
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.SupplierProduct", b =>
+                {
+                    b.Property<Guid>("SupplierProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_product_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DefaultProductUomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("default_product_uom_id");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<bool>("IsPreferred")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_preferred");
+
+                    b.Property<DateTimeOffset?>("LastPurchasedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("last_purchased_at");
+
+                    b.Property<decimal?>("LastPurchasedUnitCost")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("last_purchased_unit_cost");
+
+                    b.Property<int?>("LeadTimeDaysOverride")
+                        .HasColumnType("integer")
+                        .HasColumnName("lead_time_days_override");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<long>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("row_version");
+
+                    b.Property<Guid>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
+                    b.Property<string>("SupplierSku")
+                        .HasMaxLength(60)
+                        .HasColumnType("varchar(60)")
+                        .HasColumnName("supplier_sku");
+
+                    b.Property<decimal>("UnitCostEntered")
+                        .HasColumnType("numeric(18,4)")
+                        .HasColumnName("unit_cost_entered");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("SupplierProductId");
+
+                    b.HasIndex("OrganizationId", "ProductId", "DefaultProductUomId");
+
+                    b.HasIndex("OrganizationId", "SupplierId", "ProductId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "ProductId", "IsActive", "IsPreferred");
+
+                    b.ToTable("SUPPLIER_PRODUCT", "purchasing", t =>
+                        {
+                            t.HasCheckConstraint("CK_SUPPLIER_PRODUCT_last_purchased_unit_cost", "last_purchased_unit_cost IS NULL OR last_purchased_unit_cost >= 0");
+
+                            t.HasCheckConstraint("CK_SUPPLIER_PRODUCT_lead_time_days_override", "lead_time_days_override IS NULL OR lead_time_days_override >= 0");
+
+                            t.HasCheckConstraint("CK_SUPPLIER_PRODUCT_unit_cost_entered", "unit_cost_entered >= 0");
                         });
                 });
 
@@ -3397,6 +3485,30 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("PurchaseOrder");
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.SupplierProduct", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Catalog.Product", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId")
+                        .HasPrincipalKey("OrganizationId", "ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Purchasing.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "SupplierId")
+                        .HasPrincipalKey("OrganizationId", "SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Catalog.ProductUom", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ProductId", "DefaultProductUomId")
+                        .HasPrincipalKey("OrganizationId", "ProductId", "ProductUomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Purchasing.VendorReturn", b =>

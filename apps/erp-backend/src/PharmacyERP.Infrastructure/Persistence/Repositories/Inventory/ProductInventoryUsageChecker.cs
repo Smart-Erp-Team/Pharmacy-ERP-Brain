@@ -88,7 +88,7 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
                 return true;
             }
 
-            return await _context.VendorReturnLines
+            var hasVendorReturnUsage = await _context.VendorReturnLines
                 .AsNoTracking()
                 .AnyAsync(l => l.OrganizationId == organizationId
                             && l.ProductId == productId
@@ -97,6 +97,17 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
                                 pol.OrganizationId == organizationId
                                 && pol.PoLineId == l.PurchaseOrderLineId
                                 && pol.ProductUomId == productUomId.Value)), ct);
+            if (hasVendorReturnUsage)
+            {
+                return true;
+            }
+
+            return await _context.SupplierProducts
+                .AsNoTracking()
+                .AnyAsync(sp => sp.OrganizationId == organizationId
+                             && sp.ProductId == productId
+                             && sp.DefaultProductUomId == productUomId.Value
+                             && sp.IsActive, ct);
         }
 
         // 1. Check active stock balance
@@ -154,10 +165,21 @@ public class ProductInventoryUsageChecker : IProductInventoryUsageChecker, IProd
         }
 
         // 6. Check non-cancelled vendor return lines
-        return await _context.VendorReturnLines
+        var hasVendorReturn = await _context.VendorReturnLines
             .AsNoTracking()
             .AnyAsync(l => l.OrganizationId == organizationId
                         && l.ProductId == productId
                         && l.VendorReturn.Status != VendorReturnStatus.CANCELLED, ct);
+        if (hasVendorReturn)
+        {
+            return true;
+        }
+
+        // 7. Check active supplier catalog bindings
+        return await _context.SupplierProducts
+            .AsNoTracking()
+            .AnyAsync(sp => sp.OrganizationId == organizationId
+                         && sp.ProductId == productId
+                         && sp.IsActive, ct);
     }
 }

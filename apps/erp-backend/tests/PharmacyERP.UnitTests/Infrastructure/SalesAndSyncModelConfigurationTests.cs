@@ -161,7 +161,7 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SyncOutbox), 13)]
     [InlineData(typeof(SyncInbox), 10)]
     [InlineData(typeof(SyncBranchCursor), 5)]
-    [InlineData(typeof(InventoryTxn), 17)]
+    [InlineData(typeof(InventoryTxn), 18)]
     [InlineData(typeof(InventoryTxnLine), 16)]
     [InlineData(typeof(BranchEnrollment), 9)]
     public void Entity_HasExactExpectedPropertyCountAndZeroShadowProperties(Type type, int expectedCount)

@@ -25,7 +25,10 @@ public static class IdentityScopeCatalog
                 "sales:write",
                 "return:read",
                 "return:write",
-                "sync:retry"
+                "sync:retry",
+                "purchasing:read",
+                "purchasing:write",
+                "purchasing:admin"
             ],
             UserRole.Admin =>
             [
@@ -35,10 +38,13 @@ public static class IdentityScopeCatalog
                 "sales:read",
                 "sales:write",
                 "return:read",
-                "return:write"
+                "return:write",
+                "purchasing:read",
+                "purchasing:write",
+                "purchasing:admin"
             ],
             // Pharmacist is a full superset of Cashier on POS operational writes (sales:write + return:write)
-            // in addition to inventory read/write permissions.
+            // in addition to inventory and purchasing read/write permissions.
             UserRole.Pharmacist =>
             [
                 "inventory:read",
@@ -46,7 +52,9 @@ public static class IdentityScopeCatalog
                 "sales:read",
                 "sales:write",
                 "return:read",
-                "return:write"
+                "return:write",
+                "purchasing:read",
+                "purchasing:write"
             ],
             UserRole.Cashier =>
             [

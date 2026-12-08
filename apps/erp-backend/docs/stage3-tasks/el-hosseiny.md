@@ -81,12 +81,13 @@ Keep all DTOs self-contained in El-Hosseiny's files (zero compile-time dependenc
          string? BatchNumber = null,
          DateOnly? ManufacturedOn = null,
          DateOnly? ExpiresOn = null,
-         string? OverrideReason = null);
+         string? OverrideReason = null,
+         Guid? LocationId = null);
      ```
      *(Wire rule matching `purchasing.json`: `entered_accepted_qty` defaults to `entered_qty` and `entered_rejected_qty` defaults to `0` when omitted; `entered_accepted_qty + entered_rejected_qty` MUST equal `entered_qty`. Server normalizes to base UOM via `conversion_snapshot` and verifies any optional client-supplied `*_qty_base` echoes match exact normalized values and `received_qty_base = accepted_qty_base + rejected_qty_base`.)*
    - `ReceivePurchaseOrderRequest(Guid LocationId, DateOnly ReceivedOn, IReadOnlyList<ReceiveLineRequest> Lines, string? SupplierInvoiceNo = null, string? Note = null, string? IdempotencyKey = null)`
    - `CancelPurchaseOrderRemainingRequest(string ReasonCode, string? Note = null, string? IdempotencyKey = null)`
-   - `ReceiveLineDto(Guid PoLineId, Guid ProductId, Guid ProductUomId, decimal EnteredQty, decimal EnteredAcceptedQty, decimal EnteredRejectedQty, decimal ConversionSnapshot, decimal ReceivedQtyBase, decimal AcceptedQtyBase, decimal RejectedQtyBase, decimal CumulativeReceivedQtyBase, decimal CumulativeRejectedQtyBase, decimal RemainingQtyBase, Guid? BatchId, string? BatchNumber, DateOnly? ExpiresOn, decimal ReleasedAdditionalCost, decimal IncomingUnitCostBase, decimal NewLocationBatchAvgCost, decimal? CurrentSellingPriceBase, bool IsCostAboveSellingPrice)`
+   - `ReceiveLineDto(Guid PoLineId, Guid ProductId, Guid ProductUomId, Guid LocationId, decimal EnteredQty, decimal EnteredAcceptedQty, decimal EnteredRejectedQty, decimal ConversionSnapshot, decimal ReceivedQtyBase, decimal AcceptedQtyBase, decimal RejectedQtyBase, decimal CumulativeReceivedQtyBase, decimal CumulativeRejectedQtyBase, decimal RemainingQtyBase, Guid? BatchId, string? BatchNumber, DateOnly? ExpiresOn, decimal ReleasedAdditionalCost, decimal IncomingUnitCostBase, decimal NewLocationBatchAvgCost, decimal? CurrentSellingPriceBase, bool IsCostAboveSellingPrice)`
    - `PurchaseReceiptResultDto(Guid PurchaseOrderId, string PoNo, PurchaseOrderStatus PurchaseOrderStatus, Guid? InventoryTxnId, string? TransactionNo, Guid LocationId, DateOnly ReceivedOn, string? SupplierInvoiceNo, DateTimeOffset PostedAt, string TraceId, IReadOnlyList<ReceiveLineDto> Lines)`
    - `CancelRemainingPurchaseOrderResultDto(Guid PurchaseOrderId, string PoNo, PurchaseOrderStatus Status, decimal TotalCancelledQtyBase, string ReasonCode, string? Note, DateTimeOffset ClosedAt, string TraceId)`
 
@@ -103,7 +104,7 @@ Keep all DTOs self-contained in El-Hosseiny's files (zero compile-time dependenc
 
 3. **Create `src/PharmacyERP.Application/Features/Purchasing/Validators/PurchaseReceivingAndVendorReturnValidators.cs`:**
    - Emit **exact `snake_case` `ApiErrorDetailDto.Field`** values:
-     - Receive: `location_id` (non-empty), `received_on` (non-default date), `supplier_invoice_no` (`<= 60` if provided), `lines` (non-empty), `lines[i].po_line_id`, `lines[i].product_id`, `lines[i].product_uom_id`, `lines[i].entered_qty` (`> 0`), `lines[i].entered_accepted_qty` (`>= 0`), `lines[i].entered_rejected_qty` (`>= 0`, `accepted + rejected == entered_qty`), `lines[i].received_qty_base`/`accepted_qty_base`/`rejected_qty_base` (must match normalized values if supplied), `lines[i].batch_number` (`<= 80` if provided), **`lines[i].manufactured_on` (`<= received_on` AND `< expires_on` when provided!)**, `lines[i].override_reason` (`3..300` if non-whitespace), `note` (`<= 500`), `idempotency_key` (`<= 100`).
+     - Receive: `location_id` (non-empty), `received_on` (non-default date), `supplier_invoice_no` (`<= 60` if provided), `lines` (non-empty), `lines[i].po_line_id`, `lines[i].product_id`, `lines[i].product_uom_id`, `lines[i].location_id` (non-empty `Guid` when supplied), `lines[i].entered_qty` (`> 0`), `lines[i].entered_accepted_qty` (`>= 0`), `lines[i].entered_rejected_qty` (`>= 0`, `accepted + rejected == entered_qty`), `lines[i].received_qty_base`/`accepted_qty_base`/`rejected_qty_base` (must match normalized values if supplied), `lines[i].batch_number` (`<= 80` if provided), **`lines[i].manufactured_on` (`<= received_on` AND `< expires_on` when provided!)**, `lines[i].override_reason` (`3..300` if non-whitespace), `note` (`<= 500`), `idempotency_key` (`<= 100`).
      - CancelRemaining: `reason_code` (`1..40`), `note` (`<= 500` if present), `idempotency_key` (`<= 100`).
      - VendorReturn (`Create` & `Patch`): `supplier_id`, `branch_id`, `reason_code` (`<= 40` if provided), `note` (`<= 500`), `lines` (non-empty on create; non-empty if supplied on patch), `lines[i].purchase_order_line_id`, `lines[i].batch_id`, `lines[i].location_id`, `lines[i].quantity_base` (`> 0`), `lines[i].reason_code` (`1..40`), `page >= 1`, `1 <= page_size <= 200`, `from_date <= to_date`, `idempotency_key` (`<= 100`).
 
@@ -187,7 +188,7 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
    - `BeginTransactionAsync` -> check `IIdempotencyService.CheckAsync` (`operationScope: "purchasing.po.receive"`).
    - Lock PO + PO lines via `GetPurchaseOrderWithLinesForUpdateAsync` (`404` if missing); verify `_currentUser.CanAccessBranch(po.BranchId)` (`403 FORBIDDEN_BRANCH`).
    - Verify PO status is **`ORDERED` or `PARTIALLY_RECEIVED`**; any other status (`DRAFT`, `APPROVED`, `RECEIVED`, `CLOSED`, `CANCELLED`) -> **`409 INVALID_STATE_TRANSITION`**.
-   - Verify `LocationId` exists, belongs to `po.BranchId`, and `IsActive == true` (`404`/`422` `field: "location_id"`).
+   - Verify header `LocationId` (and every distinct non-null `line.LocationId` override, resolving `effectiveLocationId = line.LocationId ?? request.LocationId`) exists, belongs to `po.BranchId`, and `IsActive == true` (`404`/`422` `field: "location_id"` for header or `"lines[i].location_id"` for line override).
    - Resolve `Organization.TimeZoneId` via `IOrganizationRepository.GetByIdAsync` and use `receivedOn = request.ReceivedOn` (validating business date against `Organization.TimeZoneId`).
    - **Validate ALL Request Lines Before Any Write:**
      - Resolve `poLine` (`422` if `po_line_id` not on this PO), verify `line.ProductId == poLine.ProductId` (`422` `field: "lines[i].product_id"`), resolve `product` and `uom` (`uom.ProductId == poLine.ProductId`, `uom.IsActive == true`, `422` `field: "lines[i].product_uom_id"`).
@@ -221,13 +222,13 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
      - Effective incoming unit cost (unrounded intermediate): `incomingUnitCostBase = poLine.UnitCostBase + (releasedAdditionalCost / acceptedQtyBase)` (explicitly supports `poLine.UnitCostBase == 0m` free-goods / bonus lines without distortion!).
      - Margin alert on `ReceiveLineDto`: compute `current_selling_price_base` from the product's active base/sellable `ProductUom.SaleUnitPrice / ConversionToBase` and set `is_cost_above_selling_price = currentSellingPriceBase.HasValue && incomingUnitCostBase > currentSellingPriceBase.Value`.
    - Upsert deterministic batches via `IInventoryBatchRepository.GetOrCreateBatchesAsync` (checking attribute conflict if existing batch ID has mismatched `manufactured_on`) and **call `await _unitOfWork.SaveChangesAsync(ct)` before locking `StockBalance`** if any new batch was inserted!
-   - Lock `StockBalance` rows via `IStockBalanceRepository.GetOrCreateForUpdateBatchAsync` with keys sorted by **`(LocationId ASC, BatchId ASC)`** (deadlock-free!).
+   - Lock `StockBalance` rows via `IStockBalanceRepository.GetOrCreateForUpdateBatchAsync` with keys `(effectiveLocationId, batchId)` sorted by **`(LocationId ASC, BatchId ASC)`** (deadlock-free across multi-location receipts!).
    - Call `stockBalance.ApplyIncomingStock(acceptedQtyBase, incomingUnitCostBase, now)` (4-decimal `MidpointRounding.AwayFromZero` WAC stored in `stockBalance.AverageUnitCost`).
 
 4. **Ledger, PO Status, Audit & Sync Outbox (Atomic Commit):**
    - If total accepted quantity across lines `> 0`:
      - Create `InventoryTxn.CreateDraft(..., InventoryTransactionType.PURCHASE_RECEIPT, ..., purchaseOrderId: po.PurchaseOrderId, supplierInvoiceNo: request.SupplierInvoiceNo)`.
-     - Append accepted lines using base UOM (`IProductUomRepository.GetActiveBaseUomsByProductIdsAsync`, `enteredQty = acceptedQtyBase`, `conversionSnapshot = 1m`, `quantityDeltaBase = acceptedQtyBase`, `unitCostBase = Math.Round(incomingUnitCostBase, 4, MidpointRounding.AwayFromZero)`, `purchaseOrderLineId: poLine.PoLineId`) — rejected units do NOT enter sellable stock or ledger!
+     - Append accepted lines using base UOM and each line's `effectiveLocationId` (`IProductUomRepository.GetActiveBaseUomsByProductIdsAsync`, `enteredQty = acceptedQtyBase`, `conversionSnapshot = 1m`, `quantityDeltaBase = acceptedQtyBase`, `unitCostBase = Math.Round(incomingUnitCostBase, 4, MidpointRounding.AwayFromZero)`, `purchaseOrderLineId: poLine.PoLineId`, and populate `LocationId = effectiveLocationId` on both `ReceiveLineDto` and `SyncPurchaseReceiptLineDeltaFactV1`) — rejected units do NOT enter sellable stock or ledger!
      - `await _inventoryTxnRepository.AddAsync(inventoryTxn, ct); await _unitOfWork.SaveChangesAsync(ct); inventoryTxn.Post(now);` *(ensures PostgreSQL `BEFORE INSERT` line trigger sees `DRAFT`, then posts atomically)*.
    - Update each `poLine` (`ReceivedQtyBase += acceptedQtyBase`, `RejectedQtyBase += rejectedQtyBase`) and transition `po.Status`:
      - If every line has `ReceivedQtyBase + CancelledQtyBase == OrderedQtyBase` -> `PurchaseOrderStatus.RECEIVED` (or `CLOSED` if any `CancelledQtyBase > 0`), else `PurchaseOrderStatus.PARTIALLY_RECEIVED`.
@@ -240,7 +241,8 @@ Create `src/PharmacyERP.Application/Features/Purchasing/Services/Interfaces/IPur
   - Partial receipt #1 + partial receipt #2 across different batches: verify pro-rata landed cost cent residual sums exactly to `poLine.AllocatedAdditionalCost`, WAC matches `(oldQty * oldCost + q * c) / (oldQty + q)` rounded to 4 decimals `AwayFromZero`, and PO transitions `ORDERED -> PARTIALLY_RECEIVED -> RECEIVED`.
   - Rejected-only line (`accepted = 0, rejected > 0`): increments `rejected_qty_base`, creates zero stock/ledger entry, leaves remaining obligation intact.
   - Shelf-life tests: expired lot -> `422 EXPIRY_POLICY_VIOLATION` even with `Admin` + `override_reason`; `< 90` days without reason -> `422 EXPIRY_POLICY_VIOLATION`; `< 90` days with `override_reason` by `Pharmacist` -> `403 FORBIDDEN`; `< 90` days with `override_reason` by `Admin` -> `200 OK` + recorded in audit.
-  - Non-lot product uses `NON-LOT` sentinel with `expires_on = null`.
+  - Multi-location single receipt: receiving line 1 to `MAIN-SELLABLE` (default header `location_id`) and line 2 to `FRIDGE` (per-line `location_id` override) in one `POST /receive` call updates both `StockBalance` locations atomically and emits matching `LocationId`s in `InventoryTxnLine`, `ReceiveLineDto`, and `SyncPurchaseReceiptLineDeltaFactV1`.
+- Non-lot product uses `NON-LOT` sentinel with `expires_on = null`.
   - Over-receipt (`accepted > remaining`) -> `422`; `Cloud` runtime -> `404`; `ISyncOutboxWriter.EnqueueAsync` invoked with `RECEIVE_PURCHASE_ORDER` and exact `auditLogId`.
 
 ### 5. Verification & Arabic Explanation Gate

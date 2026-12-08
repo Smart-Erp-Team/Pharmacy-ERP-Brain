@@ -10,6 +10,7 @@ public class PurchasingModelConfigurationTests
     private static readonly Type[] PurchasingEntityTypes =
     {
         typeof(Supplier),
+        typeof(SupplierProduct),
         typeof(PurchaseOrder),
         typeof(PurchaseOrderLine),
         typeof(SupplierPayment),
@@ -69,6 +70,7 @@ public class PurchasingModelConfigurationTests
         using var context = CreateContext();
 
         Assert.Equal(typeof(Supplier), context.Suppliers.EntityType.ClrType);
+        Assert.Equal(typeof(SupplierProduct), context.SupplierProducts.EntityType.ClrType);
         Assert.Equal(typeof(PurchaseOrder), context.PurchaseOrders.EntityType.ClrType);
         Assert.Equal(typeof(PurchaseOrderLine), context.PurchaseOrderLines.EntityType.ClrType);
         Assert.Equal(typeof(SupplierPayment), context.SupplierPayments.EntityType.ClrType);
@@ -82,6 +84,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), "purchasing", "SUPPLIER")]
+    [InlineData(typeof(SupplierProduct), "purchasing", "SUPPLIER_PRODUCT")]
     [InlineData(typeof(PurchaseOrder), "purchasing", "PURCHASE_ORDER")]
     [InlineData(typeof(PurchaseOrderLine), "purchasing", "PURCHASE_ORDER_LINE")]
     [InlineData(typeof(SupplierPayment), "purchasing", "SUPPLIER_PAYMENT")]
@@ -101,6 +104,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), nameof(Supplier.SupplierId), "supplier_id")]
+    [InlineData(typeof(SupplierProduct), nameof(SupplierProduct.SupplierProductId), "supplier_product_id")]
     [InlineData(typeof(PurchaseOrder), nameof(PurchaseOrder.PurchaseOrderId), "purchase_order_id")]
     [InlineData(typeof(PurchaseOrderLine), nameof(PurchaseOrderLine.PoLineId), "po_line_id")]
     [InlineData(typeof(SupplierPayment), nameof(SupplierPayment.SupplierPaymentId), "supplier_payment_id")]
@@ -126,6 +130,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), 12)]
+    [InlineData(typeof(SupplierProduct), 15)]
     [InlineData(typeof(PurchaseOrder), 21)]
     [InlineData(typeof(PurchaseOrderLine), 19)]
     [InlineData(typeof(SupplierPayment), 12)]
@@ -189,6 +194,26 @@ public class PurchasingModelConfigurationTests
         { typeof(Supplier), nameof(Supplier.RowVersion), "row_version", "bigint", null, false, false },
         { typeof(Supplier), nameof(Supplier.CreatedAt), "created_at", "timestamptz", null, false, false },
         { typeof(Supplier), nameof(Supplier.UpdatedAt), "updated_at", "timestamptz", null, false, false },
+
+        // SupplierProduct
+        { typeof(SupplierProduct), nameof(SupplierProduct.SupplierProductId), "supplier_product_id", "uuid", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.OrganizationId), "organization_id", "uuid", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.SupplierId), "supplier_id", "uuid", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.ProductId), "product_id", "uuid", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.DefaultProductUomId), "default_product_uom_id", "uuid", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.UnitCostEntered), "unit_cost_entered", "numeric(18,4)", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.LastPurchasedUnitCost), "last_purchased_unit_cost", "numeric(18,4)", null, false, true },
+        { typeof(SupplierProduct), nameof(SupplierProduct.LastPurchasedAt), "last_purchased_at", "timestamptz", null, false, true },
+        { typeof(SupplierProduct), nameof(SupplierProduct.SupplierSku), "supplier_sku", "varchar(60)", 60, false, true },
+        { typeof(SupplierProduct), nameof(SupplierProduct.LeadTimeDaysOverride), "lead_time_days_override", "integer", null, false, true },
+        { typeof(SupplierProduct), nameof(SupplierProduct.IsPreferred), "is_preferred", "boolean", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.IsActive), "is_active", "boolean", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.RowVersion), "row_version", "bigint", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.CreatedAt), "created_at", "timestamptz", null, false, false },
+        { typeof(SupplierProduct), nameof(SupplierProduct.UpdatedAt), "updated_at", "timestamptz", null, false, false },
+
+        // InventoryTxn receiving metadata
+        { typeof(InventoryTxn), nameof(InventoryTxn.SupplierInvoiceNo), "supplier_invoice_no", "varchar(60)", 60, false, true },
 
         // PurchaseOrder
         { typeof(PurchaseOrder), nameof(PurchaseOrder.PurchaseOrderId), "purchase_order_id", "uuid", null, false, false },
@@ -339,6 +364,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), nameof(Supplier.RowVersion))]
+    [InlineData(typeof(SupplierProduct), nameof(SupplierProduct.RowVersion))]
     [InlineData(typeof(PurchaseOrder), nameof(PurchaseOrder.RowVersion))]
     [InlineData(typeof(VendorReturn), nameof(VendorReturn.RowVersion))]
     public void MutableAggregateRoots_ConfigureRowVersionAsConcurrencyToken(Type type, string propertyName)
@@ -404,6 +430,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), 1)]
+    [InlineData(typeof(SupplierProduct), 0)]
     [InlineData(typeof(PurchaseOrder), 3)]
     [InlineData(typeof(PurchaseOrderLine), 2)]
     [InlineData(typeof(SupplierPayment), 1)]
@@ -423,6 +450,11 @@ public class PurchasingModelConfigurationTests
     {
         // Supplier
         { typeof(Supplier), typeof(Organization), new[] { "OrganizationId" }, new[] { "OrganizationId" }, true, null },
+
+        // SupplierProduct
+        { typeof(SupplierProduct), typeof(Supplier), new[] { "OrganizationId", "SupplierId" }, new[] { "OrganizationId", "SupplierId" }, true, null },
+        { typeof(SupplierProduct), typeof(Product), new[] { "OrganizationId", "ProductId" }, new[] { "OrganizationId", "ProductId" }, true, null },
+        { typeof(SupplierProduct), typeof(ProductUom), new[] { "OrganizationId", "ProductId", "DefaultProductUomId" }, new[] { "OrganizationId", "ProductId", "ProductUomId" }, true, null },
 
         // PurchaseOrder
         { typeof(PurchaseOrder), typeof(Supplier), new[] { "OrganizationId", "SupplierId" }, new[] { "OrganizationId", "SupplierId" }, true, null },
@@ -496,6 +528,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), 1)]
+    [InlineData(typeof(SupplierProduct), 3)]
     [InlineData(typeof(PurchaseOrder), 3)]
     [InlineData(typeof(PurchaseOrderLine), 3)]
     [InlineData(typeof(SupplierPayment), 3)]
@@ -522,6 +555,10 @@ public class PurchasingModelConfigurationTests
         { typeof(Supplier), new[] { "OrganizationId", "SupplierCode" }, true, null, null },
         { typeof(Supplier), new[] { "OrganizationId", "TaxRegistrationNumber" }, true, "tax_registration_number IS NOT NULL", null },
         { typeof(Supplier), new[] { "OrganizationId", "IsActive", "LegalName" }, false, null, null },
+
+        // SupplierProduct
+        { typeof(SupplierProduct), new[] { "OrganizationId", "SupplierId", "ProductId" }, true, null, null },
+        { typeof(SupplierProduct), new[] { "OrganizationId", "ProductId", "IsActive", "IsPreferred" }, false, null, null },
 
         // PurchaseOrder
         { typeof(PurchaseOrder), new[] { "OrganizationId", "PoNo" }, true, null, null },
@@ -592,6 +629,9 @@ public class PurchasingModelConfigurationTests
     public static TheoryData<Type, string, string> ExpectedCheckConstraints => new()
     {
         { typeof(Supplier), "CK_SUPPLIER_default_lead_time_days", "default_lead_time_days >= 0" },
+        { typeof(SupplierProduct), "CK_SUPPLIER_PRODUCT_unit_cost_entered", "unit_cost_entered >= 0" },
+        { typeof(SupplierProduct), "CK_SUPPLIER_PRODUCT_last_purchased_unit_cost", "last_purchased_unit_cost IS NULL OR last_purchased_unit_cost >= 0" },
+        { typeof(SupplierProduct), "CK_SUPPLIER_PRODUCT_lead_time_days_override", "lead_time_days_override IS NULL OR lead_time_days_override >= 0" },
 
         { typeof(PurchaseOrder), "CK_PURCHASE_ORDER_status", "status IN ('DRAFT', 'APPROVED', 'ORDERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED', 'CANCELLED')" },
         { typeof(PurchaseOrder), "CK_PURCHASE_ORDER_payment_status", "payment_status IN ('UNPAID', 'PARTIALLY_PAID', 'PAID')" },
@@ -625,6 +665,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier), 1)]
+    [InlineData(typeof(SupplierProduct), 3)]
     [InlineData(typeof(PurchaseOrder), 4)]
     [InlineData(typeof(PurchaseOrderLine), 5)]
     [InlineData(typeof(SupplierPayment), 2)]
@@ -642,6 +683,7 @@ public class PurchasingModelConfigurationTests
 
     [Theory]
     [InlineData(typeof(Supplier))]
+    [InlineData(typeof(SupplierProduct))]
     [InlineData(typeof(PurchaseOrder))]
     [InlineData(typeof(PurchaseOrderLine))]
     [InlineData(typeof(SupplierPayment))]
@@ -670,6 +712,7 @@ public class PurchasingModelConfigurationTests
         var queries = new[]
         {
             context.Suppliers.ToQueryString(),
+            context.SupplierProducts.ToQueryString(),
             context.PurchaseOrders.ToQueryString(),
             context.PurchaseOrderLines.ToQueryString(),
             context.SupplierPayments.ToQueryString(),
@@ -689,14 +732,16 @@ public class PurchasingModelConfigurationTests
     [Fact]
     public void SecurityAndTriggerSql_IncludesAllStage3TablesAndConstraints()
     {
-        Assert.Equal(6, RlsAndAuditProtectionSql.Stage3TenantBoundTables.Count);
-        Assert.Equal(37, RlsAndAuditProtectionSql.TenantBoundTables.Count);
+        Assert.Equal(7, RlsAndAuditProtectionSql.Stage3TenantBoundTables.Count);
+        Assert.Equal(38, RlsAndAuditProtectionSql.TenantBoundTables.Count);
 
         var stage3RlsSql = RlsAndAuditProtectionSql.GenerateStage3RlsSql();
         foreach (var (_, table) in RlsAndAuditProtectionSql.Stage3TenantBoundTables)
         {
             Assert.Contains($"purchasing.\"{table}\"", stage3RlsSql, StringComparison.Ordinal);
         }
+
+        Assert.Contains("GRANT SELECT, INSERT, UPDATE, DELETE ON purchasing.\"SUPPLIER_PRODUCT\" TO erp_app;", DatabaseRoleSecuritySql.GenerateAppRoleGrantsSql(), StringComparison.Ordinal);
 
         Assert.Contains("REVOKE UPDATE, DELETE ON purchasing.\"SUPPLIER_PAYMENT\" FROM erp_app;", DatabaseRoleSecuritySql.GenerateAppRoleGrantsSql(), StringComparison.Ordinal);
         Assert.Contains("CREATE SCHEMA IF NOT EXISTS purchasing AUTHORIZATION erp_migrator;", DatabaseRoleSecuritySql.GenerateRoleProvisioningTemplateSql(), StringComparison.Ordinal);
@@ -718,6 +763,7 @@ public class PurchasingModelConfigurationTests
         var expectedFragments = new[]
         {
             "CREATE TABLE purchasing.\"SUPPLIER\"",
+            "CREATE TABLE purchasing.\"SUPPLIER_PRODUCT\"",
             "CREATE TABLE purchasing.\"PURCHASE_ORDER\"",
             "CREATE TABLE purchasing.\"PURCHASE_ORDER_LINE\"",
             "CREATE TABLE purchasing.\"SUPPLIER_PAYMENT\"",
@@ -845,5 +891,21 @@ public class PurchasingModelConfigurationTests
         Assert.True(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, baseUomId));
         Assert.True(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, packUomId));
         Assert.False(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, unusedUomId));
+
+        // 5. Cancel active VR, then test SupplierProduct: inactive must NOT block, active blocks product & its DefaultProductUomId only.
+        activeVr.Cancel();
+        var inactiveSp = SupplierProduct.Create(orgId, supplierId, productId, unusedUomId, 800m, isActive: false, createdAt: now);
+        db.SupplierProducts.Add(inactiveSp);
+        await db.SaveChangesAsync();
+
+        Assert.False(await checker.HasAnyStockOrPostedHistoryForProductAsync(orgId, productId));
+        Assert.False(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, unusedUomId));
+
+        inactiveSp.SetActive(true, now.AddMinutes(1));
+        await db.SaveChangesAsync();
+
+        Assert.True(await checker.HasAnyStockOrPostedHistoryForProductAsync(orgId, productId));
+        Assert.True(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, unusedUomId));
+        Assert.False(await checker.HasAnyStockOrDocumentReferenceForUomAsync(orgId, productId, packUomId));
     }
 }

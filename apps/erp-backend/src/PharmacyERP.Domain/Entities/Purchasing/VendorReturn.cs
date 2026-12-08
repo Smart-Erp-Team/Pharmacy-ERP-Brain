@@ -136,6 +136,58 @@ public sealed class VendorReturn
     }
 
     /// <summary>
+    /// Updates header reason/note and replaces all lines on a <see cref="VendorReturnStatus.DRAFT"/> vendor return.
+    /// </summary>
+    public void UpdateDraftHeaderAndLines(string reasonCode, string? note, IEnumerable<VendorReturnLine> newLines)
+    {
+        if (Status != VendorReturnStatus.DRAFT)
+        {
+            throw new PurchasingDomainException(
+                $"Cannot update header and lines when vendor return is in status '{Status}'.");
+        }
+
+        string normalizedReasonCode = NormalizeRequiredText(reasonCode, 40, nameof(reasonCode), "ReasonCode");
+        string? normalizedNote = NormalizeOptionalNote(note);
+
+        ArgumentNullException.ThrowIfNull(newLines);
+
+        // Materialize before clearing _lines so callers passing a filtered view of current Lines do not break.
+        var materializedLines = newLines.ToList();
+        if (materializedLines.Count == 0)
+        {
+            throw new PurchasingDomainException("A vendor return must contain at least one line.");
+        }
+
+        if (materializedLines.Any(line => line is null))
+        {
+            throw new PurchasingDomainException("Vendor return lines cannot contain null entries.");
+        }
+
+        var seenLineIds = new HashSet<Guid>();
+        foreach (var line in materializedLines)
+        {
+            if (line.OrganizationId != OrganizationId
+                || line.VendorReturnId != VendorReturnId
+                || line.BranchId != BranchId)
+            {
+                throw new PurchasingDomainException(
+                    "Vendor return line must match the vendor return's organization, vendor return, and branch identifiers.");
+            }
+
+            if (!seenLineIds.Add(line.VendorReturnLineId))
+            {
+                throw new PurchasingDomainException("Duplicate VendorReturnLineId detected on vendor return.");
+            }
+        }
+
+        ReasonCode = normalizedReasonCode;
+        Note = normalizedNote;
+        _lines.Clear();
+        _lines.AddRange(materializedLines);
+        RowVersion++;
+    }
+
+    /// <summary>
     /// Transitions a <see cref="VendorReturnStatus.DRAFT"/> vendor return to <see cref="VendorReturnStatus.CANCELLED"/>.
     /// </summary>
     public void Cancel()

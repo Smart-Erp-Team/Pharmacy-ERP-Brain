@@ -500,7 +500,8 @@
         "batch_number": { "type": ["string", "null"], "maxLength": 80, "description": "Required for lot-tracked products (exact, case-sensitive, UUIDv5); omitted or NON-LOT for non-lot products." },
         "manufactured_on": { "type": ["string", "null"], "format": "date" },
         "expires_on": { "type": ["string", "null"], "format": "date", "description": "Required for lot-tracked products; expires_on <= received_on is ALWAYS rejected (422 EXPIRY_POLICY_VIOLATION); expires_on < received_on + min_remaining_shelf_days requires Admin override_reason." },
-        "override_reason": { "type": ["string", "null"], "maxLength": 300, "description": "Admin-only shelf-life exception reason (Pharmacist receives 403 FORBIDDEN)." }
+        "override_reason": { "type": ["string", "null"], "maxLength": 300, "description": "Admin-only shelf-life exception reason (Pharmacist receives 403 FORBIDDEN)." },
+        "location_id": { "type": ["string", "null"], "format": "uuid", "description": "Optional per-line receiving location override at the PO branch (defaults to header location_id when omitted, e.g. shelf + fridge in one receipt)." }
       }
     },
     "ReceiveLineDto": {
@@ -509,6 +510,7 @@
         "po_line_id",
         "product_id",
         "product_uom_id",
+        "location_id",
         "entered_qty",
         "entered_accepted_qty",
         "entered_rejected_qty",
@@ -521,6 +523,7 @@
         "po_line_id": { "type": "string", "format": "uuid" },
         "product_id": { "type": "string", "format": "uuid" },
         "product_uom_id": { "type": "string", "format": "uuid" },
+        "location_id": { "type": "string", "format": "uuid" },
         "entered_qty": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "entered_accepted_qty": { "type": "number", "format": "double", "minimum": 0 },
         "entered_rejected_qty": { "type": "number", "format": "double", "minimum": 0 },

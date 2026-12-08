@@ -49,6 +49,11 @@ public static class DependencyInjection
         services.AddSyncApplicationServices();
         services.AddCanonicalStage2ApplicationServices();
 
+        // Stage 3 Modular Feature Registrations
+        services.AddPurchasingCatalogAndOrdersApplicationServices();
+        services.AddPurchasingReceivingAndReturnsApplicationServices();
+        services.AddPurchasingPaymentsCanonicalAndSyncApplicationServices();
+
         return services;
     }
 }

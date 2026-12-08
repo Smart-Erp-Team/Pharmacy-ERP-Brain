@@ -709,6 +709,125 @@ public sealed class PurchasingDomainEntitiesTests
                 null, null, poLineId, vrLineId));
     }
 
+    [Fact]
+    public void InventoryTxn_SupplierInvoiceNo_NormalizesWhitespaceAndEnforcesMaxLength()
+    {
+        var draftWithInvoice = InventoryTxn.CreateDraft(
+            _organizationId, _branchId, "TXN-INV-1", InventoryTransactionType.PURCHASE_RECEIPT,
+            "key-inv-1", _employeeId, _now, purchaseOrderId: Guid.NewGuid(), supplierInvoiceNo: "  SUP-9001  ");
+        Assert.Equal("SUP-9001", draftWithInvoice.SupplierInvoiceNo);
+
+        var postedWhitespace = InventoryTxn.CreatePosted(
+            _organizationId, _branchId, "TXN-INV-2", InventoryTransactionType.PURCHASE_RECEIPT,
+            "key-inv-2", _employeeId, _now, purchaseOrderId: Guid.NewGuid(), supplierInvoiceNo: "   ");
+        Assert.Null(postedWhitespace.SupplierInvoiceNo);
+
+        Assert.Throws<ArgumentException>(() =>
+            InventoryTxn.CreatePosted(
+                _organizationId, _branchId, "TXN-INV-3", InventoryTransactionType.PURCHASE_RECEIPT,
+                "key-inv-3", _employeeId, _now, purchaseOrderId: Guid.NewGuid(), supplierInvoiceNo: new string('A', 61)));
+    }
+
+    #endregion
+
+    #region 8. SupplierProduct & VendorReturn.UpdateDraftHeaderAndLines
+
+    [Fact]
+    public void SupplierProduct_CreateUpdateRecordCostAndSetActive_EnforceInvariantsAndRounding()
+    {
+        var explicitId = Guid.NewGuid();
+        var sp = SupplierProduct.Create(
+            organizationId: _organizationId,
+            supplierId: _supplierId,
+            productId: _productId,
+            defaultProductUomId: _uomId,
+            unitCostEntered: 12.34565m,
+            supplierSku: "  SKU-SUP-1  ",
+            leadTimeDaysOverride: 4,
+            isPreferred: true,
+            isActive: true,
+            lastPurchasedUnitCost: 11.11115m,
+            lastPurchasedAt: _now.AddDays(-2),
+            createdAt: _now,
+            supplierProductId: explicitId);
+
+        Assert.Equal(explicitId, sp.SupplierProductId);
+        Assert.Equal(12.3457m, sp.UnitCostEntered);
+        Assert.Equal(11.1112m, sp.LastPurchasedUnitCost);
+        Assert.Equal("SKU-SUP-1", sp.SupplierSku);
+        Assert.Equal(4, sp.LeadTimeDaysOverride);
+        Assert.True(sp.IsPreferred);
+        Assert.True(sp.IsActive);
+        Assert.Equal(1L, sp.RowVersion);
+
+        // SetActive no-op does not bump RowVersion.
+        sp.SetActive(true, _now.AddMinutes(1));
+        Assert.Equal(1L, sp.RowVersion);
+
+        sp.SetActive(false, _now.AddMinutes(2));
+        Assert.False(sp.IsActive);
+        Assert.Equal(2L, sp.RowVersion);
+
+        var newUomId = Guid.NewGuid();
+        sp.UpdateCatalogTerms(newUomId, 15.55555m, "   ", null, isPreferred: false, isActive: true, updatedAt: _now.AddMinutes(3));
+        Assert.Equal(newUomId, sp.DefaultProductUomId);
+        Assert.Equal(15.5556m, sp.UnitCostEntered);
+        Assert.Null(sp.SupplierSku);
+        Assert.Null(sp.LeadTimeDaysOverride);
+        Assert.False(sp.IsPreferred);
+        Assert.True(sp.IsActive);
+        Assert.Equal(11.1112m, sp.LastPurchasedUnitCost);
+        Assert.Equal(3L, sp.RowVersion);
+
+        var purchasedAt = _now.AddHours(1);
+        sp.RecordLastPurchasedCost(14.99995m, purchasedAt);
+        Assert.Equal(15.0000m, sp.LastPurchasedUnitCost);
+        Assert.Equal(purchasedAt, sp.LastPurchasedAt);
+        Assert.Equal(purchasedAt, sp.UpdatedAt);
+        Assert.Equal(4L, sp.RowVersion);
+
+        // Guard clauses
+        Assert.Throws<ArgumentException>(() => SupplierProduct.Create(Guid.Empty, _supplierId, _productId, _uomId, 10m));
+        Assert.Throws<ArgumentException>(() => SupplierProduct.Create(_organizationId, _supplierId, _productId, _uomId, 10m, supplierSku: new string('X', 61)));
+        Assert.Throws<PurchasingDomainException>(() => SupplierProduct.Create(_organizationId, _supplierId, _productId, _uomId, -0.01m));
+        Assert.Throws<PurchasingDomainException>(() => SupplierProduct.Create(_organizationId, _supplierId, _productId, _uomId, 10m, leadTimeDaysOverride: -1));
+        Assert.Throws<PurchasingDomainException>(() => SupplierProduct.Create(_organizationId, _supplierId, _productId, _uomId, 10m, lastPurchasedUnitCost: -1m));
+        Assert.Throws<PurchasingDomainException>(() => sp.RecordLastPurchasedCost(-1m, purchasedAt));
+    }
+
+    [Fact]
+    public void VendorReturn_UpdateDraftHeaderAndLines_ReplacesLinesSafelyAndGuardsInvariants()
+    {
+        var vrId = Guid.NewGuid();
+        var poLineId = Guid.NewGuid();
+        var vr = VendorReturn.CreateDraft(_organizationId, _supplierId, _branchId, _employeeId, "VR-UPD-1", "DAMAGED", "idem-vr-upd", "Initial note", _now, vrId);
+        var line1 = VendorReturnLine.Create(_organizationId, vrId, _branchId, poLineId, _productId, _batchId, _locationId, 2m, "DAMAGED", 10m);
+        vr.AddLine(line1);
+
+        var line2 = VendorReturnLine.Create(_organizationId, vrId, _branchId, poLineId, _productId, _batchId, _locationId, 3m, "EXPIRED", 11m);
+        vr.UpdateDraftHeaderAndLines("  EXPIRED  ", "   ", vr.Lines.Concat(new[] { line2 }));
+
+        Assert.Equal("EXPIRED", vr.ReasonCode);
+        Assert.Null(vr.Note);
+        Assert.Equal(2, vr.Lines.Count);
+        Assert.Equal(3L, vr.RowVersion);
+
+        // Empty lines, duplicate ID, cross-branch line, or oversized text leave existing lines untouched.
+        Assert.Throws<PurchasingDomainException>(() => vr.UpdateDraftHeaderAndLines("DAMAGED", null, Array.Empty<VendorReturnLine>()));
+        Assert.Throws<PurchasingDomainException>(() => vr.UpdateDraftHeaderAndLines("DAMAGED", null, new[] { line1, line1 }));
+        Assert.Throws<PurchasingDomainException>(() => vr.UpdateDraftHeaderAndLines("DAMAGED", null, new[]
+        {
+            VendorReturnLine.Create(_organizationId, vrId, Guid.NewGuid(), poLineId, _productId, _batchId, _locationId, 1m, "DAMAGED", 5m)
+        }));
+        Assert.Throws<ArgumentException>(() => vr.UpdateDraftHeaderAndLines(new string('R', 41), null, new[] { line1 }));
+        Assert.Throws<ArgumentException>(() => vr.UpdateDraftHeaderAndLines("DAMAGED", new string('N', 501), new[] { line1 }));
+        Assert.Equal(2, vr.Lines.Count);
+        Assert.Equal(3L, vr.RowVersion);
+
+        vr.Post(_now.AddMinutes(5));
+        Assert.Throws<PurchasingDomainException>(() => vr.UpdateDraftHeaderAndLines("DAMAGED", null, new[] { line1 }));
+    }
+
     #endregion
 
     private static void AssertEnumContract<TEnum>(params (string Name, int Value)[] expectedMembers)

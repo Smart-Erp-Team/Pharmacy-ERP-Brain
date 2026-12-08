@@ -140,6 +140,10 @@ BEGIN
             GRANT USAGE ON SCHEMA purchasing TO erp_app;
             GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA purchasing TO erp_app;
 
+            IF to_regclass('purchasing.""SUPPLIER_PRODUCT""') IS NOT NULL THEN
+                GRANT SELECT, INSERT, UPDATE, DELETE ON purchasing.""SUPPLIER_PRODUCT"" TO erp_app;
+            END IF;
+
             IF to_regclass('purchasing.""SUPPLIER_PAYMENT""') IS NOT NULL THEN
                 REVOKE UPDATE, DELETE ON purchasing.""SUPPLIER_PAYMENT"" FROM erp_app;
             END IF;

@@ -46,6 +46,7 @@ public static class RlsAndAuditProtectionSql
     public static readonly IReadOnlyList<(string Schema, string Table)> Stage3TenantBoundTables = new List<(string, string)>
     {
         ("purchasing", "SUPPLIER"),
+        ("purchasing", "SUPPLIER_PRODUCT"),
         ("purchasing", "PURCHASE_ORDER"),
         ("purchasing", "PURCHASE_ORDER_LINE"),
         ("purchasing", "SUPPLIER_PAYMENT"),
@@ -126,10 +127,25 @@ FOR EACH ROW EXECUTE FUNCTION integration.prevent_audit_log_mutation();";
 
     /// <summary>
     /// Generates <c>ENABLE</c> + <c>FORCE ROW LEVEL SECURITY</c> and <c>tenant_isolation_policy</c>
-    /// SQL for the 6 tenant-bound tables introduced by Stage 3 Purchasing.
+    /// SQL for the 7 tenant-bound tables introduced by Stage 3 Purchasing.
     /// </summary>
     public static string GenerateStage3RlsSql()
-        => string.Join(Environment.NewLine, Stage3TenantBoundTables.Select(t => GenerateEnableRlsSql(t.Schema, t.Table)));
+        => string.Join(
+            Environment.NewLine,
+            Stage3TenantBoundTables.Select(t =>
+                string.Equals(t.Schema, "purchasing", StringComparison.Ordinal)
+                && string.Equals(t.Table, "SUPPLIER_PRODUCT", StringComparison.Ordinal)
+                    // SUPPLIER_PRODUCT is added in Stage3SupplierCatalogAndReceivingMetadata after the
+                    // immutable Stage3PurchasingAndSync migration executes GenerateStage3RlsSql().
+                    ? $@"
+DO $$
+BEGIN
+    IF to_regclass('purchasing.""SUPPLIER_PRODUCT""') IS NOT NULL THEN
+{GenerateEnableRlsSql(t.Schema, t.Table)}
+    END IF;
+END
+$$;"
+                    : GenerateEnableRlsSql(t.Schema, t.Table)));
 
     public static string GenerateCompleteStage1SecuritySql(IModel model)
         => GenerateCompleteStage1SecuritySql(GetTenantBoundTablesFromModel(model));
