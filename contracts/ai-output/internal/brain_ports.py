@@ -502,6 +502,7 @@ class DailyObservation:
     y_units: Decimal | None          # max(net_units, 0) for observed, 0 for zero_filled, else None (D-35)
     status: Literal["observed", "zero_filled", "missing", "open", "future"]
     returns_exceed_sales: bool = False  # net_units < 0 in sales_fact (raw value kept there); handling: N-03
+    updated_at: datetime | None = None  # Brain sales_fact.updated_at; used for feature freshness fingerprints
 
 
 @dataclass(frozen=True, slots=True)
@@ -520,7 +521,12 @@ class FeatureBuilder(Protocol):
     feature_set_version: int
 
     def build(self, history: Sequence[DailyObservation], calendar: Mapping[date, CalendarFlags],
-              product_ids: Sequence[UUID], dates: Sequence[date]) -> Sequence[Mapping[str, object]]: ...
+              product_ids: Sequence[UUID], dates: Sequence[date], *, tenant_id: UUID,
+              business_today: date, computed_at: datetime,
+              compute_mode: Literal["incremental", "nightly_full", "backfill"],
+              outlier_keys: set[tuple[UUID, date]] | None = None,
+              history_days_by_key: Mapping[tuple[UUID, date], int] | None = None
+              ) -> Sequence[Mapping[str, object]]: ...
 
 
 # ---- 5.2 Anomaly (Fatma) -----------------------------------------------------------------------------

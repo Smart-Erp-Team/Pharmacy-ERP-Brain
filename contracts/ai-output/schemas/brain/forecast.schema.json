@@ -28,7 +28,17 @@
       "type": "string"
     },
     "feature_set_version": {
-      "type": "string"
+      "description": "Feature definition version the model used; null for methods that use no features (seasonal-naive).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32767
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "origin_date": {
       "$ref": "../common/defs.schema.json#/$defs/business_date"
