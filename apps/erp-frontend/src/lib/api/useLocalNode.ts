@@ -23,6 +23,7 @@ import type {
 import type { ApiNodeTarget } from '../../types/ui';
 import { capabilitiesKeys } from '../auth/capabilities';
 import { tokenStorage } from '../auth/tokenStorage';
+import { invalidateDashboardOverviewQueries } from '../dashboardCache';
 import {
   activateLocalNode,
   getLocalNodeStatus,
@@ -91,7 +92,10 @@ export function useSyncLocalNodeMutation(): UseMutationResult<
   return useMutation<LocalNodeSyncNowResult, Error, void>({
     mutationFn: syncLocalNodeNow,
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: localNodeKeys.all });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
     },
   });
 }

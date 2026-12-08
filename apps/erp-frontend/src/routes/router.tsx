@@ -90,7 +90,15 @@ export const routes: RouteObject[] = [
     children: [
       {
         path: PATHS.HOME,
-        element: <DashboardPage />,
+        element: (
+          <DashboardPage
+            inventoryPath={PATHS.INVENTORY}
+            salesOrdersPath={PATHS.SALES_ORDERS}
+            salesReturnsPath={PATHS.SALES_RETURNS}
+            salesInvoicesPath={PATHS.SALES_INVOICES}
+            productsPath={PATHS.PRODUCTS}
+          />
+        ),
       },
       {
         path: PATHS.CHANGE_PASSWORD,

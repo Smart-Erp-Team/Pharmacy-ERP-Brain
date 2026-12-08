@@ -282,22 +282,24 @@ export function useAdjustmentForm({
   const { hasAnyRole, can, runtime } = useAuth();
   const canAccessTab =
     hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read');
+  const isBranchLocalRuntime = runtime === 'BranchLocal';
   const canWriteAdjustments =
-    runtime === 'BranchLocal' &&
+    isBranchLocalRuntime &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
     can('inventory:write');
+  const shouldLoadLookups = canAccessTab && isBranchLocalRuntime;
 
   const productsQuery = useAllProductsQuery(
     { include_inactive: false },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
   const locationsQuery = useAllInventoryLocationsQuery(
     { branch_id: branchId, include_inactive: false },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
   const transactionsQuery = useAllInventoryTransactionsQuery(
     { branch_id: branchId },
-    { enabled: canAccessTab }
+    { enabled: shouldLoadLookups }
   );
 
   const createMutation = useCreateInventoryAdjustmentMutation();
@@ -573,17 +575,12 @@ export function useAdjustmentForm({
       : undefined);
 
   const readOnlyNotice =
-    runtime !== 'BranchLocal'
+    runtime === 'BranchLocal' && !canWriteAdjustments
       ? {
-          title: 'BranchLocal runtime required',
-          body: 'Stock adjustments and opening balances must be posted on the BranchLocal runtime.',
+          title: 'Read-only access',
+          body: 'Posting stock adjustments requires the inventory:write permission.',
         }
-      : !canWriteAdjustments
-        ? {
-            title: 'Read-only access',
-            body: 'Posting stock adjustments requires the inventory:write permission.',
-          }
-        : null;
+      : null;
 
   const lineRowBaseProps = {
     totalLines: fields.length,

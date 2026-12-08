@@ -228,8 +228,15 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     }
   });
 
-  it('shows BranchLocal notice and disables writes for Admin on Cloud while Ledger resolves Omar Khaled & Mona Adel and opens inline detail modal with zero GET /transactions/:id calls', async () => {
+  it('replaces the adjustment form with BranchLocal banner & Switch to BranchLocal CTA for Admin on Cloud while Ledger resolves Omar Khaled & Mona Adel and opens inline detail modal with zero GET /transactions/:id calls', async () => {
     const user = userEvent.setup();
+    const originalSwitchNode = useAuthStore.getState().switchNode;
+    const switchNodeMock = vi.fn().mockResolvedValue(undefined);
+    onTestFinished(() => {
+      useAuthStore.setState({ switchNode: originalSwitchNode });
+    });
+    useAuthStore.setState({ switchNode: switchNodeMock });
+
     seedAuth({
       role: 'Admin',
       scopes: ['user:admin', 'inventory:read', 'inventory:write'],
@@ -254,8 +261,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
 
       expect(
-        await screen.findByText(
-          /Stock adjustments and opening balances must be posted on the BranchLocal runtime\./i
+        await screen.findByText('BranchLocal runtime required')
+      ).toBeDefined();
+      expect(
+        screen.getByText(
+          'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
         )
       ).toBeDefined();
       expect(
@@ -265,10 +275,17 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
       const adjSection = getAdjustmentsFormSection();
       expect(
-        (
-          await within(adjSection).findByLabelText('Transaction type')
-        ).hasAttribute('disabled')
-      ).toBe(true);
+        within(adjSection).queryByLabelText('Transaction type')
+      ).toBeNull();
+      expect(within(adjSection).queryByLabelText('Reason code')).toBeNull();
+
+      await user.click(
+        within(adjSection).getByRole('button', {
+          name: 'Switch to BranchLocal',
+        })
+      );
+      expect(switchNodeMock).toHaveBeenCalledTimes(1);
+      expect(switchNodeMock).toHaveBeenCalledWith('branchLocal');
 
       const ledgerSection = getLedgerSection();
       expect(

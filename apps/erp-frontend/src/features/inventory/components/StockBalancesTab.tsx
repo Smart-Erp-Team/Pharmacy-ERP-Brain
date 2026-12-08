@@ -1,11 +1,8 @@
-import { Search } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
-import { Select } from '../../../components/ui/Select';
 import {
   Table,
   TableBody,
@@ -17,6 +14,7 @@ import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useStockBalancesState } from '../hooks/useInventoryBranchState';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { StockBalanceProductRow } from './StockBalanceProductRow';
+import { StockBalancesFilterBar } from './StockBalancesFilterBar';
 
 export interface StockBalancesTabProps {
   branchId: string;
@@ -32,33 +30,17 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
         description="Read-only projection grouped by product. Expand a row to inspect batches sorted by earliest expiry (FEFO), with NON-LOT last."
       />
       <div className="flex flex-col gap-4 p-4">
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-5 lg:items-end">
-          <Input
-            label="Search products"
-            placeholder="Name, SKU, barcode, or batch"
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={state.search}
-            onChange={(e) => state.setSearch(e.target.value)}
-          />
-          {state.filterSelects.map((select) => (
-            <Select key={select.label} {...select} />
-          ))}
-          <Button
-            variant="secondary"
-            onClick={state.clearFilters}
-            disabled={!state.hasFilters}
-          >
-            Clear filters
-          </Button>
-        </div>
-
-        {!state.isLoading && !state.isError && state.isMultiPage ? (
-          <p className="text-caption text-text-muted">
-            Search, location type, and expiry status filter the current page (
-            {state.pageItemCount} of {state.totalCount} records). Select a
-            storage location to filter on the server.
-          </p>
-        ) : null}
+        <StockBalancesFilterBar
+          search={state.search}
+          onSearchChange={state.setSearch}
+          stockStatus={state.stockStatus}
+          onStockStatusChange={state.setStockStatus}
+          locationId={state.locationId}
+          locationOptions={state.locationOptions}
+          onLocationChange={state.setLocationId}
+          hasFilters={state.hasFilters}
+          onClearFilters={state.clearFilters}
+        />
 
         {state.hasLookupError ? (
           <Alert variant="warning" title="Some lookup details are unavailable">

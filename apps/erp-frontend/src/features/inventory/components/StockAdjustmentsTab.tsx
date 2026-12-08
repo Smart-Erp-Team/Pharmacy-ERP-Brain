@@ -8,6 +8,7 @@ import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
+import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
 
 export interface StockAdjustmentsTabProps {
   branchId: string;
@@ -25,6 +26,10 @@ export function StockAdjustmentsTab({
     initialReversalTxn,
     onClearReversal,
   });
+
+  if (form.canAccessTab && form.runtime !== 'BranchLocal') {
+    return <CloudAdjustmentsBanner />;
+  }
 
   if (!form.canAccessTab || !branchId.trim()) {
     return (

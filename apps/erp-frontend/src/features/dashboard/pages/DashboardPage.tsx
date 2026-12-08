@@ -1,96 +1,143 @@
+import { RefreshCw } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Card, CardHeader } from '../../../components/ui/Card';
+import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useAuth } from '../../../hooks/useAuth';
-import { describeBranchScope } from '../../../lib/auth/permissions';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
+import { DashboardOperationsSection } from '../components/DashboardOperationsSection';
+import { DashboardSalesSection } from '../components/DashboardSalesSection';
+import { DashboardStockAlertsSection } from '../components/DashboardStockAlertsSection';
+import { extractDashboardErrorMessage } from '../components/dashboardFormatters';
+import { useDashboardOverviewQuery } from '../hooks/useDashboardOverview';
+
+export interface DashboardPageProps {
+  readonly inventoryPath: string;
+  readonly salesOrdersPath: string;
+  readonly salesReturnsPath: string;
+  readonly salesInvoicesPath: string;
+  readonly productsPath: string;
+}
 
 /**
- * Overview (DESIGN.md §5.1): the signed-in operator, the deployment context and
- * the workspace summary. The summary stays empty until the data is connected.
+ * Live Workspace Dashboard Overview (`DESIGN.md` §5.1).
+ * Consumes `GET /api/v1/dashboard/overview` via `useDashboardOverviewQuery`
+ * scoped to the active branch (or all authorized branches when `activeBranchId`
+ * is `null`).
  */
-export function DashboardPage() {
-  const {
-    currentUser,
-    organizationCode,
-    runtime,
-    branchScope,
-    branchIds,
-    roles,
-  } = useAuth();
+export function DashboardPage({
+  inventoryPath,
+  salesOrdersPath,
+  salesReturnsPath,
+  salesInvoicesPath,
+  productsPath,
+}: DashboardPageProps) {
+  const { activeBranchId, runtime, can, hasAnyRole } = useAuth();
+  const overviewQuery = useDashboardOverviewQuery(activeBranchId);
 
-  const username = currentUser?.username ?? 'Unavailable';
-  const roleLabel = roles.length > 0 ? roles.join(', ') : 'Unavailable';
-  const branchLabel =
-    branchScope === 'ASSIGNED'
-      ? `${branchIds.length} ${branchIds.length === 1 ? 'branch' : 'branches'} assigned`
-      : describeBranchScope(branchScope);
+  const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
+  const isBackgroundUpdating = useDelayedLoading(
+    !overviewQuery.isPending && overviewQuery.isFetching
+  );
+
+  const canReadInventory = can('inventory:read');
+  const canReadSales = can('sales:read');
+  const canSyncLocalNode = hasAnyRole(['Admin', 'Pharmacist']);
+
+  const overview = overviewQuery.data;
+  const runtimeLabel =
+    overview?.runtime_mode ?? runtime ?? 'Runtime unavailable';
+  const scopeLabel = overview?.branch_id ? 'Active Branch' : 'All Branches';
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
         eyebrow="Workspace"
         title="Overview"
-        description="Your pharmacy workspace: session context and the connected modules."
+        description="Live sales revenue, stock health alerts, and operational queue."
         status={
-          <Badge variant="info" dot>
-            {runtime ?? 'Runtime unavailable'}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="info" dot>
+              {runtimeLabel}
+            </Badge>
+            {overview ? (
+              <>
+                <Badge variant="neutral">{scopeLabel}</Badge>
+                <Badge variant="neutral">
+                  {`As of ${overview.as_of_business_date}`}
+                </Badge>
+              </>
+            ) : null}
+          </div>
+        }
+        actions={
+          <Button
+            variant="secondary"
+            isLoading={overviewQuery.isFetching && !overviewQuery.isPending}
+            disabled={overviewQuery.isPending}
+            leadingIcon={
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            }
+            onClick={() => void overviewQuery.refetch()}
+          >
+            Refresh
+          </Button>
         }
       />
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card>
-          <CardHeader title="Signed in" />
-          <div className="flex flex-col gap-1 p-4">
-            <span className="text-body text-text font-semibold">
-              {username}
+      {overviewQuery.isPending ? (
+        showInitialSkeleton ? (
+          <DashboardLoadingSkeleton />
+        ) : (
+          <div aria-busy="true" className="min-h-64" />
+        )
+      ) : overviewQuery.isError ? (
+        <Alert variant="danger" title="Could not load workspace overview">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              {extractDashboardErrorMessage(
+                overviewQuery.error,
+                'Unable to load dashboard overview KPIs.'
+              )}
             </span>
-            <span className="text-body-sm text-text-secondary">
-              {roleLabel}
-            </span>
-            <span className="text-body-sm text-text-muted">
-              {organizationCode ?? 'Organization unavailable'}
-            </span>
+            <Button
+              variant="secondary"
+              onClick={() => void overviewQuery.refetch()}
+            >
+              Retry
+            </Button>
           </div>
-        </Card>
+        </Alert>
+      ) : overview ? (
+        <UpdatingSurface
+          isUpdating={isBackgroundUpdating}
+          className="flex flex-col gap-6"
+        >
+          <DashboardSalesSection
+            overview={overview}
+            salesInvoicesPath={salesInvoicesPath}
+            productsPath={productsPath}
+            canReadSales={canReadSales}
+            canReadInventory={canReadInventory}
+          />
 
-        <Card>
-          <CardHeader title="Branch context" />
-          <div className="flex flex-col gap-1 p-4">
-            <span className="text-body text-text font-semibold">
-              {branchLabel}
-            </span>
-            <span className="text-body-sm text-text-secondary">
-              {runtime ?? 'Runtime unavailable'}
-            </span>
-          </div>
-        </Card>
+          <DashboardStockAlertsSection
+            overview={overview}
+            inventoryPath={inventoryPath}
+            canReadInventory={canReadInventory}
+          />
 
-        <Card>
-          <CardHeader title="Modules" />
-          <div className="p-4">
-            <span className="text-body-sm text-text-muted">
-              Catalog, inventory and organization screens are available from the
-              navigation.
-            </span>
-          </div>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader
-          title="Workspace summary"
-          description="Stock-out risk, reorder suggestions and pending approvals."
-        />
-        <div className="p-4">
-          <Alert variant="ai" title="Awaiting connected data">
-            The summary needs live catalog, sales and inventory data. Until
-            those modules are connected the workspace shows no figures — it
-            never invents them.
-          </Alert>
-        </div>
-      </Card>
+          <DashboardOperationsSection
+            overview={overview}
+            salesOrdersPath={salesOrdersPath}
+            salesReturnsPath={salesReturnsPath}
+            canReadSales={canReadSales}
+            canSyncLocalNode={canSyncLocalNode}
+          />
+        </UpdatingSurface>
+      ) : null}
     </div>
   );
 }

@@ -24,6 +24,11 @@ import type {
   NormalizedCurrentUser,
 } from '../types/api';
 import { branchHandlers } from './branchHandlers';
+import {
+  dashboardHandlers,
+  resetMockDashboard,
+  setMockDashboardOverviewOverride,
+} from './dashboardHandlers';
 import { employeeHandlers } from './employeeHandlers';
 import { inventoryHandlers } from './inventoryHandlers';
 import {
@@ -59,9 +64,11 @@ export {
   getMockCapabilities,
   getMockLocalNodeState,
   resetMockCapabilities,
+  resetMockDashboard,
   resetMockLocalNode,
   resetMockSales,
   setMockCapabilities,
+  setMockDashboardOverviewOverride,
   setMockLocalNodeState,
 };
 export type { MockCapabilitiesOverride };
@@ -470,6 +477,7 @@ export const handlers = [
   }),
 
   ...branchHandlers,
+  ...dashboardHandlers,
   ...employeeHandlers,
   ...inventoryHandlers,
   ...localNodeHandlers,

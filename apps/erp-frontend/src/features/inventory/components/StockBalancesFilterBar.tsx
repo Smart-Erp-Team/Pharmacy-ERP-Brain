@@ -1,0 +1,61 @@
+import { Search } from 'lucide-react';
+import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
+import { Select, type SelectOption } from '../../../components/ui/Select';
+import type { InventoryStockStatusFilter } from '../../../types/api';
+import { BALANCE_STOCK_STATUS_OPTIONS } from '../hooks/useInventoryBranchState';
+
+export interface StockBalancesFilterBarProps {
+  search: string;
+  onSearchChange: (value: string) => void;
+  stockStatus: InventoryStockStatusFilter | '';
+  onStockStatusChange: (value: string) => void;
+  locationId: string;
+  locationOptions: readonly SelectOption[];
+  onLocationChange: (value: string) => void;
+  hasFilters: boolean;
+  onClearFilters: () => void;
+}
+
+export function StockBalancesFilterBar({
+  search,
+  onSearchChange,
+  stockStatus,
+  onStockStatusChange,
+  locationId,
+  locationOptions,
+  onLocationChange,
+  hasFilters,
+  onClearFilters,
+}: StockBalancesFilterBarProps) {
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
+      <Input
+        label="Search products"
+        placeholder="Name, SKU, generic, brand, barcode, or batch"
+        leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+        value={search}
+        onChange={(e) => onSearchChange(e.target.value)}
+      />
+      <Select
+        label="Stock Status"
+        options={BALANCE_STOCK_STATUS_OPTIONS}
+        value={stockStatus}
+        onChange={(e) => onStockStatusChange(e.target.value)}
+      />
+      <Select
+        label="Storage location"
+        options={locationOptions}
+        value={locationId}
+        onChange={(e) => onLocationChange(e.target.value)}
+      />
+      <Button
+        variant="secondary"
+        onClick={onClearFilters}
+        disabled={!hasFilters}
+      >
+        Clear filters
+      </Button>
+    </div>
+  );
+}
