@@ -48,6 +48,7 @@ erDiagram
     sales_fact {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date sales_date
         numeric units_sold
@@ -63,6 +64,7 @@ erDiagram
     }
     sales_day_coverage {
         uuid tenant_id PK
+        uuid branch_id PK
         date business_date PK
         text status
         text verified_via
@@ -84,6 +86,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
         smallint feature_set_version
@@ -196,6 +199,7 @@ erDiagram
     forecast {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid model_id FK
         uuid job_run_id
@@ -226,6 +230,7 @@ erDiagram
     anomaly_event {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date observation_date
         text anomaly_type
@@ -254,6 +259,7 @@ erDiagram
     risk_assessment {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         text risk_type
@@ -282,6 +288,7 @@ erDiagram
     recommendation {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         uuid risk_assessment_id FK
@@ -510,9 +517,9 @@ erDiagram
     action_proposal ||--o{ action_approval : "proposal"
     action_approval ||--o{ action_execution : "approval"
     action_proposal ||--o{ action_execution : "proposal"
-    sales_fact ||..o{ feature_daily : "logical product+date"
+    sales_fact ||..o{ feature_daily : "logical branch+product+date"
     calendar_day ||..o{ feature_daily : "logical date"
-    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing"
+    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing per branch"
     llm_usage ||..o{ agent_action : "soft ref"
     llm_usage ||..o{ agent_message : "soft ref"
     agent_session ||..o{ llm_usage : "soft ref"

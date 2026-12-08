@@ -11,7 +11,7 @@ import pytest
 from sqlalchemy import text
 
 from brain.db.session import unit_of_work
-from harness import A, B, DAY, H, MODEL_VERSION, P, ctx
+from harness import A, B, BRANCH, DAY, H, MODEL_VERSION, P, ctx
 
 
 @pytest.fixture(scope="module")
@@ -30,20 +30,20 @@ def world(two_tenants, engine_for):
                            "artifact_path, artifact_sha256, artifact_format) VALUES (:id, :t, 'shared', 'lightgbm', :v, :tr, now(), :path, :h, "
                            "'lightgbm_txt')"),
                       {"id": i["model"], "t": t, "v": MODEL_VERSION, "tr": i["training_run"], "path": f"models/{t}/{MODEL_VERSION}.txt", "h": H})
-            s.execute(text("INSERT INTO intel.forecast (id, tenant_id, product_id, model_id, job_run_id, origin_date, horizon_days, trigger, "
-                           "forecast_confidence, history_days) VALUES (:id, :t, :p, :m, :j, :d, 7, 'nightly', 'medium', 120)"),
-                      {"id": i["forecast"], "t": t, "p": P, "m": i["model"], "j": uuid4(), "d": DAY})
+            s.execute(text("INSERT INTO intel.forecast (id, tenant_id, branch_id, product_id, model_id, job_run_id, origin_date, horizon_days, trigger, "
+                           "forecast_confidence, history_days) VALUES (:id, :t, :br, :p, :m, :j, :d, 7, 'nightly', 'medium', 120)"),
+                      {"id": i["forecast"], "t": t, "br": BRANCH, "p": P, "m": i["model"], "j": uuid4(), "d": DAY})
             s.execute(text("INSERT INTO intel.forecast_point (forecast_id, tenant_id, target_date, predicted_demand) VALUES (:f, :t, :d, 5)"),
                       {"f": i["forecast"], "t": t, "d": date(2026, 10, 17)})
-            s.execute(text("INSERT INTO intel.risk_assessment (id, tenant_id, product_id, risk_type, severity, days_of_cover, lead_time_days, "
-                           "input_available_quantity, inventory_as_of, rule_version, rule_config_id) VALUES (:id, :t, :p, 'stockout_risk', "
+            s.execute(text("INSERT INTO intel.risk_assessment (id, tenant_id, branch_id, product_id, risk_type, severity, days_of_cover, lead_time_days, "
+                           "input_available_quantity, inventory_as_of, rule_version, rule_config_id) VALUES (:id, :t, :br, :p, 'stockout_risk', "
                            "'high', 1.7, 5, 40, now(), 'risk-rules@1.0.0', "
                            "(SELECT id FROM intel.rule_config WHERE rule_set = 'risk' AND is_active))"),
-                      {"id": i["risk"], "t": t, "p": P})
-            s.execute(text("INSERT INTO intel.recommendation (id, tenant_id, product_id, risk_assessment_id, recommendation_type, payload, "
-                           "expires_at, rule_version, rule_config_id) VALUES (:id, :t, :p, :r, 'create_purchase_order', '{}', "
+                      {"id": i["risk"], "t": t, "br": BRANCH, "p": P})
+            s.execute(text("INSERT INTO intel.recommendation (id, tenant_id, branch_id, product_id, risk_assessment_id, recommendation_type, payload, "
+                           "expires_at, rule_version, rule_config_id) VALUES (:id, :t, :br, :p, :r, 'create_purchase_order', '{}', "
                            "now() + interval '1 day', 'rec-rules-v1', (SELECT id FROM intel.rule_config WHERE rule_set = 'recommendation' AND is_active))"),
-                      {"id": i["recommendation"], "t": t, "p": P, "r": i["risk"]})
+                      {"id": i["recommendation"], "t": t, "br": BRANCH, "p": P, "r": i["risk"]})
         with unit_of_work(app, ctx(t, actor="u-1")) as s:
             s.execute(text("INSERT INTO agent.action_proposal (id, tenant_id, proposed_by, tool_name, tool_version, arguments, arguments_sha256, "
                            "policy_version, reason, recommendation_id, idempotency_key, expires_at, trace_id) VALUES (:id, :t, 'rules', "

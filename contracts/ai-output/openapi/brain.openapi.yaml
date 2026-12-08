@@ -12,8 +12,8 @@ info:
     Tenancy (D-34): the tenant is ONLY the verified JWT `tenant_id` claim (= ERP organization id). No endpoint
     accepts a tenant in the path, query or body; every response contains only that tenant's data. A token whose
     tenant is not `active` in the Brain's tenant registry gets 403 FORBIDDEN, detail TENANT_NOT_ACTIVE (D-46).
-    Grain (D-48): forecasts, insights and recommendations are per organization and product. There is no branch
-    or location dimension, and the Brain never sums branch stock.
+    Grain (D-52, D-56): forecasts, insights and recommendations are per branch and product within the organization
+    (tenant). Stock is never summed across branches (D-53).
     Inventory (D-49, N-09): organization stock comes only from canonical.OrganizationInventory and is used only
     when it passes the checks in BRAIN_CONTRACTS.md 7.13. While a tenant's inventory_source is "none" (the
     default, Option D), or the stock fails a check, no create_purchase_order recommendation is produced.
@@ -53,9 +53,11 @@ paths:
       x-required-scope: brain:read
       parameters:
         - {name: product_id, in: path, required: true, schema: {type: string, format: uuid}}
+        - {name: branch_id, in: query, required: true, schema: {type: string, format: uuid}}
       responses:
-        '200': {description: Latest forecast generation, content: {application/json: {schema: {$ref: '../schemas/brain/forecast.schema.json'}}}}
-        '404': {description: No forecast yet for this product (cold start before the first end-of-day run), content: {application/json: {schema: {$ref: '../schemas/common/error.schema.json'}}}}
+        '200': {description: Latest forecast generation for this branch and product, content: {application/json: {schema: {$ref: '../schemas/brain/forecast.schema.json'}}}}
+        '400': {description: branch_id missing or not a UUID, content: {application/json: {schema: {$ref: '../schemas/common/error.schema.json'}}}}
+        '404': {description: No forecast yet for this branch and product (cold start before the first end-of-day run), content: {application/json: {schema: {$ref: '../schemas/common/error.schema.json'}}}}
         default: {$ref: '#/components/responses/Error'}
   /api/v1/brain/recommendations:
     get:

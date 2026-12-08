@@ -16,6 +16,7 @@ import bbsetup
 DB = sys.argv[1]
 T = "00000000-0000-0000-0000-000000000001"; T2 = "00000000-0000-0000-0000-000000000002"
 P = "b3f1c2a0-4e51-4a2e-9d3e-000000000001"
+BR = "d0000000-0000-4000-8000-0000000000b1"  # ERP branch (D-56)
 H = "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce"
 TRACE = "0" * 32
 ARGS = '{"supplier_id":"c0ffee00-0000-4000-8000-000000000001","lines":[{"product_id":"%s","quantity":110}]}' % P
@@ -401,10 +402,10 @@ _, ex1 = execution(p20, aid, 1); _, ex2 = execution(p20, aid, 2)
 one_winner("T-AGT-08 two concurrent executions of one proposal -> second fails (one_inflight)", race([ex1], [ex2]), "uq_action_execution__one_inflight")
 
 # D-30: two concurrent creates of a live proposal for one recommendation.
-db.execute(f"INSERT INTO intel.risk_assessment(id,tenant_id,product_id,risk_type,severity,days_of_cover,lead_time_days,input_available_quantity,inventory_as_of,rule_version,rule_config_id) "
-           f"VALUES ('f0000000-0000-4000-8000-0000000000b1','{T}','{P}','stockout_risk','high',1.7,5,40,now(),'risk-rules@1.0.0',(SELECT id FROM intel.rule_config WHERE tenant_id='{T}' AND rule_set='risk'))")
-db.execute(f"INSERT INTO intel.recommendation(id,tenant_id,product_id,risk_assessment_id,recommendation_type,payload,expires_at,rule_version,rule_config_id) "
-           f"VALUES ('e0000000-0000-4000-8000-0000000000b1','{T}','{P}','f0000000-0000-4000-8000-0000000000b1','create_purchase_order','{{}}',now()+interval '1 day','rec-rules-v1',(SELECT id FROM intel.rule_config WHERE tenant_id='{T}' AND rule_set='recommendation'))")
+db.execute(f"INSERT INTO intel.risk_assessment(id,tenant_id,branch_id,product_id,risk_type,severity,days_of_cover,lead_time_days,input_available_quantity,inventory_as_of,rule_version,rule_config_id) "
+           f"VALUES ('f0000000-0000-4000-8000-0000000000b1','{T}','{BR}','{P}','stockout_risk','high',1.7,5,40,now(),'risk-rules@1.0.0',(SELECT id FROM intel.rule_config WHERE tenant_id='{T}' AND rule_set='risk'))")
+db.execute(f"INSERT INTO intel.recommendation(id,tenant_id,branch_id,product_id,risk_assessment_id,recommendation_type,payload,expires_at,rule_version,rule_config_id) "
+           f"VALUES ('e0000000-0000-4000-8000-0000000000b1','{T}','{BR}','{P}','f0000000-0000-4000-8000-0000000000b1','create_purchase_order','{{}}',now()+interval '1 day','rec-rules-v1',(SELECT id FROM intel.rule_config WHERE tenant_id='{T}' AND rule_set='recommendation'))")
 REC = "'e0000000-0000-4000-8000-0000000000b1'"
 def prop_sql():
     pid = str(uuid.uuid4())

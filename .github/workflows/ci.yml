@@ -87,7 +87,7 @@ jobs:
       - name: Build Frontend
         run: npm run build
 
-  # 3. AI Brain: brain_db migrations, generator drift and the 41 integration/isolation tests (Stage 6)
+  # 3. AI Brain: brain_db migrations, generator drift and the 52 integration/isolation tests (Stage 6)
   brain-ci:
     # ubuntu-24.04 ships PostgreSQL 16; pinned (not ubuntu-latest) so the major version cannot change under the tests.
     runs-on: ubuntu-24.04
@@ -116,7 +116,7 @@ jobs:
 
       - name: brain/ports.py is the recorded copy of contracts/internal/brain_ports.py (D-6b)
         working-directory: apps/brain
-        run: echo "b828700b6c1d85b7b0951fe17f5462f0b759797fcacb59b391816227ed4723de  brain/ports.py" | sha256sum -c -
+        run: echo "3e2fbc7a075b933c7cacb43ac3e18c79bbe998ae8bdd85b08b26bcc3d3bd17a3  brain/ports.py" | sha256sum -c -
 
       - name: CI-only role and CREATEROLE never appear in deployment configuration
         working-directory: .
@@ -203,11 +203,11 @@ jobs:
           git diff --exit-code -- .
           test -z "$(git status --porcelain -- .)"
 
-      - name: Integration and isolation tests (41, none skipped)
+      - name: Integration and isolation tests (52, none skipped)
         run: |
           set -euo pipefail
           python -m pytest -q -p no:cacheprovider 2>&1 | tee "$RUNNER_TEMP/pytest.log"
-          tail -1 "$RUNNER_TEMP/pytest.log" | grep -Eq '^41 passed( in |, [0-9]+ warnings? in )'
+          tail -1 "$RUNNER_TEMP/pytest.log" | grep -Eq '^52 passed( in |, [0-9]+ warnings? in )'
 
       - name: Stop PostgreSQL
         if: always()

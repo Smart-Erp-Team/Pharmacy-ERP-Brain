@@ -1,4 +1,4 @@
-# Brain layer contracts (internal): v1.3.0-proposed
+# Brain layer contracts (internal): v1.4.0-proposed
 
 **Date:** 21 Oct 2026. **Owner:** Ibrahim (contracts kit owner, D-02). **Status:** proposed; becomes v1.0.0 with the rest of `contracts/` once the owners in `CODEOWNERS` approve.
 
@@ -38,6 +38,21 @@ This file covers everything **inside** the Brain that the wire contracts in `con
 > matching the nullable `SMALLINT` column `intel.forecast.feature_set_version` and `FEATURE_SET_VERSION = 1`; null
 > means the method uses no features (seasonal-naive). The key stays required. Fixtures: `amoxicillin_3d.json` (`1`)
 > and `seasonal_naive_no_features.json` (null).
+>
+> **v1.4 (8 Dec 2026): branch grain (D-56).** Breaking. Sales facts, sales day coverage, daily features, forecasts,
+> anomalies, risk assessments and recommendations are stored per **(tenant, branch, product)**, coverage per
+> **(tenant, branch, day)**; the branch is the ERP branch id, with no Brain table or foreign key. The model registry
+> stays per product. Changes in `brain_ports.py` / `brain/ports.py`: (1) new `SeriesKey(branch_id, product_id)`;
+> (2) required `branch_id` on `DailySalesRow`, `DailyObservation`, `AnomalyInput`, `AnomalyFinding` and
+> `ForecastOutput`; (3) required `SalesPage.branch_ids`, the branches whose coverage a page states (every item's branch
+> must be listed; coverage is marked for every listed branch, with or without rows); (4) `FeatureBuilder.build` takes
+> `series: Sequence[SeriesKey]` instead of `product_ids`, and `outlier_keys` / `history_days_by_key` are keyed by
+> `(SeriesKey, date)`; every returned row carries `branch_id`; (5) `SalesRepository.dirty_products_since` returns
+> `SeriesKey`s and `SalesRepository.history` takes them. Wire: `forecast.schema.json` requires `branch_id`
+> (fixtures updated; `invalid/brain/forecast/missing_branch_id.json` added), and `GET /api/v1/brain/forecasts/{product_id}`
+> requires a `branch_id` query parameter (400 when missing or malformed, 404 when that branch has no forecast yet).
+> Callers that construct these types, call these methods, produce or consume a forecast document, or call the
+> forecast read must change. The database follows in migration 0009.
 
 ---
 
@@ -143,10 +158,10 @@ The runner (`jobs/runner.py`, BB-16) wraps every job body. In order:
 |---|---|---|---|---|
 | `sales_poll` | checkpoint watermark | `pages`, `rows_received`, `rows_upserted`, `rows_rejected` | absolute upsert, newest `source_updated_at` wins; watermark moves only after the last page (D-25) | one open `ingest_failure` per `(resource, error_code)`; watermark unchanged |
 | `sales_reconcile` | `business_date` (day being closed; default yesterday) | `pages`, `rows_upserted`, `days_complete`, `days_gap` | same upsert; coverage status recomputed from scratch for the window | days it could not read become `gap` (`canonical_unavailable`) |
-| `feature_nightly_full` | coverage + sales up to cutoff | `feature_rows` | PK `(tenant, product, feature_date)`, upsert | job fails; training is skipped that night (old models stay) |
+| `feature_nightly_full` | coverage + sales up to cutoff | `feature_rows` | PK `(tenant, branch, product, feature_date)` (D-56), upsert | job fails; training is skipped that night (old models stay) |
 | `training` | `cutoff_date` = last `complete` day | `products_trained`, `products_skipped`, `products_failed` | a new `training_run` per run; models only become `validated` after the backtest; older validated models stay valid until replaced | `training_run.status=failed`; inference uses the previous validated models |
-| `forecast_inference` | `origin_date` = `business_today` | `forecasts_written` | unique `(tenant, product, model, job_run_id)`; `job_run_id` = the end_of_day `run_id`, so a re-run of the same run cannot duplicate | per product: skip, flag `stale_inputs` on the insight |
-| `intel_window` | dirty products since watermark (all products in end_of_day) | `products_scored`, `anomalies`, `recommendations_active`, `products_failed` | anomaly natural key upsert; risk/recommendation supersede-in-one-transaction with partial unique indexes (one current per product and type) | per product rollback; watermark set to the max `sales_fact.updated_at` actually processed |
+| `forecast_inference` | `origin_date` = `business_today` | `forecasts_written` | unique `(tenant, branch, product, model, job_run_id)` (D-56); `job_run_id` = the end_of_day `run_id`, so a re-run of the same run cannot duplicate | per product: skip, flag `stale_inputs` on the insight |
+| `intel_window` | dirty products since watermark (all products in end_of_day) | `products_scored`, `anomalies`, `recommendations_active`, `products_failed` | anomaly natural key upsert; risk/recommendation supersede-in-one-transaction with partial unique indexes (one current per branch, product and type; D-52, D-56) | per product rollback; watermark set to the max `sales_fact.updated_at` actually processed |
 | `evaluation` | yesterday | `evaluations_written`, `models_degraded` | append-only; one row per `(model, metric, window)` checked before insert | logged; never blocks the run |
 | `proposal_expiry` | now | `proposals_expired`, `recommendations_expired` | status transition guarded by the DB trigger | logged |
 
@@ -182,13 +197,13 @@ All raised errors inherit `BrainError` (`brain_ports.py` §3). The API maps them
 
 | Write | Key | Rule |
 |---|---|---|
-| `sales_fact` | `(tenant_id, product_id, sales_date)` | absolute upsert, `WHERE EXCLUDED.source_updated_at >= s.source_updated_at` (D-25) |
+| `sales_fact` | `(tenant_id, branch_id, product_id, sales_date)` (D-56) | absolute upsert, `WHERE EXCLUDED.source_updated_at >= s.source_updated_at` (D-25) |
 | `sync_checkpoint` watermark | `(tenant_id, resource)` | set only in the transaction of the last page |
 | `ingest_failure` | open `(tenant, resource, error_code)` | `ON CONFLICT … DO UPDATE SET attempts = attempts + 1` |
-| `feature_daily` | `(tenant, product, feature_date)` | upsert; recompute is deterministic |
-| `forecast` | `(tenant, product, model, job_run_id)` | insert; on conflict do nothing |
-| `anomaly_event` | `(tenant, product, observation_date, anomaly_type, detection_method)` | upsert; bump `detection_count` |
-| `risk_assessment` / `recommendation` | one current / active per `(tenant, product, type)` | if the result equals the current row, update `last_confirmed_at` only; otherwise supersede and insert in one transaction |
+| `feature_daily` | `(tenant, branch, product, feature_date)` | upsert; recompute is deterministic |
+| `forecast` | `(tenant, branch, product, model, job_run_id)` | insert; on conflict do nothing |
+| `anomaly_event` | `(tenant, branch, product, observation_date, anomaly_type, detection_method)` | upsert; bump `detection_count` |
+| `risk_assessment` / `recommendation` | one current / active per `(tenant, branch, product, type)` | if the result equals the current row, update `last_confirmed_at` only; otherwise supersede and insert in one transaction |
 | `action_proposal` | one live (`pending`/`approved`/`executing`) per recommendation (D-30, partial unique index; a concurrent loser returns the existing row) | return the existing proposal (200) instead of inserting |
 | `action_approval` | `(proposal, approval_round)` | a repeat of the same decision returns the stored result; a different decision → 409. Round N+1 exists only as a human re-approval of a `failed` proposal whose last attempt was `unknown` (D-43) |
 | Draft PO (adapter) | `Idempotency-Key` = proposal `id` (D-09) | every attempt for a proposal sends the same key and byte-identical body |
@@ -216,7 +231,7 @@ Multi-tenancy is part of the ERP and a core requirement of the Brain from the st
     - processes one tenant per transaction, never two;
     - runs on an engine whose pool `checkout` hook discards a connection that still has `app.tenant_id` set (implementation: `brain/db/session.py`, shipped in `brain_db/python`; tests in `brain_db/tests/integration/test_session.py`; database-only evidence in `brain_db/verification/tenancy_rls_checks.py`).
     At startup brain-api and brain-worker read `rolsuper, rolbypassrls` for `current_user` and refuse to start if either is true. No runtime role or login may be `SUPERUSER`, `BYPASSRLS` or a table owner. Without a context the database returns no rows and refuses writes: a "no rows" bug in a new code path usually means a missing `set_config`. Scope of the claim: the database checks prove that a runtime login cannot read or write another tenant's rows **under the context it was given**; they do not prove the application sets the right context. That proof is BB-24, and isolation is claimed only for what both show.
-13. **Grain (D-48) and inventory (D-49, N-09).** The MVP decides per organization: sales, features, forecasts, risk and recommendations are keyed `(tenant_id, product_id, business_date)`. Branch-level forecasting is deferred. **[pending ERP confirmation, N-10 / EXT-Y1]**: that `DailySalesTotal` is the organization total over all branches and when an organization's day is `closed`.
+13. **Grain (D-48, replaced by D-52 and D-56) and inventory (D-49, N-09).** Since v1.4 sales, sales day coverage, features, forecasts, anomalies, risk and recommendations are keyed by branch: `(tenant_id, branch_id, product_id, …)`, coverage `(tenant_id, branch_id, business_date)`. The organization-level text below is kept for ERP Stage 3 and is being revised task by task. **[pending ERP confirmation, N-10 / EXT-Y1]**: that `DailySalesTotal` is the organization total over all branches and when an organization's day is `closed`.
     Inventory comes in two separate Canonical shapes, and a missing or null `location_id` is never interpreted:
     - `canonical.InventoryItem` is **per location**: `location_id` is a required, non-null uuid and `inventory_scope` is `"location"`. A null or missing `location_id` fails validation (`ValidationFailed`). The Brain reads it only for display and diagnostics (`list_location_inventory`), never for risk or recommendations, and **never sums it**.
     - `canonical.OrganizationInventory` is **per organization** and has no `location_id` at all (`inventory_scope` `"organization"`). The ERP computes the total; the Brain does not. It lists every location the ERP knows for the tenant with `stock_status` `included`, `excluded_inactive` or `unavailable`, plus `locations_included` and `complete`. Exactly what the total means is in the schema description (`contracts/schemas/canonical/organization_inventory.schema.json`).

@@ -14,12 +14,13 @@ from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from typing import Literal
 from uuid import UUID
 
-from brain.ports import CalendarFlags, DailyObservation
+from brain.ports import CalendarFlags, DailyObservation, SeriesKey
 
 FEATURE_SET_VERSION = 1
 COMPUTE_MODES = ("incremental", "nightly_full", "backfill")
 FEATURE_COLUMNS = (
     "tenant_id",
+    "branch_id",
     "product_id",
     "feature_date",
     "feature_set_version",
@@ -109,7 +110,10 @@ def _quantize(value: Decimal | None, places: str) -> Decimal | None:
 
 
 class DailyFeatureBuilder:
-    """Build the contract-defined wide feature row for each requested product/date."""
+    """Build the contract-defined wide feature row for each requested series (branch, product) and date.
+
+    A series never reads another branch's days: history is grouped by ``SeriesKey`` (D-56).
+    """
 
     def __init__(self, settings: FeatureBuildSettings | None = None) -> None:
         self.settings = settings or FeatureBuildSettings()
@@ -119,40 +123,42 @@ class DailyFeatureBuilder:
         self,
         history: Sequence[DailyObservation],
         calendar: Mapping[date, CalendarFlags],
-        product_ids: Sequence[UUID],
+        series: Sequence[SeriesKey],
         dates: Sequence[date],
         *,
         tenant_id: UUID,
         business_today: date,
         computed_at: datetime,
         compute_mode: Literal["incremental", "nightly_full", "backfill"],
-        outlier_keys: Set[tuple[UUID, date]] | None = None,
-        history_days_by_key: Mapping[tuple[UUID, date], int] | None = None,
+        outlier_keys: Set[tuple[SeriesKey, date]] | None = None,
+        history_days_by_key: Mapping[tuple[SeriesKey, date], int] | None = None,
     ) -> list[dict[str, object]]:
         """Build rows. ``outlier_keys`` is an explicit upstream mark; no undocumented threshold is invented."""
         if computed_at.tzinfo is None or computed_at.utcoffset() is None:
             raise ValueError("computed_at must be timezone-aware")
         if compute_mode not in COMPUTE_MODES:
             raise ValueError(f"unsupported compute_mode: {compute_mode}")
-        products = tuple(dict.fromkeys(product_ids))
+        keys = tuple(dict.fromkeys(SeriesKey(*key) for key in series))
         target_dates = tuple(sorted(set(dates)))
-        if not products or not target_dates:
+        if not keys or not target_dates:
             return []
 
-        by_product: dict[UUID, dict[date, DailyObservation]] = defaultdict(dict)
+        wanted = set(keys)
+        by_series: dict[SeriesKey, dict[date, DailyObservation]] = defaultdict(dict)
         for item in history:
-            if item.product_id not in products:
+            key = SeriesKey(item.branch_id, item.product_id)
+            if key not in wanted:
                 continue
-            if item.business_date in by_product[item.product_id]:
+            if item.business_date in by_series[key]:
                 raise ValueError(
-                    f"duplicate observation for {item.product_id}/{item.business_date}"
+                    f"duplicate observation for {item.branch_id}/{item.product_id}/{item.business_date}"
                 )
-            by_product[item.product_id][item.business_date] = item
+            by_series[key][item.business_date] = item
 
         marked_outliers = outlier_keys or set()
         rows: list[dict[str, object]] = []
-        for product_id in products:
-            observations = by_product[product_id]
+        for key in keys:
+            observations = by_series[key]
             for feature_date in target_dates:
                 prior = [
                     observations.get(feature_date - timedelta(days=offset))
@@ -218,7 +224,7 @@ class DailyFeatureBuilder:
                     raise ValueError(f"unknown observation status: {label.status}")
 
                 history_days = (history_days_by_key or {}).get(
-                    (product_id, feature_date),
+                    (key, feature_date),
                     sum(
                         1
                         for day, obs in observations.items()
@@ -243,12 +249,13 @@ class DailyFeatureBuilder:
                 rows.append(
                     {
                         "tenant_id": tenant_id,
-                        "product_id": product_id,
+                        "branch_id": key.branch_id,
+                        "product_id": key.product_id,
                         "feature_date": feature_date,
                         "feature_set_version": self.feature_set_version,
                         "y_units": y_units,
                         "y_status": y_status,
-                        "is_outlier": (product_id, feature_date) in marked_outliers,
+                        "is_outlier": (key, feature_date) in marked_outliers,
                         "history_days": history_days,
                         "n_obs_7": n_obs_7,
                         "n_obs_28": n_obs_28,
