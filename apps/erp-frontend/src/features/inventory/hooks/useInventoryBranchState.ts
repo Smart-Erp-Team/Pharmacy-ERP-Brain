@@ -2,11 +2,17 @@ import { useQueries } from '@tanstack/react-query';
 import { getProduct } from '../../products/api/catalogApi';
 import { productsKeys } from '../../products/hooks/productsKeys';
 import { useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import type { BadgeVariant } from '../../../components/ui/Badge';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -17,12 +23,17 @@ import type {
   BatchQualityStatus,
   InventoryBatch,
   InventoryLocation,
+  InventoryStockStatusFilter,
   LocationType,
   RuntimeMode,
   StockBalance,
 } from '../../../types/api';
 import { useAllBranchesQuery, type Branch } from '../../branches';
 import { type Product } from '../../products';
+import {
+  INVENTORY_STOCK_STATUS_FILTERS,
+  isInventoryStockStatusFilter,
+} from '../api/inventoryApi';
 import {
   applyCreateLocationFormApiError,
   applyEditLocationFormApiError,
@@ -70,9 +81,7 @@ export interface UseInventoryBranchStateResult {
   runtime: RuntimeMode | null;
 }
 
-export type LocationFilter = 'ALL' | LocationType;
 export type SellableFilter = 'ALL' | 'SELLABLE' | 'NON_SELLABLE';
-export type ExpiryFilter = 'ALL' | 'NEARING_EXPIRY' | 'EXPIRED' | 'NON_LOT';
 
 export interface GroupedBalanceItem {
   balance: StockBalance;
@@ -84,19 +93,20 @@ export const OVERVIEW_MAX_PAGE_SIZE = MAX_PAGE_SIZE;
 export const STOCK_BALANCES_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export const STORAGE_LOCATIONS_PAGE_SIZE = 20;
 
-export const BALANCE_LOCATION_OPTIONS = [
-  { value: 'ALL', label: 'All location types' },
-  { value: 'SELLABLE', label: 'SELLABLE' },
-  { value: 'QUARANTINE', label: 'QUARANTINE' },
-  { value: 'DAMAGED', label: 'DAMAGED' },
-  { value: 'SCRAP', label: 'SCRAP' },
-] as const;
+const STOCK_STATUS_LABELS: Record<InventoryStockStatusFilter, string> = {
+  IN_STOCK: 'In Stock',
+  LOW_STOCK: 'Low Stock',
+  OUT_OF_STOCK: 'Out of Stock',
+  NEAR_EXPIRY: 'Near Expiry',
+  EXPIRED: 'Expired',
+};
 
-export const BALANCE_EXPIRY_OPTIONS = [
-  { value: 'ALL', label: 'All expiry statuses' },
-  { value: 'NEARING_EXPIRY', label: 'Nearing expiry' },
-  { value: 'EXPIRED', label: 'Expired' },
-  { value: 'NON_LOT', label: 'NON-LOT' },
+export const BALANCE_STOCK_STATUS_OPTIONS = [
+  { value: '', label: 'All statuses' },
+  ...INVENTORY_STOCK_STATUS_FILTERS.map((status) => ({
+    value: status,
+    label: STOCK_STATUS_LABELS[status],
+  })),
 ] as const;
 
 export const LOCATION_SELLABLE_OPTIONS = [
@@ -127,24 +137,6 @@ const LOCAL_BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
   month: '2-digit',
   day: '2-digit',
 });
-
-export function parseLocationFilter(value: string): LocationFilter {
-  if (
-    value === 'SELLABLE' ||
-    value === 'QUARANTINE' ||
-    value === 'DAMAGED' ||
-    value === 'SCRAP'
-  ) {
-    return value;
-  }
-  return 'ALL';
-}
-
-export function parseExpiryFilter(value: string): ExpiryFilter {
-  if (value === 'NEARING_EXPIRY' || value === 'EXPIRED' || value === 'NON_LOT')
-    return value;
-  return 'ALL';
-}
 
 export function parseSellableFilter(value: string): SellableFilter {
   if (value === 'SELLABLE' || value === 'NON_SELLABLE') return value;
@@ -470,53 +462,59 @@ export function useStockOverviewData(branchId: string) {
 }
 
 export function useStockBalancesState(branchId: string) {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [locationType, setLocationTypeState] = useState<LocationFilter>('ALL');
+  const debouncedSearch = useDebouncedValue(search, DEFAULT_DEBOUNCE_DELAY_MS);
   const [locationId, setLocationId] = useState('');
-  const [expiryFilter, setExpiryFilter] = useState<ExpiryFilter>('ALL');
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: '',
     page: 1,
   });
   const [expandedIds, setExpandedIds] = useState<string[]>([]);
 
-  const scopeKey = `${branchId}|${locationId}|${locationType}|${expiryFilter}|${search.trim().toLowerCase()}`;
+  const rawStockStatus = searchParams.get('stock_status');
+  const stockStatus: InventoryStockStatusFilter | '' =
+    isInventoryStockStatusFilter(rawStockStatus) ? rawStockStatus : '';
+
+  const trimmedSearch = debouncedSearch.trim();
+  const scopeKey = `${branchId}|${locationId}|${stockStatus}|${trimmedSearch}`;
   const page = paging.scope === scopeKey ? paging.page : 1;
 
   const balancesQ = useInventoryBalancesQuery({
     branch_id: branchId,
     location_id: locationId || undefined,
+    search: trimmedSearch || undefined,
+    stock_status: stockStatus || undefined,
     page,
     page_size: STOCK_BALANCES_PAGE_SIZE,
   });
+  const showInitialSkeleton = useDelayedLoading(balancesQ.isLoading);
+  const isUpdating = useDelayedLoading(balancesQ.isPlaceholderData);
   const locationsQ = useAllInventoryLocationsQuery({
     branch_id: branchId,
     include_inactive: true,
   });
 
   const locationOptions = useMemo(() => {
-    const matching = (locationsQ.data ?? []).filter(
-      (loc) => locationType === 'ALL' || loc.location_type === locationType
-    );
     return [
       { value: '', label: 'All storage locations' },
-      ...matching.map((loc) => ({
+      ...(locationsQ.data ?? []).map((loc) => ({
         value: loc.location_id,
         label: `${loc.name} (${loc.location_code})`,
       })),
     ];
-  }, [locationsQ.data, locationType]);
+  }, [locationsQ.data]);
 
-  const setLocationType = (nextType: LocationFilter) => {
-    setLocationTypeState(nextType);
-    if (nextType !== 'ALL' && locationId) {
-      const selectedLoc = (locationsQ.data ?? []).find(
-        (loc) => loc.location_id === locationId
-      );
-      if (selectedLoc && selectedLoc.location_type !== nextType) {
-        setLocationId('');
-      }
+  const setStockStatus = (nextValue: string) => {
+    const nextStatus: InventoryStockStatusFilter | '' =
+      isInventoryStockStatusFilter(nextValue) ? nextValue : '';
+    const nextParams = new URLSearchParams(searchParams);
+    if (nextStatus) {
+      nextParams.set('stock_status', nextStatus);
+    } else {
+      nextParams.delete('stock_status');
     }
+    setSearchParams(nextParams, { replace: true });
   };
 
   const pageItems = useMemo(
@@ -530,8 +528,6 @@ export function useStockBalancesState(branchId: string) {
     const productsById = new Map(
       productDetails.products.map((product) => [product.product_id, product])
     );
-    const today = localDateOffset(0);
-    const q = search.trim().toLowerCase();
     const locMap = new Map(
       (locationsQ.data ?? []).map((l) => [l.location_id, l])
     );
@@ -544,40 +540,6 @@ export function useStockBalancesState(branchId: string) {
     for (const balance of pageItems) {
       const location = locMap.get(balance.location_id);
       const product = productsById.get(balance.product_id);
-      if (locationType !== 'ALL' && balance.location_type !== locationType) {
-        continue;
-      }
-
-      const isNonLot = isNonLotBatchNumber(balance.batch_number);
-      const exp = isNonLot ? null : (balance.expires_on ?? null);
-      const expired = isBalanceExpired(balance, exp, today);
-      const alertDays = product?.expiry_alert_days ?? 0;
-      const nearing = Boolean(
-        !expired && exp && alertDays > 0 && exp <= localDateOffset(alertDays)
-      );
-
-      if (expiryFilter === 'NON_LOT' && !isNonLot) continue;
-      if (expiryFilter === 'EXPIRED' && !expired) continue;
-      if (expiryFilter === 'NEARING_EXPIRY' && !nearing) continue;
-      if (
-        q &&
-        ![
-          balance.product_name,
-          balance.product_sku,
-          product?.name,
-          product?.sku,
-          product?.barcode,
-          balance.batch_number,
-          balance.location_code,
-        ]
-          .filter(Boolean)
-          .join(' ')
-          .toLowerCase()
-          .includes(q)
-      ) {
-        continue;
-      }
-
       const entry = groups.get(balance.product_id) ?? { product, items: [] };
       entry.items.push({ balance, batch: undefined, location });
       groups.set(balance.product_id, entry);
@@ -588,14 +550,7 @@ export function useStockBalancesState(branchId: string) {
       const nameB = b.product?.name ?? b.items[0]?.balance.product_name ?? '';
       return nameA.localeCompare(nameB);
     });
-  }, [
-    pageItems,
-    productDetails.products,
-    locationsQ.data,
-    locationType,
-    expiryFilter,
-    search,
-  ]);
+  }, [pageItems, productDetails.products, locationsQ.data]);
 
   const totalCount = balancesQ.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(balancesQ.data);
@@ -616,9 +571,12 @@ export function useStockBalancesState(branchId: string) {
 
   const clearFilters = () => {
     setSearch('');
-    setLocationTypeState('ALL');
     setLocationId('');
-    setExpiryFilter('ALL');
+    if (searchParams.has('stock_status')) {
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete('stock_status');
+      setSearchParams(nextParams, { replace: true });
+    }
     setPaging({ scope: '', page: 1 });
   };
 
@@ -631,18 +589,14 @@ export function useStockBalancesState(branchId: string) {
   return {
     search,
     setSearch,
-    locationType,
-    setLocationType,
+    stockStatus,
+    setStockStatus,
     locationId,
     setLocationId,
     locationOptions,
-    expiryFilter,
-    setExpiryFilter,
     page,
     totalCount,
     hasNextPage,
-    pageItemCount: pageItems.length,
-    isMultiPage: totalCount !== null && totalCount > pageItems.length,
     showPagination:
       groupedProducts.length > 0 ||
       page > 1 ||
@@ -652,17 +606,17 @@ export function useStockBalancesState(branchId: string) {
       pageSize: STOCK_BALANCES_PAGE_SIZE,
       itemCount: totalCount,
       hasNextPage,
+      isDisabled: balancesQ.isPlaceholderData,
       onPageChange: handlePageChange,
     },
     expandedIds,
     toggleExpand,
     groupedProducts,
     hasFilters:
-      search.trim().length > 0 ||
-      locationType !== 'ALL' ||
-      locationId !== '' ||
-      expiryFilter !== 'ALL',
+      search.trim().length > 0 || locationId !== '' || stockStatus !== '',
     isLoading: balancesQ.isLoading,
+    showInitialSkeleton,
+    isUpdating,
     isError: balancesQ.isError,
     hasLookupError: locationsQ.isError || productDetails.isError,
     clearFilters,
@@ -682,7 +636,7 @@ export function useStorageLocationsState(branchId: string) {
       ? {
           title: 'Cloud-only management',
           message:
-            'Storage locations are read-only in BranchLocal mode. Create or update locations from Cloud and wait for sync.',
+            'Storage locations are managed on Cloud Hub and replicated automatically.',
         }
       : {
           title: 'Read-only access',
@@ -714,6 +668,8 @@ export function useStorageLocationsState(branchId: string) {
     page,
     page_size: STORAGE_LOCATIONS_PAGE_SIZE,
   });
+  const showInitialSkeleton = useDelayedLoading(locationsQ.isLoading);
+  const isUpdating = useDelayedLoading(locationsQ.isPlaceholderData);
   const patchMutation = usePatchInventoryLocationMutation();
 
   const totalCount = locationsQ.data?.total_count ?? null;
@@ -772,6 +728,16 @@ export function useStorageLocationsState(branchId: string) {
     hasNextPage,
     locations: locationsQ.data?.items ?? [],
     isLoading: locationsQ.isLoading,
+    showInitialSkeleton,
+    isUpdating,
+    paginationProps: {
+      page,
+      pageSize: STORAGE_LOCATIONS_PAGE_SIZE,
+      itemCount: totalCount,
+      hasNextPage,
+      isDisabled: locationsQ.isPlaceholderData,
+      onPageChange: handlePageChange,
+    },
     isError: locationsQ.isError,
     retry: () => void locationsQ.refetch(),
     modal,

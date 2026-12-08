@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'react-toastify';
@@ -8,8 +8,11 @@ import { useCreateUserMutation } from '../hooks/useUsers';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
 import { applyCreateUserFormApiError } from '../schemas/userErrorMapper';
 import {
+  applyCreateUserAccessPatch,
+  areBranchIdListsEqual,
   createUserFormSchema,
   DEFAULT_CREATE_USER_FORM_VALUES,
+  syncHomeBranchIds,
   toCreateUserPayload,
   type CreateUserFormValues,
 } from '../schemas/userSchema';
@@ -45,54 +48,42 @@ export function CreateUserFormModal({
     defaultValues: DEFAULT_CREATE_USER_FORM_VALUES,
   });
 
-  const [role, branchScope, branchIds] = useWatch({
+  const [employeeId, role, branchScope, branchIds] = useWatch({
     control: form.control,
-    name: ['role', 'branch_scope', 'branch_ids'],
+    name: ['employee_id', 'role', 'branch_scope', 'branch_ids'],
   });
+  const homeBranchId =
+    eligibleEmployees.find((e) => e.employee_id === employeeId)?.branch_id ??
+    null;
+  const prevHomeRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const prevHome = prevHomeRef.current;
+    prevHomeRef.current = homeBranchId;
+    if (branchScope !== 'ASSIGNED') return;
+    const current = form.getValues('branch_ids');
+    const next = syncHomeBranchIds(current, homeBranchId, prevHome);
+    if (!areBranchIdListsEqual(current, next)) {
+      form.setValue('branch_ids', next, { shouldDirty: true });
+      if (next.length > 0) form.clearErrors('branch_ids');
+    }
+  }, [branchScope, homeBranchId, form]);
+
   const { errors } = form.formState;
-  const isPending = createMutation.isPending;
-  const hasNoEligibleEmployees =
-    !employeesDirectory.isLoading &&
-    !employeesDirectory.isError &&
-    eligibleEmployees.length === 0;
-
-  const isEmployeeSelectionBlocked =
-    employeesDirectory.isLoading ||
-    employeesDirectory.isError ||
-    hasNoEligibleEmployees;
-
-  const handleClose = () => {
-    if (!isPending) onClose();
-  };
-
-  const handleAccessChange = (patch: UserAccessPatch) => {
-    if (patch.role && (isOrgAdmin || patch.role !== 'Admin')) {
-      form.setValue('role', patch.role, { shouldDirty: true });
-    }
-    if (patch.branch_scope && (isOrgAdmin || patch.branch_scope !== 'ALL')) {
-      form.setValue('branch_scope', patch.branch_scope, { shouldDirty: true });
-      form.clearErrors('branch_scope');
-      if (patch.branch_scope === 'ALL') {
-        form.clearErrors('branch_ids');
-      }
-    }
-    if (patch.branch_ids) {
-      form.setValue('branch_ids', patch.branch_ids, {
-        shouldDirty: true,
-        shouldTouch: true,
-      });
-    }
-    if (patch.role) void form.trigger('role');
-    if (patch.branch_scope) void form.trigger('branch_scope');
-    if (patch.branch_ids) void form.trigger('branch_ids');
-  };
+  const { isPending } = createMutation;
+  const isDirReady =
+    !employeesDirectory.isLoading && !employeesDirectory.isError;
+  const hasNoEligibleEmployees = isDirReady && eligibleEmployees.length === 0;
+  const isBlocked = !isDirReady || hasNoEligibleEmployees;
+  const lockedBranchIds =
+    branchScope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : undefined;
 
   const onSubmit = form.handleSubmit(async (values) => {
-    if (isPending || isEmployeeSelectionBlocked) return;
+    if (isPending || isBlocked) return;
     setSubmitError(null);
     try {
       await createMutation.mutateAsync({
-        payload: toCreateUserPayload(values),
+        payload: toCreateUserPayload(values, homeBranchId),
       });
       toast.success(`User account "${values.username.trim()}" created`);
       onClose();
@@ -114,10 +105,12 @@ export function CreateUserFormModal({
       errorTitle="Could not create user account"
       submitError={submitError}
       isPending={isPending}
-      isSubmitDisabled={isPending || isEmployeeSelectionBlocked}
+      isSubmitDisabled={isPending || isBlocked}
       employeesDirectory={employeesDirectory}
       branchesDirectory={branchesDirectory}
-      onClose={handleClose}
+      onClose={() => {
+        if (!isPending) onClose();
+      }}
       onSubmit={onSubmit}
     >
       {!isOrgAdmin && <p>Employees in your assigned branches</p>}
@@ -138,10 +131,19 @@ export function CreateUserFormModal({
         disabled={isPending}
         isOrgAdmin={isOrgAdmin}
         allowedBranchIds={allowedBranchIds}
+        lockedBranchIds={lockedBranchIds}
         roleError={errors.role?.message}
         branchScopeError={errors.branch_scope?.message}
         branchIdsError={errors.branch_ids?.message}
-        onAccessChange={handleAccessChange}
+        onAccessChange={(patch: UserAccessPatch) =>
+          applyCreateUserAccessPatch(
+            form,
+            patch,
+            branchScope,
+            isOrgAdmin,
+            homeBranchId
+          )
+        }
       />
     </UserFormModalShell>
   );

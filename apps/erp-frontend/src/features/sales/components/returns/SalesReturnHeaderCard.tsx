@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesReturnDetail } from '../../../../types/api';
+import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatCurrencyAmount,
   formatDateTime,
@@ -12,11 +14,17 @@ import {
 export interface SalesReturnHeaderCardProps {
   detail: NormalizedSalesReturnDetail;
   buildInvoiceDetailPath: (id: string) => string;
+  showSettleRefund?: boolean;
+  isBranchLocal?: boolean;
+  onSettleRefund?: () => void;
 }
 
 export function SalesReturnHeaderCard({
   detail,
   buildInvoiceDetailPath,
+  showSettleRefund = false,
+  isBranchLocal = false,
+  onSettleRefund,
 }: SalesReturnHeaderCardProps) {
   const approverDisplay =
     detail.approved_by_employee_name ??
@@ -36,6 +44,23 @@ export function SalesReturnHeaderCard({
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
               {detail.refund_status}
             </Badge>
+            {showSettleRefund ? (
+              <span
+                className="inline-flex"
+                title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
+              >
+                <Button
+                  variant="primary"
+                  disabled={!isBranchLocal}
+                  aria-description={
+                    isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
+                  }
+                  onClick={onSettleRefund}
+                >
+                  Settle Cash Refund
+                </Button>
+              </span>
+            ) : null}
           </div>
         }
       />

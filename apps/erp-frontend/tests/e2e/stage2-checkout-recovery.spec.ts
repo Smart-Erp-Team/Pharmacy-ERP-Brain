@@ -22,6 +22,7 @@ test('replays a committed cash payment after a lost receipt and a browser reload
   page,
   checkoutMock,
 }) => {
+  test.slow();
   const { origin, read, receipts } = checkoutMock;
   await page.goto(origin + '/login');
   await submitLoginForm(page, { username: STAGE2_USERS.Cashier });

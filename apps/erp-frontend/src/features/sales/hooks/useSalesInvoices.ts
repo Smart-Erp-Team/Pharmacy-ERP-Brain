@@ -1,12 +1,16 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
 import type {
   ListSalesInvoicesParams,
   NormalizedSalesInvoice,
+  NormalizedSalesInvoicesSummary,
   NormalizedSalesInvoiceSummary,
   PagedResult,
+  SalesInvoicesSummaryQueryParams,
 } from '../../../types/api';
 import {
   getSalesInvoiceById,
+  getSalesInvoicesSummary,
   listSalesInvoices,
 } from '../api/salesInvoicesApi';
 import { salesKeys } from './salesKeys';
@@ -22,6 +26,19 @@ export function useSalesInvoicesQuery(
   return useQuery({
     queryKey: salesKeys.invoices.list(params),
     queryFn: () => listSalesInvoices(params),
+    placeholderData: keepPreviousDataForSameBranch(params.branch_id),
+    enabled: options.enabled ?? true,
+  });
+}
+
+export function useSalesInvoicesSummaryQuery(
+  params: SalesInvoicesSummaryQueryParams = {},
+  options: UseSalesInvoicesQueryOptions = {}
+): UseQueryResult<NormalizedSalesInvoicesSummary> {
+  return useQuery({
+    queryKey: salesKeys.invoices.summary(params),
+    queryFn: () => getSalesInvoicesSummary(params),
+    placeholderData: keepPreviousDataForSameBranch(params?.branch_id),
     enabled: options.enabled ?? true,
   });
 }

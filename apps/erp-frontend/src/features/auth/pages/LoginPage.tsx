@@ -1,9 +1,14 @@
 import { ShieldCheck } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { LoginForm } from '../components/LoginForm';
+import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
 import { resolveRedirectPath } from '../../../routes/paths';
 
-export function LoginPage() {
+export interface LoginPageProps {
+  activateBranchPath?: string;
+}
+
+export function LoginPage({ activateBranchPath }: LoginPageProps) {
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -26,6 +31,7 @@ export function LoginPage() {
               </p>
             </div>
           </div>
+          <LoginNodeSwitcher activateBranchPath={activateBranchPath} />
           <LoginForm onSuccess={handleSuccess} />
         </div>
         <p className="text-caption text-text-muted mt-4 text-center">

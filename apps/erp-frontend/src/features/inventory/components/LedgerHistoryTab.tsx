@@ -5,7 +5,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -18,6 +18,7 @@ import {
   LEDGER_HEADERS,
   useLedgerHistoryState,
 } from '../hooks/useLedgerHistoryState';
+import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { LedgerTxnDetailModal } from './LedgerTxnDetailModal';
 import { LedgerTxnTableRow } from './LedgerTxnTableRow';
 
@@ -96,47 +97,47 @@ export function LedgerHistoryTab({
           </Alert>
         </div>
       ) : txnsQuery.isLoading ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Loading ledger history"
-          className="flex flex-col gap-2 p-4"
-        >
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
-        </div>
-      ) : ledger.tableRows.length === 0 ? (
-        <EmptyState
-          title={ledger.emptyTitle}
-          description={ledger.emptyDescription}
+        <InventoryTabLoadingState
+          showSkeleton={ledger.showInitialSkeleton}
+          label="Loading ledger history"
+          className="p-4"
         />
       ) : (
-        <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {LEDGER_HEADERS.map((h) => (
-                  <TableHead key={h}>{h}</TableHead>
-                ))}
-                <TableHead numeric>Lines</TableHead>
-                <TableHead>Actions</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {ledger.tableRows.map(({ txn, createdByLabel }) => (
-                <LedgerTxnTableRow
-                  key={txn.inventory_txn_id}
-                  txn={txn}
-                  createdByLabel={createdByLabel}
-                  onViewDetails={ledger.openDetailModal}
-                />
-              ))}
-            </TableBody>
-          </Table>
-          <div className="border-border border-t px-4 py-3">
-            <Pagination {...ledger.paginationProps} />
-          </div>
-        </>
+        <UpdatingSurface isUpdating={ledger.isUpdating}>
+          {ledger.tableRows.length === 0 ? (
+            <EmptyState
+              title={ledger.emptyTitle}
+              description={ledger.emptyDescription}
+            />
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    {LEDGER_HEADERS.map((h) => (
+                      <TableHead key={h}>{h}</TableHead>
+                    ))}
+                    <TableHead numeric>Lines</TableHead>
+                    <TableHead>Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {ledger.tableRows.map(({ txn, createdByLabel }) => (
+                    <LedgerTxnTableRow
+                      key={txn.inventory_txn_id}
+                      txn={txn}
+                      createdByLabel={createdByLabel}
+                      onViewDetails={ledger.openDetailModal}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+              <div className="border-border border-t px-4 py-3">
+                <Pagination {...ledger.paginationProps} />
+              </div>
+            </>
+          )}
+        </UpdatingSurface>
       )}
       <LedgerTxnDetailModal {...ledger.detailModalProps} />
     </Card>

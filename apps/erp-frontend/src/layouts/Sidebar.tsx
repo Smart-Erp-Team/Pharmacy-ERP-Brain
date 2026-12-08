@@ -1,9 +1,10 @@
 import { NavLink } from 'react-router-dom';
-import { LogOut } from 'lucide-react';
+import { KeyRound, LogOut } from 'lucide-react';
 import { Badge } from '../components/ui/Badge';
 import { useAuth } from '../hooks/useAuth';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import { describeBranchScope } from '../lib/auth/permissions';
+import { PATHS } from '../routes/paths';
 import { getVisibleNavGroups, NAV_GROUPS } from './navItems';
 
 /**
@@ -91,6 +92,17 @@ export function Sidebar() {
           {username}
         </span>
         <span className="text-caption text-sidebar-muted">{roleLabel}</span>
+        <NavLink
+          to={PATHS.CHANGE_PASSWORD}
+          className={({ isActive }) =>
+            `text-caption inline-flex items-center gap-1.5 font-semibold transition-colors ${
+              isActive ? 'text-white' : 'text-sidebar-muted hover:text-white'
+            }`
+          }
+        >
+          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+          Change password
+        </NavLink>
         <button
           type="button"
           onClick={() => void logout()}

@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SelectOption } from '../../../../components/ui/Select';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
 import {
@@ -42,6 +44,8 @@ export function OrdersHistoryPanel({
     page,
     page_size: SALES_ORDERS_PAGE_SIZE,
   });
+  const showSkeleton = useDelayedLoading(ordersQuery.isPending);
+  const isUpdating = useDelayedLoading(ordersQuery.isPlaceholderData);
 
   const items = ordersQuery.data?.items ?? [];
   const totalCount = ordersQuery.data?.total_count ?? null;
@@ -93,12 +97,16 @@ export function OrdersHistoryPanel({
         onClearFilters={handleClearFilters}
       />
       {ordersQuery.isPending ? (
-        <OrdersHistoryStateView
-          mode="loading"
-          hasActiveFilters={hasActiveFilters}
-          onRetry={() => void ordersQuery.refetch()}
-          onClearFilters={handleClearFilters}
-        />
+        showSkeleton ? (
+          <OrdersHistoryStateView
+            mode="loading"
+            hasActiveFilters={hasActiveFilters}
+            onRetry={() => void ordersQuery.refetch()}
+            onClearFilters={handleClearFilters}
+          />
+        ) : (
+          <div aria-busy="true" className="min-h-40" />
+        )
       ) : ordersQuery.isError ? (
         <OrdersHistoryStateView
           mode="error"
@@ -108,13 +116,15 @@ export function OrdersHistoryPanel({
           onClearFilters={handleClearFilters}
         />
       ) : items.length === 0 ? (
-        <OrdersHistoryStateView
-          mode="empty"
-          hasActiveFilters={hasActiveFilters}
-          onRetry={() => void ordersQuery.refetch()}
-          onClearFilters={handleClearFilters}
-          onStartNewDraft={onStartNewDraft}
-        />
+        <UpdatingSurface isUpdating={isUpdating}>
+          <OrdersHistoryStateView
+            mode="empty"
+            hasActiveFilters={hasActiveFilters}
+            onRetry={() => void ordersQuery.refetch()}
+            onClearFilters={handleClearFilters}
+            onStartNewDraft={onStartNewDraft}
+          />
+        </UpdatingSurface>
       ) : (
         <OrdersHistoryTable
           items={items}
@@ -123,6 +133,8 @@ export function OrdersHistoryPanel({
           page={page}
           totalCount={totalCount}
           hasNextPage={hasNextPage}
+          isUpdating={isUpdating}
+          isPaginationDisabled={ordersQuery.isPlaceholderData}
           onPageChange={setPage}
         />
       )}

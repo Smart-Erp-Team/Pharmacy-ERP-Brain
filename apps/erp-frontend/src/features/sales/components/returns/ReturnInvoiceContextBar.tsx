@@ -35,8 +35,9 @@ export function ReturnInvoiceContextBar({
           </span>
         </div>
         <span className="text-body-sm text-text-muted">
-          Enter return quantities in base units. Remaining returnable quantity
-          and the 14-day return window are verified by the server.
+          Select lines and enter return quantities in product units. Remaining
+          returnable quantity and the 14-day return window are verified by the
+          server.
         </span>
       </div>
       <Button variant="secondary" disabled={disabled} onClick={onChangeInvoice}>

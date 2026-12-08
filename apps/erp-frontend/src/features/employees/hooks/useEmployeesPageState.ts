@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -10,7 +12,7 @@ import {
 } from '../../../lib/api/pagination';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
-import { useEmployeesQuery, usePatchEmployeeMutation } from './useEmployees';
+import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export function useEmployeesPageState() {
   const { runtime } = useAuth();
@@ -20,7 +22,16 @@ export function useEmployeesPageState() {
   const [branchFilter, setBranchFilter] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<EmployeeStatusFilter>('active');
-  const [page, setPage] = useState(DEFAULT_PAGE);
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const scopeKey = `${debouncedSearch}|${branchFilter}|${statusFilter}`;
+  const [paging, setPaging] = useState<{ scope: string; page: number }>({
+    scope: scopeKey,
+    page: DEFAULT_PAGE,
+  });
+  if (paging.scope !== scopeKey) {
+    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
+  }
+  const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     employee: Employee | null;
@@ -28,20 +39,24 @@ export function useEmployeesPageState() {
   const [togglingEmployeeId, setTogglingEmployeeId] = useState<string | null>(
     null
   );
+  const [pendingDeactivateEmployee, setPendingDeactivateEmployee] =
+    useState<Employee | null>(null);
+  const [deactivateError, setDeactivateError] = useState<string | null>(null);
 
   const branchesQuery = useAllBranchesQuery({
     include_inactive: true,
   });
 
   const employeesQuery = useEmployeesQuery({
-    page,
+    page: effectivePage,
     page_size: DEFAULT_PAGE_SIZE,
     branch_id: branchFilter || undefined,
     include_inactive: statusFilter === 'all',
-    search: searchTerm.trim() || undefined,
+    search: debouncedSearch || undefined,
   });
+  const isUpdating = useDelayedLoading(employeesQuery.isPlaceholderData);
 
-  const patchEmployeeMutation = usePatchEmployeeMutation();
+  const updateEmployeeMutation = useUpdateEmployeeMutation();
 
   const branches: readonly Branch[] = useMemo(
     () => branchesQuery.data ?? [],
@@ -73,36 +88,44 @@ export function useEmployeesPageState() {
 
   const handleSearchChange = (nextSearch: string) => {
     setSearchTerm(nextSearch);
-    setPage(DEFAULT_PAGE);
   };
 
   const handleBranchChange = (nextBranchId: string) => {
     setBranchFilter(nextBranchId);
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: `${debouncedSearch}|${nextBranchId}|${statusFilter}`,
+      page: DEFAULT_PAGE,
+    });
   };
 
   const handleStatusChange = (nextValue: string) => {
     const nextFilter: EmployeeStatusFilter =
       nextValue === 'all' ? 'all' : 'active';
     setStatusFilter(nextFilter);
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: `${debouncedSearch}|${branchFilter}|${nextFilter}`,
+      page: DEFAULT_PAGE,
+    });
   };
 
   const resetFilters = () => {
     setSearchTerm('');
     setBranchFilter('');
     setStatusFilter('active');
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: '||active',
+      page: DEFAULT_PAGE,
+    });
   };
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage < DEFAULT_PAGE) {
       return;
     }
-    if (nextPage > page && !hasNextPage) {
+    if (nextPage > effectivePage && !hasNextPage) {
       return;
     }
-    setPage(nextPage);
+    setPaging({ scope: scopeKey, page: nextPage });
   };
 
   const handleToggleActive = async (
@@ -112,15 +135,25 @@ export function useEmployeesPageState() {
     if (!canWrite) {
       return;
     }
+    if (employee.is_active && !nextActive) {
+      setDeactivateError(null);
+      setPendingDeactivateEmployee(employee);
+      return;
+    }
+
     setTogglingEmployeeId(employee.employee_id);
     try {
-      await patchEmployeeMutation.mutateAsync({
+      await updateEmployeeMutation.mutateAsync({
         employeeId: employee.employee_id,
         payload: { is_active: nextActive },
       });
-      toast.success(
-        `${employee.full_name} marked ${nextActive ? 'active' : 'inactive'}`
-      );
+      if (!employee.is_active && nextActive) {
+        toast.success(
+          `${employee.full_name} marked active. Linked login account is not automatically re-enabled — re-enable it on User Accounts.`
+        );
+      } else {
+        toast.success(`${employee.full_name} marked inactive`);
+      }
     } catch (error) {
       toast.error(
         error instanceof ApiClientError
@@ -132,12 +165,52 @@ export function useEmployeesPageState() {
     }
   };
 
+  const confirmDeactivateEmployee = async () => {
+    if (
+      !canWrite ||
+      !pendingDeactivateEmployee ||
+      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+    ) {
+      return;
+    }
+    setDeactivateError(null);
+    setTogglingEmployeeId(pendingDeactivateEmployee.employee_id);
+    try {
+      await updateEmployeeMutation.mutateAsync({
+        employeeId: pendingDeactivateEmployee.employee_id,
+        payload: { is_active: false },
+      });
+      toast.success(`${pendingDeactivateEmployee.full_name} marked inactive`);
+      setPendingDeactivateEmployee(null);
+    } catch (error) {
+      const message =
+        error instanceof ApiClientError
+          ? error.message
+          : 'Unable to update employee status.';
+      setDeactivateError(message);
+      toast.error(message);
+    } finally {
+      setTogglingEmployeeId(null);
+    }
+  };
+
+  const cancelDeactivateEmployee = () => {
+    if (
+      pendingDeactivateEmployee &&
+      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+    ) {
+      return;
+    }
+    setPendingDeactivateEmployee(null);
+    setDeactivateError(null);
+  };
+
   return {
     canWrite,
     searchTerm,
     branchFilter,
     statusFilter,
-    page,
+    page: effectivePage,
     pageSize,
     totalCount,
     hasNextPage,
@@ -146,14 +219,19 @@ export function useEmployeesPageState() {
     branchesQuery,
     employees,
     employeesQuery,
+    isUpdating,
     formModalState,
     setFormModalState,
     togglingEmployeeId,
+    pendingDeactivateEmployee,
+    deactivateError,
     handleSearchChange,
     handleBranchChange,
     handleStatusChange,
     resetFilters,
     handlePageChange,
     handleToggleActive,
+    confirmDeactivateEmployee,
+    cancelDeactivateEmployee,
   };
 }

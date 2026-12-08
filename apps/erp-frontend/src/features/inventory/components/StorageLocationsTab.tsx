@@ -5,7 +5,6 @@ import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
   TableBody,
@@ -14,12 +13,13 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   LOCATION_SELLABLE_OPTIONS,
   parseSellableFilter,
-  STORAGE_LOCATIONS_PAGE_SIZE,
   useStorageLocationsState,
 } from '../hooks/useInventoryBranchState';
+import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { LocationFormModal } from './LocationFormModal';
 import { LocationTableRow } from './LocationTableRow';
 
@@ -72,10 +72,10 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
         </div>
 
         {state.isLoading ? (
-          <div className="flex flex-col gap-2">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
+          <InventoryTabLoadingState
+            showSkeleton={state.showInitialSkeleton}
+            label="Loading storage locations"
+          />
         ) : state.isError ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <Alert variant="danger" title="Could not load storage locations">
@@ -85,49 +85,50 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
               Retry
             </Button>
           </div>
-        ) : state.locations.length === 0 ? (
-          <EmptyState
-            title="No storage locations found"
-            description="No locations match your current filter criteria."
-          />
         ) : (
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Code</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Sellable</TableHead>
-                  <TableHead>Status</TableHead>
-                  {state.canWrite ? (
-                    <TableHead className="text-right">Actions</TableHead>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {state.locations.map((location) => (
-                  <LocationTableRow
-                    key={location.location_id}
-                    location={location}
-                    canWrite={state.canWrite}
-                    isToggling={state.togglingIds.includes(
-                      location.location_id
-                    )}
-                    onEdit={state.openEditModal}
-                    onToggleActive={state.handleToggleActive}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-            <Pagination
-              page={state.page}
-              pageSize={STORAGE_LOCATIONS_PAGE_SIZE}
-              itemCount={state.totalCount}
-              hasNextPage={state.hasNextPage}
-              onPageChange={state.handlePageChange}
-            />
-          </>
+          <UpdatingSurface
+            isUpdating={state.isUpdating}
+            className="flex flex-col gap-4"
+          >
+            {state.locations.length === 0 ? (
+              <EmptyState
+                title="No storage locations found"
+                description="No locations match your current filter criteria."
+              />
+            ) : (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Code</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Sellable</TableHead>
+                      <TableHead>Status</TableHead>
+                      {state.canWrite ? (
+                        <TableHead className="text-right">Actions</TableHead>
+                      ) : null}
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {state.locations.map((location) => (
+                      <LocationTableRow
+                        key={location.location_id}
+                        location={location}
+                        canWrite={state.canWrite}
+                        isToggling={state.togglingIds.includes(
+                          location.location_id
+                        )}
+                        onEdit={state.openEditModal}
+                        onToggleActive={state.handleToggleActive}
+                      />
+                    ))}
+                  </TableBody>
+                </Table>
+                <Pagination {...state.paginationProps} />
+              </>
+            )}
+          </UpdatingSurface>
         )}
       </div>
 

@@ -4,6 +4,7 @@ import {
   getStableAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
+import { invalidateDashboardOverviewQueries } from '../../../lib/dashboardCache';
 import type {
   CreateInventoryAdjustmentRequest,
   CreateInventoryLocationRequest,
@@ -122,6 +123,7 @@ export function useCreateInventoryAdjustmentMutation() {
         queryClient.invalidateQueries({
           queryKey: inventoryKeys.transactionLists(),
         }),
+        invalidateDashboardOverviewQueries(queryClient),
       ]);
     },
   });

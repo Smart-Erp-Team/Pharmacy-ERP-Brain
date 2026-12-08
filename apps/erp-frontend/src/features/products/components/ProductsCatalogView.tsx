@@ -73,6 +73,8 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
             getCategoryName={state.getCategoryName}
             canWriteCatalog={state.canWriteCatalog}
             isLoading={state.productsQuery.isLoading}
+            isUpdating={state.isProductsUpdating}
+            isPaginationDisabled={state.productsQuery.isPlaceholderData}
             errorMessage={productsError}
             togglingProductIds={state.togglingProductIds}
             hasActiveFilters={state.hasActiveFilters}

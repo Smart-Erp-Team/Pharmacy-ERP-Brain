@@ -19,7 +19,6 @@ import type {
 } from '../types/api';
 
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
-const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
 
 export interface NavItem {
@@ -89,13 +88,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         runtimes: BOTH_RUNTIMES,
         scopes: ['sales:read'],
         minStage: 2,
-      },
-      {
-        label: 'Branch Enrollment',
-        path: PATHS.BRANCH_ENROLLMENT,
-        roles: ALL_ROLES,
-        runtimes: CLOUD_ONLY,
-        scopes: [],
       },
     ],
   },

@@ -70,13 +70,22 @@ export async function addCatalogLineInPos(
   await expect(itemRow).toBeVisible();
   await itemRow.getByRole('button', { name: 'Select' }).click();
 
-  const uomSelect = page.getByLabel(`Sellable unit for ${options.productName}`);
+  const queue = page.getByRole('region', { name: 'Selected Drugs Queue' });
+  const stagedRow = queue
+    .getByRole('listitem')
+    .filter({ hasText: options.productName });
+  await expect(stagedRow).toBeVisible();
+  const uomSelect = stagedRow.getByLabel(
+    `Sellable unit for ${options.productName}`
+  );
   await expect(uomSelect).toBeVisible();
   if (options.uomId) {
     await uomSelect.selectOption(options.uomId);
   }
-  await page.getByLabel('Quantity', { exact: true }).fill(options.quantity);
-  await page.getByRole('button', { name: 'Add line' }).click();
+  await stagedRow
+    .getByLabel(`Quantity for ${options.productName}`, { exact: true })
+    .fill(options.quantity);
+  await stagedRow.getByRole('button', { name: '+ Add' }).click();
 }
 
 /**

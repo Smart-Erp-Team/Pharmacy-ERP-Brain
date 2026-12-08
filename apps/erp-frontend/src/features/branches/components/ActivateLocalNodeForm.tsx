@@ -1,0 +1,143 @@
+import { useState } from 'react';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { Globe, KeyRound, RefreshCw } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { toast } from 'react-toastify';
+import { Alert } from '../../../components/ui/Alert';
+import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
+import type {
+  ActivateLocalNodeRequest,
+  ActivateLocalNodeResult,
+} from '../../../types/api';
+import {
+  activateLocalNodeSchema,
+  applyActivateLocalNodeServerErrors,
+  toActivateLocalNodePayload,
+  type ActivateLocalNodeFormValues,
+  type ActivateLocalNodeServerError,
+} from '../schemas/activateLocalNodeSchema';
+
+export interface ActivateLocalNodeFormProps {
+  defaultCloudBaseUrl?: string;
+  isActivating: boolean;
+  onActivate: (
+    payload: ActivateLocalNodeRequest
+  ) => Promise<ActivateLocalNodeResult>;
+  onActivated: (result: ActivateLocalNodeResult) => void;
+}
+
+export function ActivateLocalNodeForm({
+  defaultCloudBaseUrl = '',
+  isActivating,
+  onActivate,
+  onActivated,
+}: ActivateLocalNodeFormProps) {
+  const [serverError, setServerError] =
+    useState<ActivateLocalNodeServerError | null>(null);
+
+  const {
+    register,
+    handleSubmit,
+    setError,
+    reset,
+    formState: { errors, isSubmitting },
+  } = useForm<ActivateLocalNodeFormValues>({
+    resolver: zodResolver(activateLocalNodeSchema),
+    mode: 'onTouched',
+    defaultValues: {
+      token: '',
+      cloud_base_url: defaultCloudBaseUrl,
+    },
+  });
+
+  const isBusy = isSubmitting || isActivating;
+
+  const submitActivation = async (values: ActivateLocalNodeFormValues) => {
+    if (isActivating) {
+      return;
+    }
+
+    setServerError(null);
+    try {
+      const result = await onActivate(toActivateLocalNodePayload(values));
+      reset({ token: '', cloud_base_url: result.cloud_base_url });
+      toast.success(`Branch ${result.branch_code} activated and synced.`);
+      onActivated(result);
+    } catch (error: unknown) {
+      setServerError(applyActivateLocalNodeServerErrors(error, setError));
+    }
+  };
+
+  return (
+    <form
+      onSubmit={handleSubmit(submitActivation)}
+      className="flex flex-col gap-4"
+      noValidate
+    >
+      <Alert variant="warning" title="One-time enrollment token">
+        Paste the single-use token generated in Cloud Hub (valid for 15
+        minutes). Activating binds this terminal to its branch and runs the
+        initial catalog &amp; staff bootstrap.
+      </Alert>
+
+      {serverError ? (
+        <Alert variant="danger" title={serverError.title}>
+          <p>{serverError.message}</p>
+          {serverError.isRetryable ? (
+            <div className="mt-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={isBusy}
+                leadingIcon={<RefreshCw className="h-4 w-4" />}
+                onClick={() => void handleSubmit(submitActivation)()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : null}
+        </Alert>
+      ) : null}
+
+      {isBusy ? (
+        <Alert variant="info" title="Activating branch node">
+          Redeeming enrollment token with Cloud Hub and downloading initial
+          branch bootstrap data...
+        </Alert>
+      ) : null}
+
+      <Input
+        label="Enrollment token"
+        placeholder="Paste single-use enrollment token"
+        autoComplete="off"
+        leadingIcon={<KeyRound className="h-4 w-4" />}
+        disabled={isBusy}
+        error={errors.token?.message}
+        {...register('token')}
+      />
+
+      <Input
+        label="Cloud Hub URL (optional)"
+        type="url"
+        placeholder="http://localhost:5001"
+        autoComplete="off"
+        leadingIcon={<Globe className="h-4 w-4" />}
+        disabled={isBusy}
+        hint="Optional override. Leave blank to use the local node's configured Cloud API URL."
+        error={errors.cloud_base_url?.message}
+        {...register('cloud_base_url')}
+      />
+
+      <Button
+        type="submit"
+        variant="primary"
+        fullWidth
+        disabled={isBusy}
+        isLoading={isBusy}
+      >
+        {isBusy ? 'Activating & syncing...' : 'Activate & Start Sync'}
+      </Button>
+    </form>
+  );
+}

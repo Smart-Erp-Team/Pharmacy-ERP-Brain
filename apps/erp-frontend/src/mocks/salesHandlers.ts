@@ -1,7 +1,7 @@
 /**
  * Pharmacy ERP — Stage 2 POS Sales Orders, Invoices & Returns MSW Handlers
  *
- * Stateful in-memory handlers covering all 11 Stage 2 POS endpoints:
+ * Stateful in-memory handlers covering all 14 Stage 2 POS endpoints:
  *  - POST   /api/v1/sales-orders
  *  - GET    /api/v1/sales-orders
  *  - GET    /api/v1/sales-orders/:id
@@ -9,10 +9,13 @@
  *  - POST   /api/v1/sales-orders/:id/complete
  *  - POST   /api/v1/sales-orders/:id/cancel
  *  - GET    /api/v1/sales-invoices
+ *  - GET    /api/v1/sales-invoices/summary
  *  - GET    /api/v1/sales-invoices/:id
  *  - POST   /api/v1/sales-returns
  *  - GET    /api/v1/sales-returns
+ *  - GET    /api/v1/sales-returns/eligible-approvers
  *  - GET    /api/v1/sales-returns/:id
+ *  - POST   /api/v1/sales-returns/:id/refund
  */
 
 import { http, HttpResponse } from 'msw';
@@ -33,6 +36,7 @@ import {
 import type {
   CompletedSaleLine,
   CompleteSalesOrderResult,
+  EligibleReturnApprover,
   ErrorCode,
   InventoryLocation,
   InventoryTxn,
@@ -48,6 +52,7 @@ import type {
   SalesInvoiceLine,
   SalesInvoicePaymentSummary,
   SalesInvoiceRefundSummary,
+  SalesInvoicesSummary,
   SalesInvoiceSummary,
   SalesOrder,
   SalesOrderLine,
@@ -66,6 +71,7 @@ import type {
   StockBalance,
 } from '../types/api';
 import { MOCK_BRANCH_IDS } from './branchHandlers';
+import { INITIAL_EMPLOYEES } from './employeeHandlers';
 import {
   commitMockStock,
   findMockInventoryBatch,
@@ -85,18 +91,25 @@ import {
   findSalesEmployee,
   getMockCapabilities,
   MOCK_CURRENCY_CODE,
+  MOCK_SALES_EMPLOYEE_IDS,
+  MOCK_SALES_EMPLOYEES,
   ORGANIZATION_ID,
   readMockAuthSession,
   resolveMockUserForCapabilities,
   roundAwayFromZero,
   toOrgBusinessDate,
   type MockSalesDataset,
+  type MockSalesEmployeeProfile,
   type SaleIssueBatchSplit,
+  type StoredSalesReturnRecord,
 } from './salesSeed';
 
 const MAX_ORDER_LINES = 200;
 const MAX_RETURN_LINES = 200;
 const RETURN_WINDOW_DAYS = 14;
+const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ACTIVE_BRANCH_CODES: Readonly<Record<string, string>> = {
   [MOCK_BRANCH_IDS.DOWNTOWN]: 'MED-DT',
   [MOCK_BRANCH_IDS.ALEXANDRIA]: 'MED-ALX',
@@ -126,6 +139,38 @@ export function resetMockSales(): void {
   invoiceSeqCounter = 10;
   returnSeqCounter = 10;
   resetMockInventory();
+}
+
+export function appendMockSalesData(extra: {
+  products?: readonly Product[];
+  invoices?: readonly SalesInvoice[];
+}): void {
+  if (extra.products) {
+    const existingProductIds = new Set(
+      dataset.catalog.map((item) => item.product_id)
+    );
+    for (const product of extra.products) {
+      if (!existingProductIds.has(product.product_id)) {
+        dataset.catalog.push({
+          ...product,
+          uoms: product.uoms.map((uom) => ({ ...uom })),
+        });
+        existingProductIds.add(product.product_id);
+      }
+    }
+  }
+
+  if (extra.invoices) {
+    const existingInvoiceIds = new Set(
+      dataset.invoices.map((item) => item.invoice_id)
+    );
+    for (const invoice of extra.invoices) {
+      if (!existingInvoiceIds.has(invoice.invoice_id)) {
+        dataset.invoices.push(invoice);
+        existingInvoiceIds.add(invoice.invoice_id);
+      }
+    }
+  }
 }
 
 /**
@@ -432,14 +477,17 @@ function requirePosOrderWriteAccess(request: Request): ActorResolution {
     return resolved;
   }
   const { actor } = resolved;
-  const hasAllowedRole = actor.role === 'Admin' || actor.role === 'Cashier';
+  const hasAllowedRole =
+    actor.role === 'Admin' ||
+    actor.role === 'Pharmacist' ||
+    actor.role === 'Cashier';
   if (!hasAllowedRole || !actor.scopes.includes('sales:write')) {
     return {
       ok: false,
       response: createErrorResponse(
         403,
         'FORBIDDEN',
-        'PosCashierOrAdmin (Admin or Cashier with sales:write) is required.',
+        'PosCashierOrAdmin (Admin, Pharmacist, or Cashier with sales:write) is required.',
         'mock-trace-sales-order-write-forbidden'
       ),
     };
@@ -971,8 +1019,156 @@ function toSalesReturnSummary(detail: SalesReturnDetail): SalesReturnSummary {
   };
 }
 
+function isValidUuid(value: string): boolean {
+  return UUID_REGEX.test(value) && value !== ZERO_UUID;
+}
+
 function resolveEmployeeDisplayName(employeeId: string): string | null {
   return findSalesEmployee(employeeId)?.full_name ?? null;
+}
+
+function resolveEmployeeJobTitle(employee: MockSalesEmployeeProfile): string {
+  const fromDirectory = INITIAL_EMPLOYEES.find(
+    (item) => item.employee_id === employee.employee_id
+  )?.job_title;
+  if (fromDirectory && fromDirectory.trim().length > 0) {
+    return fromDirectory;
+  }
+  if (employee.employee_id === MOCK_SALES_EMPLOYEE_IDS.PHARM_SARAH) {
+    return 'Clinical Pharmacist';
+  }
+  if (employee.employee_id === MOCK_SALES_EMPLOYEE_IDS.PHARM_ALX_NADIA) {
+    return 'Branch Pharmacist';
+  }
+  if (employee.role === 'Admin') {
+    return 'Pharmacy Director';
+  }
+  if (employee.role === 'Pharmacist') {
+    return 'Dispensing Pharmacist';
+  }
+  return 'POS Cashier';
+}
+
+function computeAuthoritativeDeferredRefundAmount(
+  record: StoredSalesReturnRecord,
+  invoice: SalesInvoice
+): number {
+  const explicitLineSum = roundAwayFromZero(
+    record.createDto.lines.reduce((sum, line) => sum + line.refund_amount, 0),
+    2
+  );
+  if (explicitLineSum > 0) {
+    return explicitLineSum;
+  }
+
+  const invoiceLinesById = new Map<string, SalesInvoiceLine>(
+    invoice.lines.map((line) => [line.invoice_line_id, line])
+  );
+
+  // Track totals across all POSTED returns on the invoice for GA-001 & cent-residual parity.
+  const totalReturnedByLine = new Map<string, number>();
+  const priorRefundedByLine = new Map<string, number>();
+  const nonRefundedQtyByLine = new Map<string, number>();
+
+  for (const existing of dataset.returns) {
+    if (
+      existing.createDto.invoice_id !== invoice.invoice_id ||
+      existing.createDto.status !== 'POSTED'
+    ) {
+      continue;
+    }
+    const isUnrefunded = existing.createDto.refund_status === 'NOT_REFUNDED';
+    for (const retLine of existing.createDto.lines) {
+      totalReturnedByLine.set(
+        retLine.invoice_line_id,
+        roundAwayFromZero(
+          (totalReturnedByLine.get(retLine.invoice_line_id) ?? 0) +
+            retLine.quantity_base,
+          4
+        )
+      );
+      priorRefundedByLine.set(
+        retLine.invoice_line_id,
+        roundAwayFromZero(
+          (priorRefundedByLine.get(retLine.invoice_line_id) ?? 0) +
+            retLine.refund_amount,
+          2
+        )
+      );
+      if (isUnrefunded) {
+        nonRefundedQtyByLine.set(
+          retLine.invoice_line_id,
+          roundAwayFromZero(
+            (nonRefundedQtyByLine.get(retLine.invoice_line_id) ?? 0) +
+              retLine.quantity_base,
+            4
+          )
+        );
+      }
+    }
+  }
+
+  const qtyByInvoiceLine = new Map<string, number>();
+  for (const retLine of record.createDto.lines) {
+    qtyByInvoiceLine.set(
+      retLine.invoice_line_id,
+      roundAwayFromZero(
+        (qtyByInvoiceLine.get(retLine.invoice_line_id) ?? 0) +
+          retLine.quantity_base,
+        4
+      )
+    );
+  }
+
+  let totalRefund = 0;
+  for (const [invoiceLineId, returnQtyForLine] of qtyByInvoiceLine.entries()) {
+    const invoiceLine = invoiceLinesById.get(invoiceLineId);
+    if (!invoiceLine || invoiceLine.quantity_base <= 0) {
+      continue;
+    }
+
+    const totalReturnedQty =
+      totalReturnedByLine.get(invoiceLineId) ?? returnQtyForLine;
+    const priorRefunded = priorRefundedByLine.get(invoiceLineId) ?? 0;
+    const allNonRefundedQty =
+      nonRefundedQtyByLine.get(invoiceLineId) ?? returnQtyForLine;
+    const otherUnrefundedQty = roundAwayFromZero(
+      Math.max(0, allNonRefundedQty - returnQtyForLine),
+      4
+    );
+
+    const refundableLineCap =
+      otherUnrefundedQty <= 1e-9
+        ? invoiceLine.line_total
+        : roundAwayFromZero(
+            invoiceLine.line_total *
+              ((invoiceLine.quantity_base - otherUnrefundedQty) /
+                invoiceLine.quantity_base),
+            2
+          );
+    const maxLineRefundRemaining = roundAwayFromZero(
+      Math.max(0, refundableLineCap - priorRefunded),
+      2
+    );
+
+    const rawLineRefund =
+      Math.abs(totalReturnedQty - invoiceLine.quantity_base) <= 1e-6 &&
+      otherUnrefundedQty <= 1e-9
+        ? maxLineRefundRemaining
+        : roundAwayFromZero(
+            (invoiceLine.line_total * returnQtyForLine) /
+              invoiceLine.quantity_base,
+            2
+          );
+
+    const clamped = Math.min(
+      Math.max(0, rawLineRefund),
+      maxLineRefundRemaining
+    );
+    totalRefund = roundAwayFromZero(totalRefund + clamped, 2);
+  }
+
+  return totalRefund;
 }
 
 // ---------------------------------------------------------------------------
@@ -1910,7 +2106,228 @@ export const salesHandlers = [
   }),
 
   // =========================================================================
-  // 8. GET /api/v1/sales-invoices/:id (Both runtimes, SalesReadAccess)
+  // 8. GET /api/v1/sales-invoices/summary (Both runtimes, SalesReadAccess)
+  //    MUST be registered BEFORE /api/v1/sales-invoices/:id
+  // =========================================================================
+  http.get('*/api/v1/sales-invoices/summary', ({ request }) => {
+    const auth = requireSalesReadAccess(request);
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const url = new URL(request.url);
+    const details: NormalizedApiErrorDetail[] = [];
+
+    const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
+    const invoiceNo = url.searchParams.get('invoice_no')?.trim() ?? '';
+    const rawPaymentStatus =
+      url.searchParams.get('payment_status')?.trim() ?? '';
+    const rawFromDate = url.searchParams.get('from_date')?.trim() ?? '';
+    const rawToDate = url.searchParams.get('to_date')?.trim() ?? '';
+
+    if (branchId && !isValidUuid(branchId)) {
+      details.push({
+        field: 'branch_id',
+        issue: 'branch_id must be a valid UUID.',
+      });
+    }
+
+    if (invoiceNo.length > 40) {
+      details.push({
+        field: 'invoice_no',
+        issue: 'Invoice number filter must be at most 40 characters.',
+      });
+    }
+
+    let paymentStatusFilter: SalesPaymentStatus | null = null;
+    if (rawPaymentStatus) {
+      if (isPaymentStatus(rawPaymentStatus)) {
+        paymentStatusFilter = rawPaymentStatus;
+      } else {
+        details.push({
+          field: 'payment_status',
+          issue:
+            'Payment status must be PAID, PARTIALLY_REFUNDED, or REFUNDED.',
+        });
+      }
+    }
+
+    let fromMs: number | null = null;
+    if (rawFromDate) {
+      fromMs = parseTimestampBoundary(rawFromDate);
+      if (fromMs === null) {
+        details.push({
+          field: 'from_date',
+          issue: 'from_date must be a valid date-time with a time zone.',
+        });
+      }
+    }
+
+    let toMs: number | null = null;
+    if (rawToDate) {
+      toMs = parseTimestampBoundary(rawToDate);
+      if (toMs === null) {
+        details.push({
+          field: 'to_date',
+          issue: 'to_date must be a valid date-time with a time zone.',
+        });
+      }
+    }
+
+    if (fromMs !== null && toMs !== null && fromMs > toMs) {
+      details.push({
+        field: 'from_date',
+        issue: 'from_date must be earlier than or equal to to_date.',
+      });
+    }
+
+    if (details.length > 0) {
+      return createErrorResponse(
+        422,
+        'VALIDATION_ERROR',
+        'Invalid sales invoices summary query parameters.',
+        'mock-trace-sales-invoices-summary-validation',
+        details
+      );
+    }
+
+    if (branchId && !isActorAuthorizedForBranch(auth.actor, branchId)) {
+      return forbiddenBranchResponse(branchId);
+    }
+
+    const normalizedInvoiceNo = invoiceNo.toLowerCase();
+    const matchingInvoices = dataset.invoices.filter((invoice) => {
+      if (!isActorAuthorizedForBranch(auth.actor, invoice.branch_id)) {
+        return false;
+      }
+      if (branchId && invoice.branch_id !== branchId) {
+        return false;
+      }
+      if (
+        normalizedInvoiceNo &&
+        !invoice.invoice_no.toLowerCase().includes(normalizedInvoiceNo)
+      ) {
+        return false;
+      }
+      if (
+        paymentStatusFilter !== null &&
+        invoice.payment_status !== paymentStatusFilter
+      ) {
+        return false;
+      }
+      const issuedMs = Date.parse(invoice.issued_at);
+      if (fromMs !== null && issuedMs < fromMs) {
+        return false;
+      }
+      if (toMs !== null && issuedMs > toMs) {
+        return false;
+      }
+      return true;
+    });
+
+    const matchingInvoiceIds = new Set(
+      matchingInvoices.map((invoice) => invoice.invoice_id)
+    );
+    const hasInvoiceSpecificFilter =
+      normalizedInvoiceNo.length > 0 || paymentStatusFilter !== null;
+
+    const invoicesById = new Map<string, SalesInvoice>(
+      dataset.invoices.map((invoice) => [invoice.invoice_id, invoice])
+    );
+
+    const matchingReturns = dataset.returns.filter((record) => {
+      const ret = record.createDto;
+      if (ret.status !== 'POSTED') {
+        return false;
+      }
+      if (!isActorAuthorizedForBranch(auth.actor, ret.branch_id)) {
+        return false;
+      }
+      if (branchId && ret.branch_id !== branchId) {
+        return false;
+      }
+      if (hasInvoiceSpecificFilter && !matchingInvoiceIds.has(ret.invoice_id)) {
+        return false;
+      }
+      const receivedMs = Date.parse(ret.received_at);
+      if (fromMs !== null && receivedMs < fromMs) {
+        return false;
+      }
+      if (toMs !== null && receivedMs > toMs) {
+        return false;
+      }
+      return true;
+    });
+
+    let grossSales = 0;
+    let totalSubtotal = 0;
+    let totalDiscount = 0;
+    let totalTax = 0;
+    let totalPaid = 0;
+    let totalRefunded = 0;
+
+    for (const invoice of matchingInvoices) {
+      grossSales += invoice.grand_total;
+      totalSubtotal += invoice.subtotal;
+      totalDiscount += invoice.discount_total;
+      totalTax += invoice.tax_total;
+      totalPaid += invoice.paid_amount;
+      totalRefunded += invoice.refunded_amount;
+    }
+
+    grossSales = roundAwayFromZero(grossSales, 2);
+    totalSubtotal = roundAwayFromZero(totalSubtotal, 2);
+    totalDiscount = roundAwayFromZero(totalDiscount, 2);
+    totalTax = roundAwayFromZero(totalTax, 2);
+    totalPaid = roundAwayFromZero(totalPaid, 2);
+    totalRefunded = roundAwayFromZero(totalRefunded, 2);
+    const netSales = roundAwayFromZero(grossSales - totalRefunded, 2);
+
+    let pendingRefundReturnsCount = 0;
+    let pendingRefundAmountRaw = 0;
+
+    for (const record of matchingReturns) {
+      if (record.createDto.refund_status !== 'NOT_REFUNDED') {
+        continue;
+      }
+      pendingRefundReturnsCount += 1;
+      const parentInvoice = invoicesById.get(record.createDto.invoice_id);
+      for (const retLine of record.createDto.lines) {
+        if (retLine.refund_amount > 0) {
+          pendingRefundAmountRaw += retLine.refund_amount;
+        } else if (parentInvoice) {
+          const invoiceLine = parentInvoice.lines.find(
+            (line) => line.invoice_line_id === retLine.invoice_line_id
+          );
+          if (invoiceLine && invoiceLine.quantity_base > 0) {
+            pendingRefundAmountRaw +=
+              (invoiceLine.line_total * retLine.quantity_base) /
+              invoiceLine.quantity_base;
+          }
+        }
+      }
+    }
+
+    const summary: SalesInvoicesSummary = {
+      currency_code: MOCK_CURRENCY_CODE,
+      invoice_count: matchingInvoices.length,
+      gross_sales: grossSales,
+      total_subtotal: totalSubtotal,
+      total_discount: totalDiscount,
+      total_tax: totalTax,
+      total_paid: totalPaid,
+      total_refunded: totalRefunded,
+      net_sales: netSales,
+      returns_count: matchingReturns.length,
+      pending_refund_returns_count: pendingRefundReturnsCount,
+      pending_refund_amount: roundAwayFromZero(pendingRefundAmountRaw, 2),
+    };
+
+    return HttpResponse.json(summary, { status: 200 });
+  }),
+
+  // =========================================================================
+  // 9. GET /api/v1/sales-invoices/:id (Both runtimes, SalesReadAccess)
   // =========================================================================
   http.get('*/api/v1/sales-invoices/:id', ({ params, request }) => {
     const auth = requireSalesReadAccess(request);
@@ -2001,13 +2418,15 @@ export const salesHandlers = [
 
     const details: NormalizedApiErrorDetail[] = [];
 
+    const rawReasonCode =
+      typeof body.reason_code === 'string' ? body.reason_code : '';
     const reasonCode = readTrimmedString(body.reason_code);
     if (!reasonCode) {
       details.push({
         field: 'reason_code',
         issue: 'Reason code is required.',
       });
-    } else if (reasonCode.length > 40) {
+    } else if (rawReasonCode.length > 40 || reasonCode.length > 40) {
       details.push({
         field: 'reason_code',
         issue: 'Reason code must be at most 40 characters.',
@@ -2131,8 +2550,16 @@ export const salesHandlers = [
         }
 
         const invoiceLineId = readTrimmedString(rawLine.invoice_line_id);
-        const qtyBase = rawLine.quantity_base;
+        const rawQtyBase = rawLine.quantity_base;
+        const rawEnteredUomId = rawLine.entered_uom_id;
+        const rawEnteredQty = rawLine.entered_qty;
         const disposition = rawLine.disposition;
+
+        const hasQtyBase = rawQtyBase !== undefined && rawQtyBase !== null;
+        const hasEnteredUom =
+          rawEnteredUomId !== undefined && rawEnteredUomId !== null;
+        const hasEnteredQty =
+          rawEnteredQty !== undefined && rawEnteredQty !== null;
 
         let lineValid = true;
         const invoiceLine = invoice.lines.find(
@@ -2145,13 +2572,82 @@ export const salesHandlers = [
           });
           lineValid = false;
         }
-        if (!isFiniteNumber(qtyBase) || qtyBase <= 0) {
+
+        let qtyBase: number | null = null;
+        if (hasQtyBase && (hasEnteredUom || hasEnteredQty)) {
+          details.push({
+            field: `${prefix}.quantity_base`,
+            issue:
+              'Specify either quantity_base or entered_uom_id with entered_qty, not both.',
+          });
+          lineValid = false;
+        } else if (hasQtyBase) {
+          if (!isFiniteNumber(rawQtyBase) || rawQtyBase <= 0) {
+            details.push({
+              field: `${prefix}.quantity_base`,
+              issue: 'Quantity base must be a finite number greater than 0.',
+            });
+            lineValid = false;
+          } else {
+            qtyBase = rawQtyBase;
+          }
+        } else if (hasEnteredUom || hasEnteredQty) {
+          const enteredUomId = readTrimmedString(rawEnteredUomId);
+          if (!enteredUomId) {
+            details.push({
+              field: `${prefix}.entered_uom_id`,
+              issue:
+                'Entered UOM ID is required when returning by entered unit.',
+            });
+            lineValid = false;
+          }
+          if (
+            !isFiniteNumber(rawEnteredQty) ||
+            rawEnteredQty <= 0 ||
+            !Number.isInteger(rawEnteredQty)
+          ) {
+            details.push({
+              field: `${prefix}.entered_qty`,
+              issue: 'Entered quantity must be a positive integer.',
+            });
+            lineValid = false;
+          }
+          if (
+            lineValid &&
+            invoiceLine &&
+            enteredUomId &&
+            isFiniteNumber(rawEnteredQty)
+          ) {
+            const { uom } = resolveCatalogProductAndUom(
+              invoiceLine.product_id,
+              enteredUomId
+            );
+            if (
+              !uom ||
+              (!uom.is_active &&
+                uom.product_uom_id !== invoiceLine.product_uom_id)
+            ) {
+              details.push({
+                field: `${prefix}.entered_uom_id`,
+                issue:
+                  'Entered UOM must belong to the invoice line product and be active (or match the originally sold UOM).',
+              });
+              lineValid = false;
+            } else {
+              qtyBase = roundAwayFromZero(
+                rawEnteredQty * uom.conversion_to_base,
+                4
+              );
+            }
+          }
+        } else {
           details.push({
             field: `${prefix}.quantity_base`,
             issue: 'Quantity base must be a finite number greater than 0.',
           });
           lineValid = false;
         }
+
         if (!isSalesReturnDisposition(disposition)) {
           details.push({
             field: `${prefix}.disposition`,
@@ -2163,7 +2659,7 @@ export const salesHandlers = [
         if (
           !lineValid ||
           !invoiceLine ||
-          !isFiniteNumber(qtyBase) ||
+          qtyBase === null ||
           !isSalesReturnDisposition(disposition)
         ) {
           continue;
@@ -2699,7 +3195,61 @@ export const salesHandlers = [
   }),
 
   // =========================================================================
-  // 11. GET /api/v1/sales-returns/:id (Both runtimes, SalesReadAccess)
+  // 12. GET /api/v1/sales-returns/eligible-approvers (Both runtimes, SalesReadAccess)
+  //     MUST be registered BEFORE /api/v1/sales-returns/:id
+  // =========================================================================
+  http.get('*/api/v1/sales-returns/eligible-approvers', ({ request }) => {
+    const auth = requireSalesReadAccess(request);
+    if (!auth.ok) {
+      return auth.response;
+    }
+
+    const url = new URL(request.url);
+    const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
+    if (!branchId || !isValidUuid(branchId)) {
+      return createErrorResponse(
+        422,
+        'VALIDATION_ERROR',
+        'Invalid eligible approvers query parameters.',
+        'mock-trace-sales-return-approvers-validation',
+        [
+          {
+            field: 'branch_id',
+            issue: 'A valid branch_id UUID is required.',
+          },
+        ]
+      );
+    }
+
+    if (!isActorAuthorizedForBranch(auth.actor, branchId)) {
+      return forbiddenBranchResponse(branchId);
+    }
+
+    const eligible: EligibleReturnApprover[] = MOCK_SALES_EMPLOYEES.filter(
+      (employee) =>
+        employee.is_active &&
+        (employee.role === 'Admin' || employee.role === 'Pharmacist') &&
+        (employee.branch_scope === 'ALL' ||
+          employee.branch_ids.includes(branchId)) &&
+        employee.employee_id !== auth.actor.employee_id
+    )
+      .sort(
+        (left, right) =>
+          left.full_name.localeCompare(right.full_name) ||
+          left.employee_id.localeCompare(right.employee_id)
+      )
+      .map((employee) => ({
+        employee_id: employee.employee_id,
+        full_name: employee.full_name,
+        role: employee.role,
+        job_title: resolveEmployeeJobTitle(employee),
+      }));
+
+    return HttpResponse.json(eligible, { status: 200 });
+  }),
+
+  // =========================================================================
+  // 13. GET /api/v1/sales-returns/:id (Both runtimes, SalesReadAccess)
   // =========================================================================
   http.get('*/api/v1/sales-returns/:id', ({ params, request }) => {
     const auth = requireSalesReadAccess(request);
@@ -2728,4 +3278,256 @@ export const salesHandlers = [
       status: 200,
     });
   }),
+
+  // =========================================================================
+  // 14. POST /api/v1/sales-returns/:id/refund (BranchLocal only, SalesReturnWriteAccess)
+  // =========================================================================
+  http.post(
+    '*/api/v1/sales-returns/:id/refund',
+    async ({ params, request }) => {
+      const runtimeError = checkBranchLocalWriteRuntime();
+      if (runtimeError) {
+        return runtimeError;
+      }
+
+      const auth = requireSalesReturnWriteAccess(request);
+      if (!auth.ok) {
+        return auth.response;
+      }
+
+      const rawText = await request.text();
+      let body: Record<string, unknown> = {};
+      if (rawText.trim().length > 0) {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(rawText);
+        } catch {
+          return createErrorResponse(
+            400,
+            'MALFORMED_REQUEST',
+            'Settle refund request body must be valid JSON.',
+            'mock-trace-sales-return-refund-malformed'
+          );
+        }
+        if (!isPlainRecord(parsed)) {
+          return createErrorResponse(
+            400,
+            'MALFORMED_REQUEST',
+            'Settle refund request body must be a JSON object.',
+            'mock-trace-sales-return-refund-malformed'
+          );
+        }
+        body = parsed;
+      }
+
+      const idempotency = parseIdempotencyKey(request, body);
+      if (!idempotency.ok) {
+        return idempotency.response;
+      }
+
+      const id = typeof params.id === 'string' ? params.id : '';
+      const recordIndex = dataset.returns.findIndex(
+        (item) => item.createDto.return_id === id
+      );
+      const record =
+        recordIndex >= 0 ? dataset.returns[recordIndex] : undefined;
+      if (!record) {
+        return createErrorResponse(
+          404,
+          'NOT_FOUND',
+          'Sales return was not found.',
+          'mock-trace-sales-return-not-found'
+        );
+      }
+
+      if (!isActorAuthorizedForBranch(auth.actor, record.createDto.branch_id)) {
+        return forbiddenBranchResponse(record.createDto.branch_id);
+      }
+
+      const replay = checkIdempotencyReplay(idempotency.value);
+      if (replay) {
+        return replay;
+      }
+
+      const details: NormalizedApiErrorDetail[] = [];
+
+      if (
+        body.refund_method !== undefined &&
+        !isPaymentMethod(body.refund_method)
+      ) {
+        details.push({
+          field: 'refund_method',
+          issue: 'Refund method must be CASH.',
+        });
+      }
+
+      if (body.note !== undefined && body.note !== null) {
+        if (typeof body.note !== 'string') {
+          details.push({
+            field: 'note',
+            issue: 'Note must be a string or null.',
+          });
+        } else if (body.note.length > 500) {
+          details.push({
+            field: 'note',
+            issue: 'Note must be at most 500 characters.',
+          });
+        }
+      }
+
+      if (details.length > 0) {
+        return createErrorResponse(
+          422,
+          'VALIDATION_ERROR',
+          'Deferred refund settlement validation failed.',
+          'mock-trace-sales-return-refund-validation',
+          details
+        );
+      }
+
+      if (
+        record.createDto.status !== 'POSTED' ||
+        record.createDto.refund_status !== 'NOT_REFUNDED'
+      ) {
+        return createErrorResponse(
+          409,
+          'INVALID_STATE_TRANSITION',
+          'Deferred refund settlement is only allowed for POSTED returns with NOT_REFUNDED status.',
+          'mock-trace-sales-return-refund-invalid-state'
+        );
+      }
+
+      const invoiceIndex = dataset.invoices.findIndex(
+        (item) => item.invoice_id === record.createDto.invoice_id
+      );
+      const invoice =
+        invoiceIndex >= 0 ? dataset.invoices[invoiceIndex] : undefined;
+      if (!invoice) {
+        return createErrorResponse(
+          404,
+          'NOT_FOUND',
+          'Parent sales invoice was not found.',
+          'mock-trace-sales-return-refund-invoice-not-found'
+        );
+      }
+
+      if (invoice.status !== 'ISSUED') {
+        return createErrorResponse(
+          409,
+          'INVALID_STATE_TRANSITION',
+          'Parent invoice must be ISSUED to settle a refund.',
+          'mock-trace-sales-return-refund-invoice-state'
+        );
+      }
+
+      const rawDeferredAmount = computeAuthoritativeDeferredRefundAmount(
+        record,
+        invoice
+      );
+      const maxInvoiceRefundable = roundAwayFromZero(
+        Math.max(0, invoice.paid_amount - invoice.refunded_amount),
+        2
+      );
+      const settledAmount = roundAwayFromZero(
+        Math.min(rawDeferredAmount, maxInvoiceRefundable),
+        2
+      );
+
+      if (settledAmount <= 0) {
+        return createErrorResponse(
+          422,
+          'VALIDATION_ERROR',
+          'Sales return has no remaining refundable balance.',
+          'mock-trace-sales-return-refund-zero-balance',
+          [
+            {
+              field: 'return_id',
+              issue: 'Sales return has no remaining refundable balance.',
+            },
+          ]
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const refundId = nextUuid('ffff');
+      const processedByName = resolveEmployeeDisplayName(
+        auth.actor.employee_id
+      );
+
+      const refundDto: SalesRefund = {
+        refund_id: refundId,
+        sales_return_id: record.createDto.return_id,
+        invoice_id: invoice.invoice_id,
+        branch_id: record.createDto.branch_id,
+        processed_by_employee_id: auth.actor.employee_id,
+        amount: settledAmount,
+        method: 'CASH',
+        idempotency_key: idempotency.value.effectiveKey,
+        refunded_at: nowIso,
+      };
+
+      const detailRefundEntry: SalesReturnRefundSummary = {
+        refund_id: refundId,
+        processed_by_employee_id: auth.actor.employee_id,
+        processed_by_employee_name: processedByName,
+        amount: settledAmount,
+        method: 'CASH',
+        refunded_at: nowIso,
+      };
+
+      const invoiceRefundEntry: SalesInvoiceRefundSummary = {
+        refund_id: refundId,
+        sales_return_id: record.createDto.return_id,
+        processed_by_employee_id: auth.actor.employee_id,
+        processed_by_employee_name: processedByName,
+        amount: settledAmount,
+        method: 'CASH',
+        refunded_at: nowIso,
+      };
+
+      const updatedCreateDto: SalesReturn = {
+        ...record.createDto,
+        refund_amount: settledAmount,
+        refund_status: 'REFUNDED',
+        refund: refundDto,
+      };
+
+      const updatedDetailDto: SalesReturnDetail = {
+        ...record.detailDto,
+        refund_amount: settledAmount,
+        refund_status: 'REFUNDED',
+        refunds: [...record.detailDto.refunds, detailRefundEntry],
+      };
+
+      dataset.returns = dataset.returns.map((item, idx) =>
+        idx === recordIndex
+          ? { createDto: updatedCreateDto, detailDto: updatedDetailDto }
+          : item
+      );
+
+      const nextRefundedAmount = roundAwayFromZero(
+        invoice.refunded_amount + settledAmount,
+        2
+      );
+      const nextPaymentStatus: SalesPaymentStatus =
+        nextRefundedAmount + 1e-6 >= invoice.paid_amount
+          ? 'REFUNDED'
+          : 'PARTIALLY_REFUNDED';
+
+      const updatedInvoice: SalesInvoice = {
+        ...invoice,
+        refunded_amount: nextRefundedAmount,
+        payment_status: nextPaymentStatus,
+        refunds: [...invoice.refunds, invoiceRefundEntry],
+      };
+      dataset.invoices = dataset.invoices.map((item, idx) =>
+        idx === invoiceIndex ? updatedInvoice : item
+      );
+
+      storeIdempotencyResponse(idempotency.value, 200, updatedCreateDto);
+      return HttpResponse.json(cloneSalesReturn(updatedCreateDto), {
+        status: 200,
+      });
+    }
+  ),
 ];

@@ -1,0 +1,60 @@
+import { Card } from '../../../components/ui/Card';
+import { Skeleton } from '../../../components/ui/Skeleton';
+
+const SALES_SLOTS = [1, 2, 3] as const;
+const ALERT_SLOTS = [1, 2, 3, 4] as const;
+const OPS_SLOTS = [1, 2, 3] as const;
+
+/**
+ * Initial loading placeholder for the live dashboard overview (`DESIGN.md` §4).
+ * Rendered only after `useDelayedLoading(150ms)` to avoid flashing on fast responses.
+ */
+export function DashboardLoadingSkeleton() {
+  return (
+    <div
+      role="status"
+      aria-busy="true"
+      aria-label="Loading workspace overview"
+      className="flex flex-col gap-6"
+    >
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-4 w-32" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {SALES_SLOTS.map((slot) => (
+            <Card key={`sales-skeleton-${slot}`} className="p-4">
+              <Skeleton className="h-3.5 w-28" />
+              <Skeleton className="mt-3 h-7 w-32" />
+              <Skeleton className="mt-2 h-3 w-44" />
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-4 w-28" />
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {ALERT_SLOTS.map((slot) => (
+            <Card key={`alert-skeleton-${slot}`} className="p-4">
+              <Skeleton className="h-3.5 w-24" />
+              <Skeleton className="mt-3 h-7 w-16" />
+              <Skeleton className="mt-2 h-3 w-36" />
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-4 w-40" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {OPS_SLOTS.map((slot) => (
+            <Card key={`ops-skeleton-${slot}`} className="p-4">
+              <Skeleton className="h-3.5 w-32" />
+              <Skeleton className="mt-3 h-7 w-20" />
+              <Skeleton className="mt-2 h-3 w-40" />
+            </Card>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

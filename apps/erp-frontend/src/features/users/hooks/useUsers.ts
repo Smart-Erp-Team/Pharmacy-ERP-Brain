@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import {
+  keepPreviousData,
   useMutation,
   useQueries,
   useQuery,
@@ -40,6 +41,7 @@ export function useUsersQuery(
   return useQuery({
     queryKey: usersKeys.list(params),
     queryFn: () => listUsers(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }

@@ -11,7 +11,7 @@ import {
 } from 'vitest';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
 import {
@@ -25,8 +25,10 @@ import {
   resetMockEmployees,
 } from '../../../mocks/employeeHandlers';
 import { useAuthStore } from '../../../stores/authStore';
+import { USERS_QUERY_KEY } from '../../../lib/usersCache';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser } from '../../../types/api';
+import { getTodayIsoDate } from '../schemas/employeeSchema';
 import { EmployeesPage } from './EmployeesPage';
 
 const ADMIN_CLOUD_USER: CurrentUser = {
@@ -74,6 +76,7 @@ afterEach(() => {
   setSignedInUser(null);
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 afterAll(() => server.close());
 
@@ -100,7 +103,15 @@ describe('EmployeesPage', () => {
 
     renderWithProviders(<EmployeesPage />);
 
-    const loadingRegion = screen.getByRole('status', {
+    // Fast (<150ms) initial load suppresses the skeleton and avoids empty-state/pagination flashes
+    expect(
+      screen.queryByRole('status', { name: 'Loading employees' })
+    ).toBeNull();
+    expect(screen.queryByText(/No employees/i)).toBeNull();
+    expect(screen.queryByText(/Showing /)).toBeNull();
+
+    // Once initial loading exceeds the 150ms threshold, the accessible skeleton appears
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading employees',
     });
     expect(loadingRegion).toBeDefined();
@@ -175,22 +186,22 @@ describe('EmployeesPage', () => {
     await user.type(searchInput, 'mona.adel@medcare.test');
     await waitFor(() => {
       expect(screen.queryByText('Omar Khaled')).toBeNull();
+      expect(screen.getByText('Mona Adel')).toBeDefined();
     });
-    expect(screen.getByText('Mona Adel')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'EMP-004');
     await waitFor(() => {
       expect(screen.queryByText('Mona Adel')).toBeNull();
+      expect(screen.getByText('Salma Nabil')).toBeDefined();
     });
-    expect(screen.getByText('Salma Nabil')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'Dispensing Pharmacist');
     await waitFor(() => {
       expect(screen.queryByText('Salma Nabil')).toBeNull();
+      expect(screen.getByText('Karim Hassan')).toBeDefined();
     });
-    expect(screen.getByText('Karim Hassan')).toBeDefined();
 
     await user.clear(searchInput);
     await user.type(searchInput, 'NoSuchEmployee');
@@ -406,7 +417,7 @@ describe('EmployeesPage', () => {
     expect(screen.queryByText(/Validation failed on server/i)).toBeNull();
   });
 
-  it('edits employee with locked branch_id/employee_no/hired_on, visible is_active toggle, !isDirty guard, mutable-only PATCH, and stable Idempotency-Key', async () => {
+  it('edits employee on Cloud with editable branch_id, locked employee_no/hired_on, transfer note, !isDirty guard, mutable-only PATCH when branch unchanged, and stable Idempotency-Key', async () => {
     const user = userEvent.setup();
     const seenKeys: Array<string | null> = [];
     const seenBodies: Array<Record<string, unknown>> = [];
@@ -455,9 +466,14 @@ describe('EmployeesPage', () => {
     const branchSelect = within(dialog).getByLabelText('Home branch');
     const empNoInput = within(dialog).getByLabelText('Employee number');
     const hireDateInput = within(dialog).getByLabelText('Hire date');
-    expect(branchSelect.hasAttribute('disabled')).toBe(true);
+    expect(branchSelect.hasAttribute('disabled')).toBe(false);
     expect(empNoInput.hasAttribute('disabled')).toBe(true);
     expect(hireDateInput.hasAttribute('disabled')).toBe(true);
+    expect(
+      within(dialog).getByText(
+        "Transferring home branch automatically updates the linked user's branch assignment and signs them out."
+      )
+    ).toBeDefined();
 
     const activeSwitch = within(dialog).getByRole('switch', {
       name: 'Active employee',
@@ -494,7 +510,7 @@ describe('EmployeesPage', () => {
     expect('hired_on' in (seenBodies[0] ?? {})).toBe(false);
   });
 
-  it('toggles employee active status softly without deleting', async () => {
+  it('toggles employee active status softly after explicit deactivation confirmation without deleting', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EmployeesPage />);
     await screen.findByText('Omar Khaled');
@@ -503,6 +519,17 @@ describe('EmployeesPage', () => {
       screen.getByRole('switch', {
         name: 'Toggle status for Omar Khaled',
       })
+    );
+
+    const confirmDialog = screen.getByRole('dialog');
+    expect(
+      within(confirmDialog).getByText(
+        'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
+      )
+    ).toBeDefined();
+
+    await user.click(
+      within(confirmDialog).getByRole('button', { name: 'Deactivate employee' })
     );
 
     await waitFor(() => {
@@ -597,6 +624,119 @@ describe('EmployeesPage', () => {
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(screen.getByText('Showing 1–1 of 1')).toBeDefined();
     expect(screen.getByText('Page 1')).toBeDefined();
+  });
+
+  it('debounces rapid employee search typing from page 2 into a single page=1 request and resets immediately when cleared', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+    const seenRequests: Array<{
+      page: string | null;
+      branchId: string | null;
+      includeInactive: string | null;
+      search: string | null;
+    }> = [];
+
+    server.use(
+      http.get('*/api/v1/employees', ({ request }) => {
+        const searchParams = new URL(request.url).searchParams;
+        const pageParam = searchParams.get('page');
+        const branchIdParam = searchParams.get('branch_id');
+        const includeInactiveParam = searchParams.get('include_inactive');
+        const searchParam = searchParams.get('search');
+        seenRequests.push({
+          page: pageParam,
+          branchId: branchIdParam,
+          includeInactive: includeInactiveParam,
+          search: searchParam,
+        });
+
+        if (searchParam === 'Mona') {
+          return HttpResponse.json({
+            items: [INITIAL_EMPLOYEES[1]],
+            page: 1,
+            page_size: 25,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+
+        if (pageParam === '2') {
+          return HttpResponse.json({
+            items: [
+              {
+                ...INITIAL_EMPLOYEES[1],
+                employee_id: '11111111-3333-4111-8111-000000000026',
+                employee_no: 'EMP-026',
+                full_name: 'Rana Gamal',
+              },
+            ],
+            page: 2,
+            page_size: 25,
+            total_count: 26,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [INITIAL_EMPLOYEES[0]],
+          page: 1,
+          page_size: 25,
+          total_count: 26,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    renderWithProviders(<EmployeesPage />);
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Page 2')).toBeDefined();
+
+    seenRequests.length = 0;
+
+    const searchInput = screen.getByLabelText('Search employees');
+    if (!(searchInput instanceof HTMLInputElement)) {
+      throw new Error('Expected Search employees input element');
+    }
+
+    await user.type(searchInput, 'Mona');
+    expect(searchInput.value).toBe('Mona');
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(200);
+    });
+    expect(seenRequests).toHaveLength(0);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(110);
+    });
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        branchId: null,
+        includeInactive: 'false',
+        search: 'Mona',
+      },
+    ]);
+
+    seenRequests.length = 0;
+
+    await user.clear(searchInput);
+    expect(searchInput.value).toBe('');
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(seenRequests).toEqual([
+      {
+        page: '1',
+        branchId: null,
+        includeInactive: 'false',
+        search: null,
+      },
+    ]);
   });
 
   it('locks submit and close controls while create mutation is pending (prevents double submission)', async () => {
@@ -783,7 +923,7 @@ describe('EmployeesPage', () => {
       )
     ).toBeDefined();
     expect(within(dialog).queryByText('Branches unavailable')).toBeNull();
-    expect(branchSelect.disabled).toBe(true);
+    expect(branchSelect.disabled).toBe(false);
     expect(branchSelect.value).toBe(MOCK_BRANCH_IDS.ALEXANDRIA);
   });
 
@@ -806,5 +946,421 @@ describe('EmployeesPage', () => {
     expect(screen.queryByRole('switch')).toBeNull();
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
+  });
+
+  it('keeps previous rows and empty state mounted without skeleton flash during slow searches, and delays aria-busy past 150ms', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({
+        advanceTimers: (ms) => vi.advanceTimersByTime(ms),
+      });
+
+      let releaseSearch: (() => void) | null = null;
+      let gatedSearch: string | null = null;
+      let sawGatedRequest = false;
+
+      server.use(
+        http.get('*/api/v1/employees', async ({ request }) => {
+          const url = new URL(request.url);
+          const search = url.searchParams.get('search');
+          if (gatedSearch !== null && search === gatedSearch) {
+            sawGatedRequest = true;
+            await new Promise<void>((resolve) => {
+              releaseSearch = resolve;
+            });
+            return HttpResponse.json({
+              items: [],
+              page: 1,
+              page_size: 25,
+              total_count: 0,
+              next_cursor: null,
+            });
+          }
+          return undefined;
+        })
+      );
+
+      renderWithProviders(<EmployeesPage />);
+      expect(await screen.findByText('Omar Khaled')).toBeDefined();
+
+      const searchInput = screen.getByLabelText('Search employees');
+      gatedSearch = 'omd';
+      await user.type(searchInput, 'omd');
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawGatedRequest).toBe(true);
+      });
+
+      // Previous rows remain mounted with zero skeleton flash and no premature aria-busy (<150ms)
+      expect(screen.getByText('Omar Khaled')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+      expect(
+        screen
+          .getByRole('table')
+          .parentElement?.parentElement?.getAttribute('aria-busy')
+      ).toBeNull();
+
+      // After 150ms, subtle updating cue activates while keeping rows mounted
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(160);
+      });
+      expect(screen.getByText('Omar Khaled')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+      expect(
+        screen
+          .getByRole('table')
+          .parentElement?.parentElement?.getAttribute('aria-busy')
+      ).toBe('true');
+
+      // Resolving the search swaps cleanly to EmptyState without any skeleton in between
+      await act(async () => {
+        releaseSearch?.();
+      });
+      expect(
+        await screen.findByText('No employees match your filters')
+      ).toBeDefined();
+
+      // Typing another slow character from EmptyState keeps EmptyState mounted with zero skeleton flash
+      sawGatedRequest = false;
+      releaseSearch = null;
+      gatedSearch = 'omdd';
+      await user.type(searchInput, 'd');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(310);
+      });
+      await waitFor(() => {
+        expect(sawGatedRequest).toBe(true);
+      });
+      expect(screen.getByText('No employees match your filters')).toBeDefined();
+      expect(
+        screen.queryByRole('status', { name: 'Loading employees' })
+      ).toBeNull();
+
+      await act(async () => {
+        releaseSearch?.();
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('transfers home branch on Cloud Edit, filters accessible active branches, sends branch_id in PATCH, and invalidates users queries', async () => {
+    const user = userEvent.setup();
+    const patchBodies: Array<Record<string, unknown>> = [];
+
+    server.events.on('request:start', async ({ request }) => {
+      const url = new URL(request.url);
+      if (
+        request.method === 'PATCH' &&
+        url.pathname.includes('/api/v1/employees/')
+      ) {
+        const body: unknown = await request
+          .clone()
+          .json()
+          .catch(() => null);
+        if (isRecord(body)) {
+          patchBodies.push(body);
+        }
+      }
+    });
+
+    const { queryClient } = renderWithProviders(<EmployeesPage />);
+    queryClient.setQueryData([...USERS_QUERY_KEY, 'list', {}], { items: [] });
+
+    await screen.findByText('Omar Khaled');
+    const omarRow = screen.getByText('Omar Khaled').closest('tr');
+    if (!omarRow) {
+      throw new Error('Expected Omar Khaled row');
+    }
+    await user.click(within(omarRow).getByRole('button', { name: 'Edit' }));
+
+    const dialog = screen.getByRole('dialog');
+    const branchSelect = within(dialog).getByLabelText('Home branch');
+    expect(within(branchSelect).getByText(/MED-DT/i)).toBeDefined();
+    expect(within(branchSelect).getByText(/MED-ALX/i)).toBeDefined();
+    expect(within(branchSelect).queryByText(/MED-GZ/i)).toBeNull();
+    expect(
+      within(dialog).getByText(
+        "Transferring home branch automatically updates the linked user's branch assignment and signs them out."
+      )
+    ).toBeDefined();
+
+    await user.selectOptions(branchSelect, MOCK_BRANCH_IDS.ALEXANDRIA);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Save changes' })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(patchBodies).toHaveLength(1);
+    expect(patchBodies[0]?.branch_id).toBe(MOCK_BRANCH_IDS.ALEXANDRIA);
+    expect(
+      queryClient.getQueryState([...USERS_QUERY_KEY, 'list', {}])?.isInvalidated
+    ).toBe(true);
+
+    const updatedRow = screen.getByText('Omar Khaled').closest('tr');
+    if (!updatedRow) {
+      throw new Error('Expected updated Omar Khaled row');
+    }
+    expect(
+      within(updatedRow).getByText('MED-ALX — MedCare - Alexandria Corniche')
+    ).toBeDefined();
+  });
+
+  it('restricts Edit Home branch options to branches accessible by an ASSIGNED Admin', async () => {
+    const user = userEvent.setup();
+    setSignedInUser({
+      ...ADMIN_CLOUD_USER,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+    });
+
+    renderWithProviders(<EmployeesPage />);
+    await screen.findByText('Omar Khaled');
+
+    const omarRow = screen.getByText('Omar Khaled').closest('tr');
+    if (!omarRow) {
+      throw new Error('Expected Omar Khaled row');
+    }
+    await user.click(within(omarRow).getByRole('button', { name: 'Edit' }));
+
+    const dialog = screen.getByRole('dialog');
+    const branchSelect = within(dialog).getByLabelText('Home branch');
+    expect(within(branchSelect).getByText(/MED-DT/i)).toBeDefined();
+    expect(within(branchSelect).queryByText(/MED-ALX/i)).toBeNull();
+    expect(within(branchSelect).queryByText(/MED-GZ/i)).toBeNull();
+  });
+
+  it('requires confirmation before deactivating via table toggle or Edit modal, cancels cleanly, and invalidates users queries on confirm', async () => {
+    const user = userEvent.setup();
+    const patchBodies: Array<Record<string, unknown>> = [];
+
+    server.events.on('request:start', async ({ request }) => {
+      const url = new URL(request.url);
+      if (
+        request.method === 'PATCH' &&
+        url.pathname.includes('/api/v1/employees/')
+      ) {
+        const body: unknown = await request
+          .clone()
+          .json()
+          .catch(() => null);
+        if (isRecord(body)) {
+          patchBodies.push(body);
+        }
+      }
+    });
+
+    const { queryClient } = renderWithProviders(<EmployeesPage />);
+    queryClient.setQueryData([...USERS_QUERY_KEY, 'list', {}], { items: [] });
+
+    await screen.findByText('Omar Khaled');
+
+    // Table quick-toggle cancel does NOT send PATCH
+    await user.click(
+      screen.getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+    );
+    const tableConfirm = screen.getByRole('dialog');
+    expect(
+      within(tableConfirm).getByText(
+        'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
+      )
+    ).toBeDefined();
+    expect(patchBodies).toHaveLength(0);
+
+    await user.click(
+      within(tableConfirm).getByRole('button', { name: 'Cancel' })
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(patchBodies).toHaveLength(0);
+
+    // Edit modal: toggle is_active false -> Save changes opens confirm -> Cancel preserves edits -> Confirm sends PATCH
+    const monaRow = screen.getByText('Mona Adel').closest('tr');
+    if (!monaRow) {
+      throw new Error('Expected Mona Adel row');
+    }
+    await user.click(within(monaRow).getByRole('button', { name: 'Edit' }));
+
+    const editDialog = screen.getByRole('dialog');
+    const jobTitleInput = within(editDialog).getByLabelText('Job title');
+    await user.clear(jobTitleInput);
+    await user.type(jobTitleInput, 'Lead Clinical Pharmacist');
+    await user.click(
+      within(editDialog).getByRole('switch', { name: 'Active employee' })
+    );
+    await user.click(
+      within(editDialog).getByRole('button', { name: 'Save changes' })
+    );
+
+    expect(patchBodies).toHaveLength(0);
+    const modalConfirm = screen.getByRole('dialog');
+    expect(
+      within(modalConfirm).getByText(
+        'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
+      )
+    ).toBeDefined();
+
+    await user.click(
+      within(modalConfirm).getByRole('button', { name: 'Cancel' })
+    );
+    expect(patchBodies).toHaveLength(0);
+
+    const reopenedEdit = screen.getByRole('dialog');
+    const preservedJobTitle = within(reopenedEdit).getByLabelText('Job title');
+    if (!(preservedJobTitle instanceof HTMLInputElement)) {
+      throw new Error('Expected Job title input element');
+    }
+    expect(preservedJobTitle.value).toBe('Lead Clinical Pharmacist');
+
+    await user.click(
+      within(reopenedEdit).getByRole('button', { name: 'Save changes' })
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Deactivate employee',
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(patchBodies).toHaveLength(1);
+    expect(patchBodies[0]?.is_active).toBe(false);
+    expect(patchBodies[0]?.job_title).toBe('Lead Clinical Pharmacist');
+    expect(
+      queryClient.getQueryState([...USERS_QUERY_KEY, 'list', {}])?.isInvalidated
+    ).toBe(true);
+  });
+
+  it('shows non-auto-re-enable login reminder when re-activating an inactive employee', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<EmployeesPage />);
+    await screen.findByText('Omar Khaled');
+
+    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    expect(await screen.findByText('Salma Nabil')).toBeDefined();
+
+    const salmaRow = screen.getByText('Salma Nabil').closest('tr');
+    if (!salmaRow) {
+      throw new Error('Expected Salma Nabil row');
+    }
+    await user.click(within(salmaRow).getByRole('button', { name: 'Edit' }));
+
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('switch', { name: 'Active employee' })
+    );
+    expect(
+      within(dialog).getByText(
+        /not automatically re-enable their linked login account/i
+      )
+    ).toBeDefined();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Save changes' })
+    );
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+    expect(
+      await screen.findByText(
+        /reactivated\. Linked login account is not automatically re-enabled/i
+      )
+    ).toBeDefined();
+  });
+
+  it('sets max={today} on hired_on and surfaces client/server future date validation on hired_on', async () => {
+    const user = userEvent.setup();
+    let postCount = 0;
+
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (
+        request.method === 'POST' &&
+        url.pathname.endsWith('/api/v1/employees')
+      ) {
+        postCount += 1;
+      }
+    });
+
+    renderWithProviders(<EmployeesPage />);
+    await screen.findByText('Omar Khaled');
+
+    await user.click(screen.getByRole('button', { name: 'Add employee' }));
+    const dialog = screen.getByRole('dialog');
+    const hireDateInput = within(dialog).getByLabelText('Hire date');
+    const today = getTodayIsoDate();
+    expect(hireDateInput.getAttribute('max')).toBe(today);
+
+    const tomorrowDate = new Date();
+    tomorrowDate.setDate(tomorrowDate.getDate() + 1);
+    const tomorrow = getTodayIsoDate(tomorrowDate);
+
+    await user.selectOptions(
+      within(dialog).getByLabelText('Home branch'),
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    await user.type(
+      within(dialog).getByLabelText('Employee number'),
+      'EMP-091'
+    );
+    await user.type(within(dialog).getByLabelText('Full name'), 'Future Staff');
+    await user.type(within(dialog).getByLabelText('Job title'), 'Pharmacist');
+    await user.type(hireDateInput, tomorrow);
+    await user.type(
+      within(dialog).getByLabelText('Address line 1'),
+      '10 Nile St'
+    );
+    await user.type(within(dialog).getByLabelText('City'), 'Cairo');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Create employee' })
+    );
+    expect(
+      await within(dialog).findByText('Hire date cannot be in the future.')
+    ).toBeDefined();
+    expect(postCount).toBe(0);
+
+    // Server 422 hired_on error also maps onto Hire date field
+    server.use(
+      http.post('*/api/v1/employees', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Invalid employee details.',
+              trace_id: 'trace-emp-future-date',
+              details: [
+                {
+                  field: 'hired_on',
+                  issue: 'Hire date cannot be in the future.',
+                },
+              ],
+            },
+          },
+          { status: 422 }
+        )
+      )
+    );
+
+    await user.clear(hireDateInput);
+    await user.type(hireDateInput, today);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Create employee' })
+    );
+
+    expect(
+      await within(dialog).findByText('Hire date cannot be in the future.')
+    ).toBeDefined();
+    expect(postCount).toBe(1);
   });
 });

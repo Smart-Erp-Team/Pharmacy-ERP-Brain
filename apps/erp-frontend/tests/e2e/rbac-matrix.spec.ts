@@ -7,7 +7,7 @@ import {
 } from './helpers/session.ts';
 
 test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
-  test('1) Admin+Cloud+ALL sees full nav (incl. Cloud Branch Enrollment) and write UI', async ({
+  test('1) Admin+Cloud+ALL sees full nav (without Branch Enrollment) and write UI', async ({
     page,
   }) => {
     const errors = await loginWithUserContext(page, {
@@ -20,13 +20,15 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
       'Overview',
       'Products',
       'Inventory',
-      'Branch Enrollment',
       'Branches',
       'Employees',
       'User Accounts',
     ]) {
       await expect(nav.getByRole('link', { name: label })).toBeVisible();
     }
+    await expect(
+      nav.getByRole('link', { name: 'Branch Enrollment' })
+    ).toBeHidden();
     const branchSel = page.getByLabel('Active branch');
     await expect(branchSel).toHaveValue('');
     for (const code of ['MED-DT', 'MED-ALX']) {
@@ -34,7 +36,7 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
         branchSel.locator('option', { hasText: code })
       ).toBeAttached();
     }
-    await page.getByRole('link', { name: 'Products' }).click();
+    await page.getByRole('link', { name: 'Products', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Add product' })
     ).toBeVisible();
@@ -71,12 +73,10 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
       branch_scope: 'ASSIGNED',
       branch_ids: [BRANCH_DT_ID],
     });
-    for (const link of ['Employees', 'User Accounts']) {
+    for (const link of ['Employees', 'User Accounts', 'Branch Enrollment']) {
       await expect(page.getByRole('link', { name: link })).toBeHidden();
     }
-    for (const link of ['Branches', 'Branch Enrollment']) {
-      await expect(page.getByRole('link', { name: link })).toBeVisible();
-    }
+    await expect(page.getByRole('link', { name: 'Branches' })).toBeVisible();
     await expectReadOnlyBranchesPage(page, 'Read-only access');
     for (const path of ['/employees', '/users']) {
       await page.goto(path);
@@ -103,7 +103,7 @@ test.describe('Stage 1 Closed 5-Scope Role & Runtime Matrix', () => {
     const enroll = page.getByRole('link', { name: 'Branch Enrollment' });
     await expect(enroll).toBeHidden();
     await expectReadOnlyBranchesPage(page, 'Read-only mode');
-    await page.getByRole('link', { name: 'Products' }).click();
+    await page.getByRole('link', { name: 'Products', exact: true }).click();
     const cloudNotice = 'Catalog changes require the Cloud deployment.';
     await expect(page.getByText(cloudNotice)).toBeVisible();
     for (const name of ['Add product', 'Add category']) {

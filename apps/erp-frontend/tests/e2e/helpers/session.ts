@@ -76,7 +76,7 @@ export async function openProductReorderTab(
   page: Page,
   productName = 'Augmentin 1g Film-Coated Tablets'
 ): Promise<void> {
-  await page.getByRole('link', { name: 'Products' }).click();
+  await page.getByRole('link', { name: 'Products', exact: true }).click();
   await page.getByRole('button', { name: productName }).click();
   await page.getByRole('tab', { name: 'Branch Reorder Settings' }).click();
 }

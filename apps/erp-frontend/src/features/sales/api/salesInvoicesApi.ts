@@ -18,16 +18,19 @@ import {
 } from '../../../lib/api/pagination';
 import {
   normalizeSalesInvoice,
+  normalizeSalesInvoicesSummary,
   normalizeSalesInvoiceSummary,
 } from '../../../lib/api/salesNormalizers';
 import type {
   ListSalesInvoicesParams,
   NormalizedSalesInvoice,
+  NormalizedSalesInvoicesSummary,
   NormalizedSalesInvoiceSummary,
   PagedResult,
+  SalesInvoicesSummaryQueryParams,
 } from '../../../types/api';
 
-export type { ListSalesInvoicesParams };
+export type { ListSalesInvoicesParams, SalesInvoicesSummaryQueryParams };
 
 function normalizeContractResponse<T>(
   normalizer: (raw: unknown, endpoint?: string) => T,
@@ -74,6 +77,34 @@ export async function listSalesInvoices(
     endpoint,
     (item, index) =>
       normalizeSalesInvoiceSummary(item, `${endpoint}.items[${index}]`)
+  );
+}
+
+export async function getSalesInvoicesSummary(
+  params: SalesInvoicesSummaryQueryParams = {}
+): Promise<NormalizedSalesInvoicesSummary> {
+  const endpoint = '/sales-invoices/summary';
+  const branchId = params.branch_id?.trim();
+  const invoiceNo = params.invoice_no?.trim();
+
+  const queryParams: SalesInvoicesSummaryQueryParams = {
+    ...(branchId ? { branch_id: branchId } : {}),
+    ...(invoiceNo ? { invoice_no: invoiceNo } : {}),
+    ...(params.payment_status !== undefined
+      ? { payment_status: params.payment_status }
+      : {}),
+    ...salesDateRange(params.from_date, params.to_date),
+  };
+
+  const { data, status } = await apiClient.get<unknown>(endpoint, {
+    params: queryParams,
+  });
+
+  return normalizeContractResponse(
+    normalizeSalesInvoicesSummary,
+    data,
+    endpoint,
+    status
   );
 }
 

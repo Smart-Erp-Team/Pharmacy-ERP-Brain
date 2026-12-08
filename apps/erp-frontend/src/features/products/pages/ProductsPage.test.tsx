@@ -7,10 +7,14 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { setupServer } from 'msw/node';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DEFAULT_DEBOUNCE_DELAY_MS } from '../../../hooks/useDebouncedValue';
+import { DEFAULT_LOADING_DELAY_MS } from '../../../hooks/useDelayedLoading';
 import {
   branchHandlers,
   MOCK_BRANCH_IDS,
@@ -88,6 +92,8 @@ describe('ProductsPage integration', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    server.resetHandlers();
     cleanup();
     useAuthStore.setState({
       currentUser: null,
@@ -259,11 +265,12 @@ describe('ProductsPage integration', () => {
       within(prodDialog).getByLabelText('Product name'),
       'Brufen 400mg Tablets'
     );
-    await user.type(within(prodDialog).getByLabelText('Base UOM code'), 'TAB');
-    await user.type(
-      within(prodDialog).getByLabelText('Display name'),
-      'Tablet'
-    );
+    const baseCodeInput = within(prodDialog).getByLabelText('Base UOM code');
+    await user.clear(baseCodeInput);
+    await user.type(baseCodeInput, 'TAB');
+    const baseNameInput = within(prodDialog).getByLabelText('Display name');
+    await user.clear(baseNameInput);
+    await user.type(baseNameInput, 'Tablet');
     await user.type(
       within(prodDialog).getByLabelText('Sale unit price'),
       '2.50'
@@ -278,6 +285,55 @@ describe('ProductsPage integration', () => {
     expect(
       await screen.findByRole('button', { name: 'Brufen 400mg Tablets' })
     ).toBeDefined();
+  });
+
+  it('creates a 2-UOM (TAB + BOX) product through MSW when sub-units toggle is enabled', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ProductsPage />);
+
+    await screen.findByRole('button', { name: AUGMENTIN.name });
+
+    await user.click(screen.getByRole('button', { name: /Add product/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.selectOptions(
+      within(dialog).getByLabelText('Category'),
+      INITIAL_CATEGORIES[2].category_id
+    );
+    await user.type(within(dialog).getByLabelText('SKU'), 'MED-2UOM-24');
+    await user.type(
+      within(dialog).getByLabelText('Product name'),
+      'Ibuprofen 200mg Pack'
+    );
+    await user.click(
+      within(dialog).getByRole('switch', {
+        name: 'Sold in smaller sub-units (Strip / Tablet)?',
+      })
+    );
+    await user.type(within(dialog).getByLabelText('Sale unit price'), '2.00');
+    await user.type(
+      within(dialog).getByLabelText('Total base units per box'),
+      '24'
+    );
+    await user.type(
+      within(dialog).getByLabelText('Box sale unit price'),
+      '45.00'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /Create product/i })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    const createdButton = await screen.findByRole('button', {
+      name: 'Ibuprofen 200mg Pack',
+    });
+    await user.click(createdButton);
+    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    expect(await screen.findByText('Tablet')).toBeDefined();
+    expect(screen.getByText('Box')).toBeDefined();
   });
 
   it('enforces single read-only banner on BranchLocal and allows Cashier read-only Branch Reorder Settings on Cloud', async () => {
@@ -333,5 +389,189 @@ describe('ProductsPage integration', () => {
     expect(
       screen.queryByRole('button', { name: /Save reorder rule/i })
     ).toBeNull();
+  });
+
+  it('debounces rapid multi-character search from page 2 into a single page-1 request and resets immediately when cleared', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({
+      advanceTimers: vi.advanceTimersByTime,
+    });
+    const requests: Array<{
+      page: string | null;
+      search: string | null;
+    }> = [];
+
+    server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const url = new URL(request.url);
+        const pageParam = url.searchParams.get('page');
+        const searchParam = url.searchParams.get('search');
+        requests.push({ page: pageParam, search: searchParam });
+
+        if (searchParam) {
+          const normalized = searchParam.trim().toLowerCase();
+          const matched = INITIAL_PRODUCTS.filter(
+            (product) =>
+              product.is_active &&
+              product.name.toLowerCase().includes(normalized)
+          );
+          return HttpResponse.json({
+            items: matched,
+            page: 1,
+            page_size: 25,
+            total_count: matched.length,
+            next_cursor: null,
+          });
+        }
+
+        const pageNumber = Number(pageParam ?? '1');
+        if (pageNumber === 2) {
+          return HttpResponse.json({
+            items: [INITIAL_PRODUCTS[2]],
+            page: 2,
+            page_size: 25,
+            total_count: 30,
+            next_cursor: null,
+          });
+        }
+
+        return HttpResponse.json({
+          items: [INITIAL_PRODUCTS[0]],
+          page: 1,
+          page_size: 25,
+          total_count: 30,
+          next_cursor: '2',
+        });
+      })
+    );
+
+    renderWithProviders(<ProductsPage />);
+
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(requests).toEqual([{ page: '1', search: null }]);
+
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(
+      await screen.findByRole('button', { name: 'Vitamin D3 5000 IU' })
+    ).toBeDefined();
+    expect(screen.getByText('Page 2')).toBeDefined();
+    expect(requests).toEqual([
+      { page: '1', search: null },
+      { page: '2', search: null },
+    ]);
+
+    const searchInput = requireInput(screen.getByLabelText('Search products'));
+    await user.type(searchInput, 'Panadol');
+
+    expect(searchInput.value).toBe('Panadol');
+    expect(requests).toHaveLength(2);
+    expect(screen.getByText('Page 2')).toBeDefined();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_DEBOUNCE_DELAY_MS);
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'Panadol Extra 500mg' })
+    ).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(requests).toEqual([
+      { page: '1', search: null },
+      { page: '2', search: null },
+      { page: '1', search: 'Panadol' },
+    ]);
+
+    const beforeClearMs = Date.now();
+    await user.clear(searchInput);
+
+    expect(searchInput.value).toBe('');
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(Date.now() - beforeClearMs).toBeLessThan(DEFAULT_DEBOUNCE_DELAY_MS);
+    expect(screen.getByText('Page 1')).toBeDefined();
+    expect(requests).toEqual([
+      { page: '1', search: null },
+      { page: '2', search: null },
+      { page: '1', search: 'Panadol' },
+      { page: '1', search: null },
+    ]);
+  });
+
+  it('suppresses initial products loading skeleton for fast responses (<150ms) and reveals it once loading exceeds 150ms', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+
+    // 1) Fast response (<150ms): no Skeleton, no EmptyState, no Pagination flash
+    let resolveFast: (() => void) | undefined;
+    const fastGate = new Promise<void>((resolve) => {
+      resolveFast = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/products', async () => {
+        await fastGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<ProductsPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+    expect(screen.queryByText(/No products/i)).toBeNull();
+    expect(screen.queryByText(/Page 1/i)).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS - 10);
+    });
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    resolveFast?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    cleanup();
+    server.resetHandlers();
+
+    // 2) Slow response (>=150ms): shows accessible skeleton after 150ms
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    let resolveSlow: (() => void) | undefined;
+    const slowGate = new Promise<void>((resolve) => {
+      resolveSlow = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/products', async () => {
+        await slowGate;
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<ProductsPage />);
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(DEFAULT_LOADING_DELAY_MS);
+    });
+    const loadingRegion = screen.getByRole('status', {
+      name: 'Loading products',
+    });
+    expect(loadingRegion.getAttribute('aria-busy')).toBe('true');
+
+    resolveSlow?.();
+    vi.useRealTimers();
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
   });
 });

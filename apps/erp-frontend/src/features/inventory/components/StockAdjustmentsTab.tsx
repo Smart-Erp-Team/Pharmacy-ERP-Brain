@@ -6,8 +6,10 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
+import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
+import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
 
 export interface StockAdjustmentsTabProps {
   branchId: string;
@@ -26,6 +28,9 @@ export function StockAdjustmentsTab({
     onClearReversal,
   });
 
+  if (form.canAccessTab && form.runtime !== 'BranchLocal') {
+    return <CloudAdjustmentsBanner />;
+  }
   if (!form.canAccessTab || !branchId.trim()) {
     return (
       <Card>
@@ -46,7 +51,6 @@ export function StockAdjustmentsTab({
       </Card>
     );
   }
-
   return (
     <div className="flex flex-col gap-4">
       {form.readOnlyNotice ? (
@@ -54,7 +58,6 @@ export function StockAdjustmentsTab({
           {form.readOnlyNotice.body}
         </Alert>
       ) : null}
-
       <Card>
         <CardHeader
           title="Stock Adjustments & Opening Balance"
@@ -94,6 +97,9 @@ export function StockAdjustmentsTab({
               <AdjustmentFormHeader {...form.headerProps} />
               {form.transactionType !== 'REVERSAL' ? (
                 <>
+                  {form.showScanBar ? (
+                    <AdjustmentBarcodeScanBar {...form.scanBarProps} />
+                  ) : null}
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-card-title text-text">
                       Adjustment lines

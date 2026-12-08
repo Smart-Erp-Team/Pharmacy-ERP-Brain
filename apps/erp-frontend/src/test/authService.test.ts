@@ -1,8 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { handlers, resetMockAuth } from '../mocks/handlers';
+import {
+  handlers,
+  resetMockAuth,
+  resetMockCapabilities,
+  setMockCapabilities,
+} from '../mocks/handlers';
 import { authService } from '../features/auth/api/authService';
+import { ApiClientError } from '../lib/api/client';
 import { IDEMPOTENCY_KEY_HEADER } from '../lib/api/idempotency';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 
@@ -12,7 +18,9 @@ beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   resetMockAuth();
-  tokenStorage.clearTokens();
+  resetMockCapabilities();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
 });
 afterAll(() => server.close());
 
@@ -92,34 +100,226 @@ describe('authService & MSW integration (Stage 1)', () => {
     expect(tokenStorage.getOrganizationCode()).toBeNull();
   });
 
-  it('tokenStorage persists tokens + organizationCode to sessionStorage and clears all on clearTokens()', () => {
-    tokenStorage.setTokens('pos_access_token', 'pos_refresh_token');
+  it('tokenStorage persists per-node tokens + organizationCode to sessionStorage and clears only the targeted node', () => {
+    tokenStorage.setTokens('cloud_access_token', 'cloud_refresh_token');
     tokenStorage.setOrganizationCode('MEDCARE');
 
-    expect(tokenStorage.getAccessToken()).toBe('pos_access_token');
-    expect(tokenStorage.getRefreshToken()).toBe('pos_refresh_token');
+    expect(tokenStorage.getActiveNode()).toBe('cloud');
+    expect(tokenStorage.getAccessToken()).toBe('cloud_access_token');
+    expect(tokenStorage.getRefreshToken()).toBe('cloud_refresh_token');
     expect(tokenStorage.getOrganizationCode()).toBe('MEDCARE');
 
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      expect(window.sessionStorage.getItem('erp_access_token')).toBe(
-        'pos_access_token'
+      expect(window.sessionStorage.getItem('erp_cloud_access_token')).toBe(
+        'cloud_access_token'
       );
-      expect(window.sessionStorage.getItem('erp_refresh_token')).toBe(
-        'pos_refresh_token'
+      expect(window.sessionStorage.getItem('erp_cloud_refresh_token')).toBe(
+        'cloud_refresh_token'
       );
-      expect(window.sessionStorage.getItem('erp_organization_code')).toBe(
+      expect(window.sessionStorage.getItem('erp_cloud_organization_code')).toBe(
         'MEDCARE'
       );
     }
 
-    tokenStorage.clearTokens();
-    expect(tokenStorage.getAccessToken()).toBeNull();
-    expect(tokenStorage.getRefreshToken()).toBeNull();
-    expect(tokenStorage.getOrganizationCode()).toBeNull();
+    tokenStorage.setTokens(
+      'local_access_token',
+      'local_refresh_token',
+      'branchLocal'
+    );
+    tokenStorage.setOrganizationCode('MEDCARE-LOCAL', 'branchLocal');
+
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe(
+      'local_access_token'
+    );
+    expect(tokenStorage.getRefreshToken('branchLocal')).toBe(
+      'local_refresh_token'
+    );
+    expect(tokenStorage.getOrganizationCode('branchLocal')).toBe(
+      'MEDCARE-LOCAL'
+    );
 
     if (typeof window !== 'undefined' && window.sessionStorage) {
-      expect(window.sessionStorage.getItem('erp_access_token')).toBeNull();
-      expect(window.sessionStorage.getItem('erp_organization_code')).toBeNull();
+      expect(
+        window.sessionStorage.getItem('erp_branch_local_access_token')
+      ).toBe('local_access_token');
+      expect(
+        window.sessionStorage.getItem('erp_branch_local_refresh_token')
+      ).toBe('local_refresh_token');
+      expect(
+        window.sessionStorage.getItem('erp_branch_local_organization_code')
+      ).toBe('MEDCARE-LOCAL');
     }
+
+    // Clearing cloud leaves branchLocal tokens intact
+    tokenStorage.clearTokens('cloud');
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(tokenStorage.getRefreshToken('cloud')).toBeNull();
+    expect(tokenStorage.getOrganizationCode('cloud')).toBeNull();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe(
+      'local_access_token'
+    );
+    expect(tokenStorage.getRefreshToken('branchLocal')).toBe(
+      'local_refresh_token'
+    );
+    expect(tokenStorage.getOrganizationCode('branchLocal')).toBe(
+      'MEDCARE-LOCAL'
+    );
+
+    // Switching activeNode reads branchLocal by default and persists active node preference
+    tokenStorage.setActiveNode('branchLocal');
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+    expect(tokenStorage.getAccessToken()).toBe('local_access_token');
+
+    if (typeof window !== 'undefined' && window.localStorage) {
+      expect(window.localStorage.getItem('erp_active_node')).toBe(
+        'branchLocal'
+      );
+    }
+
+    tokenStorage.clearAllNodes();
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+
+    tokenStorage.resetActiveNode();
+    expect(tokenStorage.getActiveNode()).toBe('cloud');
+  });
+
+  it('falls back to legacy erp_access_token keys for cloud reads and clears legacy keys on clearTokens("cloud")', () => {
+    if (typeof window === 'undefined' || !window.sessionStorage) {
+      return;
+    }
+
+    window.sessionStorage.setItem('erp_access_token', 'legacy_cloud_access');
+    window.sessionStorage.setItem('erp_refresh_token', 'legacy_cloud_refresh');
+    window.sessionStorage.setItem('erp_organization_code', 'LEGACY_ORG');
+
+    expect(tokenStorage.getAccessToken('cloud')).toBe('legacy_cloud_access');
+    expect(tokenStorage.getRefreshToken('cloud')).toBe('legacy_cloud_refresh');
+    expect(tokenStorage.getOrganizationCode('cloud')).toBe('LEGACY_ORG');
+    // branchLocal never reads legacy cloud keys
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+
+    tokenStorage.clearTokens('cloud');
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(window.sessionStorage.getItem('erp_access_token')).toBeNull();
+    expect(window.sessionStorage.getItem('erp_refresh_token')).toBeNull();
+    expect(window.sessionStorage.getItem('erp_organization_code')).toBeNull();
+  });
+
+  it('changePassword() sends Idempotency-Key and resolves on 204 No Content', async () => {
+    let capturedKey: string | null = null;
+    server.use(
+      http.post('*/api/v1/auth/change-password', ({ request }) => {
+        capturedKey = request.headers.get(IDEMPOTENCY_KEY_HEADER);
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    await authService.login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'CurrentPassword123!',
+    });
+
+    await authService.changePassword(
+      {
+        current_password: 'CurrentPassword123!',
+        new_password: 'NewSecurePassword456!',
+      },
+      { idempotencyKey: 'change-pw-key-001' }
+    );
+
+    expect(capturedKey).toBe('change-pw-key-001');
+  });
+
+  it('changePassword() enforces idempotency replay/mismatch, 422 validation, and BranchLocal 404 in MSW', async () => {
+    await authService.login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'CurrentPassword123!',
+    });
+
+    await expect(
+      authService.changePassword({
+        current_password: 'wrong-password',
+        new_password: 'NewSecurePassword456!',
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          field: 'current_password',
+          issue: 'Current password is incorrect.',
+        },
+      ],
+    });
+
+    await authService.changePassword(
+      {
+        current_password: 'CurrentPassword123!',
+        new_password: 'NewSecurePassword456!',
+      },
+      { idempotencyKey: 'change-pw-key-002' }
+    );
+
+    // Same key with different payload produces 409 IDEMPOTENCY_MISMATCH
+    await expect(
+      authService.changePassword(
+        {
+          current_password: 'CurrentPassword123!',
+          new_password: 'AnotherPassword789!',
+        },
+        { idempotencyKey: 'change-pw-key-002' }
+      )
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'IDEMPOTENCY_MISMATCH',
+    });
+
+    // BranchLocal returns 404 NOT_FOUND
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    await expect(
+      authService.changePassword({
+        current_password: 'CurrentPassword123!',
+        new_password: 'ThirdPassword000!',
+      })
+    ).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('login() returns 401 on invalid attempts 1..4 and 403 lockout with Retry-After: 300 on the 5th attempt', async () => {
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await expect(
+        authService.login({
+          organization_code: 'MEDCARE',
+          username: 'sarah.pharm@medcare.test',
+          password: 'invalid',
+        })
+      ).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHORIZED',
+      });
+    }
+
+    let fifthError: unknown = null;
+    try {
+      await authService.login({
+        organization_code: 'MEDCARE',
+        username: 'sarah.pharm@medcare.test',
+        password: 'invalid',
+      });
+    } catch (error: unknown) {
+      fifthError = error;
+    }
+
+    expect(fifthError).toBeInstanceOf(ApiClientError);
+    expect(fifthError).toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+      retryAfterSeconds: 300,
+    });
   });
 });

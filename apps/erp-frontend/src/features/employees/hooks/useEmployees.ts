@@ -1,10 +1,16 @@
 import { useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   getStableAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import { fetchAllPages } from '../../../lib/api/pagination';
+import { invalidateUsersQueries } from '../../../lib/usersCache';
 import type {
   CreateEmployeeRequest,
   UpdateEmployeeRequest,
@@ -29,6 +35,7 @@ export function useEmployeesQuery(
   return useQuery({
     queryKey: employeesKeys.list(params),
     queryFn: () => listEmployees(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }
@@ -100,7 +107,7 @@ export interface PatchEmployeeVariables {
   idempotencyKey?: string;
 }
 
-export function usePatchEmployeeMutation() {
+export function useUpdateEmployeeMutation() {
   const queryClient = useQueryClient();
   const attemptRef = useRef<AttemptKeyRecord | null>(null);
 
@@ -117,14 +124,14 @@ export function usePatchEmployeeMutation() {
           idempotencyKey
         ),
       }),
-    onSuccess: async (_employee, variables) => {
+    onSuccess: async () => {
       attemptRef.current = null;
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: employeesKeys.lists() }),
-        queryClient.invalidateQueries({
-          queryKey: employeesKeys.detail(variables.employeeId.trim()),
-        }),
+        queryClient.invalidateQueries({ queryKey: employeesKeys.all }),
+        invalidateUsersQueries(queryClient),
       ]);
     },
   });
 }
+
+export const usePatchEmployeeMutation = useUpdateEmployeeMutation;

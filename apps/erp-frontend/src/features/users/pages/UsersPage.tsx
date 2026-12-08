@@ -4,7 +4,6 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { ApiClientError } from '../../../lib/api/client';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
 import { RevokeSessionsModal } from '../components/RevokeSessionsModal';
 import { UserFormModal } from '../components/UserFormModal';
@@ -16,20 +15,6 @@ export function UsersPage() {
   const state = useUsersPageState();
   const { usersQuery, filteredUsers, page, pageSize, totalCount, hasNextPage } =
     state;
-
-  const queryErrorMessage = usersQuery.isError
-    ? usersQuery.error instanceof ApiClientError
-      ? usersQuery.error.message
-      : 'Unable to load user accounts.'
-    : null;
-
-  const hasActiveFilters =
-    state.searchTerm.trim().length > 0 ||
-    (state.isOrgAdmin
-      ? state.branchFilter !== ''
-      : state.branchFilter !== state.defaultAssignedBranchId) ||
-    state.roleFilter !== 'all' ||
-    state.statusFilter !== 'active';
 
   const showPagination =
     !usersQuery.isPending &&
@@ -92,9 +77,10 @@ export function UsersPage() {
           getBranchAccessDisplay={state.getBranchAccessDisplay}
           referenceNowMs={state.referenceNowMs}
           isLoading={usersQuery.isPending}
-          errorMessage={queryErrorMessage}
+          isUpdating={state.isUpdating}
+          errorMessage={state.queryErrorMessage}
           togglingUserIds={state.togglingUserIds}
-          hasActiveFilters={hasActiveFilters}
+          hasActiveFilters={state.hasActiveFilters}
           onRetry={() => void usersQuery.refetch()}
           onResetFilters={state.resetFilters}
           onAddUser={openCreateModal}
@@ -120,6 +106,7 @@ export function UsersPage() {
             pageSize={pageSize}
             itemCount={totalCount}
             hasNextPage={hasNextPage}
+            isDisabled={usersQuery.isPlaceholderData}
             onPageChange={state.handlePageChange}
           />
         ) : null}

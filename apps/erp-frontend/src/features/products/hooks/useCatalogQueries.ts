@@ -1,11 +1,21 @@
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useState } from 'react';
+import {
+  keepPreviousData,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { fetchAllPages } from '../../../lib/api/pagination';
+import type {
+  NormalizedResolvedBarcode,
+  ResolveBarcodeQueryParams,
+} from '../../../types/api';
 import {
   getProduct,
   getReorderRule,
   listProductCategories,
   listProducts,
   listProductUoms,
+  resolveBarcode,
   type ListProductCategoriesParams,
   type ListProductsParams,
   type ListProductUomsParams,
@@ -52,6 +62,7 @@ export function useProductsQuery(
   return useQuery({
     queryKey: productsKeys.list(params),
     queryFn: () => listProducts(params),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }
@@ -135,4 +146,71 @@ export function useReorderRuleQuery(
       normalizedProductId.length > 0 &&
       (options.enabled ?? true),
   });
+}
+
+function normalizeResolveBarcodeParams(
+  params: ResolveBarcodeQueryParams
+): ResolveBarcodeQueryParams {
+  const code = params.code.trim();
+  const branchId = params.branch_id?.trim();
+  return {
+    code,
+    ...(branchId ? { branch_id: branchId } : {}),
+  };
+}
+
+export function useResolveBarcodeQuery(
+  params: ResolveBarcodeQueryParams | null,
+  options: UseCatalogQueryOptions = {}
+) {
+  const normalizedCode = params?.code.trim() ?? '';
+  const queryParams: ResolveBarcodeQueryParams = params
+    ? normalizeResolveBarcodeParams(params)
+    : { code: '' };
+
+  return useQuery({
+    queryKey: productsKeys.barcode(queryParams),
+    queryFn: () => {
+      if (!normalizedCode) {
+        return Promise.reject(new Error('Barcode code is required.'));
+      }
+      return resolveBarcode(queryParams);
+    },
+    enabled: normalizedCode.length > 0 && (options.enabled ?? true),
+  });
+}
+
+export interface UseResolveBarcodeLookupResult {
+  readonly resolve: (
+    params: ResolveBarcodeQueryParams
+  ) => Promise<NormalizedResolvedBarcode>;
+  readonly isResolving: boolean;
+}
+
+export function useResolveBarcodeLookup(): UseResolveBarcodeLookupResult {
+  const queryClient = useQueryClient();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  const resolve = useCallback(
+    async (
+      params: ResolveBarcodeQueryParams
+    ): Promise<NormalizedResolvedBarcode> => {
+      const queryParams = normalizeResolveBarcodeParams(params);
+      setPendingCount((count) => count + 1);
+      try {
+        return await queryClient.fetchQuery({
+          queryKey: productsKeys.barcode(queryParams),
+          queryFn: () => resolveBarcode(queryParams),
+        });
+      } finally {
+        setPendingCount((count) => Math.max(0, count - 1));
+      }
+    },
+    [queryClient]
+  );
+
+  return {
+    resolve,
+    isResolving: pendingCount > 0,
+  };
 }

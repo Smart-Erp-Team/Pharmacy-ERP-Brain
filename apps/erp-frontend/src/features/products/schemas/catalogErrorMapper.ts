@@ -36,10 +36,79 @@ function mapCategoryField(field: string): Path<CategoryFormValues> | null {
   }
 }
 
-function mapCreateProductField(
-  field: string
+type SubUnitErrorProp =
+  | 'uom_code'
+  | 'display_name'
+  | 'conversion_to_base'
+  | 'is_sellable'
+  | 'is_purchasable'
+  | 'sale_unit_price';
+
+function mapIndexedUomField(
+  normalizedField: string,
+  includeStrip: boolean
 ): Path<CreateProductFormValues> | null {
-  switch (normalizeWireFieldPath(field)) {
+  const match =
+    /^(?:uoms(?:\[(\d+)\]|\.(\d+))|(base_uom|strip_uom|box_uom))\.(.+)$/.exec(
+      normalizedField
+    );
+  if (!match) {
+    return null;
+  }
+
+  const indexRaw = match[1] ?? match[2];
+  const explicitPrefix = match[3];
+  const prop = match[4] ?? '';
+
+  let targetPrefix: 'base_uom' | 'strip_uom' | 'box_uom' | null = null;
+  if (explicitPrefix === 'base_uom' || indexRaw === '0') {
+    targetPrefix = 'base_uom';
+  } else if (explicitPrefix === 'strip_uom') {
+    targetPrefix = 'strip_uom';
+  } else if (explicitPrefix === 'box_uom') {
+    targetPrefix = 'box_uom';
+  } else if (indexRaw === '1') {
+    targetPrefix = includeStrip ? 'strip_uom' : 'box_uom';
+  } else if (indexRaw === '2' && includeStrip) {
+    targetPrefix = 'box_uom';
+  }
+
+  if (!targetPrefix) {
+    return null;
+  }
+
+  if (targetPrefix === 'base_uom') {
+    switch (prop) {
+      case 'uom_code':
+      case 'display_name':
+      case 'is_sellable':
+      case 'is_purchasable':
+      case 'sale_unit_price':
+        return `base_uom.${prop}`;
+      default:
+        return null;
+    }
+  }
+
+  const subUnitProp: SubUnitErrorProp | null =
+    prop === 'uom_code' ||
+    prop === 'display_name' ||
+    prop === 'conversion_to_base' ||
+    prop === 'is_sellable' ||
+    prop === 'is_purchasable' ||
+    prop === 'sale_unit_price'
+      ? prop
+      : null;
+
+  return subUnitProp ? `${targetPrefix}.${subUnitProp}` : null;
+}
+
+function mapCreateProductField(
+  field: string,
+  includeStrip = false
+): Path<CreateProductFormValues> | null {
+  const normalized = normalizeWireFieldPath(field);
+  switch (normalized) {
     case 'category_id':
       return 'category_id';
     case 'sku':
@@ -62,28 +131,9 @@ function mapCreateProductField(
     case 'tax_percent':
       return 'tax_percent';
     case 'base_uom_code':
-    case 'uoms[0].uom_code':
-    case 'uoms.0.uom_code':
-    case 'base_uom.uom_code':
       return 'base_uom.uom_code';
-    case 'uoms[0].display_name':
-    case 'uoms.0.display_name':
-    case 'base_uom.display_name':
-      return 'base_uom.display_name';
-    case 'uoms[0].is_sellable':
-    case 'uoms.0.is_sellable':
-    case 'base_uom.is_sellable':
-      return 'base_uom.is_sellable';
-    case 'uoms[0].is_purchasable':
-    case 'uoms.0.is_purchasable':
-    case 'base_uom.is_purchasable':
-      return 'base_uom.is_purchasable';
-    case 'uoms[0].sale_unit_price':
-    case 'uoms.0.sale_unit_price':
-    case 'base_uom.sale_unit_price':
-      return 'base_uom.sale_unit_price';
     default:
-      return null;
+      return mapIndexedUomField(normalized, includeStrip);
   }
 }
 
@@ -257,13 +307,14 @@ export function applyCategoryFormApiError(
 
 export function applyCreateProductFormApiError(
   error: unknown,
-  setError: UseFormSetError<CreateProductFormValues>
+  setError: UseFormSetError<CreateProductFormValues>,
+  options?: { readonly includeStrip?: boolean }
 ): string | null {
   return applyMappedApiError(
     error,
     'Unable to create product. Please try again.',
     setError,
-    mapCreateProductField
+    (field) => mapCreateProductField(field, options?.includeStrip ?? false)
   );
 }
 

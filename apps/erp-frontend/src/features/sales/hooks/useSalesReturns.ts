@@ -2,9 +2,11 @@
  * Pharmacy ERP — Stage 2 Sales Returns & Refunds TanStack Query Hooks
  *
  * Exposes all read and write hooks for Sales Returns (`api-server-state`):
- *  - `useSalesReturnsQuery`         (`GET /sales-returns`)
- *  - `useSalesReturnQuery`          (`GET /sales-returns/{id}`)
- *  - `useCreateSalesReturnMutation` (`POST /sales-returns`)
+ *  - `useSalesReturnsQuery`             (`GET /sales-returns`)
+ *  - `useSalesReturnQuery`              (`GET /sales-returns/{id}`)
+ *  - `useEligibleReturnApproversQuery`  (`GET /sales-returns/eligible-approvers`)
+ *  - `useCreateSalesReturnMutation`     (`POST /sales-returns`)
+ *  - `useSettleSalesReturnRefundMutation` (`POST /sales-returns/{id}/refund`)
  *
  * Mutation durability:
  *  - Stores one pending request per branch and invoice, including its exact body
@@ -25,21 +27,28 @@ import {
 } from '@tanstack/react-query';
 import { ApiClientError } from '../../../lib/api/client';
 import { createIdempotencyKey } from '../../../lib/api/idempotency';
+import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
+import { localNodeKeys } from '../../../lib/api/useLocalNode';
+import { invalidateDashboardOverviewQueries } from '../../../lib/dashboardCache';
 import { invalidateInventoryAfterSalesMutation } from '../../../lib/inventoryCache';
 import type {
   CreateSalesReturnRequest,
   ListSalesReturnsParams,
+  NormalizedEligibleReturnApprover,
   NormalizedSalesReturn,
   NormalizedSalesReturnDetail,
   NormalizedSalesReturnSummary,
   PagedResult,
+  SettleSalesReturnRefundRequest,
   Uuid,
 } from '../../../types/api';
 import {
   createSalesReturn,
   getSalesReturnById,
+  listEligibleReturnApprovers,
   listSalesReturns,
+  settleSalesReturnRefund,
 } from '../api/salesReturnsApi';
 import { salesKeys } from './salesKeys';
 
@@ -81,6 +90,13 @@ export interface CreateSalesReturnVariables {
   retryPendingKey?: string;
 }
 
+export interface SettleSalesReturnRefundVariables {
+  returnId: Uuid;
+  invoiceId?: Uuid;
+  payload?: SettleSalesReturnRefundRequest;
+  idempotencyKey?: string;
+}
+
 export function useSalesReturnsQuery(
   params?: ListSalesReturnsParams,
   options?: UseSalesReturnsQueryOptions
@@ -88,6 +104,7 @@ export function useSalesReturnsQuery(
   return useQuery({
     queryKey: salesKeys.returns.list(params),
     queryFn: () => listSalesReturns(params),
+    placeholderData: keepPreviousDataForSameBranch(params?.branch_id),
     enabled: options?.enabled ?? true,
   });
 }
@@ -107,6 +124,24 @@ export function useSalesReturnQuery(
       return getSalesReturnById(normalizedReturnId);
     },
     enabled: Boolean(normalizedReturnId) && (options?.enabled ?? true),
+  });
+}
+
+export function useEligibleReturnApproversQuery(
+  branchId: string | undefined,
+  options?: UseSalesReturnsQueryOptions
+): UseQueryResult<NormalizedEligibleReturnApprover[], Error> {
+  const normalizedBranchId = branchId?.trim() ?? '';
+
+  return useQuery({
+    queryKey: salesKeys.returns.eligibleApprovers(normalizedBranchId),
+    queryFn: () => {
+      if (!normalizedBranchId) {
+        return Promise.reject(new Error('branchId is required.'));
+      }
+      return listEligibleReturnApprovers(normalizedBranchId);
+    },
+    enabled: Boolean(normalizedBranchId) && (options?.enabled ?? true),
   });
 }
 
@@ -172,10 +207,81 @@ export function useCreateSalesReturnMutation(): UseMutationResult<
           queryKey: salesKeys.invoices.lists(),
         }),
         queryClient.invalidateQueries({
+          queryKey: salesKeys.invoices.summaries(),
+        }),
+        queryClient.invalidateQueries({
           queryKey: salesKeys.invoices.detail(variables.payload.invoice_id),
         }),
         invalidateInventoryAfterSalesMutation(queryClient),
+        queryClient.invalidateQueries({
+          queryKey: localNodeKeys.all,
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
       ]);
+    },
+  });
+}
+
+export function useSettleSalesReturnRefundMutation(): UseMutationResult<
+  NormalizedSalesReturn,
+  Error,
+  SettleSalesReturnRefundVariables
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: async ({ returnId, payload, idempotencyKey }) => {
+      const resolvedKey = idempotencyKey?.trim() || createIdempotencyKey();
+      const requestPayload: SettleSalesReturnRefundRequest = {
+        ...payload,
+        refund_method: payload?.refund_method ?? 'CASH',
+      };
+      return settleSalesReturnRefund(returnId, requestPayload, {
+        idempotencyKey: resolvedKey,
+      });
+    },
+    onSuccess: async (data, variables) => {
+      const normalizedReturnId = variables.returnId.trim();
+      const normalizedInvoiceId = variables.invoiceId?.trim();
+      const invalidations: Array<Promise<void>> = [
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.returns.lists(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.returns.detail(variables.returnId),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.invoices.lists(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.invoices.summaries(),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: salesKeys.invoices.detail(data.invoice_id),
+        }),
+        queryClient.invalidateQueries({
+          queryKey: localNodeKeys.all,
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ];
+
+      if (normalizedReturnId && normalizedReturnId !== variables.returnId) {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.returns.detail(normalizedReturnId),
+          })
+        );
+      }
+
+      if (normalizedInvoiceId && normalizedInvoiceId !== data.invoice_id) {
+        invalidations.push(
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.invoices.detail(normalizedInvoiceId),
+          })
+        );
+      }
+
+      await Promise.all(invalidations);
     },
   });
 }

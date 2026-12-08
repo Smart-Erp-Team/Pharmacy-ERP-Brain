@@ -1,0 +1,354 @@
+// @vitest-environment jsdom
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
+import { setupServer } from 'msw/node';
+import { toast } from 'react-toastify';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { tokenStorage } from '../../../../lib/auth/tokenStorage';
+import { resetMockBranches } from '../../../../mocks/branchHandlers';
+import {
+  handlers,
+  resetMockAuth,
+  resetMockCapabilities,
+  resetMockSales,
+  setMockCapabilities,
+} from '../../../../mocks/handlers';
+import {
+  INITIAL_PRODUCTS,
+  MOCK_BRANCH_IDS,
+  MOCK_PRODUCT_IDS,
+  MOCK_PRODUCT_UOM_IDS,
+  resetMockCatalog,
+} from '../../../../mocks/productHandlers';
+import { CASHIER_MOCK_USER } from '../../../../mocks/salesSeed';
+import { useAuthStore } from '../../../../stores/authStore';
+import { loginMockSalesUser } from '../../../../test/loginMockSalesUser';
+import { renderWithProviders } from '../../../../test/renderWithProviders';
+import {
+  isBarcodeLikeQuery,
+  mergeStagedCatalogLines,
+  type PosStagedQueueItem,
+  type PosStagingQueueActions,
+} from '../../hooks/usePosStagingQueue';
+import { CatalogProductPicker } from './CatalogProductPicker';
+import { PosStagingQueue } from './PosStagingQueue';
+
+const server = setupServer(...handlers);
+const initialAuthState = useAuthStore.getState();
+
+function createNoopActions(): PosStagingQueueActions {
+  return {
+    syncRowUoms: vi.fn(),
+    setRowUom: vi.fn(),
+    setRowQuantityInput: vi.fn(),
+    commitRowQuantityBlur: vi.fn(),
+    stepRowQuantity: vi.fn(),
+    removeRow: vi.fn(),
+    clearQueue: vi.fn(),
+  };
+}
+
+function getMockProduct(productId: string) {
+  const found = INITIAL_PRODUCTS.find((p) => p.product_id === productId);
+  if (!found) {
+    throw new Error(`Missing mock product ${productId}`);
+  }
+  return found;
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+
+beforeEach(() => {
+  resetMockCapabilities();
+  resetMockAuth();
+  resetMockBranches();
+  resetMockCatalog();
+  resetMockSales();
+  tokenStorage.clearTokens();
+  useAuthStore.setState(initialAuthState, true);
+});
+
+afterEach(() => {
+  toast.dismiss();
+  server.resetHandlers();
+  tokenStorage.clearTokens();
+  useAuthStore.setState(initialAuthState, true);
+  cleanup();
+});
+
+afterAll(() => server.close());
+
+describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
+  it('merges duplicate product_id + product_uom_id rows when clicking Add All to Order and clears the queue', async () => {
+    const user = userEvent.setup();
+    const augmentin = getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
+    const panadol = getMockProduct(MOCK_PRODUCT_IDS.PANADOL_EXTRA);
+    const actions = createNoopActions();
+    const onAddLine = vi.fn();
+
+    const items: readonly PosStagedQueueItem[] = [
+      {
+        queueItemId: 'row-aug-1',
+        product: augmentin,
+        sellableUoms: augmentin.uoms,
+        selectedUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+        quantity: 2,
+        quantityInput: '2',
+        scanMetadata: null,
+      },
+      {
+        queueItemId: 'row-aug-2',
+        product: augmentin,
+        sellableUoms: augmentin.uoms,
+        selectedUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+        quantity: 3,
+        quantityInput: '3',
+        scanMetadata: null,
+      },
+      {
+        queueItemId: 'row-pan-1',
+        product: panadol,
+        sellableUoms: panadol.uoms,
+        selectedUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+        quantity: 1,
+        quantityInput: '1',
+        scanMetadata: null,
+      },
+    ];
+
+    expect(mergeStagedCatalogLines(items)).toHaveLength(2);
+
+    renderWithProviders(
+      <PosStagingQueue items={items} actions={actions} onAddLine={onAddLine} />
+    );
+
+    expect(screen.getByText('3 items')).toBeTruthy();
+    expect(screen.queryByText(/EGP/)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /Add All to Order/i }));
+
+    expect(onAddLine).toHaveBeenCalledTimes(2);
+    expect(onAddLine).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        productId: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+        productUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+        quantity: 5,
+      })
+    );
+    expect(onAddLine).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+        productUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+        quantity: 1,
+      })
+    );
+    expect(actions.clearQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports quantity steppers, unit/total currency preview, per-row + Add, × remove, and Clear in CatalogProductPicker', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const resolved = await loginMockSalesUser(CASHIER_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: resolved,
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+
+    const onAddLine = vi.fn();
+    renderWithProviders(
+      <CatalogProductPicker currencyCode="SAR" onAddLine={onAddLine} />
+    );
+
+    const catalogList = await screen.findByRole('list', {
+      name: /Catalog products/i,
+    });
+    const augmentinLi = within(catalogList)
+      .getByText(/Augmentin 1g Film-Coated Tablets/i)
+      .closest('li');
+    const panadolLi = within(catalogList)
+      .getByText(/Panadol Extra 500mg/i)
+      .closest('li');
+    if (!augmentinLi || !panadolLi) {
+      throw new Error('Expected Augmentin and Panadol rows');
+    }
+
+    await user.click(
+      within(augmentinLi).getByRole('button', { name: /^Select$/i })
+    );
+    await user.click(
+      within(panadolLi).getByRole('button', { name: /^Select$/i })
+    );
+
+    // Smart default is BOX (138.00 SAR for Augmentin, 55.00 SAR for Panadol)
+    const augUom = screen.getByLabelText(
+      /Sellable unit for Augmentin 1g Film-Coated Tablets/i
+    );
+    expect(augUom instanceof HTMLSelectElement && augUom.value).toBe(
+      MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
+    );
+
+    // Stepper + increments Augmentin from 1 -> 2 (Est: 276.00 SAR)
+    await user.click(
+      screen.getByRole('button', {
+        name: /Increase quantity for Augmentin 1g Film-Coated Tablets/i,
+      })
+    );
+    expect(screen.getByText('Est: 276.00 SAR')).toBeTruthy();
+
+    // Stepper - decrements back to 1 -> disabled at 1
+    const decBtn = screen.getByRole('button', {
+      name: /Decrease quantity for Augmentin 1g Film-Coated Tablets/i,
+    });
+    await user.click(decBtn);
+    expect(decBtn instanceof HTMLButtonElement && decBtn.disabled).toBe(true);
+    expect(screen.getByText('Est: 138.00 SAR')).toBeTruthy();
+
+    // Per-row + Add commits only Augmentin and removes it from queue
+    const queueList = screen.getByRole('list', {
+      name: /Selected drugs queue/i,
+    });
+    const augQueueLi = within(queueList)
+      .getByText(/^Augmentin 1g Film-Coated Tablets$/i)
+      .closest('li');
+    if (!augQueueLi) {
+      throw new Error('Expected Augmentin in staging queue');
+    }
+    await user.click(
+      within(augQueueLi).getByRole('button', { name: /\+ Add/i })
+    );
+
+    expect(onAddLine).toHaveBeenCalledTimes(1);
+    expect(onAddLine).toHaveBeenCalledWith(
+      expect.objectContaining({
+        productId: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+        productUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+        quantity: 1,
+      })
+    );
+    expect(
+      screen.queryByLabelText(
+        /^Quantity for Augmentin 1g Film-Coated Tablets$/i
+      )
+    ).toBeNull();
+    expect(
+      screen.getByLabelText(/^Quantity for Panadol Extra 500mg$/i)
+    ).toBeTruthy();
+
+    // Remove Panadol via × button with accessible label
+    await user.click(
+      screen.getByRole('button', {
+        name: /Remove Panadol Extra 500mg from queue/i,
+      })
+    );
+    expect(
+      screen.queryByRole('heading', { name: /Selected Drugs Queue/i })
+    ).toBeNull();
+
+    // Stage Panadol again and clear with Clear button
+    await user.click(
+      within(panadolLi).getByRole('button', { name: /^Select$/i })
+    );
+    expect(
+      screen.getByRole('heading', { name: /Selected Drugs Queue/i })
+    ).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /^Clear$/i }));
+    expect(
+      screen.queryByRole('heading', { name: /Selected Drugs Queue/i })
+    ).toBeNull();
+  });
+
+  it('resolves manual Enter barcode inputs while flushing regular text searches, and handles unmatched Enter barcodes with warning toast', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    const resolved = await loginMockSalesUser(CASHIER_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: resolved,
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+
+    expect(isBarcodeLikeQuery(']d20106221001000019')).toBe(true);
+    expect(isBarcodeLikeQuery('(01)06221001000019')).toBe(true);
+    expect(isBarcodeLikeQuery('6221001000019')).toBe(true);
+    expect(isBarcodeLikeQuery('Panadol')).toBe(false);
+
+    const resolvedCodes: string[] = [];
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        resolvedCodes.push(new URL(request.url).searchParams.get('code') ?? '');
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<CatalogProductPicker onAddLine={vi.fn()} />);
+    const searchInput = await screen.findByLabelText(/Search catalog/i);
+
+    // Manual Enter with 13-digit EAN barcode resolves and stages Augmentin
+    await user.type(searchInput, '6221001000019');
+    await user.keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(resolvedCodes).toEqual(['6221001000019']);
+    });
+    expect(
+      await screen.findByLabelText(
+        /^Quantity for Augmentin 1g Film-Coated Tablets$/i
+      )
+    ).toBeTruthy();
+
+    // Unmatched manual barcode warns without clearing existing staged Augmentin
+    await user.type(searchInput, '(01)06229999999999');
+    await user.keyboard('{Enter}');
+
+    expect(
+      await screen.findByText(/No active product matched scanned barcode/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Quantity for Augmentin 1g Film-Coated Tablets$/i)
+    ).toBeTruthy();
+
+    // Invalid barcode HTTP error also keeps queue intact
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Scanner lookup temporarily unavailable.',
+              details: [],
+              trace_id: 'trace-barcode-500',
+            },
+          },
+          { status: 500 }
+        )
+      )
+    );
+    await user.type(searchInput, '6221001000026');
+    await user.keyboard('{Enter}');
+    expect(
+      await screen.findByText(/Scanner lookup temporarily unavailable/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Quantity for Augmentin 1g Film-Coated Tablets$/i)
+    ).toBeTruthy();
+  });
+});

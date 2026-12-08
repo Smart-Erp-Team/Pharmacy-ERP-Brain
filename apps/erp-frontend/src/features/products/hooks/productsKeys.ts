@@ -1,3 +1,4 @@
+import type { ResolveBarcodeQueryParams } from '../../../types/api';
 import type {
   ListProductCategoriesParams,
   ListProductsParams,
@@ -37,4 +38,7 @@ export const productsKeys = {
   reorderRules: () => [...productsKeys.all, 'reorder-rule'] as const,
   reorderRule: (branchId: string, productId: string) =>
     [...productsKeys.reorderRules(), branchId, productId] as const,
+  barcodes: () => [...productsKeys.all, 'barcode'] as const,
+  barcode: (params: ResolveBarcodeQueryParams) =>
+    [...productsKeys.barcodes(), params] as const,
 };

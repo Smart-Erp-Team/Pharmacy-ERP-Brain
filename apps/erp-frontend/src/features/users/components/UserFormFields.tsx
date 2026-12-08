@@ -20,6 +20,7 @@ export interface UserFormFieldsProps {
   disabled: boolean;
   isOrgAdmin?: boolean;
   allowedBranchIds?: readonly string[];
+  lockedBranchIds?: readonly string[];
   lockRoleAndScope?: boolean;
   roleError?: string;
   branchScopeError?: string;
@@ -58,6 +59,7 @@ export function UserFormFields({
   disabled,
   isOrgAdmin = true,
   allowedBranchIds,
+  lockedBranchIds,
   lockRoleAndScope = false,
   roleError,
   branchScopeError,
@@ -72,6 +74,7 @@ export function UserFormFields({
   const scopeDisabled = roleAndScopeDisabled || !isOrgAdmin;
 
   const handleToggleBranch = (branchId: string) => {
+    if (lockedBranchIds?.includes(branchId)) return;
     const nextIds = branchIds.includes(branchId)
       ? branchIds.filter((id) => id !== branchId)
       : [...branchIds, branchId];
@@ -132,6 +135,7 @@ export function UserFormFields({
           branches={branches}
           selectedBranchIds={branchIds}
           allowedBranchIds={isOrgAdmin ? undefined : allowedBranchIds}
+          lockedBranchIds={lockedBranchIds}
           isLoading={branchesDirectory.isLoading}
           isError={branchesDirectory.isError}
           disabled={disabled}

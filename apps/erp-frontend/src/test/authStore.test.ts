@@ -1,15 +1,25 @@
 /** @vitest-environment jsdom */
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import authTokenPairFixture from '@contracts/fixtures/auth-token-pair.json';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
 import { authService } from '../features/auth/api/authService';
 import { handlers, resetMockAuth } from '../mocks/handlers';
+import { apiClient, syncApiClientBaseUrl } from '../lib/api/client';
 import { IDEMPOTENCY_KEY_HEADER } from '../lib/api/idempotency';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { tokenStorage } from '../lib/auth/tokenStorage';
+import { queryClient } from '../lib/queryClient';
 import { useAuthStore } from '../stores/authStore';
 import { useCartStore, type CartItem } from '../stores/cartStore';
 
@@ -21,8 +31,12 @@ afterAll(() => server.close());
 beforeEach(() => {
   server.resetHandlers();
   window.sessionStorage.clear();
+  window.localStorage.clear();
   resetMockAuth();
-  tokenStorage.clearTokens();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
+  queryClient.clear();
   posSessionStorage.clearAllPosSessionStorage();
   useCartStore.setState({
     userId: null,
@@ -30,6 +44,7 @@ beforeEach(() => {
     items: [],
   });
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -342,6 +357,156 @@ describe('authStore (Stage 1)', () => {
     expect(useAuthStore.getState().currentUser?.role).toBe('Admin');
     expect(useAuthStore.getState().activeBranchId).toBe(branchB);
   });
+
+  it('login() deduplicates concurrent calls so only one POST /api/v1/auth/login and one GET /api/v1/auth/me fire, and clears guard after completion', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+    let meCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        if (loginCalls === 1) {
+          await loginGate;
+        }
+        return HttpResponse.json({
+          ...authTokenPairFixture,
+          user: currentUserContextFixture,
+        });
+      }),
+      http.get('*/api/v1/auth/me', () => {
+        meCalls += 1;
+        return HttpResponse.json(currentUserContextFixture);
+      }),
+      http.post(
+        '*/api/v1/auth/logout',
+        () => new HttpResponse(null, { status: 204 })
+      )
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    expect(meCalls).toBe(0);
+
+    resolveLogin();
+    await Promise.all([firstCall, secondCall]);
+
+    expect(loginCalls).toBe(1);
+    expect(meCalls).toBe(1);
+    const state = useAuthStore.getState();
+    expect(state.isAuthenticated).toBe(true);
+    expect(state.organizationCode).toBe('MEDCARE');
+    expect(state.currentUser?.username).toBe('admin@medcare.test');
+
+    // Subsequent login after logout fires a fresh request
+    await useAuthStore.getState().logout();
+    await useAuthStore.getState().login(creds);
+    expect(loginCalls).toBe(2);
+    expect(meCalls).toBe(2);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('login() rejects both concurrent callers on 401 and clears the guard in finally so a subsequent login succeeds', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        await loginGate;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Invalid organization code or credentials.',
+              details: [],
+              trace_id: 'mock-trace-concurrent-401',
+            },
+          },
+          { status: 401 }
+        );
+      })
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+    const settled = Promise.allSettled([firstCall, secondCall]);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    resolveLogin();
+
+    const [firstResult, secondResult] = await settled;
+    expect(firstResult.status).toBe('rejected');
+    expect(secondResult.status).toBe('rejected');
+    expect(loginCalls).toBe(1);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    server.resetHandlers();
+    await useAuthStore.getState().login(creds);
+
+    const recoveredState = useAuthStore.getState();
+    expect(recoveredState.isAuthenticated).toBe(true);
+    expect(recoveredState.currentUser?.username).toBe('admin@medcare.test');
+  });
+
+  it('login() rejects both concurrent callers on network error and clears the guard in finally so a subsequent login succeeds', async () => {
+    const creds = {
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    };
+    let resolveLogin!: () => void;
+    const loginGate = new Promise<void>((resolve) => {
+      resolveLogin = resolve;
+    });
+    let loginCalls = 0;
+
+    server.use(
+      http.post('*/api/v1/auth/login', async () => {
+        loginCalls += 1;
+        await loginGate;
+        return HttpResponse.error();
+      })
+    );
+
+    const firstCall = useAuthStore.getState().login(creds);
+    const secondCall = useAuthStore.getState().login(creds);
+    const settled = Promise.allSettled([firstCall, secondCall]);
+
+    await vi.waitFor(() => expect(loginCalls).toBe(1));
+    resolveLogin();
+
+    const [firstResult, secondResult] = await settled;
+    expect(firstResult.status).toBe('rejected');
+    expect(secondResult.status).toBe('rejected');
+    expect(loginCalls).toBe(1);
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+
+    server.resetHandlers();
+    await useAuthStore.getState().login(creds);
+
+    const recoveredState = useAuthStore.getState();
+    expect(recoveredState.isAuthenticated).toBe(true);
+    expect(recoveredState.currentUser?.username).toBe('admin@medcare.test');
+  });
 });
 
 describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
@@ -566,5 +731,113 @@ describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
         signature: 'cash:91.00',
       })
     ).toBeNull();
+  });
+});
+
+describe('authStore (Dual-Node switching & isolation)', () => {
+  const BRANCH_DT = '11111111-2222-4111-8111-000000000001';
+
+  it('switchNode() clears query cache + POS cart, isolates Cloud vs BranchLocal tokens, and restores target session', async () => {
+    const cloudUser = normalizeCurrentUser(currentUserContextFixture);
+    const localCashier = {
+      ...normalizeCurrentUser(authTokenPairFixture.user),
+      username: 'cashier.local@medcare.test',
+      role: 'Cashier' as const,
+      branch_scope: 'ASSIGNED' as const,
+      branch_ids: [BRANCH_DT],
+      runtime_mode: 'BranchLocal' as const,
+    };
+
+    server.use(
+      http.get('http://localhost:5002/api/v1/auth/me', ({ request }) => {
+        if (request.headers.get('Authorization') === 'Bearer local_token') {
+          return HttpResponse.json(localCashier);
+        }
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'UNAUTHORIZED',
+              message: 'Missing local token',
+              details: [],
+              trace_id: 'trace-local-401',
+            },
+          },
+          { status: 401 }
+        );
+      })
+    );
+
+    // 1. Authenticate on Cloud and populate QueryClient cache + POS cart
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    });
+    const cloudAccess = tokenStorage.getAccessToken('cloud');
+    expect(cloudAccess).toBeTruthy();
+
+    queryClient.setQueryData(['branches', 'list'], [{ branch_id: BRANCH_DT }]);
+    useCartStore.getState().setScope(cloudUser.user_id, BRANCH_DT);
+    useCartStore.getState().addItem({
+      productId: '22222222-1111-4111-8111-000000000001',
+      productUomId: '33333333-1111-4111-8111-000000000001',
+      productName: 'Amoxicillin 500mg',
+      uomName: 'Box',
+      sku: 'AMX-500',
+      quantity: 1,
+      unitPrice: 45.5,
+    });
+
+    // 2. Switch to branchLocal (no local tokens yet -> cleanly logged out, cloud tokens preserved)
+    await useAuthStore.getState().switchNode('branchLocal');
+
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+    expect(apiClient.defaults.baseURL).toBe('http://localhost:5002/api/v1');
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useAuthStore.getState().currentUser).toBeNull();
+    expect(useAuthStore.getState().isInitializing).toBe(false);
+    expect(queryClient.getQueryData(['branches', 'list'])).toBeUndefined();
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(tokenStorage.getAccessToken('cloud')).toBe(cloudAccess);
+
+    // 3. Seed branchLocal tokens, switch back to cloud -> restores Cloud Admin session
+    tokenStorage.setTokens('local_token', 'local_refresh', 'branchLocal');
+    tokenStorage.setOrganizationCode('MEDCARE', 'branchLocal');
+
+    await useAuthStore.getState().switchNode('cloud');
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().currentUser?.username).toBe(
+      'admin@medcare.test'
+    );
+    expect(useAuthStore.getState().currentUser?.runtime_mode).toBe('Cloud');
+
+    // 4. Switch to branchLocal again -> restores BranchLocal Cashier session from isolated tokens
+    await useAuthStore.getState().switchNode('branchLocal');
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().currentUser?.username).toBe(
+      'cashier.local@medcare.test'
+    );
+    expect(useAuthStore.getState().currentUser?.runtime_mode).toBe(
+      'BranchLocal'
+    );
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT);
+  });
+
+  it('switchNode() is a safe no-op when switching to the already active node', async () => {
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    });
+    queryClient.setQueryData(['keep-me'], 'cached');
+
+    await useAuthStore.getState().switchNode('cloud');
+
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(queryClient.getQueryData(['keep-me'])).toBe('cached');
   });
 });

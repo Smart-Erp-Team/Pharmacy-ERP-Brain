@@ -1,64 +1,51 @@
-import {
-  Controller,
-  type Control,
-  type FieldErrors,
-  type UseFormRegister,
-} from 'react-hook-form';
+import type { Control, FieldErrors, UseFormRegister } from 'react-hook-form';
 import { AddressFields } from '../../../components/ui/AddressFields';
+import { Alert } from '../../../components/ui/Alert';
 import { Input } from '../../../components/ui/Input';
-import { Select } from '../../../components/ui/Select';
-import { Toggle } from '../../../components/ui/Toggle';
-import type { Branch } from '../../../features/branches';
+import { Select, type SelectOption } from '../../../components/ui/Select';
+import { buildEmployeeAddressRegistrations } from '../hooks/useEmployeeForm';
 import {
-  buildEmployeeAddressRegistrations,
-  buildEmployeeBranchOptions,
-} from '../hooks/useEmployeeForm';
-import type { EmployeeFormValues } from '../schemas/employeeSchema';
+  getTodayIsoDate,
+  type EmployeeFormValues,
+} from '../schemas/employeeSchema';
+import { EmployeeFormStatusSection } from './EmployeeFormStatusSection';
 
 export interface EmployeeFormFieldsProps {
   isEdit: boolean;
+  canEditBranch: boolean;
+  isBranchDisabled: boolean;
+  branchOptions: readonly SelectOption[];
+  initialIsActive: boolean;
   disabled: boolean;
-  branches: readonly Branch[];
-  isBranchesLoading: boolean;
-  isBranchesError: boolean;
-  currentBranchId: string;
   register: UseFormRegister<EmployeeFormValues>;
   control: Control<EmployeeFormValues>;
   errors: FieldErrors<EmployeeFormValues>;
 }
 
-const IMMUTABLE_BRANCH_HINT = 'Home branch cannot be changed after creation.';
+const IMMUTABLE_BRANCH_HINT =
+  'Home branch changes require the Cloud deployment.';
 const IMMUTABLE_EMP_NO_HINT =
   'Employee number cannot be changed after creation.';
-const IMMUTABLE_HIRE_DATE_HINT = 'Hire date cannot be changed after creation.';
 
 export function EmployeeFormFields({
   isEdit,
+  canEditBranch,
+  isBranchDisabled,
+  branchOptions,
+  initialIsActive,
   disabled,
-  branches,
-  isBranchesLoading,
-  isBranchesError,
-  currentBranchId,
   register,
   control,
   errors,
 }: EmployeeFormFieldsProps) {
-  const branchOptions = buildEmployeeBranchOptions(
-    branches,
-    isBranchesLoading,
-    isBranchesError,
-    isEdit,
-    currentBranchId
-  );
-
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Select
           label="Home branch"
           options={branchOptions}
-          disabled={isEdit || disabled || isBranchesLoading}
-          hint={isEdit ? IMMUTABLE_BRANCH_HINT : undefined}
+          disabled={disabled || isBranchDisabled}
+          hint={isEdit && !canEditBranch ? IMMUTABLE_BRANCH_HINT : undefined}
           error={errors.branch_id?.message}
           {...register('branch_id')}
         />
@@ -115,13 +102,23 @@ export function EmployeeFormFields({
             type="date"
             label="Hire date"
             required
+            max={!isEdit ? getTodayIsoDate() : undefined}
             disabled={isEdit || disabled}
-            hint={isEdit ? IMMUTABLE_HIRE_DATE_HINT : undefined}
+            hint={
+              isEdit ? 'Hire date cannot be changed after creation.' : undefined
+            }
             error={errors.hired_on?.message}
             {...register('hired_on')}
           />
         </div>
       </div>
+
+      {isEdit && canEditBranch ? (
+        <Alert variant="info">
+          Transferring home branch automatically updates the linked user&apos;s
+          branch assignment and signs them out.
+        </Alert>
+      ) : null}
 
       <AddressFields
         registrations={buildEmployeeAddressRegistrations(register)}
@@ -130,18 +127,10 @@ export function EmployeeFormFields({
       />
 
       {isEdit ? (
-        <Controller
-          name="is_active"
+        <EmployeeFormStatusSection
+          initialIsActive={initialIsActive}
+          disabled={disabled}
           control={control}
-          render={({ field }) => (
-            <Toggle
-              label="Active employee"
-              description="Inactive employees remain in historical records and cannot be assigned active operations."
-              checked={field.value}
-              onChange={field.onChange}
-              disabled={disabled}
-            />
-          )}
         />
       ) : null}
     </>

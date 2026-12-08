@@ -50,7 +50,12 @@ export const ROLE_PERMISSIONS: Record<
     'sales:read',
     'sales:write',
   ],
-  Pharmacist: ['inventory:read', 'inventory:write', 'sales:read'],
+  Pharmacist: [
+    'inventory:read',
+    'inventory:write',
+    'sales:read',
+    'sales:write',
+  ],
   Cashier: ['inventory:read', 'sales:read', 'sales:write'],
 } as const;
 

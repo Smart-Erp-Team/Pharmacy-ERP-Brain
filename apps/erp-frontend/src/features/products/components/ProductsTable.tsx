@@ -2,6 +2,8 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -20,6 +22,8 @@ export interface ProductsTableProps {
   getCategoryName?: (categoryId: string) => string;
   canWriteCatalog: boolean;
   isLoading: boolean;
+  isUpdating?: boolean;
+  isPaginationDisabled?: boolean;
   errorMessage: string | null;
   togglingProductIds: readonly string[];
   hasActiveFilters: boolean;
@@ -49,29 +53,24 @@ const COLUMNS = [
 const HEADERS = (
   <TableHeader>
     <TableRow>
-      {COLUMNS.map((col) => (
-        <TableHead key={col.label} numeric={col.numeric}>
-          {col.label}
+      {COLUMNS.map((c) => (
+        <TableHead key={c.label} numeric={c.numeric}>
+          {c.label}
         </TableHead>
       ))}
     </TableRow>
   </TableHeader>
 );
 
-export function ProductsTable(props: ProductsTableProps) {
-  const { products, categoryNameById, getCategoryName, canWriteCatalog } =
-    props;
-  const { isLoading, errorMessage, togglingProductIds, hasActiveFilters } =
-    props;
-  const { page, pageSize, totalCount, hasNextPage } = props;
-
-  if (errorMessage) {
+export function ProductsTable(p: ProductsTableProps) {
+  const showInitialSkeleton = useDelayedLoading(p.isLoading);
+  if (p.errorMessage) {
     return (
       <div className="p-6">
         <Alert variant="danger" title="Could not load products">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={props.onRetry}>
+            <span>{p.errorMessage}</span>
+            <Button variant="secondary" onClick={p.onRetry}>
               Retry
             </Button>
           </div>
@@ -79,17 +78,17 @@ export function ProductsTable(props: ProductsTableProps) {
       </div>
     );
   }
-  if (isLoading) {
-    return (
+  if (p.isLoading) {
+    return showInitialSkeleton ? (
       <div role="status" aria-busy="true" aria-label="Loading products">
         <Table>
           {HEADERS}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
               <TableRow key={row}>
-                {COLUMNS.map((col) => (
-                  <TableCell key={col.label} numeric={col.numeric}>
-                    <Skeleton className={col.skeleton} />
+                {COLUMNS.map((c) => (
+                  <TableCell key={c.label} numeric={c.numeric}>
+                    <Skeleton className={c.skeleton} />
                   </TableCell>
                 ))}
               </TableRow>
@@ -97,49 +96,53 @@ export function ProductsTable(props: ProductsTableProps) {
           </TableBody>
         </Table>
       </div>
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
-  const showPagination = products.length > 0 || page > 1 || hasNextPage;
-  const resolveCategory = (categoryId: string) =>
-    getCategoryName
-      ? getCategoryName(categoryId)
-      : (categoryNameById.get(categoryId) ?? 'Category unavailable');
   return (
     <>
-      {products.length === 0 ? (
-        <ProductsTableEmptyState
-          hasActiveFilters={hasActiveFilters}
-          canWriteCatalog={canWriteCatalog}
-          onResetFilters={props.onResetFilters}
-          onAddProduct={props.onAddProduct}
-        />
-      ) : (
-        <Table>
-          {HEADERS}
-          <TableBody>
-            {products.map((product) => (
-              <ProductTableRow
-                key={product.product_id}
-                product={product}
-                categoryName={resolveCategory(product.category_id)}
-                canWriteCatalog={canWriteCatalog}
-                isToggling={togglingProductIds.includes(product.product_id)}
-                onView={props.onViewProduct}
-                onEdit={props.onEditProduct}
-                onToggleActive={props.onToggleActive}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      )}
-      {showPagination ? (
+      <UpdatingSurface isUpdating={p.isUpdating ?? false}>
+        {p.products.length === 0 ? (
+          <ProductsTableEmptyState
+            hasActiveFilters={p.hasActiveFilters}
+            canWriteCatalog={p.canWriteCatalog}
+            onResetFilters={p.onResetFilters}
+            onAddProduct={p.onAddProduct}
+          />
+        ) : (
+          <Table>
+            {HEADERS}
+            <TableBody>
+              {p.products.map((product) => (
+                <ProductTableRow
+                  key={product.product_id}
+                  product={product}
+                  categoryName={
+                    p.getCategoryName?.(product.category_id) ??
+                    p.categoryNameById.get(product.category_id) ??
+                    'Category unavailable'
+                  }
+                  canWriteCatalog={p.canWriteCatalog}
+                  isToggling={p.togglingProductIds.includes(product.product_id)}
+                  onView={p.onViewProduct}
+                  onEdit={p.onEditProduct}
+                  onToggleActive={p.onToggleActive}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </UpdatingSurface>
+      {p.products.length > 0 || p.page > 1 || p.hasNextPage ? (
         <Pagination
           className="border-border border-t px-4 py-3"
-          page={page}
-          pageSize={pageSize}
-          itemCount={totalCount}
-          hasNextPage={hasNextPage}
-          onPageChange={props.onPageChange}
+          page={p.page}
+          pageSize={p.pageSize}
+          itemCount={p.totalCount}
+          hasNextPage={p.hasNextPage}
+          isDisabled={p.isPaginationDisabled}
+          onPageChange={p.onPageChange}
         />
       ) : null}
     </>

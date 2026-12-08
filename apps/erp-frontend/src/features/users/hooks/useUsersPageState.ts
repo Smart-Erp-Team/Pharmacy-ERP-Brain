@@ -6,6 +6,7 @@ import {
   type Employee,
 } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
@@ -141,6 +142,7 @@ export function useUsersPageState() {
     },
     { enabled: canQueryUsers }
   );
+  const isUpdating = useDelayedLoading(usersQuery.isPlaceholderData);
 
   const isCreatingUser =
     canWrite && formModalState.open && formModalState.user === null;
@@ -150,6 +152,7 @@ export function useUsersPageState() {
     roleFilter === 'all' &&
     (isOrgAdmin ? effectiveBranchFilter === '' : branchIds.length === 1) &&
     usersQuery.isSuccess &&
+    !usersQuery.isPlaceholderData &&
     usersQuery.data.items.length >= usersQuery.data.total_count;
   const needsFullUsersDirectory =
     isCreatingUser && !hasCompleteUnfilteredUsers && canQueryUsers;
@@ -429,6 +432,19 @@ export function useUsersPageState() {
     },
   };
 
+  const queryErrorMessage = usersQuery.isError
+    ? usersQuery.error instanceof ApiClientError
+      ? usersQuery.error.message
+      : 'Unable to load user accounts.'
+    : null;
+  const hasActiveFilters =
+    searchTerm.trim().length > 0 ||
+    (isOrgAdmin
+      ? effectiveBranchFilter !== ''
+      : effectiveBranchFilter !== defaultAssignedBranchId) ||
+    roleFilter !== 'all' ||
+    statusFilter !== 'active';
+
   return {
     currentUserId,
     canWrite,
@@ -441,6 +457,8 @@ export function useUsersPageState() {
     branchFilter: effectiveBranchFilter,
     roleFilter,
     statusFilter,
+    hasActiveFilters,
+    queryErrorMessage,
     page,
     pageSize,
     totalCount,
@@ -450,6 +468,7 @@ export function useUsersPageState() {
     getEmployeeDisplay,
     getBranchAccessDisplay,
     usersQuery,
+    isUpdating,
     employeesDirectory,
     branchesDirectory,
     filteredUsers,

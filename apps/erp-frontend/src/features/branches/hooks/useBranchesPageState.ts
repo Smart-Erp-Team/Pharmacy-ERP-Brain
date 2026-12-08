@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'react-toastify';
 import { useAuth } from '../../../hooks/useAuth';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { ApiClientError } from '../../../lib/api/client';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import type { Branch, EnrollmentToken } from '../../../types/api';
@@ -27,7 +29,16 @@ export function useBranchesPageState() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<BranchStatusFilter>('active');
-  const [page, setPage] = useState(DEFAULT_PAGE);
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const scopeKey = `${debouncedSearch}|${statusFilter}`;
+  const [paging, setPaging] = useState<{ scope: string; page: number }>({
+    scope: scopeKey,
+    page: DEFAULT_PAGE,
+  });
+  if (paging.scope !== scopeKey) {
+    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
+  }
+  const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     branch: Branch | null;
@@ -40,39 +51,66 @@ export function useBranchesPageState() {
   }>({ open: false, branch: null, tokenData: null, errorMessage: null });
   const [togglingBranchId, setTogglingBranchId] = useState<string | null>(null);
 
-  const trimmedSearch = searchTerm.trim();
   const branchesQuery = useBranchesQuery({
-    page,
+    page: effectivePage,
     page_size: BRANCHES_PAGE_SIZE,
     include_inactive: statusFilter === 'all',
-    ...(trimmedSearch.length > 0 ? { search: trimmedSearch } : {}),
+    ...(debouncedSearch.length > 0 ? { search: debouncedSearch } : {}),
   });
+  const isUpdating = useDelayedLoading(branchesQuery.isPlaceholderData);
+  const queryErrorMessage = branchesQuery.isError
+    ? branchesQuery.error instanceof ApiClientError
+      ? branchesQuery.error.message
+      : 'Unable to load branches.'
+    : null;
+  const accessNotice =
+    runtime !== 'Cloud'
+      ? {
+          title: 'Read-only mode',
+          body: 'Branch changes and enrollment tokens require the Cloud deployment.',
+        }
+      : !isAdmin
+        ? {
+            title: 'Read-only access',
+            body: 'Only administrators can create, edit, or issue enrollment tokens for branches.',
+          }
+        : branchScope === 'ASSIGNED'
+          ? {
+              title: 'Assigned branch scope',
+              body: 'You can edit and issue enrollment tokens for your assigned branches. Creating branches or changing branch active status requires organization-wide (ALL) access.',
+            }
+          : null;
   const patchBranchMutation = usePatchBranchMutation();
   const enrollmentTokenMutation = useCreateEnrollmentTokenMutation();
 
   const handleSearchChange = (nextSearch: string) => {
     setSearchTerm(nextSearch);
-    setPage(DEFAULT_PAGE);
   };
 
   const handleStatusChange = (nextValue: string) => {
     const nextFilter: BranchStatusFilter =
       nextValue === 'all' ? 'all' : 'active';
     setStatusFilter(nextFilter);
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: `${debouncedSearch}|${nextFilter}`,
+      page: DEFAULT_PAGE,
+    });
   };
 
   const resetFilters = () => {
     setSearchTerm('');
     setStatusFilter('active');
-    setPage(DEFAULT_PAGE);
+    setPaging({
+      scope: '|active',
+      page: DEFAULT_PAGE,
+    });
   };
 
   const handlePageChange = (nextPage: number) => {
     if (nextPage < DEFAULT_PAGE) {
       return;
     }
-    setPage(nextPage);
+    setPaging({ scope: scopeKey, page: nextPage });
   };
 
   const handleToggleActive = async (branch: Branch, nextActive: boolean) => {
@@ -144,9 +182,12 @@ export function useBranchesPageState() {
     canIssueEnrollmentToken,
     searchTerm,
     statusFilter,
-    page,
+    page: effectivePage,
     branches: branchesQuery.data?.items ?? [],
     branchesQuery,
+    isUpdating,
+    queryErrorMessage,
+    accessNotice,
     formModalState,
     setFormModalState,
     tokenModalState,

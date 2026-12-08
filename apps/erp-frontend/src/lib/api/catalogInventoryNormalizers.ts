@@ -13,6 +13,7 @@
 
 import type {
   AdjustmentsTxnType,
+  BarcodeFormatType,
   BatchQualityStatus,
   InventoryTransactionStatus,
   InventoryTransactionType,
@@ -26,6 +27,7 @@ import type {
   NormalizedProductCategory,
   NormalizedProductUom,
   NormalizedReorderRule,
+  NormalizedResolvedBarcode,
   NormalizedStockBalance,
 } from '../../types/api';
 import {
@@ -50,12 +52,20 @@ export type {
   NormalizedProductCategory,
   NormalizedProductUom,
   NormalizedReorderRule,
+  NormalizedResolvedBarcode,
   NormalizedStockBalance,
 };
 
 // ---------------------------------------------------------------------------
 // Closed Stage 1 Inventory vocabularies & type predicates
 // ---------------------------------------------------------------------------
+
+export const BARCODE_FORMAT_TYPES = [
+  'GS1_DATAMATRIX',
+  'GTIN_14',
+  'EAN_13',
+  'RAW',
+] as const satisfies readonly BarcodeFormatType[];
 
 export const LOCATION_TYPES = [
   'SELLABLE',
@@ -95,6 +105,15 @@ export const INVENTORY_TRANSACTION_STATUSES = [
   'POSTED',
   'CANCELLED',
 ] as const satisfies readonly InventoryTransactionStatus[];
+
+export function isBarcodeFormatType(
+  value: unknown
+): value is BarcodeFormatType {
+  return (
+    typeof value === 'string' &&
+    BARCODE_FORMAT_TYPES.some((format) => format === value)
+  );
+}
 
 export function isLocationType(value: unknown): value is LocationType {
   return (
@@ -342,6 +361,70 @@ export function normalizeReorderRule(
     ),
     is_active: requireBoolean(raw, 'is_active', endpoint),
     updated_at: requireString(raw, 'updated_at', endpoint),
+  };
+}
+
+/**
+ * Validates and normalizes a `ResolvedBarcodeDto`
+ * (`GET /products/resolve-barcode`).
+ */
+export function normalizeResolvedBarcode(
+  raw: unknown,
+  endpoint?: string
+): NormalizedResolvedBarcode {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'ResolvedBarcodeDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  let product: NormalizedProduct | null;
+  if (raw.product === null) {
+    product = null;
+  } else if (raw.product === undefined) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'product',
+        'must be a ProductDto object or null',
+        endpoint
+      ),
+      endpoint
+    );
+  } else {
+    product = normalizeProduct(raw.product, endpoint);
+  }
+
+  let matchedBatch: NormalizedInventoryBatch | null;
+  if (raw.matched_batch === null) {
+    matchedBatch = null;
+  } else if (raw.matched_batch === undefined) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'matched_batch',
+        'must be an InventoryBatchDto object or null',
+        endpoint
+      ),
+      endpoint
+    );
+  } else {
+    matchedBatch = normalizeInventoryBatch(raw.matched_batch, endpoint);
+  }
+
+  return {
+    raw_code: requireString(raw, 'raw_code', endpoint),
+    format: requireEnum(raw, 'format', isBarcodeFormatType, endpoint),
+    gtin14: requireNullableString(raw, 'gtin14', endpoint),
+    ean13: requireNullableString(raw, 'ean13', endpoint),
+    batch_number: requireNullableString(raw, 'batch_number', endpoint),
+    expires_on: requireNullableString(raw, 'expires_on', endpoint),
+    serial_number: requireNullableString(raw, 'serial_number', endpoint),
+    product,
+    matched_batch: matchedBatch,
   };
 }
 

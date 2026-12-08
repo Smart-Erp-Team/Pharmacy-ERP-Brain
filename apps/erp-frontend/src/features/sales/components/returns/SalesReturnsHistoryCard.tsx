@@ -1,16 +1,22 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
+import { useAuth } from '../../../../hooks/useAuth';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
 } from '../../../../lib/api/pagination';
-import { useAllBranchesQuery } from '../../../branches';
+import { hasPermission } from '../../../../lib/auth/permissions';
+import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
+import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
-import { buildBranchLabelsMap } from './returnDisplay';
+import type { SettleRefundTarget } from '../../schemas/settleRefundSchema';
 import { SalesReturnsFilterBar } from './SalesReturnsFilterBar';
+import { SalesReturnsSummaryBar } from './SalesReturnsSummaryBar';
 import { SalesReturnsTable } from './SalesReturnsTable';
+import { SettleRefundModal } from './SettleRefundModal';
 
 export interface SalesReturnsHistoryCardProps {
   showBranchFilter: boolean;
@@ -25,45 +31,21 @@ export function SalesReturnsHistoryCard({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
-  const [branchFilter, setBranchFilter] = useState('');
-  const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-
-  const scopedBranchId = showBranchFilter
-    ? branchFilter.trim()
-    : effectiveBranchId.trim();
-  const filterScopeKey = JSON.stringify([
-    scopedBranchId,
-    invoiceIdFilter.trim(),
-    fromDate.trim(),
-    toDate.trim(),
-  ]);
-  const [paginationState, setPaginationState] = useState({
-    scopeKey: filterScopeKey,
-    page: 1,
-  });
-  const page =
-    paginationState.scopeKey === filterScopeKey ? paginationState.page : 1;
-
-  const branchesQuery = useAllBranchesQuery({}, { enabled: showBranchFilter });
-  const branches = useMemo(
-    () => branchesQuery.data ?? [],
-    [branchesQuery.data]
+  const { runtime, scopes } = useAuth();
+  const [settleTarget, setSettleTarget] = useState<SettleRefundTarget | null>(
+    null
   );
-  const branchLabelsById = useMemo(
-    () => buildBranchLabelsMap(branches),
-    [branches]
+  const canSettleRefund = hasPermission(scopes, 'return:write');
+  const isBranchLocal = runtime === 'BranchLocal';
+  const filters = useSalesReturnsHistoryFilters(
+    showBranchFilter,
+    effectiveBranchId
   );
 
-  const returnsQuery = useSalesReturnsQuery({
-    branch_id: scopedBranchId || undefined,
-    invoice_id: invoiceIdFilter.trim() || undefined,
-    from_date: fromDate.trim() || undefined,
-    to_date: toDate.trim() || undefined,
-    page,
-    page_size: DEFAULT_PAGE_SIZE,
-  });
+  const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
+  const returnsQuery = useSalesReturnsQuery(filters.queryParams);
+  const showSkeleton = useDelayedLoading(returnsQuery.isPending);
+  const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
 
   const items = returnsQuery.data?.items ?? [];
   const pageData = returnsQuery.data;
@@ -72,73 +54,81 @@ export function SalesReturnsHistoryCard({
     !returnsQuery.isPending &&
     !returnsQuery.isError &&
     pageData !== undefined &&
-    (items.length > 0 || page > 1 || hasNextPage);
-  const hasActiveFilters = Boolean(
-    (showBranchFilter && branchFilter.trim()) ||
-    invoiceIdFilter.trim() ||
-    fromDate.trim() ||
-    toDate.trim()
-  );
-
-  const handleClearFilters = () => {
-    setBranchFilter('');
-    setInvoiceIdFilter('');
-    setFromDate('');
-    setToDate('');
-    setPaginationState({ scopeKey: filterScopeKey, page: 1 });
-  };
+    (items.length > 0 || filters.page > 1 || hasNextPage);
 
   return (
-    <Card>
-      <CardHeader
-        title="Returns history"
-        description="Posted sales returns and cash refund status across authorized branches."
-      />
-      <SalesReturnsFilterBar
-        showBranchFilter={showBranchFilter}
-        branches={branches}
-        branchesLoading={branchesQuery.isPending}
-        branchId={branchFilter}
-        invoiceId={invoiceIdFilter}
-        fromDate={fromDate}
-        toDate={toDate}
-        hasActiveFilters={hasActiveFilters}
-        onBranchChange={setBranchFilter}
-        onInvoiceIdChange={setInvoiceIdFilter}
-        onFromDateChange={setFromDate}
-        onToDateChange={setToDate}
-        onClearFilters={handleClearFilters}
-      />
-      <SalesReturnsTable
-        items={items}
-        branchLabelsById={branchLabelsById}
-        isPending={returnsQuery.isPending}
-        errorMessage={
-          returnsQuery.isError
-            ? formatSalesReturnQueryError(
-                returnsQuery.error,
-                'Unable to load sales returns.'
-              )
-            : null
-        }
-        hasActiveFilters={hasActiveFilters}
-        buildReturnDetailPath={buildReturnDetailPath}
-        buildInvoiceDetailPath={buildInvoiceDetailPath}
-        onRetry={() => void returnsQuery.refetch()}
-        onClearFilters={handleClearFilters}
-      />
-      {showPagination ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          page={page}
-          pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
-          itemCount={pageData.total_count}
-          hasNextPage={hasNextPage}
-          onPageChange={(nextPage) =>
-            setPaginationState({ scopeKey: filterScopeKey, page: nextPage })
-          }
+    <div className="flex flex-col gap-6">
+      <SalesReturnsSummaryBar params={filters.summaryParams} />
+      <Card>
+        <CardHeader
+          title="Returns history"
+          description="Posted sales returns and cash refund status across authorized branches."
         />
-      ) : null}
-    </Card>
+        <SalesReturnsFilterBar
+          showBranchFilter={showBranchFilter}
+          branches={filters.branches}
+          branchesLoading={filters.branchesLoading}
+          branchId={filters.branchFilter}
+          invoiceId={filters.invoiceIdFilter}
+          fromDate={filters.fromDate}
+          toDate={filters.toDate}
+          activeDatePreset={filters.activeDatePreset}
+          hasActiveFilters={filters.hasActiveFilters}
+          onBranchChange={filters.setBranchFilter}
+          onInvoiceIdChange={filters.setInvoiceIdFilter}
+          onFromDateChange={filters.setFromDate}
+          onToDateChange={filters.setToDate}
+          onDatePresetSelect={filters.applyDatePreset}
+          onClearFilters={filters.handleClearFilters}
+        />
+        <SalesReturnsTable
+          items={items}
+          branchLabelsById={filters.branchLabelsById}
+          isPending={returnsQuery.isPending}
+          showSkeleton={showSkeleton}
+          isUpdating={isUpdating}
+          errorMessage={
+            returnsQuery.isError
+              ? formatSalesReturnQueryError(
+                  returnsQuery.error,
+                  'Unable to load sales returns.'
+                )
+              : null
+          }
+          hasActiveFilters={filters.hasActiveFilters}
+          canSettleRefund={canSettleRefund}
+          isBranchLocal={isBranchLocal}
+          onSettleRefund={(item) =>
+            setSettleTarget({
+              returnId: item.return_id,
+              returnNo: item.return_no,
+              invoiceId: item.invoice_id,
+              refundAmount: item.refund_amount,
+              currencyCode: summaryQuery.data?.currency_code,
+            })
+          }
+          buildReturnDetailPath={buildReturnDetailPath}
+          buildInvoiceDetailPath={buildInvoiceDetailPath}
+          onRetry={() => void returnsQuery.refetch()}
+          onClearFilters={filters.handleClearFilters}
+        />
+        {showPagination ? (
+          <Pagination
+            className="border-border border-t px-4 py-3"
+            page={filters.page}
+            pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
+            itemCount={pageData.total_count}
+            hasNextPage={hasNextPage}
+            isDisabled={returnsQuery.isPlaceholderData}
+            onPageChange={filters.setPage}
+          />
+        ) : null}
+      </Card>
+      <SettleRefundModal
+        open={settleTarget !== null}
+        target={settleTarget}
+        onClose={() => setSettleTarget(null)}
+      />
+    </div>
   );
 }

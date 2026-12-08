@@ -1,11 +1,10 @@
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Pagination } from '../../../../components/ui/Pagination';
-import { Skeleton } from '../../../../components/ui/Skeleton';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -14,11 +13,15 @@ import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import { resolveBranchLabel } from './invoiceFormatters';
 import { SalesInvoiceRow } from './SalesInvoiceRow';
 import { SalesInvoicesTableEmptyState } from './SalesInvoicesTableEmptyState';
+import { SalesInvoicesTableSkeleton } from './SalesInvoicesTableSkeleton';
 
 export interface SalesInvoicesTableProps {
   invoices: readonly NormalizedSalesInvoiceSummary[];
   branchNameById: ReadonlyMap<string, string>;
   isLoading: boolean;
+  showSkeleton?: boolean;
+  isUpdating?: boolean;
+  isPaginationDisabled?: boolean;
   errorMessage: string | null;
   hasActiveFilters: boolean;
   page: number;
@@ -54,28 +57,24 @@ const HEADERS = (
   </TableHeader>
 );
 
-export function SalesInvoicesTable({
-  invoices,
-  branchNameById,
-  isLoading,
-  errorMessage,
-  hasActiveFilters,
-  page,
-  pageSize,
-  totalCount,
-  hasNextPage,
-  buildInvoiceDetailPath,
-  onPageChange,
-  onRetry,
-  onClearFilters,
-}: SalesInvoicesTableProps) {
+export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
+  const {
+    invoices,
+    branchNameById,
+    isLoading,
+    showSkeleton = true,
+    isUpdating = false,
+  } = props;
+  const { errorMessage, hasActiveFilters, page, pageSize, totalCount } = props;
+  const { hasNextPage, buildInvoiceDetailPath } = props;
+
   if (errorMessage) {
     return (
       <div className="p-6">
         <Alert variant="danger" title="Could not load sales invoices">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={onRetry}>
+            <Button variant="secondary" onClick={props.onRetry}>
               Retry
             </Button>
           </div>
@@ -85,23 +84,10 @@ export function SalesInvoicesTable({
   }
 
   if (isLoading) {
-    return (
-      <div role="status" aria-busy="true" aria-label="Loading sales invoices">
-        <Table>
-          {HEADERS}
-          <TableBody>
-            {[0, 1, 2, 3, 4].map((row) => (
-              <TableRow key={row}>
-                {COLUMNS.map((col) => (
-                  <TableCell key={col.label} numeric={col.numeric}>
-                    <Skeleton className={col.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    return showSkeleton ? (
+      <SalesInvoicesTableSkeleton headers={HEADERS} columns={COLUMNS} />
+    ) : (
+      <div aria-busy="true" className="min-h-40" />
     );
   }
 
@@ -109,29 +95,31 @@ export function SalesInvoicesTable({
 
   return (
     <>
-      {invoices.length === 0 ? (
-        <SalesInvoicesTableEmptyState
-          hasActiveFilters={hasActiveFilters}
-          onClearFilters={onClearFilters}
-        />
-      ) : (
-        <Table>
-          {HEADERS}
-          <TableBody>
-            {invoices.map((invoice) => (
-              <SalesInvoiceRow
-                key={invoice.invoice_id}
-                invoice={invoice}
-                branchLabel={resolveBranchLabel(
-                  invoice.branch_id,
-                  branchNameById
-                )}
-                detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
-              />
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <UpdatingSurface isUpdating={isUpdating}>
+        {invoices.length === 0 ? (
+          <SalesInvoicesTableEmptyState
+            hasActiveFilters={hasActiveFilters}
+            onClearFilters={props.onClearFilters}
+          />
+        ) : (
+          <Table>
+            {HEADERS}
+            <TableBody>
+              {invoices.map((invoice) => (
+                <SalesInvoiceRow
+                  key={invoice.invoice_id}
+                  invoice={invoice}
+                  branchLabel={resolveBranchLabel(
+                    invoice.branch_id,
+                    branchNameById
+                  )}
+                  detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
+                />
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </UpdatingSurface>
       {showPagination ? (
         <Pagination
           className="border-border border-t px-4 py-3"
@@ -139,7 +127,8 @@ export function SalesInvoicesTable({
           pageSize={pageSize}
           itemCount={totalCount}
           hasNextPage={hasNextPage}
-          onPageChange={onPageChange}
+          isDisabled={props.isPaginationDisabled}
+          onPageChange={props.onPageChange}
         />
       ) : null}
     </>

@@ -157,6 +157,17 @@ describe('userSchema', () => {
         branch_ids: [],
       });
       expect('branch_access' in payload).toBe(false);
+
+      const assignedWithHome = toCreateUserPayload(
+        {
+          ...parsed,
+          role: 'Pharmacist',
+          branch_scope: 'ASSIGNED',
+          branch_ids: [BRANCH_2_ID],
+        },
+        BRANCH_1_ID
+      );
+      expect(assignedWithHome.branch_ids).toEqual([BRANCH_1_ID, BRANCH_2_ID]);
     });
 
     it('accepts Admin, Pharmacist, and Cashier with ASSIGNED scope and deduplicates trimmed branch_ids', () => {
@@ -796,6 +807,27 @@ describe('usersApi, usersKeys, useUsers, and userHandlers integration', () => {
     expect(created.username).toBe('cashier.tarek@medcare.test');
     expect(created.organization_id).toBe(ORGANIZATION_ID);
     expect(created.branch_ids).toEqual([BRANCH_1_ID]);
+
+    // ASSIGNED payload missing the employee's home branch (Karim's home is BRANCH_1_ID) -> 422 VALIDATION_ERROR
+    await expect(
+      createUser({
+        employee_id: UNASSIGNED_EMPLOYEE_ID,
+        username: 'missing.home@medcare.test',
+        password: 'StrongPassword12!',
+        role: 'Pharmacist',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_2_ID],
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          field: 'branch_ids',
+          issue: "Permitted branches must include the employee's home branch.",
+        },
+      ],
+    });
 
     // Short (<12) password -> 422
     await expect(

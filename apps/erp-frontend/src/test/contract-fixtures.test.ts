@@ -125,6 +125,14 @@ describe('Stage 1 Contract Fixtures Type & Runtime Conformance', () => {
     expect(tokenPair.token_type).toBe('Bearer');
     expect(tokenPair.user.username).toBe('sarah.pharm@medcare.test');
     expect(tokenPair.user.role).toBe('Pharmacist');
+    expect(tokenPair.user.scopes).toEqual([
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+    ]);
     expect(tokenPair.user.runtime_mode).toBe('Cloud');
     expect(tokenPair.key_id).toBe('7f3b9a12c4e84d5fa6b1c2d3e4f50617');
   });

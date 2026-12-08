@@ -30,6 +30,9 @@ function CreateProductModalContent({
     errors,
     handleClose,
     handleSellableChange,
+    handleSubUnitSellableChange,
+    handleSubUnitsToggle,
+    handleIncludeStripToggle,
     handleFormSubmit,
   } = useCreateProductForm({ onClose });
 
@@ -96,6 +99,9 @@ function CreateProductModalContent({
           control={control}
           errors={errors}
           onSellableChange={handleSellableChange}
+          onSubUnitsToggle={handleSubUnitsToggle}
+          onIncludeStripToggle={handleIncludeStripToggle}
+          onSubUnitSellableChange={handleSubUnitSellableChange}
         />
       </form>
     </Modal>

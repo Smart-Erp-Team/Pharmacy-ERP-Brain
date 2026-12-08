@@ -8,6 +8,7 @@ import {
   normalizeProductCategory,
   normalizeProductUom,
   normalizeReorderRule,
+  normalizeResolvedBarcode,
 } from '../../../lib/api/catalogInventoryNormalizers';
 import {
   buildMutationConfig,
@@ -23,11 +24,13 @@ import type {
   CreateProductCategoryRequest,
   CreateProductRequest,
   CreateProductUomRequest,
+  NormalizedResolvedBarcode,
   PagedResult,
   Product,
   ProductCategory,
   ProductUom,
   ReorderRule,
+  ResolveBarcodeQueryParams,
   UpdateProductCategoryRequest,
   UpdateProductRequest,
   UpdateProductUomRequest,
@@ -182,6 +185,30 @@ export async function getProduct(productId: string): Promise<Product> {
   const endpoint = `/products/${encodeURIComponent(productId.trim())}`;
   const { data, status } = await apiClient.get<unknown>(endpoint);
   return normalizeContractResponse(normalizeProduct, data, endpoint, status);
+}
+
+export async function resolveBarcode(
+  params: ResolveBarcodeQueryParams
+): Promise<NormalizedResolvedBarcode> {
+  const endpoint = '/products/resolve-barcode';
+  const code = params.code.trim();
+  const branchId = params.branch_id?.trim();
+
+  const queryParams: ResolveBarcodeQueryParams = {
+    code,
+    ...(branchId ? { branch_id: branchId } : {}),
+  };
+
+  const { data, status } = await apiClient.get<unknown>(endpoint, {
+    params: queryParams,
+  });
+
+  return normalizeContractResponse(
+    normalizeResolvedBarcode,
+    data,
+    endpoint,
+    status
+  );
 }
 
 export async function createProduct(

@@ -488,7 +488,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     renderWithProviders(<CatalogWorkbenchHarness />);
 
-    const loadingRegion = screen.getByRole('status', {
+    expect(
+      screen.queryByRole('status', { name: 'Loading products' })
+    ).toBeNull();
+    expect(screen.queryByText(/No products/i)).toBeNull();
+
+    const loadingRegion = await screen.findByRole('status', {
       name: 'Loading products',
     });
     expect(loadingRegion.getAttribute('aria-busy')).toBe('true');
@@ -528,8 +533,8 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await user.type(searchInput, '6221001000026');
     await waitFor(() => {
       expect(screen.queryByText('Augmentin 1g Film-Coated Tablets')).toBeNull();
+      expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
     });
-    expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
 
     // Click product name opens details callback; View button also opens details
     await user.click(
@@ -761,11 +766,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       within(dialog).getByLabelText('Product name'),
       'Bulk Paracetamol'
     );
-    await user.type(within(dialog).getByLabelText('Base UOM code'), 'TAB');
-    await user.type(
-      within(dialog).getByLabelText('Display name'),
-      'Tablet (bulk base)'
-    );
+    const baseCodeInput = within(dialog).getByLabelText('Base UOM code');
+    await user.clear(baseCodeInput);
+    await user.type(baseCodeInput, 'TAB');
+    const baseNameInput = within(dialog).getByLabelText('Display name');
+    await user.clear(baseNameInput);
+    await user.type(baseNameInput, 'Tablet (bulk base)');
     await user.click(within(dialog).getByRole('switch', { name: 'Sellable' }));
     await user.click(
       within(dialog).getByRole('button', { name: 'Create product' })
@@ -855,11 +861,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await user.clear(expiryInput);
     await user.type(expiryInput, '45');
 
-    await user.type(within(dialog).getByLabelText('Base UOM code'), 'TAB');
-    await user.type(
-      within(dialog).getByLabelText('Display name'),
-      'Tablet (base)'
-    );
+    const baseCodeInput = within(dialog).getByLabelText('Base UOM code');
+    await user.clear(baseCodeInput);
+    await user.type(baseCodeInput, 'TAB');
+    const baseNameInput = within(dialog).getByLabelText('Display name');
+    await user.clear(baseNameInput);
+    await user.type(baseNameInput, 'Tablet (base)');
     await user.type(priceInput, '25.5');
 
     await user.click(
@@ -1428,14 +1435,14 @@ describe('Catalog edge cases and error boundaries', () => {
       within(createDialog).getByLabelText('Product name'),
       '422 Test Product'
     );
-    await user.type(
-      within(createDialog).getByLabelText('Base UOM code'),
-      'TAB'
-    );
-    await user.type(
-      within(createDialog).getByLabelText('Display name'),
-      'Tablet'
-    );
+    const createBaseCodeInput =
+      within(createDialog).getByLabelText('Base UOM code');
+    await user.clear(createBaseCodeInput);
+    await user.type(createBaseCodeInput, 'TAB');
+    const createBaseNameInput =
+      within(createDialog).getByLabelText('Display name');
+    await user.clear(createBaseNameInput);
+    await user.type(createBaseNameInput, 'Tablet');
     await user.type(
       within(createDialog).getByLabelText('Sale unit price'),
       '5'
@@ -1509,4 +1516,257 @@ describe('Catalog edge cases and error boundaries', () => {
     await user.click(prevBtn);
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
   });
+
+  it('pre-fills single-unit BOX preset by default and submits 1-UOM CreateProductRequest', async () => {
+    const user = userEvent.setup();
+    const postedBodies: Array<Record<string, unknown>> = [];
+
+    server.use(
+      http.post('*/api/v1/products', async ({ request }) => {
+        const cloned = request.clone();
+        const body: unknown = await cloned.json().catch(() => null);
+        if (isRecord(body)) {
+          postedBodies.push(body);
+        }
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<CatalogWorkbenchHarness />);
+    await screen.findByText('Panadol Extra 500mg');
+
+    await user.click(screen.getByRole('button', { name: 'Add product' }));
+    const boxDialog = screen.getByRole('dialog');
+
+    const subUnitsSwitch = within(boxDialog).getByRole('switch', {
+      name: 'Sold in smaller sub-units (Strip / Tablet)?',
+    });
+    expect(subUnitsSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(
+      expectInputElement(within(boxDialog).getByLabelText('Base UOM code'))
+        .value
+    ).toBe('BOX');
+    expect(
+      expectInputElement(within(boxDialog).getByLabelText('Display name')).value
+    ).toBe('Box');
+    expect(
+      within(boxDialog)
+        .getByRole('switch', { name: 'Sellable' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    expect(
+      within(boxDialog)
+        .getByRole('switch', { name: 'Purchasable' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+
+    await user.selectOptions(
+      within(boxDialog).getByLabelText('Category'),
+      MOCK_CATEGORY_IDS.VITAMINS
+    );
+    await user.type(within(boxDialog).getByLabelText('SKU'), 'MED-BOX-01');
+    await user.type(
+      within(boxDialog).getByLabelText('Product name'),
+      'Vitamin C Box'
+    );
+    await user.type(within(boxDialog).getByLabelText('Sale unit price'), '85');
+    await user.click(
+      within(boxDialog).getByRole('button', { name: 'Create product' })
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    expect(postedBodies[0]).toMatchObject({
+      sku: 'MED-BOX-01',
+      base_uom_code: 'BOX',
+      uoms: [
+        {
+          uom_code: 'BOX',
+          display_name: 'Box',
+          conversion_to_base: 1,
+          sale_unit_price: 85,
+          is_base: true,
+          is_sellable: true,
+          is_purchasable: true,
+        },
+      ],
+    });
+  });
+
+  it(
+    'supports multi-unit sub-units toggle (ON/OFF restore, custom base preservation, 3-UOM validation, and submission)',
+    { timeout: 15_000 },
+    async () => {
+      const user = userEvent.setup();
+      const postedBodies: Array<Record<string, unknown>> = [];
+
+      server.use(
+        http.post('*/api/v1/products', async ({ request }) => {
+          const cloned = request.clone();
+          const body: unknown = await cloned.json().catch(() => null);
+          if (isRecord(body)) {
+            postedBodies.push(body);
+          }
+          return undefined;
+        })
+      );
+
+      renderWithProviders(<CatalogWorkbenchHarness />);
+      await screen.findByText('Panadol Extra 500mg');
+
+      await user.click(screen.getByRole('button', { name: 'Add product' }));
+      const subDialog = screen.getByRole('dialog');
+      const toggleSubUnits = within(subDialog).getByRole('switch', {
+        name: 'Sold in smaller sub-units (Strip / Tablet)?',
+      });
+
+      await user.click(toggleSubUnits);
+      expect(toggleSubUnits.getAttribute('aria-checked')).toBe('true');
+      expect(
+        expectInputElement(within(subDialog).getByLabelText('Base UOM code'))
+          .value
+      ).toBe('TAB');
+      expect(
+        expectInputElement(within(subDialog).getByLabelText('Display name'))
+          .value
+      ).toBe('Tablet');
+      expect(
+        within(subDialog)
+          .getByRole('switch', { name: 'Include middle strip unit?' })
+          .getAttribute('aria-checked')
+      ).toBe('false');
+      expect(
+        expectInputElement(within(subDialog).getByLabelText('Box UOM code'))
+          .value
+      ).toBe('BOX');
+
+      // Toggle back OFF -> restores BOX / Box and hides sub-unit fields
+      await user.click(toggleSubUnits);
+      expect(
+        expectInputElement(within(subDialog).getByLabelText('Base UOM code'))
+          .value
+      ).toBe('BOX');
+      expect(
+        expectInputElement(within(subDialog).getByLabelText('Display name'))
+          .value
+      ).toBe('Box');
+      expect(
+        within(subDialog).queryByRole('switch', {
+          name: 'Include middle strip unit?',
+        })
+      ).toBeNull();
+
+      // Custom base UOM is preserved across toggle ON
+      const customCodeInput = within(subDialog).getByLabelText('Base UOM code');
+      const customNameInput = within(subDialog).getByLabelText('Display name');
+      await user.clear(customCodeInput);
+      await user.type(customCodeInput, 'CAPS');
+      await user.clear(customNameInput);
+      await user.type(customNameInput, 'Capsule');
+      await user.click(toggleSubUnits);
+      expect(expectInputElement(customCodeInput).value).toBe('CAPS');
+      expect(expectInputElement(customNameInput).value).toBe('Capsule');
+
+      // Switch back to TAB / Tablet via manual edit and enable middle strip
+      await user.clear(customCodeInput);
+      await user.type(customCodeInput, 'TAB');
+      await user.clear(customNameInput);
+      await user.type(customNameInput, 'Tablet');
+
+      await user.selectOptions(
+        within(subDialog).getByLabelText('Category'),
+        MOCK_CATEGORY_IDS.ANALGESICS
+      );
+      await user.type(within(subDialog).getByLabelText('SKU'), 'MED-3UOM-01');
+      await user.type(
+        within(subDialog).getByLabelText('Product name'),
+        'Cataflam 50mg'
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Sale unit price'),
+        '2.5'
+      );
+
+      await user.click(
+        within(subDialog).getByRole('switch', {
+          name: 'Include middle strip unit?',
+        })
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Base units per strip'),
+        '10'
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Strip sale unit price'),
+        '25'
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Total base units per box'),
+        '10'
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Box sale unit price'),
+        '48'
+      );
+
+      await user.click(
+        within(subDialog).getByRole('button', { name: 'Create product' })
+      );
+      expect(
+        await within(subDialog).findByText(
+          'Total base units per box must be greater than base units per strip'
+        )
+      ).toBeDefined();
+
+      const boxFactorInput = within(subDialog).getByLabelText(
+        'Total base units per box'
+      );
+      await user.clear(boxFactorInput);
+      await user.type(boxFactorInput, '20');
+      await user.click(
+        within(subDialog).getByRole('button', { name: 'Create product' })
+      );
+
+      await waitFor(() => {
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
+
+      expect(postedBodies[0]).toMatchObject({
+        sku: 'MED-3UOM-01',
+        base_uom_code: 'TAB',
+        uoms: [
+          {
+            uom_code: 'TAB',
+            display_name: 'Tablet',
+            conversion_to_base: 1,
+            sale_unit_price: 2.5,
+            is_base: true,
+            is_sellable: true,
+            is_purchasable: true,
+          },
+          {
+            uom_code: 'STRIP',
+            display_name: 'Strip',
+            conversion_to_base: 10,
+            sale_unit_price: 25,
+            is_base: false,
+            is_sellable: true,
+            is_purchasable: false,
+          },
+          {
+            uom_code: 'BOX',
+            display_name: 'Box',
+            conversion_to_base: 20,
+            sale_unit_price: 48,
+            is_base: false,
+            is_sellable: true,
+            is_purchasable: true,
+          },
+        ],
+      });
+      expect(await screen.findByText('Cataflam 50mg')).toBeDefined();
+    }
+  );
 });

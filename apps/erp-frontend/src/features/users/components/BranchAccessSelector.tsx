@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { Badge } from '../../../components/ui/Badge';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Branch } from '../../../features/branches';
 
@@ -6,6 +7,7 @@ export interface BranchAccessSelectorProps {
   branches: readonly Branch[];
   selectedBranchIds: readonly string[];
   allowedBranchIds?: readonly string[];
+  lockedBranchIds?: readonly string[];
   isLoading: boolean;
   isError: boolean;
   disabled?: boolean;
@@ -17,6 +19,7 @@ export function BranchAccessSelector({
   branches,
   selectedBranchIds,
   allowedBranchIds,
+  lockedBranchIds,
   isLoading,
   isError,
   disabled = false,
@@ -28,10 +31,13 @@ export function BranchAccessSelector({
   const errorId = `${generatedId}-error`;
   const hintId = `${generatedId}-hint`;
   const selectedSet = new Set(selectedBranchIds);
+  const lockedSet = new Set(lockedBranchIds ?? []);
   const allowedSet = allowedBranchIds ? new Set(allowedBranchIds) : null;
   const selectableBranches = branches.filter(
     (branch) =>
-      (branch.is_active || selectedSet.has(branch.branch_id)) &&
+      (branch.is_active ||
+        selectedSet.has(branch.branch_id) ||
+        lockedSet.has(branch.branch_id)) &&
       (allowedSet === null || allowedSet.has(branch.branch_id))
   );
   const describedBy = error ? errorId : hintId;
@@ -60,14 +66,19 @@ export function BranchAccessSelector({
           className="flex flex-wrap gap-2"
         >
           {selectableBranches.map((branch) => {
-            const isSelected = selectedSet.has(branch.branch_id);
+            const isLocked = lockedSet.has(branch.branch_id);
+            const isSelected = isLocked || selectedSet.has(branch.branch_id);
             return (
               <button
                 key={branch.branch_id}
                 type="button"
                 aria-pressed={isSelected}
-                disabled={disabled}
-                onClick={() => onToggleBranch(branch.branch_id)}
+                disabled={disabled || isLocked}
+                onClick={() => {
+                  if (!isLocked) {
+                    onToggleBranch(branch.branch_id);
+                  }
+                }}
                 className={`text-body focus-visible:ring-primary/40 inline-flex min-h-9 items-center gap-2 rounded-sm border px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected
                     ? 'border-primary bg-primary-soft text-primary font-semibold'
@@ -79,6 +90,9 @@ export function BranchAccessSelector({
                   {branch.name}
                   {!branch.is_active ? ' (Inactive)' : ''}
                 </span>
+                {isLocked ? (
+                  <Badge variant="info">Home Branch (Required)</Badge>
+                ) : null}
               </button>
             );
           })}

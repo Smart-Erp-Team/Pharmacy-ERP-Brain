@@ -11,6 +11,13 @@ import type {
   UpdateEmployeeRequest,
 } from '../../../types/api';
 
+export function getTodayIsoDate(now: Date = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
     return false;
@@ -79,6 +86,19 @@ export const employeeFormSchema = z.object({
 
 export type EmployeeFormValues = z.infer<typeof employeeFormSchema>;
 
+export const createEmployeeFormSchema = employeeFormSchema.superRefine(
+  (values, ctx) => {
+    const hiredOn = values.hired_on.trim();
+    if (isValidIsoDate(hiredOn) && hiredOn > getTodayIsoDate()) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['hired_on'],
+        message: 'Hire date cannot be in the future.',
+      });
+    }
+  }
+);
+
 export const DEFAULT_EMPLOYEE_FORM_VALUES: EmployeeFormValues = {
   branch_id: '',
   employee_no: '',
@@ -127,10 +147,15 @@ export function toEmployeeCreatePayload(
   };
 }
 
-export function toEmployeePatchPayload(
-  values: EmployeeFormValues
+export function toUpdateEmployeePayload(
+  values: EmployeeFormValues,
+  initialEmployee: Employee
 ): UpdateEmployeeRequest {
+  const nextBranchId = values.branch_id.trim();
   return {
+    ...(nextBranchId !== initialEmployee.branch_id
+      ? { branch_id: nextBranchId }
+      : {}),
     full_name: values.full_name.trim(),
     job_title: values.job_title.trim(),
     email: normalizeOptionalString(values.email),
