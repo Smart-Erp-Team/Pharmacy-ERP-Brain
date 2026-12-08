@@ -1,8 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { handlers, resetMockAuth } from '../mocks/handlers';
+import {
+  handlers,
+  resetMockAuth,
+  resetMockCapabilities,
+  setMockCapabilities,
+} from '../mocks/handlers';
 import { authService } from '../features/auth/api/authService';
+import { ApiClientError } from '../lib/api/client';
 import { IDEMPOTENCY_KEY_HEADER } from '../lib/api/idempotency';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 
@@ -12,6 +18,7 @@ beforeAll(() => server.listen());
 afterEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockCapabilities();
   tokenStorage.clearAllNodes();
   tokenStorage.resetActiveNode();
 });
@@ -197,5 +204,122 @@ describe('authService & MSW integration (Stage 1)', () => {
     expect(window.sessionStorage.getItem('erp_access_token')).toBeNull();
     expect(window.sessionStorage.getItem('erp_refresh_token')).toBeNull();
     expect(window.sessionStorage.getItem('erp_organization_code')).toBeNull();
+  });
+
+  it('changePassword() sends Idempotency-Key and resolves on 204 No Content', async () => {
+    let capturedKey: string | null = null;
+    server.use(
+      http.post('*/api/v1/auth/change-password', ({ request }) => {
+        capturedKey = request.headers.get(IDEMPOTENCY_KEY_HEADER);
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    await authService.login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'CurrentPassword123!',
+    });
+
+    await authService.changePassword(
+      {
+        current_password: 'CurrentPassword123!',
+        new_password: 'NewSecurePassword456!',
+      },
+      { idempotencyKey: 'change-pw-key-001' }
+    );
+
+    expect(capturedKey).toBe('change-pw-key-001');
+  });
+
+  it('changePassword() enforces idempotency replay/mismatch, 422 validation, and BranchLocal 404 in MSW', async () => {
+    await authService.login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'CurrentPassword123!',
+    });
+
+    await expect(
+      authService.changePassword({
+        current_password: 'wrong-password',
+        new_password: 'NewSecurePassword456!',
+      })
+    ).rejects.toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      details: [
+        {
+          field: 'current_password',
+          issue: 'Current password is incorrect.',
+        },
+      ],
+    });
+
+    await authService.changePassword(
+      {
+        current_password: 'CurrentPassword123!',
+        new_password: 'NewSecurePassword456!',
+      },
+      { idempotencyKey: 'change-pw-key-002' }
+    );
+
+    // Same key with different payload produces 409 IDEMPOTENCY_MISMATCH
+    await expect(
+      authService.changePassword(
+        {
+          current_password: 'CurrentPassword123!',
+          new_password: 'AnotherPassword789!',
+        },
+        { idempotencyKey: 'change-pw-key-002' }
+      )
+    ).rejects.toMatchObject({
+      status: 409,
+      code: 'IDEMPOTENCY_MISMATCH',
+    });
+
+    // BranchLocal returns 404 NOT_FOUND
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    await expect(
+      authService.changePassword({
+        current_password: 'CurrentPassword123!',
+        new_password: 'ThirdPassword000!',
+      })
+    ).rejects.toMatchObject({
+      status: 404,
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('login() returns 401 on invalid attempts 1..4 and 403 lockout with Retry-After: 300 on the 5th attempt', async () => {
+    for (let attempt = 1; attempt <= 4; attempt += 1) {
+      await expect(
+        authService.login({
+          organization_code: 'MEDCARE',
+          username: 'sarah.pharm@medcare.test',
+          password: 'invalid',
+        })
+      ).rejects.toMatchObject({
+        status: 401,
+        code: 'UNAUTHORIZED',
+      });
+    }
+
+    let fifthError: unknown = null;
+    try {
+      await authService.login({
+        organization_code: 'MEDCARE',
+        username: 'sarah.pharm@medcare.test',
+        password: 'invalid',
+      });
+    } catch (error: unknown) {
+      fifthError = error;
+    }
+
+    expect(fifthError).toBeInstanceOf(ApiClientError);
+    expect(fifthError).toMatchObject({
+      status: 403,
+      code: 'FORBIDDEN',
+      retryAfterSeconds: 300,
+    });
   });
 });

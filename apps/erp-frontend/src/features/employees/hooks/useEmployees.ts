@@ -10,6 +10,7 @@ import {
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import { fetchAllPages } from '../../../lib/api/pagination';
+import { invalidateUsersQueries } from '../../../lib/usersCache';
 import type {
   CreateEmployeeRequest,
   UpdateEmployeeRequest,
@@ -106,7 +107,7 @@ export interface PatchEmployeeVariables {
   idempotencyKey?: string;
 }
 
-export function usePatchEmployeeMutation() {
+export function useUpdateEmployeeMutation() {
   const queryClient = useQueryClient();
   const attemptRef = useRef<AttemptKeyRecord | null>(null);
 
@@ -123,14 +124,14 @@ export function usePatchEmployeeMutation() {
           idempotencyKey
         ),
       }),
-    onSuccess: async (_employee, variables) => {
+    onSuccess: async () => {
       attemptRef.current = null;
       await Promise.all([
-        queryClient.invalidateQueries({ queryKey: employeesKeys.lists() }),
-        queryClient.invalidateQueries({
-          queryKey: employeesKeys.detail(variables.employeeId.trim()),
-        }),
+        queryClient.invalidateQueries({ queryKey: employeesKeys.all }),
+        invalidateUsersQueries(queryClient),
       ]);
     },
   });
 }
+
+export const usePatchEmployeeMutation = useUpdateEmployeeMutation;

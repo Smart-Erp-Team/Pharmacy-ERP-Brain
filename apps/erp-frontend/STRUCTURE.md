@@ -34,11 +34,11 @@ src/
 │   └── navItems.ts                the navigation model + the role/scope/runtime rules
 │
 ├── features/                      one folder per domain module
-│   ├── auth/                      login, token refresh lifecycle, user context & branch selection
-│   │   ├── pages/LoginPage.tsx
-│   │   ├── components/LoginForm.tsx, LoginNodeSwitcher.tsx
-│   │   ├── hooks/useLoginForm.ts
-│   │   ├── schemas/loginSchema.ts
+│   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
+│   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
+│   │   ├── components/LoginForm.tsx, LoginNodeSwitcher.tsx, ChangePasswordForm.tsx
+│   │   ├── hooks/useLoginForm.ts, useChangePassword.ts
+│   │   ├── schemas/loginSchema.ts, changePasswordSchema.ts
 │   │   └── api/authService.ts
 │   ├── dashboard/                 home / overview after login
 │   │   └── pages/DashboardPage.tsx
@@ -56,7 +56,7 @@ src/
 │   │   ├── api/employeesApi.ts
 │   │   ├── hooks/                 `employeesKeys.ts`, `useEmployees.ts`, `useEmployeeForm.ts`, `useEmployeesPageState.ts`
 │   │   ├── schemas/               `employeeSchema.ts`, `employeeErrorMapper.ts`
-│   │   ├── components/            `EmployeesFilterBar`, `EmployeesTable`, `EmployeesTableEmptyState`, `EmployeeTableRow`, `EmployeeFormFields`, `EmployeeFormModal`
+│   │   ├── components/            `EmployeesFilterBar`, `EmployeesTable`, `EmployeesTableEmptyState`, `EmployeeTableRow`, `EmployeeFormFields`, `EmployeeFormStatusSection`, `EmployeeFormModal`, `EmployeeDeactivateConfirmModal`
 │   │   └── pages/EmployeesPage.tsx
 │   ├── users/                     Stage 1: user accounts, roles, branch scope
 │   │   ├── api/usersApi.ts
@@ -114,6 +114,7 @@ src/
 │   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module for unsaved POS cart & pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
 │   ├── inventoryCache.ts          shared inventory cache-invalidation keys/helper imported by `inventory` and `sales`
+│   ├── usersCache.ts              shared user-account cache-invalidation keys/helper imported by `employees`
 │   ├── queryClient.ts             the single QueryClient and its defaults
 │   ├── schemas/
 │   │   └── addressSchema.ts       shared 6-field AddressDto Zod schema and DTO normalizers
@@ -191,6 +192,7 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                                                                |
 | Runtime contract normalizers & pagination helpers                | `lib/api/normalizers.ts`, `lib/api/identityNormalizers.ts`, `lib/api/catalogInventoryNormalizers.ts`, `lib/api/salesNormalizers.ts`, `lib/api/localNodeNormalizers.ts`, `lib/api/pagination.ts` |
 | Shared inventory cache-invalidation keys/helper                  | `lib/inventoryCache.ts` (shared by `inventory` and `sales`)                                                                                                                                     |
+| Shared user-account cache-invalidation keys/helper               | `lib/usersCache.ts` (shared by `employees` and `users`)                                                                                                                                         |
 | The QueryClient                                                  | `lib/queryClient.ts`                                                                                                                                                                            |
 | Token storage, permissions, and stage capabilities               | `lib/auth/`                                                                                                                                                                                     |
 | The session-end registry (transport → app shell)                 | `lib/auth/sessionEvents.ts`                                                                                                                                                                     |

@@ -30,6 +30,7 @@ import {
 } from './paths';
 import { AppShell } from '../layouts/AppShell';
 import { LoginPage } from '../features/auth/pages/LoginPage';
+import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
 import { DashboardPage } from '../features/dashboard/pages/DashboardPage';
 import { BranchesPage } from '../features/branches/pages/BranchesPage';
 import { ActivateBranchPage } from '../features/branches/pages/ActivateBranchPage';
@@ -90,6 +91,16 @@ export const routes: RouteObject[] = [
       {
         path: PATHS.HOME,
         element: <DashboardPage />,
+      },
+      {
+        path: PATHS.CHANGE_PASSWORD,
+        element: (
+          <RoleGate allowedRoles={ALL_ROLES}>
+            <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
+              <ChangePasswordPage loginPath={PATHS.LOGIN} />
+            </RuntimeGate>
+          </RoleGate>
+        ),
       },
       {
         path: PATHS.BRANCHES,

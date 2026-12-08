@@ -1,3 +1,4 @@
+import type { UseFormReturn } from 'react-hook-form';
 import { z } from 'zod';
 import type {
   BranchScope,
@@ -35,6 +36,74 @@ export function normalizeBranchIds(branchIds: readonly string[]): string[] {
   }
 
   return normalized;
+}
+
+export function ensureRequiredBranchId(
+  branchIds: readonly string[],
+  requiredBranchId?: string | null
+): string[] {
+  const normalized = normalizeBranchIds(branchIds);
+  const trimmed = requiredBranchId?.trim() ?? '';
+  if (trimmed.length === 0 || normalized.includes(trimmed)) {
+    return normalized;
+  }
+  return [trimmed, ...normalized];
+}
+
+export function syncHomeBranchIds(
+  currentIds: readonly string[],
+  nextHomeBranchId: string | null,
+  prevHomeBranchId: string | null
+): string[] {
+  const baseIds =
+    prevHomeBranchId && prevHomeBranchId !== nextHomeBranchId
+      ? currentIds.filter((id) => id !== prevHomeBranchId)
+      : currentIds;
+  return ensureRequiredBranchId(baseIds, nextHomeBranchId);
+}
+
+export function areBranchIdListsEqual(
+  a: readonly string[],
+  b: readonly string[]
+): boolean {
+  return a.length === b.length && a.every((id, idx) => id === b[idx]);
+}
+
+export function applyCreateUserAccessPatch(
+  form: UseFormReturn<CreateUserFormValues>,
+  patch: {
+    role?: UserRole;
+    branch_scope?: BranchScope;
+    branch_ids?: string[];
+  },
+  currentScope: BranchScope,
+  isOrgAdmin: boolean,
+  homeBranchId: string | null
+): void {
+  if (patch.role && (isOrgAdmin || patch.role !== 'Admin')) {
+    form.setValue('role', patch.role, { shouldDirty: true });
+    void form.trigger('role');
+  }
+  const canSetScope =
+    patch.branch_scope && (isOrgAdmin || patch.branch_scope !== 'ALL');
+  const nextScope = canSetScope ? patch.branch_scope : currentScope;
+  if (canSetScope && patch.branch_scope) {
+    form.setValue('branch_scope', patch.branch_scope, { shouldDirty: true });
+    form.clearErrors('branch_scope');
+    if (patch.branch_scope === 'ALL') form.clearErrors('branch_ids');
+    void form.trigger('branch_scope');
+  }
+  if (patch.branch_ids) {
+    const guarded =
+      nextScope === 'ASSIGNED'
+        ? ensureRequiredBranchId(patch.branch_ids, homeBranchId)
+        : patch.branch_ids;
+    form.setValue('branch_ids', guarded, {
+      shouldDirty: true,
+      shouldTouch: true,
+    });
+    void form.trigger('branch_ids');
+  }
 }
 
 function validateRoleAndBranchScope(
@@ -137,7 +206,8 @@ export const DEFAULT_PASSWORD_RESET_VALUES: PasswordResetFormValues = {
 };
 
 export function toCreateUserPayload(
-  values: CreateUserFormValues
+  values: CreateUserFormValues,
+  requiredHomeBranchId?: string | null
 ): CreateUserRequest {
   return {
     employee_id: values.employee_id.trim(),
@@ -148,7 +218,7 @@ export function toCreateUserPayload(
     branch_ids:
       values.branch_scope === 'ALL'
         ? []
-        : normalizeBranchIds(values.branch_ids),
+        : ensureRequiredBranchId(values.branch_ids, requiredHomeBranchId),
   };
 }
 

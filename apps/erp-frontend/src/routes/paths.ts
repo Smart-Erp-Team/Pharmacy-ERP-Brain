@@ -5,6 +5,7 @@
 export const PATHS = {
   HOME: '/',
   LOGIN: '/login',
+  CHANGE_PASSWORD: '/change-password',
   ACTIVATE_BRANCH: '/activate-branch',
   BRANCHES: '/branches',
   BRANCH_ENROLLMENT: '/branch-enrollment',

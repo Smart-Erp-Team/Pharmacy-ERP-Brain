@@ -610,4 +610,50 @@ describe('Application router', () => {
     expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
   });
+
+  it('opens /change-password for Admin, Pharmacist, and Cashier on both Cloud and BranchLocal', () => {
+    for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+      for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
+        useAuthStore.setState({
+          activeNode: runtimeMode === 'BranchLocal' ? 'branchLocal' : 'cloud',
+          currentUser: buildUser({
+            username: `${role.toLowerCase()}@medcare.test`,
+            role,
+            branch_scope:
+              role === 'Admin' && runtimeMode === 'Cloud' ? 'ALL' : 'ASSIGNED',
+            branch_ids:
+              role === 'Admin' && runtimeMode === 'Cloud' ? [] : [BRANCH_DT_ID],
+            scopes:
+              role === 'Admin'
+                ? ['user:admin', 'inventory:read']
+                : ['inventory:read'],
+            runtime_mode: runtimeMode,
+          }),
+          organizationCode: 'MEDCARE',
+          activeBranchId:
+            role === 'Admin' && runtimeMode === 'Cloud' ? null : BRANCH_DT_ID,
+          isAuthenticated: true,
+          isInitializing: false,
+        });
+
+        renderRouter(PATHS.CHANGE_PASSWORD);
+
+        expect(
+          screen.getByRole('heading', { name: 'Change Password' })
+        ).toBeDefined();
+        if (runtimeMode === 'BranchLocal') {
+          expect(
+            screen.getByText(
+              'Password changes must be performed while connected to Cloud Hub (and will sync automatically to this branch).'
+            )
+          ).toBeDefined();
+          expect(screen.queryByLabelText('Current password')).toBeNull();
+        } else {
+          expect(screen.getByLabelText('Current password')).toBeDefined();
+        }
+
+        cleanup();
+      }
+    }
+  });
 });

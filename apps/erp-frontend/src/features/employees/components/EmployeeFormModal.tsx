@@ -4,6 +4,7 @@ import { Modal } from '../../../components/ui/Modal';
 import type { Branch } from '../../../features/branches';
 import type { Employee } from '../../../types/api';
 import { useEmployeeForm } from '../hooks/useEmployeeForm';
+import { EmployeeDeactivateConfirmModal } from './EmployeeDeactivateConfirmModal';
 import { EmployeeFormFields } from './EmployeeFormFields';
 
 export interface EmployeeFormModalProps {
@@ -28,54 +29,63 @@ function EmployeeFormModalContent({
   onRetryBranches,
   onClose,
 }: EmployeeFormModalContentProps) {
-  const {
-    isEdit,
-    formId,
-    isPending,
-    submitError,
-    register,
-    control,
-    errors,
-    isDirty,
-    handleClose,
-    handleFormSubmit,
-  } = useEmployeeForm({ employee, onClose });
+  const form = useEmployeeForm({
+    employee,
+    branches,
+    isBranchesLoading,
+    isBranchesError,
+    onClose,
+  });
+
+  if (form.isConfirmingDeactivate && employee) {
+    return (
+      <EmployeeDeactivateConfirmModal
+        employee={employee}
+        isPending={form.isPending}
+        errorMessage={form.submitError}
+        onCancel={form.cancelDeactivate}
+        onConfirm={() => {
+          void form.confirmDeactivate();
+        }}
+      />
+    );
+  }
 
   return (
     <Modal
       open
-      onClose={handleClose}
-      eyebrow={isEdit ? 'Employee register' : 'New employee'}
+      onClose={form.handleClose}
+      eyebrow={form.isEdit ? 'Employee register' : 'New employee'}
       title={employee ? `Edit ${employee.full_name}` : 'Add employee'}
       footer={
         <>
           <Button
             variant="secondary"
-            onClick={handleClose}
-            disabled={isPending}
+            onClick={form.handleClose}
+            disabled={form.isPending}
           >
             Cancel
           </Button>
           <Button
             type="submit"
-            form={formId}
-            disabled={isPending || (isEdit && !isDirty)}
-            isLoading={isPending}
+            form={form.formId}
+            disabled={form.isPending || (form.isEdit && !form.isDirty)}
+            isLoading={form.isPending}
           >
-            {isEdit ? 'Save changes' : 'Create employee'}
+            {form.isEdit ? 'Save changes' : 'Create employee'}
           </Button>
         </>
       }
     >
       <form
-        id={formId}
-        onSubmit={handleFormSubmit}
+        id={form.formId}
+        onSubmit={form.handleFormSubmit}
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
+        {form.submitError ? (
           <Alert variant="danger" title="Could not save employee">
-            {submitError}
+            {form.submitError}
           </Alert>
         ) : null}
 
@@ -96,15 +106,15 @@ function EmployeeFormModalContent({
         ) : null}
 
         <EmployeeFormFields
-          isEdit={isEdit}
-          disabled={isPending}
-          branches={branches}
-          isBranchesLoading={isBranchesLoading}
-          isBranchesError={isBranchesError}
-          currentBranchId={employee?.branch_id ?? ''}
-          register={register}
-          control={control}
-          errors={errors}
+          isEdit={form.isEdit}
+          canEditBranch={form.canEditBranch}
+          isBranchDisabled={form.isBranchDisabled}
+          branchOptions={form.branchOptions}
+          initialIsActive={employee?.is_active ?? true}
+          disabled={form.isPending}
+          register={form.register}
+          control={form.control}
+          errors={form.errors}
         />
       </form>
     </Modal>

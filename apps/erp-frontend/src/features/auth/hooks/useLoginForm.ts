@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isAxiosError } from 'axios';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch, type UseFormRegister } from 'react-hook-form';
 import { toast } from 'react-toastify';
 import { ApiClientError } from '../../../lib/api/client';
 import { useAuthStore } from '../../../stores/authStore';
@@ -29,6 +29,61 @@ const buildCredentialsSignature = (values: Partial<LoginFormValues>): string =>
     values.password ?? '',
   ]);
 
+const buildAccountIdentity = (values: Partial<LoginFormValues>): string =>
+  JSON.stringify([
+    (values.organization_code ?? '').trim(),
+    (values.username ?? '').trim(),
+  ]);
+
+const parsePositiveIntegerSeconds = (raw: string): number | null => {
+  const trimmed = raw.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+};
+
+export const extractLockoutSeconds = (error: ApiClientError): number | null => {
+  if (
+    typeof error.retryAfterSeconds === 'number' &&
+    Number.isFinite(error.retryAfterSeconds) &&
+    error.retryAfterSeconds > 0
+  ) {
+    return Math.ceil(error.retryAfterSeconds);
+  }
+
+  for (const detail of error.details) {
+    if (detail.field === 'retry_after_seconds') {
+      const parsed = parsePositiveIntegerSeconds(detail.issue);
+      if (parsed !== null) {
+        return parsed;
+      }
+    }
+  }
+
+  for (const detail of error.details) {
+    if (detail.field === 'lockout_end') {
+      const targetMs = Date.parse(detail.issue.trim());
+      if (!Number.isNaN(targetMs)) {
+        const deltaSeconds = Math.ceil((targetMs - Date.now()) / 1000);
+        if (deltaSeconds > 0) {
+          return deltaSeconds;
+        }
+      }
+    }
+  }
+
+  return null;
+};
+
+export const formatLockoutCountdown = (totalSeconds: number): string => {
+  const clamped = Math.max(0, Math.ceil(totalSeconds));
+  const minutes = Math.floor(clamped / 60);
+  const seconds = clamped % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+};
+
 const showDeduplicatedLoginError = (message: string): void => {
   if (toast.isActive(LOGIN_ERROR_TOAST_ID)) {
     toast.update(LOGIN_ERROR_TOAST_ID, {
@@ -52,8 +107,12 @@ export function useLoginForm({
   const login = useAuthStore((state) => state.login);
   const submittingRef = useRef(false);
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lockoutTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lockedAccountKeyRef = useRef<string | null>(null);
   const [isLocked, setIsLocked] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
+  const [lockoutRemainingSeconds, setLockoutRemainingSeconds] = useState(0);
+  const [lockedAccountKey, setLockedAccountKey] = useState<string | null>(null);
   const [rejectedSignature, setRejectedSignature] = useState<string | null>(
     null
   );
@@ -72,6 +131,7 @@ export function useLoginForm({
 
   const watchedValues = useWatch({ control });
   const currentSignature = buildCredentialsSignature(watchedValues);
+  const currentAccountKey = buildAccountIdentity(watchedValues);
 
   const clearCooldownTimer = () => {
     if (cooldownTimerRef.current !== null) {
@@ -80,7 +140,45 @@ export function useLoginForm({
     }
   };
 
-  useEffect(() => clearCooldownTimer, []);
+  const clearLockoutTimer = () => {
+    if (lockoutTimerRef.current !== null) {
+      clearInterval(lockoutTimerRef.current);
+      lockoutTimerRef.current = null;
+    }
+  };
+
+  const clearLockoutState = () => {
+    clearLockoutTimer();
+    lockedAccountKeyRef.current = null;
+    setLockedAccountKey(null);
+    setLockoutRemainingSeconds(0);
+  };
+
+  useEffect(
+    () => () => {
+      clearCooldownTimer();
+      clearLockoutTimer();
+    },
+    []
+  );
+
+  const registerField: UseFormRegister<LoginFormValues> = (name, options) => {
+    if (name === 'username' || name === 'organization_code') {
+      const existingOnChange = options?.onChange;
+      return register(name, {
+        ...options,
+        onChange: async (event) => {
+          if (lockedAccountKeyRef.current !== null) {
+            clearLockoutState();
+          }
+          if (existingOnChange) {
+            await existingOnChange(event);
+          }
+        },
+      });
+    }
+    return register(name, options);
+  };
 
   const startCooldown = () => {
     clearCooldownTimer();
@@ -103,17 +201,52 @@ export function useLoginForm({
     }, 200);
   };
 
+  const startLockout = (seconds: number, accountKey: string) => {
+    clearCooldownTimer();
+    clearLockoutTimer();
+    setCooldownSeconds(0);
+    setRejectedSignature(null);
+
+    const initialSeconds = Math.max(1, Math.ceil(seconds));
+    const expiresAt = Date.now() + initialSeconds * 1000;
+    lockedAccountKeyRef.current = accountKey;
+    setLockedAccountKey(accountKey);
+    setLockoutRemainingSeconds(initialSeconds);
+
+    lockoutTimerRef.current = setInterval(() => {
+      const remainingMs = expiresAt - Date.now();
+      if (remainingMs <= 0) {
+        clearLockoutTimer();
+        lockedAccountKeyRef.current = null;
+        setLockedAccountKey(null);
+        setLockoutRemainingSeconds(0);
+        return;
+      }
+      setLockoutRemainingSeconds(Math.ceil(remainingMs / 1000));
+    }, 1000);
+  };
+
   const isBusy = isLocked || isSubmitting;
   const isCoolingDown = cooldownSeconds > 0;
+  const isAccountLocked =
+    lockoutRemainingSeconds > 0 &&
+    lockedAccountKey !== null &&
+    currentAccountKey === lockedAccountKey;
+  const effectiveLockoutSeconds = isAccountLocked ? lockoutRemainingSeconds : 0;
+  const formattedLockoutCountdown = formatLockoutCountdown(
+    effectiveLockoutSeconds
+  );
   const isSameRejectedCredentials =
     rejectedSignature !== null && rejectedSignature === currentSignature;
-  const isSubmitDisabled = isBusy || isCoolingDown || isSameRejectedCredentials;
+  const isSubmitDisabled =
+    isBusy || isCoolingDown || isAccountLocked || isSameRejectedCredentials;
 
   const onSubmit = async (values: LoginFormValues) => {
     const attemptSignature = buildCredentialsSignature(values);
     if (
       submittingRef.current ||
       cooldownSeconds > 0 ||
+      isAccountLocked ||
       rejectedSignature === attemptSignature
     ) {
       return;
@@ -130,6 +263,10 @@ export function useLoginForm({
       };
       await login(payload);
       clearCooldownTimer();
+      clearLockoutTimer();
+      lockedAccountKeyRef.current = null;
+      setLockedAccountKey(null);
+      setLockoutRemainingSeconds(0);
       setCooldownSeconds(0);
       setRejectedSignature(null);
       toast.dismiss(LOGIN_ERROR_TOAST_ID);
@@ -138,6 +275,16 @@ export function useLoginForm({
     } catch (error: unknown) {
       submittingRef.current = false;
       setIsLocked(false);
+
+      if (error instanceof ApiClientError && error.status === 403) {
+        const lockoutSeconds = extractLockoutSeconds(error);
+        if (lockoutSeconds !== null) {
+          toast.dismiss(LOGIN_ERROR_TOAST_ID);
+          startLockout(lockoutSeconds, buildAccountIdentity(values));
+          return;
+        }
+      }
+
       startCooldown();
 
       if (error instanceof ApiClientError) {
@@ -193,16 +340,21 @@ export function useLoginForm({
 
   const submitLabel = isBusy
     ? 'Signing in…'
-    : isCoolingDown
-      ? `Please wait (${cooldownSeconds}s)…`
-      : 'Sign in';
+    : isAccountLocked
+      ? `Locked (${formattedLockoutCountdown})`
+      : isCoolingDown
+        ? `Please wait (${cooldownSeconds}s)…`
+        : 'Sign in';
 
   return {
-    register,
+    register: registerField,
     errors,
     isBusy,
     isSubmitDisabled,
     isSameRejectedCredentials,
+    isAccountLocked,
+    lockoutRemainingSeconds: effectiveLockoutSeconds,
+    formattedLockoutCountdown,
     submitLabel,
     handleFormSubmit,
   };

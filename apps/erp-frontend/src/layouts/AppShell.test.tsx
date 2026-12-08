@@ -121,6 +121,10 @@ const renderShell = ({
           <Route element={<AppShell />}>
             <Route path={PATHS.HOME} element={<div>Overview Content</div>} />
             <Route
+              path={PATHS.CHANGE_PASSWORD}
+              element={<div>Change Password Target</div>}
+            />
+            <Route
               path={PATHS.SALES_ORDERS}
               element={<div>Sales Orders List</div>}
             />
@@ -724,5 +728,37 @@ describe('AppShell', () => {
 
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
     expect(await screen.findByText('Login Target')).toBeDefined();
+  });
+
+  it('shows Change password link in Sidebar for every authenticated role and navigates to /change-password', async () => {
+    const user = userEvent.setup();
+    for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+      useAuthStore.setState({
+        currentUser: buildUser({
+          role,
+          username: `${role.toLowerCase()}@medcare.test`,
+          branch_scope: role === 'Admin' ? 'ALL' : 'ASSIGNED',
+          branch_ids: role === 'Admin' ? [] : [BRANCH_DT_ID],
+          scopes: role === 'Admin' ? ['user:admin'] : ['inventory:read'],
+        }),
+        organizationCode: 'MEDCARE',
+        activeBranchId: role === 'Admin' ? null : BRANCH_DT_ID,
+        isAuthenticated: true,
+        isInitializing: false,
+      });
+
+      renderShell();
+
+      const changePasswordLink = screen.getByRole('link', {
+        name: 'Change password',
+      });
+      expect(changePasswordLink.getAttribute('href')).toBe(
+        PATHS.CHANGE_PASSWORD
+      );
+
+      await user.click(changePasswordLink);
+      expect(await screen.findByText('Change Password Target')).toBeDefined();
+      cleanup();
+    }
   });
 });
