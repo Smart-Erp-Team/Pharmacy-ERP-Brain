@@ -66,7 +66,7 @@ def table_md(t):
 
 def inventory_md():
     L = ["| Schema.table | Scope | Tier | Purpose | Written by |", "|---|---|---|---|---|"]
-    for t in ALL + TABLES_FUTURE:
+    for t in FINAL + TABLES_FUTURE:
         first = t.purpose.split(". ")[0].rstrip(".") + "."
         w = t.writer.split(" - ")[0].split(". ")[0].rstrip(".")
         L.append(f"| `{t.qname}` | {t.scope} | {t.tier} | {esc_md(first)} | {esc_md(w)} |")
@@ -74,7 +74,7 @@ def inventory_md():
 
 def fk_md():
     L = ["| Child | FK constraint | Child columns | Parent | Parent columns | Cardinality | ON DELETE | Note |", "|---|---|---|---|---|---|---|---|"]
-    for t in ALL:
+    for t in FINAL:
         for f in t.fks:
             nullable = all(next(c for c in t.cols if c.name == x).null for x in f.cols if x != "tenant_id")
             card = "parent 0..1 : child 0..n" if nullable else "parent 1 : child 0..n"
@@ -86,9 +86,10 @@ SOFT = [
  ("sales_fact, feature_daily, forecast, model_registry, anomaly_event, risk_assessment, recommendation", "product_id", "Canonical Product (ERP)", "Canonical contract; existence checked lazily via canonical_cache", "no FK - external identifier (OD-02)"),
  ("risk_assessment, recommendation", "supplier_id", "Canonical Supplier (ERP)", "canonical_cache(entity_type='supplier')", "no FK - external identifier (OD-04)"),
  ("canonical_cache", "entity_id", "Canonical entity id", "Canonical API", "no FK - cache key"),
- ("feature_daily", "(tenant, product, feature_date)", "sales_fact (tenant, product, sales_date)", "Feature pipeline; tests T-FEAT-01, T-FEAT-02", "logical only - feature rows exist for zero/missing/future days with no sales_fact row"),
+ ("sales_fact, sales_day_coverage, feature_daily, forecast, anomaly_event, risk_assessment, recommendation", "branch_id", "ERP branch (Canonical `branch_id`)", "Canonical contract; not validated by the Brain (D-56)", "no FK - external identifier; no Brain branch table (D-56)"),
+ ("feature_daily", "(tenant, branch, product, feature_date)", "sales_fact (tenant, branch, product, sales_date)", "Feature pipeline; tests T-FEAT-01, T-FEAT-02", "logical only - feature rows exist for zero/missing/future days with no sales_fact row"),
  ("feature_daily", "feature_date", "calendar_day.calendar_date", "Feature pipeline", "logical (copied attributes)"),
- ("feature_daily", "y_status", "sales_day_coverage.status", "Feature pipeline", "logical (zero vs missing rule)"),
+ ("feature_daily", "y_status", "sales_day_coverage.status (same branch)", "Feature pipeline", "logical (zero vs missing rule, per branch)"),
  ("agent_message, agent_action, briefing", "llm_usage_id", "audit.llm_usage.id", "Application", "soft reference: usage rows outlive messages; no FK"),
  ("llm_usage", "session_id", "agent.agent_session.id", "Application", "soft reference: audit rows outlive sessions; no FK"),
  ("audit_log", "subject_type + subject_id", "any Brain object", "Audit writer vocabulary", "soft polymorphic reference; audit must outlive subjects"),
@@ -124,10 +125,10 @@ def entity(t, full=True):
 
 def rel_lines(names):
     L = []
-    for t in ALL:
+    for t in FINAL:
         if t.name not in names: continue
         for f in t.fks:
-            p = BY_Q[f.ref]
+            p = FINAL_BY_Q[f.ref]
             if p.name not in names: continue
             nullable = all(next(c for c in t.cols if c.name == x).null for x in f.cols if x != "tenant_id")
             left = "|o" if nullable else "||"
@@ -138,9 +139,9 @@ def rel_lines(names):
 def erd(title_names, full_names, extra_logical=(), keys_only=()):
     names = set(full_names) | set(keys_only)
     L = ["erDiagram"]
-    for t in ALL:
+    for t in FINAL:
         if t.name in full_names: L.append(entity(t, True))
-    for t in ALL:
+    for t in FINAL:
         if t.name in keys_only: L.append(entity(t, False))
     L.extend(rel_lines(names))
     for a, b, lab in extra_logical:
@@ -155,7 +156,7 @@ G3 = ["agent_session","agent_message","agent_action","action_proposal","action_a
 CONCEPTUAL = '''erDiagram
     ERP_CANONICAL_API ||--o{ INGESTION_STATE : "polled daily totals (watermark)"
     ERP_CANONICAL_API ||--o{ CANONICAL_CACHE : "validated payloads"
-    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by product+date"
+    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by branch+product+date"
     SALES_FACT ||--o{ FEATURE_ROW : "feeds"
     CALENDAR ||--o{ FEATURE_ROW : "calendar features"
     TRAINING_RUN ||--o{ MODEL : "produces"
@@ -178,23 +179,23 @@ CONCEPTUAL = '''erDiagram
     LLM_USAGE ||..o{ AUDIT_LOG : "same trace"'''
 
 def build_erds():
-    mvp = [t.name for t in ALL]
-    master_logical = [("sales_fact", "feature_daily", "logical product+date"), ("calendar_day", "feature_daily", "logical date"),
-                      ("sales_day_coverage", "feature_daily", "logical zero vs missing"), ("llm_usage", "agent_action", "soft ref"),
+    mvp = [t.name for t in FINAL]
+    master_logical = [("sales_fact", "feature_daily", "logical branch+product+date"), ("calendar_day", "feature_daily", "logical date"),
+                      ("sales_day_coverage", "feature_daily", "logical zero vs missing per branch"), ("llm_usage", "agent_action", "soft ref"),
                       ("llm_usage", "agent_message", "soft ref"), ("agent_session", "llm_usage", "soft ref")]
     out = {}
     out["erd_conceptual.mmd"] = CONCEPTUAL
     out["erd_logical_master.mmd"] = erd(None, mvp, master_logical)
-    out["erd_ingestion_features.mmd"] = erd(None, G1, [("sales_fact", "feature_daily", "logical product+date"), ("calendar_day", "feature_daily", "logical date"), ("sales_day_coverage", "feature_daily", "logical zero vs missing")])
+    out["erd_ingestion_features.mmd"] = erd(None, G1, [("sales_fact", "feature_daily", "logical branch+product+date"), ("calendar_day", "feature_daily", "logical date"), ("sales_day_coverage", "feature_daily", "logical zero vs missing per branch")])
     out["erd_forecast_risk.mmd"] = erd(None, G2, [("feature_daily", "forecast", "logical inputs"), ("canonical_cache", "risk_assessment", "logical inputs")], keys_only=["feature_daily", "canonical_cache"])
     out["erd_agent_audit.mmd"] = erd(None, G3, [("llm_usage", "agent_action", "soft ref"), ("llm_usage", "agent_message", "soft ref"), ("agent_session", "llm_usage", "soft ref"), ("action_proposal", "audit_log", "soft ref subject")], keys_only=["recommendation", "risk_assessment"])
     return out
 
 def stats():
-    cols = sum(len(t.cols) for t in ALL if t.scope == "MVP")
-    return dict(mvp=sum(1 for t in ALL if t.scope=="MVP"), should=sum(1 for t in ALL if t.scope=="SHOULD"), future=len(TABLES_FUTURE),
-        cols=cols, fks=sum(len(t.fks) for t in ALL), checks=sum(len(auto_checks(t)) for t in ALL),
-        idx=sum(len(t.idxs) for t in ALL), uq=sum(len(auto_uniques(t)) for t in ALL))
+    cols = sum(len(t.cols) for t in FINAL if t.scope == "MVP")
+    return dict(mvp=sum(1 for t in FINAL if t.scope=="MVP"), should=sum(1 for t in FINAL if t.scope=="SHOULD"), future=len(TABLES_FUTURE),
+        cols=cols, fks=sum(len(t.fks) for t in FINAL), checks=sum(len(auto_checks(t)) for t in FINAL),
+        idx=sum(len(t.idxs) for t in FINAL), uq=sum(len(auto_uniques(t)) for t in FINAL))
 
 if __name__ == "__main__":
     import os

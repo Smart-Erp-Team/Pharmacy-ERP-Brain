@@ -219,16 +219,19 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
                     .Select(property => property.Name)
                     .ToHashSet(StringComparer.Ordinal);
 
-                // Blueprint §4.4 / §10.1: bootstrap snapshot MUST never return stock balances, batches, or ledger transactions.
-                Assert.DoesNotContain("stock_balances", rootPropertyNames);
-                Assert.DoesNotContain("stock_balance", rootPropertyNames);
-                Assert.DoesNotContain("inventory_batches", rootPropertyNames);
-                Assert.DoesNotContain("batches", rootPropertyNames);
-                Assert.DoesNotContain("inventory_txns", rootPropertyNames);
+                // Bootstrap snapshot includes branch stock, batches, and full branch sales/ledger history.
+                Assert.Contains("stock_balances", rootPropertyNames);
+                Assert.Contains("inventory_batches", rootPropertyNames);
+                Assert.Contains("sales_orders", rootPropertyNames);
+                Assert.Contains("sales_invoices", rootPropertyNames);
+                Assert.Contains("sales_payments", rootPropertyNames);
+                Assert.Contains("sales_returns", rootPropertyNames);
+                Assert.Contains("sales_refunds", rootPropertyNames);
+                Assert.Contains("inventory_txns", rootPropertyNames);
                 Assert.DoesNotContain("opening_balances", rootPropertyNames);
-            }
+                }
 
-            var bootstrap = JsonSerializer.Deserialize<SyncBootstrapResponse>(rawJson, SyncIntegrationTestSupport.WireJsonOptions);
+                var bootstrap = JsonSerializer.Deserialize<SyncBootstrapResponse>(rawJson, SyncIntegrationTestSupport.WireJsonOptions);
             Assert.NotNull(bootstrap);
             Assert.Equal(org.OrganizationId, bootstrap.OrganizationId);
             Assert.Equal(branchA.Branch.BranchId, bootstrap.BranchId);
@@ -258,6 +261,15 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
             Assert.Equal(branchA.Branch.BranchId, snapshotRule.BranchId);
 
             // Users include org-wide Admin + Branch A Pharmacist, strictly excluding Branch B-only Cashier.
+            var snapshotBatch = Assert.Single(bootstrap.InventoryBatches, b => b.BatchId == seededBatch.BatchId);
+            Assert.Equal(seededBatch.BatchNumber, snapshotBatch.BatchNumber);
+            Assert.Equal(seededBatch.ExpiresOn, snapshotBatch.ExpiresOn);
+
+            var snapshotBalance = Assert.Single(bootstrap.StockBalances);
+            Assert.Equal(branchA.SellableLocation.LocationId, snapshotBalance.LocationId);
+            Assert.Equal(seededBatch.BatchId, snapshotBalance.BatchId);
+            Assert.Equal(42m, snapshotBalance.OnHandQtyBase);
+            Assert.Equal(80m, snapshotBalance.AverageUnitCost);
             var snapshotUserIds = bootstrap.Users.Select(u => u.UserId).ToHashSet();
             Assert.Contains(orgAdmin.User.UserId, snapshotUserIds);
             Assert.Contains(branchAPharmacist.User.UserId, snapshotUserIds);

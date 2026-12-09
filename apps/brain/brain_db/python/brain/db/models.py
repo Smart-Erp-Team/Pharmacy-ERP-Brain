@@ -127,12 +127,12 @@ class CanonicalCache(BrainBase, table=True):
     updated_at: Optional[datetime] = Field(default=None, sa_column=Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()"), comment="Last modification time (UTC); maintained by trigger."))
 
 class SalesFact(BrainBase, table=True):
-    """ingest.sales_fact: Daily sales per product (product x business day), copied from the polled Canonical `DailySalesTotal`."""
+    """ingest.sales_fact: Daily sales per branch and product (branch x product x business day), copied from the polled Canonical `DailySalesTotal`."""
 
     __tablename__ = "sales_fact"
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_sales_fact"),
-        UniqueConstraint("tenant_id", "product_id", "sales_date", name="uq_sales_fact__tenant_product_date"),
+        UniqueConstraint("tenant_id", "branch_id", "product_id", "sales_date", name="uq_sales_fact__tenant_product_date"),
         CheckConstraint("units_sold >= 0", name="ck_sales_fact__units_nonneg"),
         CheckConstraint("units_returned >= 0", name="ck_sales_fact__returned_nonneg"),
         CheckConstraint("net_units = units_sold - units_returned", name="ck_sales_fact__net_consistency"),
@@ -140,11 +140,12 @@ class SalesFact(BrainBase, table=True):
         CheckConstraint("source_mode IN ('poll','reconcile','backfill')", name="ck_sales_fact__source_mode"),
         Index("ix_sales_fact__tenant_sales_date", "tenant_id", "sales_date"),
         Index("ix_sales_fact__tenant_updated_at", "tenant_id", "updated_at"),
-        {"schema": "ingest", "comment": "Daily sales per product (product x business day), copied from the polled Canonical `DailySalesTotal`. The only persisted sales data in the Brain; aggregate, not per-sale-line. Every write is an absolute upsert keyed (tenant, product, date) that keeps the newest ERP `updated_at` (D-25), so re-reading a row is always harmless."},
+        {"schema": "ingest", "comment": "Daily sales per branch and product (branch x product x business day), copied from the polled Canonical `DailySalesTotal`. The only persisted sales data in the Brain; aggregate, not per-sale-line. Every write is an absolute upsert keyed (tenant, branch, product, date) that keeps the newest ERP `updated_at` (D-25), so re-reading a row is always harmless. Branch grain since 0009 (D-56)."},
     )
 
     id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, server_default=text("gen_random_uuid()"), comment="Internal Brain surrogate key."))
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), nullable=False, comment="Canonical product id (external reference; see OD-02)."))
     sales_date: date = Field(sa_column=Column("sales_date", Date, nullable=False, comment="Canonical `business_date`, computed by the ERP in the tenant timezone (D-04, OD-03)."))
     units_sold: Optional[Decimal] = Field(default=None, sa_column=Column("units_sold", Numeric(14, 3), nullable=False, server_default=text("0"), comment="Gross units sold that day (Canonical `units_sold`)."))
@@ -159,21 +160,22 @@ class SalesFact(BrainBase, table=True):
     updated_at: Optional[datetime] = Field(default=None, sa_column=Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()"), comment="Last modification time (UTC); maintained by trigger."))
 
 class SalesDayCoverage(BrainBase, table=True):
-    """ingest.sales_day_coverage: Per tenant-day statement of whether Brain sales data for that day is authoritative."""
+    """ingest.sales_day_coverage: Per (tenant, branch, day) statement of whether that branch's Brain sales data for the day is authoritative."""
 
     __tablename__ = "sales_day_coverage"
     __table_args__ = (
-        PrimaryKeyConstraint("tenant_id", "business_date", name="pk_sales_day_coverage"),
+        PrimaryKeyConstraint("tenant_id", "branch_id", "business_date", name="pk_sales_day_coverage"),
         CheckConstraint("status IN ('open','complete','gap')", name="ck_sales_day_coverage__status"),
         CheckConstraint("verified_via IS NULL OR verified_via IN ('reconcile','backfill')", name="ck_sales_day_coverage__verified_via"),
         CheckConstraint("gap_reason IS NULL OR gap_reason IN ('erp_incomplete','canonical_unavailable','validation_failures','unknown')", name="ck_sales_day_coverage__gap_reason"),
         CheckConstraint("status <> 'complete' OR (verified_at IS NOT NULL AND verified_via IS NOT NULL)", name="ck_sales_day_coverage__complete_verified"),
         CheckConstraint("status <> 'gap' OR gap_reason IS NOT NULL", name="ck_sales_day_coverage__gap_reason_required"),
-        Index("ix_sales_day_coverage__tenant_status_date", "tenant_id", "status", "business_date"),
-        {"schema": "ingest", "comment": "Per tenant-day statement of whether Brain sales data for that day is authoritative. Lets the feature job distinguish a TRUE zero-sales day from a MISSING day (source rule: never treat missing days as zero silently)."},
+        Index("ix_sales_day_coverage__tenant_status_date", "tenant_id", "branch_id", "status", "business_date"),
+        {"schema": "ingest", "comment": "Per (tenant, branch, day) statement of whether that branch's Brain sales data for the day is authoritative. Lets the feature job distinguish a TRUE zero-sales day from a MISSING day (source rule: never treat missing days as zero silently). One branch's day can be complete while another's is open (D-56)."},
     )
 
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     business_date: date = Field(sa_column=Column("business_date", Date, primary_key=True, nullable=False, comment="Business date (tenant timezone)."))
     status: Optional[str] = Field(default=None, sa_column=Column("status", Text, nullable=False, server_default=text("'open'"), comment="open (ERP day still running) | complete (closed, fully read, ERP vouches for it) | gap (known hole: excluded from training)."))
     verified_via: Optional[str] = Field(default=None, sa_column=Column("verified_via", Text, nullable=True, comment="reconcile | backfill. Required when complete."))
@@ -204,11 +206,11 @@ class CalendarDay(BrainBase, table=True):
     updated_at: Optional[datetime] = Field(default=None, sa_column=Column("updated_at", DateTime(timezone=True), nullable=False, server_default=text("now()"), comment="Last modification time (UTC); maintained by trigger."))
 
 class FeatureDaily(BrainBase, table=True):
-    """feat.feature_daily: One wide, typed feature row per (tenant, product, day)."""
+    """feat.feature_daily: One wide, typed feature row per (tenant, branch, product, day)."""
 
     __tablename__ = "feature_daily"
     __table_args__ = (
-        PrimaryKeyConstraint("tenant_id", "product_id", "feature_date", name="pk_feature_daily"),
+        PrimaryKeyConstraint("tenant_id", "branch_id", "product_id", "feature_date", name="pk_feature_daily"),
         CheckConstraint("feature_set_version > 0", name="ck_feature_daily__version"),
         CheckConstraint("y_status IN ('observed','zero_filled','missing','open','future')", name="ck_feature_daily__y_status"),
         CheckConstraint("(y_status IN ('observed','zero_filled')) = (y_units IS NOT NULL)", name="ck_feature_daily__y_consistency"),
@@ -223,10 +225,11 @@ class FeatureDaily(BrainBase, table=True):
         CheckConstraint("week_of_year BETWEEN 1 AND 53", name="ck_feature_daily__woy"),
         CheckConstraint("compute_mode IN ('incremental','nightly_full','backfill')", name="ck_feature_daily__compute_mode"),
         Index("ix_feature_daily__tenant_date", "tenant_id", "feature_date"),
-        {"schema": "feat", "comment": "One wide, typed feature row per (tenant, product, day). Single table serving training, backtesting, anomaly scoring and inference through `FeatureStore.get_features(product_id, date)`. Feature row for day d uses information from days < d only plus known-in-advance calendar data."},
+        {"schema": "feat", "comment": "One wide, typed feature row per (tenant, branch, product, day). Single table serving training, backtesting, anomaly scoring and inference through `FeatureStore.get_features(branch_id, product_id, date)`. Feature row for day d uses information from days < d only plus known-in-advance calendar data."},
     )
 
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, comment="Canonical product id (external reference)."))
     feature_date: date = Field(sa_column=Column("feature_date", Date, primary_key=True, nullable=False, comment="Day the features describe/predict (business date)."))
     feature_set_version: int = Field(sa_column=Column("feature_set_version", SmallInteger, nullable=False, comment="Version of the feature definition that produced the row. Models record the version they were trained on; inference refuses a mismatch."))
@@ -429,13 +432,13 @@ class ModelEvaluation(BrainBase, table=True):
     model: Optional["ModelRegistry"] = Relationship(sa_relationship_kwargs=RO)
 
 class Forecast(BrainBase, table=True):
-    """intel.forecast: Header of ONE forecast generation for one product by one model at one origin date."""
+    """intel.forecast: Header of ONE forecast generation for one branch and product by one model at one origin date."""
 
     __tablename__ = "forecast"
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_forecast"),
         UniqueConstraint("tenant_id", "id", name="uq_forecast__tenant_id_id"),
-        UniqueConstraint("tenant_id", "product_id", "model_id", "job_run_id", name="uq_forecast__run_product_model"),
+        UniqueConstraint("tenant_id", "branch_id", "product_id", "model_id", "job_run_id", name="uq_forecast__run_product_model"),
         CheckConstraint("horizon_days BETWEEN 1 AND 90", name="ck_forecast__horizon"),
         CheckConstraint("trigger IN ('nightly','on_demand','backfill')", name="ck_forecast__trigger"),
         CheckConstraint("forecast_confidence IN ('low','medium','high')", name="ck_forecast__confidence"),
@@ -446,13 +449,14 @@ class Forecast(BrainBase, table=True):
         CheckConstraint("jsonb_typeof(factors) = 'array'", name="ck_forecast__factors_type"),
         CheckConstraint("trace_id IS NULL OR trace_id ~ '^[0-9a-f]{32}$'", name="ck_forecast__trace_id_format"),
         ForeignKeyConstraint(["tenant_id", "model_id"], ["intel.model_registry.tenant_id", "intel.model_registry.id"], name="fk_forecast__model_registry", ondelete="RESTRICT"),
-        Index("ix_forecast__tenant_product_generated", "tenant_id", "product_id", "generated_at"),
+        Index("ix_forecast__tenant_product_generated", "tenant_id", "branch_id", "product_id", "generated_at"),
         Index("ix_forecast__tenant_model_generated", "tenant_id", "model_id", "generated_at"),
-        {"schema": "intel", "comment": "Header of ONE forecast generation for one product by one model at one origin date. Daily values are in `forecast_point`. Never overwritten: each generation is kept so accuracy can be evaluated by lead time and audited."},
+        {"schema": "intel", "comment": "Header of ONE forecast generation for one branch and product by one model at one origin date. Daily values are in `forecast_point`. Never overwritten: each generation is kept so accuracy can be evaluated by lead time and audited. The model is the product's (model_registry stays per product); the forecast carries its branch (D-56)."},
     )
 
     id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, server_default=text("gen_random_uuid()"), comment="Internal Brain surrogate key."))
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), nullable=False, comment="Canonical product id."))
     model_id: uuid.UUID = Field(sa_column=Column("model_id", PG_UUID(as_uuid=True), nullable=False, comment="Model/method that produced the forecast."))
     job_run_id: uuid.UUID = Field(sa_column=Column("job_run_id", PG_UUID(as_uuid=True), nullable=False, comment="Correlation id of the batch/job (training_run id, nightly job id or on-demand request id). Makes retries idempotent."))
@@ -467,7 +471,7 @@ class Forecast(BrainBase, table=True):
     interval_coverage: Optional[Decimal] = Field(default=None, sa_column=Column("interval_coverage", Numeric(4, 3), nullable=True, comment="Nominal coverage of [lower, upper], e.g. 0.800 for P10-P90."))
     feature_set_version: Optional[int] = Field(default=None, sa_column=Column("feature_set_version", SmallInteger, nullable=True, comment="Feature definition version used."))
     inputs_max_updated_at: Optional[datetime] = Field(default=None, sa_column=Column("inputs_max_updated_at", DateTime(timezone=True), nullable=True, comment="max(sales_fact.updated_at) of the inputs (reproducibility fingerprint)."))
-    quality_flags: Optional[List[str]] = Field(default=None, sa_column=Column("quality_flags", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"), comment="Data-quality flags, e.g. gap_filled, sparse_history, outlier_winsorised."))
+    quality_flags: Optional[List[str]] = Field(default=None, sa_column=Column("quality_flags", ARRAY(Text), nullable=False, server_default=text("'{}'::text[]"), comment="Data-quality flags, a subset of: cold_start, censored_by_stockout, incomplete_history, fallback_model, stale_inputs (forecast.schema.json)."))
     factors: Optional[List[Any]] = Field(default=None, sa_column=Column("factors", JSONB, nullable=False, server_default=text("'[]'::jsonb"), comment="Explainability factors[] (e.g. '7-day mean 22 percent above 28-day mean')."))
     trace_id: Optional[str] = Field(default=None, sa_column=Column("trace_id", CHAR(32), nullable=True, comment="W3C trace-id (32 lowercase hex) linking the work to the originating request/job."))
     created_at: Optional[datetime] = Field(default=None, sa_column=Column("created_at", DateTime(timezone=True), nullable=False, server_default=text("now()"), comment="Row creation time (UTC)."))
@@ -501,13 +505,13 @@ class ForecastPoint(BrainBase, table=True):
     forecast: Optional["Forecast"] = Relationship(sa_relationship_kwargs=RO)
 
 class AnomalyEvent(BrainBase, table=True):
-    """intel.anomaly_event: A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a product-day, with expected vs observed, score, severity, structured reasons and provenance."""
+    """intel.anomaly_event: A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a branch, product and day, with expected vs observed, score, severity, structured reasons and provenance."""
 
     __tablename__ = "anomaly_event"
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_anomaly_event"),
         UniqueConstraint("tenant_id", "id", name="uq_anomaly_event__tenant_id_id"),
-        UniqueConstraint("tenant_id", "product_id", "observation_date", "anomaly_type", "detection_method", name="uq_anomaly_event__natural_key"),
+        UniqueConstraint("tenant_id", "branch_id", "product_id", "observation_date", "anomaly_type", "detection_method", name="uq_anomaly_event__natural_key"),
         CheckConstraint("anomaly_type IN ('demand_spike','demand_drop','pattern_outlier')", name="ck_anomaly_event__type"),
         CheckConstraint("detection_method IN ('rule','zscore','isolation_forest','combined')", name="ck_anomaly_event__method"),
         CheckConstraint("score BETWEEN 0 AND 1", name="ck_anomaly_event__score"),
@@ -523,13 +527,14 @@ class AnomalyEvent(BrainBase, table=True):
         ForeignKeyConstraint(["tenant_id", "rule_config_id"], ["intel.rule_config.tenant_id", "intel.rule_config.id"], name="fk_anomaly_event__rule_config", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "model_id"], ["intel.model_registry.tenant_id", "intel.model_registry.id"], name="fk_anomaly_event__model_registry", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "forecast_id"], ["intel.forecast.tenant_id", "intel.forecast.id"], name="fk_anomaly_event__forecast", ondelete="RESTRICT"),
-        Index("ix_anomaly_event__tenant_product_date", "tenant_id", "product_id", "observation_date"),
+        Index("ix_anomaly_event__tenant_product_date", "tenant_id", "branch_id", "product_id", "observation_date"),
         Index("ix_anomaly_event__open_severity", "tenant_id", "severity", "last_detected_at", postgresql_where=text("status = 'open'")),
-        {"schema": "intel", "comment": "A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a product-day, with expected vs observed, score, severity, structured reasons and provenance. Re-detection updates the same row."},
+        {"schema": "intel", "comment": "A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a branch, product and day, with expected vs observed, score, severity, structured reasons and provenance. Re-detection updates the same row (natural key tenant, branch, product, day, type, method; D-56)."},
     )
 
     id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, server_default=text("gen_random_uuid()"), comment="Internal Brain surrogate key."))
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), nullable=False, comment="Canonical product id. (MVP anomalies are sales anomalies per product-day.)"))
     observation_date: date = Field(sa_column=Column("observation_date", Date, nullable=False, comment="Business date of the observation."))
     anomaly_type: str = Field(sa_column=Column("anomaly_type", Text, nullable=False, comment="demand_spike | demand_drop | pattern_outlier. (single_line_outlier removed: daily totals carry no line detail.)"))
@@ -560,7 +565,7 @@ class AnomalyEvent(BrainBase, table=True):
     forecast: Optional["Forecast"] = Relationship(sa_relationship_kwargs=RO)
 
 class RiskAssessment(BrainBase, table=True):
-    """intel.risk_assessment: Deterministic risk result per product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used."""
+    """intel.risk_assessment: Deterministic risk result per branch, product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used (D-52)."""
 
     __tablename__ = "risk_assessment"
     __table_args__ = (
@@ -580,14 +585,15 @@ class RiskAssessment(BrainBase, table=True):
         ForeignKeyConstraint(["tenant_id", "anomaly_event_id"], ["intel.anomaly_event.tenant_id", "intel.anomaly_event.id"], name="fk_risk_assessment__anomaly_event", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "rule_config_id"], ["intel.rule_config.tenant_id", "intel.rule_config.id"], name="fk_risk_assessment__rule_config", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "superseded_by_id"], ["intel.risk_assessment.tenant_id", "intel.risk_assessment.id"], name="fk_risk_assessment__superseded_by", ondelete="RESTRICT"),
-        Index("uq_risk_assessment__current", "tenant_id", "product_id", "risk_type", unique=True, postgresql_where=text("superseded_at IS NULL")),
+        Index("uq_risk_assessment__current", "tenant_id", "branch_id", "product_id", "risk_type", unique=True, postgresql_where=text("superseded_at IS NULL")),
         Index("ix_risk_assessment__current_severity", "tenant_id", "severity", "calculated_at", postgresql_where=text("superseded_at IS NULL")),
-        Index("ix_risk_assessment__product_history", "tenant_id", "product_id", "calculated_at"),
-        {"schema": "intel", "comment": "Deterministic risk result per product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used. Versions are kept: a changed outcome inserts a new row and supersedes the old one, so recommendations keep pointing at the calculation they were based on."},
+        Index("ix_risk_assessment__product_history", "tenant_id", "branch_id", "product_id", "calculated_at"),
+        {"schema": "intel", "comment": "Deterministic risk result per branch, product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used (D-52). Versions are kept: a changed outcome inserts a new row and supersedes the old one, so recommendations keep pointing at the calculation they were based on."},
     )
 
     id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, server_default=text("gen_random_uuid()"), comment="Internal Brain surrogate key."))
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), nullable=False, comment="Canonical product id."))
     supplier_id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("supplier_id", PG_UUID(as_uuid=True), nullable=True, comment="Canonical supplier id whose lead time was used (external; see OD-04)."))
     risk_type: str = Field(sa_column=Column("risk_type", Text, nullable=False, comment="stockout_risk | unusual_demand."))
@@ -619,13 +625,13 @@ class RiskAssessment(BrainBase, table=True):
     recommendations: List["Recommendation"] = Relationship(sa_relationship_kwargs=RO)
 
 class Recommendation(BrainBase, table=True):
-    """intel.recommendation: Deterministic, structured suggestion derived from a risk (e.g."""
+    """intel.recommendation: Deterministic, structured suggestion derived from a risk for one branch and product, such as a reorder rule (`upsert_reorder_rule`, D-52)."""
 
     __tablename__ = "recommendation"
     __table_args__ = (
         PrimaryKeyConstraint("id", name="pk_recommendation"),
         UniqueConstraint("tenant_id", "id", name="uq_recommendation__tenant_id_id"),
-        CheckConstraint("recommendation_type IN ('create_purchase_order','review_anomaly')", name="ck_recommendation__type"),
+        CheckConstraint("recommendation_type IN ('create_purchase_order','review_anomaly','upsert_reorder_rule')", name="ck_recommendation__type"),
         CheckConstraint("status IN ('active','dismissed','superseded','expired')", name="ck_recommendation__status"),
         CheckConstraint("expires_at > generated_at", name="ck_recommendation__expiry"),
         CheckConstraint("(status = 'superseded') = (superseded_at IS NOT NULL AND superseded_by_id IS NOT NULL)", name="ck_recommendation__supersede"),
@@ -636,14 +642,15 @@ class Recommendation(BrainBase, table=True):
         ForeignKeyConstraint(["tenant_id", "forecast_id"], ["intel.forecast.tenant_id", "intel.forecast.id"], name="fk_recommendation__forecast", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "rule_config_id"], ["intel.rule_config.tenant_id", "intel.rule_config.id"], name="fk_recommendation__rule_config", ondelete="RESTRICT"),
         ForeignKeyConstraint(["tenant_id", "superseded_by_id"], ["intel.recommendation.tenant_id", "intel.recommendation.id"], name="fk_recommendation__superseded_by", ondelete="RESTRICT"),
-        Index("uq_recommendation__active", "tenant_id", "product_id", "recommendation_type", unique=True, postgresql_where=text("status = 'active'")),
-        Index("ix_recommendation__tenant_product_generated", "tenant_id", "product_id", "generated_at"),
+        Index("uq_recommendation__active", "tenant_id", "branch_id", "product_id", "recommendation_type", unique=True, postgresql_where=text("status = 'active'")),
+        Index("ix_recommendation__tenant_product_generated", "tenant_id", "branch_id", "product_id", "generated_at"),
         Index("ix_recommendation__tenant_risk", "tenant_id", "risk_assessment_id"),
-        {"schema": "intel", "comment": "Deterministic, structured suggestion derived from a risk (e.g. order 100 units from supplier X). Separate from any ERP transaction: a recommendation is never an executed purchase order."},
+        {"schema": "intel", "comment": "Deterministic, structured suggestion derived from a risk for one branch and product, such as a reorder rule (`upsert_reorder_rule`, D-52). Separate from any ERP transaction: a recommendation is never an executed ERP change."},
     )
 
     id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("id", PG_UUID(as_uuid=True), primary_key=True, nullable=False, server_default=text("gen_random_uuid()"), comment="Internal Brain surrogate key."))
     tenant_id: uuid.UUID = Field(sa_column=Column("tenant_id", PG_UUID(as_uuid=True), nullable=False, comment="Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant."))
+    branch_id: uuid.UUID = Field(sa_column=Column("branch_id", PG_UUID(as_uuid=True), nullable=False, comment="ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain."))
     product_id: uuid.UUID = Field(sa_column=Column("product_id", PG_UUID(as_uuid=True), nullable=False, comment="Canonical product id."))
     supplier_id: Optional[uuid.UUID] = Field(default=None, sa_column=Column("supplier_id", PG_UUID(as_uuid=True), nullable=True, comment="Suggested supplier (external reference)."))
     risk_assessment_id: uuid.UUID = Field(sa_column=Column("risk_assessment_id", PG_UUID(as_uuid=True), nullable=False, comment="Risk this recommendation answers (the source `risk_id`)."))

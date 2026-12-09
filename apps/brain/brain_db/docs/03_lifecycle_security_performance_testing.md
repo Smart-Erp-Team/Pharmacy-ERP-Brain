@@ -39,17 +39,21 @@ No model is trained during the business day (D-26). Intraday work only refreshes
 -- once per page (pages from one poll share the same high_watermark)
 BEGIN;
 INSERT INTO ingest.sales_fact AS s
-  (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, is_complete,
+  (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, is_complete,
    source_updated_at, source_mode, polled_at)
-VALUES (:t, :p, :business_date, :sold, :returned, :net, :day_status, :complete, :updated_at, 'poll', now())
-ON CONFLICT (tenant_id, product_id, sales_date) DO UPDATE SET
+VALUES (:t, :b, :p, :business_date, :sold, :returned, :net, :day_status, :complete, :updated_at, 'poll', now())
+ON CONFLICT (tenant_id, branch_id, product_id, sales_date) DO UPDATE SET
   units_sold = EXCLUDED.units_sold, units_returned = EXCLUDED.units_returned, net_units = EXCLUDED.net_units,
   day_status = EXCLUDED.day_status, is_complete = EXCLUDED.is_complete,
   source_updated_at = EXCLUDED.source_updated_at, source_mode = EXCLUDED.source_mode, polled_at = now()
 WHERE EXCLUDED.source_updated_at >= s.source_updated_at;   -- an older row never overwrites a newer one
 
-INSERT INTO ingest.sales_day_coverage (tenant_id, business_date, status)
-VALUES (:t, :business_date, 'open') ON CONFLICT DO NOTHING;
+-- one coverage row per branch the page lists (SalesPage.branch_ids, D-56); a row of an unlisted branch
+-- refuses the page before this transaction starts
+INSERT INTO ingest.sales_day_coverage (tenant_id, branch_id, business_date, status)
+SELECT :t, listed.branch_id, :business_date, 'open'
+  FROM unnest(CAST(:branch_ids AS uuid[])) AS listed(branch_id)
+ON CONFLICT (tenant_id, branch_id, business_date) DO NOTHING;
 
 -- only in the transaction of the LAST page (next_cursor IS NULL):
 UPDATE ingest.sync_checkpoint
@@ -89,7 +93,7 @@ Backfill is a job, not a migration. `backfill --from D1 --to D2`: for each day, 
 The nightly full recompute takes `pg_try_advisory_xact_lock` for `feature_nightly_full` and the incremental job skips while it holds the lock. Both use the same pure function, and the upsert only replaces a row when it is at least as fresh:
 
 ```sql
-ON CONFLICT (tenant_id, product_id, feature_date) DO UPDATE SET ...
+ON CONFLICT (tenant_id, branch_id, product_id, feature_date) DO UPDATE SET ...
 WHERE feat.feature_daily.inputs_max_updated_at IS NULL
    OR EXCLUDED.inputs_max_updated_at >= feat.feature_daily.inputs_max_updated_at;
 ```
@@ -200,8 +204,8 @@ Restore drills are part of the Definition of Done. Hash-chaining `audit_log` for
 
 | Access pattern | Index / key |
 |---|---|
-| `FeatureStore.get_features(product_id, date)` | `pk_feature_daily (tenant, product, date)` |
-| Training frame per product | Same PK, range scan |
+| `FeatureStore.get_features(branch_id, product_id, date)` | `pk_feature_daily (tenant, branch, product, date)` |
+| Training frame per branch and product | Same PK, range scan |
 | Per-day batch scoring | `ix_feature_daily__tenant_date` |
 | Changed sales since watermark | `ix_sales_fact__tenant_updated_at` |
 | `sales_fact` upsert | `uq_sales_fact__tenant_product_date` |
@@ -352,29 +356,29 @@ Tests run against a real PostgreSQL in CI (a disposable container), not SQLite: 
 ### 4.2 Sample SQL proving the access patterns
 
 ```sql
--- Q1 FeatureStore.get_features(product_id, date)
+-- Q1 FeatureStore.get_features(branch_id, product_id, date)
 SELECT * FROM feat.feature_daily
- WHERE tenant_id = :t AND product_id = :p AND feature_date = :d;
+ WHERE tenant_id = :t AND branch_id = :b AND product_id = :p AND feature_date = :d;
 
 -- Q2 training frame (labels present only)
 SELECT * FROM feat.feature_daily
- WHERE tenant_id = :t AND product_id = :p AND feature_date BETWEEN :start AND :cutoff
+ WHERE tenant_id = :t AND branch_id = :b AND product_id = :p AND feature_date BETWEEN :start AND :cutoff
    AND y_status IN ('observed','zero_filled')
  ORDER BY feature_date;
 
 -- Q3 stale feature rows (any input row changed after the row was computed)
-SELECT f.product_id, f.feature_date
+SELECT f.branch_id, f.product_id, f.feature_date
   FROM feat.feature_daily f
   JOIN ingest.sales_fact s
-    ON s.tenant_id = f.tenant_id AND s.product_id = f.product_id
+    ON s.tenant_id = f.tenant_id AND s.branch_id = f.branch_id AND s.product_id = f.product_id
    AND s.sales_date BETWEEN f.feature_date - 28 AND f.feature_date - 1
  WHERE f.tenant_id = :t AND s.updated_at > COALESCE(f.inputs_max_updated_at, '-infinity')
- GROUP BY f.product_id, f.feature_date;
+ GROUP BY f.branch_id, f.product_id, f.feature_date;
 
 -- Q4 latest forecast from a currently eligible model, and its points
 SELECT f.* FROM intel.forecast f
   JOIN intel.model_registry m ON m.tenant_id = f.tenant_id AND m.id = f.model_id
- WHERE f.tenant_id = :t AND f.product_id = :p AND m.status = 'validated'
+ WHERE f.tenant_id = :t AND f.branch_id = :b AND f.product_id = :p AND m.status = 'validated'
  ORDER BY f.generated_at DESC LIMIT 1;
 
 SELECT target_date, predicted_demand, confidence_low, confidence_high
@@ -389,8 +393,10 @@ SELECT (fp.target_date - f.origin_date) AS lead_days,
        SUM(ABS(fp.predicted_demand - COALESCE(s.units_sold, 0))) / NULLIF(SUM(COALESCE(s.units_sold, 0)), 0) AS wape
   FROM intel.forecast f
   JOIN intel.forecast_point fp ON fp.tenant_id = f.tenant_id AND fp.forecast_id = f.id
-  JOIN ingest.sales_day_coverage c ON c.tenant_id = f.tenant_id AND c.business_date = fp.target_date AND c.status = 'complete'
-  LEFT JOIN ingest.sales_fact s ON s.tenant_id = f.tenant_id AND s.product_id = f.product_id AND s.sales_date = fp.target_date
+  JOIN ingest.sales_day_coverage c ON c.tenant_id = f.tenant_id AND c.branch_id = f.branch_id
+   AND c.business_date = fp.target_date AND c.status = 'complete'
+  LEFT JOIN ingest.sales_fact s ON s.tenant_id = f.tenant_id AND s.branch_id = f.branch_id
+   AND s.product_id = f.product_id AND s.sales_date = fp.target_date
  WHERE f.tenant_id = :t AND f.model_id = :m AND fp.target_date BETWEEN :a AND :b
  GROUP BY 1 ORDER BY 1;
 
@@ -406,10 +412,10 @@ SELECT * FROM intel.anomaly_event
  ORDER BY last_detected_at DESC, id DESC LIMIT 50;
 
 -- Q9 anomaly upsert (re-detection never creates a duplicate and keeps the review state)
-INSERT INTO intel.anomaly_event AS a (tenant_id, product_id, observation_date, anomaly_type, detection_method,
-       expected_value, observed_value, score, severity, reasons, rule_version, rule_config_id)
-VALUES (:t, :p, :d, :type, :method, :exp, :obs, :score, :sev, :reasons, :rv, :rcid)
-ON CONFLICT (tenant_id, product_id, observation_date, anomaly_type, detection_method) DO UPDATE SET
+INSERT INTO intel.anomaly_event AS a (tenant_id, branch_id, product_id, observation_date, anomaly_type,
+       detection_method, expected_value, observed_value, score, severity, reasons, rule_version, rule_config_id)
+VALUES (:t, :b, :p, :d, :type, :method, :exp, :obs, :score, :sev, :reasons, :rv, :rcid)
+ON CONFLICT (tenant_id, branch_id, product_id, observation_date, anomaly_type, detection_method) DO UPDATE SET
   expected_value = EXCLUDED.expected_value, observed_value = EXCLUDED.observed_value, score = EXCLUDED.score,
   severity = EXCLUDED.severity, reasons = EXCLUDED.reasons, rule_version = EXCLUDED.rule_version,
   rule_config_id = EXCLUDED.rule_config_id, last_detected_at = now(),

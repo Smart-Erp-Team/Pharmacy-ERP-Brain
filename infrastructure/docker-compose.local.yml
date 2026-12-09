@@ -1,5 +1,81 @@
 services:
+  erp-frontend:
+    build:
+      args:
+        VITE_ENABLE_LOCAL_NODE_RESET: "true"
+
   erp-backend:
     environment:
-      ENROLLED_BRANCH_ID: ${ENROLLED_BRANCH_ID:-}
-      Sync__WorkerEnabled: ${SYNC_WORKER_ENABLED:-false}
+      ERP_RUNTIME_MODE: Cloud
+    ports:
+      - "5001:8080"
+
+  erp-local-db:
+    image: postgres:16-alpine
+    container_name: pharmacy-erp-local-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: erp_local_db
+      ERP_MIGRATOR_PASSWORD: ${ERP_MIGRATOR_PASSWORD:-DevMigratorPass123!}
+      ERP_APP_PASSWORD: ${ERP_APP_PASSWORD:-DevAppPass123!}
+    ports:
+      - "5434:5432"
+    volumes:
+      - erp_local_db_data:/var/lib/postgresql/data
+      - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/01-init-roles.sh:ro
+      - ../apps/erp-backend/src/PharmacyERP.Infrastructure/Persistence/Security/provision_db_roles.sql:/opt/sql/provision_db_roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d erp_local_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - pharmacy-net
+
+  erp-local-migrator:
+    build:
+      context: ..
+      dockerfile: apps/erp-backend/Dockerfile
+      target: migrator
+    container_name: pharmacy-erp-local-migrator
+    restart: "no"
+    environment:
+      ERP_MIGRATOR_CONNECTION: Host=erp-local-db;Port=5432;Database=erp_local_db;Username=erp_migrator;Password=${ERP_MIGRATOR_PASSWORD:-DevMigratorPass123!};
+    depends_on:
+      erp-local-db:
+        condition: service_healthy
+    networks:
+      - pharmacy-net
+
+  erp-backend-local:
+    build:
+      context: ..
+      dockerfile: apps/erp-backend/Dockerfile
+      target: final
+    container_name: pharmacy-backend-local
+    restart: unless-stopped
+    ports:
+      - "5002:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
+      ERP_RUNTIME_MODE: BranchLocal
+      DevSeed__Enabled: "false"
+      Sync__CloudBaseUrl: http://erp-backend:8080
+      ConnectionStrings__DefaultConnection: Host=erp-local-db;Port=5432;Database=erp_local_db;Username=erp_app;Password=${ERP_APP_PASSWORD:-DevAppPass123!};
+    volumes:
+      - erp_local_node_data:/root/.local/share
+    depends_on:
+      erp-local-db:
+        condition: service_healthy
+      erp-local-migrator:
+        condition: service_completed_successfully
+      erp-backend:
+        condition: service_started
+    networks:
+      - pharmacy-net
+
+volumes:
+  erp_local_db_data:
+  erp_local_node_data:

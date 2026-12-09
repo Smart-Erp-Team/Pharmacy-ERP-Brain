@@ -191,8 +191,8 @@ matrix("brain_app", app_expected, "D-51 matrix (pipeline read-only, no DELETE/TR
 report("brain_app may UPDATE only the lifecycle columns of action_proposal (column-level since 0008)",
        update_cols("brain_app", "agent.action_proposal") == LIFECYCLE, update_cols("brain_app", "agent.action_proposal"))
 refused(app, "app cannot write a pipeline table (sales_fact)", "permission denied for table sales_fact",
-        f"INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, source_updated_at) "
-        f"VALUES ('{T}', 'b3f1c2a0-4e51-4a2e-9d3e-000000000001', '2026-10-17', 1, 0, 1, 'closed', now())")
+        f"INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, "
+        f"source_updated_at) VALUES ('{T}', 'd0000000-0000-4000-8000-0000000000b1', 'b3f1c2a0-4e51-4a2e-9d3e-000000000001', '2026-10-17', 1, 0, 1, 'closed', now())")
 refused(app, "app cannot write recommendations", "permission denied for table recommendation",
         "UPDATE intel.recommendation SET status = 'expired'")
 refused(app, "app cannot switch a rule set", "permission denied for table rule_config",

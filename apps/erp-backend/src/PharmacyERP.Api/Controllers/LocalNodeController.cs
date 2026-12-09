@@ -1,9 +1,9 @@
 namespace PharmacyERP.Api.Controllers;
 
 /// <summary>
-/// <c>BranchLocal</c>-only local node setup and operational synchronization endpoints allowing a
+/// <c>BranchLocal</c>-only local node setup, operational synchronization, and decommission endpoints allowing a
 /// freshly deployed branch instance to self-enroll against Cloud without restarting the process,
-/// inspect enrollment/outbox status, trigger immediate sync cycles, and reset local state in Development.
+/// inspect enrollment/outbox status, trigger immediate sync cycles, and safely reset local state.
 /// All routes return <c>404 NOT_FOUND</c> on <c>Cloud</c> deployments via <c>RuntimeModeGuardMiddleware</c>.
 /// </summary>
 [ApiController]
@@ -36,8 +36,8 @@ public sealed class LocalNodeController : ControllerBase
 
     /// <summary>
     /// Redeems a Cloud-issued one-time enrollment token, stores the DataProtection-encrypted runtime credential,
-    /// activates <c>RuntimeModeProvider</c> in memory, applies the branch's initial Cloud master-data bootstrap,
-    /// and starts the background auto-sync loop immediately without restarting the process.
+    /// activates <c>RuntimeModeProvider</c> in memory, applies the branch's initial Cloud bootstrap snapshot
+    /// (master data, batches, and stock balances), and starts the background auto-sync loop immediately without restarting.
     /// </summary>
     [AllowAnonymous]
     [HttpPost("activate")]
@@ -84,13 +84,17 @@ public sealed class LocalNodeController : ControllerBase
     }
 
     /// <summary>
-    /// Development-only helper that clears the local persisted node state file so fresh branch activation
-    /// can be re-demonstrated. Returns <c>404 NOT_FOUND</c> outside Development environments and on Cloud.
+    /// Admin-authorized decommission reset for a <c>BranchLocal</c> node: drains pending offline
+    /// <c>SYNC_OUTBOX</c> operations to Cloud first, blocks with <c>409 CONFLICT</c> if unsynced
+    /// operations remain, purges local branch tables, and deletes the persisted node binding file.
     /// </summary>
-    [AllowAnonymous]
+    [Authorize(Policy = AuthorizationPolicyNames.AdminOnly)]
     [HttpPost("reset")]
     [ProducesResponseType(typeof(LocalNodeResetResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Reset(CancellationToken ct = default)
     {
         var result = await _activationService.ResetAsync(ct);

@@ -1,14 +1,15 @@
 using System.Collections.Concurrent;
+using PharmacyERP.Domain.Entities.Sales;
 
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
 /// <summary>
 /// Scoped local persistence applier for <c>BranchLocal</c> synchronization.
-/// Materializes Cloud master-data bootstrap snapshots and incremental change pages into
-/// <see cref="PharmacyDbContext"/> inside explicit tenant-bound <see cref="IUnitOfWork"/>
-/// transactions (never using <c>AllowSystemBypass</c> on writes) while leaving local
-/// <c>SYNC_OUTBOX</c>, <c>SALES_*</c>, <c>INVENTORY_TXN*</c>, <c>STOCK_BALANCE</c>,
-/// <c>INVENTORY_BATCH</c>, and <see cref="SyncBranchCursor.LastIssuedSequence"/> untouched.
+/// Materializes Cloud bootstrap snapshots (master data + branch <c>INVENTORY_BATCH</c> and
+/// <c>STOCK_BALANCE</c> rows) and incremental change pages into <see cref="PharmacyDbContext"/> inside
+/// explicit tenant-bound <see cref="IUnitOfWork"/> transactions (never using <c>AllowSystemBypass</c>
+/// on writes) while preserving local <c>SYNC_OUTBOX</c>, <c>SALES_*</c>, <c>INVENTORY_TXN*</c>, and
+/// skipping <c>STOCK_BALANCE</c> overwrites whenever unsynced offline operations are pending.
 /// </summary>
 public sealed class BranchSyncApplier : IBranchSyncApplier
 {
@@ -157,9 +158,99 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 ct);
             await _unitOfWork.SaveChangesAsync(ct);
 
-            // 12. Advance SyncBranchCursor.LastAppliedCloudCursor atomically without touching LastIssuedSequence.
+            // 12. InventoryBatches (must precede STOCK_BALANCE due to FK (organization_id, batch_id) -> INVENTORY_BATCH)
+            await UpsertInventoryBatchesAsync(
+                organizationId,
+                snapshot.InventoryBatches ?? Array.Empty<BootstrapInventoryBatchDto>(),
+                fallbackNow,
+                ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            // Check whether this BranchLocal node has unsynced offline operations in SYNC_OUTBOX.
+            // Never overwrite local STOCK_BALANCE while local offline mutations have not yet reached Cloud.
+            var hasPendingOutbox = await _dbContext.SyncOutboxes
+                .AsNoTracking()
+                .AnyAsync(
+                    entry => entry.OrganizationId == organizationId
+                          && entry.BranchId == branchId
+                          && entry.SyncedAt == null,
+                    ct);
+
+            // 13. StockBalances & Full Branch Operational History (Sales Orders, Invoices, Payments,
+            //     Returns, Refunds, and Inventory Ledger) — hydrated whenever zero unsynced SYNC_OUTBOX rows exist.
+            if (!hasPendingOutbox)
+            {
+                await UpsertStockBalancesAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.StockBalances ?? Array.Empty<BootstrapStockBalanceDto>(),
+                    fallbackNow,
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertSalesOrdersAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.SalesOrders ?? Array.Empty<BootstrapSalesOrderDto>(),
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertSalesInvoicesAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.SalesInvoices ?? Array.Empty<BootstrapSalesInvoiceDto>(),
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertSalesPaymentsAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.SalesPayments ?? Array.Empty<BootstrapSalesPaymentDto>(),
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertSalesReturnsAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.SalesReturns ?? Array.Empty<BootstrapSalesReturnDto>(),
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertSalesRefundsAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.SalesRefunds ?? Array.Empty<BootstrapSalesRefundDto>(),
+                    ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                await UpsertInventoryTxnsAsync(
+                    organizationId,
+                    branchId,
+                    snapshot.InventoryTxns ?? Array.Empty<BootstrapInventoryTxnDto>(),
+                    ct);
+            }
+            else if ((snapshot.StockBalances is { Count: > 0 })
+                || (snapshot.SalesOrders is { Count: > 0 })
+                || (snapshot.SalesInvoices is { Count: > 0 })
+                || (snapshot.SalesReturns is { Count: > 0 })
+                || (snapshot.InventoryTxns is { Count: > 0 }))
+            {
+                _logger.LogInformation(
+                    "Skipped bootstrap STOCK_BALANCE and branch operational history hydration for branch {BranchId} because unsynced SYNC_OUTBOX operations are pending.",
+                    branchId);
+            }
+
+            // 14. Advance SyncBranchCursor.LastAppliedCloudCursor atomically.
+            // On a fresh or replacement device with zero local pending outbox entries, also align
+            // LastIssuedSequence up to Cloud's LastAppliedSequence so the first new offline operation
+            // allocates LastAppliedSequence + 1 instead of colliding with previously synced sequences.
             var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, branchId, ct);
             cursor.UpdateCloudCursor(snapshot.Cursors.CloudHighWaterCursor ?? string.Empty);
+
+            if (!hasPendingOutbox && snapshot.Cursors.LastAppliedSequence > cursor.LastIssuedSequence)
+            {
+                SetProperty(cursor, nameof(SyncBranchCursor.LastIssuedSequence), snapshot.Cursors.LastAppliedSequence);
+            }
 
             await _unitOfWork.CommitTransactionAsync(ct);
 
@@ -939,6 +1030,767 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 SetProperty(existing, nameof(InventoryLocation.UpdatedAt), timestamp);
             }
         }
+    }
+
+    private async Task UpsertInventoryBatchesAsync(
+        Guid organizationId,
+        IReadOnlyList<BootstrapInventoryBatchDto> batches,
+        DateTimeOffset fallbackNow,
+        CancellationToken ct)
+    {
+        if (batches.Count == 0)
+        {
+            return;
+        }
+
+        var validProductIds = (await _dbContext.Products
+            .AsNoTracking()
+            .Where(product => product.OrganizationId == organizationId)
+            .Select(product => product.ProductId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        var batchIds = batches
+            .Where(batch => batch.OrganizationId == organizationId && batch.BatchId != Guid.Empty)
+            .Select(batch => batch.BatchId)
+            .Distinct()
+            .ToArray();
+
+        if (batchIds.Length == 0)
+        {
+            return;
+        }
+
+        var existingById = await _dbContext.InventoryBatches
+            .Where(batch => batch.OrganizationId == organizationId && batchIds.Contains(batch.BatchId))
+            .ToDictionaryAsync(batch => batch.BatchId, ct);
+
+        foreach (var dto in batches)
+        {
+            if (dto.OrganizationId != organizationId
+                || dto.BatchId == Guid.Empty
+                || !validProductIds.Contains(dto.ProductId))
+            {
+                continue;
+            }
+
+            var timestamp = dto.UpdatedAt != default ? dto.UpdatedAt : fallbackNow;
+            if (!existingById.TryGetValue(dto.BatchId, out var existing))
+            {
+                var batch = CreateUninitializedEntity<InventoryBatch>();
+                SetProperty(batch, nameof(InventoryBatch.BatchId), dto.BatchId);
+                SetProperty(batch, nameof(InventoryBatch.OrganizationId), organizationId);
+                SetProperty(batch, nameof(InventoryBatch.ProductId), dto.ProductId);
+                // Preserve exact case-sensitive, untrimmed batch_number per Blueprint §8.9.3 / P-06.
+                SetProperty(batch, nameof(InventoryBatch.BatchNumber), dto.BatchNumber);
+                SetProperty(batch, nameof(InventoryBatch.ManufacturedOn), dto.ManufacturedOn);
+                SetProperty(batch, nameof(InventoryBatch.ExpiresOn), dto.ExpiresOn);
+                SetProperty(batch, nameof(InventoryBatch.QualityStatus), dto.QualityStatus);
+                SetProperty(batch, nameof(InventoryBatch.CreatedAt), timestamp);
+                SetProperty(batch, nameof(InventoryBatch.UpdatedAt), timestamp);
+
+                await _dbContext.InventoryBatches.AddAsync(batch, ct);
+                existingById[dto.BatchId] = batch;
+            }
+            else if (existing.QualityStatus != dto.QualityStatus
+                || existing.ManufacturedOn != dto.ManufacturedOn)
+            {
+                SetProperty(existing, nameof(InventoryBatch.ManufacturedOn), dto.ManufacturedOn);
+                SetProperty(existing, nameof(InventoryBatch.QualityStatus), dto.QualityStatus);
+                SetProperty(existing, nameof(InventoryBatch.UpdatedAt), timestamp);
+            }
+        }
+    }
+
+    private async Task UpsertStockBalancesAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapStockBalanceDto> stockBalances,
+        DateTimeOffset fallbackNow,
+        CancellationToken ct)
+    {
+        if (stockBalances.Count == 0)
+        {
+            return;
+        }
+
+        var branchLocationIds = (await _dbContext.InventoryLocations
+            .AsNoTracking()
+            .Where(location => location.OrganizationId == organizationId && location.BranchId == branchId)
+            .Select(location => location.LocationId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        if (branchLocationIds.Count == 0)
+        {
+            return;
+        }
+
+        var candidateBalances = stockBalances
+            .Where(balance => balance.OrganizationId == organizationId
+                && branchLocationIds.Contains(balance.LocationId)
+                && balance.BatchId != Guid.Empty)
+            .ToList();
+
+        if (candidateBalances.Count == 0)
+        {
+            return;
+        }
+
+        var incomingBatchIds = candidateBalances
+            .Select(balance => balance.BatchId)
+            .Distinct()
+            .ToArray();
+
+        var existingBatchIds = (await _dbContext.InventoryBatches
+            .AsNoTracking()
+            .Where(batch => batch.OrganizationId == organizationId && incomingBatchIds.Contains(batch.BatchId))
+            .Select(batch => batch.BatchId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        var locationIdArray = branchLocationIds.ToArray();
+        var existingBalances = await _dbContext.StockBalances
+            .Where(balance => balance.OrganizationId == organizationId
+                && locationIdArray.Contains(balance.LocationId))
+            .ToListAsync(ct);
+
+        var existingByKey = existingBalances.ToDictionary(balance => (balance.LocationId, balance.BatchId));
+
+        foreach (var dto in candidateBalances)
+        {
+            if (!existingBatchIds.Contains(dto.BatchId))
+            {
+                continue;
+            }
+
+            var key = (dto.LocationId, dto.BatchId);
+            var timestamp = dto.UpdatedAt != default ? dto.UpdatedAt : fallbackNow;
+            var normalizedQty = Math.Max(0m, Math.Round(dto.OnHandQtyBase, 4, MidpointRounding.AwayFromZero));
+            var normalizedCost = Math.Max(0m, Math.Round(dto.AverageUnitCost, 4, MidpointRounding.AwayFromZero));
+
+            if (!existingByKey.TryGetValue(key, out var existing))
+            {
+                var balance = CreateUninitializedEntity<StockBalance>();
+                SetProperty(balance, nameof(StockBalance.OrganizationId), organizationId);
+                SetProperty(balance, nameof(StockBalance.LocationId), dto.LocationId);
+                SetProperty(balance, nameof(StockBalance.BatchId), dto.BatchId);
+                SetProperty(balance, nameof(StockBalance.OnHandQtyBase), normalizedQty);
+                SetProperty(balance, nameof(StockBalance.AverageUnitCost), normalizedCost);
+                SetProperty(balance, nameof(StockBalance.RowVersion), Math.Max(1L, dto.RowVersion));
+                SetProperty(balance, nameof(StockBalance.UpdatedAt), timestamp);
+
+                await _dbContext.StockBalances.AddAsync(balance, ct);
+                existingByKey[key] = balance;
+            }
+            else if (existing.OnHandQtyBase != normalizedQty
+                || existing.AverageUnitCost != normalizedCost)
+            {
+                SetProperty(existing, nameof(StockBalance.OnHandQtyBase), normalizedQty);
+                SetProperty(existing, nameof(StockBalance.AverageUnitCost), normalizedCost);
+                // Always increment local RowVersion monotonically so EF Core's concurrency token UPDATE succeeds.
+                SetProperty(existing, nameof(StockBalance.RowVersion), Math.Max(existing.RowVersion + 1L, dto.RowVersion));
+                SetProperty(existing, nameof(StockBalance.UpdatedAt), timestamp);
+            }
+        }
+    }
+    private async Task UpsertSalesOrdersAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapSalesOrderDto> orders,
+        CancellationToken ct)
+    {
+        if (orders.Count == 0)
+        {
+            return;
+        }
+
+        var candidateOrders = orders
+            .Where(order => order.OrganizationId == organizationId
+                && order.BranchId == branchId
+                && order.SalesOrderId != Guid.Empty)
+            .ToList();
+
+        if (candidateOrders.Count == 0)
+        {
+            return;
+        }
+
+        var orderIds = candidateOrders.Select(o => o.SalesOrderId).Distinct().ToArray();
+        var existingById = await _dbContext.SalesOrders
+            .Include(o => o.Lines)
+            .Where(o => o.OrganizationId == organizationId && orderIds.Contains(o.SalesOrderId))
+            .ToDictionaryAsync(o => o.SalesOrderId, ct);
+
+        foreach (var dto in candidateOrders)
+        {
+            if (!existingById.TryGetValue(dto.SalesOrderId, out var existing))
+            {
+                var order = CreateUninitializedEntity<SalesOrder>();
+                SetProperty(order, nameof(SalesOrder.SalesOrderId), dto.SalesOrderId);
+                SetProperty(order, nameof(SalesOrder.OrganizationId), organizationId);
+                SetProperty(order, nameof(SalesOrder.BranchId), branchId);
+                SetProperty(order, nameof(SalesOrder.CreatedByEmployeeId), dto.CreatedByEmployeeId);
+                SetProperty(order, nameof(SalesOrder.OrderNo), dto.OrderNo);
+                SetProperty(order, nameof(SalesOrder.Channel), dto.Channel);
+                SetProperty(order, nameof(SalesOrder.OrderStatus), dto.OrderStatus);
+                SetProperty(order, nameof(SalesOrder.CurrencyCode), dto.CurrencyCode);
+                SetProperty(order, nameof(SalesOrder.IdempotencyKey), dto.IdempotencyKey);
+                SetProperty(order, nameof(SalesOrder.CreatedAt), dto.CreatedAt);
+                SetProperty(order, nameof(SalesOrder.CompletedAt), dto.CompletedAt);
+
+                if (dto.Lines is not null)
+                {
+                    foreach (var lineDto in dto.Lines)
+                    {
+                        var line = CreateUninitializedEntity<SalesOrderLine>();
+                        SetProperty(line, nameof(SalesOrderLine.OrderLineId), lineDto.OrderLineId);
+                        SetProperty(line, nameof(SalesOrderLine.OrganizationId), organizationId);
+                        SetProperty(line, nameof(SalesOrderLine.SalesOrderId), dto.SalesOrderId);
+                        SetProperty(line, nameof(SalesOrderLine.ProductId), lineDto.ProductId);
+                        SetProperty(line, nameof(SalesOrderLine.ProductUomId), lineDto.ProductUomId);
+                        SetProperty(line, nameof(SalesOrderLine.EnteredQty), lineDto.EnteredQty);
+                        SetProperty(line, nameof(SalesOrderLine.ConversionSnapshot), lineDto.ConversionSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.QuantityBase), lineDto.QuantityBase);
+                        SetProperty(line, nameof(SalesOrderLine.UnitPriceSnapshot), lineDto.UnitPriceSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.DiscountAmount), lineDto.DiscountAmount);
+                        SetProperty(line, nameof(SalesOrderLine.TaxRateSnapshot), lineDto.TaxRateSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.TaxAmountSnapshot), lineDto.TaxAmountSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.LineTotal), lineDto.LineTotal);
+                        SetProperty(line, nameof(SalesOrderLine.CreatedAt), lineDto.CreatedAt);
+                        SetProperty(line, nameof(SalesOrderLine.UpdatedAt), lineDto.UpdatedAt);
+
+                        order.Lines.Add(line);
+                    }
+                }
+
+                await _dbContext.SalesOrders.AddAsync(order, ct);
+                existingById[dto.SalesOrderId] = order;
+            }
+            else if (existing.OrderStatus == SalesOrderStatus.DRAFT)
+            {
+                if (dto.Lines is not null)
+                {
+                    var existingLineIds = existing.Lines.Select(l => l.OrderLineId).ToHashSet();
+                    foreach (var lineDto in dto.Lines)
+                    {
+                        if (existingLineIds.Contains(lineDto.OrderLineId))
+                        {
+                            continue;
+                        }
+
+                        var line = CreateUninitializedEntity<SalesOrderLine>();
+                        SetProperty(line, nameof(SalesOrderLine.OrderLineId), lineDto.OrderLineId);
+                        SetProperty(line, nameof(SalesOrderLine.OrganizationId), organizationId);
+                        SetProperty(line, nameof(SalesOrderLine.SalesOrderId), dto.SalesOrderId);
+                        SetProperty(line, nameof(SalesOrderLine.ProductId), lineDto.ProductId);
+                        SetProperty(line, nameof(SalesOrderLine.ProductUomId), lineDto.ProductUomId);
+                        SetProperty(line, nameof(SalesOrderLine.EnteredQty), lineDto.EnteredQty);
+                        SetProperty(line, nameof(SalesOrderLine.ConversionSnapshot), lineDto.ConversionSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.QuantityBase), lineDto.QuantityBase);
+                        SetProperty(line, nameof(SalesOrderLine.UnitPriceSnapshot), lineDto.UnitPriceSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.DiscountAmount), lineDto.DiscountAmount);
+                        SetProperty(line, nameof(SalesOrderLine.TaxRateSnapshot), lineDto.TaxRateSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.TaxAmountSnapshot), lineDto.TaxAmountSnapshot);
+                        SetProperty(line, nameof(SalesOrderLine.LineTotal), lineDto.LineTotal);
+                        SetProperty(line, nameof(SalesOrderLine.CreatedAt), lineDto.CreatedAt);
+                        SetProperty(line, nameof(SalesOrderLine.UpdatedAt), lineDto.UpdatedAt);
+
+                        existing.Lines.Add(line);
+                    }
+                }
+
+                if (existing.OrderStatus != dto.OrderStatus || existing.CompletedAt != dto.CompletedAt)
+                {
+                    SetProperty(existing, nameof(SalesOrder.OrderStatus), dto.OrderStatus);
+                    SetProperty(existing, nameof(SalesOrder.CompletedAt), dto.CompletedAt);
+                }
+            }
+        }
+    }
+
+    private async Task UpsertSalesInvoicesAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapSalesInvoiceDto> invoices,
+        CancellationToken ct)
+    {
+        if (invoices.Count == 0)
+        {
+            return;
+        }
+
+        var candidateInvoices = invoices
+            .Where(invoice => invoice.OrganizationId == organizationId
+                && invoice.BranchId == branchId
+                && invoice.InvoiceId != Guid.Empty)
+            .ToList();
+
+        if (candidateInvoices.Count == 0)
+        {
+            return;
+        }
+
+        var invoiceIds = candidateInvoices.Select(i => i.InvoiceId).Distinct().ToArray();
+        var existingById = await _dbContext.SalesInvoices
+            .Where(i => i.OrganizationId == organizationId && invoiceIds.Contains(i.InvoiceId))
+            .ToDictionaryAsync(i => i.InvoiceId, ct);
+
+        foreach (var dto in candidateInvoices)
+        {
+            if (!existingById.TryGetValue(dto.InvoiceId, out var existing))
+            {
+                // Insert parent SalesInvoice together with all SalesInvoiceLines in the same SaveChangesAsync
+                // so PostgreSQL's AFTER INSERT xmin trigger (GA-017) sees matching transaction xmin values.
+                var invoice = CreateUninitializedEntity<SalesInvoice>();
+                SetProperty(invoice, nameof(SalesInvoice.InvoiceId), dto.InvoiceId);
+                SetProperty(invoice, nameof(SalesInvoice.OrganizationId), organizationId);
+                SetProperty(invoice, nameof(SalesInvoice.BranchId), branchId);
+                SetProperty(invoice, nameof(SalesInvoice.SalesOrderId), dto.SalesOrderId);
+                SetProperty(invoice, nameof(SalesInvoice.InvoiceNo), dto.InvoiceNo);
+                SetProperty(invoice, nameof(SalesInvoice.Status), dto.Status);
+                SetProperty(invoice, nameof(SalesInvoice.CurrencyCode), dto.CurrencyCode);
+                SetProperty(invoice, nameof(SalesInvoice.Subtotal), dto.Subtotal);
+                SetProperty(invoice, nameof(SalesInvoice.DiscountTotal), dto.DiscountTotal);
+                SetProperty(invoice, nameof(SalesInvoice.TaxTotal), dto.TaxTotal);
+                SetProperty(invoice, nameof(SalesInvoice.GrandTotal), dto.GrandTotal);
+                SetProperty(invoice, nameof(SalesInvoice.PaidAmount), dto.PaidAmount);
+                SetProperty(invoice, nameof(SalesInvoice.RefundedAmount), dto.RefundedAmount);
+                SetProperty(invoice, nameof(SalesInvoice.PaymentStatus), dto.PaymentStatus);
+                SetProperty(invoice, nameof(SalesInvoice.IssuedAt), dto.IssuedAt);
+                SetProperty(invoice, nameof(SalesInvoice.CreatedAt), dto.CreatedAt);
+                SetProperty(invoice, nameof(SalesInvoice.UpdatedAt), dto.UpdatedAt);
+
+                if (dto.Lines is not null)
+                {
+                    foreach (var lineDto in dto.Lines)
+                    {
+                        var line = CreateUninitializedEntity<SalesInvoiceLine>();
+                        SetProperty(line, nameof(SalesInvoiceLine.InvoiceLineId), lineDto.InvoiceLineId);
+                        SetProperty(line, nameof(SalesInvoiceLine.OrganizationId), organizationId);
+                        SetProperty(line, nameof(SalesInvoiceLine.InvoiceId), dto.InvoiceId);
+                        SetProperty(line, nameof(SalesInvoiceLine.SourceOrderLineId), lineDto.SourceOrderLineId);
+                        SetProperty(line, nameof(SalesInvoiceLine.ProductId), lineDto.ProductId);
+                        SetProperty(line, nameof(SalesInvoiceLine.ProductUomId), lineDto.ProductUomId);
+                        SetProperty(line, nameof(SalesInvoiceLine.EnteredQty), lineDto.EnteredQty);
+                        SetProperty(line, nameof(SalesInvoiceLine.ConversionSnapshot), lineDto.ConversionSnapshot);
+                        SetProperty(line, nameof(SalesInvoiceLine.QuantityBase), lineDto.QuantityBase);
+                        SetProperty(line, nameof(SalesInvoiceLine.UnitPriceSnapshot), lineDto.UnitPriceSnapshot);
+                        SetProperty(line, nameof(SalesInvoiceLine.DiscountAmount), lineDto.DiscountAmount);
+                        SetProperty(line, nameof(SalesInvoiceLine.TaxRateSnapshot), lineDto.TaxRateSnapshot);
+                        SetProperty(line, nameof(SalesInvoiceLine.TaxAmount), lineDto.TaxAmount);
+                        SetProperty(line, nameof(SalesInvoiceLine.NetAmount), lineDto.NetAmount);
+                        SetProperty(line, nameof(SalesInvoiceLine.LineTotal), lineDto.LineTotal);
+                        SetProperty(line, nameof(SalesInvoiceLine.UnitCostSnapshot), lineDto.UnitCostSnapshot);
+
+                        invoice.Lines.Add(line);
+                    }
+                }
+
+                await _dbContext.SalesInvoices.AddAsync(invoice, ct);
+                existingById[dto.InvoiceId] = invoice;
+            }
+            else if (existing.PaidAmount != dto.PaidAmount
+                || existing.RefundedAmount != dto.RefundedAmount
+                || existing.PaymentStatus != dto.PaymentStatus)
+            {
+                // Respect trg_prevent_sales_invoice_mutation: only settlement projection columns may be updated.
+                SetProperty(existing, nameof(SalesInvoice.PaidAmount), dto.PaidAmount);
+                SetProperty(existing, nameof(SalesInvoice.RefundedAmount), dto.RefundedAmount);
+                SetProperty(existing, nameof(SalesInvoice.PaymentStatus), dto.PaymentStatus);
+                SetProperty(existing, nameof(SalesInvoice.UpdatedAt), dto.UpdatedAt);
+            }
+        }
+    }
+
+    private async Task UpsertSalesPaymentsAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapSalesPaymentDto> payments,
+        CancellationToken ct)
+    {
+        if (payments.Count == 0)
+        {
+            return;
+        }
+
+        var candidatePayments = payments
+            .Where(payment => payment.OrganizationId == organizationId
+                && payment.BranchId == branchId
+                && payment.PaymentId != Guid.Empty)
+            .ToList();
+
+        if (candidatePayments.Count == 0)
+        {
+            return;
+        }
+
+        var paymentIds = candidatePayments.Select(p => p.PaymentId).Distinct().ToArray();
+        var existingIds = (await _dbContext.SalesPayments
+            .AsNoTracking()
+            .Where(p => p.OrganizationId == organizationId && paymentIds.Contains(p.PaymentId))
+            .Select(p => p.PaymentId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        foreach (var dto in candidatePayments)
+        {
+            if (existingIds.Contains(dto.PaymentId))
+            {
+                // Append-only table: never update existing payments.
+                continue;
+            }
+
+            var payment = CreateUninitializedEntity<SalesPayment>();
+            SetProperty(payment, nameof(SalesPayment.PaymentId), dto.PaymentId);
+            SetProperty(payment, nameof(SalesPayment.OrganizationId), organizationId);
+            SetProperty(payment, nameof(SalesPayment.BranchId), branchId);
+            SetProperty(payment, nameof(SalesPayment.InvoiceId), dto.InvoiceId);
+            SetProperty(payment, nameof(SalesPayment.ReceivedByEmployeeId), dto.ReceivedByEmployeeId);
+            SetProperty(payment, nameof(SalesPayment.AmountDue), dto.AmountDue);
+            SetProperty(payment, nameof(SalesPayment.CashTenderedAmount), dto.CashTenderedAmount);
+            SetProperty(payment, nameof(SalesPayment.ChangeAmount), dto.ChangeAmount);
+            SetProperty(payment, nameof(SalesPayment.Method), dto.Method);
+            SetProperty(payment, nameof(SalesPayment.IdempotencyKey), dto.IdempotencyKey);
+            SetProperty(payment, nameof(SalesPayment.PaidAt), dto.PaidAt);
+            SetProperty(payment, nameof(SalesPayment.Note), dto.Note);
+
+            await _dbContext.SalesPayments.AddAsync(payment, ct);
+            existingIds.Add(dto.PaymentId);
+        }
+    }
+
+    private async Task UpsertSalesReturnsAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapSalesReturnDto> returns,
+        CancellationToken ct)
+    {
+        if (returns.Count == 0)
+        {
+            return;
+        }
+
+        var candidateReturns = returns
+            .Where(salesReturn => salesReturn.OrganizationId == organizationId
+                && salesReturn.BranchId == branchId
+                && salesReturn.ReturnId != Guid.Empty)
+            .ToList();
+
+        if (candidateReturns.Count == 0)
+        {
+            return;
+        }
+
+        var returnIds = candidateReturns.Select(r => r.ReturnId).Distinct().ToArray();
+        var existingById = await _dbContext.SalesReturns
+            .Where(r => r.OrganizationId == organizationId && returnIds.Contains(r.ReturnId))
+            .ToDictionaryAsync(r => r.ReturnId, ct);
+
+        foreach (var dto in candidateReturns)
+        {
+            if (!existingById.TryGetValue(dto.ReturnId, out var existing))
+            {
+                // Insert parent SalesReturn together with all SalesReturnLines in the same SaveChangesAsync
+                // so PostgreSQL's AFTER INSERT xmin trigger (GA-017) sees matching transaction xmin values.
+                var salesReturn = CreateUninitializedEntity<SalesReturn>();
+                SetProperty(salesReturn, nameof(SalesReturn.ReturnId), dto.ReturnId);
+                SetProperty(salesReturn, nameof(SalesReturn.OrganizationId), organizationId);
+                SetProperty(salesReturn, nameof(SalesReturn.InvoiceId), dto.InvoiceId);
+                SetProperty(salesReturn, nameof(SalesReturn.BranchId), branchId);
+                SetProperty(salesReturn, nameof(SalesReturn.ReceivedByEmployeeId), dto.ReceivedByEmployeeId);
+                SetProperty(salesReturn, nameof(SalesReturn.ApprovedByEmployeeId), dto.ApprovedByEmployeeId);
+                SetProperty(salesReturn, nameof(SalesReturn.ReturnNo), dto.ReturnNo);
+                SetProperty(salesReturn, nameof(SalesReturn.Status), dto.Status);
+                SetProperty(salesReturn, nameof(SalesReturn.ReasonCode), dto.ReasonCode);
+                SetProperty(salesReturn, nameof(SalesReturn.RefundAmount), dto.RefundAmount);
+                SetProperty(salesReturn, nameof(SalesReturn.RefundStatus), dto.RefundStatus);
+                SetProperty(salesReturn, nameof(SalesReturn.IdempotencyKey), dto.IdempotencyKey);
+                SetProperty(salesReturn, nameof(SalesReturn.ReceivedAt), dto.ReceivedAt);
+
+                if (dto.Lines is not null)
+                {
+                    foreach (var lineDto in dto.Lines)
+                    {
+                        var line = CreateUninitializedEntity<SalesReturnLine>();
+                        SetProperty(line, nameof(SalesReturnLine.ReturnLineId), lineDto.ReturnLineId);
+                        SetProperty(line, nameof(SalesReturnLine.OrganizationId), organizationId);
+                        SetProperty(line, nameof(SalesReturnLine.ReturnId), dto.ReturnId);
+                        SetProperty(line, nameof(SalesReturnLine.InvoiceId), lineDto.InvoiceId);
+                        SetProperty(line, nameof(SalesReturnLine.BranchId), branchId);
+                        SetProperty(line, nameof(SalesReturnLine.InvoiceLineId), lineDto.InvoiceLineId);
+                        SetProperty(line, nameof(SalesReturnLine.ProductId), lineDto.ProductId);
+                        SetProperty(line, nameof(SalesReturnLine.BatchId), lineDto.BatchId);
+                        SetProperty(line, nameof(SalesReturnLine.DestinationLocationId), lineDto.DestinationLocationId);
+                        SetProperty(line, nameof(SalesReturnLine.QuantityBase), lineDto.QuantityBase);
+                        SetProperty(line, nameof(SalesReturnLine.RefundAmount), lineDto.RefundAmount);
+                        SetProperty(line, nameof(SalesReturnLine.Disposition), lineDto.Disposition);
+
+                        salesReturn.Lines.Add(line);
+                    }
+                }
+
+                await _dbContext.SalesReturns.AddAsync(salesReturn, ct);
+                existingById[dto.ReturnId] = salesReturn;
+            }
+            else if (existing.Status == SalesReturnStatus.POSTED
+                && existing.RefundStatus == SalesRefundStatus.NOT_REFUNDED
+                && dto.RefundStatus == SalesRefundStatus.REFUNDED
+                && dto.RefundAmount > 0m)
+            {
+                // Respect trg_prevent_posted_sales_return_mutation & column-level GRANT UPDATE(refund_status, refund_amount):
+                // only the one-way deferred refund settlement transition is permitted on an existing POSTED return.
+                SetProperty(existing, nameof(SalesReturn.RefundStatus), dto.RefundStatus);
+                SetProperty(existing, nameof(SalesReturn.RefundAmount), dto.RefundAmount);
+            }
+        }
+    }
+
+    private async Task UpsertSalesRefundsAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapSalesRefundDto> refunds,
+        CancellationToken ct)
+    {
+        if (refunds.Count == 0)
+        {
+            return;
+        }
+
+        var candidateRefunds = refunds
+            .Where(refund => refund.OrganizationId == organizationId
+                && refund.BranchId == branchId
+                && refund.RefundId != Guid.Empty)
+            .ToList();
+
+        if (candidateRefunds.Count == 0)
+        {
+            return;
+        }
+
+        var refundIds = candidateRefunds.Select(r => r.RefundId).Distinct().ToArray();
+        var existingIds = (await _dbContext.SalesRefunds
+            .AsNoTracking()
+            .Where(r => r.OrganizationId == organizationId && refundIds.Contains(r.RefundId))
+            .Select(r => r.RefundId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        foreach (var dto in candidateRefunds)
+        {
+            if (existingIds.Contains(dto.RefundId))
+            {
+                // Append-only table: never update existing refunds.
+                continue;
+            }
+
+            var refund = CreateUninitializedEntity<SalesRefund>();
+            SetProperty(refund, nameof(SalesRefund.RefundId), dto.RefundId);
+            SetProperty(refund, nameof(SalesRefund.OrganizationId), organizationId);
+            SetProperty(refund, nameof(SalesRefund.BranchId), branchId);
+            SetProperty(refund, nameof(SalesRefund.SalesReturnId), dto.SalesReturnId);
+            SetProperty(refund, nameof(SalesRefund.InvoiceId), dto.InvoiceId);
+            SetProperty(refund, nameof(SalesRefund.ProcessedByEmployeeId), dto.ProcessedByEmployeeId);
+            SetProperty(refund, nameof(SalesRefund.Amount), dto.Amount);
+            SetProperty(refund, nameof(SalesRefund.Method), dto.Method);
+            SetProperty(refund, nameof(SalesRefund.IdempotencyKey), dto.IdempotencyKey);
+            SetProperty(refund, nameof(SalesRefund.RefundedAt), dto.RefundedAt);
+
+            await _dbContext.SalesRefunds.AddAsync(refund, ct);
+            existingIds.Add(dto.RefundId);
+        }
+    }
+
+    private async Task UpsertInventoryTxnsAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapInventoryTxnDto> txns,
+        CancellationToken ct)
+    {
+        if (txns.Count == 0)
+        {
+            return;
+        }
+
+        var candidateTxns = txns
+            .Where(txn => txn.OrganizationId == organizationId
+                && txn.BranchId == branchId
+                && txn.InventoryTxnId != Guid.Empty)
+            .ToList();
+
+        if (candidateTxns.Count == 0)
+        {
+            return;
+        }
+
+        var txnIds = candidateTxns.Select(t => t.InventoryTxnId).Distinct().ToArray();
+        var existingIds = (await _dbContext.InventoryTxns
+            .AsNoTracking()
+            .Where(t => t.OrganizationId == organizationId && txnIds.Contains(t.InventoryTxnId))
+            .Select(t => t.InventoryTxnId)
+            .ToListAsync(ct))
+            .ToHashSet();
+
+        var newTxns = candidateTxns
+            .Where(dto => !existingIds.Contains(dto.InventoryTxnId))
+            .ToList();
+
+        if (newTxns.Count == 0)
+        {
+            return;
+        }
+
+        // Order topologically by ReversesInventoryTxnId so original transactions are always flushed
+        // before any REVERSAL referencing them.
+        var levels = GroupInventoryTxnsByTopologicalLevel(newTxns);
+        var pendingPostTransitions = new List<(InventoryTxn Entity, InventoryTransactionStatus TargetStatus, DateTimeOffset? TargetPostedAt)>(newTxns.Count);
+
+        foreach (var level in levels)
+        {
+            foreach (var dto in level)
+            {
+                // Stage every new INVENTORY_TXN as DRAFT first so PostgreSQL's BEFORE INSERT trigger on
+                // INVENTORY_TXN_LINE validates parent status = 'DRAFT', then transition to POSTED/CANCELLED below.
+                var txn = CreateUninitializedEntity<InventoryTxn>();
+                SetProperty(txn, nameof(InventoryTxn.InventoryTxnId), dto.InventoryTxnId);
+                SetProperty(txn, nameof(InventoryTxn.OrganizationId), organizationId);
+                SetProperty(txn, nameof(InventoryTxn.BranchId), branchId);
+                SetProperty(txn, nameof(InventoryTxn.TransactionNo), dto.TransactionNo);
+                SetProperty(txn, nameof(InventoryTxn.TransactionType), dto.TransactionType);
+                SetProperty(txn, nameof(InventoryTxn.Status), InventoryTransactionStatus.DRAFT);
+                SetProperty(txn, nameof(InventoryTxn.ReasonCode), dto.ReasonCode);
+                SetProperty(txn, nameof(InventoryTxn.Note), dto.Note);
+                SetProperty(txn, nameof(InventoryTxn.IdempotencyKey), dto.IdempotencyKey);
+                SetProperty(txn, nameof(InventoryTxn.CreatedByEmployeeId), dto.CreatedByEmployeeId);
+                SetProperty(txn, nameof(InventoryTxn.ReversesInventoryTxnId), dto.ReversesInventoryTxnId);
+                SetProperty(txn, nameof(InventoryTxn.SalesOrderId), dto.SalesOrderId);
+                SetProperty(txn, nameof(InventoryTxn.SalesReturnId), dto.SalesReturnId);
+                SetProperty(txn, nameof(InventoryTxn.CreatedAt), dto.CreatedAt);
+                SetProperty(txn, nameof(InventoryTxn.PostedAt), null);
+
+                if (dto.Lines is not null)
+                {
+                    foreach (var lineDto in dto.Lines)
+                    {
+                        var line = CreateUninitializedEntity<InventoryTxnLine>();
+                        SetProperty(line, nameof(InventoryTxnLine.InventoryTxnLineId), lineDto.InventoryTxnLineId);
+                        SetProperty(line, nameof(InventoryTxnLine.OrganizationId), organizationId);
+                        SetProperty(line, nameof(InventoryTxnLine.InventoryTxnId), dto.InventoryTxnId);
+                        SetProperty(line, nameof(InventoryTxnLine.BranchId), branchId);
+                        SetProperty(line, nameof(InventoryTxnLine.ProductId), lineDto.ProductId);
+                        SetProperty(line, nameof(InventoryTxnLine.LocationId), lineDto.LocationId);
+                        SetProperty(line, nameof(InventoryTxnLine.BatchId), lineDto.BatchId);
+                        SetProperty(line, nameof(InventoryTxnLine.ProductUomId), lineDto.ProductUomId);
+                        SetProperty(line, nameof(InventoryTxnLine.EnteredQty), lineDto.EnteredQty);
+                        SetProperty(line, nameof(InventoryTxnLine.ConversionSnapshot), lineDto.ConversionSnapshot);
+                        SetProperty(line, nameof(InventoryTxnLine.QuantityDeltaBase), lineDto.QuantityDeltaBase);
+                        SetProperty(line, nameof(InventoryTxnLine.UnitCostBase), lineDto.UnitCostBase);
+                        SetProperty(line, nameof(InventoryTxnLine.SalesOrderLineId), lineDto.SalesOrderLineId);
+                        SetProperty(line, nameof(InventoryTxnLine.SalesReturnLineId), lineDto.SalesReturnLineId);
+
+                        txn.Lines.Add(line);
+                    }
+                }
+
+                await _dbContext.InventoryTxns.AddAsync(txn, ct);
+                if (dto.Status != InventoryTransactionStatus.DRAFT)
+                {
+                    pendingPostTransitions.Add((txn, dto.Status, dto.PostedAt));
+                }
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+        }
+
+        if (pendingPostTransitions.Count > 0)
+        {
+            foreach (var (entity, targetStatus, targetPostedAt) in pendingPostTransitions)
+            {
+                if (targetStatus == InventoryTransactionStatus.POSTED)
+                {
+                    entity.Post(targetPostedAt ?? entity.CreatedAt);
+                }
+                else if (targetStatus == InventoryTransactionStatus.CANCELLED)
+                {
+                    entity.Cancel();
+                }
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+        }
+    }
+
+    private static IReadOnlyList<IReadOnlyList<BootstrapInventoryTxnDto>> GroupInventoryTxnsByTopologicalLevel(
+        IReadOnlyList<BootstrapInventoryTxnDto> txns)
+    {
+        var txnById = txns.ToDictionary(t => t.InventoryTxnId);
+        var dependentsByOriginal = new Dictionary<Guid, List<BootstrapInventoryTxnDto>>();
+        var currentLevel = new List<BootstrapInventoryTxnDto>();
+
+        foreach (var txn in txns)
+        {
+            if (!txn.ReversesInventoryTxnId.HasValue || !txnById.ContainsKey(txn.ReversesInventoryTxnId.Value))
+            {
+                currentLevel.Add(txn);
+            }
+            else
+            {
+                var originalId = txn.ReversesInventoryTxnId.Value;
+                if (!dependentsByOriginal.TryGetValue(originalId, out var dependents))
+                {
+                    dependents = new List<BootstrapInventoryTxnDto>();
+                    dependentsByOriginal[originalId] = dependents;
+                }
+
+                dependents.Add(txn);
+            }
+        }
+
+        static int CompareTxns(BootstrapInventoryTxnDto left, BootstrapInventoryTxnDto right)
+        {
+            var createdComparison = left.CreatedAt.CompareTo(right.CreatedAt);
+            return createdComparison != 0 ? createdComparison : left.InventoryTxnId.CompareTo(right.InventoryTxnId);
+        }
+
+        var levels = new List<IReadOnlyList<BootstrapInventoryTxnDto>>();
+        var visited = new HashSet<Guid>(txns.Count);
+
+        while (currentLevel.Count > 0)
+        {
+            currentLevel.Sort(CompareTxns);
+            var levelBatch = new List<BootstrapInventoryTxnDto>(currentLevel.Count);
+            var nextLevel = new List<BootstrapInventoryTxnDto>();
+
+            foreach (var txn in currentLevel)
+            {
+                if (!visited.Add(txn.InventoryTxnId))
+                {
+                    continue;
+                }
+
+                levelBatch.Add(txn);
+                if (dependentsByOriginal.TryGetValue(txn.InventoryTxnId, out var dependents))
+                {
+                    nextLevel.AddRange(dependents);
+                }
+            }
+
+            if (levelBatch.Count > 0)
+            {
+                levels.Add(levelBatch);
+            }
+
+            currentLevel = nextLevel;
+        }
+
+        if (visited.Count < txns.Count)
+        {
+            var remaining = txns.Where(t => !visited.Contains(t.InventoryTxnId)).ToList();
+            remaining.Sort(CompareTxns);
+            levels.Add(remaining);
+        }
+
+        return levels;
     }
 
     private async Task<string?> ApplySingleChangeEventAsync(

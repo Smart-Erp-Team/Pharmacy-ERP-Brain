@@ -34,7 +34,7 @@ public sealed record LocalNodeStatusDto(
 /// <summary>
 /// Activation summary returned by <c>POST /api/v1/local-node/activate</c> after redeeming the
 /// enrollment token against Cloud, persisting encrypted local credentials, refreshing runtime mode
-/// in memory, and applying the initial branch master-data bootstrap snapshot.
+/// in memory, and applying the initial branch bootstrap snapshot (master data, stock, and branch history).
 /// </summary>
 public sealed record ActivateLocalNodeResponse(
     Guid OrganizationId,
@@ -52,7 +52,15 @@ public sealed record ActivateLocalNodeResponse(
     int ProductsSynced,
     int ProductUomsSynced,
     int LocationsSynced,
-    int ReorderRulesSynced);
+    int ReorderRulesSynced,
+    int InventoryBatchesSynced = 0,
+    int StockBalancesSynced = 0,
+    int SalesOrdersSynced = 0,
+    int SalesInvoicesSynced = 0,
+    int SalesPaymentsSynced = 0,
+    int SalesReturnsSynced = 0,
+    int SalesRefundsSynced = 0,
+    int InventoryTxnsSynced = 0);
 
 /// <summary>
 /// Outcome of an operator-triggered synchronization cycle from <c>POST /api/v1/local-node/sync-now</c>.
@@ -67,9 +75,11 @@ public sealed record LocalNodeSyncNowResponse(
     int PendingOutboxCount);
 
 /// <summary>
-/// Result of clearing local enrollment state via <c>POST /api/v1/local-node/reset</c> (Development-only).
+/// Result of decommissioning and resetting a <c>BranchLocal</c> node via <c>POST /api/v1/local-node/reset</c>.
 /// </summary>
 public sealed record LocalNodeResetResponse(
     bool Reset,
     bool IsEnrolled,
-    string Message);
+    string Message,
+    int SyncedOperationsCount = 0,
+    bool LocalDataCleared = false);

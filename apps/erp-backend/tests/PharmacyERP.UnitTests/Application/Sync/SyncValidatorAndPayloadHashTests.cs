@@ -499,10 +499,10 @@ public sealed class SyncValidatorAndPayloadHashTests
             (catDto, ["category_id", "organization_id", "parent_category_id", "code", "name", "description", "is_active", "updated_at"]),
             (prodDto, ["product_id", "organization_id", "category_id", "sku", "barcode", "name", "generic_name", "brand_name", "base_uom_code", "tax_rate", "image_url", "lot_tracking_required", "expiry_alert_days", "is_active", "updated_at"]),
             (uomDto, ["product_uom_id", "organization_id", "product_id", "uom_code", "display_name", "conversion_to_base", "sale_unit_price", "is_base", "is_sellable", "is_purchasable", "is_active", "updated_at"]),
-            (ruleDto, ["reorder_rule_id", "organization_id", "branch_id", "product_id", "reorder_point_base", "reorder_quantity_base", "max_quantity_base", "is_active", "updated_at"]),
+             (ruleDto, ["reorder_rule_id", "organization_id", "branch_id", "product_id", "reorder_point_base", "reorder_quantity_base", "max_quantity_base", "is_active", "updated_at"]),
             (locDto, ["location_id", "organization_id", "branch_id", "location_code", "name", "location_type", "is_sellable", "is_active", "updated_at"]),
             (cursorDto, ["last_issued_sequence", "last_applied_sequence", "last_applied_cloud_cursor", "cloud_high_water_cursor"]),
-            (bootstrapRes, ["organization_id", "branch_id", "organization", "branch", "employees", "users", "user_branch_accesses", "categories", "products", "product_uoms", "reorder_rules", "locations", "cursors"]),
+            (bootstrapRes, ["organization_id", "branch_id", "organization", "branch", "employees", "users", "user_branch_accesses", "categories", "products", "product_uoms", "reorder_rules", "locations", "cursors", "inventory_batches", "stock_balances", "sales_orders", "sales_invoices", "sales_payments", "sales_returns", "sales_refunds", "inventory_txns"]),
             (changeItem, ["event_id", "event_sequence", "event_type", "schema_version", "branch_id", "payload", "occurred_at"]),
             (changesRes, ["organization_id", "branch_id", "next_cursor", "has_more", "items"])
         };
@@ -526,12 +526,17 @@ public sealed class SyncValidatorAndPayloadHashTests
             Assert.Equal(sortedExpectedFields, actualPropertyNames);
         }
 
-        // Verify SyncBootstrapResponse explicitly excludes stock balances, batches, inventory txns, and opening balances.
+        // Verify SyncBootstrapResponse includes stock, batches, and branch sales/ledger history (excluding standalone opening_balances).
         var bootstrapJson = JsonSerializer.Serialize(bootstrapRes, ApiWireOptions);
         using var bootstrapDoc = JsonDocument.Parse(bootstrapJson);
-        Assert.False(bootstrapDoc.RootElement.TryGetProperty("stock_balances", out _));
-        Assert.False(bootstrapDoc.RootElement.TryGetProperty("inventory_batches", out _));
-        Assert.False(bootstrapDoc.RootElement.TryGetProperty("inventory_txns", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("stock_balances", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("inventory_batches", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("sales_orders", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("sales_invoices", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("sales_payments", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("sales_returns", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("sales_refunds", out _));
+        Assert.True(bootstrapDoc.RootElement.TryGetProperty("inventory_txns", out _));
         Assert.False(bootstrapDoc.RootElement.TryGetProperty("opening_balances", out _));
 
         // Verify enums serialize strictly as strings, and integer enum values are rejected on deserialization.

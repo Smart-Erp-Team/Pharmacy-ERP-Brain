@@ -3,8 +3,9 @@
   "document": {
     "forecast_id": "a1000000-0000-4000-8000-000000000001",
     "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+    "branch_id": "d0000000-0000-4000-8000-0000000000b1",
     "model_version": "lgbm-global-2026-10-12",
-    "feature_set_version": "fs-1.0",
+    "feature_set_version": 1,
     "origin_date": "2026-10-17",
     "generated_at": "2026-10-17T00:05:00Z",
     "horizon_days": 3,

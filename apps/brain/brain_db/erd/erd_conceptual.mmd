@@ -1,7 +1,7 @@
 erDiagram
     ERP_CANONICAL_API ||--o{ INGESTION_STATE : "polled daily totals (watermark)"
     ERP_CANONICAL_API ||--o{ CANONICAL_CACHE : "validated payloads"
-    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by product+date"
+    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by branch+product+date"
     SALES_FACT ||--o{ FEATURE_ROW : "feeds"
     CALENDAR ||--o{ FEATURE_ROW : "calendar features"
     TRAINING_RUN ||--o{ MODEL : "produces"

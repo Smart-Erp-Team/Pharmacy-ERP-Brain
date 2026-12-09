@@ -15,6 +15,8 @@ COPY contracts ./contracts
 COPY apps/erp-frontend ./apps/erp-frontend
 
 # Run TypeScript check and Vite production build
+ARG VITE_ENABLE_LOCAL_NODE_RESET=false
+ENV VITE_ENABLE_LOCAL_NODE_RESET=$VITE_ENABLE_LOCAL_NODE_RESET
 WORKDIR /app/apps/erp-frontend
 RUN npm run build
 

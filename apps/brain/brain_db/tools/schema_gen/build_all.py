@@ -16,15 +16,15 @@ def main():
         (ROOT / d).mkdir(parents=True, exist_ok=True)
     sql = build_sql()
     for k, v in sql.items():
-        (ROOT / "ddl" / k).write_text(v)
+        (ROOT / "ddl" / k).write_text(v, encoding="utf-8", newline="\n")
     src = build_models(); ast.parse(src)
-    (ROOT / "python/brain/db/models.py").write_text(src)
+    (ROOT / "python/brain/db/models.py").write_text(src, encoding="utf-8", newline="\n")
     erds = gd.build_erds()
     for k, v in erds.items():
-        (ROOT / "erd" / k).write_text(v + "\n")
+        (ROOT / "erd" / k).write_text(v + "\n", encoding="utf-8", newline="\n")
 
     n_trg = len(re.findall(r"CREATE (?:CONSTRAINT )?TRIGGER", sql["brain_db_mvp.sql"]))
-    tabs = ALL
+    tabs = FINAL                                   # the schema after the last migration (0009, D-56)
     stats = (f"{sum(1 for t in tabs if t.scope=='MVP')} mandatory tables, {sum(1 for t in tabs if t.scope=='SHOULD')} optional (SHOULD) table and "
              f"{len(TABLES_FUTURE)} future-only table, with {sum(len(t.cols) for t in tabs)} columns, {sum(len(t.fks) for t in tabs)} foreign keys, "
              f"{sum(len(auto_checks(t)) for t in tabs)} CHECK constraints, {sum(len(auto_uniques(t)) + sum(1 for i in t.idxs if i.unique) for t in tabs)} unique constraints/indexes, "
@@ -37,8 +37,8 @@ def main():
         "FEATURE_COLS": str(len(fd.cols)),
         "INVENTORY": gd.inventory_md(),
         "FKS": gd.fk_md(), "SOFT": gd.soft_md(),
-        "TABLES_INGEST": block(TABLES_INGEST),
-        "TABLES_INTEL": block(TABLES_INTEL),
+        "TABLES_INGEST": block(FINAL_INGEST),
+        "TABLES_INTEL": block(FINAL_INTEL),
         "TABLES_AGENT": block([by[n] for n in ["agent_session","agent_message","action_proposal","agent_action","action_approval","action_execution","llm_usage","audit_log"]]),
         "TABLES_FUTURE": block(TABLES_FUTURE),
         "TABLES_TENANCY": block(TABLES_TENANCY),
@@ -46,7 +46,7 @@ def main():
     names = {"01": "01_architecture_traceability_conventions", "02": "02_table_specifications",
              "03": "03_lifecycle_security_performance_testing", "04": "04_migration_backlog_decisions_handoff"}
     for k, name in names.items():
-        t = (HERE / "tpl" / f"{k}.md").read_text()
+        t = (HERE / "tpl" / f"{k}.md").read_text(encoding="utf-8")
         def repl(m):
             key = m.group(1)
             if key.startswith("ERD:"):
@@ -54,7 +54,7 @@ def main():
             return frags[key]
         out = re.sub(r"@@([A-Za-z_:]+)@@", repl, t)
         assert "@@" not in out, f"unresolved placeholder in {k}"
-        (ROOT / "docs" / f"{name}.md").write_text(out)
+        (ROOT / "docs" / f"{name}.md").write_text(out, encoding="utf-8", newline="\n")
     print("built into", ROOT)
     print(stats)
 
