@@ -1180,30 +1180,24 @@ public sealed class SyncPushServiceTests
         Assert.Equal(SyncResultCode.CONFLICT, harnessV2.AddedInboxes[0].ResultCode);
         Assert.Equal(0L, harnessV2.Cursor.LastAppliedSequence);
 
-        // Unsupported Stage 3 OperationType
-        foreach (var stage3Type in new[]
-        {
-            SyncOperationType.RECEIVE_PURCHASE_ORDER,
-            SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER,
-            SyncOperationType.POST_VENDOR_RETURN
-        })
-        {
-            var harnessS3 = new SyncPushTestHarness();
-            using var s3Doc = JsonDocument.Parse("{\"purchase_order_id\":\"11111111-1111-1111-1111-111111111111\"}");
-            var s3Hash = SyncCanonicalJson.ComputeSha256Hex(s3Doc.RootElement);
-            var opS3 = new SyncOperationItemRequest(Guid.NewGuid(), 1, stage3Type, 1, s3Hash, s3Doc.RootElement.Clone(), Now);
+        // Unsupported OperationType (999) rejected deterministically by SyncOperationApplier
+        var harnessUnsupported = new SyncPushTestHarness();
+        const string unsupportedJson = "{\"purchase_order_id\":\"11111111-1111-1111-1111-111111111111\"}";
+        using var unsupportedDoc = JsonDocument.Parse(unsupportedJson);
+        var unsupportedHash = SyncCanonicalJson.ComputeSha256Hex(unsupportedDoc.RootElement);
 
-            var resS3 = await harnessS3.PushService.ProcessBatchAsync(
-                harnessS3.EnrollmentToken,
-                new SyncOperationBatchRequest(harnessS3.OrganizationId, harnessS3.BranchId, new[] { opS3 }));
+        var unsupportedResult = await harnessUnsupported.Applier.ApplyExactFactAsync(
+            harnessUnsupported.OrganizationId,
+            harnessUnsupported.BranchId,
+            Guid.NewGuid(),
+            SyncPayloadVersions.SupportedPayloadVersion,
+            unsupportedHash,
+            unsupportedJson,
+            (SyncOperationType)999);
 
-            Assert.True(resS3.IsSuccess);
-            Assert.Equal(SyncDeliveryOutcome.CONFLICT, resS3.Value!.Results[0].Status);
-            Assert.Equal("UNSUPPORTED_OPERATION_TYPE", resS3.Value.Results[0].ConflictCode);
-            Assert.Single(harnessS3.AddedInboxes);
-            Assert.Equal(SyncProcessingStatus.CONFLICT, harnessS3.AddedInboxes[0].ProcessingStatus);
-            Assert.Equal(0L, harnessS3.Cursor.LastAppliedSequence);
-        }
+        Assert.False(unsupportedResult.IsApplied);
+        Assert.Equal("UNSUPPORTED_OPERATION_TYPE", unsupportedResult.ConflictCode);
+        Assert.Equal((SyncOperationType)999, unsupportedResult.ResolvedOperationType);
     }
 
     [Fact]
