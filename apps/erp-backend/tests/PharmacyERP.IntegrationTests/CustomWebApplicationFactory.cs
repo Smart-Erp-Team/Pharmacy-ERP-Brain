@@ -72,6 +72,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
                 await db.Database.ExecuteSqlRawAsync(RlsAndAuditProtectionSql.GenerateCompleteStage1SecuritySql(db.Model));
                 await db.Database.ExecuteSqlRawAsync(InventoryLedgerImmutabilitySql.CreateFunctionAndTriggerSql);
                 await db.Database.ExecuteSqlRawAsync(SalesImmutabilityAndSourceConstraintSql.CreateFunctionsAndTriggersSql);
+                await db.Database.ExecuteSqlRawAsync(BranchLocalNodePurgeSql.CreateFunctionSql);
             }
 
             await using (var adminConn = new NpgsqlConnection(adminConnStr))
@@ -321,4 +322,3 @@ public class CustomWebApplicationFactory : WebApplicationFactory<PharmacyERP.Api
         await ThrowawayPostgresDatabaseProvisioner.DropDatabaseAsync(_maintenanceConnStr, DatabaseName);
     }
 }
-

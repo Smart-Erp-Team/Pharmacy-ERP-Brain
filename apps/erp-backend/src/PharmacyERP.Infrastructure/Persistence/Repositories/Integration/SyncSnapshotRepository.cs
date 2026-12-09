@@ -1,9 +1,13 @@
+using PharmacyERP.Domain.Entities.Sales;
+using PharmacyERP.Domain.ValueObjects;
+
 namespace PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 
 /// <summary>
 /// Read-only EF Core repository serving Stage 2 branch runtime credential discovery,
-/// master-data bootstrap snapshots, and incremental Cloud outbox pull feeds.
-/// Never calls <c>SaveChangesAsync</c> and never queries stock balances, batches, or inventory ledgers.
+/// full branch bootstrap snapshots (master data + branch inventory batches, stock balances,
+/// sales orders/invoices/payments/returns/refunds, and inventory ledger history),
+/// and incremental Cloud outbox pull feeds. Never calls <c>SaveChangesAsync</c>.
 /// </summary>
 public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
 {
@@ -124,17 +128,79 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .ThenBy(user => user.UserId)
             .ToListAsync(ct);
 
-        var authorizedEmployeeIds = users
-            .Select(user => user.EmployeeId)
-            .Distinct()
-            .ToArray();
+        // Load complete branch operational history first so any historical/transferred employees and
+        // sold-out batches referenced by past documents are included for BranchLocal FK integrity.
+        var salesOrders = await _dbContext.SalesOrders
+            .AsNoTracking()
+            .Include(order => order.Lines)
+            .Where(order => order.OrganizationId == organizationId && order.BranchId == branchId)
+            .OrderBy(order => order.CreatedAt)
+            .ThenBy(order => order.SalesOrderId)
+            .ToListAsync(ct);
 
-        // Include home-branch employees plus any cross-branch employee linked to an authorized user account
-        // so BranchLocal FK integrity for USER_ACCOUNT -> EMPLOYEE is preserved on bootstrap import.
+        var salesInvoices = await _dbContext.SalesInvoices
+            .AsNoTracking()
+            .Include(invoice => invoice.Lines)
+            .Where(invoice => invoice.OrganizationId == organizationId && invoice.BranchId == branchId)
+            .OrderBy(invoice => invoice.IssuedAt)
+            .ThenBy(invoice => invoice.InvoiceId)
+            .ToListAsync(ct);
+
+        var salesPayments = await _dbContext.SalesPayments
+            .AsNoTracking()
+            .Where(payment => payment.OrganizationId == organizationId && payment.BranchId == branchId)
+            .OrderBy(payment => payment.PaidAt)
+            .ThenBy(payment => payment.PaymentId)
+            .ToListAsync(ct);
+
+        var salesReturns = await _dbContext.SalesReturns
+            .AsNoTracking()
+            .Include(salesReturn => salesReturn.Lines)
+            .Where(salesReturn => salesReturn.OrganizationId == organizationId && salesReturn.BranchId == branchId)
+            .OrderBy(salesReturn => salesReturn.ReceivedAt)
+            .ThenBy(salesReturn => salesReturn.ReturnId)
+            .ToListAsync(ct);
+
+        var salesRefunds = await _dbContext.SalesRefunds
+            .AsNoTracking()
+            .Where(refund => refund.OrganizationId == organizationId && refund.BranchId == branchId)
+            .OrderBy(refund => refund.RefundedAt)
+            .ThenBy(refund => refund.RefundId)
+            .ToListAsync(ct);
+
+        var rawInventoryTxns = await _dbContext.InventoryTxns
+            .AsNoTracking()
+            .Include(txn => txn.Lines)
+            .Where(txn => txn.OrganizationId == organizationId && txn.BranchId == branchId)
+            .OrderBy(txn => txn.CreatedAt)
+            .ThenBy(txn => txn.InventoryTxnId)
+            .ToListAsync(ct);
+
+        var inventoryTxns = SortInventoryTxnsTopologically(rawInventoryTxns);
+
+        var requiredEmployeeIds = new HashSet<Guid>();
+        foreach (var user in users) requiredEmployeeIds.Add(user.EmployeeId);
+        foreach (var order in salesOrders) requiredEmployeeIds.Add(order.CreatedByEmployeeId);
+        foreach (var payment in salesPayments) requiredEmployeeIds.Add(payment.ReceivedByEmployeeId);
+        foreach (var salesReturn in salesReturns)
+        {
+            requiredEmployeeIds.Add(salesReturn.ReceivedByEmployeeId);
+            if (salesReturn.ApprovedByEmployeeId.HasValue)
+            {
+                requiredEmployeeIds.Add(salesReturn.ApprovedByEmployeeId.Value);
+            }
+        }
+        foreach (var refund in salesRefunds) requiredEmployeeIds.Add(refund.ProcessedByEmployeeId);
+        foreach (var txn in inventoryTxns) requiredEmployeeIds.Add(txn.CreatedByEmployeeId);
+
+        var requiredEmployeeIdArray = requiredEmployeeIds.ToArray();
+
+        // Include home-branch employees plus any cross-branch/historical employee linked to an authorized
+        // user account or branch sales/inventory document so all BranchLocal EMPLOYEE FKs stay intact.
         var employees = await _dbContext.Employees
             .AsNoTracking()
             .Where(employee => employee.OrganizationId == organizationId
-                && (employee.BranchId == branchId || authorizedEmployeeIds.Contains(employee.EmployeeId)))
+                && (employee.BranchId == branchId || requiredEmployeeIdArray.Contains(employee.EmployeeId)))
             .OrderBy(employee => employee.EmployeeNo)
             .ThenBy(employee => employee.EmployeeId)
             .ToListAsync(ct);
@@ -179,6 +245,50 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .ThenBy(location => location.LocationId)
             .ToListAsync(ct);
 
+        var locationIds = locations
+            .Select(location => location.LocationId)
+            .Distinct()
+            .ToArray();
+
+        // Include all current STOCK_BALANCE rows belonging to this branch's inventory locations so a newly
+        // activated BranchLocal device starts with accurate on-hand stock and weighted-average cost.
+        var stockBalances = locationIds.Length == 0
+            ? new List<StockBalance>()
+            : await _dbContext.StockBalances
+                .AsNoTracking()
+                .Where(balance => balance.OrganizationId == organizationId
+                    && locationIds.Contains(balance.LocationId))
+                .OrderBy(balance => balance.LocationId)
+                .ThenBy(balance => balance.BatchId)
+                .ToListAsync(ct);
+
+        var requiredBatchIds = new HashSet<Guid>();
+        foreach (var balance in stockBalances) requiredBatchIds.Add(balance.BatchId);
+        foreach (var salesReturn in salesReturns)
+        {
+            foreach (var line in salesReturn.Lines) requiredBatchIds.Add(line.BatchId);
+        }
+        foreach (var txn in inventoryTxns)
+        {
+            foreach (var line in txn.Lines) requiredBatchIds.Add(line.BatchId);
+        }
+
+        var requiredBatchIdArray = requiredBatchIds.ToArray();
+
+        // Include every INVENTORY_BATCH referenced by this branch's stock balances, historical returns,
+        // or ledger lines plus all organization NON-LOT system batches.
+        var nonLotBatchNumber = DeterministicBatchIdGenerator.NonLotBatchNumber;
+        var inventoryBatches = await _dbContext.InventoryBatches
+            .AsNoTracking()
+            .Where(batch => batch.OrganizationId == organizationId
+                && (requiredBatchIdArray.Contains(batch.BatchId)
+                    || batch.BatchNumber == nonLotBatchNumber))
+            .OrderBy(batch => batch.ProductId)
+            .ThenBy(batch => batch.BatchNumber)
+            .ThenBy(batch => batch.ExpiresOn)
+            .ThenBy(batch => batch.BatchId)
+            .ToListAsync(ct);
+
         var branchCursor = await _dbContext.SyncBranchCursors
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -197,7 +307,15 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             ReorderRules: reorderRules,
             Locations: locations,
             BranchCursor: branchCursor,
-            CloudHighWaterEventSequence: watermark.HighWaterSequence);
+            CloudHighWaterEventSequence: watermark.HighWaterSequence,
+            InventoryBatches: inventoryBatches,
+            StockBalances: stockBalances,
+            SalesOrders: salesOrders,
+            SalesInvoices: salesInvoices,
+            SalesPayments: salesPayments,
+            SalesReturns: salesReturns,
+            SalesRefunds: salesRefunds,
+            InventoryTxns: inventoryTxns);
     }
 
     /// <inheritdoc />
@@ -264,6 +382,82 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .OrderBy(outboxEvent => outboxEvent.EventSequence)
             .Take(takeCount)
             .ToListAsync(ct);
+    }
+
+    /// <summary>
+    /// Deterministically orders inventory transactions so every referenced original transaction
+    /// strictly precedes any <see cref="InventoryTransactionType.REVERSAL"/> pointing to it.
+    /// </summary>
+    private static IReadOnlyList<InventoryTxn> SortInventoryTxnsTopologically(IReadOnlyList<InventoryTxn> txns)
+    {
+        if (txns.Count <= 1)
+        {
+            return txns;
+        }
+
+        var txnById = txns.ToDictionary(txn => txn.InventoryTxnId);
+        var dependentsByOriginal = new Dictionary<Guid, List<InventoryTxn>>();
+        var currentLevel = new List<InventoryTxn>();
+
+        foreach (var txn in txns)
+        {
+            if (!txn.ReversesInventoryTxnId.HasValue || !txnById.ContainsKey(txn.ReversesInventoryTxnId.Value))
+            {
+                currentLevel.Add(txn);
+            }
+            else
+            {
+                var targetId = txn.ReversesInventoryTxnId.Value;
+                if (!dependentsByOriginal.TryGetValue(targetId, out var dependents))
+                {
+                    dependents = new List<InventoryTxn>();
+                    dependentsByOriginal[targetId] = dependents;
+                }
+
+                dependents.Add(txn);
+            }
+        }
+
+        static int CompareTxns(InventoryTxn left, InventoryTxn right)
+        {
+            var createdComparison = left.CreatedAt.CompareTo(right.CreatedAt);
+            return createdComparison != 0 ? createdComparison : left.InventoryTxnId.CompareTo(right.InventoryTxnId);
+        }
+
+        var ordered = new List<InventoryTxn>(txns.Count);
+        var visited = new HashSet<Guid>(txns.Count);
+
+        while (currentLevel.Count > 0)
+        {
+            currentLevel.Sort(CompareTxns);
+            var nextLevel = new List<InventoryTxn>();
+
+            foreach (var txn in currentLevel)
+            {
+                if (!visited.Add(txn.InventoryTxnId))
+                {
+                    continue;
+                }
+
+                ordered.Add(txn);
+
+                if (dependentsByOriginal.TryGetValue(txn.InventoryTxnId, out var dependents))
+                {
+                    nextLevel.AddRange(dependents);
+                }
+            }
+
+            currentLevel = nextLevel;
+        }
+
+        if (ordered.Count < txns.Count)
+        {
+            var remaining = txns.Where(txn => !visited.Contains(txn.InventoryTxnId)).ToList();
+            remaining.Sort(CompareTxns);
+            ordered.AddRange(remaining);
+        }
+
+        return ordered;
     }
 
     /// <summary>

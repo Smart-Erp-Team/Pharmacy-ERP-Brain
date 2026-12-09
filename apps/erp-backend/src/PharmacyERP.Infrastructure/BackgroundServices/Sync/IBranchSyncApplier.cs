@@ -10,18 +10,19 @@ public sealed record BranchChangeApplyResult(
     string? BootstrapRefreshReason = null);
 
 /// <summary>
-/// Scoped local persistence applier that materializes Cloud master-data bootstrap snapshots and
+/// Scoped local persistence applier that materializes Cloud bootstrap snapshots and
 /// incremental pull change pages into the <c>BranchLocal</c> database inside explicit tenant-bound
-/// <see cref="IUnitOfWork"/> transactions while strictly preserving local business history and
-/// pending <c>SYNC_OUTBOX</c> entries.
+/// <see cref="IUnitOfWork"/> transactions while strictly preserving pending <c>SYNC_OUTBOX</c> entries.
 /// </summary>
 public interface IBranchSyncApplier
 {
     /// <summary>
-    /// Atomically upserts all master-data reference entities from <paramref name="snapshot"/> in strict
-    /// foreign-key dependency order and advances <see cref="SyncBranchCursor.LastAppliedCloudCursor"/>
-    /// to <see cref="SyncBootstrapCursorDto.CloudHighWaterCursor"/> without modifying local sales,
-    /// inventory ledger/stock, or <c>SYNC_OUTBOX</c> records.
+    /// Atomically upserts all master-data reference entities and <c>INVENTORY_BATCH</c> rows from
+    /// <paramref name="snapshot"/> in strict foreign-key dependency order, hydrates <c>STOCK_BALANCE</c>,
+    /// historical branch sales/returns/ledger records, and replacement-device sequence floors when no
+    /// unsynced local <c>SYNC_OUTBOX</c> entries exist, and advances
+    /// <see cref="SyncBranchCursor.LastAppliedCloudCursor"/> to
+    /// <see cref="SyncBootstrapCursorDto.CloudHighWaterCursor"/>.
     /// </summary>
     Task ApplyBootstrapAsync(SyncBootstrapResponse snapshot, CancellationToken ct = default);
 

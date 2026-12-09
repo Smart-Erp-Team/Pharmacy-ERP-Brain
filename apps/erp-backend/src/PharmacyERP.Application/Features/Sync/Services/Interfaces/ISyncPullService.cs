@@ -13,10 +13,9 @@ public sealed record SyncPullOptions(long MinRetainedEventSequence = 0);
 public interface ISyncPullService
 {
     /// <summary>
-    /// Returns the enrolled branch's complete master-data bootstrap snapshot (organization, branch,
+    /// Returns the enrolled branch's complete bootstrap snapshot (organization, branch,
     /// authorized employees/users/branch-access, catalog categories/products/UOMs, branch reorder rules,
-    /// branch locations, and sync watermarks). Never includes stock balances, inventory batches,
-    /// inventory ledger transactions, or opening balances.
+    /// branch locations, current branch inventory batches and stock balances, and sync watermarks).
     /// </summary>
     Task<Result<SyncBootstrapResponse>> GetBootstrapAsync(
         string? enrollmentToken,

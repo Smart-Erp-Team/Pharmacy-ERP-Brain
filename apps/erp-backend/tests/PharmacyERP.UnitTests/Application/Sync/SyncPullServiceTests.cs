@@ -8,9 +8,9 @@ namespace PharmacyERP.UnitTests.Application.Sync;
 /// <summary>
 /// High-signal unit tests covering Stage 2 Task AH-11 (<see cref="ISyncPullService"/> &amp; <see cref="SyncPullService"/>):
 /// Cloud-only runtime guard, enrolled-branch authentication &amp; defensive scope checks, bootstrap master-data
-/// mapping (and strict exclusion of stock/batch/ledger/opening-balance facts), cursor encoding/validation,
-/// limit clamping, DB &amp; configured cursor retention floors (<c>409 SYNC_CURSOR_EXPIRED</c>), deterministic
-/// replay, branch-scope &amp; stock/sales echo filtering, cursor advancement across all-filtered pages,
+/// plus branch <c>INVENTORY_BATCH</c> and <c>STOCK_BALANCE</c> mapping (while excluding ledger/opening-balance facts),
+/// cursor encoding/validation, limit clamping, DB &amp; configured cursor retention floors (<c>409 SYNC_CURSOR_EXPIRED</c>),
+/// deterministic replay, branch-scope &amp; stock/sales echo filtering, cursor advancement across all-filtered pages,
 /// explicit read-only transaction rollback guarantees, and modular DI registration.
 /// </summary>
 public sealed class SyncPullServiceTests
@@ -24,11 +24,11 @@ public sealed class SyncPullServiceTests
     };
 
     // =========================================================================
-    // 1. GetBootstrapAsync: Happy Path, Null Cursor Fallback & Stock Exclusion
+    // 1. GetBootstrapAsync: Happy Path, Null Cursor Fallback & Stock/Batch Hydration
     // =========================================================================
 
     [Fact]
-    public async Task GetBootstrapAsync_ValidEnrolledBranch_MapsAllMasterDataExcludesStockFactsAndRollsBackReadTransaction()
+    public async Task GetBootstrapAsync_ValidEnrolledBranch_MapsMasterDataBatchesAndStockBalancesExcludesLedgerAndRollsBackReadTransaction()
     {
         var harness = new SyncPullTestHarness();
         var snapshot = BuildBootstrapSnapshot(harness.OrganizationId, harness.BranchId, includeBranchCursor: true);
@@ -81,13 +81,36 @@ public sealed class SyncPullServiceTests
         Assert.Contains(response.Locations, loc => loc.LocationType == LocationType.SELLABLE && loc.IsSellable);
         Assert.Contains(response.Locations, loc => loc.LocationType == LocationType.QUARANTINE && !loc.IsSellable);
 
+        // Inventory batches (dated lot + NON-LOT system batch) & branch stock balances
+        Assert.Equal(2, response.InventoryBatches.Count);
+        Assert.Contains(
+            response.InventoryBatches,
+            batch => batch.BatchNumber == "LOT-2028-A"
+                  && batch.ExpiresOn == new DateOnly(2028, 6, 30)
+                  && batch.ManufacturedOn == new DateOnly(2026, 6, 1)
+                  && batch.QualityStatus == BatchQualityStatus.AVAILABLE);
+        Assert.Contains(
+            response.InventoryBatches,
+            batch => batch.BatchNumber == DeterministicBatchIdGenerator.NonLotBatchNumber
+                  && batch.ExpiresOn is null);
+
+        Assert.Single(response.StockBalances);
+        var hydratedBalance = response.StockBalances[0];
+        Assert.Equal(harness.OrganizationId, hydratedBalance.OrganizationId);
+        Assert.Equal(snapshot.Locations[0].LocationId, hydratedBalance.LocationId);
+        Assert.Equal(snapshot.InventoryBatches[0].BatchId, hydratedBalance.BatchId);
+        Assert.Equal(240m, hydratedBalance.OnHandQtyBase);
+        Assert.Equal(1.75m, hydratedBalance.AverageUnitCost);
+        Assert.Equal(1L, hydratedBalance.RowVersion);
+
         // Cursors mapping
         Assert.Equal(12L, response.Cursors.LastIssuedSequence);
         Assert.Equal(10L, response.Cursors.LastAppliedSequence);
         Assert.Equal(SyncValidators.EncodeChangesCursor(42L), response.Cursors.LastAppliedCloudCursor);
         Assert.Equal(SyncValidators.EncodeChangesCursor(99L), response.Cursors.CloudHighWaterCursor);
 
-        // CRITICAL INVARIANT (Blueprint §4.3 & §4.4): serialized wire response must NEVER expose stock/batch/ledger/opening-balance facts.
+        // Wire contract: bootstrap MUST include inventory_batches & stock_balances, while still excluding ledger transactions.
+        // Wire contract: bootstrap includes inventory_batches, stock_balances, and branch sales/ledger history.
         var wireJson = JsonSerializer.Serialize(response, WireJsonOptions);
         using var parsed = JsonDocument.Parse(wireJson);
         var rootPropertyNames = parsed.RootElement
@@ -95,14 +118,15 @@ public sealed class SyncPullServiceTests
             .Select(property => property.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        Assert.DoesNotContain("stock_balances", rootPropertyNames);
-        Assert.DoesNotContain("inventory_batches", rootPropertyNames);
-        Assert.DoesNotContain("inventory_txns", rootPropertyNames);
+        Assert.Contains("inventory_batches", rootPropertyNames);
+        Assert.Contains("stock_balances", rootPropertyNames);
+        Assert.Contains("sales_orders", rootPropertyNames);
+        Assert.Contains("sales_invoices", rootPropertyNames);
+        Assert.Contains("sales_payments", rootPropertyNames);
+        Assert.Contains("sales_returns", rootPropertyNames);
+        Assert.Contains("sales_refunds", rootPropertyNames);
+        Assert.Contains("inventory_txns", rootPropertyNames);
         Assert.DoesNotContain("opening_balances", rootPropertyNames);
-        Assert.DoesNotContain("stock_balance", wireJson, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("inventory_batch", wireJson, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("inventory_txn", wireJson, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("opening_balance", wireJson, StringComparison.OrdinalIgnoreCase);
 
         // Explicit read-only transaction: Begin -> Rollback(CancellationToken.None), NEVER Commit.
         harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, It.IsAny<CancellationToken>()), Times.Once);
@@ -828,6 +852,23 @@ public sealed class SyncPullServiceTests
         var sellableLocation = InventoryLocation.CreateDefaultSellable(organizationId, branchId, Now);
         var quarantineLocation = InventoryLocation.CreateDefaultQuarantine(organizationId, branchId, Now);
 
+        var datedBatch = InventoryBatch.CreateDatedBatch(
+            organizationId,
+            product.ProductId,
+            "LOT-2028-A",
+            expiresOn: new DateOnly(2028, 6, 30),
+            manufacturedOn: new DateOnly(2026, 6, 1),
+            qualityStatus: BatchQualityStatus.AVAILABLE,
+            now: Now);
+        var nonLotBatch = InventoryBatch.CreateNonLotSystemBatch(organizationId, product.ProductId, Now);
+        var stockBalance = StockBalance.CreateInitial(
+            organizationId,
+            sellableLocation.LocationId,
+            datedBatch.BatchId,
+            initialQtyBase: 240m,
+            initialCostBase: 1.75m,
+            now: Now);
+
         SyncBranchCursor? branchCursor = null;
         if (includeBranchCursor)
         {
@@ -857,7 +898,9 @@ public sealed class SyncPullServiceTests
             ReorderRules: new[] { reorderRule },
             Locations: new[] { sellableLocation, quarantineLocation },
             BranchCursor: branchCursor,
-            CloudHighWaterEventSequence: 99L);
+            CloudHighWaterEventSequence: 99L,
+            InventoryBatches: new[] { datedBatch, nonLotBatch },
+            StockBalances: new[] { stockBalance });
     }
 
     private sealed class SyncPullTestHarness

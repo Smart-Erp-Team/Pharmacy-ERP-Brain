@@ -1,22 +1,77 @@
 namespace PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
 
 /// <summary>
-/// Read model capturing all master-data entities and sync cursor watermarks needed to build an
-/// enrolled branch's bootstrap snapshot. Explicitly excludes stock balances, batches, and inventory ledgers.
+/// Read model capturing all master-data entities, current branch inventory batches and stock balances,
+/// full branch operational history (sales orders, invoices, payments, returns, refunds, inventory ledger),
+/// and sync cursor watermarks needed to build an enrolled branch's bootstrap snapshot.
 /// </summary>
-public sealed record SyncBranchBootstrapData(
-    Organization Organization,
-    Branch Branch,
-    IReadOnlyList<Employee> Employees,
-    IReadOnlyList<UserAccount> Users,
-    IReadOnlyList<UserBranchAccess> UserBranchAccesses,
-    IReadOnlyList<ProductCategory> Categories,
-    IReadOnlyList<Product> Products,
-    IReadOnlyList<ProductUom> ProductUoms,
-    IReadOnlyList<ProductReorderRule> ReorderRules,
-    IReadOnlyList<InventoryLocation> Locations,
-    SyncBranchCursor? BranchCursor,
-    long CloudHighWaterEventSequence);
+public sealed record SyncBranchBootstrapData
+{
+    public SyncBranchBootstrapData(
+        Organization Organization,
+        Branch Branch,
+        IReadOnlyList<Employee> Employees,
+        IReadOnlyList<UserAccount> Users,
+        IReadOnlyList<UserBranchAccess> UserBranchAccesses,
+        IReadOnlyList<ProductCategory> Categories,
+        IReadOnlyList<Product> Products,
+        IReadOnlyList<ProductUom> ProductUoms,
+        IReadOnlyList<ProductReorderRule> ReorderRules,
+        IReadOnlyList<InventoryLocation> Locations,
+        SyncBranchCursor? BranchCursor,
+        long CloudHighWaterEventSequence,
+        IReadOnlyList<InventoryBatch>? InventoryBatches = null,
+        IReadOnlyList<StockBalance>? StockBalances = null,
+        IReadOnlyList<SalesOrder>? SalesOrders = null,
+        IReadOnlyList<SalesInvoice>? SalesInvoices = null,
+        IReadOnlyList<SalesPayment>? SalesPayments = null,
+        IReadOnlyList<SalesReturn>? SalesReturns = null,
+        IReadOnlyList<SalesRefund>? SalesRefunds = null,
+        IReadOnlyList<InventoryTxn>? InventoryTxns = null)
+    {
+        this.Organization = Organization;
+        this.Branch = Branch;
+        this.Employees = Employees;
+        this.Users = Users;
+        this.UserBranchAccesses = UserBranchAccesses;
+        this.Categories = Categories;
+        this.Products = Products;
+        this.ProductUoms = ProductUoms;
+        this.ReorderRules = ReorderRules;
+        this.Locations = Locations;
+        this.BranchCursor = BranchCursor;
+        this.CloudHighWaterEventSequence = CloudHighWaterEventSequence;
+        this.InventoryBatches = InventoryBatches ?? Array.Empty<InventoryBatch>();
+        this.StockBalances = StockBalances ?? Array.Empty<StockBalance>();
+        this.SalesOrders = SalesOrders ?? Array.Empty<SalesOrder>();
+        this.SalesInvoices = SalesInvoices ?? Array.Empty<SalesInvoice>();
+        this.SalesPayments = SalesPayments ?? Array.Empty<SalesPayment>();
+        this.SalesReturns = SalesReturns ?? Array.Empty<SalesReturn>();
+        this.SalesRefunds = SalesRefunds ?? Array.Empty<SalesRefund>();
+        this.InventoryTxns = InventoryTxns ?? Array.Empty<InventoryTxn>();
+    }
+
+    public Organization Organization { get; init; }
+    public Branch Branch { get; init; }
+    public IReadOnlyList<Employee> Employees { get; init; }
+    public IReadOnlyList<UserAccount> Users { get; init; }
+    public IReadOnlyList<UserBranchAccess> UserBranchAccesses { get; init; }
+    public IReadOnlyList<ProductCategory> Categories { get; init; }
+    public IReadOnlyList<Product> Products { get; init; }
+    public IReadOnlyList<ProductUom> ProductUoms { get; init; }
+    public IReadOnlyList<ProductReorderRule> ReorderRules { get; init; }
+    public IReadOnlyList<InventoryLocation> Locations { get; init; }
+    public SyncBranchCursor? BranchCursor { get; init; }
+    public long CloudHighWaterEventSequence { get; init; }
+    public IReadOnlyList<InventoryBatch> InventoryBatches { get; init; }
+    public IReadOnlyList<StockBalance> StockBalances { get; init; }
+    public IReadOnlyList<SalesOrder> SalesOrders { get; init; }
+    public IReadOnlyList<SalesInvoice> SalesInvoices { get; init; }
+    public IReadOnlyList<SalesPayment> SalesPayments { get; init; }
+    public IReadOnlyList<SalesReturn> SalesReturns { get; init; }
+    public IReadOnlyList<SalesRefund> SalesRefunds { get; init; }
+    public IReadOnlyList<InventoryTxn> InventoryTxns { get; init; }
+}
 
 /// <summary>
 /// Tenant-scoped Cloud <c>integration."OUTBOX_EVENT"</c> sequence watermark and earliest retained
@@ -27,7 +82,7 @@ public sealed record SyncOutboxWatermark(
     long? EarliestRetainedSequence);
 
 /// <summary>
-/// Read-only persistence boundary for Stage 2 Cloud-to-Branch credential discovery, master-data
+/// Read-only persistence boundary for Stage 2 Cloud-to-Branch credential discovery,
 /// bootstrap snapshots, and incremental outbox change feeds.
 /// </summary>
 public interface ISyncSnapshotRepository
@@ -44,9 +99,9 @@ public interface ISyncSnapshotRepository
         CancellationToken ct = default);
 
     /// <summary>
-    /// Loads the complete master-data bootstrap snapshot and Cloud high-water sequence for the specified
+    /// Loads the complete branch bootstrap snapshot (master data, branch inventory batches and stock balances,
+    /// complete branch sales/returns/ledger history, and Cloud high-water sequence) for the specified
     /// organization and branch, or returns <c>null</c> if the organization or branch does not exist.
-    /// Never queries stock balances, inventory batches, or inventory ledger tables.
     /// </summary>
     Task<SyncBranchBootstrapData?> GetBranchBootstrapDataAsync(
         Guid organizationId,

@@ -27,13 +27,13 @@ public sealed class Stage2MigrationRlsAndTriggersTests
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
 
-        Assert.Equal(5, appliedMigrations.Count);
+        Assert.Equal(6, appliedMigrations.Count);
         Assert.Contains(appliedMigrations, id => id.Contains("Stage1InitialSchemaAndSecurity", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("AddUserSecurityStamp", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2SalesAndOfflineSync", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2GlobalAuditHardening", StringComparison.Ordinal));
         Assert.Contains(appliedMigrations, id => id.Contains("Stage2UxHardeningAndDeferredRefund", StringComparison.Ordinal));
-
+        Assert.Contains(appliedMigrations, id => id.Contains("AddBranchLocalNodePurgeFunction", StringComparison.Ordinal));
         // 2. Verify DatabaseSecurityStartupCheck passes across all 31 tenant-bound tables as erp_it_app.
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
 
@@ -121,7 +121,7 @@ public sealed class Stage2MigrationRlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(5, reappliedMigrations.Count);
+        Assert.Equal(6, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

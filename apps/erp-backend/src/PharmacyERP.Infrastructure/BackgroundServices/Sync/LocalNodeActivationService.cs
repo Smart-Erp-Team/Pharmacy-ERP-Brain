@@ -7,12 +7,15 @@ using PharmacyERP.Application.Features.Sync.Services.Interfaces;
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
 /// <summary>
-/// Implements <c>BranchLocal</c> self-enrollment, initial Cloud master-data bootstrap application,
-/// live status inspection, manual sync execution, and Development-only state reset while strictly
-/// upholding tenant-bound RLS transactions and secret redaction (GA-014).
+/// Implements <c>BranchLocal</c> self-enrollment, initial Cloud bootstrap application (master data +
+/// branch inventory batches and stock balances), live status inspection, manual sync execution, and
+/// production-safe Admin decommission reset while strictly upholding tenant-bound RLS transactions
+/// and secret redaction (GA-014).
 /// </summary>
 public sealed class LocalNodeActivationService : ILocalNodeActivationService
 {
+    private const int MaxResetSyncDrainCycles = 10;
+
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly IBranchNodeStateStore _stateStore;
     private readonly ICloudSyncHttpClient _cloudSyncHttpClient;
@@ -26,6 +29,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
     private readonly BranchSyncWorkerOptions _options;
     private readonly IHostEnvironment _hostEnvironment;
     private readonly ILogger<LocalNodeActivationService> _logger;
+    private readonly IUserSecurityStampValidator? _securityStampValidator;
 
     public LocalNodeActivationService(
         IRuntimeModeProvider runtimeMode,
@@ -40,7 +44,8 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         IDateTimeProvider dateTimeProvider,
         IOptions<BranchSyncWorkerOptions> options,
         IHostEnvironment hostEnvironment,
-        ILogger<LocalNodeActivationService> logger)
+        ILogger<LocalNodeActivationService> logger,
+        IUserSecurityStampValidator? securityStampValidator = null)
     {
         _runtimeMode = runtimeMode ?? throw new ArgumentNullException(nameof(runtimeMode));
         _stateStore = stateStore ?? throw new ArgumentNullException(nameof(stateStore));
@@ -55,6 +60,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         _options = options?.Value ?? throw new ArgumentNullException(nameof(options));
         _hostEnvironment = hostEnvironment ?? throw new ArgumentNullException(nameof(hostEnvironment));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _securityStampValidator = securityStampValidator;
     }
 
     /// <inheritdoc />
@@ -184,7 +190,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         await _stateStore.SaveAsync(newState, ct);
         _runtimeMode.RefreshFromStore();
 
-        // Step 3: Pull the enrolled branch's tenant-scoped master-data bootstrap snapshot from Cloud.
+        // Step 3: Pull the enrolled branch's tenant-scoped bootstrap snapshot (master data + batches + stock balances).
         var bootstrapResult = await _cloudSyncHttpClient.GetBootstrapAsync(redemption.BranchId, traceparent, ct);
         if (!bootstrapResult.IsSuccess || bootstrapResult.Value is null)
         {
@@ -192,7 +198,7 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             return MapUpstreamFailure<ActivateLocalNodeResponse>(
                 bootstrapResult,
                 normalizedCloudBaseUrl,
-                "initial master-data bootstrap");
+                "initial branch bootstrap");
         }
 
         var snapshot = bootstrapResult.Value;
@@ -214,11 +220,17 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         _syncCycleRunner.NotifyEnrollmentChanged();
 
         _logger.LogInformation(
-            "Activated BranchLocal node for organization {OrganizationId}, branch {BranchId} ({BranchCode}) against {CloudBaseUrl}.",
-            snapshot.OrganizationId,
-            snapshot.BranchId,
-            snapshot.Branch.BranchCode,
-            normalizedCloudBaseUrl);
+             "Activated BranchLocal node for organization {OrganizationId}, branch {BranchId} ({BranchCode}) against {CloudBaseUrl}. Hydrated {BatchCount} batches, {StockBalanceCount} stock balances, {SalesOrderCount} orders, {SalesInvoiceCount} invoices, {SalesReturnCount} returns, and {InventoryTxnCount} ledger txns.",
+             snapshot.OrganizationId,
+             snapshot.BranchId,
+             snapshot.Branch.BranchCode,
+             normalizedCloudBaseUrl,
+             snapshot.InventoryBatches?.Count ?? 0,
+             snapshot.StockBalances?.Count ?? 0,
+             snapshot.SalesOrders?.Count ?? 0,
+             snapshot.SalesInvoices?.Count ?? 0,
+             snapshot.SalesReturns?.Count ?? 0,
+             snapshot.InventoryTxns?.Count ?? 0);
 
         return Result<ActivateLocalNodeResponse>.Success(new ActivateLocalNodeResponse(
             OrganizationId: snapshot.OrganizationId,
@@ -236,7 +248,15 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
             ProductsSynced: snapshot.Products?.Count ?? 0,
             ProductUomsSynced: snapshot.ProductUoms?.Count ?? 0,
             LocationsSynced: snapshot.Locations?.Count ?? 0,
-            ReorderRulesSynced: snapshot.ReorderRules?.Count ?? 0));
+            ReorderRulesSynced: snapshot.ReorderRules?.Count ?? 0,
+            InventoryBatchesSynced: snapshot.InventoryBatches?.Count ?? 0,
+            StockBalancesSynced: snapshot.StockBalances?.Count ?? 0,
+            SalesOrdersSynced: snapshot.SalesOrders?.Count ?? 0,
+            SalesInvoicesSynced: snapshot.SalesInvoices?.Count ?? 0,
+            SalesPaymentsSynced: snapshot.SalesPayments?.Count ?? 0,
+            SalesReturnsSynced: snapshot.SalesReturns?.Count ?? 0,
+            SalesRefundsSynced: snapshot.SalesRefunds?.Count ?? 0,
+            InventoryTxnsSynced: snapshot.InventoryTxns?.Count ?? 0));
     }
 
     /// <inheritdoc />
@@ -286,11 +306,131 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
     /// <inheritdoc />
     public async Task<Result<LocalNodeResetResponse>> ResetAsync(CancellationToken ct = default)
     {
-        if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal || !_hostEnvironment.IsDevelopment())
+        // 1. Runtime guard: exclusively available on BranchLocal deployments (Cloud always returns 404).
+        if (_runtimeMode.CurrentMode != ErpRuntimeMode.BranchLocal)
         {
             return Result<LocalNodeResetResponse>.Failure(
                 ErrorCode.NOT_FOUND,
                 ErrorMessages.NotFound);
+        }
+
+        // 2. Defense-in-depth Admin & tenant authorization guards (aligned with [Authorize(Policy = AdminOnly)]).
+        if (!_currentUser.IsAuthenticated
+            || !_tenantContext.IsTenantBound
+            || !_tenantContext.OrganizationId.HasValue
+            || _tenantContext.OrganizationId.Value == Guid.Empty)
+        {
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.UNAUTHORIZED,
+                ErrorMessages.Unauthorized);
+        }
+
+        if (!string.Equals(_currentUser.Role, nameof(UserRole.Admin), StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var organizationId = _tenantContext.OrganizationId.Value;
+
+        if (_currentUser.OrganizationId.HasValue && _currentUser.OrganizationId.Value != organizationId)
+        {
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var enrolledOrganizationId = _runtimeMode.EnrolledOrganizationId;
+        if (enrolledOrganizationId.HasValue
+            && enrolledOrganizationId.Value != Guid.Empty
+            && enrolledOrganizationId.Value != organizationId)
+        {
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.FORBIDDEN,
+                ErrorMessages.Forbidden);
+        }
+
+        var enrolledBranchId = _runtimeMode.EnrolledBranchId;
+        if (enrolledBranchId.HasValue
+            && enrolledBranchId.Value != Guid.Empty
+            && !_currentUser.CanAccessBranch(enrolledBranchId.Value))
+        {
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.FORBIDDEN_BRANCH,
+                ErrorMessages.ForbiddenBranch);
+        }
+
+        // 3. Check pending offline SYNC_OUTBOX operations and automatically run sync-now to drain them first.
+        var pendingOutboxCount = await CountPendingOutboxAsync(organizationId, ct);
+        var totalSyncedOperations = 0;
+        var conflictHalted = false;
+        var hadTransientFailure = false;
+
+        if (pendingOutboxCount > 0 && _runtimeMode.IsEnrolled)
+        {
+            for (var cycle = 0; cycle < MaxResetSyncDrainCycles && pendingOutboxCount > 0; cycle++)
+            {
+                var outcome = await _syncCycleRunner.RunSyncCycleNowAsync(ct);
+                totalSyncedOperations += outcome.SyncedOperationsCount;
+                conflictHalted |= outcome.ConflictHalted;
+                hadTransientFailure |= outcome.HadTransientFailure;
+
+                pendingOutboxCount = await CountPendingOutboxAsync(organizationId, ct);
+                if (pendingOutboxCount == 0
+                    || !outcome.Executed
+                    || outcome.ConflictHalted
+                    || outcome.HadTransientFailure
+                    || outcome.SyncedOperationsCount == 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        // 4. Hard safety block: refuse reset if ANY unsynced offline operations remain after auto-sync.
+        if (pendingOutboxCount > 0)
+        {
+            var reasonSuffix = conflictHalted
+                ? "Automatic sync halted due to a sync conflict that requires Admin resolution on Cloud."
+                : hadTransientFailure
+                    ? "Cloud ERP could not be reached to drain pending operations."
+                    : "Automatic sync could not drain all pending offline operations.";
+
+            var message =
+                $"Cannot reset local node while {pendingOutboxCount} pending offline operation(s) remain unsynced. {reasonSuffix}";
+
+            _logger.LogWarning(
+                "Blocked BranchLocal decommission reset for organization {OrganizationId}, branch {BranchId}: {PendingOutboxCount} pending outbox operations remain (ConflictHalted={ConflictHalted}, HadTransientFailure={HadTransientFailure}).",
+                organizationId,
+                enrolledBranchId,
+                pendingOutboxCount,
+                conflictHalted,
+                hadTransientFailure);
+
+            return Result<LocalNodeResetResponse>.Failure(
+                ErrorCode.CONFLICT,
+                message,
+                new[]
+                {
+                    new ApiErrorDetailDto(
+                        "pending_outbox_count",
+                        $"{pendingOutboxCount} unsynced offline operation(s) remain in SYNC_OUTBOX.")
+                });
+        }
+
+        // 5. Purge local branch data atomically inside a tenant-bound transaction, then clear persisted node state.
+        var purgedUserIds = await PurgeLocalNodeDatabaseAsync(
+            organizationId,
+            enrolledBranchId ?? Guid.Empty,
+            ct);
+
+        if (_securityStampValidator is not null)
+        {
+            foreach (var userId in purgedUserIds)
+            {
+                _securityStampValidator.Invalidate(organizationId, userId);
+            }
         }
 
         await _stateStore.ClearAsync(ct);
@@ -298,16 +438,117 @@ public sealed class LocalNodeActivationService : ILocalNodeActivationService
         _syncCycleRunner.ResetInMemoryState();
 
         var stillEnrolledViaStaticConfig = _runtimeMode.IsEnrolled;
-        var message = stillEnrolledViaStaticConfig
-            ? "Cleared local persisted node state file; note that ENROLLED_BRANCH_ID is still set via static configuration."
-            : "Local node enrollment state cleared. The node is ready for fresh activation via POST /api/v1/local-node/activate.";
+        var successMessage = stillEnrolledViaStaticConfig
+            ? "Local branch data and persisted node state file were cleared; note that ENROLLED_BRANCH_ID is still set via static configuration."
+            : "Local node decommissioned: pending offline operations verified synced, local branch data purged, and node enrollment binding cleared.";
 
-        _logger.LogInformation("Cleared BranchLocal persisted node state in Development mode.");
+        _logger.LogInformation(
+            "Decommissioned BranchLocal node for organization {OrganizationId}, branch {BranchId} in {EnvironmentName} (SyncedOperationsCount={SyncedOperationsCount}).",
+            organizationId,
+            enrolledBranchId,
+            _hostEnvironment.EnvironmentName,
+            totalSyncedOperations);
 
         return Result<LocalNodeResetResponse>.Success(new LocalNodeResetResponse(
             Reset: true,
             IsEnrolled: stillEnrolledViaStaticConfig,
-            Message: message));
+            Message: successMessage,
+            SyncedOperationsCount: totalSyncedOperations,
+            LocalDataCleared: true));
+    }
+
+    private async Task<int> CountPendingOutboxAsync(Guid organizationId, CancellationToken ct)
+    {
+        _tenantContext.SetTenant(organizationId);
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            return await _dbContext.SyncOutboxes
+                .AsNoTracking()
+                .CountAsync(
+                    entry => entry.OrganizationId == organizationId && entry.SyncedAt == null,
+                    ct);
+        }
+        finally
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+        }
+    }
+
+    private async Task<IReadOnlyList<Guid>> PurgeLocalNodeDatabaseAsync(
+        Guid organizationId,
+        Guid branchId,
+        CancellationToken ct)
+    {
+        _tenantContext.SetTenant(organizationId);
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var userIds = await _dbContext.UserAccounts
+                .AsNoTracking()
+                .Where(user => user.OrganizationId == organizationId)
+                .Select(user => user.UserId)
+                .ToListAsync(ct);
+
+            if (_dbContext.Database.IsRelational())
+            {
+                // Execute the erp_migrator-owned SECURITY DEFINER purge function which re-verifies
+                // zero pending SYNC_OUTBOX rows and Cloud-hub safety guards before atomically truncating
+                // all 31 local ERP tables under least-privilege erp_app.
+                await _dbContext.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT integration.fn_purge_branch_local_node_data({organizationId}, {branchId});",
+                    ct);
+            }
+            else
+            {
+                // Non-relational fallback for EF Core InMemory unit test harnesses (reverse FK order).
+                _dbContext.SalesRefunds.RemoveRange(_dbContext.SalesRefunds.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesReturnLines.RemoveRange(_dbContext.SalesReturnLines.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesReturns.RemoveRange(_dbContext.SalesReturns.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesPayments.RemoveRange(_dbContext.SalesPayments.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesInvoiceLines.RemoveRange(_dbContext.SalesInvoiceLines.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesInvoices.RemoveRange(_dbContext.SalesInvoices.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesOrderLines.RemoveRange(_dbContext.SalesOrderLines.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SalesOrders.RemoveRange(_dbContext.SalesOrders.Where(e => e.OrganizationId == organizationId));
+
+                _dbContext.InventoryTxnLines.RemoveRange(_dbContext.InventoryTxnLines.Where(e => e.OrganizationId == organizationId));
+                _dbContext.InventoryTxns.RemoveRange(_dbContext.InventoryTxns.Where(e => e.OrganizationId == organizationId));
+                _dbContext.StockBalances.RemoveRange(_dbContext.StockBalances.Where(e => e.OrganizationId == organizationId));
+                _dbContext.InventoryBatches.RemoveRange(_dbContext.InventoryBatches.Where(e => e.OrganizationId == organizationId));
+                _dbContext.InventoryLocations.RemoveRange(_dbContext.InventoryLocations.Where(e => e.OrganizationId == organizationId));
+
+                _dbContext.ProductReorderRules.RemoveRange(_dbContext.ProductReorderRules.Where(e => e.OrganizationId == organizationId));
+                _dbContext.ProductUoms.RemoveRange(_dbContext.ProductUoms.Where(e => e.OrganizationId == organizationId));
+                _dbContext.Products.RemoveRange(_dbContext.Products.Where(e => e.OrganizationId == organizationId));
+                _dbContext.ProductCategories.RemoveRange(_dbContext.ProductCategories.Where(e => e.OrganizationId == organizationId));
+
+                _dbContext.SyncOutboxes.RemoveRange(_dbContext.SyncOutboxes.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SyncInboxes.RemoveRange(_dbContext.SyncInboxes.Where(e => e.OrganizationId == organizationId));
+                _dbContext.SyncBranchCursors.RemoveRange(_dbContext.SyncBranchCursors.Where(e => e.OrganizationId == organizationId));
+                _dbContext.OutboxEvents.RemoveRange(_dbContext.OutboxEvents.Where(e => e.OrganizationId == organizationId));
+                _dbContext.OutboxEventCursors.RemoveRange(_dbContext.OutboxEventCursors.Where(e => e.OrganizationId == organizationId));
+                _dbContext.IdempotencyRecords.RemoveRange(_dbContext.IdempotencyRecords.Where(e => e.OrganizationId == organizationId));
+                _dbContext.AuditLogs.RemoveRange(_dbContext.AuditLogs.Where(e => e.OrganizationId == organizationId));
+
+                _dbContext.UserRefreshTokens.RemoveRange(_dbContext.UserRefreshTokens.Where(e => e.OrganizationId == organizationId));
+                _dbContext.UserBranchAccesses.RemoveRange(_dbContext.UserBranchAccesses.Where(e => e.OrganizationId == organizationId));
+                _dbContext.UserAccounts.RemoveRange(_dbContext.UserAccounts.Where(e => e.OrganizationId == organizationId));
+                _dbContext.Employees.RemoveRange(_dbContext.Employees.Local.Where(e => e.OrganizationId == organizationId).ToList());
+                _dbContext.BranchEnrollments.RemoveRange(_dbContext.BranchEnrollments.Where(e => e.OrganizationId == organizationId));
+                _dbContext.Branches.RemoveRange(_dbContext.Branches.Local.Where(e => e.OrganizationId == organizationId).ToList());
+                _dbContext.Organizations.RemoveRange(_dbContext.Organizations.Local.Where(e => e.OrganizationId == organizationId).ToList());
+
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+
+            await _unitOfWork.CommitTransactionAsync(ct);
+            return userIds;
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
     }
 
     private async Task<(Guid? OrganizationId, string? BranchCode, string? BranchName, int PendingOutboxCount)> QueryEnrolledBranchStatusAsync(
