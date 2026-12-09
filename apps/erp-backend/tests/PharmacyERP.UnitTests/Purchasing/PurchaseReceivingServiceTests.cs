@@ -1422,6 +1422,523 @@ public sealed class PurchaseReceivingServiceTests
     }
 
     // =========================================================================
+    // 8. CancelRemainingAsync (BranchLocal -> CLOSED + SYNC_OUTBOX)
+    // =========================================================================
+
+    [Fact]
+    public async Task CancelRemainingAsync_OrderedMultiLinePoWithFractional4dpAndAdditionalCost_ClosesPoWithoutTouchingStockOrAllocatedCost_AndEmitsAuditOutboxSyncAndIdempotency()
+    {
+        var harness = new ReceivingTestHarness();
+        var (product1, baseUom1, _) = harness.CreateProduct(lotTrackingRequired: true, sku: "SKU-CAN-1");
+        var (product2, baseUom2, _) = harness.CreateProduct(lotTrackingRequired: false, sku: "SKU-CAN-2");
+
+        var poId = Guid.NewGuid();
+        var lineIdLow = Guid.Parse("00000000-0000-0000-0000-000000000001");
+        var lineIdHigh = Guid.Parse("00000000-0000-0000-0000-000000000002");
+
+        // Supply lines in reverse PoLineId order to verify deterministic PoLineId ASC ordering in LineDeltas.
+        var lineHigh = PurchaseOrderLine.Create(
+            harness.OrganizationId, poId, product2.ProductId, baseUom2.ProductUomId,
+            enteredOrderedQty: 2.3456m, conversionSnapshot: 1m, unitCostEntered: 10.00m, poLineId: lineIdHigh);
+        var lineLow = PurchaseOrderLine.Create(
+            harness.OrganizationId, poId, product1.ProductId, baseUom1.ProductUomId,
+            enteredOrderedQty: 1.2345m, conversionSnapshot: 1m, unitCostEntered: 20.00m, poLineId: lineIdLow);
+
+        var po = harness.CreateOrderedPo(poId, additionalCosts: 15.00m, lineHigh, lineLow);
+        decimal originalAllocatedLow = lineLow.AllocatedAdditionalCost;
+        decimal originalAllocatedHigh = lineHigh.AllocatedAdditionalCost;
+        Assert.Equal(15.00m, originalAllocatedLow + originalAllocatedHigh);
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+
+        var expectedAuditId = Guid.NewGuid();
+        object? capturedBefore = null;
+        object? capturedAfter = null;
+        harness.AuditLogger
+            .Setup(a => a.LogWithIdAsync(
+                "PO_REMAINING_CANCELLED", "purchasing", "PURCHASE_ORDER", poId,
+                It.IsAny<object?>(), It.IsAny<object?>(), harness.BranchId, null, null, It.IsAny<CancellationToken>()))
+            .Callback<string, string, string, Guid, object?, object?, Guid?, AuditActorType?, string?, CancellationToken>(
+                (_, _, _, _, beforeData, afterData, _, _, _, _) =>
+                {
+                    capturedBefore = beforeData;
+                    capturedAfter = afterData;
+                })
+            .ReturnsAsync(expectedAuditId);
+
+        CancelRemainingPurchaseOrderSyncPayloadV1? capturedSync = null;
+        harness.SyncOutboxWriter
+            .Setup(s => s.EnqueueAsync(
+                harness.BranchId,
+                SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER,
+                poId,
+                It.IsAny<CancelRemainingPurchaseOrderSyncPayloadV1>(),
+                1,
+                It.IsAny<CancellationToken>()))
+            .Callback<Guid, SyncOperationType, Guid, CancelRemainingPurchaseOrderSyncPayloadV1, int, CancellationToken>(
+                (_, _, _, payload, _, _) => capturedSync = payload)
+            .ReturnsAsync(Guid.NewGuid());
+
+        var request = new CancelPurchaseOrderRemainingRequest(
+            ReasonCode: "  SUPPLIER_SHORT_SHIP  ",
+            Note: "  Vendor discontinued remaining stock  ",
+            IdempotencyKey: "  idem-cancel-1  ");
+
+        var result = await harness.Service.CancelRemainingAsync(poId, request);
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value!;
+        Assert.Equal(poId, dto.PurchaseOrderId);
+        Assert.Equal(po.PoNo, dto.PoNo);
+        Assert.Equal(PurchaseOrderStatus.CLOSED, dto.Status);
+        Assert.Equal(3.5801m, dto.TotalCancelledQtyBase);
+        Assert.Equal("SUPPLIER_SHORT_SHIP", dto.ReasonCode);
+        Assert.Equal("Vendor discontinued remaining stock", dto.Note);
+        Assert.Equal(Now, dto.ClosedAt);
+        Assert.Equal(harness.TraceId, dto.TraceId);
+
+        Assert.Equal(PurchaseOrderStatus.CLOSED, po.Status);
+        Assert.Equal(1.2345m, lineLow.CancelledQtyBase);
+        Assert.Equal(2.3456m, lineHigh.CancelledQtyBase);
+        Assert.Equal(0m, lineLow.GetRemainingQtyBase());
+        Assert.Equal(0m, lineHigh.GetRemainingQtyBase());
+        // Unreleased landed cost stays on the PO as non-inventory cost.
+        Assert.Equal(originalAllocatedLow, lineLow.AllocatedAdditionalCost);
+        Assert.Equal(originalAllocatedHigh, lineHigh.AllocatedAdditionalCost);
+
+        // Zero inventory ledger, batch, or stock balance writes.
+        harness.InventoryBatchRepo.Verify(
+            r => r.GetOrCreateBatchesAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<(Guid, string, DateOnly?, DateOnly?)>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.StockBalanceRepo.Verify(
+            r => r.GetOrCreateForUpdateBatchAsync(It.IsAny<Guid>(), It.IsAny<IReadOnlyCollection<(Guid, Guid)>>(), It.IsAny<DateTimeOffset>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.InventoryTxnRepo.Verify(
+            r => r.AddAsync(It.IsAny<InventoryTxn>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        var beforeJson = AuditLogger.SerializeAuditPayload(capturedBefore);
+        var afterJson = AuditLogger.SerializeAuditPayload(capturedAfter);
+        Assert.Contains("\"Status\":\"ORDERED\"", beforeJson, StringComparison.Ordinal);
+        Assert.Contains("\"Status\":\"CLOSED\"", afterJson, StringComparison.Ordinal);
+        Assert.Contains("\"line_deltas\"", afterJson, StringComparison.Ordinal);
+
+        Assert.NotNull(capturedSync);
+        Assert.Equal(poId, capturedSync!.PurchaseOrderId);
+        Assert.Equal(harness.OrganizationId, capturedSync.OrganizationId);
+        Assert.Equal(harness.BranchId, capturedSync.BranchId);
+        Assert.Equal(po.PoNo, capturedSync.PoNo);
+        Assert.Equal("SUPPLIER_SHORT_SHIP", capturedSync.ReasonCode);
+        Assert.Equal("Vendor discontinued remaining stock", capturedSync.Note);
+        Assert.Equal(Now, capturedSync.ClosedAt);
+        Assert.Equal(
+            [
+                new SyncCancelRemainingLineDeltaFactV1(lineIdLow, 1.2345m),
+                new SyncCancelRemainingLineDeltaFactV1(lineIdHigh, 2.3456m)
+            ],
+            capturedSync.LineDeltas);
+        Assert.Equal(expectedAuditId, capturedSync.Audit.AuditLogId);
+        Assert.Equal("PO_REMAINING_CANCELLED", capturedSync.Audit.Action);
+        Assert.Equal(beforeJson, capturedSync.Audit.BeforeData);
+        Assert.Equal(afterJson, capturedSync.Audit.AfterData);
+
+        harness.OutboxService.Verify(
+            o => o.EnqueueAsync("purchasing.po.remaining_cancelled", harness.BranchId, dto, "1.0", It.IsAny<CancellationToken>()),
+            Times.Once);
+        harness.IdempotencyService.Verify(
+            i => i.PersistResponseAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                "purchasing.po.cancel-remaining",
+                "idem-cancel-1",
+                harness.BranchId,
+                It.IsAny<object>(),
+                dto,
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_PartiallyReceivedPoWithOneFullLineAndOnePartialLine_CancelsOnlyOpenDeltaAndPreservesAllocatedCost()
+    {
+        var harness = new ReceivingTestHarness { CurrentRole = nameof(UserRole.Pharmacist) };
+        var (product1, baseUom1, _) = harness.CreateProduct(lotTrackingRequired: true, sku: "SKU-PART-1");
+        var (product2, baseUom2, _) = harness.CreateProduct(lotTrackingRequired: false, sku: "SKU-PART-2");
+
+        var poId = Guid.NewGuid();
+        var fullLineId = Guid.NewGuid();
+        var partialLineId = Guid.NewGuid();
+
+        var fullLine = PurchaseOrderLine.Create(
+            harness.OrganizationId, poId, product1.ProductId, baseUom1.ProductUomId,
+            enteredOrderedQty: 5m, conversionSnapshot: 1m, unitCostEntered: 10m, poLineId: fullLineId);
+        var partialLine = PurchaseOrderLine.Create(
+            harness.OrganizationId, poId, product2.ProductId, baseUom2.ProductUomId,
+            enteredOrderedQty: 10m, conversionSnapshot: 1m, unitCostEntered: 10m, poLineId: partialLineId);
+
+        var po = harness.CreateOrderedPo(poId, additionalCosts: 15.00m, fullLine, partialLine);
+        decimal fullLineAllocated = fullLine.AllocatedAdditionalCost;
+        decimal partialLineAllocated = partialLine.AllocatedAdditionalCost;
+
+        // Receive fullLine completely (5/5) and partialLine partially (4/10) -> PARTIALLY_RECEIVED.
+        po.ApplyReceiptProgress(
+            new Dictionary<Guid, (decimal AcceptedQtyBase, decimal RejectedQtyBase)>
+            {
+                [fullLineId] = (5m, 0m),
+                [partialLineId] = (4m, 0m)
+            },
+            Now.AddMinutes(-10));
+        Assert.Equal(PurchaseOrderStatus.PARTIALLY_RECEIVED, po.Status);
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+
+        CancelRemainingPurchaseOrderSyncPayloadV1? capturedSync = null;
+        harness.SyncOutboxWriter
+            .Setup(s => s.EnqueueAsync(
+                harness.BranchId,
+                SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER,
+                poId,
+                It.IsAny<CancelRemainingPurchaseOrderSyncPayloadV1>(),
+                1,
+                It.IsAny<CancellationToken>()))
+            .Callback<Guid, SyncOperationType, Guid, CancelRemainingPurchaseOrderSyncPayloadV1, int, CancellationToken>(
+                (_, _, _, payload, _, _) => capturedSync = payload)
+            .ReturnsAsync(Guid.NewGuid());
+
+        var result = await harness.Service.CancelRemainingAsync(
+            poId,
+            new CancelPurchaseOrderRemainingRequest("BACKORDER_CANCELLED", Note: "   ", IdempotencyKey: "idem-partial-cancel"));
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value!;
+        Assert.Equal(PurchaseOrderStatus.CLOSED, dto.Status);
+        Assert.Equal(6m, dto.TotalCancelledQtyBase);
+        Assert.Null(dto.Note);
+
+        Assert.Equal(0m, fullLine.CancelledQtyBase);
+        Assert.Equal(6m, partialLine.CancelledQtyBase);
+        Assert.Equal(fullLineAllocated, fullLine.AllocatedAdditionalCost);
+        Assert.Equal(partialLineAllocated, partialLine.AllocatedAdditionalCost);
+
+        Assert.NotNull(capturedSync);
+        var delta = Assert.Single(capturedSync!.LineDeltas);
+        Assert.Equal(partialLineId, delta.PoLineId);
+        Assert.Equal(6m, delta.CancelledQtyDeltaBase);
+        harness.InventoryTxnRepo.Verify(r => r.AddAsync(It.IsAny<InventoryTxn>(), It.IsAny<CancellationToken>()), Times.Never);
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(PurchaseOrderStatus.DRAFT)]
+    [InlineData(PurchaseOrderStatus.APPROVED)]
+    [InlineData(PurchaseOrderStatus.RECEIVED)]
+    [InlineData(PurchaseOrderStatus.CLOSED)]
+    [InlineData(PurchaseOrderStatus.CANCELLED)]
+    public async Task CancelRemainingAsync_DisallowedPoStatus_ReturnsInvalidStateTransitionAndRollsBack(PurchaseOrderStatus status)
+    {
+        var harness = new ReceivingTestHarness();
+        var (product, baseUom, _) = harness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        var poLineId = Guid.NewGuid();
+        var poLine = PurchaseOrderLine.Create(harness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 5m, 1m, 10m, poLineId: poLineId);
+
+        var po = PurchaseOrder.CreateDraft(
+            harness.OrganizationId,
+            harness.SupplierId,
+            harness.BranchId,
+            harness.EmployeeId!.Value,
+            "PO-STATE",
+            "EGP",
+            0m,
+            "po-state",
+            [poLine],
+            createdAt: Now.AddHours(-2),
+            purchaseOrderId: poId);
+
+        switch (status)
+        {
+            case PurchaseOrderStatus.APPROVED:
+                po.Approve(Now.AddHours(-1));
+                break;
+            case PurchaseOrderStatus.CANCELLED:
+                po.CancelPreOrder(Now.AddHours(-1));
+                break;
+            case PurchaseOrderStatus.RECEIVED:
+                po.Approve(Now.AddHours(-1));
+                po.MarkOrdered(Now.AddMinutes(-30));
+                po.ApplyReceiptProgress(new Dictionary<Guid, (decimal, decimal)> { [poLineId] = (5m, 0m) }, Now.AddMinutes(-10));
+                break;
+            case PurchaseOrderStatus.CLOSED:
+                po.Approve(Now.AddHours(-1));
+                po.MarkOrdered(Now.AddMinutes(-30));
+                po.CancelRemaining(Now.AddMinutes(-10));
+                break;
+        }
+
+        Assert.Equal(status, po.Status);
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+
+        var result = await harness.Service.CancelRemainingAsync(poId, harness.CreateMinimalCancelRequest());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.INVALID_STATE_TRANSITION, result.ErrorCode);
+        harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Once);
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+        harness.AuditLogger.Verify(
+            a => a.LogWithIdAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid>(),
+                It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<Guid?>(), It.IsAny<AuditActorType?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.OutboxService.Verify(
+            o => o.EnqueueAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancelRemainingPurchaseOrderResultDto>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.SyncOutboxWriter.Verify(
+            s => s.EnqueueAsync(It.IsAny<Guid>(), It.IsAny<SyncOperationType>(), It.IsAny<Guid>(), It.IsAny<CancelRemainingPurchaseOrderSyncPayloadV1>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_OrderedPoWithZeroOpenQtyAcrossLines_ReturnsInvalidStateTransitionAndRollsBack()
+    {
+        var harness = new ReceivingTestHarness();
+        var (product, baseUom, _) = harness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        var poLine = PurchaseOrderLine.Create(harness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 5m, 1m, 10m);
+        var po = harness.CreateOrderedPo(poId, 0m, poLine);
+
+        // Simulate line-level zero open qty while header status is still ORDERED.
+        poLine.ApplyReceipt(5m, 0m);
+        Assert.Equal(PurchaseOrderStatus.ORDERED, po.Status);
+        Assert.Equal(0m, poLine.GetRemainingQtyBase());
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+
+        var result = await harness.Service.CancelRemainingAsync(poId, harness.CreateMinimalCancelRequest());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(ErrorCode.INVALID_STATE_TRANSITION, result.ErrorCode);
+        Assert.Equal(PurchaseOrderStatus.ORDERED, po.Status);
+        harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Once);
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_PreTransactionAndLookupGuards_ReturnExpectedErrorsAndSnakeCaseFields()
+    {
+        // 1. Cloud runtime mode -> 404 NOT_FOUND
+        var cloudHarness = new ReceivingTestHarness { RuntimeMode = ErpRuntimeMode.Cloud };
+        var resCloud = await cloudHarness.Service.CancelRemainingAsync(Guid.NewGuid(), cloudHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.NOT_FOUND, resCloud.ErrorCode);
+        cloudHarness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // 2. Validator failures -> 422 VALIDATION_ERROR with exact snake_case fields
+        var invalidHarness = new ReceivingTestHarness();
+        var resNull = await invalidHarness.Service.CancelRemainingAsync(Guid.NewGuid(), null!);
+        Assert.Equal(ErrorCode.VALIDATION_ERROR, resNull.ErrorCode);
+        Assert.Equal("request", Assert.Single(resNull.ErrorDetails!).Field);
+
+        var resBadFields = await invalidHarness.Service.CancelRemainingAsync(
+            Guid.NewGuid(),
+            new CancelPurchaseOrderRemainingRequest(
+                ReasonCode: "   ",
+                Note: new string('N', 501),
+                IdempotencyKey: new string('K', 101)));
+        Assert.Equal(ErrorCode.VALIDATION_ERROR, resBadFields.ErrorCode);
+        Assert.Equal(["reason_code", "note", "idempotency_key"], resBadFields.ErrorDetails!.Select(d => d.Field).ToArray());
+        invalidHarness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // 3. Unbound tenant -> 401 UNAUTHORIZED
+        var unboundHarness = new ReceivingTestHarness { TenantBound = false };
+        var resUnbound = await unboundHarness.Service.CancelRemainingAsync(Guid.NewGuid(), unboundHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.UNAUTHORIZED, resUnbound.ErrorCode);
+
+        // 4. Missing EmployeeId -> 403 FORBIDDEN
+        var noEmpHarness = new ReceivingTestHarness { EmployeeId = null };
+        var resNoEmp = await noEmpHarness.Service.CancelRemainingAsync(Guid.NewGuid(), noEmpHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.FORBIDDEN, resNoEmp.ErrorCode);
+
+        // 5. Disallowed role -> 403 FORBIDDEN
+        var cashierHarness = new ReceivingTestHarness { CurrentRole = nameof(UserRole.Cashier) };
+        var resCashier = await cashierHarness.Service.CancelRemainingAsync(Guid.NewGuid(), cashierHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.FORBIDDEN, resCashier.ErrorCode);
+
+        // 6. Guid.Empty purchaseOrderId -> 404 NOT_FOUND
+        var emptyPoHarness = new ReceivingTestHarness();
+        var resEmptyPo = await emptyPoHarness.Service.CancelRemainingAsync(Guid.Empty, emptyPoHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.NOT_FOUND, resEmptyPo.ErrorCode);
+        emptyPoHarness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // 7. Missing PO -> 404 NOT_FOUND + rollback
+        var txHarness = new ReceivingTestHarness();
+        var (product, baseUom, _) = txHarness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        txHarness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(txHarness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PurchaseOrder?)null);
+        var resMissingPo = await txHarness.Service.CancelRemainingAsync(poId, txHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.NOT_FOUND, resMissingPo.ErrorCode);
+
+        // 8. !CanAccessBranch -> 403 FORBIDDEN_BRANCH + rollback
+        var po = txHarness.CreateOrderedPo(
+            poId, 0m,
+            PurchaseOrderLine.Create(txHarness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 5m, 1m, 10m));
+        txHarness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(txHarness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+        txHarness.CanAccessBranchResult = false;
+        var resForbiddenBranch = await txHarness.Service.CancelRemainingAsync(poId, txHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.FORBIDDEN_BRANCH, resForbiddenBranch.ErrorCode);
+
+        // 9. EnrolledBranchId mismatch -> 403 FORBIDDEN_BRANCH + rollback
+        txHarness.CanAccessBranchResult = true;
+        txHarness.EnrolledBranchId = Guid.NewGuid();
+        var resEnrolledMismatch = await txHarness.Service.CancelRemainingAsync(poId, txHarness.CreateMinimalCancelRequest());
+        Assert.Equal(ErrorCode.FORBIDDEN_BRANCH, resEnrolledMismatch.ErrorCode);
+
+        txHarness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Exactly(3));
+        txHarness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_IdempotencyReplayAndMismatch_RollbackAndReturnExpectedResults()
+    {
+        var harness = new ReceivingTestHarness();
+        var (product, baseUom, _) = harness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        var poLine = PurchaseOrderLine.Create(harness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 5m, 1m, 10m);
+        var po = harness.CreateOrderedPo(poId, 0m, poLine);
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(po);
+
+        var cachedResult = new CancelRemainingPurchaseOrderResultDto(
+            poId, po.PoNo, PurchaseOrderStatus.CLOSED, 5m, "SUPPLIER_SHORT_SHIP", "Cached close", Now, harness.TraceId);
+
+        harness.IdempotencyService
+            .Setup(i => i.CheckAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                "purchasing.po.cancel-remaining", "idem-cancel-replay", harness.BranchId, It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new IdempotencyCheckResult<CancelRemainingPurchaseOrderResultDto>
+            {
+                IsReplay = true,
+                ReplayedResponse = cachedResult
+            });
+
+        var replayResult = await harness.Service.CancelRemainingAsync(
+            poId,
+            harness.CreateMinimalCancelRequest() with { IdempotencyKey = "idem-cancel-replay" });
+
+        Assert.True(replayResult.IsSuccess);
+        Assert.Same(cachedResult, replayResult.Value);
+        Assert.Equal(PurchaseOrderStatus.ORDERED, po.Status);
+        Assert.Equal(0m, poLine.CancelledQtyBase);
+
+        harness.IdempotencyService
+            .Setup(i => i.CheckAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                "purchasing.po.cancel-remaining", "idem-cancel-mismatch", harness.BranchId, It.IsAny<object>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IntegrationDomainException("IDEMPOTENCY_MISMATCH"));
+
+        var mismatchResult = await harness.Service.CancelRemainingAsync(
+            poId,
+            harness.CreateMinimalCancelRequest() with { IdempotencyKey = "idem-cancel-mismatch" });
+
+        Assert.False(mismatchResult.IsSuccess);
+        Assert.Equal(ErrorCode.IDEMPOTENCY_MISMATCH, mismatchResult.ErrorCode);
+
+        harness.AuditLogger.Verify(
+            a => a.LogWithIdAsync(
+                It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid>(),
+                It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<Guid?>(), It.IsAny<AuditActorType?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.OutboxService.Verify(
+            o => o.EnqueueAsync(It.IsAny<string>(), It.IsAny<Guid>(), It.IsAny<CancelRemainingPurchaseOrderResultDto>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.SyncOutboxWriter.Verify(
+            s => s.EnqueueAsync(It.IsAny<Guid>(), It.IsAny<SyncOperationType>(), It.IsAny<Guid>(), It.IsAny<CancelRemainingPurchaseOrderSyncPayloadV1>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Exactly(2));
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_TransientConcurrencyConflicts_RetriesTwiceAndSucceedsOnThirdAttempt()
+    {
+        var harness = new ReceivingTestHarness();
+        var (product, baseUom, _) = harness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        var poLineId = Guid.NewGuid();
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => harness.CreateOrderedPo(
+                poId,
+                0m,
+                PurchaseOrderLine.Create(harness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 3m, 1m, 10m, poLineId: poLineId)));
+
+        int commitCalls = 0;
+        harness.UnitOfWork
+            .Setup(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()))
+            .Callback(() =>
+            {
+                commitCalls++;
+                if (commitCalls == 1)
+                {
+                    throw new DbUpdateConcurrencyException("Optimistic row_version conflict");
+                }
+                if (commitCalls == 2)
+                {
+                    throw new FakePostgresException("40P01");
+                }
+            })
+            .Returns(Task.CompletedTask);
+
+        var result = await harness.Service.CancelRemainingAsync(poId, harness.CreateMinimalCancelRequest());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(PurchaseOrderStatus.CLOSED, result.Value!.Status);
+        Assert.Equal(3m, result.Value.TotalCancelledQtyBase);
+        Assert.Equal(3, commitCalls);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+        harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Exactly(2));
+        harness.UnitOfWork.Verify(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task CancelRemainingAsync_TransientSerialization40001ExceedingThreeAttempts_RollsBackAndRethrows()
+    {
+        var harness = new ReceivingTestHarness();
+        var (product, baseUom, _) = harness.CreateProduct(lotTrackingRequired: false);
+        var poId = Guid.NewGuid();
+        var poLineId = Guid.NewGuid();
+
+        harness.PurchaseReceivingRepo
+            .Setup(r => r.GetPurchaseOrderWithLinesForUpdateAsync(harness.OrganizationId, poId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => harness.CreateOrderedPo(
+                poId,
+                0m,
+                PurchaseOrderLine.Create(harness.OrganizationId, poId, product.ProductId, baseUom.ProductUomId, 3m, 1m, 10m, poLineId: poLineId)));
+
+        harness.UnitOfWork
+            .Setup(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new FakePostgresException("40001"));
+
+        var thrown = await Assert.ThrowsAsync<FakePostgresException>(
+            () => harness.Service.CancelRemainingAsync(poId, harness.CreateMinimalCancelRequest()));
+
+        Assert.Equal("40001", thrown.SqlState);
+        harness.UnitOfWork.Verify(u => u.BeginTransactionAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+        harness.UnitOfWork.Verify(u => u.RollbackTransactionAsync(CancellationToken.None), Times.Exactly(3));
+    }
+
+    // =========================================================================
     // Test Harness & Helpers
     // =========================================================================
 
@@ -1583,6 +2100,11 @@ public sealed class PurchaseReceivingServiceTests
                     "purchasing.po.receive", It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new IdempotencyCheckResult<PurchaseReceiptResultDto> { IsReplay = false });
 
+            IdempotencyService
+                .Setup(i => i.CheckAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                    "purchasing.po.cancel-remaining", It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new IdempotencyCheckResult<CancelRemainingPurchaseOrderResultDto> { IsReplay = false });
+
             AuditLogger
                 .Setup(a => a.LogWithIdAsync(
                     It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid>(),
@@ -1707,6 +2229,12 @@ public sealed class PurchaseReceivingServiceTests
                     new ReceiveLineRequest(poLineId, productId, uomId, 1m)
                 ],
                 IdempotencyKey: "idem-minimal");
+
+        public CancelPurchaseOrderRemainingRequest CreateMinimalCancelRequest() =>
+            new(
+                ReasonCode: "SUPPLIER_SHORT_SHIP",
+                Note: "Remaining items cancelled",
+                IdempotencyKey: "idem-cancel-minimal");
 
         public PurchaseReceivingService BuildServiceWithNullDependency(int nullIndex) =>
             new(
