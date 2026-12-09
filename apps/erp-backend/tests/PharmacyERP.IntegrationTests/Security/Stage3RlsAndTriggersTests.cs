@@ -35,7 +35,7 @@ public sealed class Stage3RlsAndTriggersTests
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (7 cumulative migrations).
+        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (8 cumulative migrations).
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             await migratorContext.Database.MigrateAsync();

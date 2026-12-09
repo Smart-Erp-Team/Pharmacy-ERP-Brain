@@ -56,7 +56,10 @@
         "sales:write",
         "return:read",
         "return:write",
-        "sync:retry"
+        "sync:retry",
+        "purchasing:read",
+        "purchasing:write",
+        "purchasing:admin"
       ],
       "description": "Stage 2 scopes extend the Stage 1 JWT vocabulary with sales-return reads/writes and sync retry."
     },
