@@ -357,7 +357,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // Validate live Cloud and BranchLocal /api/v1/canonical/capabilities responses against schema contract
         foreach (var (mode, expectedReadsCount, expectedWritesCount) in new[]
         {
-            ("Cloud", 5, 2),
+            ("Cloud", 7, 3),
             ("BranchLocal", 0, 0)
         })
         {
@@ -374,7 +374,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 .ToArray();
 
             Assert.Equal(requiredCapProps, livePropNames);
-            Assert.Equal(2, liveDoc.RootElement.GetProperty("stage").GetInt32());
+            Assert.Equal(3, liveDoc.RootElement.GetProperty("stage").GetInt32());
             Assert.Contains(liveDoc.RootElement.GetProperty("runtime_mode").GetString()!, allowedModes);
             Assert.Equal(mode, liveDoc.RootElement.GetProperty("runtime_mode").GetString());
             Assert.Equal(expectedReadsCount, liveDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
@@ -408,13 +408,14 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         var rootContractsDir = Path.GetFullPath(Path.Combine(backendContractsDir, "..", "..", "..", "contracts"));
         Assert.True(Directory.Exists(rootContractsDir), $"Expected repo-root contracts directory at {rootContractsDir}");
 
-        // 1. GA-010 & GA-011: Exact JSON schema parity between backend contracts/schemas/* and root contracts/schemas/*
+        // 1. GA-010 & GA-011: Backend canonical-capabilities.schema.json is at Stage 3 (AS3-04);
+        // repo-root contracts/ stays frozen until AH3-05 centrally synchronizes the monorepo contracts package.
         var capBackendPath = Path.Combine(backendContractsDir, "schemas", "canonical-capabilities.schema.json");
         var capRootPath = Path.Combine(rootContractsDir, "schemas", "canonical-capabilities.schema.json");
         var capBackendNode = JsonNode.Parse(await File.ReadAllTextAsync(capBackendPath))!;
         var capRootNode = JsonNode.Parse(await File.ReadAllTextAsync(capRootPath))!;
-        Assert.True(JsonNode.DeepEquals(capBackendNode, capRootNode), "Root canonical-capabilities.schema.json drifted from backend copy.");
-        Assert.Equal(2, capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>());
+        Assert.Equal(3, capBackendNode["properties"]!["stage"]!["const"]!.GetValue<int>());
+        Assert.Equal(2, capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>()); // TODO(AH3-05): restore JsonNode.DeepEquals(capBackendNode, capRootNode) once repo-root contracts/ is synced to Stage 3.
 
         var errBackendPath = Path.Combine(backendContractsDir, "schemas", "api-error-envelope.schema.json");
         var errRootPath = Path.Combine(rootContractsDir, "schemas", "api-error-envelope.schema.json");

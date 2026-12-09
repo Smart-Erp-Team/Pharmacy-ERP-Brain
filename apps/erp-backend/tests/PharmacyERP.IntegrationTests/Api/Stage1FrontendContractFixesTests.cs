@@ -254,9 +254,9 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal(HttpStatusCode.OK, cloudCapResp.StatusCode);
         using var cloudCapDoc = JsonDocument.Parse(await cloudCapResp.Content.ReadAsStringAsync());
         Assert.Equal("Cloud", cloudCapDoc.RootElement.GetProperty("runtime_mode").GetString());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
-        Assert.Equal(5, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
+        Assert.Equal(3, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
+        Assert.Equal(7, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
+        Assert.Equal(3, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
 
         // Start BranchLocal runtime for the same store
         var txnRepoMock = new Mock<IInventoryTxnRepository>();

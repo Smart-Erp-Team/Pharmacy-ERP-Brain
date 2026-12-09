@@ -208,21 +208,21 @@ public sealed class CanonicalSalesControllerAndCapabilitiesTests
     }
 
     [Fact]
-    public void CanonicalCapabilitiesService_GetCapabilities_ReturnsStage2MatrixForCloudAndBranchLocal()
+    public void CanonicalCapabilitiesService_GetCapabilities_ReturnsStage3MatrixForCloudAndBranchLocal()
     {
         var runtimeModeMock = new Mock<IRuntimeModeProvider>();
         var sut = new CanonicalCapabilitiesService(runtimeModeMock.Object);
 
         runtimeModeMock.SetupGet(r => r.CurrentMode).Returns(ErpRuntimeMode.Cloud);
         var cloud = sut.GetCapabilities();
-        Assert.Equal(2, cloud.Stage);
+        Assert.Equal(3, cloud.Stage);
         Assert.Equal("Cloud", cloud.RuntimeMode);
-        Assert.Equal(["products", "inventory", "sales", "orders", "returns"], cloud.SupportedReads);
-        Assert.Equal(["configuration.products", "configuration.reorder-rules"], cloud.SupportedWrites);
+        Assert.Equal(["products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders"], cloud.SupportedReads);
+        Assert.Equal(["configuration.products", "configuration.reorder-rules", "purchase-orders.drafts"], cloud.SupportedWrites);
 
         runtimeModeMock.SetupGet(r => r.CurrentMode).Returns(ErpRuntimeMode.BranchLocal);
         var branchLocal = sut.GetCapabilities();
-        Assert.Equal(2, branchLocal.Stage);
+        Assert.Equal(3, branchLocal.Stage);
         Assert.Equal("BranchLocal", branchLocal.RuntimeMode);
         Assert.Empty(branchLocal.SupportedReads);
         Assert.Empty(branchLocal.SupportedWrites);
