@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Text.Json.Serialization;
 
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
@@ -13,6 +14,12 @@ namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 public sealed class BranchSyncApplier : IBranchSyncApplier
 {
     private static readonly ConcurrentDictionary<(Type EntityType, string PropertyName), PropertyInfo> PropertyCache = new();
+    private static readonly JsonSerializerOptions PurchasingPayloadJsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
+    };
 
     private readonly PharmacyDbContext _dbContext;
     private readonly IUnitOfWork _unitOfWork;
@@ -153,6 +160,22 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 organizationId,
                 branchId,
                 snapshot.Locations ?? Array.Empty<BootstrapLocationDto>(),
+                fallbackNow,
+                ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            // Suppliers are organization-wide parents and must exist before branch purchase orders.
+            await UpsertSuppliersAsync(
+                organizationId,
+                snapshot.Suppliers ?? Array.Empty<BootstrapSupplierDto>(),
+                fallbackNow,
+                ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            await UpsertPurchaseOrdersAsync(
+                organizationId,
+                branchId,
+                snapshot.PurchaseOrders ?? Array.Empty<BootstrapPurchaseOrderDto>(),
                 fallbackNow,
                 ct);
             await _unitOfWork.SaveChangesAsync(ct);
@@ -990,12 +1013,265 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             case "identity.user.sessions_revoked":
                 return await ApplyUserCredentialInvalidationAsync(organizationId, eventType, payload, occurredAt, invalidatedUserIds, ct);
 
+            case "purchasing.supplier.created":
+            case "purchasing.supplier.updated":
+                return await ApplySupplierChangeAsync(organizationId, eventType, payload, occurredAt, ct);
+
+            case "purchasing.po.created":
+            case "purchasing.po.updated":
+            case "purchasing.po.approved":
+            case "purchasing.po.ordered":
+            case "purchasing.po.cancelled":
+                return await ApplyPurchaseOrderChangeAsync(organizationId, branchId, eventType, payload, occurredAt, ct);
+
+            case "purchasing.supplier_payment.recorded":
+                return await ApplySupplierPaymentChangeAsync(organizationId, branchId, eventType, payload, occurredAt, ct);
+
             default:
                 _logger.LogDebug(
                     "Ignoring informational or non-master-data Cloud sync event {EventType} at sequence {EventSequence}.",
                     item.EventType,
                     item.EventSequence);
                 return null;
+        }
+    }
+
+    private async Task<string?> ApplySupplierChangeAsync(
+        Guid organizationId,
+        string eventType,
+        JsonElement payload,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
+    {
+        var supplierPayload = ExtractEntityPayload(payload, "supplier");
+        var dto = TryDeserializePayload<BootstrapSupplierDto>(supplierPayload);
+        if (dto is null || dto.SupplierId == Guid.Empty || dto.OrganizationId != organizationId || dto.Address is null)
+        {
+            return $"{eventType} has an incomplete or invalid supplier snapshot.";
+        }
+
+        await UpsertSuppliersAsync(organizationId, [dto], occurredAt, ct);
+        return null;
+    }
+
+    private async Task<string?> ApplyPurchaseOrderChangeAsync(
+        Guid organizationId,
+        Guid branchId,
+        string eventType,
+        JsonElement payload,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
+    {
+        var purchaseOrderPayload = ExtractEntityPayload(payload, "purchase_order");
+        var dto = TryDeserializePayload<BootstrapPurchaseOrderDto>(purchaseOrderPayload);
+        if (dto is null || dto.PurchaseOrderId == Guid.Empty || dto.OrganizationId != organizationId)
+        {
+            return $"{eventType} has an incomplete or invalid purchase-order snapshot.";
+        }
+
+        if (dto.BranchId != branchId)
+        {
+            // The pull service scopes branch events before they reach this applier. Keep this guard
+            // to prevent a malformed payload from importing another branch's financial document.
+            return null;
+        }
+
+        await UpsertPurchaseOrdersAsync(organizationId, branchId, [dto], occurredAt, ct);
+        return null;
+    }
+
+    private async Task<string?> ApplySupplierPaymentChangeAsync(
+        Guid organizationId,
+        Guid branchId,
+        string eventType,
+        JsonElement payload,
+        DateTimeOffset occurredAt,
+        CancellationToken ct)
+    {
+        if (!TryGetGuid(payload, "PurchaseOrderId", out var purchaseOrderId)
+            || !TryGetDecimal(payload, "PoPaidAmount", out var paidAmount)
+            || !TryGetEnum(payload, "PoPaymentStatus", out PurchaseOrderPaymentStatus paymentStatus))
+        {
+            return $"{eventType} is missing purchase-order payment state.";
+        }
+
+        var purchaseOrder = await _dbContext.PurchaseOrders.FirstOrDefaultAsync(
+            candidate => candidate.OrganizationId == organizationId
+                && candidate.BranchId == branchId
+                && candidate.PurchaseOrderId == purchaseOrderId,
+            ct);
+        if (purchaseOrder is null)
+        {
+            return $"{eventType} references an unknown purchase order and requires bootstrap refresh.";
+        }
+
+        SetProperty(purchaseOrder, nameof(PurchaseOrder.PaidAmount), paidAmount);
+        SetProperty(purchaseOrder, nameof(PurchaseOrder.PaymentStatus), paymentStatus);
+        SetProperty(purchaseOrder, nameof(PurchaseOrder.UpdatedAt), occurredAt);
+        return null;
+    }
+
+    private async Task UpsertSuppliersAsync(
+        Guid organizationId,
+        IReadOnlyList<BootstrapSupplierDto> suppliers,
+        DateTimeOffset fallbackNow,
+        CancellationToken ct)
+    {
+        if (suppliers.Count == 0)
+        {
+            return;
+        }
+
+        var existingSuppliers = await _dbContext.Suppliers
+            .Where(supplier => supplier.OrganizationId == organizationId)
+            .ToListAsync(ct);
+        var existingById = existingSuppliers.ToDictionary(supplier => supplier.SupplierId);
+
+        foreach (var dto in suppliers)
+        {
+            if (dto.OrganizationId != organizationId || dto.SupplierId == Guid.Empty || dto.Address is null)
+            {
+                continue;
+            }
+
+            var timestamp = dto.UpdatedAt != default ? dto.UpdatedAt : fallbackNow;
+            if (!existingById.TryGetValue(dto.SupplierId, out var supplier))
+            {
+                supplier = CreateUninitializedEntity<Supplier>();
+                SetProperty(supplier, nameof(Supplier.SupplierId), dto.SupplierId);
+                SetProperty(supplier, nameof(Supplier.OrganizationId), organizationId);
+                SetProperty(supplier, nameof(Supplier.CreatedAt), dto.CreatedAt != default ? dto.CreatedAt : timestamp);
+                await _dbContext.Suppliers.AddAsync(supplier, ct);
+                existingById[dto.SupplierId] = supplier;
+            }
+
+            SetProperty(supplier, nameof(Supplier.SupplierCode), dto.SupplierCode);
+            SetProperty(supplier, nameof(Supplier.LegalName), dto.LegalName);
+            SetProperty(supplier, nameof(Supplier.TaxRegistrationNumber), dto.TaxRegistrationNumber);
+            SetProperty(supplier, nameof(Supplier.ContactEmail), dto.ContactEmail);
+            SetProperty(supplier, nameof(Supplier.Phone), dto.Phone);
+            SetProperty(supplier, nameof(Supplier.Address), dto.Address.ToValueObject());
+            SetProperty(supplier, nameof(Supplier.DefaultLeadTimeDays), dto.DefaultLeadTimeDays);
+            SetProperty(supplier, nameof(Supplier.IsActive), dto.IsActive);
+            SetProperty(supplier, nameof(Supplier.RowVersion), dto.RowVersion);
+            SetProperty(supplier, nameof(Supplier.UpdatedAt), timestamp);
+        }
+    }
+
+    private async Task UpsertPurchaseOrdersAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyList<BootstrapPurchaseOrderDto> purchaseOrders,
+        DateTimeOffset fallbackNow,
+        CancellationToken ct)
+    {
+        if (purchaseOrders.Count == 0)
+        {
+            return;
+        }
+
+        var existingPurchaseOrders = await _dbContext.PurchaseOrders
+            .Include(purchaseOrder => purchaseOrder.Lines)
+            .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId
+                && purchaseOrder.BranchId == branchId)
+            .ToListAsync(ct);
+        var existingById = existingPurchaseOrders.ToDictionary(purchaseOrder => purchaseOrder.PurchaseOrderId);
+
+        foreach (var dto in purchaseOrders)
+        {
+            if (dto.OrganizationId != organizationId || dto.BranchId != branchId || dto.PurchaseOrderId == Guid.Empty)
+            {
+                continue;
+            }
+
+            var timestamp = dto.UpdatedAt != default ? dto.UpdatedAt : fallbackNow;
+            if (!existingById.TryGetValue(dto.PurchaseOrderId, out var purchaseOrder))
+            {
+                purchaseOrder = CreateUninitializedEntity<PurchaseOrder>();
+                SetProperty(purchaseOrder, nameof(PurchaseOrder.PurchaseOrderId), dto.PurchaseOrderId);
+                SetProperty(purchaseOrder, nameof(PurchaseOrder.OrganizationId), organizationId);
+                SetProperty(purchaseOrder, nameof(PurchaseOrder.CreatedAt), dto.CreatedAt != default ? dto.CreatedAt : timestamp);
+                await _dbContext.PurchaseOrders.AddAsync(purchaseOrder, ct);
+                existingById[dto.PurchaseOrderId] = purchaseOrder;
+            }
+
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.SupplierId), dto.SupplierId);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.BranchId), dto.BranchId);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.CreatedByEmployeeId), dto.CreatedByEmployeeId);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.PoNo), dto.PoNo);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.Status), dto.Status);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.ExpectedOn), dto.ExpectedOn);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.CurrencyCode), dto.CurrencyCode);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.Subtotal), dto.Subtotal);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.TaxTotal), dto.TaxTotal);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.AdditionalCosts), dto.AdditionalCosts);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.TotalAmount), dto.TotalAmount);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.PaidAmount), dto.PaidAmount);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.PaymentStatus), dto.PaymentStatus);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.CreatedByType), dto.CreatedByType);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.IdempotencyKey), dto.IdempotencyKey);
+            if (dto.OrderedAt.HasValue)
+            {
+                SetProperty(purchaseOrder, nameof(PurchaseOrder.OrderedAt), dto.OrderedAt);
+            }
+
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.RowVersion), dto.RowVersion);
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.UpdatedAt), timestamp);
+
+            var existingLines = purchaseOrder.Lines.ToDictionary(line => line.PoLineId);
+            foreach (var lineDto in dto.Lines ?? Array.Empty<BootstrapPurchaseOrderLineDto>())
+            {
+                if (lineDto.OrganizationId != organizationId
+                    || lineDto.PurchaseOrderId != dto.PurchaseOrderId
+                    || lineDto.PoLineId == Guid.Empty)
+                {
+                    continue;
+                }
+
+                if (!existingLines.TryGetValue(lineDto.PoLineId, out var line))
+                {
+                    line = CreateUninitializedEntity<PurchaseOrderLine>();
+                    SetProperty(line, nameof(PurchaseOrderLine.PoLineId), lineDto.PoLineId);
+                    SetProperty(line, nameof(PurchaseOrderLine.OrganizationId), organizationId);
+                    SetProperty(line, nameof(PurchaseOrderLine.PurchaseOrderId), dto.PurchaseOrderId);
+                    await _dbContext.PurchaseOrderLines.AddAsync(line, ct);
+                    existingLines[lineDto.PoLineId] = line;
+                }
+
+                SetProperty(line, nameof(PurchaseOrderLine.ProductId), lineDto.ProductId);
+                SetProperty(line, nameof(PurchaseOrderLine.ProductUomId), lineDto.ProductUomId);
+                SetProperty(line, nameof(PurchaseOrderLine.EnteredOrderedQty), lineDto.EnteredOrderedQty);
+                SetProperty(line, nameof(PurchaseOrderLine.ConversionSnapshot), lineDto.ConversionSnapshot);
+                SetProperty(line, nameof(PurchaseOrderLine.OrderedQtyBase), lineDto.OrderedQtyBase);
+                SetProperty(line, nameof(PurchaseOrderLine.ReceivedQtyBase), lineDto.ReceivedQtyBase);
+                SetProperty(line, nameof(PurchaseOrderLine.RejectedQtyBase), lineDto.RejectedQtyBase);
+                SetProperty(line, nameof(PurchaseOrderLine.CancelledQtyBase), lineDto.CancelledQtyBase);
+                SetProperty(line, nameof(PurchaseOrderLine.UnitCostEntered), lineDto.UnitCostEntered);
+                SetProperty(line, nameof(PurchaseOrderLine.UnitCostBase), lineDto.UnitCostBase);
+                SetProperty(line, nameof(PurchaseOrderLine.DiscountAmount), lineDto.DiscountAmount);
+                SetProperty(line, nameof(PurchaseOrderLine.TaxRateSnapshot), lineDto.TaxRateSnapshot);
+                SetProperty(line, nameof(PurchaseOrderLine.TaxAmount), lineDto.TaxAmount);
+                SetProperty(line, nameof(PurchaseOrderLine.LineTotal), lineDto.LineTotal);
+                SetProperty(line, nameof(PurchaseOrderLine.AllocatedAdditionalCost), lineDto.AllocatedAdditionalCost);
+                SetProperty(line, nameof(PurchaseOrderLine.MinRemainingShelfDays), lineDto.MinRemainingShelfDays);
+            }
+        }
+    }
+
+    private static JsonElement ExtractEntityPayload(JsonElement payload, string entityPropertyName)
+        => TryFindNormalizedProperty(payload, entityPropertyName, out var nested) && nested.ValueKind == JsonValueKind.Object
+            ? nested
+            : payload;
+
+    private static TPayload? TryDeserializePayload<TPayload>(JsonElement payload) where TPayload : class
+    {
+        try
+        {
+            return payload.Deserialize<TPayload>(PurchasingPayloadJsonOptions);
+        }
+        catch (JsonException)
+        {
+            return null;
         }
     }
 

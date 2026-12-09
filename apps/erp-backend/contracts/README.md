@@ -680,7 +680,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 #### 51. `GET /api/v1/sync/bootstrap`
 - **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
 - **Query Params:** `branch_id` (**required** non-empty `Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH`).
-- **Response (`200 OK`):** `SyncBootstrapResponse` (`organization_id`, `branch_id`, `organization`, `branch`, `employees`, `users`, `user_branch_accesses`, `categories`, `products`, `product_uoms`, `reorder_rules`, `locations`, `cursors: SyncBootstrapCursorDto`). Explicitly excludes stock balances, batches, and inventory/sales ledgers.
+- **Response (`200 OK`):** `SyncBootstrapResponse` (`organization_id`, `branch_id`, `organization`, `branch`, `employees`, `users`, `user_branch_accesses`, `categories`, `products`, `product_uoms`, `reorder_rules`, `locations`, `cursors: SyncBootstrapCursorDto`, `suppliers: BootstrapSupplierDto[]`, `purchase_orders: BootstrapPurchaseOrderDto[]` with `BootstrapPurchaseOrderLineDto[]`). Suppliers are organization-wide; purchase orders are limited to the enrolled branch. Explicitly excludes stock balances, batches, and inventory/sales ledgers.
 - **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `422 VALIDATION_ERROR`.
 
 #### 52. `GET /api/v1/sync/changes`

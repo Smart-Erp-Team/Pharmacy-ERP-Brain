@@ -16,7 +16,9 @@ public sealed record SyncBranchBootstrapData(
     IReadOnlyList<ProductReorderRule> ReorderRules,
     IReadOnlyList<InventoryLocation> Locations,
     SyncBranchCursor? BranchCursor,
-    long CloudHighWaterEventSequence);
+    long CloudHighWaterEventSequence,
+    IReadOnlyList<Supplier>? Suppliers = null,
+    IReadOnlyList<PurchaseOrder>? PurchaseOrders = null);
 
 /// <summary>
 /// Tenant-scoped Cloud <c>integration."OUTBOX_EVENT"</c> sequence watermark and earliest retained

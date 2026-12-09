@@ -179,6 +179,23 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .ThenBy(location => location.LocationId)
             .ToListAsync(ct);
 
+        var suppliers = await _dbContext.Suppliers
+            .AsNoTracking()
+            .Where(supplier => supplier.OrganizationId == organizationId)
+            .OrderBy(supplier => supplier.SupplierCode)
+            .ThenBy(supplier => supplier.SupplierId)
+            .ToListAsync(ct);
+
+        var purchaseOrders = await _dbContext.PurchaseOrders
+            .AsNoTracking()
+            .AsSplitQuery()
+            .Include(purchaseOrder => purchaseOrder.Lines)
+            .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId
+                && purchaseOrder.BranchId == branchId)
+            .OrderBy(purchaseOrder => purchaseOrder.PoNo)
+            .ThenBy(purchaseOrder => purchaseOrder.PurchaseOrderId)
+            .ToListAsync(ct);
+
         var branchCursor = await _dbContext.SyncBranchCursors
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -197,7 +214,9 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             ReorderRules: reorderRules,
             Locations: locations,
             BranchCursor: branchCursor,
-            CloudHighWaterEventSequence: watermark.HighWaterSequence);
+            CloudHighWaterEventSequence: watermark.HighWaterSequence,
+            Suppliers: suppliers,
+            PurchaseOrders: purchaseOrders);
     }
 
     /// <inheritdoc />

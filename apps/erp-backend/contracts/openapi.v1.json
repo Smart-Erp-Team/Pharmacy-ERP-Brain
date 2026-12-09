@@ -11854,6 +11854,192 @@
         },
         "additionalProperties": false
       },
+      "BootstrapPurchaseOrderDto": {
+        "type": "object",
+        "properties": {
+          "purchase_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "po_no": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderStatus"
+              }
+            ]
+          },
+          "expected_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "currency_code": {
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "additional_costs": {
+            "type": "number",
+            "format": "double"
+          },
+          "total_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "paid_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "payment_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderPaymentStatus"
+              }
+            ]
+          },
+          "created_by_type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseOrderCreatedByType"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "ordered_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "row_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapPurchaseOrderLineDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapPurchaseOrderLineDto": {
+        "type": "object",
+        "properties": {
+          "po_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "purchase_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_uom_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entered_ordered_qty": {
+            "type": "number",
+            "format": "double"
+          },
+          "conversion_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "ordered_qty_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "received_qty_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "rejected_qty_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "cancelled_qty_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_cost_entered": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_cost_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "discount_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_rate_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "line_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "allocated_additional_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "min_remaining_shelf_days": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "BootstrapReorderRuleDto": {
         "type": "object",
         "properties": {
@@ -11888,6 +12074,64 @@
           },
           "is_active": {
             "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSupplierDto": {
+        "type": "object",
+        "properties": {
+          "supplier_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "supplier_code": {
+            "type": "string"
+          },
+          "legal_name": {
+            "type": "string"
+          },
+          "tax_registration_number": {
+            "type": "string",
+            "nullable": true
+          },
+          "contact_email": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddressDto"
+              }
+            ]
+          },
+          "default_lead_time_days": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "is_active": {
+            "type": "boolean"
+          },
+          "row_version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
           },
           "updated_at": {
             "type": "string",
@@ -14945,6 +15189,33 @@
         },
         "additionalProperties": false
       },
+      "PurchaseOrderCreatedByType": {
+        "enum": [
+          "USER",
+          "AI_ASSISTED"
+        ],
+        "type": "string"
+      },
+      "PurchaseOrderPaymentStatus": {
+        "enum": [
+          "UNPAID",
+          "PARTIALLY_PAID",
+          "PAID"
+        ],
+        "type": "string"
+      },
+      "PurchaseOrderStatus": {
+        "enum": [
+          "DRAFT",
+          "APPROVED",
+          "ORDERED",
+          "PARTIALLY_RECEIVED",
+          "RECEIVED",
+          "CLOSED",
+          "CANCELLED"
+        ],
+        "type": "string"
+      },
       "RedeemBranchEnrollmentRequest": {
         "required": [
           "token"
@@ -16640,6 +16911,20 @@
                 "$ref": "#/components/schemas/SyncBootstrapCursorDto"
               }
             ]
+          },
+          "suppliers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSupplierDto"
+            },
+            "nullable": true
+          },
+          "purchase_orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapPurchaseOrderDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

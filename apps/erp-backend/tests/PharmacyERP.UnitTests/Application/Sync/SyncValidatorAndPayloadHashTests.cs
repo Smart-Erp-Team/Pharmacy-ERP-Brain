@@ -502,7 +502,7 @@ public sealed class SyncValidatorAndPayloadHashTests
             (ruleDto, ["reorder_rule_id", "organization_id", "branch_id", "product_id", "reorder_point_base", "reorder_quantity_base", "max_quantity_base", "is_active", "updated_at"]),
             (locDto, ["location_id", "organization_id", "branch_id", "location_code", "name", "location_type", "is_sellable", "is_active", "updated_at"]),
             (cursorDto, ["last_issued_sequence", "last_applied_sequence", "last_applied_cloud_cursor", "cloud_high_water_cursor"]),
-            (bootstrapRes, ["organization_id", "branch_id", "organization", "branch", "employees", "users", "user_branch_accesses", "categories", "products", "product_uoms", "reorder_rules", "locations", "cursors"]),
+            (bootstrapRes, ["organization_id", "branch_id", "organization", "branch", "employees", "users", "user_branch_accesses", "categories", "products", "product_uoms", "reorder_rules", "locations", "cursors", "suppliers", "purchase_orders"]),
             (changeItem, ["event_id", "event_sequence", "event_type", "schema_version", "branch_id", "payload", "occurred_at"]),
             (changesRes, ["organization_id", "branch_id", "next_cursor", "has_more", "items"])
         };

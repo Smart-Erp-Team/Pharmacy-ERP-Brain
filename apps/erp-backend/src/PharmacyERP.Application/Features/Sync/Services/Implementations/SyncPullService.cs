@@ -28,7 +28,10 @@ public sealed class SyncPullService : ISyncPullService
         "inventory.txn.",
         "inventory.batch.",
         "inventory.opening_balance.",
-        "sales."
+        "sales.",
+        "purchasing.po.received",
+        "purchasing.po.remaining_cancelled",
+        "purchasing.vendor_return.posted"
     ];
 
     private readonly IBranchSyncAuthenticator _authenticator;
@@ -423,6 +426,55 @@ public sealed class SyncPullService : ISyncPullService
                 UpdatedAt: location.UpdatedAt))
             .ToArray();
 
+        var suppliers = (snapshot.Suppliers ?? Array.Empty<Supplier>())
+            .Select(supplier => new BootstrapSupplierDto(
+                SupplierId: supplier.SupplierId,
+                OrganizationId: supplier.OrganizationId,
+                SupplierCode: supplier.SupplierCode,
+                LegalName: supplier.LegalName,
+                TaxRegistrationNumber: supplier.TaxRegistrationNumber,
+                ContactEmail: supplier.ContactEmail,
+                Phone: supplier.Phone,
+                Address: AddressDto.From(supplier.Address),
+                DefaultLeadTimeDays: supplier.DefaultLeadTimeDays,
+                IsActive: supplier.IsActive,
+                RowVersion: supplier.RowVersion,
+                CreatedAt: supplier.CreatedAt,
+                UpdatedAt: supplier.UpdatedAt))
+            .ToArray();
+
+        var purchaseOrders = (snapshot.PurchaseOrders ?? Array.Empty<PurchaseOrder>())
+            .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId && purchaseOrder.BranchId == branchId)
+            .Select(purchaseOrder => new BootstrapPurchaseOrderDto(
+                PurchaseOrderId: purchaseOrder.PurchaseOrderId,
+                OrganizationId: purchaseOrder.OrganizationId,
+                SupplierId: purchaseOrder.SupplierId,
+                BranchId: purchaseOrder.BranchId,
+                CreatedByEmployeeId: purchaseOrder.CreatedByEmployeeId,
+                PoNo: purchaseOrder.PoNo,
+                Status: purchaseOrder.Status,
+                ExpectedOn: purchaseOrder.ExpectedOn,
+                CurrencyCode: purchaseOrder.CurrencyCode,
+                Subtotal: purchaseOrder.Subtotal,
+                TaxTotal: purchaseOrder.TaxTotal,
+                AdditionalCosts: purchaseOrder.AdditionalCosts,
+                TotalAmount: purchaseOrder.TotalAmount,
+                PaidAmount: purchaseOrder.PaidAmount,
+                PaymentStatus: purchaseOrder.PaymentStatus,
+                CreatedByType: purchaseOrder.CreatedByType,
+                IdempotencyKey: purchaseOrder.IdempotencyKey,
+                OrderedAt: purchaseOrder.OrderedAt,
+                RowVersion: purchaseOrder.RowVersion,
+                CreatedAt: purchaseOrder.CreatedAt,
+                UpdatedAt: purchaseOrder.UpdatedAt,
+                Lines: purchaseOrder.Lines.OrderBy(line => line.PoLineId).Select(line => new BootstrapPurchaseOrderLineDto(
+                    line.PoLineId, line.OrganizationId, line.PurchaseOrderId, line.ProductId, line.ProductUomId,
+                    line.EnteredOrderedQty, line.ConversionSnapshot, line.OrderedQtyBase, line.ReceivedQtyBase,
+                    line.RejectedQtyBase, line.CancelledQtyBase, line.UnitCostEntered, line.UnitCostBase,
+                    line.DiscountAmount, line.TaxRateSnapshot, line.TaxAmount, line.LineTotal,
+                    line.AllocatedAdditionalCost, line.MinRemainingShelfDays)).ToArray()))
+            .ToArray();
+
         var cursors = new SyncBootstrapCursorDto(
             LastIssuedSequence: snapshot.BranchCursor?.LastIssuedSequence ?? 0L,
             LastAppliedSequence: snapshot.BranchCursor?.LastAppliedSequence ?? 0L,
@@ -442,7 +494,9 @@ public sealed class SyncPullService : ISyncPullService
             ProductUoms: productUoms,
             ReorderRules: reorderRules,
             Locations: locations,
-            Cursors: cursors);
+            Cursors: cursors,
+            Suppliers: suppliers,
+            PurchaseOrders: purchaseOrders);
     }
 
     private static bool ShouldDeliverToBranch(OutboxEvent outboxEvent, Guid enrolledBranchId)

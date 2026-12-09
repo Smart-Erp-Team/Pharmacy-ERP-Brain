@@ -195,6 +195,75 @@ public sealed record BootstrapLocationDto(
     DateTimeOffset UpdatedAt);
 
 /// <summary>
+/// Organization-wide supplier master-data snapshot available to enrolled branches.
+/// </summary>
+public sealed record BootstrapSupplierDto(
+    Guid SupplierId,
+    Guid OrganizationId,
+    string SupplierCode,
+    string LegalName,
+    string? TaxRegistrationNumber,
+    string? ContactEmail,
+    string? Phone,
+    AddressDto Address,
+    int DefaultLeadTimeDays,
+    bool IsActive,
+    long RowVersion,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Purchase-order line snapshot, including immutable cost and receipt progress snapshots.
+/// </summary>
+public sealed record BootstrapPurchaseOrderLineDto(
+    Guid PoLineId,
+    Guid OrganizationId,
+    Guid PurchaseOrderId,
+    Guid ProductId,
+    Guid ProductUomId,
+    decimal EnteredOrderedQty,
+    decimal ConversionSnapshot,
+    decimal OrderedQtyBase,
+    decimal ReceivedQtyBase,
+    decimal RejectedQtyBase,
+    decimal CancelledQtyBase,
+    decimal UnitCostEntered,
+    decimal UnitCostBase,
+    decimal DiscountAmount,
+    decimal TaxRateSnapshot,
+    decimal TaxAmount,
+    decimal LineTotal,
+    decimal AllocatedAdditionalCost,
+    int MinRemainingShelfDays);
+
+/// <summary>
+/// Branch-scoped purchase-order snapshot delivered for offline receiving.
+/// </summary>
+public sealed record BootstrapPurchaseOrderDto(
+    Guid PurchaseOrderId,
+    Guid OrganizationId,
+    Guid SupplierId,
+    Guid BranchId,
+    Guid CreatedByEmployeeId,
+    string PoNo,
+    PurchaseOrderStatus Status,
+    DateOnly? ExpectedOn,
+    string CurrencyCode,
+    decimal Subtotal,
+    decimal TaxTotal,
+    decimal AdditionalCosts,
+    decimal TotalAmount,
+    decimal PaidAmount,
+    PurchaseOrderPaymentStatus PaymentStatus,
+    PurchaseOrderCreatedByType CreatedByType,
+    string IdempotencyKey,
+    DateTimeOffset? OrderedAt,
+    long RowVersion,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<BootstrapPurchaseOrderLineDto> Lines);
+
+/// <summary>
 /// Branch sequence and Cloud pull cursor watermarks delivered in <see cref="SyncBootstrapResponse"/>.
 /// </summary>
 public sealed record SyncBootstrapCursorDto(
@@ -221,7 +290,9 @@ public sealed record SyncBootstrapResponse(
     IReadOnlyList<BootstrapProductUomDto> ProductUoms,
     IReadOnlyList<BootstrapReorderRuleDto> ReorderRules,
     IReadOnlyList<BootstrapLocationDto> Locations,
-    SyncBootstrapCursorDto Cursors);
+    SyncBootstrapCursorDto Cursors,
+    IReadOnlyList<BootstrapSupplierDto>? Suppliers = null,
+    IReadOnlyList<BootstrapPurchaseOrderDto>? PurchaseOrders = null);
 
 /// <summary>
 /// Single Cloud-originated master-data change event returned in <see cref="SyncChangesResponse"/>.
