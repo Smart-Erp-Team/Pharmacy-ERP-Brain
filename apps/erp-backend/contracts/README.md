@@ -1,4 +1,4 @@
-# PharmacyERP Stage 2 (Canonical Integration & Baseline) — Authoritative Live API & Wire Contract
+# PharmacyERP Stage 3 (Purchasing & Canonical Integration) — Authoritative Live API & Wire Contract
 
 > **Source of Truth Notice:** Every route, header, query parameter, JSON field, enum value, validation bound, status code, RBAC rule, and runtime-mode guard in this handbook is extracted directly from the **live C# implementation** in `apps/erp-backend/src/` and verified automatically against `/swagger/v1/swagger.json` by `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`.
 
@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **76 live HTTP endpoints** (75 API operations across 20 controllers + `GET /.well-known/jwks.json`), 156 component schemas, Stage 2 sales drafts, checkout, invoices (incl. financial summary), sales returns (incl. eligible approvers & deferred refund settlement), inventory server-side filtering, GS1 barcode resolution, workspace dashboard overview, offline sync, canonical Stage 2 reads, self-service password change, and BranchLocal self-enrollment/local-node endpoints, Bearer JWT security, `Idempotency-Key` headers, and required `X-Branch-Enrollment-Token` headers on enrolled-branch sync routes. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **82 live HTTP endpoints** (81 API operations across 22 controllers + `GET /.well-known/jwks.json`), including Stage 3 supplier payments, canonical purchasing feeds and AI-assisted draft purchase orders alongside prior-stage operations. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -202,7 +202,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | --- | :---: | :---: |
 | `GET /.well-known/jwks.json` | Allowed | Allowed |
 | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /me` | Allowed | Allowed *(branch-locked to `ENROLLED_BRANCH_ID`)* |
-| `GET /api/v1/canonical/capabilities` | Allowed *(returns `stage: 2, reads: 5, writes: 2`)* | Allowed *(returns `stage: 2, reads: [], writes: []`)* |
+| `GET /api/v1/canonical/capabilities` | Allowed *(returns `stage: 3`, 7 reads, 3 writes)* | Allowed *(returns `stage: 3, reads: [], writes: []`)* |
 | `POST /api/v1/organizations` | Allowed | **`404 NOT_FOUND`** |
 | `POST /api/v1/branch-enrollment` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/branches`, `GET /api/v1/branches/{id}` | Allowed | Allowed |
@@ -219,15 +219,17 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `POST/PUT/PATCH/DELETE /api/v1/sales-orders*`, `POST/PUT/PATCH/DELETE /api/v1/sales-returns*` | **`404 NOT_FOUND`** | Allowed |
 | `GET/POST/PUT/PATCH/DELETE /api/v1/sync/*` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `/sync-now`, `/reset` *(Dev-only)* | **`404 NOT_FOUND`** | Allowed |
-| `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | Allowed | **`404 NOT_FOUND`** |
+| `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `/suppliers`, `/purchase-orders`, canonical configuration writes, `POST /api/v1/canonical/purchase-orders/drafts` | Allowed | **`404 NOT_FOUND`** |
+| `GET /api/v1/supplier-payments` and `GET /api/v1/supplier-payments/{id}` | Allowed | Allowed |
+| `POST /api/v1/supplier-payments` | Allowed | **`404 NOT_FOUND`** |
 
 ### `GET /api/v1/canonical/capabilities` Payloads
-- **`Cloud`:** `{ "stage": 2, "runtime_mode": "Cloud", "supported_reads": ["products", "inventory", "sales", "orders", "returns"], "supported_writes": ["configuration.products", "configuration.reorder-rules"] }`
-- **`BranchLocal`:** `{ "stage": 2, "runtime_mode": "BranchLocal", "supported_reads": [], "supported_writes": [] }`
+- **`Cloud`:** `{ "stage": 3, "runtime_mode": "Cloud", "supported_reads": ["products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders"], "supported_writes": ["configuration.products", "configuration.reorder-rules", "purchase-orders.drafts"] }`
+- **`BranchLocal`:** `{ "stage": 3, "runtime_mode": "BranchLocal", "supported_reads": [], "supported_writes": [] }`
 
 ---
 
-## 4. Complete Endpoint Inventory (All 76 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 82 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -307,6 +309,12 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 68 | LocalNode | `POST /api/v1/local-node/activate` | Public (`[AllowAnonymous]`) | **BranchLocal** | None | `200` `ActivateLocalNodeResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 69 | LocalNode | `POST /api/v1/local-node/sync-now` | `Admin,Pharmacist` + enrolled branch | **BranchLocal** | None | `200` `LocalNodeSyncNowResponse` | `401`, `403`, `404`, `409` |
 | 70 | LocalNode | `POST /api/v1/local-node/reset` | Public (`Development`-only) | **BranchLocal** | None | `200` `LocalNodeResetResponse` | `404` |
+| 71 | Supplier Payments | `GET /api/v1/supplier-payments` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PagedResult<SupplierPaymentDto>` | `401`, `403`, `404`, `422` |
+| 72 | Supplier Payments | `POST /api/v1/supplier-payments` | `PurchasingAdminAccess` (`Admin`) + branch | Cloud | Header/Body | `201` `SupplierPaymentDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 73 | Supplier Payments | `GET /api/v1/supplier-payments/{id}` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `SupplierPaymentDto` | `401`, `403`, `404` |
+| 74 | Canonical | `GET /api/v1/canonical/suppliers` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) | Cloud | None | `200` `PagedResult<CanonicalSupplierDto>` | `401`, `403`, `404`, `422` |
+| 75 | Canonical | `GET /api/v1/canonical/purchase-orders` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) + optional branch | Cloud | None | `200` `PagedResult<CanonicalPurchaseOrderDto>` | `401`, `403`, `404`, `422` |
+| 76 | Canonical | `POST /api/v1/canonical/purchase-orders/drafts` | `CanonicalDraftPoWrite` (`Admin,Pharmacist`) | Cloud | Header/Body | `201` `CanonicalDraftPurchaseOrderResponse` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 
 ---
 
@@ -626,7 +634,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 #### 44. `GET /api/v1/canonical/capabilities`
 - **Auth:** Public (`[AllowAnonymous]`). **Runtime:** Both.
-- **Response (`200 OK`):** `CanonicalCapabilitiesDto` (`stage: 2`, `runtime_mode: "Cloud" | "BranchLocal"`, `supported_reads: string[]`, `supported_writes: string[]`).
+- **Response (`200 OK`):** `CanonicalCapabilitiesDto` (`stage: 3`, `runtime_mode: "Cloud" | "BranchLocal"`, `supported_reads: string[]`, `supported_writes: string[]`). Cloud advertises seven reads and three writes; BranchLocal advertises empty arrays.
 
 #### 45. `GET /api/v1/canonical/products`
 - **Auth:** `CanonicalRead` policy (`Admin`, `Pharmacist`, `CanonicalReader`). **Runtime:** `Cloud`-only (`404` on `BranchLocal`).
@@ -661,7 +669,37 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-### 5.9 Offline Synchronization Endpoints (Stage 2)
+### 5.9 Stage 3 Purchasing Endpoints
+
+#### `GET /api/v1/supplier-payments`
+- **Auth:** `PurchasingReadAccess` (`Admin`, `Pharmacist`) with branch scope. **Runtime:** Both.
+- **Query Params:** `supplier_id`, `purchase_order_id`, `from_date`, `to_date`, `page` (default `1`), and `page_size` (default `25`, maximum `200`).
+- **Response (`200 OK`):** `PagedResult<SupplierPaymentDto>`.
+- **Errors:** `401`, `403`, `404`, `422`.
+
+#### `POST /api/v1/supplier-payments`
+- **Auth:** `PurchasingAdminAccess` (`Admin`) with branch scope. **Runtime:** Cloud-only. **Idempotency:** Header or body.
+- **Response (`201 Created`):** `SupplierPaymentDto` and a `Location` header pointing to the recorded payment.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### `GET /api/v1/supplier-payments/{id}`
+- **Auth:** `PurchasingReadAccess` (`Admin`, `Pharmacist`) with branch scope. **Runtime:** Both.
+- **Response (`200 OK`):** `SupplierPaymentDto` with purchase-order settlement details.
+- **Errors:** `401`, `403`, `404`.
+
+#### `GET /api/v1/canonical/suppliers` and `GET /api/v1/canonical/purchase-orders`
+- **Auth:** `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`). **Runtime:** Cloud-only (`404` on `BranchLocal`).
+- **Query Params:** `organization_id`, `updated_since`, `cursor`, and `limit` (default `100`); purchase orders also accept `branch_id` and `status`.
+- **Responses (`200 OK`):** Cursor-paginated canonical supplier records (excluding contact PII) and purchase orders.
+- **Errors:** `401`, `403`, `404`, `422`.
+
+#### `POST /api/v1/canonical/purchase-orders/drafts`
+- **Auth:** `CanonicalDraftPoWrite` (`Admin`, `Pharmacist`). **Runtime:** Cloud-only. **Idempotency:** Header or body.
+- **Request:** `CanonicalDraftPurchaseOrderRequest` with `request_id`, `source_prompt_id`, `supplier_id`, and `lines`.
+- **Response (`201 Created`):** `CanonicalDraftPurchaseOrderResponse` and `Location` for the new purchase order. It remains `DRAFT` and is attributed to `AI_ASSISTED` for review.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+### 5.10 Offline Synchronization Endpoints (Stage 2)
 
 #### 49. `POST /api/v1/sync/operations`
 - **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
@@ -691,7 +729,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-### 5.10 POS Sales Checkout & Sales Returns (Stage 2)
+### 5.11 POS Sales Checkout & Sales Returns (Stage 2)
 
 #### 53. `POST /api/v1/sales-orders/{id}/complete`
 - **Auth:** **`PosCashierOrAdmin`** policy (`Cashier`, `Pharmacist`, or `Admin`) + branch scope (`_currentUser.CanAccessBranch`). **Runtime:** **`BranchLocal`-only** (`Cloud` returns **`404 NOT_FOUND`** before auth). **Idempotency:** Header (`Idempotency-Key`) or body (`idempotency_key`), `<= 100` characters (trimmed HTTP header takes precedence).
@@ -723,7 +761,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 - **Response (`200 OK`):** Updated `SalesReturnDto` (`refund_status: "REFUNDED"`, `refund_amount > 0`, populated `refund: SalesRefundDto`), atomically updating parent `SALES_INVOICE` settlement projections and staging `SETTLE_SALES_RETURN_REFUND` in `SYNC_OUTBOX`.
 - **Errors:** `400`, `401`, `403`, `404`, `409 INVALID_STATE_TRANSITION` / `IDEMPOTENCY_MISMATCH`, `422`.
 
-### 5.11 Sales Order Drafts & Invoice Queries (Stage 2)
+### 5.12 Sales Order Drafts & Invoice Queries (Stage 2)
 
 All list query parameters below use explicit `snake_case` names. Pagination defaults to `page=1` and `page_size=25`; invalid `page < 1` or `page_size` outside `1..200` returns `422 VALIDATION_ERROR`.
 
@@ -775,7 +813,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Response (`200 OK`):** `DashboardOverviewDto` (daily/monthly sales & net sales in `Organization.TimeZoneId`, `open_draft_orders_count`, `pending_refund_returns_count`, `active_products_count`, `low_stock_count`, `out_of_stock_count`, `near_expiry_batches_count`, `expired_batches_count`, and `pending_sync_outbox_count`).
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `422`.
 
-### 5.12 Sales Return Queries & Canonical Stage 2 Feeds (Stage 2)
+### 5.13 Sales Return Queries & Canonical Stage 2 Feeds (Stage 2)
 
 #### 62. `GET /api/v1/sales-returns`
 - **Auth:** `SalesReadAccess`. **Runtime:** Both (`Cloud` & `BranchLocal`). **Query Params:** `branch_id`, `invoice_id`, `from_date`, `to_date`, `page`, `page_size`.
@@ -812,7 +850,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 
 ---
 
-### 5.13 Self-Enrolling `BranchLocal` Node Endpoints (Stage 2)
+### 5.14 Self-Enrolling `BranchLocal` Node Endpoints (Stage 2)
 
 #### 67. `GET /api/v1/local-node/status`
 - **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`).
