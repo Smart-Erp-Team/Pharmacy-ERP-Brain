@@ -17,6 +17,7 @@ import {
   isPlainRecord,
   normalizeCurrentUser,
 } from '../lib/api/normalizers';
+import { getExpectedRolePermissions } from '../lib/auth/permissions';
 import type {
   BranchScope,
   CanonicalCapabilitiesDto,
@@ -371,22 +372,13 @@ export function resolveMockUserForCapabilities(
     ? [ENROLLED_BRANCH_ID]
     : [...baseUser.branch_ids];
 
-  const scopes: PermissionScope[] = baseUser.scopes.filter(
-    (scope) =>
-      scope !== 'return:read' &&
-      scope !== 'return:write' &&
-      scope !== 'sync:retry'
-  );
-  if (capabilities.stage === 2) {
-    scopes.push('return:read', 'return:write');
-    if (
-      baseUser.role === 'Admin' &&
-      runtimeMode === 'Cloud' &&
-      branchScope === 'ALL'
-    ) {
-      scopes.push('sync:retry');
-    }
-  }
+  const scopes: PermissionScope[] = [
+    ...getExpectedRolePermissions(baseUser.role, {
+      stage: capabilities.stage,
+      runtime: runtimeMode,
+      branchScope,
+    }),
+  ];
 
   return {
     ...baseUser,
