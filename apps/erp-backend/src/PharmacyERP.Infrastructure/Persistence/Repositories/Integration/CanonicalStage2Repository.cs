@@ -11,12 +11,13 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
     private const int MaxLimit = 1000;
 
     private static readonly string[] SalesEventTypes =
-    [
-        "sales.order.completed",
+     [
+         "sales.order.completed",
         "sales.return.posted",
+        "sales.return.refund_settled",
         "sales.invoice.issued",
         "sales.invoice.updated"
-    ];
+     ];
 
     private static readonly string[] OrdersEventTypes =
     [
@@ -28,7 +29,8 @@ public sealed class CanonicalStage2Repository : ICanonicalStage2Repository
 
     private static readonly string[] ReturnsEventTypes =
     [
-        "sales.return.posted"
+        "sales.return.posted",
+        "sales.return.refund_settled"
     ];
 
     private static readonly string[] ProductsEventTypes =
