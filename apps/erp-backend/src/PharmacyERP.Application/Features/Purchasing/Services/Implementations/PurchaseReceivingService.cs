@@ -18,6 +18,9 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
     private const string IdempotencyScope = "purchasing.po.receive";
     private const string OutboxTopic = "purchasing.po.received";
     private const string AuditAction = "PO_RECEIVED";
+    private const string CancelIdempotencyScope = "purchasing.po.cancel-remaining";
+    private const string CancelOutboxTopic = "purchasing.po.remaining_cancelled";
+    private const string CancelAuditAction = "PO_REMAINING_CANCELLED";
     private const string AuditSchema = "purchasing";
     private const string AuditEntityName = "PURCHASE_ORDER";
     private const int MaxConcurrencyRetryAttempts = 3;
@@ -119,31 +122,15 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
         }
 
         // 3. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
-        if (!_tenantContext.IsTenantBound
-            || !_tenantContext.OrganizationId.HasValue
-            || _tenantContext.OrganizationId.Value == Guid.Empty)
+        var actorFailure = ValidateAuthorizedActorAndPurchaseOrderId<PurchaseReceiptResultDto>(
+            purchaseOrderId,
+            out Guid organizationId);
+        if (actorFailure is not null)
         {
-            return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+            return actorFailure;
         }
 
-        if (!_currentUser.EmployeeId.HasValue || _currentUser.EmployeeId.Value == Guid.Empty)
-        {
-            return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
-        }
-
-        if (!string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal)
-            && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal))
-        {
-            return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
-        }
-
-        if (purchaseOrderId == Guid.Empty)
-        {
-            return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
-        }
-
-        Guid organizationId = _tenantContext.OrganizationId.Value;
-        Guid employeeId = _currentUser.EmployeeId.Value;
+        Guid employeeId = _currentUser.EmployeeId!.Value;
         string idempotencyKey = request.IdempotencyKey!.Trim();
         string? normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
         string? normalizedSupplierInvoiceNo = string.IsNullOrWhiteSpace(request.SupplierInvoiceNo)
@@ -649,6 +636,265 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
         }
     }
 
+    /// <inheritdoc />
+    public async Task<Result<CancelRemainingPurchaseOrderResultDto>> CancelRemainingAsync(
+        Guid purchaseOrderId,
+        CancelPurchaseOrderRemainingRequest request,
+        CancellationToken ct = default)
+    {
+        // 1. Purchase order cancellation mutations are strictly BranchLocal-only.
+        if (_runtimeModeProvider.CurrentMode != ErpRuntimeMode.BranchLocal)
+        {
+            return Result<CancelRemainingPurchaseOrderResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+        }
+
+        // 2. Validate structural request shape and snake_case field rules before touching persistence.
+        var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidateCancelRemaining(request);
+        if (validationErrors.Count > 0)
+        {
+            return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                ErrorCode.VALIDATION_ERROR,
+                ErrorMessages.ValidationError,
+                validationErrors);
+        }
+
+        // 3. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
+        var actorFailure = ValidateAuthorizedActorAndPurchaseOrderId<CancelRemainingPurchaseOrderResultDto>(
+            purchaseOrderId,
+            out Guid organizationId);
+        if (actorFailure is not null)
+        {
+            return actorFailure;
+        }
+
+        string idempotencyKey = request.IdempotencyKey!.Trim();
+        string reasonCode = request.ReasonCode!.Trim();
+        string? normalizedNote = string.IsNullOrWhiteSpace(request.Note) ? null : request.Note.Trim();
+
+        var normalizedRequest = request with
+        {
+            ReasonCode = reasonCode,
+            Note = normalizedNote,
+            IdempotencyKey = idempotencyKey
+        };
+        var idempotencyPayload = new { PurchaseOrderId = purchaseOrderId, Request = normalizedRequest };
+
+        // Retry loop recovers from optimistic row_version conflicts and PostgreSQL 40001/40P01 serialization/deadlocks.
+        for (int attempt = 1; ; attempt++)
+        {
+            await _unitOfWork.BeginTransactionAsync(ct);
+
+            try
+            {
+                // 4. Lock target PURCHASE_ORDER and its lines with FOR UPDATE inside the tenant-bound transaction.
+                var purchaseOrder = await _purchaseReceivingRepository.GetPurchaseOrderWithLinesForUpdateAsync(
+                    organizationId,
+                    purchaseOrderId,
+                    ct);
+                if (purchaseOrder is null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+                }
+
+                // 5. Enforce branch access and BranchLocal enrolled-branch boundary.
+                if (!_currentUser.CanAccessBranch(purchaseOrder.BranchId))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                        ErrorCode.FORBIDDEN_BRANCH,
+                        ErrorMessages.ForbiddenBranch);
+                }
+
+                if (_runtimeModeProvider.EnrolledBranchId.HasValue
+                    && _runtimeModeProvider.EnrolledBranchId.Value != Guid.Empty
+                    && purchaseOrder.BranchId != _runtimeModeProvider.EnrolledBranchId.Value)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                        ErrorCode.FORBIDDEN_BRANCH,
+                        ErrorMessages.ForbiddenBranch);
+                }
+
+                // 6. Check idempotency inside the transaction (replay returns cached DTO; hash mismatch returns 409).
+                try
+                {
+                    var idempotencyResult = await _idempotencyService.CheckAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                        CancelIdempotencyScope,
+                        idempotencyKey,
+                        purchaseOrder.BranchId,
+                        idempotencyPayload,
+                        ct);
+
+                    if (idempotencyResult.IsReplay && idempotencyResult.ReplayedResponse is not null)
+                    {
+                        await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                        return Result<CancelRemainingPurchaseOrderResultDto>.Success(idempotencyResult.ReplayedResponse);
+                    }
+                }
+                catch (IntegrationDomainException exception) when (string.Equals(exception.Message, "IDEMPOTENCY_MISMATCH", StringComparison.OrdinalIgnoreCase))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                        ErrorCode.IDEMPOTENCY_MISMATCH,
+                        ErrorMessages.IdempotencyMismatch);
+                }
+
+                // 7. Only ORDERED or PARTIALLY_RECEIVED purchase orders can cancel remaining open quantities.
+                if (purchaseOrder.Status is not (PurchaseOrderStatus.ORDERED or PurchaseOrderStatus.PARTIALLY_RECEIVED))
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        ErrorMessages.InvalidStateTransition);
+                }
+
+                // 8. Compute exact per-line open quantities in deterministic PoLineId ASC order.
+                var lineDeltas = new List<SyncCancelRemainingLineDeltaFactV1>();
+                decimal totalCancelledQtyBase = 0m;
+
+                foreach (var poLine in purchaseOrder.Lines.OrderBy(line => line.PoLineId))
+                {
+                    decimal openQty = Math.Round(
+                        poLine.OrderedQtyBase - poLine.ReceivedQtyBase - poLine.CancelledQtyBase,
+                        4,
+                        MidpointRounding.AwayFromZero);
+
+                    if (openQty > 0m)
+                    {
+                        lineDeltas.Add(new SyncCancelRemainingLineDeltaFactV1(poLine.PoLineId, openQty));
+                        totalCancelledQtyBase = Math.Round(totalCancelledQtyBase + openQty, 4, MidpointRounding.AwayFromZero);
+                    }
+                }
+
+                if (totalCancelledQtyBase <= 0m)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<CancelRemainingPurchaseOrderResultDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        ErrorMessages.InvalidStateTransition);
+                }
+
+                // 9. Capture before-mutation snapshot, then close the PO without touching prior stock valuation
+                //    or releasing unconsumed AllocatedAdditionalCost.
+                DateTimeOffset closedAt = _dateTimeProvider.UtcNow;
+                var beforeData = CreateBeforePurchaseOrderSnapshot(purchaseOrder);
+
+                purchaseOrder.CancelRemaining(closedAt);
+
+                var resultDto = new CancelRemainingPurchaseOrderResultDto(
+                    PurchaseOrderId: purchaseOrder.PurchaseOrderId,
+                    PoNo: purchaseOrder.PoNo,
+                    Status: purchaseOrder.Status,
+                    TotalCancelledQtyBase: totalCancelledQtyBase,
+                    ReasonCode: reasonCode,
+                    Note: normalizedNote,
+                    ClosedAt: closedAt,
+                    TraceId: _currentUser.TraceId ?? string.Empty);
+
+                object afterData = new
+                {
+                    cancellation = resultDto,
+                    line_deltas = lineDeltas
+                };
+
+                Guid auditLogId = await _auditLogger.LogWithIdAsync(
+                    action: CancelAuditAction,
+                    entitySchema: AuditSchema,
+                    entityName: AuditEntityName,
+                    entityId: purchaseOrder.PurchaseOrderId,
+                    beforeData: beforeData,
+                    afterData: afterData,
+                    branchId: purchaseOrder.BranchId,
+                    ct: ct);
+
+                await _outboxService.EnqueueAsync(
+                    CancelOutboxTopic,
+                    purchaseOrder.BranchId,
+                    resultDto,
+                    ct: ct);
+
+                var syncPayloadV1 = new CancelRemainingPurchaseOrderSyncPayloadV1(
+                    PurchaseOrderId: purchaseOrder.PurchaseOrderId,
+                    OrganizationId: purchaseOrder.OrganizationId,
+                    BranchId: purchaseOrder.BranchId,
+                    PoNo: purchaseOrder.PoNo,
+                    ReasonCode: reasonCode,
+                    Note: normalizedNote,
+                    ClosedAt: closedAt,
+                    LineDeltas: lineDeltas,
+                    Audit: CreateSyncAuditFact(
+                        auditLogId,
+                        CancelAuditAction,
+                        purchaseOrder.PurchaseOrderId,
+                        closedAt,
+                        beforeData,
+                        afterData));
+
+                await _syncOutboxWriter.EnqueueAsync(
+                    purchaseOrder.BranchId,
+                    SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER,
+                    purchaseOrder.PurchaseOrderId,
+                    syncPayloadV1,
+                    payloadVersion: SyncPayloadVersions.SupportedPayloadVersion,
+                    ct: ct);
+
+                await _idempotencyService.PersistResponseAsync<object, CancelRemainingPurchaseOrderResultDto>(
+                    CancelIdempotencyScope,
+                    idempotencyKey,
+                    purchaseOrder.BranchId,
+                    idempotencyPayload,
+                    resultDto,
+                    ct);
+
+                await _unitOfWork.CommitTransactionAsync(ct);
+
+                return Result<CancelRemainingPurchaseOrderResultDto>.Success(resultDto);
+            }
+            catch (Exception exception) when (attempt < MaxConcurrencyRetryAttempts && IsTransientConcurrencyException(exception))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                await Task.Delay(Random.Shared.Next(15, 50) * attempt, ct);
+            }
+            catch (Exception)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
+    }
+
+    private Result<T>? ValidateAuthorizedActorAndPurchaseOrderId<T>(Guid purchaseOrderId, out Guid organizationId)
+    {
+        organizationId = Guid.Empty;
+
+        if (!_tenantContext.IsTenantBound
+            || !_tenantContext.OrganizationId.HasValue
+            || _tenantContext.OrganizationId.Value == Guid.Empty)
+        {
+            return Result<T>.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized);
+        }
+
+        if (!_currentUser.EmployeeId.HasValue || _currentUser.EmployeeId.Value == Guid.Empty)
+        {
+            return Result<T>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+        }
+
+        if (!string.Equals(_currentUser.Role, UserRole.Admin.ToString(), StringComparison.Ordinal)
+            && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal))
+        {
+            return Result<T>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+        }
+
+        if (purchaseOrderId == Guid.Empty)
+        {
+            return Result<T>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
+        }
+
+        organizationId = _tenantContext.OrganizationId.Value;
+        return null;
+    }
+
     private async Task<Result<List<PlannedReceiveLine>>> ValidateAndPlanLinesAsync(
         Guid organizationId,
         PurchaseOrder purchaseOrder,
@@ -1138,20 +1384,13 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                 SupplierInvoiceNo: inventoryTxn.SupplierInvoiceNo);
         }
 
-        var auditFact = new SyncAuditFactDto(
-            AuditLogId: auditLogId,
-            ActorUserId: _currentUser.UserId,
-            ActorEmployeeId: _currentUser.EmployeeId,
-            ActorType: _currentUser.IsAuthenticated ? AuditActorType.USER : AuditActorType.SYSTEM,
-            Action: AuditAction,
-            EntitySchema: AuditSchema,
-            EntityName: AuditEntityName,
-            EntityId: purchaseOrder.PurchaseOrderId,
-            SourcePromptId: null,
-            TraceId: _currentUser.TraceId ?? string.Empty,
-            CreatedAt: postedAt,
-            BeforeData: AuditLogger.SerializeAuditPayload(beforeData),
-            AfterData: AuditLogger.SerializeAuditPayload(afterData));
+        var auditFact = CreateSyncAuditFact(
+            auditLogId,
+            AuditAction,
+            purchaseOrder.PurchaseOrderId,
+            postedAt,
+            beforeData,
+            afterData);
 
         return new ReceivePurchaseOrderSyncPayloadV1(
             PurchaseOrderId: purchaseOrder.PurchaseOrderId,
@@ -1166,6 +1405,28 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
             PurchaseReceiptTxn: purchaseReceiptTxnFact,
             Audit: auditFact);
     }
+
+    private SyncAuditFactDto CreateSyncAuditFact(
+        Guid auditLogId,
+        string action,
+        Guid purchaseOrderId,
+        DateTimeOffset createdAt,
+        object beforeData,
+        object afterData) =>
+        new(
+            AuditLogId: auditLogId,
+            ActorUserId: _currentUser.UserId,
+            ActorEmployeeId: _currentUser.EmployeeId,
+            ActorType: _currentUser.IsAuthenticated ? AuditActorType.USER : AuditActorType.SYSTEM,
+            Action: action,
+            EntitySchema: AuditSchema,
+            EntityName: AuditEntityName,
+            EntityId: purchaseOrderId,
+            SourcePromptId: null,
+            TraceId: _currentUser.TraceId ?? string.Empty,
+            CreatedAt: createdAt,
+            BeforeData: AuditLogger.SerializeAuditPayload(beforeData),
+            AfterData: AuditLogger.SerializeAuditPayload(afterData));
 
     private static bool IsTransientConcurrencyException(Exception exception)
     {

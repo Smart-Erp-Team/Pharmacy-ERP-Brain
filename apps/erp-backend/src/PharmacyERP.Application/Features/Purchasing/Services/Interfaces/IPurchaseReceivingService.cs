@@ -17,4 +17,15 @@ public interface IPurchaseReceivingService
         Guid purchaseOrderId,
         ReceivePurchaseOrderRequest request,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Cancels all remaining unreceived open quantities across lines on an
+    /// <see cref="PurchaseOrderStatus.ORDERED"/> or <see cref="PurchaseOrderStatus.PARTIALLY_RECEIVED"/>
+    /// purchase order in <see cref="ErpRuntimeMode.BranchLocal"/> mode and transitions it to
+    /// <see cref="PurchaseOrderStatus.CLOSED"/> without altering prior receipt stock valuation.
+    /// </summary>
+    Task<Result<CancelRemainingPurchaseOrderResultDto>> CancelRemainingAsync(
+        Guid purchaseOrderId,
+        CancelPurchaseOrderRemainingRequest request,
+        CancellationToken ct = default);
 }

@@ -693,9 +693,40 @@ public sealed class VendorReturnRepository : IVendorReturnRepository
     }
 
     /// <inheritdoc />
+    public async Task<bool> SupplierExistsAsync(
+        Guid organizationId,
+        Guid supplierId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        if (supplierId == Guid.Empty)
+        {
+            throw new ArgumentException("SupplierId cannot be empty.", nameof(supplierId));
+        }
+
+        return await _context.Suppliers
+            .AsNoTracking()
+            .AnyAsync(
+                supplier => supplier.OrganizationId == organizationId
+                    && supplier.SupplierId == supplierId,
+                ct);
+    }
+
+    /// <inheritdoc />
     public Task AddAsync(VendorReturn vendorReturn, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(vendorReturn);
         return _context.VendorReturns.AddAsync(vendorReturn, ct).AsTask();
+    }
+
+    /// <inheritdoc />
+    public void RemoveLines(IEnumerable<VendorReturnLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        _context.VendorReturnLines.RemoveRange(lines);
     }
 }
