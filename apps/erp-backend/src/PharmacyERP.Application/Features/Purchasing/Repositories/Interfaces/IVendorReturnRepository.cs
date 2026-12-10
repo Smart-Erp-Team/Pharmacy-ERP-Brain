@@ -103,7 +103,21 @@ public interface IVendorReturnRepository
         CancellationToken ct = default);
 
     /// <summary>
+    /// Checks whether a supplier exists within the specified organization (including deactivated suppliers).
+    /// </summary>
+    Task<bool> SupplierExistsAsync(
+        Guid organizationId,
+        Guid supplierId,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Stages a new <see cref="VendorReturn"/> aggregate in the active unit of work without committing.
     /// </summary>
     Task AddAsync(VendorReturn vendorReturn, CancellationToken ct = default);
+
+    /// <summary>
+    /// Marks existing <see cref="VendorReturnLine"/> entities for deletion in the active unit of work
+    /// prior to replacing lines on a <see cref="VendorReturnStatus.DRAFT"/> vendor return.
+    /// </summary>
+    void RemoveLines(IEnumerable<VendorReturnLine> lines);
 }

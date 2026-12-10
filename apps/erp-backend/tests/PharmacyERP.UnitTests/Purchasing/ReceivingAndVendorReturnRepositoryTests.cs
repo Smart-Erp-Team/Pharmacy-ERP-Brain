@@ -150,6 +150,14 @@ public sealed class ReceivingAndVendorReturnRepositoryTests
 
             await Assert.ThrowsAsync<ArgumentNullException>(() =>
                 repo.AddAsync(null!));
+
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                repo.SupplierExistsAsync(Guid.Empty, validId));
+            await Assert.ThrowsAsync<ArgumentException>(() =>
+                repo.SupplierExistsAsync(validId, Guid.Empty));
+
+            Assert.Throws<ArgumentNullException>(() =>
+                repo.RemoveLines(null!));
         }
     }
 
@@ -801,6 +809,95 @@ public sealed class ReceivingAndVendorReturnRepositoryTests
                 Assert.Equal(8, suffix.Length);
                 Assert.All(suffix, ch => Assert.True(ch is (>= '0' and <= '9') or (>= 'A' and <= 'F')));
             }
+        }
+    }
+
+    // =========================================================================
+    // 9. SupplierExistsAsync & RemoveLines
+    // =========================================================================
+
+    [Fact]
+    public async Task VendorReturnRepository_SupplierExistsAsync_EnforcesTenantScopeAndIncludesInactiveSuppliers()
+    {
+        var (db, tenant) = CreateDb();
+        await using (db)
+        {
+            var orgA = Guid.NewGuid();
+            var orgB = Guid.NewGuid();
+
+            var activeSupplierA = Supplier.Create(orgA, "SUP-ACT", "Active Supplier", TestAddress);
+            var inactiveSupplierA = Supplier.Create(orgA, "SUP-INACT", "Inactive Supplier", TestAddress);
+            inactiveSupplierA.SetActive(false);
+            var supplierB = Supplier.Create(orgB, "SUP-B", "Other Org Supplier", TestAddress);
+
+            tenant.AllowSystemBypass();
+            db.Suppliers.AddRange(activeSupplierA, inactiveSupplierA, supplierB);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            tenant.SetTenant(orgA);
+            var repo = new VendorReturnRepository(db);
+
+            Assert.True(await repo.SupplierExistsAsync(orgA, activeSupplierA.SupplierId));
+            Assert.True(await repo.SupplierExistsAsync(orgA, inactiveSupplierA.SupplierId));
+            Assert.False(await repo.SupplierExistsAsync(orgA, supplierB.SupplierId));
+            Assert.False(await repo.SupplierExistsAsync(orgA, Guid.NewGuid()));
+        }
+    }
+
+    [Fact]
+    public async Task VendorReturnRepository_RemoveLines_MarksLinesDeletedAndRemovesOnSaveChanges()
+    {
+        var (db, tenant) = CreateDb();
+        await using (db)
+        {
+            var orgId = Guid.NewGuid();
+            var supplierId = Guid.NewGuid();
+            var branchId = Guid.NewGuid();
+            var employeeId = Guid.NewGuid();
+            var poLineId = Guid.NewGuid();
+            var productId = Guid.NewGuid();
+            var batchId = Guid.NewGuid();
+            var locationId = Guid.NewGuid();
+            var now = DateTimeOffset.UtcNow;
+
+            var vr = VendorReturn.CreateDraft(orgId, supplierId, branchId, employeeId, "VR-REM-1", "DAMAGED", "vr-rem-1", createdAt: now);
+            var line1 = VendorReturnLine.Create(orgId, vr.VendorReturnId, branchId, poLineId, productId, batchId, locationId, 2m, "DAMAGED");
+            var line2 = VendorReturnLine.Create(orgId, vr.VendorReturnId, branchId, poLineId, productId, batchId, locationId, 3m, "EXPIRED");
+            vr.AddLine(line1);
+            vr.AddLine(line2);
+
+            tenant.AllowSystemBypass();
+            db.VendorReturns.Add(vr);
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            tenant.SetTenant(orgId);
+            var repo = new VendorReturnRepository(db);
+
+            var loaded = await repo.GetByIdForUpdateAsync(orgId, vr.VendorReturnId);
+            Assert.NotNull(loaded);
+            Assert.Equal(2, loaded.Lines.Count);
+
+            var oldLines = loaded.Lines.ToArray();
+            repo.RemoveLines(oldLines);
+            foreach (var oldLine in oldLines)
+            {
+                Assert.Equal(EntityState.Deleted, db.Entry(oldLine).State);
+            }
+
+            var replacementLine = VendorReturnLine.Create(orgId, loaded.VendorReturnId, branchId, poLineId, productId, batchId, locationId, 1m, "SHORT_EXPIRY");
+            loaded.UpdateDraftHeaderAndLines("SHORT_EXPIRY", "Replaced lines", [replacementLine]);
+
+            await db.SaveChangesAsync();
+            db.ChangeTracker.Clear();
+
+            var reloaded = await repo.GetByIdForUpdateAsync(orgId, vr.VendorReturnId);
+            Assert.NotNull(reloaded);
+            var persistedLine = Assert.Single(reloaded.Lines);
+            Assert.Equal(replacementLine.VendorReturnLineId, persistedLine.VendorReturnLineId);
+            Assert.Equal(1m, persistedLine.QuantityBase);
+            Assert.Equal("SHORT_EXPIRY", persistedLine.ReasonCode);
         }
     }
 }
