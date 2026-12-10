@@ -128,7 +128,17 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/local-node/status", "get"),
         ("/api/v1/local-node/activate", "post"),
         ("/api/v1/local-node/sync-now", "post"),
-        ("/api/v1/local-node/reset", "post")
+        ("/api/v1/local-node/reset", "post"),
+
+        // Stage 3 Purchasing Receiving & Vendor Returns (8)
+        ("/api/v1/purchase-orders/{id}/receive", "post"),
+        ("/api/v1/purchase-orders/{id}/cancel-remaining", "post"),
+        ("/api/v1/vendor-returns", "get"),
+        ("/api/v1/vendor-returns/{id}", "get"),
+        ("/api/v1/vendor-returns", "post"),
+        ("/api/v1/vendor-returns/{id}", "patch"),
+        ("/api/v1/vendor-returns/{id}/cancel", "post"),
+        ("/api/v1/vendor-returns/{id}/post", "post")
     ];
 
     private readonly WebApplicationFactory<PharmacyERP.Api.Program> _factory;
