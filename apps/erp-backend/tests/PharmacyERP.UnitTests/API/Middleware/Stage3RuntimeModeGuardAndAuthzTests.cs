@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using PharmacyERP.Api;
 using PharmacyERP.Api.Auth;
 using PharmacyERP.Api.Controllers;
@@ -292,9 +293,37 @@ public sealed class Stage3RuntimeModeGuardAndAuthzTests
         Assert.NotNull(controllerType.GetCustomAttribute<ApiControllerAttribute>());
         Assert.Equal("api/v1/purchase-orders", controllerType.GetCustomAttribute<RouteAttribute>()?.Template);
         Assert.NotNull(controllerType.GetCustomAttribute<AuthorizeAttribute>());
-        Assert.Empty(controllerType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+        // Wave 0 shell protection: Assert.Empty(methods) was replaced for Wave 2 partial controller
+        // composition (EH3-07 Receiving + YA3-07 Orders) so partial actions can be added across files
+        // while still enforcing a single parameterless constructor, valid HTTP action attributes, and
+        // [FromServices] injection for all application services and ICurrentUser.
         var ctor = Assert.Single(controllerType.GetConstructors());
         Assert.Empty(ctor.GetParameters());
+
+        var declaredMethods = controllerType.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly);
+        foreach (var method in declaredMethods)
+        {
+            Assert.False(
+                method.IsSpecialName,
+                $"Unexpected public property or special method '{method.Name}' on PurchaseOrdersController.");
+
+            var httpAttributes = method.GetCustomAttributes<HttpMethodAttribute>(inherit: false).ToArray();
+            Assert.NotEmpty(httpAttributes);
+
+            foreach (var parameter in method.GetParameters())
+            {
+                var isInjectedService =
+                    parameter.ParameterType == typeof(ICurrentUser)
+                    || (parameter.ParameterType.IsInterface
+                        && parameter.ParameterType.Namespace?.StartsWith("PharmacyERP.", StringComparison.Ordinal) == true);
+
+                if (isInjectedService)
+                {
+                    Assert.NotNull(parameter.GetCustomAttribute<FromServicesAttribute>());
+                }
+            }
+        }
     }
 
     // =========================================================================

@@ -885,5 +885,3 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Request (`PostVendorReturnRequest`):** optional `idempotency_key`.
 - **Response (`200 OK`):** `VendorReturnDto` (with `status: "POSTED"` and linked `VENDOR_RETURN_OUT` `inventory_txn`).
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
-
-
