@@ -115,6 +115,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
         await using var conn = new NpgsqlConnection(maintenanceConnStr);
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 120;
         cmd.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
         await cmd.ExecuteNonQueryAsync();
 
