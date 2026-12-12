@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Storage;
 using PharmacyERP.Application.Features.Purchasing.DTOs;
 using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
 
@@ -21,8 +22,37 @@ public sealed class SupplierRepository : ISupplierRepository
         ValidateIds(organizationId, supplierId);
         if (_context.Database.IsNpgsql())
         {
-            var rows = await _context.Suppliers.FromSqlInterpolated($@"SELECT * FROM purchasing.""SUPPLIER"" WHERE organization_id = {organizationId} AND supplier_id = {supplierId} FOR UPDATE").IgnoreQueryFilters().ToListAsync(ct);
-            return rows.SingleOrDefault();
+            // Keep raw SQL responsible only for acquiring the row lock. Loading the entity through
+            // FromSql("SELECT *") makes EF materialize the complex Address value object from a
+            // hand-written projection; a normal tracked query after the lock lets EF/Npgsql use
+            // the configured complex-property mapping and preserves change tracking for PATCH.
+            if (_context.Database.CurrentTransaction is null)
+            {
+                throw new InvalidOperationException("Supplier row locks require an active unit-of-work transaction.");
+            }
+
+            await using (var command = _context.Database.GetDbConnection().CreateCommand())
+            {
+                command.Transaction = _context.Database.CurrentTransaction.GetDbTransaction();
+                command.CommandText = "SELECT supplier_id FROM purchasing.\"SUPPLIER\" WHERE organization_id = @organizationId AND supplier_id = @supplierId FOR UPDATE;";
+                var organizationParameter = command.CreateParameter();
+                organizationParameter.ParameterName = "organizationId";
+                organizationParameter.Value = organizationId;
+                command.Parameters.Add(organizationParameter);
+                var supplierParameter = command.CreateParameter();
+                supplierParameter.ParameterName = "supplierId";
+                supplierParameter.Value = supplierId;
+                command.Parameters.Add(supplierParameter);
+
+                await using var reader = await command.ExecuteReaderAsync(ct);
+                if (!await reader.ReadAsync(ct))
+                {
+                    return null;
+                }
+            }
+
+            return await _context.Suppliers.AsTracking()
+                .SingleOrDefaultAsync(x => x.OrganizationId == organizationId && x.SupplierId == supplierId, ct);
         }
 
         return await _context.Suppliers.AsTracking().SingleOrDefaultAsync(x => x.OrganizationId == organizationId && x.SupplierId == supplierId, ct);
