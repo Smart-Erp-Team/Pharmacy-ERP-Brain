@@ -245,6 +245,8 @@ public static class SupplierAndPurchaseOrderValidators
 
         ValidatePagination(filter.Page, filter.PageSize, errors);
         ValidateDateRange(filter.FromDate, filter.ToDate, errors);
+        ValidateOptionalGuid(filter.BranchId, "branch_id", errors);
+        ValidateOptionalGuid(filter.SupplierId, "supplier_id", errors);
         return errors;
     }
 
@@ -255,7 +257,10 @@ public static class SupplierAndPurchaseOrderValidators
             return [new ApiErrorDetailDto("request", "Purchase order summary filter is required.")];
         }
 
-        return Array.Empty<ApiErrorDetailDto>();
+        var errors = new List<ApiErrorDetailDto>();
+        ValidateOptionalGuid(filter.BranchId, "branch_id", errors);
+        ValidateOptionalGuid(filter.SupplierId, "supplier_id", errors);
+        return errors;
     }
 
     private static void ValidateAddress(AddressDto? address, List<ApiErrorDetailDto> errors)
@@ -455,6 +460,14 @@ public static class SupplierAndPurchaseOrderValidators
         if (fromDate is DateOnly from && toDate is DateOnly to && from > to)
         {
             errors.Add(new ApiErrorDetailDto("from_date", "FromDate cannot be later than ToDate."));
+        }
+    }
+
+    private static void ValidateOptionalGuid(Guid? value, string field, List<ApiErrorDetailDto> errors)
+    {
+        if (value == Guid.Empty)
+        {
+            errors.Add(new ApiErrorDetailDto(field, "A non-empty identifier is required when this filter is supplied."));
         }
     }
 }
