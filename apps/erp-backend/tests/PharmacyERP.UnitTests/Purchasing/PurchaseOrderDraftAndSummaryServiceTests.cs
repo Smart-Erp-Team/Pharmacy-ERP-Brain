@@ -17,6 +17,8 @@ public sealed class PurchaseOrderDraftAndSummaryServiceTests
     private static readonly Guid BranchId = Guid.NewGuid();
     private static readonly Guid EmployeeId = Guid.NewGuid();
     private static readonly DateTimeOffset Now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    internal static DateTimeOffset LifecycleNow => Now;
+    internal static Address AddressForLifecycle() => Address().ToValueObject();
 
     [Fact]
     public async Task CreateDraft_AllocatesRoundingResidualToLargestPoLineId_AndUsesServerTotals()
@@ -151,10 +153,11 @@ public sealed class PurchaseOrderDraftAndSummaryServiceTests
         Assert.Equal(fixture.Organization.BaseCurrency, result.Value.CurrencyCode);
     }
 
-    private sealed class Fixture
+    internal sealed class Fixture
     {
         public Mock<IPurchaseOrderRepository> PurchaseOrders { get; } = new();
         public Mock<ISupplierRepository> Suppliers { get; } = new();
+        public Mock<ISupplierProductRepository> SupplierProducts { get; } = new();
         public Mock<IOrganizationRepository> Organizations { get; } = new();
         public Mock<IBranchRepository> Branches { get; } = new();
         public Mock<IProductRepository> Products { get; } = new();
@@ -202,7 +205,7 @@ public sealed class PurchaseOrderDraftAndSummaryServiceTests
                 It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new IdempotencyCheckResult<PurchaseOrderDto>());
             Idempotency.Setup(x => x.PersistResponseAsync("purchasing.po.update", It.IsAny<string>(), BranchId,
                 It.IsAny<object>(), It.IsAny<PurchaseOrderDto>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-            Service = new PurchaseOrderService(PurchaseOrders.Object, Suppliers.Object, Organizations.Object, Branches.Object,
+            Service = new PurchaseOrderService(PurchaseOrders.Object, Suppliers.Object, SupplierProducts.Object, Organizations.Object, Branches.Object,
                 Products.Object, ProductUoms.Object, UnitOfWork.Object, Tenant.Object, User.Object, Runtime.Object,
                 Clock.Object, Idempotency.Object, Outbox.Object, Audit.Object);
         }

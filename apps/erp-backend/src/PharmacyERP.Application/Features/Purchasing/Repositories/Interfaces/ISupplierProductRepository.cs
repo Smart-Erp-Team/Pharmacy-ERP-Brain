@@ -9,7 +9,7 @@ public interface ISupplierProductRepository
     Task<PagedResult<SupplierProductDto>> GetPagedBySupplierAsync(Guid organizationId, Guid supplierId, SupplierProductQueryFilter filter, CancellationToken ct = default);
     Task<IReadOnlyList<ProductSupplierOptionDto>> GetOptionsByProductAsync(Guid organizationId, Guid productId, CancellationToken ct = default);
     Task<bool> HasHistoricalPoReferenceAsync(Guid organizationId, Guid supplierId, Guid productId, CancellationToken ct = default);
-    Task UpsertLastPurchasedCostsAsync(Guid organizationId, IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)> lines, DateTimeOffset purchasedAt, CancellationToken ct = default);
+    Task UpsertLastPurchasedCostsAsync(Guid organizationId, Guid supplierId, IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)> lines, DateTimeOffset purchasedAt, CancellationToken ct = default);
     Task AddAsync(SupplierProduct entity, CancellationToken ct = default);
     void Remove(SupplierProduct entity);
 }

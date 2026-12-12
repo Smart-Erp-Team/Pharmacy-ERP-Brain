@@ -77,16 +77,17 @@ public sealed class SupplierProductRepository : ISupplierProductRepository
             && _context.PurchaseOrders.Any(order => order.OrganizationId == organizationId && order.PurchaseOrderId == line.PurchaseOrderId && order.SupplierId == supplierId), ct);
     }
 
-    public async Task UpsertLastPurchasedCostsAsync(Guid organizationId, IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)> lines, DateTimeOffset purchasedAt, CancellationToken ct = default)
+    public async Task UpsertLastPurchasedCostsAsync(Guid organizationId, Guid supplierId, IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)> lines, DateTimeOffset purchasedAt, CancellationToken ct = default)
     {
         if (organizationId == Guid.Empty) throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        if (supplierId == Guid.Empty) throw new ArgumentException("SupplierId cannot be empty.", nameof(supplierId));
         ArgumentNullException.ThrowIfNull(lines);
         var pairs = lines.Where(x => x.ProductId != Guid.Empty && x.ProductUomId != Guid.Empty)
             .GroupBy(x => (x.ProductId, x.ProductUomId)).Select(g => g.Last()).ToArray();
         if (pairs.Length == 0) return;
         var productIds = pairs.Select(x => x.ProductId).Distinct().ToArray();
         var uomIds = pairs.Select(x => x.ProductUomId).Distinct().ToArray();
-        var links = await _context.SupplierProducts.AsTracking().Where(x => x.OrganizationId == organizationId
+        var links = await _context.SupplierProducts.AsTracking().Where(x => x.OrganizationId == organizationId && x.SupplierId == supplierId
             && productIds.Contains(x.ProductId) && uomIds.Contains(x.DefaultProductUomId)).ToListAsync(ct);
         foreach (var link in links)
         {
