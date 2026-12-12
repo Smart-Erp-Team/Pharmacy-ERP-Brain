@@ -1,4 +1,4 @@
-"""The four database suites in brain_db/verification as pytest cases (BB-05 step 5). Hand-written.
+"""The five database suites in brain_db/verification as pytest cases (BB-05 step 5; branch grain, D-56). Hand-written.
 
 Each suite runs as its own process on a freshly migrated database, with the same superuser-free setup as the rest of
 the harness (BB_ADMIN_DSN creates its logins, BB_OWNER_DSN seeds in a tenant context). A case passes only if every
@@ -13,8 +13,8 @@ import pytest
 
 from harness import ROOT, env, fresh_database
 
-SUITES = {"decision_checks_2026-10-21.py": 20, "proposal_transition_checks.py": 69, "role_security_checks.py": 49,
-          "tenancy_rls_checks.py": 115}
+SUITES = {"branch_grain_checks.py": 49, "decision_checks_2026-10-21.py": 20, "proposal_transition_checks.py": 69,
+          "role_security_checks.py": 49, "tenancy_rls_checks.py": 115}
 
 
 @pytest.mark.parametrize("suite, expected", SUITES.items(), ids=list(SUITES))

@@ -195,6 +195,222 @@ public sealed record BootstrapLocationDto(
     DateTimeOffset UpdatedAt);
 
 /// <summary>
+/// Inventory batch (lot and expiry) snapshot delivered in <see cref="SyncBootstrapResponse"/>
+/// so newly activated BranchLocal nodes can sell, return, and track existing branch lots offline.
+/// </summary>
+public sealed record BootstrapInventoryBatchDto(
+    Guid BatchId,
+    Guid OrganizationId,
+    Guid ProductId,
+    string BatchNumber,
+    DateOnly? ManufacturedOn,
+    DateOnly? ExpiresOn,
+    BatchQualityStatus QualityStatus,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Branch-scoped stock balance snapshot delivered in <see cref="SyncBootstrapResponse"/>
+/// so newly activated BranchLocal nodes hydrate current Cloud stock balances instead of starting at zero.
+/// </summary>
+public sealed record BootstrapStockBalanceDto(
+    Guid OrganizationId,
+    Guid LocationId,
+    Guid BatchId,
+    decimal OnHandQtyBase,
+    decimal AverageUnitCost,
+    long RowVersion,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Historical sales order line snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesOrderLineDto(
+    Guid OrderLineId,
+    Guid OrganizationId,
+    Guid SalesOrderId,
+    Guid ProductId,
+    Guid ProductUomId,
+    decimal EnteredQty,
+    decimal ConversionSnapshot,
+    decimal QuantityBase,
+    decimal UnitPriceSnapshot,
+    decimal DiscountAmount,
+    decimal TaxRateSnapshot,
+    decimal TaxAmountSnapshot,
+    decimal LineTotal,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
+
+/// <summary>
+/// Branch-scoped historical sales order snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesOrderDto(
+    Guid SalesOrderId,
+    Guid OrganizationId,
+    Guid BranchId,
+    Guid CreatedByEmployeeId,
+    string OrderNo,
+    OrderChannel Channel,
+    SalesOrderStatus OrderStatus,
+    string CurrencyCode,
+    string IdempotencyKey,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? CompletedAt,
+    IReadOnlyList<BootstrapSalesOrderLineDto> Lines);
+
+/// <summary>
+/// Historical issued sales invoice line snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesInvoiceLineDto(
+    Guid InvoiceLineId,
+    Guid OrganizationId,
+    Guid InvoiceId,
+    Guid SourceOrderLineId,
+    Guid ProductId,
+    Guid ProductUomId,
+    decimal EnteredQty,
+    decimal ConversionSnapshot,
+    decimal QuantityBase,
+    decimal UnitPriceSnapshot,
+    decimal DiscountAmount,
+    decimal TaxRateSnapshot,
+    decimal TaxAmount,
+    decimal NetAmount,
+    decimal LineTotal,
+    decimal UnitCostSnapshot);
+
+/// <summary>
+/// Branch-scoped historical sales invoice snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesInvoiceDto(
+    Guid InvoiceId,
+    Guid OrganizationId,
+    Guid BranchId,
+    Guid SalesOrderId,
+    string InvoiceNo,
+    SalesInvoiceStatus Status,
+    string CurrencyCode,
+    decimal Subtotal,
+    decimal DiscountTotal,
+    decimal TaxTotal,
+    decimal GrandTotal,
+    decimal PaidAmount,
+    decimal RefundedAmount,
+    SalesPaymentStatus PaymentStatus,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<BootstrapSalesInvoiceLineDto> Lines);
+
+/// <summary>
+/// Branch-scoped historical sales payment snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesPaymentDto(
+    Guid PaymentId,
+    Guid OrganizationId,
+    Guid BranchId,
+    Guid InvoiceId,
+    Guid ReceivedByEmployeeId,
+    decimal AmountDue,
+    decimal CashTenderedAmount,
+    decimal ChangeAmount,
+    PaymentMethod Method,
+    string IdempotencyKey,
+    DateTimeOffset PaidAt,
+    string? Note);
+
+/// <summary>
+/// Historical sales return line snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesReturnLineDto(
+    Guid ReturnLineId,
+    Guid OrganizationId,
+    Guid ReturnId,
+    Guid InvoiceId,
+    Guid BranchId,
+    Guid InvoiceLineId,
+    Guid ProductId,
+    Guid BatchId,
+    Guid DestinationLocationId,
+    decimal QuantityBase,
+    decimal RefundAmount,
+    ReturnDisposition Disposition);
+
+/// <summary>
+/// Branch-scoped historical sales return snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesReturnDto(
+    Guid ReturnId,
+    Guid OrganizationId,
+    Guid InvoiceId,
+    Guid BranchId,
+    Guid ReceivedByEmployeeId,
+    Guid? ApprovedByEmployeeId,
+    string ReturnNo,
+    SalesReturnStatus Status,
+    string ReasonCode,
+    decimal RefundAmount,
+    SalesRefundStatus RefundStatus,
+    string IdempotencyKey,
+    DateTimeOffset ReceivedAt,
+    IReadOnlyList<BootstrapSalesReturnLineDto> Lines);
+
+/// <summary>
+/// Branch-scoped historical sales refund snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapSalesRefundDto(
+    Guid RefundId,
+    Guid OrganizationId,
+    Guid BranchId,
+    Guid SalesReturnId,
+    Guid InvoiceId,
+    Guid ProcessedByEmployeeId,
+    decimal Amount,
+    PaymentMethod Method,
+    string IdempotencyKey,
+    DateTimeOffset RefundedAt);
+
+/// <summary>
+/// Historical inventory ledger line snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapInventoryTxnLineDto(
+    Guid InventoryTxnLineId,
+    Guid OrganizationId,
+    Guid InventoryTxnId,
+    Guid BranchId,
+    Guid ProductId,
+    Guid LocationId,
+    Guid BatchId,
+    Guid ProductUomId,
+    decimal EnteredQty,
+    decimal ConversionSnapshot,
+    decimal QuantityDeltaBase,
+    decimal UnitCostBase,
+    Guid? SalesOrderLineId,
+    Guid? SalesReturnLineId);
+
+/// <summary>
+/// Branch-scoped historical inventory ledger transaction snapshot delivered in <see cref="SyncBootstrapResponse"/>.
+/// </summary>
+public sealed record BootstrapInventoryTxnDto(
+    Guid InventoryTxnId,
+    Guid OrganizationId,
+    Guid BranchId,
+    string TransactionNo,
+    InventoryTransactionType TransactionType,
+    InventoryTransactionStatus Status,
+    string? ReasonCode,
+    string? Note,
+    string IdempotencyKey,
+    Guid CreatedByEmployeeId,
+    Guid? ReversesInventoryTxnId,
+    Guid? SalesOrderId,
+    Guid? SalesReturnId,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset? PostedAt,
+    IReadOnlyList<BootstrapInventoryTxnLineDto> Lines);
+
+/// <summary>
 /// Branch sequence and Cloud pull cursor watermarks delivered in <see cref="SyncBootstrapResponse"/>.
 /// </summary>
 public sealed record SyncBootstrapCursorDto(
@@ -204,24 +420,82 @@ public sealed record SyncBootstrapCursorDto(
     string CloudHighWaterCursor);
 
 /// <summary>
-/// Enrolled branch master-data bootstrap snapshot (<c>GET /api/v1/sync/bootstrap</c>).
-/// Intentionally excludes stock balances, inventory batches, inventory transactions, and opening balances
-/// because BranchLocal owns local stock mutations and pushes them upstream.
+/// Enrolled branch full bootstrap snapshot (<c>GET /api/v1/sync/bootstrap</c>), delivering master data,
+/// branch locations, current branch inventory batches (<c>INVENTORY_BATCH</c>), current branch stock
+/// balances (<c>STOCK_BALANCE</c>), complete branch sales/returns/ledger history, and Cloud cursor
+/// watermarks so a fresh BranchLocal device can immediately operate offline with full branch history.
 /// </summary>
-public sealed record SyncBootstrapResponse(
-    Guid OrganizationId,
-    Guid BranchId,
-    OrganizationBootstrapDto Organization,
-    BranchBootstrapDto Branch,
-    IReadOnlyList<BootstrapEmployeeDto> Employees,
-    IReadOnlyList<BootstrapUserAccountDto> Users,
-    IReadOnlyList<BootstrapUserBranchAccessDto> UserBranchAccesses,
-    IReadOnlyList<BootstrapCategoryDto> Categories,
-    IReadOnlyList<BootstrapProductDto> Products,
-    IReadOnlyList<BootstrapProductUomDto> ProductUoms,
-    IReadOnlyList<BootstrapReorderRuleDto> ReorderRules,
-    IReadOnlyList<BootstrapLocationDto> Locations,
-    SyncBootstrapCursorDto Cursors);
+public sealed record SyncBootstrapResponse
+{
+    [JsonConstructor]
+    public SyncBootstrapResponse(
+        Guid OrganizationId,
+        Guid BranchId,
+        OrganizationBootstrapDto Organization,
+        BranchBootstrapDto Branch,
+        IReadOnlyList<BootstrapEmployeeDto> Employees,
+        IReadOnlyList<BootstrapUserAccountDto> Users,
+        IReadOnlyList<BootstrapUserBranchAccessDto> UserBranchAccesses,
+        IReadOnlyList<BootstrapCategoryDto> Categories,
+        IReadOnlyList<BootstrapProductDto> Products,
+        IReadOnlyList<BootstrapProductUomDto> ProductUoms,
+        IReadOnlyList<BootstrapReorderRuleDto> ReorderRules,
+        IReadOnlyList<BootstrapLocationDto> Locations,
+        SyncBootstrapCursorDto Cursors,
+        IReadOnlyList<BootstrapInventoryBatchDto>? InventoryBatches = null,
+        IReadOnlyList<BootstrapStockBalanceDto>? StockBalances = null,
+        IReadOnlyList<BootstrapSalesOrderDto>? SalesOrders = null,
+        IReadOnlyList<BootstrapSalesInvoiceDto>? SalesInvoices = null,
+        IReadOnlyList<BootstrapSalesPaymentDto>? SalesPayments = null,
+        IReadOnlyList<BootstrapSalesReturnDto>? SalesReturns = null,
+        IReadOnlyList<BootstrapSalesRefundDto>? SalesRefunds = null,
+        IReadOnlyList<BootstrapInventoryTxnDto>? InventoryTxns = null)
+    {
+        this.OrganizationId = OrganizationId;
+        this.BranchId = BranchId;
+        this.Organization = Organization;
+        this.Branch = Branch;
+        this.Employees = Employees;
+        this.Users = Users;
+        this.UserBranchAccesses = UserBranchAccesses;
+        this.Categories = Categories;
+        this.Products = Products;
+        this.ProductUoms = ProductUoms;
+        this.ReorderRules = ReorderRules;
+        this.Locations = Locations;
+        this.Cursors = Cursors;
+        this.InventoryBatches = InventoryBatches ?? Array.Empty<BootstrapInventoryBatchDto>();
+        this.StockBalances = StockBalances ?? Array.Empty<BootstrapStockBalanceDto>();
+        this.SalesOrders = SalesOrders ?? Array.Empty<BootstrapSalesOrderDto>();
+        this.SalesInvoices = SalesInvoices ?? Array.Empty<BootstrapSalesInvoiceDto>();
+        this.SalesPayments = SalesPayments ?? Array.Empty<BootstrapSalesPaymentDto>();
+        this.SalesReturns = SalesReturns ?? Array.Empty<BootstrapSalesReturnDto>();
+        this.SalesRefunds = SalesRefunds ?? Array.Empty<BootstrapSalesRefundDto>();
+        this.InventoryTxns = InventoryTxns ?? Array.Empty<BootstrapInventoryTxnDto>();
+    }
+
+    public Guid OrganizationId { get; init; }
+    public Guid BranchId { get; init; }
+    public OrganizationBootstrapDto Organization { get; init; }
+    public BranchBootstrapDto Branch { get; init; }
+    public IReadOnlyList<BootstrapEmployeeDto> Employees { get; init; }
+    public IReadOnlyList<BootstrapUserAccountDto> Users { get; init; }
+    public IReadOnlyList<BootstrapUserBranchAccessDto> UserBranchAccesses { get; init; }
+    public IReadOnlyList<BootstrapCategoryDto> Categories { get; init; }
+    public IReadOnlyList<BootstrapProductDto> Products { get; init; }
+    public IReadOnlyList<BootstrapProductUomDto> ProductUoms { get; init; }
+    public IReadOnlyList<BootstrapReorderRuleDto> ReorderRules { get; init; }
+    public IReadOnlyList<BootstrapLocationDto> Locations { get; init; }
+    public SyncBootstrapCursorDto Cursors { get; init; }
+    public IReadOnlyList<BootstrapInventoryBatchDto> InventoryBatches { get; init; }
+    public IReadOnlyList<BootstrapStockBalanceDto> StockBalances { get; init; }
+    public IReadOnlyList<BootstrapSalesOrderDto> SalesOrders { get; init; }
+    public IReadOnlyList<BootstrapSalesInvoiceDto> SalesInvoices { get; init; }
+    public IReadOnlyList<BootstrapSalesPaymentDto> SalesPayments { get; init; }
+    public IReadOnlyList<BootstrapSalesReturnDto> SalesReturns { get; init; }
+    public IReadOnlyList<BootstrapSalesRefundDto> SalesRefunds { get; init; }
+    public IReadOnlyList<BootstrapInventoryTxnDto> InventoryTxns { get; init; }
+}
 
 /// <summary>
 /// Single Cloud-originated master-data change event returned in <see cref="SyncChangesResponse"/>.

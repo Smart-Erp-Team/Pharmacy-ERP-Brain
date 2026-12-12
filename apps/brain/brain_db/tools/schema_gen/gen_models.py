@@ -66,9 +66,9 @@ def model_class(t):
     rels = []
     for fk in t.fks:
         if fk.rel and fk.ref != t.qname:
-            parent = BY_Q[fk.ref]
+            parent = FINAL_BY_Q[fk.ref]
             rels.append(f'    {fk.rel}: Optional["{parent.cls}"] = Relationship(sa_relationship_kwargs=RO)')
-    for other in ALL:
+    for other in FINAL:
         if other.scope == "FUTURE": continue
         for fk in other.fks:
             if fk.back and fk.ref == t.qname and fk.ref != other.qname:
@@ -118,9 +118,9 @@ DEFAULT_TENANT_ID = uuid.UUID("%s")  # MVP single seeded tenant (OD-23)
 
 def build_models():
     parts = [HEADER]
-    for t in ALL:
+    for t in FINAL:
         parts.append("\n\n" + model_class(t))
-    allnames = ", ".join(q(t.cls) for t in ALL)
+    allnames = ", ".join(q(t.cls) for t in FINAL)
     parts.append(f"\n\n__all__ = [{allnames}, \"DEFAULT_TENANT_ID\"]\n")
     return "".join(parts)
 

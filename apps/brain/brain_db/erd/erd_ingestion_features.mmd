@@ -48,6 +48,7 @@ erDiagram
     sales_fact {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date sales_date
         numeric units_sold
@@ -63,6 +64,7 @@ erDiagram
     }
     sales_day_coverage {
         uuid tenant_id PK
+        uuid branch_id PK
         date business_date PK
         text status
         text verified_via
@@ -84,6 +86,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
         smallint feature_set_version
@@ -114,6 +117,6 @@ erDiagram
         text compute_mode
         timestamptz inputs_max_updated_at
     }
-    sales_fact ||..o{ feature_daily : "logical product+date"
+    sales_fact ||..o{ feature_daily : "logical branch+product+date"
     calendar_day ||..o{ feature_daily : "logical date"
-    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing"
+    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing per branch"

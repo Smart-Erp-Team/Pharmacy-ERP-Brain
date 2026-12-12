@@ -199,7 +199,7 @@ forecast = Table(
           col("interval_coverage", "NUMERIC(4,3)", "Nominal coverage of [lower, upper], e.g. 0.800 for P10-P90.", null=True),
           col("feature_set_version", "SMALLINT", "Feature definition version used.", null=True),
           col("inputs_max_updated_at", "TIMESTAMPTZ", "max(sales_fact.updated_at) of the inputs (reproducibility fingerprint).", null=True),
-          col("quality_flags", "TEXT[]", "Data-quality flags, e.g. gap_filled, sparse_history, outlier_winsorised.", default="'{}'::text[]"),
+          col("quality_flags", "TEXT[]", "Data-quality flags, a subset of: cold_start, censored_by_stockout, incomplete_history, fallback_model, stale_inputs (forecast.schema.json).", default="'{}'::text[]"),
           col("factors", "JSONB", "Explainability factors[] (e.g. '7-day mean 22% above 28-day mean').", default=AJ, jsonb="array"),
           TRACE(), CREATED()],
     pk=["id"], fk_target=True,

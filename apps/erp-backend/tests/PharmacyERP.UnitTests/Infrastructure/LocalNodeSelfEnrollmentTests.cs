@@ -4,6 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using PharmacyERP.Api.Middleware;
 using PharmacyERP.Application.Features.Identity.DTOs;
+using PharmacyERP.Application.Features.Identity.Interfaces;
 using PharmacyERP.Infrastructure.Auth;
 using PharmacyERP.Infrastructure.BackgroundServices.Sync;
 using PharmacyERP.Infrastructure.Services.Context;
@@ -15,7 +16,8 @@ namespace PharmacyERP.UnitTests.Infrastructure;
 /// dynamic <see cref="RuntimeModeProvider"/> live refresh and static-config precedence,
 /// dynamic <see cref="CloudSyncHttpClient"/> / <see cref="BranchSyncBackgroundWorker"/> binding,
 /// <see cref="RuntimeModeGuardMiddleware"/> <c>/api/v1/local-node/*</c> enforcement,
-/// <see cref="LocalNodeActivationService"/> error mapping, and <see cref="JwksKeyProvider"/> PEM guard.
+/// <see cref="LocalNodeActivationService"/> error mapping &amp; Admin Production decommission reset,
+/// and <see cref="JwksKeyProvider"/> PEM guard.
 /// </summary>
 public sealed class LocalNodeSelfEnrollmentTests : IDisposable
 {
@@ -249,7 +251,7 @@ public sealed class LocalNodeSelfEnrollmentTests : IDisposable
     }
 
     [Fact]
-    public async Task LocalNodeActivationService_Maps401InvalidToken_UnreachableCloud409_Validation422_AndProductionReset404()
+    public async Task LocalNodeActivationService_Maps401InvalidToken_UnreachableCloud409_Validation422_AndUnauthorizedReset401()
     {
         var cloudClientMock = new Mock<ICloudSyncHttpClient>();
         var applierMock = new Mock<IBranchSyncApplier>();
@@ -323,11 +325,136 @@ public sealed class LocalNodeSelfEnrollmentTests : IDisposable
         Assert.Equal(ErrorCode.CONFLICT, unreachableResult.ErrorCode);
         Assert.Contains("http://localhost:5999", unreachableResult.ErrorMessage, StringComparison.Ordinal);
 
-        // 4. Reset outside Development returns 404 NOT_FOUND.
-        var prodResetResult = await service.ResetAsync();
-        Assert.False(prodResetResult.IsSuccess);
-        Assert.Equal(ErrorCode.NOT_FOUND, prodResetResult.ErrorCode);
+        // 4. Unauthenticated Reset returns 401 UNAUTHORIZED without clearing state.
+        var unauthResetResult = await service.ResetAsync();
+        Assert.False(unauthResetResult.IsSuccess);
+        Assert.Equal(ErrorCode.UNAUTHORIZED, unauthResetResult.ErrorCode);
         stateStoreMock.Verify(s => s.ClearAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task LocalNodeActivationService_ResetAsync_BlocksNonAdmin403_Cloud404_AndPurgesInProductionForAdmin()
+    {
+        var orgId = Guid.NewGuid();
+        var branchId = Guid.NewGuid();
+
+        var dbOptions = new DbContextOptionsBuilder<PharmacyDbContext>()
+            .UseInMemoryDatabase($"local_node_reset_prod_{Guid.NewGuid():N}")
+            .Options;
+        var tenantContext = new TenantContext();
+        tenantContext.SetTenant(orgId);
+        await using var dbContext = new PharmacyDbContext(dbOptions, tenantContext);
+
+        // Seed minimal local data (Organization, Branch, Employee, UserAccount, Location, Batch, StockBalance).
+        var addr = new Address("10 Tahrir St", null, "Cairo", "Cairo", "11511", "EG");
+        var org = Organization.Create("ORG-RST", "Reset Org", "EGP", "Africa/Cairo", addr);
+        typeof(Organization).GetProperty(nameof(Organization.OrganizationId))!.SetValue(org, orgId);
+        var branch = Branch.Create(orgId, "BR-RST", "Reset Branch", addr);
+        typeof(Branch).GetProperty(nameof(Branch.BranchId))!.SetValue(branch, branchId);
+        var emp = Employee.Create(orgId, branchId, "EMP-1", "Admin User", "a@b.c", "0100", "Admin", addr, new DateOnly(2025, 1, 1));
+        var adminUser = UserAccount.Create(orgId, emp.EmployeeId, "admin", "HASH", UserRole.Admin, BranchScope.ALL);
+        var loc = InventoryLocation.CreateDefaultSellable(orgId, branchId, FixedNow);
+        var batch = InventoryBatch.CreateNonLotSystemBatch(orgId, Guid.NewGuid(), FixedNow);
+        var stock = StockBalance.CreateInitial(orgId, loc.LocationId, batch.BatchId, 50m, 4.50m, FixedNow);
+
+        dbContext.Organizations.Add(org);
+        dbContext.Branches.Add(branch);
+        dbContext.Employees.Add(emp);
+        dbContext.UserAccounts.Add(adminUser);
+        dbContext.InventoryLocations.Add(loc);
+        dbContext.InventoryBatches.Add(batch);
+        dbContext.StockBalances.Add(stock);
+        await dbContext.SaveChangesAsync();
+
+        var uowMock = new Mock<IUnitOfWork>();
+        uowMock.Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken ct) => dbContext.SaveChangesAsync(ct));
+        uowMock.Setup(u => u.CommitTransactionAsync(It.IsAny<CancellationToken>()))
+            .Returns(async (CancellationToken ct) => await dbContext.SaveChangesAsync(ct));
+
+        var stateStoreMock = new Mock<IBranchNodeStateStore>();
+        var runnerMock = new Mock<IBranchSyncCycleRunner>();
+        var stampValidatorMock = new Mock<IUserSecurityStampValidator>();
+        var clockMock = new Mock<IDateTimeProvider>();
+        clockMock.SetupGet(c => c.UtcNow).Returns(FixedNow);
+
+        var prodEnvMock = new Mock<IHostEnvironment>();
+        prodEnvMock.SetupGet(e => e.EnvironmentName).Returns(Environments.Production);
+
+        // 1. Cloud runtime -> 404 NOT_FOUND.
+        var cloudRuntime = new Mock<IRuntimeModeProvider>();
+        cloudRuntime.SetupGet(r => r.CurrentMode).Returns(ErpRuntimeMode.Cloud);
+        var adminUserMock = new Mock<ICurrentUser>();
+        adminUserMock.SetupGet(u => u.IsAuthenticated).Returns(true);
+        adminUserMock.SetupGet(u => u.Role).Returns(nameof(UserRole.Admin));
+        adminUserMock.SetupGet(u => u.OrganizationId).Returns(orgId);
+        adminUserMock.Setup(u => u.CanAccessBranch(branchId)).Returns(true);
+
+        var cloudService = new LocalNodeActivationService(
+            cloudRuntime.Object, stateStoreMock.Object, Mock.Of<ICloudSyncHttpClient>(),
+            Mock.Of<IBranchSyncApplier>(), runnerMock.Object, dbContext, uowMock.Object,
+            tenantContext, adminUserMock.Object, clockMock.Object,
+            Options.Create(new BranchSyncWorkerOptions()), prodEnvMock.Object,
+            Mock.Of<ILogger<LocalNodeActivationService>>(), stampValidatorMock.Object);
+
+        var cloudResult = await cloudService.ResetAsync();
+        Assert.False(cloudResult.IsSuccess);
+        Assert.Equal(ErrorCode.NOT_FOUND, cloudResult.ErrorCode);
+
+        // 2. Non-Admin (Pharmacist) on BranchLocal -> 403 FORBIDDEN without touching DB or state file.
+        var branchRuntime = new Mock<IRuntimeModeProvider>();
+        branchRuntime.SetupGet(r => r.CurrentMode).Returns(ErpRuntimeMode.BranchLocal);
+        branchRuntime.SetupGet(r => r.IsEnrolled).Returns(true);
+        branchRuntime.SetupGet(r => r.EnrolledOrganizationId).Returns(orgId);
+        branchRuntime.SetupGet(r => r.EnrolledBranchId).Returns(branchId);
+
+        var pharmacistMock = new Mock<ICurrentUser>();
+        pharmacistMock.SetupGet(u => u.IsAuthenticated).Returns(true);
+        pharmacistMock.SetupGet(u => u.Role).Returns(nameof(UserRole.Pharmacist));
+        pharmacistMock.SetupGet(u => u.OrganizationId).Returns(orgId);
+        pharmacistMock.Setup(u => u.CanAccessBranch(branchId)).Returns(true);
+
+        var pharmacistService = new LocalNodeActivationService(
+            branchRuntime.Object, stateStoreMock.Object, Mock.Of<ICloudSyncHttpClient>(),
+            Mock.Of<IBranchSyncApplier>(), runnerMock.Object, dbContext, uowMock.Object,
+            tenantContext, pharmacistMock.Object, clockMock.Object,
+            Options.Create(new BranchSyncWorkerOptions()), prodEnvMock.Object,
+            Mock.Of<ILogger<LocalNodeActivationService>>(), stampValidatorMock.Object);
+
+        var forbiddenResult = await pharmacistService.ResetAsync();
+        Assert.False(forbiddenResult.IsSuccess);
+        Assert.Equal(ErrorCode.FORBIDDEN, forbiddenResult.ErrorCode);
+        Assert.Equal(1, await dbContext.StockBalances.IgnoreQueryFilters().CountAsync());
+
+        // 3. Admin in Production with 0 pending outbox -> purges local tables, invalidates stamps, clears binding.
+        var isEnrolled = true;
+        branchRuntime.SetupGet(r => r.IsEnrolled).Returns(() => isEnrolled);
+        branchRuntime.Setup(r => r.RefreshFromStore()).Callback(() => isEnrolled = false);
+
+        var adminService = new LocalNodeActivationService(
+            branchRuntime.Object, stateStoreMock.Object, Mock.Of<ICloudSyncHttpClient>(),
+            Mock.Of<IBranchSyncApplier>(), runnerMock.Object, dbContext, uowMock.Object,
+            tenantContext, adminUserMock.Object, clockMock.Object,
+            Options.Create(new BranchSyncWorkerOptions()), prodEnvMock.Object,
+            Mock.Of<ILogger<LocalNodeActivationService>>(), stampValidatorMock.Object);
+
+        var resetResult = await adminService.ResetAsync();
+
+        Assert.True(resetResult.IsSuccess);
+        Assert.NotNull(resetResult.Value);
+        Assert.True(resetResult.Value!.Reset);
+        Assert.False(resetResult.Value.IsEnrolled);
+        Assert.True(resetResult.Value.LocalDataCleared);
+        Assert.Equal(0, resetResult.Value.SyncedOperationsCount);
+
+        Assert.Equal(0, await dbContext.Organizations.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(0, await dbContext.Branches.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(0, await dbContext.StockBalances.IgnoreQueryFilters().CountAsync());
+        Assert.Equal(0, await dbContext.InventoryBatches.IgnoreQueryFilters().CountAsync());
+        stateStoreMock.Verify(s => s.ClearAsync(It.IsAny<CancellationToken>()), Times.Once);
+        runnerMock.Verify(r => r.ResetInMemoryState(), Times.Once);
+        runnerMock.Verify(r => r.RunSyncCycleNowAsync(It.IsAny<CancellationToken>()), Times.Never);
+        stampValidatorMock.Verify(v => v.Invalidate(orgId, adminUser.UserId), Times.Once);
     }
 
     [Fact]

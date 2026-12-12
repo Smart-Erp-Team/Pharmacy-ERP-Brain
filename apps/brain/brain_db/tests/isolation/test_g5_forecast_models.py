@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from brain.db.session import unit_of_work
-from harness import A, B, DAY, H, MODEL_VERSION, P, ctx, snapshot
+from harness import A, B, BRANCH, DAY, H, MODEL_VERSION, P, ctx, snapshot
 
 
 def test_each_tenants_forecasts_reference_only_its_own_models(world, engine_for):
@@ -23,8 +23,8 @@ def test_each_tenants_forecasts_reference_only_its_own_models(world, engine_for)
 
 
 @pytest.mark.parametrize("what, sql, constraint", [
-    ("forecast of A on B's model", "INSERT INTO intel.forecast (tenant_id, product_id, model_id, job_run_id, origin_date, horizon_days, "
-     "trigger, forecast_confidence, history_days) VALUES (:a, :p, :b_model, :j, :d, 7, 'nightly', 'low', 1)", "fk_forecast__model_registry"),
+    ("forecast of A on B's model", "INSERT INTO intel.forecast (tenant_id, branch_id, product_id, model_id, job_run_id, origin_date, "
+     "horizon_days, trigger, forecast_confidence, history_days) VALUES (:a, :br, :p, :b_model, :j, :d, 7, 'nightly', 'low', 1)", "fk_forecast__model_registry"),
     ("A's product model on B's shared artifact", "INSERT INTO intel.model_registry (tenant_id, product_id, scope, shared_model_id, "
      "model_family, model_version, training_run_id, trained_at) VALUES (:a, :p, 'product', :b_model, 'lightgbm', 'x-cross', :a_run, now())",
      "fk_model_registry__shared_model"),
@@ -35,7 +35,7 @@ def test_each_tenants_forecasts_reference_only_its_own_models(world, engine_for)
 ])
 def test_cross_tenant_references_are_refused_by_composite_keys(world, engine_for, what, sql, constraint):
     before = snapshot(B)
-    params = {"a": A, "p": P, "d": DAY, "j": uuid4(), "b_model": world[B]["model"], "b_forecast": world[B]["forecast"],
+    params = {"a": A, "br": BRANCH, "p": P, "d": DAY, "j": uuid4(), "b_model": world[B]["model"], "b_forecast": world[B]["forecast"],
               "b_run": world[B]["training_run"], "a_run": world[A]["training_run"]}
     with pytest.raises(IntegrityError, match=constraint):
         with unit_of_work(engine_for("brain_worker"), ctx(A)) as s:

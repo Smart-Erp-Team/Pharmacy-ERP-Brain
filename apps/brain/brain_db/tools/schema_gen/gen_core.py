@@ -1,16 +1,46 @@
-import re, json, collections
+import re, json, collections, copy, dataclasses
 from spec_lib import *
 from spec_ingest import TABLES_INGEST
 from spec_intel import TABLES_INTEL
 from spec_agent import TABLES_AGENT, TABLES_FUTURE
 from spec_tenancy import TABLES_TENANCY
 import spec_privileges as PRIV
+import spec_branch_grain as BG
 
 ALL_BASE = TABLES_INGEST + TABLES_INTEL + TABLES_AGENT     # MVP + SHOULD, migrations 0002-0006
 ALL = ALL_BASE + TABLES_TENANCY                            # + tenant registry, migration 0007 (N-01)
 RUNTIME_ROLES = ["brain_app", "brain_worker", "brain_retention", "brain_readonly", "brain_provisioner"]
 BY_Q = {t.qname: t for t in ALL + TABLES_FUTURE}
 BY_CLS = {t.cls: t for t in ALL + TABLES_FUTURE}
+
+# ---------- branch grain (D-56, migration 0009) --------------------------------------
+def _with_branch(t):
+    n = copy.deepcopy(t)
+    at = [c.name for c in n.cols].index("tenant_id") + 1
+    n.cols.insert(at, Col(**BG.BRANCH_COL))
+    n.pk = list(BG.KEY_REWRITES.get(f"pk_{n.name}", n.pk))
+    n.uniques = [(name, list(BG.KEY_REWRITES.get(name, cols))) for name, cols in n.uniques]
+    for i in n.idxs:
+        i.cols = list(BG.INDEX_REWRITES.get(i.name, i.cols))
+    n.checks = [(name, BG.CHECK_REWRITES.get(name, e)) for name, e in n.checks]
+    for field_name, value in BG.TEXT[n.qname].items():
+        setattr(n, field_name, value)
+    if n.example:
+        ex = {}
+        for k, v in n.example.items():
+            ex[k] = v
+            if k == "tenant_id": ex["branch_id"] = BG.EXAMPLE_BRANCH
+        n.example = ex
+    return n
+
+def apply_branch_grain(tables):
+    """The tables as they stand after 0009: the frozen definitions with the branch-grain delta applied to copies."""
+    return [_with_branch(t) if t.qname in BG.TABLES else t for t in tables]
+
+FINAL = apply_branch_grain(ALL)                              # schema after 0009: models, docs and ERDs describe it
+FINAL_BY_Q = {t.qname: t for t in FINAL + TABLES_FUTURE}
+FINAL_INGEST = apply_branch_grain(TABLES_INGEST)
+FINAL_INTEL = apply_branch_grain(TABLES_INTEL)
 
 # ---------- derived constraint sets -------------------------------------------------
 def auto_uniques(t):
@@ -37,6 +67,52 @@ def is_self(t, fk): return fk.ref == t.qname
 
 # ---------- validation --------------------------------------------------------------
 def validate():
+    """Both the frozen definitions (0002-0008) and the final ones (after 0009), plus the shape of the 0009 delta."""
+    return _validate(ALL, BY_Q) + [f"after 0009: {e}" for e in _validate(FINAL, FINAL_BY_Q)] + branch_grain_delta_errors()
+
+BG_TEXT_FIELDS = {"purpose", "access", "migration", "example"}
+
+def branch_grain_delta_errors():
+    """0009 may only add branch_id, rewrite the listed keys, indexes and the one check, and change table text."""
+    errs = []
+    frozen = {t.qname: t for t in ALL}
+    for q in BG.TABLES:
+        if q not in frozen: errs.append(f"0009: unknown table {q}")
+    used = set()
+    for t in FINAL:
+        f = frozen[t.qname]
+        if t.qname not in BG.TABLES:
+            if t is not f: errs.append(f"0009: {t.qname} changed but is not a branch-grain table")
+            continue
+        names = [c.name for c in f.cols]
+        at = names.index("tenant_id") + 1
+        if [c.name for c in t.cols] != names[:at] + ["branch_id"] + names[at:]:
+            errs.append(f"0009: {t.qname} columns differ by more than branch_id")
+        if [c for c in t.cols if c.name != "branch_id"] != f.cols: errs.append(f"0009: {t.qname} changes an existing column")
+        if t.pk != f.pk:
+            used.add(f"pk_{t.name}")
+            if f"pk_{t.name}" not in BG.KEY_REWRITES: errs.append(f"0009: {t.qname} primary key changed without a rewrite")
+        for (n1, c1), (n2, c2) in zip(t.uniques, f.uniques):
+            if n1 != n2: errs.append(f"0009: {t.qname} unique renamed {n2} -> {n1}")
+            if c1 != c2: used.add(n1)
+        for a, b in zip(t.idxs, f.idxs):
+            if (a.name, a.unique, a.where) != (b.name, b.unique, b.where): errs.append(f"0009: {t.qname} index {b.name} changed beyond its columns")
+            if a.cols != b.cols: used.add(a.name)
+        for (n1, e1), (n2, e2) in zip(t.checks, f.checks):
+            if n1 != n2: errs.append(f"0009: {t.qname} check renamed {n2} -> {n1}")
+            if e1 != e2: used.add(n1)
+        if (len(t.uniques), len(t.idxs), len(t.checks)) != (len(f.uniques), len(f.idxs), len(f.checks)):
+            errs.append(f"0009: {t.qname} adds or removes a key, index or check")
+        for fd in dataclasses.fields(f):
+            if fd.name in BG_TEXT_FIELDS | {"cols", "pk", "uniques", "idxs", "checks"}: continue
+            if getattr(t, fd.name) != getattr(f, fd.name): errs.append(f"0009: {t.qname} changes {fd.name}")
+        if "branch_id" not in t.pk and not any("branch_id" in c for _, c in t.uniques) and not any("branch_id" in i.cols for i in t.idxs if i.unique):
+            errs.append(f"0009: {t.qname} has no key that contains branch_id")
+    for n in set(BG.KEY_REWRITES) | set(BG.INDEX_REWRITES) | set(BG.CHECK_REWRITES):
+        if n not in used: errs.append(f"0009: rewrite {n} matches nothing that changes")
+    return errs
+
+def _validate(ALL, BY_Q):
     errs = []
     for t in ALL:
         if t.scope == "FUTURE": continue
@@ -553,6 +629,111 @@ def least_privilege_down_sql():
             L.extend(stmts)
     return "\n".join(L) + "\n"
 
+BG_UP_ERROR = "0009_branch_grain: tables hold rows, re-ingest after upgrading (no branch is inferred, D-56): "
+
+def _bg_pairs():
+    """(frozen, final) for the seven branch-grain tables, in migration order."""
+    return [(BY_Q[q], FINAL_BY_Q[q]) for q in BG.TABLES]
+
+def _bg_changes(old, new):
+    """Objects whose definition differs between two versions of a table: (kind, name, old def, new def)."""
+    out = []
+    if old.pk != new.pk:
+        out.append(("pk", f"pk_{old.name}", old.pk, new.pk))
+    for (n, c_old), (_, c_new) in zip(old.uniques, new.uniques):
+        if c_old != c_new: out.append(("unique", n, c_old, c_new))
+    for i_old, i_new in zip(old.idxs, new.idxs):
+        if i_old.cols != i_new.cols: out.append(("index", i_old.name, i_old, i_new))
+    for (n, e_old), (_, e_new) in zip(old.checks, new.checks):
+        if e_old != e_new: out.append(("check", n, e_old, e_new))
+    return out
+
+def _bg_drop(t, kind, name):
+    if kind == "index": return f"DROP INDEX {t.schema}.{name};"
+    return f"ALTER TABLE {t.qname} DROP CONSTRAINT {name};"
+
+def _bg_create(t, kind, name, d):
+    if kind == "pk": return f"ALTER TABLE {t.qname} ADD CONSTRAINT {name} PRIMARY KEY ({', '.join(d)});"
+    if kind == "unique": return f"ALTER TABLE {t.qname} ADD CONSTRAINT {name} UNIQUE ({', '.join(d)});"
+    if kind == "check": return f"ALTER TABLE {t.qname} ADD CONSTRAINT {name} CHECK ({d});"
+    u = "UNIQUE " if d.unique else ""
+    w = f" WHERE {d.where}" if d.where else ""
+    return f"CREATE {u}INDEX {name} ON {t.qname} ({', '.join(d.cols)}){w};"
+
+def _bg_force(on):
+    return [f"ALTER TABLE {q} {'' if on else 'NO '}FORCE ROW LEVEL SECURITY;" for q in BG.TABLES]
+
+def branch_grain_sql():
+    """0009 up (D-56): branch_id on the seven tables, keys and indexes per branch, the reorder-rule type. Generated as
+    the difference between the frozen definitions (0002/0003) and spec_branch_grain.py; policies, grants and triggers
+    are untouched (the generic guard trigger already freezes the new column)."""
+    L = ["-- 0009_branch_grain (D-56): branch is the base grain of sales, coverage, features, forecasts, anomalies, risk",
+         "-- and recommendations. Additive: 0001-0008 unchanged. branch_id is the ERP branch id (no table, no foreign key).",
+         "-- Refuses to run while any of the seven tables holds rows: no branch is inferred; re-ingest after upgrading.",
+         "-- FORCE row-level security also binds the owner, so it is lifted for the emptiness check and restored at once;",
+         "-- a refusal rolls back the whole revision.",
+         "DO $do$",
+         "DECLARE nonempty text[] := ARRAY[]::text[];",
+         "BEGIN"]
+    L += ["  " + x for x in _bg_force(False)]
+    L += [f"  IF EXISTS (SELECT 1 FROM {q}) THEN nonempty := nonempty || '{q}'::text; END IF;" for q in BG.TABLES]
+    L += ["  " + x for x in _bg_force(True)]
+    L += ["  IF cardinality(nonempty) > 0 THEN",
+          f"    RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = '{BG_UP_ERROR}' || array_to_string(nonempty, ', ');",
+          "  END IF;",
+          "END $do$;"]
+    for old, new in _bg_pairs():
+        L.append(f"\n-- ---- {new.qname} ----")
+        ch = _bg_changes(old, new)
+        L += [_bg_drop(old, k, n) for k, n, _, _ in ch]
+        c = next(c for c in new.cols if c.name == "branch_id")
+        L.append(f"ALTER TABLE {new.qname} ADD COLUMN {col_ddl(c).strip()};")
+        L.append(f"COMMENT ON COLUMN {new.qname}.branch_id IS '{esc(c.desc)}';")
+        L += [_bg_create(new, k, n, d) for k, n, _, d in ch]
+        L.append(f"COMMENT ON TABLE {new.qname} IS '{esc(new.purpose)}';")
+    return "\n".join(L) + "\n"
+
+def _bg_unique_old_keys(old, new):
+    """The 0008 unique keys that 0009 widened: (name, columns, partial predicate)."""
+    out = []
+    for k, n, d_old, _ in _bg_changes(old, new):
+        if k in ("pk", "unique"): out.append((n, d_old, None))
+        elif k == "index" and d_old.unique: out.append((n, d_old.cols, d_old.where))
+    return out
+
+def branch_grain_down_sql():
+    """Reverse of 0009 (run after guard_destructive_downgrade). Refuses, changing nothing, when two branches would merge
+    under a 0008 key or a recommendation has a type the 0008 check rejects."""
+    L = ["-- 0009_branch_grain downgrade: back to the 0008 grain. Branch values are dropped; branches are never merged.",
+         *_bg_force(False),
+         "DO $do$ BEGIN"]
+    for old, new in _bg_pairs():
+        for n, cols, where in _bg_unique_old_keys(old, new):
+            w = f" WHERE {where}" if where else ""
+            msg = (f"0009_branch_grain downgrade: {old.qname} has rows of several branches under the 0008 key {n} "
+                   f"({', '.join(cols)}); downgrading would merge branches (D-56)")
+            L += [f"  IF EXISTS (SELECT 1 FROM {old.qname}{w} GROUP BY {', '.join(cols)} HAVING count(*) > 1) THEN",
+                  f"    RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = '{msg}';",
+                  "  END IF;"]
+        for k, n, e_old, e_new in _bg_changes(old, new):
+            if k != "check": continue
+            added = [v for v in re.findall(r"'([a-z_]+)'", e_new) if v not in re.findall(r"'([a-z_]+)'", e_old)]
+            msg = (f"0009_branch_grain downgrade: {old.qname} has rows of type {', '.join(added)}, which the 0008 check "
+                   f"{n} rejects; remove them first")
+            L += [f"  IF EXISTS (SELECT 1 FROM {old.qname} WHERE NOT ({e_old})) THEN",
+                  f"    RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = '{esc(msg)}';",
+                  "  END IF;"]
+    L.append("END $do$;")
+    for old, new in _bg_pairs():
+        L.append(f"\n-- ---- {old.qname} ----")
+        ch = _bg_changes(old, new)
+        L += [_bg_drop(new, k, n) for k, n, _, _ in ch]
+        L.append(f"ALTER TABLE {old.qname} DROP COLUMN branch_id;")
+        L += [_bg_create(old, k, n, d) for k, n, d, _ in ch]
+        L.append(f"COMMENT ON TABLE {old.qname} IS '{esc(old.purpose)}';")
+    L += ["", *_bg_force(True)]
+    return "\n".join(L) + "\n"
+
 def build_sql():
     sql = {}
     sql["0001_foundation.sql"] = FOUNDATION
@@ -573,6 +754,7 @@ def build_sql():
     sql["0006_optional_briefing.sql"] = body + "\n\n" + gr + "\n"
     sql["0007_tenancy_rls.sql"] = tenancy_sql()
     sql["0008_least_privilege.sql"] = least_privilege_sql()
+    sql["0009_branch_grain.sql"] = branch_grain_sql()
     fut = ["-- OPTIONAL / FUTURE ONLY: RAG. Not part of the MVP. Requires the pgvector extension.",
            "CREATE EXTENSION IF NOT EXISTS vector;", "CREATE SCHEMA IF NOT EXISTS rag;"]
     for t in TABLES_FUTURE:
@@ -580,13 +762,15 @@ def build_sql():
         fut.append(f"GRANT SELECT, INSERT, UPDATE, DELETE ON {t.qname} TO brain_app;\nGRANT USAGE ON SCHEMA rag TO brain_app, brain_readonly;")
     sql["optional_future_rag.sql"] = "\n".join(fut) + "\n"
     full = "\n".join([
-        "-- brain_db: complete MVP DDL (concatenation of migrations 0001-0005, optional 0006, 0007 tenancy/RLS, 0008 least privilege).",
+        "-- brain_db: complete MVP DDL (concatenation of migrations 0001-0005, optional 0006, 0007 tenancy/RLS, 0008 least privilege,",
+        "-- 0009 branch grain).",
         "-- Generated from the same schema definition as models.py. Execute as the migration owner role.",
         "-- Not executed by the author; review and test in a scratch database first.", ""] +
         [f"\n-- ==================== {k} ====================\n{v}" for k, v in sql.items() if k.startswith("000") and not k.endswith(".down.sql")])
     sql["brain_db_mvp.sql"] = full
     sql["0007_tenancy_rls.down.sql"] = tenancy_down_sql()
     sql["0008_least_privilege.down.sql"] = least_privilege_down_sql()
+    sql["0009_branch_grain.down.sql"] = branch_grain_down_sql()
     sql["bootstrap_roles.sql"] = bootstrap_roles_sql()
     sql["handover_ownership.sql"] = handover_ownership_sql()
     for k, v in sql.items():

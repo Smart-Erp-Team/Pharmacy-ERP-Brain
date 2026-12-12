@@ -36,7 +36,7 @@ Nothing was executed against a database, and no migration was run. The authoring
 
 `brain_db` stores **derived intelligence, normalized inputs, ML artifacts' metadata, agent state and audit/observability records**. It is not a second ERP. It never holds a copy of ERP inventory as a source of truth, and it is never read by the ERP.
 
-**Shape:** 25 mandatory tables, 1 optional (SHOULD) table and 1 future-only table, with 432 columns, 27 foreign keys, 201 CHECK constraints, 35 unique constraints/indexes, 43 secondary indexes, 41 triggers and 3 projection views. They are grouped into five PostgreSQL schemas by durability tier, because the guide itself separates "derived, rebuilt by backfill" from "AI records, important for audit, so backed up" (G§14.2):
+**Shape:** 25 mandatory tables, 1 optional (SHOULD) table and 1 future-only table, with 439 columns, 27 foreign keys, 201 CHECK constraints, 35 unique constraints/indexes, 43 secondary indexes, 41 triggers and 3 projection views. They are grouped into five PostgreSQL schemas by durability tier, because the guide itself separates "derived, rebuilt by backfill" from "AI records, important for audit, so backed up" (G§14.2):
 
 | Schema | Tier | Contents | Recovery |
 |---|---|---|---|
@@ -96,7 +96,7 @@ Nothing was executed against a database, and no migration was run. The authoring
 | Item | Source |
 |---|---|
 | ~~Redis stream `erp.events`; event envelope~~ **not used in the MVP (D-23)**; the Brain polls Canonical daily totals instead | G§3.5, §14.1 |
-| `FeatureStore.get_features(product_id, date)`; feature key `(tenant_id, product_id, date)`; `computed_at` | G§3.11, §14.2 |
+| `FeatureStore.get_features(branch_id, product_id, date)`; feature key `(tenant_id, branch_id, product_id, date)` (D-56); `computed_at` | G§3.11, §14.2 |
 | `ForecastEngine.predict(product_id)`, `AnomalyEngine.score(event)` | G§3.12, §15.1 |
 | `Forecast(product_id, model_version, horizon_days, predicted_demand, confidence_low, confidence_high, generated_at)` and key `tenant_id, product_id, model_version` | G§3.12, §14.2 |
 | `ModelRegistry(version, trained_at, metrics, artifact_path, status)`; inference reads the **latest validated** | G§3.28, §7.4 |
@@ -168,7 +168,7 @@ Status key: **S** source-defined; **S+** source-defined, detail added by this de
 | T16 | Dates normalised to UTC | G§3.10 | `sales_fact.sales_date` | Business date in tenant timezone; UTC for timestamps | OD-03 |
 | T17 | Missing days never silently zero; outliers marked not deleted | G§7.3 | `sales_day_coverage`; `feature_daily.y_status`, `is_outlier` | `zero_filled` vs `missing` | S+, RC-04 |
 | T18 | Features: lags, rolling, dow, month, holidays, seasons, `is_promotion` when available | G§3.11, §7.2 | `feat.feature_daily`, `feat.calendar_day` | Explicit typed columns; `is_promotion` always NULL in MVP | S |
-| T19 | `FeatureStore.get_features(product_id, date)`; key `(tenant, product, date)`; `computed_at` | G§3.11, §14.2 | `feature_daily` PK | Natural composite PK | S |
+| T19 | `FeatureStore.get_features(branch_id, product_id, date)`; key `(tenant, branch, product, date)` (D-56); `computed_at` | G§3.11, §14.2 | `feature_daily` PK | Natural composite PK | S |
 | T20 | Incremental recompute on events + nightly full; never full table per event | G§3.11 | `compute_mode`, `inputs_max_updated_at`, `sync_checkpoint` | Change detection via `sales_fact.updated_at` watermark | S+ |
 | T21 | Feature-table contract owned jointly (Ibrahim) | G§15.1, §3.11 | `contracts_jsonb.py` `FeatureVector` | Needs PR to `/contracts` with both owners | S, process |
 | T22 | `Forecast` fields and key `(tenant, product, model_version)` | G§3.12, §14.2 | `intel.forecast` + `forecast_point` | Extra keys: generation, origin, target date | S+, RC-06 |
@@ -285,19 +285,19 @@ Tier: R rebuildable, O operational state, H history-bearing derived, A audit-cri
 | `ingest.sync_checkpoint` | MVP | O | Watermark per (tenant, resource) for the short-interval sales poll (`updated_since`), the nightly reconcile and the intraday intelligence window. | Sales poller, nightly reconcile and intelligence window (single writer per resource, guarded by `pg_try_advisory_xact_lock(hashtext(tenant\|\|resource))`) |
 | `ingest.ingest_failure` | MVP | O | Record of a Canonical poll or read the Brain could not process after bounded retries. | Sales poller / canonical client (Ibrahim, D-02) |
 | `ingest.canonical_cache` | MVP | R | Local durable cache of validated Canonical JSON (Product, InventoryItem, Supplier, optionally PurchaseOrder) with `synced_at`. | Canonical client (Ibrahim, D-02) |
-| `ingest.sales_fact` | MVP | R | Daily sales per product (product x business day), copied from the polled Canonical `DailySalesTotal`. | Sales poller (every `sales_poll_interval_seconds`), nightly reconcile, manual backfill |
-| `ingest.sales_day_coverage` | MVP | O | Per tenant-day statement of whether Brain sales data for that day is authoritative. | Sales poller (inserts `open`), nightly reconcile and backfill (set `complete` or `gap`) |
+| `ingest.sales_fact` | MVP | R | Daily sales per branch and product (branch x product x business day), copied from the polled Canonical `DailySalesTotal`. | Sales poller (every `sales_poll_interval_seconds`), nightly reconcile, manual backfill |
+| `ingest.sales_day_coverage` | MVP | O | Per (tenant, branch, day) statement of whether that branch's Brain sales data for the day is authoritative. | Sales poller (inserts `open`), nightly reconcile and backfill (set `complete` or `gap`) |
 | `feat.calendar_day` | MVP | R | Known-in-advance calendar attributes (holiday, Ramadan, flu season) per tenant calendar. | Calendar seed script (Ibrahim, D-02); manual overrides by admin script |
-| `feat.feature_daily` | MVP | R | One wide, typed feature row per (tenant, product, day). | Feature pipeline (incremental for products whose sales_fact rows changed since the last poll; nightly full) |
+| `feat.feature_daily` | MVP | R | One wide, typed feature row per (tenant, branch, product, day). | Feature pipeline (incremental for products whose sales_fact rows changed since the last poll; nightly full) |
 | `intel.rule_config` | MVP | H | Immutable, versioned parameter sets for the deterministic engines (anomaly thresholds, risk margins, safety stock, forecast selection rules, platform settings such as business timezone and cache freshness). | Migrations (seed) and an admin script reviewed by the AI Lead (Ibrahim) |
 | `intel.training_run` | MVP | H | One execution of a training job (nightly end-of-day retrain, D-26; or on-demand). | Forecasting training job (Ibrahim) |
 | `intel.model_registry` | MVP | H | Registry of trained or fitted models/methods. | Forecasting/anomaly training (Ibrahim) |
 | `intel.model_evaluation` | MVP | H | Append-only evaluation results over time (backtests, weekly post-deployment predicted-vs-actual, golden-set precision/recall). | Evaluation harness / weekly evaluation job (Ibrahim, tooling help from Mahmoud) |
-| `intel.forecast` | MVP | H | Header of ONE forecast generation for one product by one model at one origin date. | Forecast inference (Ibrahim) |
+| `intel.forecast` | MVP | H | Header of ONE forecast generation for one branch and product by one model at one origin date. | Forecast inference (Ibrahim) |
 | `intel.forecast_point` | MVP | H | Daily predicted demand with confidence bounds for one forecast generation. | Forecast inference (Ibrahim) |
-| `intel.anomaly_event` | MVP | H | A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a product-day, with expected vs observed, score, severity, structured reasons and provenance. | Anomaly engine (Ibrahim); review fields by the Brain API on behalf of a user (SHOULD, OD-15) |
-| `intel.risk_assessment` | MVP | H | Deterministic risk result per product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used. | Risk engine (Ibrahim) |
-| `intel.recommendation` | MVP | H | Deterministic, structured suggestion derived from a risk (e.g. | Recommendation engine (Ibrahim) |
+| `intel.anomaly_event` | MVP | H | A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a branch, product and day, with expected vs observed, score, severity, structured reasons and provenance. | Anomaly engine (Ibrahim); review fields by the Brain API on behalf of a user (SHOULD, OD-15) |
+| `intel.risk_assessment` | MVP | H | Deterministic risk result per branch, product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used (D-52). | Risk engine (Ibrahim) |
+| `intel.recommendation` | MVP | H | Deterministic, structured suggestion derived from a risk for one branch and product, such as a reorder rule (`upsert_reorder_rule`, D-52). | Recommendation engine (Ibrahim) |
 | `intel.briefing` | SHOULD | H | Cached daily morning briefing (`Explanation` subtype report) built from existing risks and pending proposals. | Briefing job (Ibrahim) |
 | `audit.llm_usage` | MVP | A | One row per LLM layer call (and per cache hit that avoided a call): provider, model, prompt version, tokens, estimated cost, latency, outcome, trace. | LLM layer `llm/client.py` (Ibrahim) |
 | `audit.audit_log` | MVP | A | Brain audit trail: who proposed, approved/rejected, executed, which tool, which payload fingerprint, outcome, trace. | Audit writer `observability/audit.py` (Ibrahim) called by Approval Engine, Orchestrator, Registry |
@@ -408,7 +408,7 @@ Additive-first (expand, migrate, contract). Never edit an applied migration. Dat
 erDiagram
     ERP_CANONICAL_API ||--o{ INGESTION_STATE : "polled daily totals (watermark)"
     ERP_CANONICAL_API ||--o{ CANONICAL_CACHE : "validated payloads"
-    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by product+date"
+    INGESTION_STATE ||--o{ SALES_FACT : "absolute upsert by branch+product+date"
     SALES_FACT ||--o{ FEATURE_ROW : "feeds"
     CALENDAR ||--o{ FEATURE_ROW : "calendar features"
     TRAINING_RUN ||--o{ MODEL : "produces"
@@ -486,6 +486,7 @@ erDiagram
     sales_fact {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date sales_date
         numeric units_sold
@@ -501,6 +502,7 @@ erDiagram
     }
     sales_day_coverage {
         uuid tenant_id PK
+        uuid branch_id PK
         date business_date PK
         text status
         text verified_via
@@ -522,6 +524,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
         smallint feature_set_version
@@ -634,6 +637,7 @@ erDiagram
     forecast {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid model_id FK
         uuid job_run_id
@@ -664,6 +668,7 @@ erDiagram
     anomaly_event {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date observation_date
         text anomaly_type
@@ -692,6 +697,7 @@ erDiagram
     risk_assessment {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         text risk_type
@@ -720,6 +726,7 @@ erDiagram
     recommendation {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         uuid risk_assessment_id FK
@@ -948,9 +955,9 @@ erDiagram
     action_proposal ||--o{ action_approval : "proposal"
     action_approval ||--o{ action_execution : "approval"
     action_proposal ||--o{ action_execution : "proposal"
-    sales_fact ||..o{ feature_daily : "logical product+date"
+    sales_fact ||..o{ feature_daily : "logical branch+product+date"
     calendar_day ||..o{ feature_daily : "logical date"
-    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing"
+    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing per branch"
     llm_usage ||..o{ agent_action : "soft ref"
     llm_usage ||..o{ agent_message : "soft ref"
     agent_session ||..o{ llm_usage : "soft ref"
@@ -1009,6 +1016,7 @@ erDiagram
     sales_fact {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date sales_date
         numeric units_sold
@@ -1024,6 +1032,7 @@ erDiagram
     }
     sales_day_coverage {
         uuid tenant_id PK
+        uuid branch_id PK
         date business_date PK
         text status
         text verified_via
@@ -1045,6 +1054,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
         smallint feature_set_version
@@ -1075,9 +1085,9 @@ erDiagram
         text compute_mode
         timestamptz inputs_max_updated_at
     }
-    sales_fact ||..o{ feature_daily : "logical product+date"
+    sales_fact ||..o{ feature_daily : "logical branch+product+date"
     calendar_day ||..o{ feature_daily : "logical date"
-    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing"
+    sales_day_coverage ||..o{ feature_daily : "logical zero vs missing per branch"
 ```
 
 ### 8.4 Focused ERD - forecasting, anomaly, risk, recommendation
@@ -1166,6 +1176,7 @@ erDiagram
     forecast {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid model_id FK
         uuid job_run_id
@@ -1196,6 +1207,7 @@ erDiagram
     anomaly_event {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         date observation_date
         text anomaly_type
@@ -1224,6 +1236,7 @@ erDiagram
     risk_assessment {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         text risk_type
@@ -1252,6 +1265,7 @@ erDiagram
     recommendation {
         uuid id PK
         uuid tenant_id
+        uuid branch_id
         uuid product_id
         uuid supplier_id
         uuid risk_assessment_id FK
@@ -1276,6 +1290,7 @@ erDiagram
     }
     feature_daily {
         uuid tenant_id PK
+        uuid branch_id PK
         uuid product_id PK
         date feature_date PK
     }
@@ -1540,9 +1555,10 @@ All intra-brain FKs include `tenant_id` in both the child and parent column list
 | sales_fact, feature_daily, forecast, model_registry, anomaly_event, risk_assessment, recommendation | product_id | Canonical Product (ERP) | Canonical contract; existence checked lazily via canonical_cache | no FK - external identifier (OD-02) |
 | risk_assessment, recommendation | supplier_id | Canonical Supplier (ERP) | canonical_cache(entity_type='supplier') | no FK - external identifier (OD-04) |
 | canonical_cache | entity_id | Canonical entity id | Canonical API | no FK - cache key |
-| feature_daily | (tenant, product, feature_date) | sales_fact (tenant, product, sales_date) | Feature pipeline; tests T-FEAT-01, T-FEAT-02 | logical only - feature rows exist for zero/missing/future days with no sales_fact row |
+| sales_fact, sales_day_coverage, feature_daily, forecast, anomaly_event, risk_assessment, recommendation | branch_id | ERP branch (Canonical `branch_id`) | Canonical contract; not validated by the Brain (D-56) | no FK - external identifier; no Brain branch table (D-56) |
+| feature_daily | (tenant, branch, product, feature_date) | sales_fact (tenant, branch, product, sales_date) | Feature pipeline; tests T-FEAT-01, T-FEAT-02 | logical only - feature rows exist for zero/missing/future days with no sales_fact row |
 | feature_daily | feature_date | calendar_day.calendar_date | Feature pipeline | logical (copied attributes) |
-| feature_daily | y_status | sales_day_coverage.status | Feature pipeline | logical (zero vs missing rule) |
+| feature_daily | y_status | sales_day_coverage.status (same branch) | Feature pipeline | logical (zero vs missing rule, per branch) |
 | agent_message, agent_action, briefing | llm_usage_id | audit.llm_usage.id | Application | soft reference: usage rows outlive messages; no FK |
 | llm_usage | session_id | agent.agent_session.id | Application | soft reference: audit rows outlive sessions; no FK |
 | audit_log | subject_type + subject_id | any Brain object | Audit writer vocabulary | soft polymorphic reference; audit must outlive subjects |

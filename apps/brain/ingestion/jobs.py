@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Protocol
+from uuid import UUID
 
 from brain.ports import (
     CanonicalSource,
@@ -22,7 +23,10 @@ from brain.ports import (
 
 
 class SalesPageWriter(Protocol):
-    """Persists a page atomically with optional final checkpoint advancement."""
+    """Persists a page atomically with optional final checkpoint advancement.
+
+    Coverage is stated for every branch in ``branch_ids`` (D-56); a row of any other branch refuses the page.
+    """
 
     def persist_page(
         self,
@@ -30,6 +34,7 @@ class SalesPageWriter(Protocol):
         rows: tuple[DailySalesRow, ...],
         *,
         source_mode: str,
+        branch_ids: tuple[UUID, ...],
         final_watermark: datetime | None = None,
         incomplete_dates: tuple[date, ...] = (),
         rejected_rows: int = 0,
@@ -84,6 +89,9 @@ def _validate_page(page: SalesPage) -> None:
         raise IngestionJobError("invalid_coverage_range")
     if page.next_cursor == "":
         raise IngestionJobError("empty_next_cursor")
+    listed = set(page.branch_ids)
+    if any(row.branch_id not in listed for row in page.items):
+        raise IngestionJobError("row_branch_not_listed")
 
 
 class SalesIngestionJobs:
@@ -169,6 +177,8 @@ class SalesIngestionJobs:
         seen_cursors: set[str] = set()
         pages = rows_received = rows_changed = rejected = 0
         incomplete: set[date] = set()
+        # The final page states coverage (gaps, completion) for every branch any page of the run listed.
+        branches: dict[UUID, None] = {}
         final_watermark: datetime | None = None
         try:
             while True:
@@ -187,6 +197,7 @@ class SalesIngestionJobs:
                 rows_received += len(page.items)
                 rejected += page.rejected_rows
                 incomplete.update(page.incomplete_dates)
+                branches.update(dict.fromkeys(page.branch_ids))
                 page_watermark = _aware_utc(page.high_watermark, "high_watermark")
                 # Never decrease a watermark within a run.
                 if final_watermark is None or page_watermark > final_watermark:
@@ -196,6 +207,7 @@ class SalesIngestionJobs:
                     ctx,
                     tuple(page.items),
                     source_mode=mode,
+                    branch_ids=tuple(branches) if is_last else tuple(page.branch_ids),
                     final_watermark=final_watermark if (is_last and advance_watermark) else None,
                     incomplete_dates=tuple(
                         sorted(incomplete if is_last else set(page.incomplete_dates))

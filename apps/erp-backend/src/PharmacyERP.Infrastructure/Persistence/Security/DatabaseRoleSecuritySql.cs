@@ -131,6 +131,11 @@ BEGIN
         IF to_regclass('integration.""SYNC_BRANCH_CURSOR""') IS NOT NULL THEN
             GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_BRANCH_CURSOR"" TO erp_app;
         END IF;
+
+        IF to_regprocedure('integration.fn_purge_branch_local_node_data(uuid,uuid)') IS NOT NULL THEN
+            REVOKE ALL ON FUNCTION integration.fn_purge_branch_local_node_data(uuid, uuid) FROM PUBLIC;
+            GRANT EXECUTE ON FUNCTION integration.fn_purge_branch_local_node_data(uuid, uuid) TO erp_app;
+        END IF;
     END IF;
 END
 $$;";

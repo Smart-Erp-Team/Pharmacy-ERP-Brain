@@ -26,6 +26,7 @@ DB = sys.argv[1]
 A = "00000000-0000-0000-0000-000000000001"      # tenant A (rule_config seeded by 0005)
 B = "00000000-0000-0000-0000-000000000002"      # tenant B
 P = "b3f1c2a0-4e51-4a2e-9d3e-000000000001"
+BR = "d0000000-0000-4000-8000-0000000000b1"      # ERP branch (D-56)
 H = "d67ad9758d7806f685b4294e16a538f84157456e2de40b23aa5ca9c6993b57ce"
 TRACE = "0" * 32
 PW = os.environ.get("BB_TEST_ROLE_PASSWORD")
@@ -155,22 +156,22 @@ for t in (A, B):
         ow.execute(f"UPDATE ingest.tenant_registry SET credential_ref = 'canonical/{t}', credential_sha256 = '{H}', "
                    f"credential_validated_at = now() WHERE tenant_id = '{t}'")
         ow.execute(f"UPDATE ingest.tenant_registry SET status = 'active' WHERE tenant_id = '{t}'")
-        ow.execute(f"INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, "
-                   f"source_updated_at) VALUES ('{t}', '{P}', '2026-10-16', 5, 0, 5, 'closed', now())")
+        ow.execute(f"INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, "
+                   f"source_updated_at) VALUES ('{t}', '{BR}', '{P}', '2026-10-16', 5, 0, 5, 'closed', now())")
         ow.execute(f"INSERT INTO ingest.sync_checkpoint (tenant_id, resource) VALUES ('{t}', 'sales_poll')")
         ow.execute(f"INSERT INTO ingest.canonical_cache (tenant_id, entity_type, entity_id, schema_name, schema_version, payload, "
                    f"payload_sha256) VALUES ('{t}', 'product', '{P}', 'canonical.Product', '1.0', '{{}}', '{H}')")
         ow.execute(f"INSERT INTO ingest.ingest_failure (tenant_id, failure_kind, resource, error_code, trace_id) "
                    f"VALUES ('{t}', 'other', 'sales_poll', 'E1', '{TRACE}')")
-        ow.execute(f"INSERT INTO ingest.sales_day_coverage (tenant_id, business_date) VALUES ('{t}', '2026-10-16')")
+        ow.execute(f"INSERT INTO ingest.sales_day_coverage (tenant_id, branch_id, business_date) VALUES ('{t}', '{BR}', '2026-10-16')")
         ow.execute(f"INSERT INTO feat.calendar_day (tenant_id, calendar_date) VALUES ('{t}', '2026-10-16')")
         rid, cid = str(uuid.uuid4()), str(uuid.uuid4())
-        ow.execute(f"INSERT INTO intel.risk_assessment (id, tenant_id, product_id, risk_type, severity, days_of_cover, lead_time_days, "
-                   f"input_available_quantity, inventory_as_of, rule_version, rule_config_id) VALUES ('{rid}', '{t}', '{P}', 'stockout_risk', "
+        ow.execute(f"INSERT INTO intel.risk_assessment (id, tenant_id, branch_id, product_id, risk_type, severity, days_of_cover, lead_time_days, "
+                   f"input_available_quantity, inventory_as_of, rule_version, rule_config_id) VALUES ('{rid}', '{t}', '{BR}', '{P}', 'stockout_risk', "
                    f"'high', 1.7, 5, 40, now(), 'risk-rules@1.0.0', (SELECT id FROM intel.rule_config WHERE tenant_id = '{t}' "
                    f"AND rule_set = 'risk' AND is_active))")
-        ow.execute(f"INSERT INTO intel.recommendation (id, tenant_id, product_id, risk_assessment_id, recommendation_type, payload, "
-                   f"expires_at, rule_version, rule_config_id) VALUES ('{cid}', '{t}', '{P}', '{rid}', 'create_purchase_order', '{{}}', "
+        ow.execute(f"INSERT INTO intel.recommendation (id, tenant_id, branch_id, product_id, risk_assessment_id, recommendation_type, payload, "
+                   f"expires_at, rule_version, rule_config_id) VALUES ('{cid}', '{t}', '{BR}', '{P}', '{rid}', 'create_purchase_order', '{{}}', "
                    f"now() + interval '1 day', 'rec-rules-v1', (SELECT id FROM intel.rule_config WHERE tenant_id = '{t}' "
                    f"AND rule_set = 'recommendation' AND is_active))")
         ow.execute(f"INSERT INTO agent.agent_session (tenant_id, user_actor_id, expires_at) VALUES ('{t}', 'u-1', now() + interval '4 hours')")
@@ -229,8 +230,8 @@ refused("a tenant context that is not a UUID raises an error instead of matching
 # ===================================================================================================================
 # 4. Writes: brain_app (API) and brain_worker (jobs) cannot create, change, move or delete another tenant's rows
 # ===================================================================================================================
-SALES_B = (f"INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, "
-           f"source_updated_at) VALUES ('{B}', '{P}', '2026-10-17', 1, 0, 1, 'closed', now())")
+SALES_B = (f"INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, day_status, "
+           f"source_updated_at) VALUES ('{B}', '{BR}', '{P}', '2026-10-17', 1, 0, 1, 'closed', now())")
 for key in ["worker"]:  # since 0008 (D-51) brain_app has no pipeline writes; its own-table variants follow below
     r = LOGINS[key]
     refused(f"{r}: INSERT a tenant-B sales row while in tenant A's context", C[key], A, RLS_DENIED, SALES_B)
