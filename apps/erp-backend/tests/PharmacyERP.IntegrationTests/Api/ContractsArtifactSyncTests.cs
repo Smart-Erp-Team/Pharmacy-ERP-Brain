@@ -133,6 +133,24 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
 
     private static readonly (string Path, string Method)[] ExpectedStage3Endpoints =
     [
+        // Stage 3 Purchasing Supplier Catalog & Cloud Orders (YA3-07: 17 endpoints)
+        ("/api/v1/suppliers", "get"),
+        ("/api/v1/suppliers", "post"),
+        ("/api/v1/suppliers/{id}", "get"),
+        ("/api/v1/suppliers/{id}", "patch"),
+        ("/api/v1/suppliers/{id}/status", "patch"),
+        ("/api/v1/suppliers/{id}/products", "get"),
+        ("/api/v1/suppliers/{id}/products/{productId}", "put"),
+        ("/api/v1/suppliers/{id}/products/{productId}", "delete"),
+        ("/api/v1/products/{id}/suppliers", "get"),
+        ("/api/v1/purchase-orders", "get"),
+        ("/api/v1/purchase-orders/summary", "get"),
+        ("/api/v1/purchase-orders/{id}", "get"),
+        ("/api/v1/purchase-orders", "post"),
+        ("/api/v1/purchase-orders/{id}", "patch"),
+        ("/api/v1/purchase-orders/{id}/cancel", "post"),
+        ("/api/v1/purchase-orders/{id}/approve", "post"),
+        ("/api/v1/purchase-orders/{id}/order", "post"),
         // Stage 3 Purchasing Receiving & Vendor Returns (EH3-07: 8 endpoints; YA3-07 & AS3-07 append here)
         ("/api/v1/purchase-orders/{id}/receive", "post"),
         ("/api/v1/purchase-orders/{id}/cancel-remaining", "post"),

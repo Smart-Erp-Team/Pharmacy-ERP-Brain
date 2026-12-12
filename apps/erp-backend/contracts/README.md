@@ -885,3 +885,29 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Request (`PostVendorReturnRequest`):** optional `idempotency_key`.
 - **Response (`200 OK`):** `VendorReturnDto` (with `status: "POSTED"` and linked `VENDOR_RETURN_OUT` `inventory_txn`).
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+### 5.15 Suppliers, Supplier Catalog & Cloud Purchase Orders (YA3-07)
+
+#### 79–83. Supplier management
+- `GET /api/v1/suppliers` — `PurchasingReadAccess`; filters: `search`, `is_active`, `page`, `page_size`; returns `PagedResult<SupplierDto>`.
+- `POST /api/v1/suppliers` — `PurchasingAdminAccess`; idempotent; `201` with supplier `Location`.
+- `GET /api/v1/suppliers/{id}` — `PurchasingReadAccess`; returns `SupplierDto`.
+- `PATCH /api/v1/suppliers/{id}` and `PATCH /api/v1/suppliers/{id}/status` — `PurchasingAdminAccess`; idempotent.
+- Mutations accept trimmed `Idempotency-Key` header before the request body's `idempotency_key`; blank in both returns `400`.
+
+#### 84–87. Supplier product catalog
+- `GET /api/v1/suppliers/{id}/products` — `PurchasingReadAccess`; filters: `search`, `is_active`, `is_preferred`, `page`, `page_size`.
+- `PUT /api/v1/suppliers/{id}/products/{productId}` — `PurchasingAdminAccess`; idempotent upsert.
+- `DELETE /api/v1/suppliers/{id}/products/{productId}` — `PurchasingAdminAccess`; idempotent, `204` on success.
+- `GET /api/v1/products/{id}/suppliers` — `PurchasingReadAccess`; returns available `ProductSupplierOptionDto` entries.
+
+#### 88–95. Cloud purchase order management
+- `GET /api/v1/purchase-orders` — `PurchasingReadAccess`; filters include `branch_id`, `supplier_id`, `status`, `payment_status`, `receivable_only`, `search`, `from_date`, `to_date`, `page`, `page_size`.
+- `GET /api/v1/purchase-orders/summary` — `PurchasingReadAccess`; optional `branch_id` and `supplier_id`.
+- `GET /api/v1/purchase-orders/{id}` — `PurchasingReadAccess`; returns `PurchaseOrderDto`.
+- `POST /api/v1/purchase-orders` — `PurchasingOperationsAccess`; idempotent draft creation, `201` with resource `Location`.
+- `PATCH /api/v1/purchase-orders/{id}` — `PurchasingOperationsAccess`; idempotent draft update.
+- `POST /api/v1/purchase-orders/{id}/cancel` — `PurchasingOperationsAccess`; idempotent pre-order cancellation.
+- `POST /api/v1/purchase-orders/{id}/approve` — `PurchasingAdminAccess`; idempotent approval.
+- `POST /api/v1/purchase-orders/{id}/order` — `PurchasingOperationsAccess`; idempotent ordering.
+- All mutating endpoints return `400`, `401`, `403`, `404`, `409`, or `422` error envelopes as applicable. Purchase order query filters use explicit `snake_case` names.
