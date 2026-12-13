@@ -6,7 +6,7 @@
 
 | File | Description | Verification |
 | --- | --- | --- |
-| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **82 live HTTP endpoints** (81 API operations across 22 controllers + `GET /.well-known/jwks.json`), including Stage 3 supplier payments, canonical purchasing feeds and AI-assisted draft purchase orders alongside prior-stage operations. | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
+| [`openapi.v1.json`](./openapi.v1.json) | Complete OpenAPI 3.0.4 specification exported directly from live `/swagger/v1/swagger.json` covering **107 live HTTP endpoints** (`106` API operations across `26` controllers + `GET /.well-known/jwks.json`, `225` component schemas): `48` Stage 1 + `28` Stage 2 + `31` Stage 3 (`28` Purchasing + `3` Canonical Purchasing). | Asserted byte/tree-equal to live Swagger in `ContractsArtifactSyncTests`. |
 | [`schemas/api-error-envelope.schema.json`](./schemas/api-error-envelope.schema.json) | JSON Schema (Draft 2020-12) for `ApiErrorEnvelopeDto`, enumerating all 12 `ErrorCode` values plus `"INTERNAL_SERVER_ERROR"`. | Asserted against `ErrorCode` enum in `ContractsArtifactSyncTests`. |
 | [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json) | JSON Schema (Draft 2020-12) for `GET /api/v1/canonical/capabilities` in strict `snake_case`. | Asserted against live `Cloud` and `BranchLocal` responses in `ContractsArtifactSyncTests`. |
 | [`README.md`](./README.md) | This complete developer & frontend/Brain wire-contract reference. | Synchronized with live C# code. |
@@ -19,7 +19,7 @@
 All controllers, middlewares (`ExceptionHandlingMiddleware`, `RuntimeModeGuardMiddleware`), and auth handlers (`ApiErrorAuthorizationMiddlewareResultHandler`, `JwtBearerEvents`) share `DependencyInjection.ApiJsonSerializerOptions`:
 - **Property Naming Policy:** `JsonNamingPolicy.SnakeCaseLower` — **all JSON request and response properties are strictly `snake_case`** (`organization_code`, `branch_id`, `sale_unit_price`, `on_hand_qty_base`, `last_login_at`, `trace_id`). Sending `camelCase` fails validation because `organizationCode` does not match `organization_code`.
 - **Property Name Case Insensitivity:** `PropertyNameCaseInsensitive = true` (matches `snake_case` case-insensitively, e.g., `branch_id`, not `branchId`).
-- **Query Parameters:** **All query parameters across all 20 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, `stock_status`, etc.).
+- **Query Parameters:** **All query parameters across all 26 controllers are strictly `snake_case`** via `[FromQuery(Name = "...")]` (`include_inactive`, `page_size`, `branch_id`, `expiring_before`, `updated_since`, `since_cursor`, `stock_status`, etc.).
 - **Route Parameters:** Route GUID segments (`{id}`, `{branchId}`, `{productId}`, `{uomId}`) are positional path segments (names are OpenAPI/routing metadata only).
 - **Null Serialization:** Default `JsonIgnoreCondition.Never` — nullable properties are always serialized explicitly as `"field": null` (e.g., `"next_cursor": null`, `"barcode": null`, `"last_login_at": null`).
 - **Timestamps & Dates:**
@@ -43,16 +43,20 @@ Configured via `new JsonStringEnumConverter(namingPolicy: null, allowIntegerValu
 | `InventoryTransactionStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` *(no `REVERSED`)* | `InventoryTxnDto.status` |
 | `CatalogConfigurationAction` | `"CreateProduct"`, `"UpdateProduct"`, `"AddUom"`, `"UpdateUom"`, `"DeactivateUom"` *(PascalCase)* | `CanonicalProductConfigurationRequest.action` |
 | `ErpRuntimeMode` | `"Cloud"`, `"BranchLocal"` | `CanonicalCapabilitiesDto.runtime_mode`, `CurrentUserDto.runtime_mode` |
-| `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"`, `"SETTLE_SALES_RETURN_REFUND"` *(Stage 2 accepts `COMPLETE_SALES_ORDER`, `POST_SALES_RETURN`, `POST_INVENTORY_ADJUSTMENT`, and `SETTLE_SALES_RETURN_REFUND`)* | `SyncOperationItemRequest.operation_type` |
+| `SyncOperationType` | `"COMPLETE_SALES_ORDER"`, `"POST_SALES_RETURN"`, `"POST_INVENTORY_ADJUSTMENT"`, `"RECEIVE_PURCHASE_ORDER"`, `"CANCEL_REMAINING_PURCHASE_ORDER"`, `"POST_VENDOR_RETURN"`, `"SETTLE_SALES_RETURN_REFUND"` *(all 7 operation types accepted in Stage 2 + Stage 3)* | `SyncOperationItemRequest.operation_type` |
 | `SyncDeliveryOutcome` | `"APPLIED"`, `"ALREADY_APPLIED"`, `"CONFLICT"`, `"FAILED"` | `SyncOperationResultDto.status` |
 | `OrderChannel` | `"POS"` | `SalesOrderDto.channel`, `SalesOrderSummaryDto.channel` |
-| `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method` |
+| `PaymentMethod` | `"CASH"` | `CompleteSalesOrderRequest.method`, `SalesPaymentDto.method`, `CreateSalesReturnRequest.refund_method`, `SalesRefundDto.method`, `RecordSupplierPaymentRequest.method`, `SupplierPaymentDto.method` |
 | `SalesOrderStatus` | `"DRAFT"`, `"COMPLETED"`, `"CANCELLED"` | `CompleteSalesOrderResultDto.order_status` |
 | `SalesInvoiceStatus` | `"ISSUED"` | `CompleteSalesOrderResultDto.invoice_status` |
 | `SalesPaymentStatus` | `"PAID"`, `"PARTIALLY_REFUNDED"`, `"REFUNDED"` | `CompleteSalesOrderResultDto.payment_status` |
 | `SalesReturnStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` | `SalesReturnDto.status` |
 | `SalesRefundStatus` | `"NOT_REFUNDED"`, `"PARTIALLY_REFUNDED"`, `"REFUNDED"` | `SalesReturnDto.refund_status` |
 | `ReturnDisposition` | `"RESTOCK"`, `"QUARANTINE"`, `"SCRAP"` | `SalesReturnLineRequest.disposition`, `SalesReturnLineDto.disposition` |
+| `PurchaseOrderStatus` | `"DRAFT"`, `"APPROVED"`, `"ORDERED"`, `"PARTIALLY_RECEIVED"`, `"RECEIVED"`, `"CLOSED"`, `"CANCELLED"` | `PurchaseOrderDto.status`, `PurchaseOrderSummaryItemDto.status`, `PurchaseReceiptResultDto.purchase_order_status`, `CancelRemainingPurchaseOrderResultDto.status`, `CanonicalPurchaseOrderDto.status`, `GET /purchase-orders?status=` |
+| `PurchaseOrderPaymentStatus` | `"UNPAID"`, `"PARTIALLY_PAID"`, `"PAID"` | `PurchaseOrderDto.payment_status`, `PurchaseOrderSummaryItemDto.payment_status`, `SupplierPaymentDto.po_payment_status`, `CanonicalPurchaseOrderDto.payment_status`, `GET /purchase-orders?payment_status=` |
+| `PurchaseOrderCreatedByType` | `"USER"`, `"AI_ASSISTED"` | `PurchaseOrderDto.created_by_type`, `PurchaseOrderSummaryItemDto.created_by_type` |
+| `VendorReturnStatus` | `"DRAFT"`, `"POSTED"`, `"CANCELLED"` | `VendorReturnDto.status`, `VendorReturnSummaryDto.status`, `GET /vendor-returns?status=` |
 | `InventoryStockStatusFilter` | `"IN_STOCK"`, `"LOW_STOCK"`, `"OUT_OF_STOCK"`, `"NEAR_EXPIRY"`, `"EXPIRED"` | `GET /inventory/balances?stock_status=` |
 | `BarcodeFormatType` | `"GS1_DATAMATRIX"`, `"GTIN_14"`, `"EAN_13"`, `"RAW"` | `ResolvedBarcodeDto.format` |
 | `ErrorCode` | `"MALFORMED_REQUEST"`, `"UNAUTHORIZED"`, `"FORBIDDEN"`, `"FORBIDDEN_BRANCH"`, `"NOT_FOUND"`, `"CONFLICT"`, `"INVALID_STATE_TRANSITION"`, `"OUT_OF_STOCK"`, `"IDEMPOTENCY_MISMATCH"`, `"VALIDATION_ERROR"`, `"EXPIRY_POLICY_VIOLATION"`, `"SYNC_CURSOR_EXPIRED"` *(plus `"INTERNAL_SERVER_ERROR"` for 500s)* | `ApiErrorEnvelopeDto.error.code` |
@@ -100,7 +104,7 @@ Every error response (including `[Authorize]` 401/403, `RuntimeModeGuardMiddlewa
 - **`422 VALIDATION_ERROR`**: Valid JSON syntax with wrong JSON value type (e.g., string for GUID/number, integer for string-only enum), failed `[Required]`/`[StringLength]`/`[MinLength]`/`[EmailAddress]`, or application/domain validator failure.
 
 ### 1.5 `201 Created` + `Location` Header Rules
-All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Location` header:
+All 18 resource-creation `POST` endpoints (`13` Stage 1+2 + `5` Stage 3) return **`201 Created`** with a `Location` header:
 1. `POST /api/v1/organizations` -> `/api/v1/organizations/{organization_id}`
 2. `POST /api/v1/branches` -> `/api/v1/branches/{branch_id}`
 3. `POST /api/v1/branches/{branchId}/enrollment-tokens` -> `/api/v1/branches/{branchId}/enrollment-tokens`
@@ -114,10 +118,15 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 11. `POST /api/v1/canonical/configuration/products` -> **`201 Created`** (`Location: /api/v1/products/{id}` or `/api/v1/products/{product_id}/uoms/{uom_id}`) when `action` is `CreateProduct` or `AddUom`; **`200 OK`** when `action` is `UpdateProduct`, `UpdateUom`, or `DeactivateUom`.
 12. `POST /api/v1/sales-orders` -> `/api/v1/sales-orders/{sales_order_id}`
 13. `POST /api/v1/sales-returns` -> `/api/v1/sales-returns/{return_id}`
+14. `POST /api/v1/suppliers` -> `/api/v1/suppliers/{supplier_id}`
+15. `POST /api/v1/purchase-orders` -> `/api/v1/purchase-orders/{purchase_order_id}`
+16. `POST /api/v1/vendor-returns` -> `/api/v1/vendor-returns/{vendor_return_id}`
+17. `POST /api/v1/supplier-payments` -> `/api/v1/supplier-payments/{supplier_payment_id}`
+18. `POST /api/v1/canonical/purchase-orders/drafts` -> `/api/v1/purchase-orders/{purchase_order_id}`
 
 ### 1.6 `Idempotency-Key` Protocol Rules
-- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 27 body-bearing mutating business endpoints accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
-- **Header-Only Idempotent Endpoints (2):** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` have no request body, so the `Idempotency-Key` HTTP header is **required**.
+- **Header vs Body (`[AllowHeaderIdempotencyKey]`):** All 44 body-bearing mutating business endpoints (`20` Stage 1 + `7` Stage 2 + `17` Stage 3) accept `Idempotency-Key` in the HTTP header **or** as the optional `idempotency_key` JSON body field. If both are provided, the **trimmed HTTP header takes precedence** over the body field.
+- **Header-Only Idempotent Endpoints (3):** `POST /api/v1/branches/{branchId}/enrollment-tokens`, `POST /api/v1/users/{id}/revoke-sessions`, and `DELETE /api/v1/suppliers/{id}/products/{productId}` have no request body, so the `Idempotency-Key` HTTP header is **required** (**47 total idempotent endpoints**).
 - **Exempt Endpoints:** `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Validation & Replay:**
   - Blank in both header and body -> **`400 MALFORMED_REQUEST`** (`details: [{ "field": "Idempotency-Key", "issue": "The idempotency key is required." }]`).
@@ -163,7 +172,7 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
       "role": "Admin",
       "branch_scope": "ALL",
       "branch_ids": [],
-      "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"],
+      "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry", "purchasing:read", "purchasing:write", "purchasing:admin"],
       "runtime_mode": "Cloud"
     },
     "token_type": "Bearer",
@@ -181,10 +190,10 @@ All 13 resource-creation `POST` endpoints return **`201 Created`** with a `Locat
 
 | Role | Exact Emitted `scopes[]` (in JWT & `CurrentUserDto`) | Notes |
 | --- | --- | --- |
-| `Admin` (`Cloud` + `ALL`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` | Strictly adheres to Blueprint §8.5 closed vocabulary (excludes undocumented `branch:admin`/`employee:admin`). `sync:retry` is granted **only** when `branch_scope == "ALL"` and `runtime_mode == "Cloud"`. |
-| `Admin` (`ASSIGNED` or `BranchLocal`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Omits `sync:retry` because `/api/v1/sync/*` is Cloud-only and restricted to org-wide Admins. |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Full superset of `Cashier` on POS sales & returns (`sales:write`, `return:read`, `return:write`); denied on `/employees` (`AdminOnly`). |
-| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Read-only on catalog, branches, and stock balances/summary; authorized for POS sales and sales returns; denied (`403 FORBIDDEN`) on `/employees`, `/inventory/transactions`, `/canonical/inventory`, and all catalog/inventory writes. |
+| `Admin` (`Cloud` + `ALL`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry", "purchasing:read", "purchasing:write", "purchasing:admin"]` | Closed vocabulary (`IdentityScopeCatalog.cs`). `sync:retry` is granted **only** when `branch_scope == "ALL"` and `runtime_mode == "Cloud"`. |
+| `Admin` (`ASSIGNED` or `BranchLocal`) | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "purchasing:read", "purchasing:write", "purchasing:admin"]` | Omits `sync:retry` because `/api/v1/sync/*` is Cloud-only and restricted to org-wide Admins. |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "purchasing:read", "purchasing:write"]` | Full superset of `Cashier` on POS sales & returns plus Purchasing read/operations writes; denied on `/employees`, supplier writes, PO approval, and supplier payments (`AdminOnly` / `PurchasingAdminAccess`). |
+| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Read-only on catalog, branches, and stock balances/summary; authorized for POS sales and sales returns; denied (`403 FORBIDDEN`) on `/employees`, `/inventory/transactions`, `/canonical/*`, all catalog/inventory writes, and **all Stage 3 Purchasing routes**. |
 
 ### 2.4 Hierarchical User Management Rules (`UserManagementAuthorizer.cs`)
 - Only `Admin` (`AdminOnly` policy) may call `/api/v1/users*`.
@@ -222,6 +231,13 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `/suppliers`, `/purchase-orders`, canonical configuration writes, `POST /api/v1/canonical/purchase-orders/drafts` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/supplier-payments` and `GET /api/v1/supplier-payments/{id}` | Allowed | Allowed |
 | `POST /api/v1/supplier-payments` | Allowed | **`404 NOT_FOUND`** |
+| `GET /api/v1/suppliers*`, `GET /api/v1/products/{id}/suppliers` | Allowed | Allowed |
+| `POST/PATCH /api/v1/suppliers*`, `PUT/DELETE /api/v1/suppliers/{id}/products/{productId}` | Allowed | **`404 NOT_FOUND`** |
+| `GET /api/v1/purchase-orders*` | Allowed | Allowed |
+| `POST/PATCH /api/v1/purchase-orders`, `POST /api/v1/purchase-orders/{id}/cancel\|approve\|order` | Allowed | **`404 NOT_FOUND`** |
+| `POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining` | **`404 NOT_FOUND`** | Allowed |
+| `GET /api/v1/vendor-returns*` | Allowed | Allowed |
+| `POST/PATCH /api/v1/vendor-returns*`, `POST /api/v1/vendor-returns/{id}/cancel\|post` | **`404 NOT_FOUND`** | Allowed |
 
 ### `GET /api/v1/canonical/capabilities` Payloads
 - **`Cloud`:** `{ "stage": 3, "runtime_mode": "Cloud", "supported_reads": ["products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders"], "supported_writes": ["configuration.products", "configuration.reorder-rules", "purchase-orders.drafts"] }`
@@ -229,7 +245,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-## 4. Complete Endpoint Inventory (All 82 Live HTTP Endpoints)
+## 4. Complete Endpoint Inventory (All 107 Live HTTP Endpoints)
 
 | # | Module | Method & Route | Auth / Roles / Branch Scope | Runtime | Idempotency | Success Response | Error Codes |
 | :-: | --- | --- | --- | --- | --- | --- | --- |
@@ -315,6 +331,31 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 74 | Canonical | `GET /api/v1/canonical/suppliers` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) | Cloud | None | `200` `PagedResult<CanonicalSupplierDto>` | `401`, `403`, `404`, `422` |
 | 75 | Canonical | `GET /api/v1/canonical/purchase-orders` | `CanonicalRead` (`Admin,Pharmacist,CanonicalReader`) + optional branch | Cloud | None | `200` `PagedResult<CanonicalPurchaseOrderDto>` | `401`, `403`, `404`, `422` |
 | 76 | Canonical | `POST /api/v1/canonical/purchase-orders/drafts` | `CanonicalDraftPoWrite` (`Admin,Pharmacist`) | Cloud | Header/Body | `201` `CanonicalDraftPurchaseOrderResponse` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 77 | Suppliers | `GET /api/v1/suppliers` | `PurchasingReadAccess` (`Admin,Pharmacist`) | Both | None | `200` `PagedResult<SupplierDto>` | `401`, `403`, `422` |
+| 78 | Suppliers | `POST /api/v1/suppliers` | `PurchasingAdminAccess` (`Admin`) | Cloud | Header/Body | `201` `SupplierDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 79 | Suppliers | `GET /api/v1/suppliers/{id}` | `PurchasingReadAccess` (`Admin,Pharmacist`) | Both | None | `200` `SupplierDto` | `401`, `403`, `404` |
+| 80 | Suppliers | `PATCH /api/v1/suppliers/{id}` | `PurchasingAdminAccess` (`Admin`) | Cloud | Header/Body | `200` `SupplierDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 81 | Suppliers | `PATCH /api/v1/suppliers/{id}/status` | `PurchasingAdminAccess` (`Admin`) | Cloud | Header/Body | `200` `SupplierDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 82 | Supplier Products | `GET /api/v1/suppliers/{id}/products` | `PurchasingReadAccess` (`Admin,Pharmacist`) | Both | None | `200` `PagedResult<SupplierProductDto>` | `401`, `403`, `404`, `422` |
+| 83 | Supplier Products | `PUT /api/v1/suppliers/{id}/products/{productId}` | `PurchasingAdminAccess` (`Admin`) | Cloud | Header/Body | `200` `SupplierProductDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 84 | Supplier Products | `DELETE /api/v1/suppliers/{id}/products/{productId}` | `PurchasingAdminAccess` (`Admin`) | Cloud | **Header-only** | `204 No Content` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 85 | Supplier Products | `GET /api/v1/products/{id}/suppliers` | `PurchasingReadAccess` (`Admin,Pharmacist`) | Both | None | `200` `ProductSupplierOptionDto[]` | `401`, `403`, `404` |
+| 86 | Purchase Orders | `GET /api/v1/purchase-orders` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PagedResult<PurchaseOrderSummaryItemDto>` | `401`, `403`, `422` |
+| 87 | Purchase Orders | `GET /api/v1/purchase-orders/summary` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PurchaseOrderSummaryDto` | `401`, `403`, `422` |
+| 88 | Purchase Orders | `GET /api/v1/purchase-orders/{id}` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PurchaseOrderDto` | `401`, `403`, `404` |
+| 89 | Purchase Orders | `POST /api/v1/purchase-orders` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | Cloud | Header/Body | `201` `PurchaseOrderDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 90 | Purchase Orders | `PATCH /api/v1/purchase-orders/{id}` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | Cloud | Header/Body | `200` `PurchaseOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 91 | Purchase Orders | `POST /api/v1/purchase-orders/{id}/cancel` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | Cloud | Header/Body | `200` `PurchaseOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 92 | Purchase Orders | `POST /api/v1/purchase-orders/{id}/approve` | `PurchasingAdminAccess` (`Admin`) + branch | Cloud | Header/Body | `200` `PurchaseOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 93 | Purchase Orders | `POST /api/v1/purchase-orders/{id}/order` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | Cloud | Header/Body | `200` `PurchaseOrderDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 94 | Purchase Orders | `POST /api/v1/purchase-orders/{id}/receive` | `PurchasingOperationsAccess` (`Admin,Pharmacist`; override: `Admin`) + branch | **BranchLocal** | Header/Body | `200` `PurchaseReceiptResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 95 | Purchase Orders | `POST /api/v1/purchase-orders/{id}/cancel-remaining` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | **BranchLocal** | Header/Body | `200` `CancelRemainingPurchaseOrderResultDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 96 | Vendor Returns | `GET /api/v1/vendor-returns` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PagedResult<VendorReturnSummaryDto>` | `401`, `403`, `422` |
+| 97 | Vendor Returns | `GET /api/v1/vendor-returns/{id}` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `VendorReturnDto` | `401`, `403`, `404` |
+| 98 | Vendor Returns | `POST /api/v1/vendor-returns` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | **BranchLocal** | Header/Body | `201` `VendorReturnDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 99 | Vendor Returns | `PATCH /api/v1/vendor-returns/{id}` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | **BranchLocal** | Header/Body | `200` `VendorReturnDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 100 | Vendor Returns | `POST /api/v1/vendor-returns/{id}/cancel` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | **BranchLocal** | Header/Body | `200` `VendorReturnDto` | `400`, `401`, `403`, `404`, `409`, `422` |
+| 101 | Vendor Returns | `POST /api/v1/vendor-returns/{id}/post` | `PurchasingOperationsAccess` (`Admin,Pharmacist`) + branch | **BranchLocal** | Header/Body | `200` `VendorReturnDto` | `400`, `401`, `403`, `404`, `409`, `422` |
 
 ---
 
@@ -669,7 +710,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 
 ---
 
-### 5.9 Stage 3 Purchasing Endpoints
+### 5.9 Stage 3 Purchasing Endpoints (Payments & Canonical Purchasing — see §5.15–§5.16 for Receiving, Returns, Suppliers & Orders)
 
 #### `GET /api/v1/supplier-payments`
 - **Auth:** `PurchasingReadAccess` (`Admin`, `Pharmacist`) with branch scope. **Runtime:** Both.
@@ -718,7 +759,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 #### 51. `GET /api/v1/sync/bootstrap`
 - **Auth:** Enrolled branch runtime credential via required **`X-Branch-Enrollment-Token`** HTTP header (`security: []`; no Bearer JWT). **Runtime:** `Cloud`-only (`404 NOT_FOUND` on `BranchLocal`).
 - **Query Params:** `branch_id` (**required** non-empty `Guid`, must match enrolled branch -> `403 FORBIDDEN_BRANCH`).
-- **Response (`200 OK`):** `SyncBootstrapResponse` (`organization_id`, `branch_id`, `organization`, `branch`, `employees`, `users`, `user_branch_accesses`, `categories`, `products`, `product_uoms`, `reorder_rules`, `locations`, `cursors: SyncBootstrapCursorDto`, `suppliers: BootstrapSupplierDto[]`, `purchase_orders: BootstrapPurchaseOrderDto[]` with `BootstrapPurchaseOrderLineDto[]`). Suppliers are organization-wide; purchase orders are limited to the enrolled branch. Explicitly excludes stock balances, batches, and inventory/sales ledgers.
+- **Response (`200 OK`):** `SyncBootstrapResponse` (`organization_id`, `branch_id`, `organization`, `branch`, `employees`, `users`, `user_branch_accesses`, `categories`, `products`, `product_uoms`, `reorder_rules`, `locations`, `cursors: SyncBootstrapCursorDto`, `inventory_batches: BootstrapInventoryBatchDto[]`, `stock_balances: BootstrapStockBalanceDto[]`, `sales_orders: BootstrapSalesOrderDto[]`, `sales_invoices: BootstrapSalesInvoiceDto[]`, `sales_payments: BootstrapSalesPaymentDto[]`, `sales_returns: BootstrapSalesReturnDto[]`, `sales_refunds: BootstrapSalesRefundDto[]`, `inventory_txns: BootstrapInventoryTxnDto[]`, `suppliers: BootstrapSupplierDto[]`, `purchase_orders: BootstrapPurchaseOrderDto[]`, `supplier_payments: BootstrapSupplierPaymentDto[]`, `vendor_returns: BootstrapVendorReturnDto[]`). Suppliers are organization-wide; purchase orders, supplier payments, and vendor returns are scoped to the enrolled branch.
 - **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `422 VALIDATION_ERROR`.
 
 #### 52. `GET /api/v1/sync/changes`
@@ -875,7 +916,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 
 ---
 
-### 5.14 Stage 3 Purchasing Receiving & Vendor Returns (EH3-07)
+### 5.15 Stage 3 Purchasing Receiving & Vendor Returns (`EH3-07`)
 
 #### 71. `POST /api/v1/purchase-orders/{id}/receive`
 - **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access (`Cashier` receives `403 FORBIDDEN`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
@@ -924,7 +965,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Response (`200 OK`):** `VendorReturnDto` (with `status: "POSTED"` and linked `VENDOR_RETURN_OUT` `inventory_txn`).
 - **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
 
-### 5.15 Suppliers, Supplier Catalog & Cloud Purchase Orders (YA3-07)
+### 5.16 Suppliers, Supplier Catalog & Cloud Purchase Orders (`YA3-07`)
 
 #### 79–83. Supplier management
 - `GET /api/v1/suppliers` — `PurchasingReadAccess`; filters: `search`, `is_active`, `page`, `page_size`; returns `PagedResult<SupplierDto>`.

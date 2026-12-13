@@ -1,9 +1,8 @@
-# Pharmacy ERP — Stage 3 (Purchasing) Contract Preview
+# Pharmacy ERP — Stage 3 (Purchasing) Contract Reference (Promoted Live)
 
-> [!IMPORTANT]
-> **[NON-LIVE PREVIEW — Target: `stage3-dev` (`AH3-05`)]**
-> This document and [`schemas/purchasing.json`](./schemas/purchasing.json) describe the **locked Stage 3 Purchasing wire contract** for **Frontend (`apps/erp-frontend`)** and **Brain (`apps/brain`)** planning and integration preparation.
-> **Live CI & Runtime Notice:** `openapi.erp.yaml`, `schemas/canonical-capabilities.schema.json`, `schemas/canonical.json`, `README.md`, and `FRONTEND.md` intentionally remain locked on the verified Stage 1 + Stage 2 runtime (**`76` live endpoints**, `stage: 2`) until Backend Stage 3 controllers merge and **`AH3-05`** promotes all **`107` live endpoints** (`76` untouched Stage 1+2 + `31` Stage 3) and `stage: 3` capabilities atomically.
+> [!NOTE]
+> **[PROMOTED LIVE — `AH3-05`]**
+> All **31 Stage 3 Purchasing & Canonical endpoints** (**107 total live operations** across Stage 1 + Stage 2 + Stage 3) and `stage: 3` capabilities are now **live** in [`openapi.erp.yaml`](./openapi.erp.yaml), [`schemas/purchasing.json`](./schemas/purchasing.json), [`schemas/canonical.json`](./schemas/canonical.json), [`schemas/canonical-capabilities.schema.json`](./schemas/canonical-capabilities.schema.json), [`schemas/sync.json`](./schemas/sync.json), [`README.md`](./README.md), and [`FRONTEND.md`](./FRONTEND.md). This historical preview file is preserved for traceability.
 
 ---
 
