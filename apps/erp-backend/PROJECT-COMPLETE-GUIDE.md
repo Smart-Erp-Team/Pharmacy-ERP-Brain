@@ -244,17 +244,17 @@ flowchart TD
 
 ```mermaid
 erDiagram
-    BRANCH ||--o{ SALES_ORDER : serves
-    SALES_ORDER ||--|{ SALES_ORDER_LINE : contains
-    SALES_ORDER ||--o| SALES_INVOICE : completes_as
-    SALES_ORDER ||--o| INVENTORY_TXN : sale_issue
-    SALES_INVOICE ||--|{ SALES_INVOICE_LINE : contains
-    SALES_INVOICE ||--o{ SALES_PAYMENT : paid_by
-    SALES_INVOICE ||--o{ SALES_RETURN : returned_against
-    SALES_INVOICE ||--o{ SALES_REFUND : settlement
-    SALES_RETURN ||--|{ SALES_RETURN_LINE : contains
-    SALES_RETURN ||--o{ SALES_REFUND : refunds
-    SALES_RETURN ||--o{ INVENTORY_TXN : return_and_scrap
+    BRANCH ||--o{ SALES_ORDER : "serves"
+    SALES_ORDER ||--|{ SALES_ORDER_LINE : "contains"
+    SALES_ORDER ||--o| SALES_INVOICE : "completes_as"
+    SALES_ORDER ||--o| INVENTORY_TXN : "sale_issue"
+    SALES_INVOICE ||--|{ SALES_INVOICE_LINE : "contains"
+    SALES_INVOICE ||--o{ SALES_PAYMENT : "paid_by"
+    SALES_INVOICE ||--o{ SALES_RETURN : "returned_against"
+    SALES_INVOICE ||--o{ SALES_REFUND : "settlement"
+    SALES_RETURN ||--|{ SALES_RETURN_LINE : "contains"
+    SALES_RETURN ||--o{ SALES_REFUND : "refunds"
+    SALES_RETURN ||--o{ INVENTORY_TXN : "return_and_scrap"
 ```
 
 ### 1. مسودة الكاشير والصيدلي وإتمام البيع (`SalesOrderDraftService` & `SalesCheckoutService`)

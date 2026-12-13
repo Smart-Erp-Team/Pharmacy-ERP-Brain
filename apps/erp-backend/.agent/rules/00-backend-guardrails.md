@@ -40,7 +40,7 @@ Execute commands strictly with working directory inside `apps/erp-backend/` (tar
 
 ---
 
-## 2. Wave 0 & Onion / N-Tier Architecture Discipline
+## 2. Wave 0 & Onion Architecture Discipline
 
 - **Strict Layer Dependencies:** Preserve clean inward dependencies:
   `PharmacyERP.Domain` <- `PharmacyERP.Application` <- `PharmacyERP.Infrastructure` <- `PharmacyERP.Api`.
