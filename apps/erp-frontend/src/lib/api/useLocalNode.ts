@@ -39,6 +39,7 @@ export const localNodeKeys = {
 
 export interface UseLocalNodeStatusQueryOptions {
   readonly enabled?: boolean;
+  readonly verifyOnMount?: boolean;
   readonly refetchInterval?: number | false;
 }
 
@@ -53,6 +54,9 @@ export function useLocalNodeStatusQuery(
   return useQuery<LocalNodeStatus, Error>({
     queryKey: localNodeKeys.status(activeNode),
     queryFn: getLocalNodeStatus,
+    ...(options?.verifyOnMount ? { refetchOnMount: 'always' as const } : {}),
+    // The local service can remain reachable without internet.
+    networkMode: 'always',
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
   });
@@ -70,6 +74,8 @@ export function useActivateLocalNodeMutation(): UseMutationResult<
 
   return useMutation<ActivateLocalNodeResult, Error, ActivateLocalNodeRequest>({
     mutationFn: activateLocalNode,
+    networkMode: 'always',
+    retry: false,
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
@@ -91,6 +97,8 @@ export function useSyncLocalNodeMutation(): UseMutationResult<
 
   return useMutation<LocalNodeSyncNowResult, Error, void>({
     mutationFn: syncLocalNodeNow,
+    networkMode: 'always',
+    retry: false,
     onSuccess: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
@@ -104,24 +112,54 @@ export function useSyncLocalNodeMutation(): UseMutationResult<
  * Resets a BranchLocal node, clears `branchLocal` tokens (and resets auth store
  * if currently on `'branchLocal'`), and refreshes status & capabilities queries.
  */
-export function useResetLocalNodeMutation(): UseMutationResult<
-  LocalNodeResetResult,
-  Error,
-  void
-> {
+export function useResetLocalNodeMutation(
+  onCleared?: (result: LocalNodeResetResult) => void
+): UseMutationResult<LocalNodeResetResult, Error, void> {
   const queryClient = useQueryClient();
 
   return useMutation<LocalNodeResetResult, Error, void>({
-    mutationFn: resetLocalNode,
-    onSuccess: async () => {
-      tokenStorage.clearTokens('branchLocal');
+    retry: false,
+    networkMode: 'always',
+    onError: async () => {
       if (useAuthStore.getState().activeNode === 'branchLocal') {
-        useAuthStore.getState().resetSession();
+        await queryClient.refetchQueries({
+          queryKey: localNodeKeys.status('branchLocal'),
+          type: 'active',
+        });
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
-        queryClient.invalidateQueries({ queryKey: capabilitiesKeys.all }),
-      ]);
+    },
+    mutationFn: async () => {
+      const result = await resetLocalNode();
+      if (!result.reset || !result.local_data_cleared)
+        throw new Error(result.message);
+      return result;
+    },
+    onSuccess: (res) => {
+      if (
+        useAuthStore.getState().activeNode !== 'branchLocal' ||
+        tokenStorage.getActiveNode() !== 'branchLocal'
+      ) {
+        tokenStorage.clearTokens('branchLocal');
+        return;
+      }
+      useAuthStore.getState().resetSession();
+      queryClient.setQueryData<LocalNodeStatus>(
+        localNodeKeys.status('branchLocal'),
+        {
+          runtime_mode: 'BranchLocal',
+          is_enrolled: res.is_enrolled,
+          pending_outbox_count: 0,
+          organization_id: null,
+          branch_id: null,
+          branch_name: null,
+          branch_code: null,
+          last_bootstrap_at: null,
+          cloud_base_url: null,
+        }
+      );
+      onCleared?.(res);
+      void queryClient.invalidateQueries({ queryKey: localNodeKeys.all });
+      void queryClient.invalidateQueries({ queryKey: capabilitiesKeys.all });
     },
   });
 }

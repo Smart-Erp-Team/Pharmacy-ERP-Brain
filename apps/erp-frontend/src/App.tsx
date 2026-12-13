@@ -25,7 +25,9 @@ export default function App() {
       useAuthStore.getState().resetSession();
 
       if (reason === 'expired') {
-        toast.error('Your session has expired. Please sign in again.');
+        toast.error('Your session has expired. Please sign in again.', {
+          toastId: 'session-expired',
+        });
       }
 
       void router.navigate(PATHS.LOGIN, { replace: true });

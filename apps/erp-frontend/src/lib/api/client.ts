@@ -40,6 +40,8 @@ import type { ApiNodeTarget } from '../../types/ui';
 declare module 'axios' {
   export interface InternalAxiosRequestConfig {
     _retry?: boolean;
+    _sessionNode?: ApiNodeTarget;
+    _sessionGeneration?: number;
   }
 }
 
@@ -313,14 +315,26 @@ const isDefinitiveRefreshFailure = (refreshError: unknown): boolean => {
  * One refresh at a time. Refresh tokens rotate on every use, so two parallel
  * refreshes would consume the same token twice and revoke the whole token family.
  */
-let refreshRequest: Promise<string> | null = null;
+const refreshRequests = new Map<
+  ApiNodeTarget,
+  { generation: number; promise: Promise<string> }
+>();
+function sameSession(config: InternalAxiosRequestConfig) {
+  const node = tokenStorage.getActiveNode();
+  return (
+    config._sessionNode === node &&
+    config._sessionGeneration === tokenStorage.getSessionGeneration(node)
+  );
+}
 
 /**
  * Performs the token rotation call. Uses a plain Axios call on purpose so the
  * refresh request never re-enters `apiClient`'s 401 interceptor.
  */
-const requestRefreshedAccessToken = async (): Promise<string> => {
-  const activeNode = tokenStorage.getActiveNode();
+const requestRefreshedAccessToken = async (
+  activeNode: ApiNodeTarget,
+  generation: number
+): Promise<string> => {
   const refreshToken = tokenStorage.getRefreshToken(activeNode);
 
   if (!refreshToken) {
@@ -351,6 +365,11 @@ const requestRefreshedAccessToken = async (): Promise<string> => {
     throw error;
   }
 
+  if (
+    tokenStorage.getSessionGeneration(activeNode) !== generation ||
+    tokenStorage.getRefreshToken(activeNode) !== refreshToken
+  )
+    throw new axios.CanceledError('Session changed during refresh');
   tokenStorage.setTokens(
     normalized.access_token,
     normalized.refresh_token,
@@ -367,20 +386,29 @@ const requestRefreshedAccessToken = async (): Promise<string> => {
  * Shares one in-flight refresh between every request that hit a 401.
  */
 const getRefreshedAccessToken = (): Promise<string> => {
-  if (!refreshRequest) {
-    refreshRequest = requestRefreshedAccessToken().finally(() => {
-      refreshRequest = null;
-    });
-  }
-
-  return refreshRequest;
+  const node = tokenStorage.getActiveNode();
+  const generation = tokenStorage.getSessionGeneration(node);
+  const existing = refreshRequests.get(node);
+  if (existing?.generation === generation) return existing.promise;
+  const promise = requestRefreshedAccessToken(node, generation).finally(() => {
+    if (refreshRequests.get(node)?.promise === promise)
+      refreshRequests.delete(node);
+  });
+  refreshRequests.set(node, { generation, promise });
+  return promise;
 };
 
-/**
- * Drops the local session and asks the app to send the user back to login.
- */
+function hasLocalSession(): boolean {
+  const node = tokenStorage.getActiveNode();
+  return Boolean(
+    tokenStorage.getAccessToken(node) || tokenStorage.getRefreshToken(node)
+  );
+}
+
+// Concurrent 401s must only end a real local session once.
 const endExpiredSession = (): void => {
-  tokenStorage.clearTokens();
+  if (!hasLocalSession()) return;
+  tokenStorage.clearTokens(tokenStorage.getActiveNode());
   notifySessionEnd('expired');
 };
 
@@ -526,6 +554,10 @@ const validateJsonApiResponse = (response: AxiosResponse): AxiosResponse => {
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
     const activeNode = tokenStorage.getActiveNode();
+    if (config._retry && !sameSession(config))
+      throw new axios.CanceledError('Session changed before retry');
+    config._sessionNode = activeNode;
+    config._sessionGeneration = tokenStorage.getSessionGeneration(activeNode);
     const hasExplicitBaseUrl =
       typeof config.baseURL === 'string' &&
       config.baseURL.length > 0 &&
@@ -575,7 +607,9 @@ apiClient.interceptors.response.use(
 
     if (
       isUnauthorized &&
+      hasLocalSession() &&
       originalRequest &&
+      sameSession(originalRequest) &&
       !isAuthTokenPath(originalRequest.url) &&
       !isUnauthenticatedEnrollmentPath(originalRequest.url)
     ) {
@@ -587,6 +621,7 @@ apiClient.interceptors.response.use(
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           return apiClient(originalRequest);
         } catch (refreshError: unknown) {
+          if (!sameSession(originalRequest)) return Promise.reject(error);
           if (isDefinitiveRefreshFailure(refreshError)) {
             endExpiredSession();
           } else {

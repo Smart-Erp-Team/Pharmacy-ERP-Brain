@@ -15,10 +15,13 @@ import {
   vi,
 } from 'vitest';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
+import { queryClient as appClient } from '../queryClient';
+import { posSessionStorage } from './posSessionStorage';
 import { useAuthStore } from '../../stores/authStore';
 import { capabilitiesKeys } from '../auth/capabilities';
 import { tokenStorage } from '../auth/tokenStorage';
-import { syncApiClientBaseUrl } from './client';
+import { AxiosError } from 'axios';
+import { apiClient, syncApiClientBaseUrl } from './client';
 import { normalizeCurrentUser } from './normalizers';
 import {
   localNodeKeys,
@@ -82,6 +85,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  appClient.clear();
   tokenStorage.clearAllNodes();
   tokenStorage.resetActiveNode();
   syncApiClientBaseUrl('cloud');
@@ -127,6 +131,14 @@ describe('useLocalNode hooks', () => {
       product_uoms_synced: 35,
       locations_synced: 2,
       reorder_rules_synced: 10,
+      inventory_batches_synced: 42,
+      stock_balances_synced: 48,
+      sales_orders_synced: 20,
+      sales_invoices_synced: 13,
+      sales_payments_synced: 13,
+      sales_returns_synced: 5,
+      sales_refunds_synced: 4,
+      inventory_txns_synced: 56,
     };
 
     server.use(
@@ -191,6 +203,8 @@ describe('useLocalNode hooks', () => {
   it('useResetLocalNodeMutation clears branchLocal tokens, resets branchLocal authStore, preserves cloud tokens, and invalidates queries', async () => {
     const resetResponse = {
       reset: true,
+      local_data_cleared: true,
+      synced_operations_count: 0,
       is_enrolled: false,
       message: 'Reset completed.',
     };
@@ -219,7 +233,18 @@ describe('useLocalNode hooks', () => {
       initError: null,
     });
 
-    const queryClient = createTestQueryClient();
+    const queryClient = appClient;
+    queryClient.clear();
+    const historyKey = ['invoices', ENROLLED_STATUS.branch_id];
+    queryClient.setQueryData(historyKey, ['previous branch']);
+    const attempt = {
+      branchId: ENROLLED_STATUS.branch_id,
+      operation: 'sales.order.complete',
+      entityId: 'order',
+      signature: 'cash:91.00',
+    };
+    posSessionStorage.setPendingAttempt(attempt, 'test-pending');
+    expect(posSessionStorage.getPendingAttempt(attempt)).toBeTruthy();
     const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     const { result } = renderHook(() => useResetLocalNodeMutation(), {
@@ -231,6 +256,8 @@ describe('useLocalNode hooks', () => {
       expect(response).toEqual(resetResponse);
     });
 
+    expect(queryClient.getQueryData(historyKey)).toBeUndefined();
+    expect(posSessionStorage.getPendingAttempt(attempt)).toBeNull();
     // BranchLocal tokens & auth session are cleared
     expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
     expect(tokenStorage.getRefreshToken('branchLocal')).toBeNull();
@@ -238,6 +265,13 @@ describe('useLocalNode hooks', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(false);
     expect(useAuthStore.getState().currentUser).toBeNull();
 
+    expect(
+      queryClient.getQueryData(localNodeKeys.status('branchLocal'))
+    ).toMatchObject({
+      is_enrolled: false,
+      branch_id: null,
+      pending_outbox_count: 0,
+    });
     // Cloud tokens remain isolated and intact
     expect(tokenStorage.getAccessToken('cloud')).toBe('cloud_access');
     expect(tokenStorage.getRefreshToken('cloud')).toBe('cloud_refresh');
@@ -248,4 +282,57 @@ describe('useLocalNode hooks', () => {
       queryKey: capabilitiesKeys.all,
     });
   });
+});
+
+it('reconciles a timed-out reset once without replay or loss of the current session', async () => {
+  const queryClient = createTestQueryClient();
+  const statusKey = localNodeKeys.status('branchLocal');
+  const previous = ['inventory', 'branchLocal'];
+  queryClient.setQueryData(previous, ['preserved']);
+  tokenStorage.setTokens('terminal_access', 'terminal_refresh', 'branchLocal');
+  let checks = 0;
+  let attempts = 0;
+  let budget = 0;
+  const interceptor = apiClient.interceptors.request.use((config) => {
+    if (config.url === '/local-node/reset') {
+      attempts++;
+      budget = config.timeout ?? 0;
+      throw new AxiosError('Request timed out', 'ECONNABORTED', config);
+    }
+    return config;
+  });
+  try {
+    server.use(
+      http.get('*/api/v1/local-node/status', () => {
+        checks++;
+        return HttpResponse.json({
+          ...ENROLLED_STATUS,
+          pending_outbox_count: checks,
+        });
+      })
+    );
+    const { result } = renderHook(
+      () => ({
+        status: useLocalNodeStatusQuery(),
+        reset: useResetLocalNodeMutation(),
+      }),
+      { wrapper: createWrapper(queryClient) }
+    );
+    await waitFor(() => expect(result.current.status.isSuccess).toBe(true));
+    await act(async () => {
+      await expect(result.current.reset.mutateAsync()).rejects.toMatchObject({
+        code: 'ECONNABORTED',
+      });
+    });
+    expect(attempts).toBe(1);
+    expect(budget).toBeGreaterThan(10 * 30000);
+    expect(checks).toBe(2);
+    expect(queryClient.getQueryData(statusKey)).toMatchObject({
+      pending_outbox_count: 2,
+    });
+    expect(queryClient.getQueryData(previous)).toEqual(['preserved']);
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe('terminal_access');
+  } finally {
+    apiClient.interceptors.request.eject(interceptor);
+  }
 });

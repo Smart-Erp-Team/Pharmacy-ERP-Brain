@@ -107,8 +107,14 @@ const readNodeSessionValue = (
   return null;
 };
 
+// In-memory generation only. Ignore late refreshes after logout or terminal reset.
+const sessionGeneration: Record<ApiNodeTarget, number> = {
+  cloud: 0,
+  branchLocal: 0,
+};
 const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
   const keys = NODE_TOKEN_KEYS[node];
+  sessionGeneration[node]++;
   const keysToClear =
     node === 'cloud'
       ? [
@@ -136,6 +142,9 @@ const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
 };
 
 export const tokenStorage = {
+  getSessionGeneration(node: ApiNodeTarget): number {
+    return sessionGeneration[node];
+  },
   getActiveNode(): ApiNodeTarget {
     try {
       const stored = getLocalStorage().getItem(ACTIVE_NODE_KEY);

@@ -1,8 +1,15 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  type ReactNode,
+} from 'react';
 import { X } from 'lucide-react';
 
 export interface ModalProps {
   open: boolean;
+  closeDisabled?: boolean;
   onClose: () => void;
   title: string;
   eyebrow?: string;
@@ -21,13 +28,10 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(', ');
 
-/**
- * Centered dialog over a scrim (DESIGN.md §4 and §9).
- * The body scrolls inside a 92vh shell, focus is trapped while open, Escape
- * dismisses the dialog and focus returns to the element that opened it.
- */
+/** Trap focus while open and restore it on close. */
 export function Modal({
   open,
+  closeDisabled = false,
   onClose,
   title,
   eyebrow,
@@ -39,41 +43,26 @@ export function Modal({
   const generatedId = useId();
   const titleId = labelledBy ?? `${generatedId}-title`;
   const dialogRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLElement | null>(null);
-  const onCloseRef = useRef(onClose);
+  const dismiss = useEffectEvent(() => {
+    if (!closeDisabled) onClose();
+  });
 
   useEffect(() => {
-    onCloseRef.current = onClose;
-  }, [onClose]);
-
-  useEffect(() => {
-    if (!open) {
-      return undefined;
-    }
-
+    if (!open) return;
     const activeElement = document.activeElement;
-    triggerRef.current =
-      activeElement instanceof HTMLElement ? activeElement : null;
-
     const dialog = dialogRef.current;
-    const focusable = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-    const firstFocusable =
-      focusable && focusable.length > 0 ? focusable[0] : null;
-    (firstFocusable ?? dialog)?.focus();
+    (dialog?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? dialog)?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onCloseRef.current();
+        dismiss();
         return;
       }
 
-      if (event.key !== 'Tab') {
-        return;
-      }
+      if (event.key !== 'Tab') return;
 
-      const items =
-        dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
+      const items = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
 
       if (!items || items.length === 0) {
         event.preventDefault();
@@ -97,19 +86,17 @@ export function Modal({
 
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      triggerRef.current?.focus();
+      if (activeElement instanceof HTMLElement) activeElement.focus();
     };
   }, [open]);
 
-  if (!open) {
-    return null;
-  }
+  if (!open) return null;
 
   return (
     <div
       className="bg-sidebar/40 fixed inset-0 z-50 flex items-center justify-center p-4"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
+        if (!closeDisabled && event.target === event.currentTarget) {
           onClose();
         }
       }}
@@ -140,6 +127,7 @@ export function Modal({
           </div>
           <button
             type="button"
+            disabled={closeDisabled}
             onClick={onClose}
             aria-label="Close dialog"
             className="text-text-muted hover:text-text hover:bg-background inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm"

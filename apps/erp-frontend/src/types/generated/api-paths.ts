@@ -6686,8 +6686,8 @@ export interface paths {
     get?: never;
     put?: never;
     /**
-     * Clear persisted BranchLocal node state (Development-only)
-     * @description Development-only BranchLocal helper that deletes the local encrypted node state file so branch activation can be re-demonstrated. Returns 404 NOT_FOUND outside Development and on Cloud.
+     * Decommission and reset BranchLocal node (Admin-only)
+     * @description Admin-authorized BranchLocal decommission endpoint that drains pending SYNC_OUTBOX operations to Cloud, blocks with 409 CONFLICT if unsynced operations remain, purges all local branch tables, and deletes the persisted node state file. Returns 404 NOT_FOUND on Cloud.
      */
     post: {
       parameters: {
@@ -6709,8 +6709,41 @@ export interface paths {
             'text/json': components['schemas']['LocalNodeResetResponse'];
           };
         };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
         /** @description Not Found */
         404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
           headers: {
             [name: string]: unknown;
           };
@@ -8469,6 +8502,306 @@ export interface components {
       /** Format: date-time */
       updated_at?: string;
     };
+    BootstrapInventoryBatchDto: {
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      batch_number?: string;
+      /** Format: date */
+      manufactured_on?: string | null;
+      /** Format: date */
+      expires_on?: string | null;
+      quality_status?: components['schemas']['BatchQualityStatus'];
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapStockBalanceDto: {
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: double */
+      on_hand_qty_base?: number;
+      /** Format: double */
+      average_unit_cost?: number;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapSalesOrderLineDto: {
+      /** Format: uuid */
+      order_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      sales_order_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount_snapshot?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapSalesOrderDto: {
+      /** Format: uuid */
+      sales_order_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      order_no?: string;
+      channel?: components['schemas']['OrderChannel'];
+      order_status?: components['schemas']['SalesOrderStatus'];
+      currency_code?: string;
+      idempotency_key?: string;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      completed_at?: string | null;
+      lines?: components['schemas']['BootstrapSalesOrderLineDto'][];
+    };
+    BootstrapSalesInvoiceLineDto: {
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      source_order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_price_snapshot?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      net_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      unit_cost_snapshot?: number;
+    };
+    BootstrapSalesInvoiceDto: {
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      sales_order_id?: string;
+      invoice_no?: string;
+      status?: components['schemas']['SalesInvoiceStatus'];
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      discount_total?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      grand_total?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      refunded_amount?: number;
+      payment_status?: components['schemas']['SalesPaymentStatus'];
+      /** Format: date-time */
+      issued_at?: string;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+      lines?: components['schemas']['BootstrapSalesInvoiceLineDto'][];
+    };
+    BootstrapSalesPaymentDto: {
+      /** Format: uuid */
+      payment_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      /** Format: double */
+      amount_due?: number;
+      /** Format: double */
+      cash_tendered_amount?: number;
+      /** Format: double */
+      change_amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      paid_at?: string;
+      note?: string | null;
+    };
+    BootstrapSalesReturnLineDto: {
+      /** Format: uuid */
+      return_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      invoice_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      destination_location_id?: string;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      refund_amount?: number;
+      disposition?: components['schemas']['ReturnDisposition'];
+    };
+    BootstrapSalesReturnDto: {
+      /** Format: uuid */
+      return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      received_by_employee_id?: string;
+      /** Format: uuid */
+      approved_by_employee_id?: string | null;
+      return_no?: string;
+      status?: components['schemas']['SalesReturnStatus'];
+      reason_code?: string;
+      /** Format: double */
+      refund_amount?: number;
+      refund_status?: components['schemas']['SalesRefundStatus'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      received_at?: string;
+      lines?: components['schemas']['BootstrapSalesReturnLineDto'][];
+    };
+    BootstrapSalesRefundDto: {
+      /** Format: uuid */
+      refund_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      sales_return_id?: string;
+      /** Format: uuid */
+      invoice_id?: string;
+      /** Format: uuid */
+      processed_by_employee_id?: string;
+      /** Format: double */
+      amount?: number;
+      method?: components['schemas']['PaymentMethod'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      refunded_at?: string;
+    };
+    BootstrapInventoryTxnLineDto: {
+      /** Format: uuid */
+      inventory_txn_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      inventory_txn_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      quantity_delta_base?: number;
+      /** Format: double */
+      unit_cost_base?: number;
+      /** Format: uuid */
+      sales_order_line_id?: string | null;
+      /** Format: uuid */
+      sales_return_line_id?: string | null;
+    };
+    BootstrapInventoryTxnDto: {
+      /** Format: uuid */
+      inventory_txn_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      transaction_no?: string;
+      transaction_type?: components['schemas']['InventoryTransactionType'];
+      status?: components['schemas']['InventoryTransactionStatus'];
+      reason_code?: string | null;
+      note?: string | null;
+      idempotency_key?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      /** Format: uuid */
+      reverses_inventory_txn_id?: string | null;
+      /** Format: uuid */
+      sales_order_id?: string | null;
+      /** Format: uuid */
+      sales_return_id?: string | null;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      posted_at?: string | null;
+      lines?: components['schemas']['BootstrapInventoryTxnLineDto'][];
+    };
     SyncBootstrapCursorDto: {
       /** Format: int64 */
       last_issued_sequence?: number;
@@ -8494,6 +8827,14 @@ export interface components {
       reorder_rules?: components['schemas']['BootstrapReorderRuleDto'][];
       locations?: components['schemas']['BootstrapLocationDto'][];
       cursors?: components['schemas']['SyncBootstrapCursorDto'];
+      inventory_batches?: components['schemas']['BootstrapInventoryBatchDto'][];
+      stock_balances?: components['schemas']['BootstrapStockBalanceDto'][];
+      sales_orders?: components['schemas']['BootstrapSalesOrderDto'][];
+      sales_invoices?: components['schemas']['BootstrapSalesInvoiceDto'][];
+      sales_payments?: components['schemas']['BootstrapSalesPaymentDto'][];
+      sales_returns?: components['schemas']['BootstrapSalesReturnDto'][];
+      sales_refunds?: components['schemas']['BootstrapSalesRefundDto'][];
+      inventory_txns?: components['schemas']['BootstrapInventoryTxnDto'][];
     };
     SyncChangeItemDto: {
       /** Format: uuid */
@@ -8729,11 +9070,30 @@ export interface components {
       locations_synced?: number;
       /** Format: int32 */
       reorder_rules_synced?: number;
+      /** Format: int32 */
+      inventory_batches_synced?: number;
+      /** Format: int32 */
+      stock_balances_synced?: number;
+      /** Format: int32 */
+      sales_orders_synced?: number;
+      /** Format: int32 */
+      sales_invoices_synced?: number;
+      /** Format: int32 */
+      sales_payments_synced?: number;
+      /** Format: int32 */
+      sales_returns_synced?: number;
+      /** Format: int32 */
+      sales_refunds_synced?: number;
+      /** Format: int32 */
+      inventory_txns_synced?: number;
     };
     LocalNodeResetResponse: {
       reset?: boolean;
       is_enrolled?: boolean;
       message?: string;
+      /** Format: int32 */
+      synced_operations_count?: number;
+      local_data_cleared?: boolean;
     };
     LocalNodeStatusDto: {
       runtime_mode?: components['schemas']['ErpRuntimeMode'];

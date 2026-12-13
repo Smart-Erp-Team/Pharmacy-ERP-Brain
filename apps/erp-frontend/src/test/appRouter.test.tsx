@@ -8,6 +8,7 @@ import {
   beforeEach,
   afterEach,
 } from 'vitest';
+import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { cleanup, render, screen, within } from '@testing-library/react';
@@ -611,7 +612,7 @@ describe('Application router', () => {
     expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
   });
 
-  it('opens /change-password for Admin, Pharmacist, and Cashier on both Cloud and BranchLocal', () => {
+  it('opens /change-password for Admin, Pharmacist, and Cashier on both Cloud and BranchLocal', async () => {
     for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
       for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
         useAuthStore.setState({
@@ -636,10 +637,11 @@ describe('Application router', () => {
           isInitializing: false,
         });
 
+        setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
         renderRouter(PATHS.CHANGE_PASSWORD);
 
         expect(
-          screen.getByRole('heading', { name: 'Change Password' })
+          await screen.findByRole('heading', { name: 'Change Password' })
         ).toBeDefined();
         if (runtimeMode === 'BranchLocal') {
           expect(
@@ -657,3 +659,44 @@ describe('Application router', () => {
     }
   });
 });
+
+it.each(['Retry', 'Switch to Cloud Hub'])(
+  'gates local startup and recovers with %s',
+  async (action) => {
+    const user = userEvent.setup();
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({ activeNode: 'branchLocal' });
+    let calls = 0;
+    server.use(
+      http.get('*/api/v1/local-node/status', () => {
+        calls++;
+        if (calls === 1) return HttpResponse.error();
+        return HttpResponse.json({
+          runtime_mode: 'BranchLocal',
+          is_enrolled: false,
+          branch_id: null,
+          branch_name: null,
+          branch_code: null,
+          last_bootstrap_at: null,
+          organization_id: null,
+          cloud_base_url: null,
+          pending_outbox_count: 0,
+        });
+      })
+    );
+    renderRouter(PATHS.LOGIN);
+    expect(screen.getByText(/Checking BranchLocal/)).toBeDefined();
+    expect(
+      await screen.findByText('Cannot reach BranchLocal service')
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: action }));
+    expect(
+      await screen.findByRole('heading', {
+        name: action === 'Retry' ? 'Activate Branch Terminal' : 'Sign in',
+      })
+    ).toBeDefined();
+    if (action !== 'Retry') expect(calls).toBe(1);
+  }
+);

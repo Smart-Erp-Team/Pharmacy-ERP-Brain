@@ -15,6 +15,8 @@ import {
 } from '../lib/api/normalizers';
 import type { NormalizedApiErrorEnvelope } from '../types/api';
 import {
+  ADMIN_MOCK_USER,
+  PHARMACIST_MOCK_USER,
   getMockLocalNodeState,
   handlers,
   resetMockAuth,
@@ -314,6 +316,14 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         product_uoms_synced: 210,
         locations_synced: 5,
         reorder_rules_synced: 40,
+        inventory_batches_synced: 42,
+        stock_balances_synced: 48,
+        sales_orders_synced: 20,
+        sales_invoices_synced: 13,
+        sales_payments_synced: 13,
+        sales_returns_synced: 5,
+        sales_refunds_synced: 4,
+        inventory_txns_synced: 56,
       });
       expect(typeof data.credential_expires_at).toBe('string');
       expect(typeof data.synced_at).toBe('string');
@@ -352,7 +362,7 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
 
     it('returns 409 CONFLICT when node is not enrolled', async () => {
       setMockLocalNodeState({ is_enrolled: false });
-      const adminToken = await loginAs('admin');
+      const adminToken = await loginAs(ADMIN_MOCK_USER.username);
 
       const response = await requestJson(
         `${LOCAL_NODE_BASE_URL}/local-node/sync-now`,
@@ -368,7 +378,7 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
 
     it('returns 200 OK and drains pending outbox for Admin and Pharmacist', async () => {
       setMockLocalNodeState({ pending_outbox_count: 3 });
-      const adminToken = await loginAs('admin');
+      const adminToken = await loginAs(ADMIN_MOCK_USER.username);
 
       const adminResponse = await requestJson(
         `${LOCAL_NODE_BASE_URL}/local-node/sync-now`,
@@ -390,7 +400,7 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
       });
 
       setMockLocalNodeState({ pending_outbox_count: 2 });
-      const pharmacistToken = await loginAs('pharmacist');
+      const pharmacistToken = await loginAs(PHARMACIST_MOCK_USER.username);
       const pharmacistResponse = await requestJson(
         `${LOCAL_NODE_BASE_URL}/local-node/sync-now`,
         {
@@ -405,7 +415,7 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
     });
 
     it('preserves pending_outbox_count when conflict_halted or had_transient_failure is set', async () => {
-      const adminToken = await loginAs('admin');
+      const adminToken = await loginAs(ADMIN_MOCK_USER.username);
 
       setMockLocalNodeState({
         pending_outbox_count: 4,
@@ -452,18 +462,45 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
   });
 
   describe('POST /api/v1/local-node/reset', () => {
+    it.each([
+      ['', 401, 'UNAUTHORIZED'],
+      ['cashier', 403, 'FORBIDDEN'],
+      [PHARMACIST_MOCK_USER.username, 403, 'FORBIDDEN'],
+      [ADMIN_MOCK_USER.username, 403, 'FORBIDDEN_BRANCH'],
+    ] as const)(
+      'rejects unauthorized reset by %s',
+      async (name, status, code) => {
+        const token = name ? await loginAs(name) : undefined;
+        if (name === ADMIN_MOCK_USER.username)
+          setMockLocalNodeState({
+            branch_id: '11111111-2222-4111-8111-000000000002',
+          });
+        const before = getMockLocalNodeState();
+        const response = await requestJson(
+          LOCAL_NODE_BASE_URL + '/local-node/reset',
+          { method: 'POST', token }
+        );
+        expect(response.status).toBe(status);
+        expect((await readErrorEnvelope(response)).error.code).toBe(code);
+        expect(getMockLocalNodeState()).toEqual(before);
+      }
+    );
+
     it('returns 200 OK and clears enrollment state', async () => {
+      const token = await loginAs(ADMIN_MOCK_USER.username);
       setMockLocalNodeState({ pending_outbox_count: 2 });
 
       const response = await requestJson(
         `${LOCAL_NODE_BASE_URL}/local-node/reset`,
-        { method: 'POST' }
+        { method: 'POST', token }
       );
       expect(response.status).toBe(200);
 
       const data = await readJsonObject(response);
       expect(data).toEqual({
         reset: true,
+        local_data_cleared: true,
+        synced_operations_count: 2,
         is_enrolled: false,
         message:
           'Local node enrollment state cleared. The node is ready for fresh activation via POST /api/v1/local-node/activate.',

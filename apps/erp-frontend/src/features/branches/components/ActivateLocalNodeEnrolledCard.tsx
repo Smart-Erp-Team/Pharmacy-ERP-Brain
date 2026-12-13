@@ -72,6 +72,11 @@ export function ActivateLocalNodeEnrolledCard({
       <Link to={destination.to} className={PRIMARY_LINK_CLASS}>
         {destination.label}
       </Link>
+      <p>
+        To unlink or move this terminal to another branch, sign in as an Admin
+        and open <strong>Local Node &amp; Sync Settings</strong> from Terminal
+        Settings.
+      </p>
     </div>
   );
 }

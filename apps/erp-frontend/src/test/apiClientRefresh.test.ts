@@ -241,7 +241,7 @@ describe('401 refresh interceptor', () => {
     registerSessionEndHandler(sessionEndHandler);
 
     server.use(http.get('*/api/v1/protected-resource', unauthorized));
-    tokenStorage.clearTokens();
+    tokenStorage.setTokens('access-only', null);
 
     await expect(apiClient.get('/protected-resource')).rejects.toBeInstanceOf(
       ApiClientError
@@ -1108,4 +1108,85 @@ describe('Dual-node baseURL resolution, local-node transport rules & Retry-After
       expect(capturedError.retryAfterSeconds).toBeLessThanOrEqual(92);
     }
   });
+});
+
+it('does not expire an anonymous visitor or refresh a guest reset', async () => {
+  const end = vi.fn();
+  registerSessionEndHandler(end);
+  tokenStorage.clearAllNodes();
+  const refresh = vi.fn();
+  server.use(
+    http.post('*/api/v1/local-node/reset', unauthorized),
+    http.post('*/api/v1/auth/refresh', () => {
+      refresh();
+      return unauthorized();
+    })
+  );
+  await expect(apiClient.post('/local-node/reset')).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(end).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
+});
+
+it('does not replay a late local reset 401 against Cloud or end the Cloud session', async () => {
+  const ended = vi.fn();
+  registerSessionEndHandler(ended);
+  tokenStorage.setTokens('cloud-access', 'cloud-refresh', 'cloud');
+  tokenStorage.setTokens('local-access', 'local-refresh', 'branchLocal');
+  tokenStorage.setActiveNode('branchLocal');
+  let resets = 0;
+  let refreshes = 0;
+  server.use(
+    http.post('*/api/v1/local-node/reset', () => {
+      resets++;
+      tokenStorage.setActiveNode('cloud');
+      return unauthorized();
+    }),
+    http.post('*/api/v1/auth/refresh', () => {
+      refreshes++;
+      return unauthorized();
+    })
+  );
+  await expect(apiClient.post('/local-node/reset')).rejects.toMatchObject({
+    status: 401,
+  });
+  expect(resets).toBe(1);
+  expect(refreshes).toBe(0);
+  expect(ended).not.toHaveBeenCalled();
+  expect(tokenStorage.getAccessToken('cloud')).toBe('cloud-access');
+});
+it('ignores rotation completed after a reset cleared the local session', async () => {
+  tokenStorage.setActiveNode('branchLocal');
+  tokenStorage.setTokens('local-access', 'local-refresh');
+  const end = vi.fn();
+  registerSessionEndHandler(end);
+  server.use(
+    http.get('*/api/v1/protected-resource', unauthorized),
+    http.post('*/api/v1/auth/refresh', () => {
+      tokenStorage.clearTokens('branchLocal');
+      return HttpResponse.json(authTokenPair);
+    })
+  );
+  await expect(apiClient.get('/protected-resource')).rejects.toMatchObject({
+    response: { status: 401 },
+  });
+  expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+  expect(end).not.toHaveBeenCalled();
+});
+it('ends an expired local session once for simultaneous unauthorized requests', async () => {
+  tokenStorage.setActiveNode('branchLocal');
+  tokenStorage.setTokens('local-access', 'local-refresh');
+  const end = vi.fn();
+  registerSessionEndHandler(end);
+  server.use(
+    http.get('*/api/v1/protected-resource', unauthorized),
+    http.post('*/api/v1/auth/refresh', unauthorized)
+  );
+  const results = await Promise.allSettled([
+    apiClient.get('/protected-resource'),
+    apiClient.get('/protected-resource'),
+  ]);
+  expect(results.every((result) => result.status === 'rejected')).toBe(true);
+  expect(end).toHaveBeenCalledTimes(1);
 });

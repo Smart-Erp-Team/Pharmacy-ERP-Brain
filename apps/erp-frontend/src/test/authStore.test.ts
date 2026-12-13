@@ -12,6 +12,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import authTokenPairFixture from '@contracts/fixtures/auth-token-pair.json';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
+import { registerSessionUserUpdatedHandler } from '../lib/auth/sessionEvents';
 import { authService } from '../features/auth/api/authService';
 import { handlers, resetMockAuth } from '../mocks/handlers';
 import { apiClient, syncApiClientBaseUrl } from '../lib/api/client';
@@ -840,4 +841,75 @@ describe('authStore (Dual-Node switching & isolation)', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(queryClient.getQueryData(['keep-me'])).toBe('cached');
   });
+});
+
+describe('Stage 2 permission compatibility', () => {
+  it.each([false, true])(
+    'uses actual scopes on login, restore and refresh (purchasing=%s)',
+    async (purchasing) => {
+      const legacy = currentUserContextFixture.scopes.filter(
+        (scope) => !scope.startsWith('purchasing:')
+      );
+      const extended = [
+        ...legacy,
+        'purchasing:read',
+        'purchasing:write',
+        'purchasing:admin',
+      ];
+      const user = {
+        ...currentUserContextFixture,
+        scopes: purchasing ? extended : legacy,
+      };
+      const rotated = { ...user, scopes: purchasing ? legacy : extended };
+      let first = true;
+      server.use(
+        http.post('*/api/v1/auth/login', () =>
+          HttpResponse.json({ ...authTokenPairFixture, user })
+        ),
+        http.get('*/api/v1/auth/me', () => HttpResponse.json(user)),
+        http.post('*/api/v1/auth/refresh', () =>
+          HttpResponse.json({ ...authTokenPairFixture, user: rotated })
+        ),
+        http.get('*/api/v1/canonical/capabilities', () => {
+          if (first) {
+            first = false;
+            return HttpResponse.json(
+              {
+                error: {
+                  code: 'UNAUTHORIZED',
+                  message: 'Expired',
+                  details: [],
+                  trace_id: 'test',
+                },
+              },
+              { status: 401 }
+            );
+          }
+          return HttpResponse.json({ stage: 2 });
+        })
+      );
+      await useAuthStore.getState().login({
+        organization_code: 'MEDCARE',
+        username: user.username,
+        password: 'password123',
+      });
+      expect(useAuthStore.getState().currentUser?.scopes).toEqual(user.scopes);
+      useAuthStore.setState({ currentUser: null, isAuthenticated: false });
+      await useAuthStore.getState().initialize();
+      expect(useAuthStore.getState().currentUser?.scopes).toEqual(user.scopes);
+      registerSessionUserUpdatedHandler(
+        useAuthStore.getState().syncCurrentUser
+      );
+      try {
+        expect(
+          (await apiClient.get<unknown>('/canonical/capabilities')).data
+        ).toEqual({ stage: 2 });
+        expect(useAuthStore.getState().currentUser?.scopes).toEqual(
+          rotated.scopes
+        );
+      } finally {
+        registerSessionUserUpdatedHandler(null);
+      }
+    }
+  );
 });

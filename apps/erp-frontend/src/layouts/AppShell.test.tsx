@@ -117,6 +117,10 @@ const renderShell = ({
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
+          <Route
+            path={PATHS.ACTIVATE_BRANCH}
+            element={<div>Activation Target</div>}
+          />
           <Route path={PATHS.LOGIN} element={<div>Login Target</div>} />
           <Route element={<AppShell />}>
             <Route path={PATHS.HOME} element={<div>Overview Content</div>} />
@@ -644,6 +648,9 @@ describe('AppShell', () => {
 
     renderShell();
 
+    expect(
+      screen.queryByRole('button', { name: 'Terminal Settings' })
+    ).toBeNull();
     const pharmBanner = screen.getByRole('banner');
     await user.click(
       await within(pharmBanner).findByRole('button', { name: 'Sync Now' })
@@ -705,6 +712,9 @@ describe('AppShell', () => {
       )
     ).toBeDefined();
     expect(
+      screen.queryByRole('button', { name: 'Terminal Settings' })
+    ).toBeNull();
+    expect(
       within(banner).queryByRole('button', { name: 'Sync Now' })
     ).toBeNull();
   });
@@ -761,4 +771,192 @@ describe('AppShell', () => {
       cleanup();
     }
   });
+});
+
+async function openSettings() {
+  const user = userEvent.setup();
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  await useAuthStore.getState().login({
+    organization_code: 'MEDCARE',
+    username: ADMIN_MOCK_USER.username,
+    password: 'password123',
+  });
+  renderShell();
+  await user.click(
+    await screen.findByRole('button', { name: 'Terminal Settings' })
+  );
+  const confirm = screen.getByRole('button', {
+    name: 'Sync & Unlink Terminal',
+  });
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  const input = screen.getByLabelText(/Type branch code/);
+  await user.type(input, 'MED');
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  await user.type(input, '-DT');
+  return { user, confirm };
+}
+it.each([true, false])(
+  'retains data for pending purchases and retries after conflict=%s',
+  async (conflict) => {
+    setMockLocalNodeState({
+      pending_outbox_count: ['purchase-order', 'sales-invoice'].length,
+      conflict_halted: conflict,
+      had_transient_failure: !conflict,
+    });
+    const { user, confirm } = await openSettings();
+    await user.click(confirm);
+    expect(await screen.findByText(/2 unsynced offline/)).toBeDefined();
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeTruthy();
+    setMockLocalNodeState({
+      conflict_halted: false,
+      had_transient_failure: false,
+    });
+    await user.click(
+      screen.getByRole('button', { name: 'Retry Sync & Reset' })
+    );
+    expect(await screen.findByText('Activation Target')).toBeDefined();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(
+      await screen.findByText('Synced 2 operation(s) and unlinked terminal.')
+    ).toBeDefined();
+  }
+);
+it.each([true, false])(
+  'handles zero pending operations with static binding=%s',
+  async (staticEnrollment) => {
+    setMockLocalNodeState({ staticEnrollment, pending_outbox_count: 0 });
+    const { user, confirm } = await openSettings();
+    await user.click(confirm);
+    expect(await screen.findByText('Activation Target')).toBeDefined();
+    expect(
+      await screen.findByText(
+        staticEnrollment
+          ? /Static enrollment remains/
+          : /Local branch data cleared and terminal unlinked/
+      )
+    ).toBeDefined();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+  }
+);
+it('locks the dialog, sends one authorized empty request and checks status after a lost response', async () => {
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  let verified = false;
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', async ({ request }) => {
+      calls++;
+      verified =
+        request.headers.get('Authorization') ===
+          'Bearer ' + tokenStorage.getAccessToken('branchLocal') &&
+        (await request.text()) === '';
+      await pending;
+      return HttpResponse.error();
+    })
+  );
+  await user.dblClick(confirm);
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog')).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Close dialog' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  release();
+  expect(await screen.findByText(/Outcome uncertain/)).toBeDefined();
+  expect(verified).toBe(true);
+  expect(calls).toBe(1);
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+});
+
+it('hides settings from an Admin assigned to a different branch', async () => {
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  useAuthStore.setState({
+    activeNode: 'branchLocal',
+    currentUser: buildUser({
+      role: 'Admin',
+      runtime_mode: 'BranchLocal',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_NS_ID],
+    }),
+    isAuthenticated: true,
+    isInitializing: false,
+  });
+  renderShell();
+  expect(await screen.findByText(/BranchLocal: MED-DT/)).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Terminal Settings' })
+  ).toBeNull();
+});
+
+it.each([
+  [403, 'FORBIDDEN_BRANCH', 'Branch access denied'],
+  [403, 'FORBIDDEN', 'Admin access required'],
+  [404, 'NOT_FOUND', 'Unavailable on Cloud'],
+] as const)('preserves session on %s %s', async (status, code, title) => {
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', () =>
+      HttpResponse.json(
+        { error: { code, message: 'Rejected', details: [], trace_id: 'test' } },
+        { status }
+      )
+    )
+  );
+  await user.click(confirm);
+  expect(await screen.findByText(title)).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Retry Sync & Reset' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+});
+it('verifies the bound code again when opening settings and fails closed if it disappears', async () => {
+  const user = userEvent.setup();
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  await useAuthStore.getState().login({
+    organization_code: 'MEDCARE',
+    username: ADMIN_MOCK_USER.username,
+    password: 'password123',
+  });
+  renderShell();
+  const open = await screen.findByRole('button', { name: 'Terminal Settings' });
+  setMockLocalNodeState({ branch_code: '' });
+  await user.click(open);
+  expect(await screen.findByText(/Branch code unavailable/)).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Sync & Unlink Terminal' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  await user.keyboard('{Escape}');
+  expect(document.activeElement).toBe(open);
+});
+it('does not sign out or report success for incomplete clearance', async () => {
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', () =>
+      HttpResponse.json({
+        reset: true,
+        local_data_cleared: false,
+        synced_operations_count: 0,
+        is_enrolled: true,
+        message: 'Data still present',
+      })
+    )
+  );
+  await user.click(confirm);
+  expect(await screen.findByText(/Data still present/)).toBeDefined();
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  expect(screen.queryByText('Activation Target')).toBeNull();
 });
