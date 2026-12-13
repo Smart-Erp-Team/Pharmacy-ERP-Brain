@@ -169,7 +169,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/vendor-returns", "post"),
         ("/api/v1/vendor-returns/{id}", "patch"),
         ("/api/v1/vendor-returns/{id}/cancel", "post"),
-        ("/api/v1/vendor-returns/{id}/post", "post")
+        ("/api/v1/vendor-returns/{id}/post", "post"),
         ("/api/v1/canonical/suppliers", "get"),
         ("/api/v1/canonical/purchase-orders", "get"),
         ("/api/v1/canonical/purchase-orders/drafts", "post"),
@@ -572,7 +572,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 Assert.Equal("string", locationSchema);
             }
 
-            if (Stage3Endpoints.Contains((path, method)))
+            if (ExpectedStage3Endpoints.Contains((path, method)))
             {
                 // Stage 3 live endpoints are tracked by the backend OpenAPI snapshot; root contracts are synchronized centrally later.
                 stage3Count++;

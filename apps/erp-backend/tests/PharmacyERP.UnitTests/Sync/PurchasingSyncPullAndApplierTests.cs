@@ -203,8 +203,8 @@ public sealed class PurchasingSyncPullAndApplierTests
             new BranchBootstrapDto(branchId, organizationId, "BR-01", "Nasr City", address, true, Now),
             [], [], [], [], [], [], [], [],
             new SyncBootstrapCursorDto(0, 0, string.Empty, SyncValidators.EncodeChangesCursor(15)),
-            [new BootstrapSupplierDto(supplierId, organizationId, "SUP-01", "Supplier One", null, null, null, address, 3, true, 1, Now, Now)],
-            [new BootstrapPurchaseOrderDto(
+            Suppliers: [new BootstrapSupplierDto(supplierId, organizationId, "SUP-01", "Supplier One", null, null, null, address, 3, true, 1, Now, Now)],
+            PurchaseOrders: [new BootstrapPurchaseOrderDto(
                 purchaseOrderId, organizationId, supplierId, branchId, employeeId, "PO-BOOT-1", PurchaseOrderStatus.ORDERED,
                 new DateOnly(2027, 1, 10), "EGP", 50m, 0m, 0m, 50m, 0m, PurchaseOrderPaymentStatus.UNPAID,
                 PurchaseOrderCreatedByType.USER, "bootstrap-po", Now, 2, Now, Now,

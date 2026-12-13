@@ -138,6 +138,22 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .ThenBy(order => order.SalesOrderId)
             .ToListAsync(ct);
 
+        var suppliers = await _dbContext.Suppliers.AsNoTracking()
+            .Where(supplier => supplier.OrganizationId == organizationId)
+            .OrderBy(supplier => supplier.SupplierCode).ThenBy(supplier => supplier.SupplierId).ToListAsync(ct);
+        var purchaseOrders = await _dbContext.PurchaseOrders.AsNoTracking().AsSplitQuery()
+            .Include(order => order.Lines)
+            .Where(order => order.OrganizationId == organizationId && order.BranchId == branchId)
+            .OrderBy(order => order.CreatedAt).ThenBy(order => order.PurchaseOrderId).ToListAsync(ct);
+        var purchaseOrderIds = purchaseOrders.Select(order => order.PurchaseOrderId).ToArray();
+        var supplierPayments = purchaseOrderIds.Length == 0 ? new List<SupplierPayment>() : await _dbContext.SupplierPayments.AsNoTracking()
+            .Where(payment => payment.OrganizationId == organizationId && purchaseOrderIds.Contains(payment.PurchaseOrderId))
+            .OrderBy(payment => payment.PaidAt).ThenBy(payment => payment.SupplierPaymentId).ToListAsync(ct);
+        var vendorReturns = await _dbContext.VendorReturns.AsNoTracking().AsSplitQuery()
+            .Include(vendorReturn => vendorReturn.Lines)
+            .Where(vendorReturn => vendorReturn.OrganizationId == organizationId && vendorReturn.BranchId == branchId)
+            .OrderBy(vendorReturn => vendorReturn.CreatedAt).ThenBy(vendorReturn => vendorReturn.VendorReturnId).ToListAsync(ct);
+
         var salesInvoices = await _dbContext.SalesInvoices
             .AsNoTracking()
             .Include(invoice => invoice.Lines)
@@ -181,6 +197,9 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
         var requiredEmployeeIds = new HashSet<Guid>();
         foreach (var user in users) requiredEmployeeIds.Add(user.EmployeeId);
         foreach (var order in salesOrders) requiredEmployeeIds.Add(order.CreatedByEmployeeId);
+        foreach (var order in purchaseOrders) requiredEmployeeIds.Add(order.CreatedByEmployeeId);
+        foreach (var payment in supplierPayments) requiredEmployeeIds.Add(payment.RecordedByEmployeeId);
+        foreach (var vendorReturn in vendorReturns) requiredEmployeeIds.Add(vendorReturn.CreatedByEmployeeId);
         foreach (var payment in salesPayments) requiredEmployeeIds.Add(payment.ReceivedByEmployeeId);
         foreach (var salesReturn in salesReturns)
         {
@@ -268,6 +287,8 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
         {
             foreach (var line in salesReturn.Lines) requiredBatchIds.Add(line.BatchId);
         }
+        foreach (var vendorReturn in vendorReturns)
+            foreach (var line in vendorReturn.Lines) requiredBatchIds.Add(line.BatchId);
         foreach (var txn in inventoryTxns)
         {
             foreach (var line in txn.Lines) requiredBatchIds.Add(line.BatchId);
@@ -287,23 +308,6 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             .ThenBy(batch => batch.BatchNumber)
             .ThenBy(batch => batch.ExpiresOn)
             .ThenBy(batch => batch.BatchId)
-            .ToListAsync(ct);
-
-        var suppliers = await _dbContext.Suppliers
-            .AsNoTracking()
-            .Where(supplier => supplier.OrganizationId == organizationId)
-            .OrderBy(supplier => supplier.SupplierCode)
-            .ThenBy(supplier => supplier.SupplierId)
-            .ToListAsync(ct);
-
-        var purchaseOrders = await _dbContext.PurchaseOrders
-            .AsNoTracking()
-            .AsSplitQuery()
-            .Include(purchaseOrder => purchaseOrder.Lines)
-            .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId
-                && purchaseOrder.BranchId == branchId)
-            .OrderBy(purchaseOrder => purchaseOrder.PoNo)
-            .ThenBy(purchaseOrder => purchaseOrder.PurchaseOrderId)
             .ToListAsync(ct);
 
         var branchCursor = await _dbContext.SyncBranchCursors
@@ -332,10 +336,11 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
             SalesPayments: salesPayments,
             SalesReturns: salesReturns,
             SalesRefunds: salesRefunds,
-            InventoryTxns: inventoryTxns);
-            CloudHighWaterEventSequence: watermark.HighWaterSequence,
             Suppliers: suppliers,
-            PurchaseOrders: purchaseOrders);
+            PurchaseOrders: purchaseOrders,
+            SupplierPayments: supplierPayments,
+            VendorReturns: vendorReturns,
+            InventoryTxns: inventoryTxns);
     }
 
     /// <inheritdoc />

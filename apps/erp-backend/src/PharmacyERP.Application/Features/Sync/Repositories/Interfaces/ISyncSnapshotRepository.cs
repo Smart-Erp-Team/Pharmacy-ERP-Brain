@@ -27,7 +27,11 @@ public sealed record SyncBranchBootstrapData
         IReadOnlyList<SalesPayment>? SalesPayments = null,
         IReadOnlyList<SalesReturn>? SalesReturns = null,
         IReadOnlyList<SalesRefund>? SalesRefunds = null,
-        IReadOnlyList<InventoryTxn>? InventoryTxns = null)
+        IReadOnlyList<InventoryTxn>? InventoryTxns = null,
+        IReadOnlyList<Supplier>? Suppliers = null,
+        IReadOnlyList<PurchaseOrder>? PurchaseOrders = null,
+        IReadOnlyList<SupplierPayment>? SupplierPayments = null,
+        IReadOnlyList<VendorReturn>? VendorReturns = null)
     {
         this.Organization = Organization;
         this.Branch = Branch;
@@ -49,6 +53,10 @@ public sealed record SyncBranchBootstrapData
         this.SalesReturns = SalesReturns ?? Array.Empty<SalesReturn>();
         this.SalesRefunds = SalesRefunds ?? Array.Empty<SalesRefund>();
         this.InventoryTxns = InventoryTxns ?? Array.Empty<InventoryTxn>();
+        this.Suppliers = Suppliers ?? Array.Empty<Supplier>();
+        this.PurchaseOrders = PurchaseOrders ?? Array.Empty<PurchaseOrder>();
+        this.SupplierPayments = SupplierPayments ?? Array.Empty<SupplierPayment>();
+        this.VendorReturns = VendorReturns ?? Array.Empty<VendorReturn>();
     }
 
     public Organization Organization { get; init; }
@@ -71,23 +79,11 @@ public sealed record SyncBranchBootstrapData
     public IReadOnlyList<SalesReturn> SalesReturns { get; init; }
     public IReadOnlyList<SalesRefund> SalesRefunds { get; init; }
     public IReadOnlyList<InventoryTxn> InventoryTxns { get; init; }
+    public IReadOnlyList<Supplier> Suppliers { get; init; }
+    public IReadOnlyList<PurchaseOrder> PurchaseOrders { get; init; }
+    public IReadOnlyList<SupplierPayment> SupplierPayments { get; init; }
+    public IReadOnlyList<VendorReturn> VendorReturns { get; init; }
 }
-public sealed record SyncBranchBootstrapData(
-    Organization Organization,
-    Branch Branch,
-    IReadOnlyList<Employee> Employees,
-    IReadOnlyList<UserAccount> Users,
-    IReadOnlyList<UserBranchAccess> UserBranchAccesses,
-    IReadOnlyList<ProductCategory> Categories,
-    IReadOnlyList<Product> Products,
-    IReadOnlyList<ProductUom> ProductUoms,
-    IReadOnlyList<ProductReorderRule> ReorderRules,
-    IReadOnlyList<InventoryLocation> Locations,
-    SyncBranchCursor? BranchCursor,
-    long CloudHighWaterEventSequence,
-    IReadOnlyList<Supplier>? Suppliers = null,
-    IReadOnlyList<PurchaseOrder>? PurchaseOrders = null);
-
 /// <summary>
 /// Tenant-scoped Cloud <c>integration."OUTBOX_EVENT"</c> sequence watermark and earliest retained
 /// sequence used to detect expired pull cursors (<c>409 SYNC_CURSOR_EXPIRED</c>).

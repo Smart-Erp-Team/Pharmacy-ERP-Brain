@@ -183,6 +183,14 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                           && entry.SyncedAt == null,
                     ct);
 
+            await UpsertSuppliersAsync(organizationId, snapshot.Suppliers ?? Array.Empty<BootstrapSupplierDto>(), fallbackNow, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            if (hasPendingOutbox)
+            {
+                await InsertMissingPurchaseOrdersAsync(organizationId, branchId, snapshot.PurchaseOrders ?? Array.Empty<BootstrapPurchaseOrderDto>(), fallbackNow, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+
             // 13. StockBalances & Full Branch Operational History (Sales Orders, Invoices, Payments,
             //     Returns, Refunds, and Inventory Ledger) — hydrated whenever zero unsynced SYNC_OUTBOX rows exist.
             if (!hasPendingOutbox)
@@ -230,6 +238,13 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                     ct);
                 await _unitOfWork.SaveChangesAsync(ct);
 
+                await UpsertPurchaseOrdersAsync(organizationId, branchId, snapshot.PurchaseOrders ?? Array.Empty<BootstrapPurchaseOrderDto>(), fallbackNow, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+                await UpsertSupplierPaymentsAsync(organizationId, snapshot.SupplierPayments ?? Array.Empty<BootstrapSupplierPaymentDto>(), ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+                await UpsertVendorReturnsAsync(organizationId, branchId, snapshot.VendorReturns ?? Array.Empty<BootstrapVendorReturnDto>(), ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+
                 await UpsertInventoryTxnsAsync(
                     organizationId,
                     branchId,
@@ -252,21 +267,6 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             // LastIssuedSequence up to Cloud's LastAppliedSequence so the first new offline operation
             // allocates LastAppliedSequence + 1 instead of colliding with previously synced sequences.
             // Suppliers are organization-wide parents and must exist before branch purchase orders.
-            await UpsertSuppliersAsync(
-                organizationId,
-                snapshot.Suppliers ?? Array.Empty<BootstrapSupplierDto>(),
-                fallbackNow,
-                ct);
-            await _unitOfWork.SaveChangesAsync(ct);
-
-            await UpsertPurchaseOrdersAsync(
-                organizationId,
-                branchId,
-                snapshot.PurchaseOrders ?? Array.Empty<BootstrapPurchaseOrderDto>(),
-                fallbackNow,
-                ct);
-            await _unitOfWork.SaveChangesAsync(ct);
-
             // 12. Advance SyncBranchCursor.LastAppliedCloudCursor atomically without touching LastIssuedSequence.
             var cursor = await _cursorRepository.GetOrCreateForUpdateAsync(organizationId, branchId, ct);
             cursor.UpdateCloudCursor(snapshot.Cursors.CloudHighWaterCursor ?? string.Empty);
@@ -1689,6 +1689,9 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 SetProperty(txn, nameof(InventoryTxn.ReversesInventoryTxnId), dto.ReversesInventoryTxnId);
                 SetProperty(txn, nameof(InventoryTxn.SalesOrderId), dto.SalesOrderId);
                 SetProperty(txn, nameof(InventoryTxn.SalesReturnId), dto.SalesReturnId);
+                SetProperty(txn, nameof(InventoryTxn.PurchaseOrderId), dto.PurchaseOrderId);
+                SetProperty(txn, nameof(InventoryTxn.VendorReturnId), dto.VendorReturnId);
+                SetProperty(txn, nameof(InventoryTxn.SupplierInvoiceNo), dto.SupplierInvoiceNo);
                 SetProperty(txn, nameof(InventoryTxn.CreatedAt), dto.CreatedAt);
                 SetProperty(txn, nameof(InventoryTxn.PostedAt), null);
 
@@ -1711,6 +1714,8 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                         SetProperty(line, nameof(InventoryTxnLine.UnitCostBase), lineDto.UnitCostBase);
                         SetProperty(line, nameof(InventoryTxnLine.SalesOrderLineId), lineDto.SalesOrderLineId);
                         SetProperty(line, nameof(InventoryTxnLine.SalesReturnLineId), lineDto.SalesReturnLineId);
+                        SetProperty(line, nameof(InventoryTxnLine.PurchaseOrderLineId), lineDto.PurchaseOrderLineId);
+                        SetProperty(line, nameof(InventoryTxnLine.VendorReturnLineId), lineDto.VendorReturnLineId);
 
                         txn.Lines.Add(line);
                     }
@@ -2109,6 +2114,56 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 SetProperty(line, nameof(PurchaseOrderLine.MinRemainingShelfDays), lineDto.MinRemainingShelfDays);
             }
         }
+    }
+
+    private async Task InsertMissingPurchaseOrdersAsync(Guid organizationId, Guid branchId, IReadOnlyList<BootstrapPurchaseOrderDto> orders, DateTimeOffset now, CancellationToken ct)
+    {
+        var ids = orders.Select(order => order.PurchaseOrderId).ToArray();
+        var existing = await _dbContext.PurchaseOrders.AsNoTracking().Where(order => order.OrganizationId == organizationId && ids.Contains(order.PurchaseOrderId)).Select(order => order.PurchaseOrderId).ToListAsync(ct);
+        await UpsertPurchaseOrdersAsync(organizationId, branchId, orders.Where(order => !existing.Contains(order.PurchaseOrderId)).ToArray(), now, ct);
+    }
+
+    private async Task UpsertSupplierPaymentsAsync(Guid organizationId, IReadOnlyList<BootstrapSupplierPaymentDto> payments, CancellationToken ct)
+    {
+        var ids = payments.Select(payment => payment.SupplierPaymentId).ToArray();
+        var existing = (await _dbContext.SupplierPayments.AsNoTracking().Where(payment => payment.OrganizationId == organizationId && ids.Contains(payment.SupplierPaymentId)).Select(payment => payment.SupplierPaymentId).ToListAsync(ct)).ToHashSet();
+        foreach (var dto in payments.Where(payment => payment.OrganizationId == organizationId && !existing.Contains(payment.SupplierPaymentId)))
+        {
+            var entity = CreateUninitializedEntity<SupplierPayment>();
+            foreach (var property in new[] { nameof(SupplierPayment.SupplierPaymentId), nameof(SupplierPayment.OrganizationId), nameof(SupplierPayment.SupplierId), nameof(SupplierPayment.PurchaseOrderId), nameof(SupplierPayment.RecordedByEmployeeId), nameof(SupplierPayment.Amount), nameof(SupplierPayment.CurrencyCode), nameof(SupplierPayment.Method), nameof(SupplierPayment.PaymentReference), nameof(SupplierPayment.IdempotencyKey), nameof(SupplierPayment.PaidAt), nameof(SupplierPayment.Note) }) SetProperty(entity, property, typeof(BootstrapSupplierPaymentDto).GetProperty(property)!.GetValue(dto));
+            await _dbContext.SupplierPayments.AddAsync(entity, ct);
+        }
+    }
+
+    private async Task UpsertVendorReturnsAsync(Guid organizationId, Guid branchId, IReadOnlyList<BootstrapVendorReturnDto> returns, CancellationToken ct)
+    {
+        var ids = returns.Select(item => item.VendorReturnId).ToArray();
+        var existing = (await _dbContext.VendorReturns.Include(item => item.Lines).Where(item => item.OrganizationId == organizationId && ids.Contains(item.VendorReturnId)).ToListAsync(ct)).ToDictionary(item => item.VendorReturnId);
+        var finalize = new List<(VendorReturn Entity, VendorReturnStatus Status, DateTimeOffset? PostedAt)>();
+        foreach (var dto in returns.Where(item => item.OrganizationId == organizationId && item.BranchId == branchId))
+        {
+            if (existing.TryGetValue(dto.VendorReturnId, out var current) && current.Status == VendorReturnStatus.POSTED) continue;
+            var entity = current;
+            if (entity is null)
+            {
+                entity = CreateUninitializedEntity<VendorReturn>();
+                foreach (var property in new[] { nameof(VendorReturn.VendorReturnId), nameof(VendorReturn.OrganizationId), nameof(VendorReturn.SupplierId), nameof(VendorReturn.BranchId), nameof(VendorReturn.CreatedByEmployeeId), nameof(VendorReturn.ReturnNo), nameof(VendorReturn.ReasonCode), nameof(VendorReturn.Note), nameof(VendorReturn.IdempotencyKey), nameof(VendorReturn.RowVersion), nameof(VendorReturn.CreatedAt) }) SetProperty(entity, property, typeof(BootstrapVendorReturnDto).GetProperty(property)!.GetValue(dto));
+                SetProperty(entity, nameof(VendorReturn.Status), VendorReturnStatus.DRAFT);
+                await _dbContext.VendorReturns.AddAsync(entity, ct);
+            }
+            foreach (var lineDto in dto.Lines)
+            {
+                if (entity.Lines.Any(line => line.VendorReturnLineId == lineDto.VendorReturnLineId)) continue;
+                var line = CreateUninitializedEntity<VendorReturnLine>();
+                foreach (var property in new[] { nameof(VendorReturnLine.VendorReturnLineId), nameof(VendorReturnLine.OrganizationId), nameof(VendorReturnLine.VendorReturnId), nameof(VendorReturnLine.BranchId), nameof(VendorReturnLine.PurchaseOrderLineId), nameof(VendorReturnLine.ProductId), nameof(VendorReturnLine.BatchId), nameof(VendorReturnLine.LocationId), nameof(VendorReturnLine.QuantityBase), nameof(VendorReturnLine.UnitCostSnapshot), nameof(VendorReturnLine.ReasonCode) }) SetProperty(line, property, typeof(BootstrapVendorReturnLineDto).GetProperty(property)!.GetValue(lineDto));
+                entity.Lines.ToList();
+                await _dbContext.VendorReturnLines.AddAsync(line, ct);
+            }
+            finalize.Add((entity, dto.Status, dto.PostedAt));
+        }
+        await _unitOfWork.SaveChangesAsync(ct);
+        foreach (var item in finalize) { SetProperty(item.Entity, nameof(VendorReturn.Status), item.Status); SetProperty(item.Entity, nameof(VendorReturn.PostedAt), item.PostedAt); }
+        if (finalize.Count > 0) await _unitOfWork.SaveChangesAsync(ct);
     }
 
     private static JsonElement ExtractEntityPayload(JsonElement payload, string entityPropertyName)

@@ -387,7 +387,9 @@ public sealed record BootstrapInventoryTxnLineDto(
     decimal QuantityDeltaBase,
     decimal UnitCostBase,
     Guid? SalesOrderLineId,
-    Guid? SalesReturnLineId);
+    Guid? SalesReturnLineId,
+    Guid? PurchaseOrderLineId = null,
+    Guid? VendorReturnLineId = null);
 
 /// <summary>
 /// Branch-scoped historical inventory ledger transaction snapshot delivered in <see cref="SyncBootstrapResponse"/>.
@@ -408,7 +410,14 @@ public sealed record BootstrapInventoryTxnDto(
     Guid? SalesReturnId,
     DateTimeOffset CreatedAt,
     DateTimeOffset? PostedAt,
-    IReadOnlyList<BootstrapInventoryTxnLineDto> Lines);
+    IReadOnlyList<BootstrapInventoryTxnLineDto> Lines,
+    Guid? PurchaseOrderId = null,
+    Guid? VendorReturnId = null,
+    string? SupplierInvoiceNo = null);
+
+public sealed record BootstrapSupplierPaymentDto(Guid SupplierPaymentId, Guid OrganizationId, Guid SupplierId, Guid PurchaseOrderId, Guid RecordedByEmployeeId, decimal Amount, string CurrencyCode, PaymentMethod Method, string? PaymentReference, string IdempotencyKey, DateTimeOffset PaidAt, string? Note);
+public sealed record BootstrapVendorReturnLineDto(Guid VendorReturnLineId, Guid OrganizationId, Guid VendorReturnId, Guid BranchId, Guid PurchaseOrderLineId, Guid ProductId, Guid BatchId, Guid LocationId, decimal QuantityBase, decimal UnitCostSnapshot, string ReasonCode);
+public sealed record BootstrapVendorReturnDto(Guid VendorReturnId, Guid OrganizationId, Guid SupplierId, Guid BranchId, Guid CreatedByEmployeeId, string ReturnNo, VendorReturnStatus Status, string ReasonCode, string? Note, string IdempotencyKey, long RowVersion, DateTimeOffset CreatedAt, DateTimeOffset? PostedAt, IReadOnlyList<BootstrapVendorReturnLineDto> Lines);
 
 /// <summary>
 /// Organization-wide supplier master-data snapshot available to enrolled branches.
@@ -518,7 +527,11 @@ public sealed record SyncBootstrapResponse
         IReadOnlyList<BootstrapSalesPaymentDto>? SalesPayments = null,
         IReadOnlyList<BootstrapSalesReturnDto>? SalesReturns = null,
         IReadOnlyList<BootstrapSalesRefundDto>? SalesRefunds = null,
-        IReadOnlyList<BootstrapInventoryTxnDto>? InventoryTxns = null)
+        IReadOnlyList<BootstrapInventoryTxnDto>? InventoryTxns = null,
+        IReadOnlyList<BootstrapSupplierDto>? Suppliers = null,
+        IReadOnlyList<BootstrapPurchaseOrderDto>? PurchaseOrders = null,
+        IReadOnlyList<BootstrapSupplierPaymentDto>? SupplierPayments = null,
+        IReadOnlyList<BootstrapVendorReturnDto>? VendorReturns = null)
     {
         this.OrganizationId = OrganizationId;
         this.BranchId = BranchId;
@@ -541,6 +554,10 @@ public sealed record SyncBootstrapResponse
         this.SalesReturns = SalesReturns ?? Array.Empty<BootstrapSalesReturnDto>();
         this.SalesRefunds = SalesRefunds ?? Array.Empty<BootstrapSalesRefundDto>();
         this.InventoryTxns = InventoryTxns ?? Array.Empty<BootstrapInventoryTxnDto>();
+        this.Suppliers = Suppliers ?? Array.Empty<BootstrapSupplierDto>();
+        this.PurchaseOrders = PurchaseOrders ?? Array.Empty<BootstrapPurchaseOrderDto>();
+        this.SupplierPayments = SupplierPayments ?? Array.Empty<BootstrapSupplierPaymentDto>();
+        this.VendorReturns = VendorReturns ?? Array.Empty<BootstrapVendorReturnDto>();
     }
 
     public Guid OrganizationId { get; init; }
@@ -564,24 +581,11 @@ public sealed record SyncBootstrapResponse
     public IReadOnlyList<BootstrapSalesReturnDto> SalesReturns { get; init; }
     public IReadOnlyList<BootstrapSalesRefundDto> SalesRefunds { get; init; }
     public IReadOnlyList<BootstrapInventoryTxnDto> InventoryTxns { get; init; }
+    public IReadOnlyList<BootstrapSupplierDto> Suppliers { get; init; }
+    public IReadOnlyList<BootstrapPurchaseOrderDto> PurchaseOrders { get; init; }
+    public IReadOnlyList<BootstrapSupplierPaymentDto> SupplierPayments { get; init; }
+    public IReadOnlyList<BootstrapVendorReturnDto> VendorReturns { get; init; }
 }
-public sealed record SyncBootstrapResponse(
-    Guid OrganizationId,
-    Guid BranchId,
-    OrganizationBootstrapDto Organization,
-    BranchBootstrapDto Branch,
-    IReadOnlyList<BootstrapEmployeeDto> Employees,
-    IReadOnlyList<BootstrapUserAccountDto> Users,
-    IReadOnlyList<BootstrapUserBranchAccessDto> UserBranchAccesses,
-    IReadOnlyList<BootstrapCategoryDto> Categories,
-    IReadOnlyList<BootstrapProductDto> Products,
-    IReadOnlyList<BootstrapProductUomDto> ProductUoms,
-    IReadOnlyList<BootstrapReorderRuleDto> ReorderRules,
-    IReadOnlyList<BootstrapLocationDto> Locations,
-    SyncBootstrapCursorDto Cursors,
-    IReadOnlyList<BootstrapSupplierDto>? Suppliers = null,
-    IReadOnlyList<BootstrapPurchaseOrderDto>? PurchaseOrders = null);
-
 /// <summary>
 /// Single Cloud-originated master-data change event returned in <see cref="SyncChangesResponse"/>.
 /// </summary>
