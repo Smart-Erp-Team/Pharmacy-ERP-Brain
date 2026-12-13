@@ -249,7 +249,7 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 | `GET /api/v1/local-node/status` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `LocalNodeStatusDto` |
 | `POST /api/v1/local-node/activate` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `ActivateLocalNodeResponse` |
 | `POST /api/v1/local-node/sync-now` | `local-node` | ❌ (`404`) | ✅ | `Admin,Pharmacist` + enrolled branch | `200 OK` `LocalNodeSyncNowResponse` |
-| `POST /api/v1/local-node/reset` | `local-node` | ❌ (`404`) | ✅ *(Dev-only)* | Public (`404` outside `Development`) | `200 OK` `LocalNodeResetResponse` |
+| `POST /api/v1/local-node/reset` | `local-node` | ❌ (`404`) | ✅ | `AdminOnly` (`Admin` + enrolled branch) | `200 OK` `LocalNodeResetResponse` (`409` if pending outbox) |
 
 ### 8.2 POS Draft Orders & Server-Authoritative Pricing
 - `POST /api/v1/sales-orders` and `PUT /api/v1/sales-orders/{id}/lines` accept only `product_id`, `product_uom_id`, and `entered_qty` per line (**never** client-supplied prices, discounts, tax rates, or totals).
@@ -298,7 +298,7 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 - `GET /api/v1/local-node/status` (`[AllowAnonymous]`): check on app boot when connected to a `BranchLocal` API. If `is_enrolled` is `false`, render the Branch Activation screen before Login.
 - `POST /api/v1/local-node/activate` (`[AllowAnonymous]`): send `{ "token": "<cloud-enrollment-token>", "cloud_base_url"?: "http://localhost:5001" }`. Redeems the token against Cloud, encrypts and persists the runtime credential via `IDataProtectionProvider`, activates `RuntimeModeProvider` live, pulls and applies the branch's initial master-data bootstrap, and starts background auto-sync immediately without restarting the API. Invalid/used tokens return **`401 UNAUTHORIZED`**; unreachable Cloud returns **`409 CONFLICT`** with diagnostics.
 - `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist` + Bearer JWT): triggers an immediate sync cycle and returns `{ executed, synced_operations_count, conflict_halted, pull_pages_applied, bootstrap_applied, had_transient_failure, pending_outbox_count }`.
-- `POST /api/v1/local-node/reset` (`Development`-only; `404` outside `Development`): clears the local state file to re-demonstrate fresh branch enrollment.
+- `POST /api/v1/local-node/reset` (`AdminOnly` on `BranchLocal`, production-enabled; `404` on `Cloud`): drains pending `SYNC_OUTBOX` operations, atomically purges all local branch tables (`409 CONFLICT` if unsynced outbox items remain), clears the local enrollment state file, and returns `{ reset, is_enrolled, message, synced_operations_count, local_data_cleared }`.
 
 ---
 

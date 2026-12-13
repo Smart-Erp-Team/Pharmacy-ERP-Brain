@@ -41,6 +41,46 @@ public sealed class PurchaseOrderDraftAndSummaryServiceTests
     }
 
     [Fact]
+    public void CreateDraft_WithZeroCostBonusLineSortingLast_AssignsResidualToLastPositivePaidLine()
+    {
+        var poId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var uomId = Guid.NewGuid();
+
+        var paidLine1 = PurchaseOrderLine.Create(
+            OrgId, poId, productId, uomId, 1m, 1m, 10m,
+            poLineId: Guid.Parse("00000000-0000-0000-0000-000000000001"));
+        var paidLine2 = PurchaseOrderLine.Create(
+            OrgId, poId, productId, uomId, 1m, 1m, 10m,
+            poLineId: Guid.Parse("00000000-0000-0000-0000-000000000002"));
+        var paidLine3 = PurchaseOrderLine.Create(
+            OrgId, poId, productId, uomId, 1m, 1m, 10m,
+            poLineId: Guid.Parse("00000000-0000-0000-0000-000000000003"));
+        var bonusLineLast = PurchaseOrderLine.Create(
+            OrgId, poId, productId, uomId, 1m, 1m, 0m,
+            poLineId: Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff"));
+
+        var order = PurchaseOrder.CreateDraft(
+            OrgId,
+            Guid.NewGuid(),
+            BranchId,
+            EmployeeId,
+            "PO-BONUS-RESIDUAL",
+            "EGP",
+            additionalCosts: 10.00m,
+            idempotencyKey: "idem-bonus-residual",
+            lines: [paidLine1, paidLine2, paidLine3, bonusLineLast],
+            createdAt: Now,
+            purchaseOrderId: poId);
+
+        Assert.Equal(3.33m, paidLine1.AllocatedAdditionalCost);
+        Assert.Equal(3.33m, paidLine2.AllocatedAdditionalCost);
+        Assert.Equal(3.34m, paidLine3.AllocatedAdditionalCost);
+        Assert.Equal(0m, bonusLineLast.AllocatedAdditionalCost);
+        Assert.Equal(10.00m, order.Lines.Sum(line => line.AllocatedAdditionalCost));
+    }
+
+    [Fact]
     public async Task CreateDraft_LotTrackedProductDefaultsShelfDaysToNinety_AndHonorsOverride()
     {
         var fixture = new Fixture();

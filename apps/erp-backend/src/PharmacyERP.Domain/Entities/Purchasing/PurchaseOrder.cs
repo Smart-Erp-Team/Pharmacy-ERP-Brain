@@ -480,21 +480,32 @@ public sealed class PurchaseOrder
 
         bool allocateByValue = Subtotal > 0m;
         decimal totalWeight = allocateByValue
-            ? Subtotal
+            ? orderedLines.Sum(line => line.LineTotal)
             : orderedLines.Sum(line => line.OrderedQtyBase);
+
+        // Assign any rounding residual cent to the last line with positive weight so 0-total bonus lines
+        // never steal the residual even when their PoLineId sorts last.
+        int lastPositiveWeightIndex = orderedLines.FindLastIndex(
+            line => (allocateByValue ? line.LineTotal : line.OrderedQtyBase) > 0m);
 
         decimal allocatedSoFar = 0m;
         for (int index = 0; index < orderedLines.Count; index++)
         {
             var line = orderedLines[index];
-            if (index == orderedLines.Count - 1)
+            decimal weight = allocateByValue ? line.LineTotal : line.OrderedQtyBase;
+            if (weight <= 0m)
+            {
+                line.SetAllocatedAdditionalCost(0m);
+                continue;
+            }
+
+            if (index == lastPositiveWeightIndex)
             {
                 decimal residual = Math.Round(normalizedAdditionalCosts - allocatedSoFar, 2, MidpointRounding.AwayFromZero);
                 line.SetAllocatedAdditionalCost(residual);
             }
             else
             {
-                decimal weight = allocateByValue ? line.LineTotal : line.OrderedQtyBase;
                 decimal proportionalShare = Math.Round(
                     normalizedAdditionalCosts * (weight / totalWeight),
                     2,
