@@ -1,3 +1,6 @@
+using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
+using PharmacyERP.Infrastructure.Persistence.Repositories.Purchasing;
+
 namespace PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 
 /// <summary>
@@ -105,6 +108,26 @@ public sealed class SyncPurchasingFactRepository : ISyncPurchasingFactRepository
             .ToListAsync(ct);
 
         return purchaseOrder;
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyDictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>> GetTupleReturnEligibilityForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)> keys,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        var poLineIds = keys
+            .Select(key => key.PoLineId)
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        await VendorReturnRepository.LockPurchaseOrderLinesForUpdateCoreAsync(_dbContext, organizationId, poLineIds, ct);
+        return await VendorReturnRepository.GetCumulativeReceivedAndReturnedByTupleCoreAsync(_dbContext, organizationId, branchId, keys, ct);
     }
 
     /// <inheritdoc />

@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
+
 namespace PharmacyERP.Application.Features.Sync.Services.Implementations;
 
 /// <summary>
@@ -1833,9 +1835,13 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             }
         }
 
-        // Verify pro-rata landed additional cost release formula sequentially across deltas per PO line
-        // so multi-batch receipts on the same line reproduce the exact cent residual.
+        // Verify pro-rata landed additional cost release and 4-decimal incoming unit cost parity
+        // sequentially across deltas per PO line so multi-batch receipts reproduce the exact cent residual.
         var runningAcceptedByPoLineId = new Dictionary<Guid, decimal>(aggregatedReceiptsByPoLineId.Count);
+        var expectedIncomingCostsByPoLineId = new Dictionary<Guid, HashSet<decimal>>(aggregatedReceiptsByPoLineId.Count);
+        var expectedDeltaExtendedCostByPoLineId = new Dictionary<Guid, decimal>(aggregatedReceiptsByPoLineId.Count);
+        var acceptedDeltas = new List<SyncPurchaseReceiptLineDeltaFactV1>(payload.LineDeltas.Count);
+
         foreach (var delta in payload.LineDeltas)
         {
             if (delta.AcceptedQtyBase == 0m)
@@ -1867,7 +1873,91 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                     operationType);
             }
 
+            var expectedIncomingUnitCostBase = Math.Round(
+                poLine.UnitCostBase + (expectedReleasedAdditionalCost / delta.AcceptedQtyBase),
+                4,
+                MidpointRounding.AwayFromZero);
+
+            if (delta.IncomingUnitCostBase != expectedIncomingUnitCostBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Incoming unit cost {delta.IncomingUnitCostBase:F4} for po_line_id '{delta.PoLineId}' does not match expected 4-decimal landed unit cost {expectedIncomingUnitCostBase:F4}.",
+                    operationType);
+            }
+
             runningAcceptedByPoLineId[delta.PoLineId] = newAcceptedTotal;
+            acceptedDeltas.Add(delta);
+
+            if (!expectedIncomingCostsByPoLineId.TryGetValue(delta.PoLineId, out var allowedCosts))
+            {
+                allowedCosts = new HashSet<decimal>();
+                expectedIncomingCostsByPoLineId[delta.PoLineId] = allowedCosts;
+            }
+
+            allowedCosts.Add(expectedIncomingUnitCostBase);
+            expectedDeltaExtendedCostByPoLineId.TryGetValue(delta.PoLineId, out var currentDeltaExtended);
+            expectedDeltaExtendedCostByPoLineId[delta.PoLineId] = currentDeltaExtended + (delta.AcceptedQtyBase * expectedIncomingUnitCostBase);
+        }
+
+        if (txnFact is not null)
+        {
+            var isDirectOneToOneDeltaMatch = txnFact.Lines.Count == acceptedDeltas.Count;
+            if (isDirectOneToOneDeltaMatch)
+            {
+                for (int i = 0; i < acceptedDeltas.Count; i++)
+                {
+                    var delta = acceptedDeltas[i];
+                    var txnLine = txnFact.Lines[i];
+                    if (txnLine.PurchaseOrderLineId != delta.PoLineId
+                        || txnLine.QuantityDeltaBase != delta.AcceptedQtyBase
+                        || (delta.LocationId.HasValue && txnLine.LocationId != delta.LocationId.Value))
+                    {
+                        isDirectOneToOneDeltaMatch = false;
+                        break;
+                    }
+
+                    if (txnLine.UnitCostBase != delta.IncomingUnitCostBase)
+                    {
+                        return SyncOperationApplyResult.Conflict(
+                            "FACT_PARITY_MISMATCH",
+                            $"PURCHASE_RECEIPT line '{txnLine.InventoryTxnLineId}' unit_cost_base {txnLine.UnitCostBase:F4} does not match expected incoming cost {delta.IncomingUnitCostBase:F4}.",
+                            operationType);
+                    }
+                }
+            }
+
+            if (!isDirectOneToOneDeltaMatch)
+            {
+                var actualTxnExtendedCostByPoLineId = new Dictionary<Guid, decimal>(aggregatedReceiptsByPoLineId.Count);
+                foreach (var txnLine in txnFact.Lines)
+                {
+                    var poLineId = txnLine.PurchaseOrderLineId!.Value;
+                    if (!expectedIncomingCostsByPoLineId.TryGetValue(poLineId, out var allowedCosts)
+                        || !allowedCosts.Contains(txnLine.UnitCostBase))
+                    {
+                        return SyncOperationApplyResult.Conflict(
+                            "FACT_PARITY_MISMATCH",
+                            $"PURCHASE_RECEIPT line '{txnLine.InventoryTxnLineId}' unit_cost_base {txnLine.UnitCostBase:F4} does not match expected landed cost for po_line_id '{poLineId}'.",
+                            operationType);
+                    }
+
+                    actualTxnExtendedCostByPoLineId.TryGetValue(poLineId, out var currentTxnExtended);
+                    actualTxnExtendedCostByPoLineId[poLineId] = currentTxnExtended + (txnLine.QuantityDeltaBase * txnLine.UnitCostBase);
+                }
+
+                foreach (var (poLineId, expectedExtended) in expectedDeltaExtendedCostByPoLineId)
+                {
+                    actualTxnExtendedCostByPoLineId.TryGetValue(poLineId, out var actualExtended);
+                    if (actualExtended != expectedExtended)
+                    {
+                        return SyncOperationApplyResult.Conflict(
+                            "FACT_PARITY_MISMATCH",
+                            $"PURCHASE_RECEIPT extended cost for po_line_id '{poLineId}' does not match line_deltas incoming unit costs.",
+                            operationType);
+                    }
+                }
+            }
         }
 
         var allLinesFinishedAfterReceipt = purchaseOrder.Lines.All(line =>
@@ -1959,10 +2049,12 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                     inventoryTxnLineId: line.InventoryTxnLineId);
             }
 
-            // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order to prevent cross-transaction deadlocks.
+            // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order to prevent cross-transaction deadlocks,
+            // and apply WAC updates in deterministic (LocationId, BatchId, InventoryTxnLineId) order matching BranchLocal.
             var orderedLines = txnFact.Lines
                 .OrderBy(line => line.LocationId)
                 .ThenBy(line => line.BatchId)
+                .ThenBy(line => line.InventoryTxnLineId)
                 .ToList();
 
             var orderedBalanceKeys = orderedLines
@@ -2372,6 +2464,43 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             return batchCheckResult.ConflictResult;
         }
 
+        // Acquire PURCHASE_ORDER_LINE FOR UPDATE locks in ascending po_line_id order before checking
+        // cumulative tuple return eligibility and before locking STOCK_BALANCE rows (prevents over-return races).
+        var orderedReturnLines = vendorReturn.Lines
+            .OrderBy(line => line.VendorReturnLineId)
+            .ToList();
+
+        var tupleKeys = orderedReturnLines
+            .Select(line => (line.PurchaseOrderLineId, line.BatchId, line.LocationId))
+            .Distinct()
+            .ToArray();
+
+        var eligibilityByTuple = await purchasingFactRepository.GetTupleReturnEligibilityForUpdateAsync(
+            organizationId,
+            branchId,
+            tupleKeys,
+            ct) ?? new Dictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>();
+
+        var cumulativeRequestedByTuple = new Dictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), decimal>();
+        foreach (var line in orderedReturnLines)
+        {
+            var tupleKey = (line.PurchaseOrderLineId, line.BatchId, line.LocationId);
+            decimal cumulativeRequested = cumulativeRequestedByTuple.GetValueOrDefault(tupleKey) + line.QuantityBase;
+            cumulativeRequestedByTuple[tupleKey] = cumulativeRequested;
+
+            decimal returnableQtyBase = eligibilityByTuple.TryGetValue(tupleKey, out var fact)
+                ? fact.ReturnableQtyBase
+                : 0m;
+
+            if (cumulativeRequested > returnableQtyBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Vendor return line '{line.VendorReturnLineId}' quantity {cumulativeRequested} exceeds remaining eligible received quantity {returnableQtyBase} for (po_line_id='{line.PurchaseOrderLineId}', batch_id='{line.BatchId}', location_id='{line.LocationId}').",
+                    operationType);
+            }
+        }
+
         var vendorReturnOutTxn = InventoryTxn.CreateDraft(
             organizationId: organizationId,
             branchId: branchId,
@@ -2596,7 +2725,8 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         {
             if (existingBatchesById.TryGetValue(spec.BatchId, out var existingBatch))
             {
-                // Blueprint §8.9.3: reject if the same deterministic batch_id arrives with conflicting attributes.
+                // Blueprint §8.9.3: reject if the same deterministic batch_id arrives with conflicting attributes
+                // (including strict ManufacturedOn equality, matching SyncOperationApplier/BranchLocal §8.9.3 contract).
                 if (existingBatch.ProductId != spec.ProductId
                     || !string.Equals(existingBatch.BatchNumber, spec.BatchNumber, StringComparison.Ordinal)
                     || existingBatch.ExpiresOn != spec.ExpiresOn

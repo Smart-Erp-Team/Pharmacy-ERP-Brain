@@ -4,7 +4,7 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 > **Idempotency & Determinism:** All Organization IDs, Branch IDs, Location IDs, Product IDs, UOM IDs, Batch IDs, Sales Document IDs, and Enrollment Tokens below are deterministic. Running the API multiple times skips re-seeding cleanly once Stage 1, Stage 2, and the `MEDCARE` rich QA expansion exist. Existing databases with Stage 1 + base Stage 2 automatically backfill the `MEDCARE` expansion on next `Development` boot without duplicating existing records.
 >
-> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1 & Stage 2 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
+> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1, Stage 2, and Stage 3 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
 
 ---
 
@@ -66,13 +66,14 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 ## 2. Branch Enrollment Tokens, LocalNode Self-Enrollment & `BranchLocal` Runtime Mode
 
-Operational stock and POS mutations (`POST /api/v1/inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns`, and `/api/v1/sales-returns/{id}/refund`) are permitted **only** when the backend runs in `BranchLocal` mode:
+Operational stock, POS, and branch-receiving/vendor-return mutations (`POST /api/v1/inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns`, `/api/v1/sales-returns/{id}/refund`, `POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining`, and `/api/v1/vendor-returns*` writes) are permitted **only** when the backend runs in `BranchLocal` mode:
 - On **`Cloud`** mode, `RuntimeModeGuardMiddleware` short-circuits `BranchLocal`-only mutations and `/api/v1/local-node/*` **before authentication/authorization** and returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
 - On **`BranchLocal`** mode:
-  - Self-enrollment is supported via `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate` (redeems a Cloud enrollment token and pulls `GET /api/v1/sync/bootstrap` automatically), `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and `POST /api/v1/local-node/reset` (`Development`-only).
+  - Self-enrollment is supported via `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate` (redeems a Cloud enrollment token and pulls full-history `GET /api/v1/sync/bootstrap` automatically across 8 collections), `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and `POST /api/v1/local-node/reset` (`AdminOnly`, production-enabled; auto-drains pending `SYNC_OUTBOX`, blocks `409 CONFLICT` with `pending_outbox_count` if unsynced operations remain, and atomically purges all 38 tables via `fn_purge_branch_local_node_data`).
   - `POST /api/v1/inventory/adjustments` is enabled for `Admin` and `Pharmacist` (returning **`201 Created`** + `Location`), while `Cashier` receives **`403 FORBIDDEN`**.
   - POS orders (`/sales-orders*`), sales returns (`/sales-returns`), and deferred refunds (`/sales-returns/{id}/refund`) are enabled for `Cashier`, `Pharmacist`, and `Admin`.
-  - Conversely, Cloud-only routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, `/api/v1/sync/*`, `POST /api/v1/auth/change-password`, and writes on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
+  - Stage 3 receiving (`POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining`) and vendor returns (`/api/v1/vendor-returns*` writes) are enabled for `Admin` and `Pharmacist`, while `Cashier` receives **`403 FORBIDDEN`**.
+  - Conversely, Cloud-only routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, `/api/v1/sync/*`, `POST /api/v1/auth/change-password`, Stage 3 writes on `/suppliers*`, Cloud PO lifecycle `/purchase-orders`, `/purchase-orders/{id}/{approve,order,cancel}`, `POST /supplier-payments`, and Stage 1 writes on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
 
 ### How to Start Dual Demo (`Cloud :5001` + `BranchLocal :5002`) or Manual `BranchLocal`
 ```powershell
@@ -454,7 +455,7 @@ dotnet run --project src/PharmacyERP.Api
 ### 4. Stage 2 Canonical Read Feeds & Offline Sync QA Notes (`Cloud`-Only)
 
 - **Canonical Capabilities & Stage 2 Feeds:**
-  - `GET /api/v1/canonical/capabilities` (`AllowAnonymous`, enabled on both `Cloud` and `BranchLocal`) emits `"stage": 2` and on `Cloud` lists `"supported_reads": ["products", "inventory", "sales", "orders", "returns"]`.
+  - `GET /api/v1/canonical/capabilities` (`AllowAnonymous`, enabled on both `Cloud` and `BranchLocal`) emits `"stage": 3` and on `Cloud` lists `"supported_reads": ["products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders"]` and `"supported_writes": ["configuration.products", "configuration.reorder-rules", "purchase-orders.drafts"]`.
   - `GET /api/v1/canonical/sales`, `GET /api/v1/canonical/orders`, `GET /api/v1/canonical/returns` (`Cloud`-only; **`404 NOT_FOUND`** on `BranchLocal`):
     - Accessible to `Admin`, `Pharmacist`, and `CanonicalReader` service tokens (`Cashier` receives **`403 FORBIDDEN`**).
     - Query params: `organization_id`, `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`). Passing a mismatched `organization_id` returns **`403 FORBIDDEN`**.
@@ -468,3 +469,201 @@ dotnet run --project src/PharmacyERP.Api
      Response (`200 OK`) returns `runtime_credential` (used as the `X-Branch-Enrollment-Token` header on `/api/v1/sync/*`), `organization_id`, `branch_id`, `initial_sync_cursor`, and `credential_expiry`.
   2. Call `GET /api/v1/sync/bootstrap?branch_id=11111111-2222-4111-8111-000000000001`, `GET /api/v1/sync/changes?branch_id=11111111-2222-4111-8111-000000000001&limit=100`, or `POST /api/v1/sync/operations` with header `X-Branch-Enrollment-Token: <runtime_credential>`.
   3. **Conflict Retry (`SyncAdminOnly`):** `POST /api/v1/sync/operations/{operationId}/retry` with body `{ "reason": "Operator resolved conflict" }` requires an authenticated `Admin` principal whose token includes the `sync:retry` scope — issued exclusively to org-wide (`branch_scope: "ALL"`) Admins on **`Cloud`** mode (e.g., `admin@medcare.test` or `admin@alnour.test`). Branch-scoped Admins, `Pharmacist`, and `Cashier` receive **`403 FORBIDDEN`**.
+
+---
+
+## Stage 3 — Purchasing, Suppliers, Receiving, Supplier Payments & Vendor Returns Test Data
+
+> **Independent Stage 3 Upgrade Seeding:** `DevDatabaseSeeder` checks Stage 3 purchasing sentinels (`PO-MED-DT-0001`, `VR-MED-DT-0001`, and `PO-AN-HEL-0001`) independently after Stage 1, Stage 2, and the `MEDCARE` rich expansion. Existing databases automatically receive all Stage 3 suppliers, catalog prices, purchase orders, receipts, supplier payments, and vendor returns on next `Development` boot without duplicating prior stages.
+>
+> **Low-Stock & Out-of-Stock Preservation:** All `PURCHASE_RECEIPT` records in Stage 3 target normal/high-stock SKUs, while **Low-Stock** (`MED-LAN-100P`, `MED-TRES-100`, `MED-AZI-500`, `MED-CEFT-1000`, `AN-CRS-010`) and **Out-of-Stock** (`MED-MONT-010`, `MED-VEN-100I`) SKUs are placed strictly on unreceived **`DRAFT` / `APPROVED` / `ORDERED`** purchase orders so Stage 1/2 stock-status QA scenarios remain intact until Frontend QA receives them.
+>
+> **Strict `snake_case`, Native Decimals & String-Only Enums:** All Stage 3 payloads and query parameters strictly use `snake_case` and exact string enums (`DRAFT`, `APPROVED`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CLOSED`, `CANCELLED`, `UNPAID`, `PARTIALLY_PAID`, `PAID`, `USER`, `AI_ASSISTED`, `CASH`, `POSTED`).
+
+### 1. Deterministic Stage 3 Seed Records
+
+#### 1A. Seeded Suppliers (`MEDCARE`: 4 · `ALNOUR`: 2)
+| Tenant | Supplier Code | `supplier_id` | Legal Name | Lead Time | Tax Reg No | Active | Catalog Highlights |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `MEDCARE` | `SUP-MED-001` | `2df994a7-4d8a-364c-92e2-d95fe95ccacb` | Ibnsina Pharma Distribution S.A.E. | `2` d | `EG-TAX-301-884-101` | `true` | Preferred for `MED-AUG-1000`, `MED-CON-005`, `MED-LIP-020`, `MED-LAN-100P`, `MED-TRES-100`, `MED-NEX-040` |
+| `MEDCARE` | `SUP-MED-002` | `b1397d1e-d2b7-924e-af74-b3f6c4ca555e` | Multipharma Egypt Wholesale | `3` d | `EG-TAX-302-771-202` | `true` | Preferred for `MED-PAR-500`, `MED-BEP-030G`; **Secondary** for `MED-AUG-1000`, `MED-CON-005` |
+| `MEDCARE` | `SUP-MED-003` | `8d8094a2-ab88-474b-808d-8d6ddfd62aff` | United Company of Pharmacists (UCP) | `4` d | `EG-TAX-303-552-303` | `true` | Preferred for `MED-OMR-M3BP` (`NON-LOT`), `MED-CLX-040S`, `MED-CEFT-1000`; Secondary for `MED-PAR-500` |
+| `MEDCARE` | `SUP-MED-004` | `e7ef994d-65ed-324d-bbd1-2063d14dd43b` | Delta Legacy Medical Imports | `7` d | `EG-TAX-304-990-404` | **`false`** | Inactive supplier & inactive catalog link (`MED-PLV-075`) for `422` validation QA |
+| `ALNOUR` | `SUP-AN-001` | `2040c52f-7181-d04f-8f08-8c21e0f0ea77` | Cairo Clinical Pharma Supply | `2` d | `EG-TAX-401-112-501` | `true` | Preferred for `AN-ZIT-500`, `AN-CRS-010` |
+| `ALNOUR` | `SUP-AN-002` | `265ecd56-f69d-824c-ae11-8ca911287c15` | Nile Valley Inactive Distributors | `5` d | `EG-TAX-402-223-502` | **`false`** | Inactive supplier & inactive catalog link (`AN-AMA-002`) |
+
+#### 1B. Seeded Purchase Orders by Lifecycle Status (`MEDCARE`: 9 · `ALNOUR`: 2)
+| Tenant | Branch | PO No | `purchase_order_id` | Status | `created_by_type` | `payment_status` (`paid` / `effective_payable` / `total`) | Key Scenario & Lines |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `MEDCARE` | `MED-DT` | `PO-MED-DT-0001` | `1b1cf040-10d2-2e46-a52f-f5012ae2b206` | `DRAFT` | `USER` | `UNPAID` (`0` / `6100.00` / `6100.00`) | Editable draft (`SUP-MED-001`): `MED-LAN-100P` (`4 BOX`), `MED-TRES-100` (`3 BOX`), `additional_costs: 50.00` |
+| `MEDCARE` | `MED-DT` | `PO-MED-DT-0002` | `cb555c2b-8f45-5b4f-8ba1-db884d0dee16` | `APPROVED` | `USER` | `UNPAID` (`0` / `1302.00` / `1302.00`) | Approved (`SUP-MED-002`), ready for `POST /order`: `MED-AZI-500` (`10 BOX`), `MED-PAR-500` (`15 BOX`) |
+| `MEDCARE` | `MED-DT` | **`PO-MED-DT-0003`** | **`2fd2b952-9dd1-034b-a873-cb67c26cae71`** | **`ORDERED`** | `USER` | `UNPAID` (`0` / `5261.00` / `5261.00`) | **Ready for QA Receive (`BranchLocal`):** Line 1 `MED-LAN-100P` (`369ab5f7-089e-9142-8be7-81be27abd599`), Line 2 `MED-MONT-010` (`a8b5de35-1ada-b04f-b799-b7a3914df59d`), Line 3 `MED-AUG-1000` (`21577082-12b7-2049-844c-0e4b6603e7ee`) |
+| `MEDCARE` | `MED-MD` | **`PO-MED-MD-0001`** | **`da12fba1-b488-fa46-870c-e25774f0b441`** | **`ORDERED`** | **`AI_ASSISTED`** | `UNPAID` (`0` / `3241.00` / `3241.00`) | **Ready for Maadi QA Receive:** `MED-CEFT-1000` (`6 BOX`) + `MED-VEN-100I` (`12 INH`) from `SUP-MED-003` |
+| `MEDCARE` | `MED-DT` | `PO-MED-DT-0004` | `709df279-5ad9-f144-8fb5-ab052cdc753b` | `PARTIALLY_RECEIVED` | `USER` | `PARTIALLY_PAID` (`500.00` / `1986.00` / `1986.00`) | Overdue `expected_on`; partial receipt `PRC-MED-DT-0001` (`supplier_invoice_no: "INV-IBN-2026-4401"`); `MED-CON-005` (`180/300` base) & `MED-LIP-020` (`150/240` base) |
+| `MEDCARE` | `MED-DT` | `PO-MED-DT-0005` | `241d5ffc-3f2b-8d41-8761-5b13573f93a0` | `RECEIVED` | `USER` | **`PAID`** (`2119.04` / `2119.04` / `2119.04`) | Full receipt `PRC-MED-DT-0002` (`"INV-MLT-2026-8812"`), 2 payments; **Source for Vendor Returns** Line 1 `MED-AUG-1000` (`3bdb1c04-68d8-f247-863f-3e2cb45c2a72`), Line 2 `MED-BEP-030G` (`28ee7672-5136-804a-9eba-b52e23df433b`) |
+| `MEDCARE` | `MED-NC` | `PO-MED-NC-0001` | `6b3efe99-2ae4-914b-b05c-200c06147f68` | `RECEIVED` | `USER` | **`PARTIALLY_PAID`** (`2000.00` / `5356.00` / `5356.00`) | Full receipt `PRC-MED-NC-0001` (`"INV-UCP-2026-1099"`) incl. `NON-LOT` `MED-OMR-M3BP` (updated WAC); `3356.00` outstanding for payment QA |
+| `MEDCARE` | `MED-DT` | **`PO-MED-DT-0006`** | **`0289dfce-bbc2-1348-a42f-ce11de7d2888`** | **`CLOSED`** | `USER` | `PARTIALLY_PAID` (`500.00` / **`760.00`** / `1520.00`) | Half received (`10/20` `MED-CLX-040S` in `COLD-CHAIN` via `PRC-MED-DT-0003`) + remaining cancelled -> proves `paid_amount < effective_payable_amount < total_amount` |
+| `MEDCARE` | `MED-DT` | `PO-MED-DT-0007` | `3c2a0a11-9e54-c349-8fa3-bdd63aac3f32` | `CANCELLED` | `USER` | `UNPAID` (`0` / `0` / `686.00`) | Pre-order cancelled PO (`SUP-MED-002`, `MED-NEX-040`), `paid_amount: 0` |
+| `ALNOUR` | `AN-HEL` | `PO-AN-HEL-0001` | `137aa059-a9ca-2c40-ae26-8b2a7a99a09c` | `ORDERED` | `USER` | `UNPAID` (`0` / `1246.00` / `1246.00`) | `SUP-AN-001`, `AN-CRS-010` (`5 BOX`), ready for Al-Nour QA receive |
+| `ALNOUR` | `AN-HEL` | `PO-AN-HEL-0002` | `5ced6613-fb82-5a4a-badb-cc7917ebef7d` | `RECEIVED` | `USER` | `PAID` (`483.00` / `483.00` / `483.00`) | Full receipt `PRC-AN-HEL-0001` (`"INV-CCP-2026-0915"`), `AN-ZIT-500` (`18` base) |
+
+#### 1C. Seeded Vendor Returns (`MEDCARE` — `MED-DT`)
+| Return No | `vendor_return_id` | Status | Source PO Line & Batch | Qty Base | Ledger Txn | QA Purpose |
+| --- | --- | --- | --- | --- | --- | --- |
+| `VR-MED-DT-0001` | `da92c8e6-0742-4c41-90ca-544a19c743b8` | `POSTED` | `PO-MED-DT-0005` Line 1 (`MED-AUG-1000`, `MEDCARE-PO-AUG-2601`, `MAIN-SELLABLE`) | `14` | `VRT-MED-DT-0001` (`dc6a6351-4aa5-9046-85fc-dcb5e9b844ab`, `-14` base `VENDOR_RETURN_OUT`) | Completed vendor return & ledger traceability |
+| **`VR-MED-DT-0002`** | **`99648e06-59a5-8f46-91ce-71093ce76e40`** | **`DRAFT`** | `PO-MED-DT-0005` Line 2 (`MED-BEP-030G`, `MEDCARE-PO-BEP-2601`, `MAIN-SELLABLE`) | `2` | — | Ready for QA `PATCH`, `POST /cancel`, or `POST /post` in `BranchLocal` mode |
+
+---
+
+### 2. Stage 3 RBAC & Runtime Mode Matrix (`Cloud` vs `BranchLocal`)
+
+> **Important (`Cashier` Blocked):** `Cashier` users (`cashier.downtown@medcare.test`, etc.) receive **`403 FORBIDDEN`** on **every** Stage 3 purchasing endpoint (both reads and writes). Only `Admin` and `Pharmacist` (plus `CanonicalReader` on canonical `GET` feeds) have purchasing access.
+
+| Endpoint Group | Runtime Mode | `Admin` | `Pharmacist` | `Cashier` | Wrong Mode Response |
+| --- | --- | --- | --- | --- | --- |
+| `GET /api/v1/suppliers*`, `/products/{id}/suppliers`, `/purchase-orders*`, `/supplier-payments*`, `/vendor-returns*` | **Both** (`Cloud` & `BranchLocal`) | `200` | `200` *(assigned branches)* | `403 FORBIDDEN` | — |
+| `POST/PATCH /api/v1/suppliers*`, `PUT/DELETE /api/v1/suppliers/{id}/products/{productId}` | **`Cloud`-only** | `201` / `200` / `204` | `403 FORBIDDEN` | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `POST /purchase-orders`, `PATCH /purchase-orders/{id}`, `POST /purchase-orders/{id}/cancel`, `POST /purchase-orders/{id}/order` | **`Cloud`-only** | `201` / `200` | `201` / `200` *(assigned branches)* | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `POST /api/v1/purchase-orders/{id}/approve` | **`Cloud`-only** | `200` | **`403 FORBIDDEN`** | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `POST /api/v1/supplier-payments` | **`Cloud`-only** | `201` | **`403 FORBIDDEN`** | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `GET /api/v1/canonical/suppliers`, `GET /api/v1/canonical/purchase-orders` | **`Cloud`-only** | `200` | `200` *(assigned branches)* | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `POST /api/v1/canonical/purchase-orders/drafts` | **`Cloud`-only** | `201` | `201` *(assigned branches)* | `403 FORBIDDEN` | `404 NOT_FOUND` on `BranchLocal` |
+| `POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining` | **`BranchLocal`-only** | `200` | `200` *(enrolled branch)* | `403 FORBIDDEN` | `404 NOT_FOUND` on `Cloud` |
+| `POST /vendor-returns`, `PATCH /vendor-returns/{id}`, `POST /vendor-returns/{id}/cancel`, `POST /vendor-returns/{id}/post` | **`BranchLocal`-only** | `201` / `200` | `201` / `200` *(enrolled branch)* | `403 FORBIDDEN` | `404 NOT_FOUND` on `Cloud` |
+
+*(Note: `GET /api/v1/canonical/capabilities` emits `"stage": 3`, and on `Cloud` adds `"suppliers"`, `"purchase-orders"` to `supported_reads` and `"purchase-orders.drafts"` to `supported_writes`.)*
+
+---
+
+### 3. Copy-Paste Stage 3 Request Payloads (`snake_case`)
+
+*(All Stage 3 `POST`/`PUT`/`PATCH`/`DELETE` endpoints require `Idempotency-Key` via HTTP header `Idempotency-Key: <unique-key>` or optional trailing `idempotency_key` JSON body field; omitting both returns `400 MALFORMED_REQUEST`.)*
+
+#### Flow 1 — Create Draft Purchase Order (`POST /api/v1/purchase-orders`, `Cloud`-only, `Admin` / `Pharmacist`)
+```json
+{
+  "supplier_id": "2df994a7-4d8a-364c-92e2-d95fe95ccacb",
+  "branch_id": "11111111-2222-4111-8111-000000000001",
+  "currency_code": "EGP",
+  "expected_on": "2027-01-15",
+  "additional_costs": 25.00,
+  "lines": [
+    {
+      "product_id": "64c2f275-f8df-d540-9c41-f0aa3ec3dbcd",
+      "product_uom_id": "e7ce34ef-619a-7044-9384-ab8eadda7f8f",
+      "entered_ordered_qty": 4,
+      "unit_cost_entered": 98.00,
+      "discount_amount": 0.00,
+      "min_remaining_shelf_days": 60
+    }
+  ]
+}
+```
+
+#### Flow 2 — Approve & Order Purchase Order (`Cloud`-only)
+- **Approve (`POST /api/v1/purchase-orders/1b1cf040-10d2-2e46-a52f-f5012ae2b206/approve`, `Admin` only)** with header `Idempotency-Key: qa-po-approve-001`:
+```json
+{}
+```
+- **Mark Ordered (`POST /api/v1/purchase-orders/cb555c2b-8f45-5b4f-8ba1-db884d0dee16/order`, `Admin` / `Pharmacist`)** with header `Idempotency-Key: qa-po-order-001`:
+```json
+{}
+```
+
+#### Flow 3 — Receive Ordered Purchase Order (`POST /api/v1/purchase-orders/2fd2b952-9dd1-034b-a873-cb67c26cae71/receive`, `BranchLocal`-only, `Admin` / `Pharmacist`)
+*(Ensure `received_on` is `<=` today's business date in `Africa/Cairo` and `expires_on` satisfies `min_remaining_shelf_days` — `90` days for `MED-LAN-100P`, `60` days for `MED-MONT-010` — unless `Admin` supplies `override_reason`. Note `location_id` on Line 1 routes cold-chain insulin to `COLD-CHAIN` while header `location_id` routes Line 2 to `MAIN-SELLABLE`.)*
+```json
+{
+  "location_id": "694cb9a9-c19d-3c46-be41-a7fc76fcdc9f",
+  "received_on": "2026-12-13",
+  "supplier_invoice_no": "INV-IBN-QA-2026-01",
+  "note": "Frontend QA receipt of cold-chain + out-of-stock Singulair",
+  "lines": [
+    {
+      "po_line_id": "369ab5f7-089e-9142-8be7-81be27abd599",
+      "product_id": "8938d660-a3d6-b744-a978-17249c950c1c",
+      "product_uom_id": "8c0214c4-82ce-2748-b156-84d89d718e00",
+      "entered_qty": 2,
+      "entered_accepted_qty": 2,
+      "entered_rejected_qty": 0,
+      "batch_number": "QA-LAN-2026-01",
+      "manufactured_on": "2026-10-01",
+      "expires_on": "2028-06-30",
+      "location_id": "0381b7b2-23f9-da48-9ef0-e4d7b50851ee"
+    },
+    {
+      "po_line_id": "a8b5de35-1ada-b04f-b799-b7a3914df59d",
+      "product_id": "64c2f275-f8df-d540-9c41-f0aa3ec3dbcd",
+      "product_uom_id": "e7ce34ef-619a-7044-9384-ab8eadda7f8f",
+      "entered_qty": 6,
+      "entered_accepted_qty": 6,
+      "entered_rejected_qty": 0,
+      "batch_number": "QA-MONT-2026-01",
+      "manufactured_on": "2026-09-15",
+      "expires_on": "2028-09-15"
+    }
+  ]
+}
+```
+*(Optional: test `POST /api/v1/purchase-orders/{id}/cancel-remaining` in `BranchLocal` mode with `{ "reason_code": "SUPPLIER_SHORT_SHIPPED", "note": "Closing backorder" }`.)*
+
+#### Flow 4 — Record Supplier Cash Payment (`POST /api/v1/supplier-payments`, `Cloud`-only, `Admin` only)
+*(Settles remaining balance or partial payment against `PO-MED-NC-0001`, which has `3356.00` EGP outstanding.)*
+```json
+{
+  "supplier_id": "8d8094a2-ab88-474b-808d-8d6ddfd62aff",
+  "purchase_order_id": "6b3efe99-2ae4-914b-b05c-200c06147f68",
+  "amount": 1356.00,
+  "currency_code": "EGP",
+  "method": "CASH",
+  "payment_reference": "CASH-UCP-QA-002",
+  "note": "QA partial payment on Nasr City PO-MED-NC-0001"
+}
+```
+
+#### Flow 5 — Create & Post Vendor Return (`BranchLocal`-only, `Admin` / `Pharmacist`)
+*(First look up the `batch_id` of `MEDCARE-PO-BEP-2601` via `GET /api/v1/inventory/batches?search=MEDCARE-PO-BEP-2601` or inspect the seeded draft `GET /api/v1/vendor-returns/99648e06-59a5-8f46-91ce-71093ce76e40` and post it directly via `POST /api/v1/vendor-returns/99648e06-59a5-8f46-91ce-71093ce76e40/post` with body `{}`.)*
+- **Create Draft (`POST /api/v1/vendor-returns`):**
+```json
+{
+  "supplier_id": "b1397d1e-d2b7-924e-af74-b3f6c4ca555e",
+  "branch_id": "11111111-2222-4111-8111-000000000001",
+  "reason_code": "DAMAGED_IN_TRANSIT",
+  "note": "QA vendor return draft on received Bepanthen batch",
+  "lines": [
+    {
+      "purchase_order_line_id": "28ee7672-5136-804a-9eba-b52e23df433b",
+      "batch_id": "<batch_id_of_MEDCARE-PO-BEP-2601>",
+      "location_id": "694cb9a9-c19d-3c46-be41-a7fc76fcdc9f",
+      "quantity_base": 1,
+      "reason_code": "DAMAGED_IN_TRANSIT"
+    }
+  ]
+}
+```
+- **Post Draft (`POST /api/v1/vendor-returns/{vendor_return_id}/post`):**
+```json
+{}
+```
+
+#### Flow 6 — Canonical AI-Assisted Draft PO (`POST /api/v1/canonical/purchase-orders/drafts`, `Cloud`-only, `Admin` / `Pharmacist`)
+```json
+{
+  "request_id": "9a1f2c3d-4e5b-4a6c-8d7e-0123456789ab",
+  "source_prompt_id": "brain-reorder-qa-001",
+  "supplier_id": "2df994a7-4d8a-364c-92e2-d95fe95ccacb",
+  "branch_id": "11111111-2222-4111-8111-000000000001",
+  "expected_on": "2027-01-20",
+  "additional_costs": 0.00,
+  "lines": [
+    {
+      "product_id": "8938d660-a3d6-b744-a978-17249c950c1c",
+      "quantity": 3,
+      "product_uom_id": "8c0214c4-82ce-2748-b156-84d89d718e00",
+      "discount_amount": 0.00,
+      "min_remaining_shelf_days": 90
+    }
+  ]
+}
+```
+

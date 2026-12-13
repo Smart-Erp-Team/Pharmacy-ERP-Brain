@@ -484,7 +484,62 @@ public sealed class VendorReturnRepository : IVendorReturnRepository
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>> GetCumulativeReceivedAndReturnedByTupleAsync(
+    public Task LockPurchaseOrderLinesForUpdateAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> poLineIds,
+        CancellationToken ct = default)
+        => LockPurchaseOrderLinesForUpdateCoreAsync(_context, organizationId, poLineIds, ct);
+
+    /// <inheritdoc />
+    public Task<IReadOnlyDictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>> GetCumulativeReceivedAndReturnedByTupleAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)> keys,
+        CancellationToken ct = default)
+        => GetCumulativeReceivedAndReturnedByTupleCoreAsync(_context, organizationId, branchId, keys, ct);
+
+    internal static async Task LockPurchaseOrderLinesForUpdateCoreAsync(
+        PharmacyDbContext context,
+        Guid organizationId,
+        IReadOnlyCollection<Guid> poLineIds,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId cannot be empty.", nameof(organizationId));
+        }
+
+        ArgumentNullException.ThrowIfNull(poLineIds);
+
+        var orderedIds = poLineIds
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        if (orderedIds.Length == 0 || !context.Database.IsRelational())
+        {
+            return;
+        }
+
+        // Acquire row locks in ascending po_line_id order before reading return eligibility
+        // and before locking STOCK_BALANCE rows so concurrent posts serialize cleanly without deadlocks.
+        await context.PurchaseOrderLines
+            .FromSqlInterpolated(
+                $@"SELECT pol.*
+                   FROM purchasing.""PURCHASE_ORDER_LINE"" pol
+                   INNER JOIN unnest({orderedIds}) AS k(po_line_id)
+                       ON pol.po_line_id = k.po_line_id
+                   WHERE pol.organization_id = {organizationId}
+                   ORDER BY pol.po_line_id ASC
+                   FOR UPDATE OF pol")
+            .IgnoreQueryFilters()
+            .Select(line => line.PoLineId)
+            .ToListAsync(ct);
+    }
+
+    internal static async Task<IReadOnlyDictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>> GetCumulativeReceivedAndReturnedByTupleCoreAsync(
+        PharmacyDbContext context,
         Guid organizationId,
         Guid branchId,
         IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)> keys,
@@ -520,7 +575,7 @@ public sealed class VendorReturnRepository : IVendorReturnRepository
         Guid[] locationIds = distinctKeys.Select(key => key.LocationId).Distinct().ToArray();
 
         // Only POSTED PURCHASE_RECEIPT ledger rows establish returnable received stock for a tuple.
-        var receivedRows = await _context.InventoryTxnLines
+        var receivedRows = await context.InventoryTxnLines
             .AsNoTracking()
             .Where(line =>
                 line.OrganizationId == organizationId
@@ -549,7 +604,7 @@ public sealed class VendorReturnRepository : IVendorReturnRepository
             .ToListAsync(ct);
 
         // Only POSTED vendor returns consume returnable tuple capacity; DRAFT and CANCELLED returns must not.
-        var returnedRows = await _context.VendorReturnLines
+        var returnedRows = await context.VendorReturnLines
             .AsNoTracking()
             .Where(line =>
                 line.OrganizationId == organizationId

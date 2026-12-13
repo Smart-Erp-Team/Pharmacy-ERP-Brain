@@ -76,10 +76,15 @@ public sealed class CanonicalPurchasingController : ControllerBase
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
     public async Task<IActionResult> CreateDraftPurchaseOrder(
-        [FromBody] CanonicalDraftPurchaseOrderRequest request,
+        [FromBody] CanonicalDraftPurchaseOrderRequest? request,
         [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey = null,
         CancellationToken ct = default)
     {
+        if (request is null)
+        {
+            return ApiResultMapper.ToErrorResult(this, ErrorCode.MALFORMED_REQUEST, ErrorMessages.MalformedRequest, _currentUser.TraceId);
+        }
+
         var effectiveKey = string.IsNullOrWhiteSpace(idempotencyKey)
             ? request.IdempotencyKey?.Trim()
             : idempotencyKey.Trim();

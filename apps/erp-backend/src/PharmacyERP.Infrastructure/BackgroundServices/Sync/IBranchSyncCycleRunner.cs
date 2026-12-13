@@ -1,6 +1,28 @@
 namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 
 /// <summary>
+/// Operations permitted while holding the <see cref="BranchSyncBackgroundWorker"/> cycle lock
+/// during serialized node-lifecycle transitions (<c>activate</c> and <c>reset</c>).
+/// </summary>
+public interface IBranchSyncLifecycleLockHandle
+{
+    /// <summary>
+    /// Executes one full synchronization cycle immediately without re-acquiring the cycle lock.
+    /// </summary>
+    Task<BranchSyncCycleOutcome> RunSyncCycleNowAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Clears cached worker branch/organization state and wakes the hosted background loop.
+    /// </summary>
+    void NotifyEnrollmentChanged();
+
+    /// <summary>
+    /// Resets cached worker state after local node reset.
+    /// </summary>
+    void ResetInMemoryState();
+}
+
+/// <summary>
 /// Coordinates on-demand synchronization cycles and enrollment lifecycle notifications with the
 /// hosted <see cref="BranchSyncBackgroundWorker"/> instance without disturbing its <see cref="IHostedService"/>
 /// registration descriptor.
@@ -12,6 +34,14 @@ public interface IBranchSyncCycleRunner
     /// for explicit operator <c>/local-node/sync-now</c> requests.
     /// </summary>
     Task<BranchSyncCycleOutcome> RunSyncCycleNowAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Serializes a node-lifecycle mutation (<c>activate</c> or <c>reset</c>) under the worker's
+    /// exclusive cycle mutex so background sync cycles and concurrent lifecycle requests cannot interleave.
+    /// </summary>
+    Task<T> ExecuteWithLifecycleLockAsync<T>(
+        Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<T>> operation,
+        CancellationToken ct = default);
 
     /// <summary>
     /// Clears cached worker branch/organization state and wakes the hosted background loop immediately.
@@ -37,6 +67,11 @@ internal sealed class BranchSyncCycleRunner : IBranchSyncCycleRunner
 
     public Task<BranchSyncCycleOutcome> RunSyncCycleNowAsync(CancellationToken ct = default)
         => ResolveWorker().RunSyncCycleAsync(ignoreWorkerEnabledFlag: true, ct);
+
+    public Task<T> ExecuteWithLifecycleLockAsync<T>(
+        Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<T>> operation,
+        CancellationToken ct = default)
+        => ResolveWorker().ExecuteWithLifecycleLockAsync(operation, ct);
 
     public void NotifyEnrollmentChanged()
     {

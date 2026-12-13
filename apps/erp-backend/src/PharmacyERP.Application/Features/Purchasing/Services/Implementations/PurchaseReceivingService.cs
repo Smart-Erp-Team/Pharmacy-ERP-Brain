@@ -2,6 +2,7 @@ using PharmacyERP.Application.Features.Integration.Services.Implementations;
 using PharmacyERP.Application.Features.Purchasing.DTOs;
 using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
 using PharmacyERP.Application.Features.Purchasing.Services.Interfaces;
+using PharmacyERP.Application.Features.Purchasing.Utilities;
 using PharmacyERP.Application.Features.Purchasing.Validators;
 
 namespace PharmacyERP.Application.Features.Purchasing.Services.Implementations;
@@ -111,7 +112,14 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
             return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
-        // 2. Validate structural request shape and snake_case field rules before touching persistence.
+        // 2. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
+        var actorFailure = ValidateAuthorizedActor<PurchaseReceiptResultDto>(out Guid organizationId);
+        if (actorFailure is not null)
+        {
+            return actorFailure;
+        }
+
+        // 3. Validate structural request shape and snake_case field rules before touching persistence.
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidateReceive(request);
         if (validationErrors.Count > 0)
         {
@@ -121,13 +129,9 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                 validationErrors);
         }
 
-        // 3. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
-        var actorFailure = ValidateAuthorizedActorAndPurchaseOrderId<PurchaseReceiptResultDto>(
-            purchaseOrderId,
-            out Guid organizationId);
-        if (actorFailure is not null)
+        if (purchaseOrderId == Guid.Empty)
         {
-            return actorFailure;
+            return Result<PurchaseReceiptResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
         Guid employeeId = _currentUser.EmployeeId!.Value;
@@ -367,6 +371,10 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                     {
                         if (existingBatches.TryGetValue(spec.BatchId, out var existingBatch))
                         {
+                            // Blueprint §8.9.3: when a batch already exists locally on BranchLocal, an omitted (null)
+                            // ManufacturedOn inherits existingBatch.ManufacturedOn into SyncInventoryTxnLineFactV1;
+                            // explicit mismatches are rejected immediately, and any un-pulled cross-branch mismatch
+                            // surfaces deterministically as BATCH_ATTRIBUTE_CONFLICT during Cloud replay.
                             if (spec.ManufacturedOn.HasValue && existingBatch.ManufacturedOn != spec.ManufacturedOn)
                             {
                                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -487,20 +495,21 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                         : Math.Round(plan.PoLine.AllocatedAdditionalCost * (newAcceptedTotal / effectiveBillableQty), 2, MidpointRounding.AwayFromZero);
 
                     decimal releasedAdditionalCost = Math.Round(newReleased - priorReleased, 2, MidpointRounding.AwayFromZero);
-                    // Keep incomingUnitCostBase unrounded for WAC precision; round to 4dp only when storing ledger/DTO snapshots.
-                    decimal incomingUnitCostBase = plan.PoLine.UnitCostBase + (releasedAdditionalCost / plan.AcceptedQtyBase);
-                    decimal roundedIncomingUnitCostBase = Math.Round(incomingUnitCostBase, 4, MidpointRounding.AwayFromZero);
+                    // Round incoming unit cost to 4dp AwayFromZero identically across ledger, DTO, SyncFact, and WAC
+                    // so BranchLocal and Cloud StockBalance.AverageUnitCost stay bit-for-bit identical.
+                    decimal roundedIncomingUnitCostBase = Math.Round(
+                        plan.PoLine.UnitCostBase + (releasedAdditionalCost / plan.AcceptedQtyBase),
+                        4,
+                        MidpointRounding.AwayFromZero);
 
                     runningAcceptedByPoLine[plan.PoLine.PoLineId] = newAcceptedTotal;
 
-                    var stockBalance = lockedBalances[(plan.EffectiveLocationId, plan.BatchId)];
-                    stockBalance.ApplyIncomingStock(plan.AcceptedQtyBase, incomingUnitCostBase, now);
-
+                    Guid txnLineId = Guid.NewGuid();
+                    plan.InventoryTxnLineId = txnLineId;
                     plan.ReleasedAdditionalCost = releasedAdditionalCost;
                     plan.RoundedIncomingUnitCostBase = roundedIncomingUnitCostBase;
-                    plan.NewLocationBatchAvgCost = stockBalance.AverageUnitCost;
                     plan.IsCostAboveSellingPrice = plan.CurrentSellingPriceBase.HasValue
-                        && incomingUnitCostBase > plan.CurrentSellingPriceBase.Value;
+                        && roundedIncomingUnitCostBase > plan.CurrentSellingPriceBase.Value;
 
                     inventoryTxn!.AddLine(
                         productId: plan.Product.ProductId,
@@ -513,7 +522,21 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                         unitCostBase: roundedIncomingUnitCostBase,
                         salesOrderLineId: null,
                         salesReturnLineId: null,
-                        purchaseOrderLineId: plan.PoLine.PoLineId);
+                        purchaseOrderLineId: plan.PoLine.PoLineId,
+                        vendorReturnLineId: null,
+                        inventoryTxnLineId: txnLineId);
+                }
+
+                // Apply WAC updates in deterministic (LocationId, BatchId, InventoryTxnLineId) order matching Cloud replay.
+                foreach (var plan in plannedLines
+                    .Where(candidate => candidate.AcceptedQtyBase > 0m)
+                    .OrderBy(candidate => candidate.EffectiveLocationId)
+                    .ThenBy(candidate => candidate.BatchId)
+                    .ThenBy(candidate => candidate.InventoryTxnLineId))
+                {
+                    var stockBalance = lockedBalances[(plan.EffectiveLocationId, plan.BatchId)];
+                    stockBalance.ApplyIncomingStock(plan.AcceptedQtyBase, plan.RoundedIncomingUnitCostBase, now);
+                    plan.NewLocationBatchAvgCost = stockBalance.AverageUnitCost;
                 }
 
                 // 15. Persist DRAFT inventory transaction and lines before posting so PostgreSQL's line-immutability
@@ -648,7 +671,14 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
             return Result<CancelRemainingPurchaseOrderResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
-        // 2. Validate structural request shape and snake_case field rules before touching persistence.
+        // 2. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
+        var actorFailure = ValidateAuthorizedActor<CancelRemainingPurchaseOrderResultDto>(out Guid organizationId);
+        if (actorFailure is not null)
+        {
+            return actorFailure;
+        }
+
+        // 3. Validate structural request shape and snake_case field rules before touching persistence.
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidateCancelRemaining(request);
         if (validationErrors.Count > 0)
         {
@@ -658,13 +688,9 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
                 validationErrors);
         }
 
-        // 3. Enforce tenant binding, employee actor binding, and PurchasingOperationsAccess RBAC (Admin/Pharmacist only).
-        var actorFailure = ValidateAuthorizedActorAndPurchaseOrderId<CancelRemainingPurchaseOrderResultDto>(
-            purchaseOrderId,
-            out Guid organizationId);
-        if (actorFailure is not null)
+        if (purchaseOrderId == Guid.Empty)
         {
-            return actorFailure;
+            return Result<CancelRemainingPurchaseOrderResultDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
         string idempotencyKey = request.IdempotencyKey!.Trim();
@@ -864,7 +890,7 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
         }
     }
 
-    private Result<T>? ValidateAuthorizedActorAndPurchaseOrderId<T>(Guid purchaseOrderId, out Guid organizationId)
+    private Result<T>? ValidateAuthorizedActor<T>(out Guid organizationId)
     {
         organizationId = Guid.Empty;
 
@@ -884,11 +910,6 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
             && !string.Equals(_currentUser.Role, UserRole.Pharmacist.ToString(), StringComparison.Ordinal))
         {
             return Result<T>.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
-        }
-
-        if (purchaseOrderId == Guid.Empty)
-        {
-            return Result<T>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
         organizationId = _tenantContext.OrganizationId.Value;
@@ -1178,43 +1199,27 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
         IDictionary<Guid, IReadOnlyList<ProductUom>> fallbackProductUomsCache,
         CancellationToken ct)
     {
-        if (baseUom.IsActive && baseUom.IsSellable && baseUom.SaleUnitPrice.HasValue)
-        {
-            return Math.Round(baseUom.SaleUnitPrice.Value / baseUom.ConversionToBase, 4, MidpointRounding.AwayFromZero);
-        }
-
-        if (enteredUom.IsActive && enteredUom.IsSellable && enteredUom.SaleUnitPrice.HasValue)
-        {
-            return Math.Round(enteredUom.SaleUnitPrice.Value / enteredUom.ConversionToBase, 4, MidpointRounding.AwayFromZero);
-        }
-
-        // Fall back to any active sellable UOM on the product (checking in-memory collection first, then DB).
-        IReadOnlyList<ProductUom> productUoms;
+        IEnumerable<ProductUom> productUoms;
         if (product.Uoms.Count > 0)
         {
-            productUoms = product.Uoms
-                .Where(uom => uom.IsActive)
-                .OrderBy(uom => uom.IsBase ? 0 : 1)
-                .ThenBy(uom => uom.ConversionToBase)
-                .ToList();
+            productUoms = product.Uoms;
         }
         else
         {
-            if (!fallbackProductUomsCache.TryGetValue(product.ProductId, out productUoms!))
+            if (!fallbackProductUomsCache.TryGetValue(product.ProductId, out var cachedUoms))
             {
-                productUoms = await _productUomRepository.GetByProductIdAsync(
+                cachedUoms = await _productUomRepository.GetByProductIdAsync(
                     organizationId,
                     product.ProductId,
                     includeInactive: false,
                     ct) ?? Array.Empty<ProductUom>();
-                fallbackProductUomsCache[product.ProductId] = productUoms;
+                fallbackProductUomsCache[product.ProductId] = cachedUoms;
             }
+
+            productUoms = cachedUoms.Count > 0 ? cachedUoms : [baseUom, enteredUom];
         }
 
-        var sellableUom = productUoms.FirstOrDefault(uom => uom.IsActive && uom.IsSellable && uom.SaleUnitPrice.HasValue);
-        return sellableUom is not null
-            ? Math.Round(sellableUom.SaleUnitPrice!.Value / sellableUom.ConversionToBase, 4, MidpointRounding.AwayFromZero)
-            : null;
+        return PurchasingPricingHelper.ResolveCurrentSellingPriceBase(productUoms);
     }
 
     private static object CreateBeforePurchaseOrderSnapshot(PurchaseOrder purchaseOrder) =>
@@ -1471,6 +1476,7 @@ public sealed class PurchaseReceivingService : IPurchaseReceivingService
         public required string? OverrideReason { get; init; }
         public required decimal? CurrentSellingPriceBase { get; init; }
 
+        public Guid InventoryTxnLineId { get; set; }
         public decimal ReleasedAdditionalCost { get; set; }
         public decimal RoundedIncomingUnitCostBase { get; set; }
         public decimal NewLocationBatchAvgCost { get; set; }

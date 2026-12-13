@@ -247,15 +247,16 @@
 > **BLOCKING GATE RULE:** *If `AH3-04` is not complete or fewer than `107` endpoints exist, STOP immediately and inform the developer in Arabic.*
 
 ### 3. Exhaustive Implementation Specification
+> **Hosseiny Wave 2 Hand-off Note (`bdd9421`):** `ContractsArtifactSyncTests.cs` on `stage3-dev` is already **stage-aware** (`ExpectedStage1And2Endpoints` [`76`] + `ExpectedStage3Endpoints` [`31` once `YA3-07`/`AS3-07` merge], switching on `rootStage` in `canonical-capabilities.schema.json`). Do NOT rewrite that stage-aware scaffolding — simply complete the Wave 3 promotion below:
 1. **Zero-Regression Audit Against Stage 1 & Stage 2 (`76` Operations):**
    - Diff `apps/erp-backend/contracts/openapi.v1.json` against the verified Stage 2 baseline and verify **ZERO breaking changes** to any of the `76` Stage 1+2 paths, HTTP verbs, query parameters, status codes, existing DTO properties (incl. `DashboardOverviewDto`), or existing error codes.
-   - Verify `ExpectedLiveEndpoints.Length == 107` (`76` Stage 1+2 + `31` Stage 3) in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`.
+   - Verify `ExpectedStage1And2Endpoints.Length == 76`, `ExpectedStage3Endpoints.Length == 31`, and `ExpectedLiveEndpoints.Length == 107` in `tests/PharmacyERP.IntegrationTests/Api/ContractsArtifactSyncTests.cs`, and ensure all Stage 3 wire enums are covered in the string-only enum check.
 2. **Backend Contracts Refresh (`apps/erp-backend/contracts/`):**
    - Regenerate `apps/erp-backend/contracts/openapi.v1.json` with `UPDATE_OPENAPI_SNAPSHOT="true"`, then re-run `ContractsArtifactSyncTests` without the env var.
    - Verify `apps/erp-backend/contracts/schemas/canonical-capabilities.schema.json` (`"const": 3`), `api-error-envelope.schema.json`, and `apps/erp-backend/contracts/README.md` are 100% synchronized.
 3. **Shared Monorepo-Root Contracts Synchronization (`../../contracts/` — ONLY task permitted to touch repo-root `contracts/`):**
    - Update repo-root `contracts/openapi.erp.yaml` with all `31` Stage 3 operations (`107` total) and Stage 3 schemas (preserving all existing `x-*` extensions, modular schemas, and fixtures — NEVER delete or overwrite non-ERP sections!).
-   - Synchronize repo-root `contracts/schemas/canonical-capabilities.schema.json` (`stage: 3`), `contracts/schemas/purchasing.json` (promoted from preview to live!), `contracts/schemas/canonical.json`, `contracts/schemas/sync.json`, `contracts/README.md`, and `contracts/FRONTEND.md`.
+   - Synchronize repo-root `contracts/schemas/canonical-capabilities.schema.json` (`"const": 3` — automatically activates `rootStage >= 3` full 107-endpoint parity inside `ContractsArtifactSyncTests`!), `contracts/schemas/purchasing.json` (promoted from preview to live!), `contracts/schemas/canonical.json`, `contracts/schemas/sync.json`, `contracts/README.md` (removing `"non-live Stage 3 preview draft"`), and `contracts/FRONTEND.md`.
 4. **Stage 3 Wire-Contract Unit Suite:**
    - Add `tests/PharmacyERP.UnitTests/Contracts/Stage3ContractSchemaTests.cs` validating all Stage 3 DTOs & `SyncPayloads.Purchasing.cs` under live `DependencyInjection.ApiJsonSerializerOptions` (`SnakeCaseLower`, string-only enums, native JSON decimals, zero PII in Canonical DTOs).
 

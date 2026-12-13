@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharmacy-erp.local/contracts/schemas/canonical.json",
-  "title": "Pharmacy ERP \u2014 Canonical Integration Contract (Stage 1 + Stage 2)",
-  "description": "Canonical capabilities, product/inventory read feeds, and idempotent catalog/reorder-rule configuration writes matching apps/erp-backend/contracts/openapi.v1.json 100% verbatim.",
+  "title": "Pharmacy ERP — Canonical Integration Contract (Stage 1 + Stage 2 + Stage 3)",
+  "description": "Canonical capabilities, product/inventory/sales/purchasing read feeds, and idempotent catalog/reorder-rule/draft-PO writes matching apps/erp-backend/contracts/openapi.v1.json 100% verbatim.",
   "$defs": {
     "CatalogConfigurationAction": {
       "type": "string",
@@ -21,7 +21,7 @@
         "stage": {
           "type": "integer",
           "format": "int32",
-          "const": 2
+          "const": 3
         },
         "runtime_mode": {
           "$ref": "common.json#/$defs/ErpRuntimeMode"
@@ -1006,6 +1006,328 @@
             "string",
             "null"
           ]
+        }
+      }
+    },
+    "CanonicalSupplierProductDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "default_product_uom_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "unit_cost_entered": {
+          "type": "number",
+          "format": "double"
+        },
+        "last_purchased_unit_cost": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "effective_lead_time_days": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "is_preferred": {
+          "type": "boolean"
+        },
+        "is_active": {
+          "type": "boolean"
+        }
+      }
+    },
+    "CanonicalSupplierDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "canonical.Supplier"
+        },
+        "version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supplier_code": {
+          "type": "string"
+        },
+        "legal_name": {
+          "type": "string"
+        },
+        "default_lead_time_days": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "products": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanonicalSupplierProductDto"
+          }
+        }
+      }
+    },
+    "CanonicalSupplierDtoPagedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanonicalSupplierDto"
+          }
+        },
+        "page": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "page_size": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "total_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "CanonicalPurchaseOrderLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "ordered_quantity_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "received_quantity_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "remaining_quantity_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "unit_cost_base": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "CanonicalPurchaseOrderDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schema": {
+          "type": "string",
+          "const": "canonical.PurchaseOrder"
+        },
+        "version": {
+          "type": "string",
+          "const": "1.0"
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supplier_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "status": {
+          "$ref": "purchasing.json#/$defs/PurchaseOrderStatus"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "total_amount": {
+          "type": "number",
+          "format": "double"
+        },
+        "paid_amount": {
+          "type": "number",
+          "format": "double"
+        },
+        "payment_status": {
+          "$ref": "purchasing.json#/$defs/PurchaseOrderPaymentStatus"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanonicalPurchaseOrderLineDto"
+          }
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      }
+    },
+    "CanonicalPurchaseOrderDtoPagedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanonicalPurchaseOrderDto"
+          }
+        },
+        "page": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "page_size": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "total_count": {
+          "type": "integer",
+          "format": "int32"
+        },
+        "next_cursor": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "CanonicalDraftPurchaseOrderLineRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "product_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quantity": {
+          "type": "number",
+          "format": "double"
+        },
+        "product_uom_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "unit_cost_entered": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "discount_amount": {
+          "type": "number",
+          "format": "double"
+        },
+        "min_remaining_shelf_days": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int32"
+        }
+      }
+    },
+    "CanonicalDraftPurchaseOrderRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "request_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "source_prompt_id": {
+          "type": "string"
+        },
+        "supplier_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanonicalDraftPurchaseOrderLineRequest"
+          }
+        },
+        "branch_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "expected_on": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date"
+        },
+        "additional_costs": {
+          "type": "number",
+          "format": "double"
+        },
+        "idempotency_key": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 100
+        }
+      }
+    },
+    "CanonicalDraftPurchaseOrderResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "write_result": {
+          "$ref": "#/$defs/CanonicalWriteResultDto"
+        },
+        "purchase_order": {
+          "$ref": "#/$defs/CanonicalPurchaseOrderDto"
         }
       }
     }

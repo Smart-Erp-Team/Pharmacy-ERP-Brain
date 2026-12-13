@@ -1,20 +1,20 @@
 # =============================================================================
-# Pharmacy ERP — Stage 1 (Live) + Stage 2 (Live) OpenAPI Contract (3.0.4)
+# Pharmacy ERP — Stage 1 (Live) + Stage 2 (Live) + Stage 3 (Live) OpenAPI Contract (3.0.4)
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
 # Stage 2 (x-stage: 2): 24 active Stage 2 core endpoints (17 erp-pos/identity, 4 sync, 3 canonical)
-#   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node)
-#   and Stage 2 DTO/enum schemas derived verbatim from the live backend contract.
-# Total: 76 endpoints.
+#   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node).
+# Stage 3 (x-stage: 3): 31 active Stage 3 Purchasing & Canonical Purchasing endpoints
+#   (28 purchasing + 3 canonical) and 57 Stage 3 schemas (225 total schemas).
+# Total: 107 live endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
 #   - Native JSON numbers for all decimals, prices, quantities, and tax rates.
 #   - String-only enums (integer enum values rejected with 422 VALIDATION_ERROR).
-#   - x-stage (1 | 2), x-surface (erp-pos | sync | canonical | local-node on Stage 2),
+#   - x-stage (1 | 2 | 3), x-surface (erp-pos | sync | canonical | local-node | purchasing),
 #     x-runtime (Cloud | BranchLocal | Both), and x-roles metadata.
-#   - Stage 3 (Purchasing) endpoints and schemas are intentionally excluded.
 # =============================================================================
 openapi: 3.0.4
 info:
@@ -433,6 +433,18 @@ paths:
                 $ref: '#/components/schemas/BranchDtoPagedResult'
         '401':
           description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
           content:
             text/plain:
               schema:
@@ -980,7 +992,7 @@ paths:
                 $ref: '#/components/schemas/CanonicalCapabilitiesDto'
       security: []
       x-stage: 1
-      x-updated-in-stage: 2
+      x-updated-in-stage: 3
       x-surface: canonical
       x-runtime: Both
       x-roles: []
@@ -1936,6 +1948,18 @@ paths:
                 $ref: '#/components/schemas/InventoryBatchDtoPagedResult'
         '401':
           description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
           content:
             text/plain:
               schema:
@@ -7253,6 +7277,3266 @@ paths:
       x-runtime: BranchLocal
       x-roles:
       - Admin
+  /api/v1/suppliers:
+    get:
+      tags:
+      - Suppliers
+      parameters:
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: is_active
+        in: query
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    post:
+      tags:
+      - Suppliers
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateSupplierRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateSupplierRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateSupplierRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/suppliers/{id}:
+    get:
+      tags:
+      - Suppliers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    patch:
+      tags:
+      - Suppliers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierPatchRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierPatchRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierPatchRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/suppliers/{id}/status:
+    patch:
+      tags:
+      - Suppliers
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierStatusPatchRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierStatusPatchRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/SupplierStatusPatchRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/suppliers/{id}/products:
+    get:
+      tags:
+      - SupplierProducts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: is_active
+        in: query
+        schema:
+          type: boolean
+      - name: is_preferred
+        in: query
+        schema:
+          type: boolean
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/suppliers/{id}/products/{productId}:
+    put:
+      tags:
+      - SupplierProducts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/UpsertSupplierProductRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/UpsertSupplierProductRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/UpsertSupplierProductRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierProductDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+    delete:
+      tags:
+      - SupplierProducts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: productId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via the Idempotency-Key HTTP header.
+        required: true
+        schema:
+          maxLength: 100
+          type: string
+      responses:
+        '204':
+          description: No Content
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/products/{id}/suppliers:
+    get:
+      tags:
+      - SupplierProducts
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSupplierOptionDto'
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSupplierOptionDto'
+            text/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductSupplierOptionDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders:
+    get:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: supplier_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+      - name: payment_status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+      - name: receivable_only
+        in: query
+        schema:
+          type: boolean
+      - name: search
+        in: query
+        schema:
+          type: string
+      - name: from_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryItemDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryItemDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryItemDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreatePurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreatePurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreatePurchaseOrderRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/summary:
+    get:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: supplier_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderSummaryDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/{id}:
+    get:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    patch:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PurchaseOrderPatchRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PurchaseOrderPatchRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PurchaseOrderPatchRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/{id}/cancel:
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/{id}/approve:
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ApprovePurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ApprovePurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ApprovePurchaseOrderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/purchase-orders/{id}/order:
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/OrderPurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/OrderPurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/OrderPurchaseOrderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseOrderDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/{id}/receive:
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReceivePurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReceivePurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ReceivePurchaseOrderRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceiptResultDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceiptResultDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/PurchaseReceiptResultDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/purchase-orders/{id}/cancel-remaining:
+    post:
+      tags:
+      - PurchaseOrders
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRemainingRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRemainingRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelPurchaseOrderRemainingRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/CancelRemainingPurchaseOrderResultDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CancelRemainingPurchaseOrderResultDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/CancelRemainingPurchaseOrderResultDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/vendor-returns:
+    get:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: supplier_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/VendorReturnStatus'
+      - name: from_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnSummaryDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnSummaryDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnSummaryDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    post:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateVendorReturnRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateVendorReturnRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CreateVendorReturnRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/vendor-returns/{id}:
+    get:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    patch:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/VendorReturnPatchRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/VendorReturnPatchRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/VendorReturnPatchRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/vendor-returns/{id}/cancel:
+    post:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelVendorReturnRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelVendorReturnRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CancelVendorReturnRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/vendor-returns/{id}/post:
+    post:
+      tags:
+      - VendorReturns
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PostVendorReturnRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PostVendorReturnRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/PostVendorReturnRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/VendorReturnDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: BranchLocal
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/supplier-payments:
+    get:
+      tags:
+      - SupplierPayments
+      parameters:
+      - name: supplier_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: purchase_order_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: from_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to_date
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 25
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+    post:
+      tags:
+      - SupplierPayments
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/RecordSupplierPaymentRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/RecordSupplierPaymentRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/RecordSupplierPaymentRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/supplier-payments/{id}:
+    get:
+      tags:
+      - SupplierPayments
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SupplierPaymentDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: purchasing
+      x-runtime: Both
+      x-roles:
+      - Admin
+      - Pharmacist
+  /api/v1/canonical/suppliers:
+    get:
+      tags:
+      - CanonicalPurchasing
+      parameters:
+      - name: organization_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: updated_since
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/CanonicalSupplierDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalSupplierDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalSupplierDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: canonical
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+      - CanonicalReader
+  /api/v1/canonical/purchase-orders:
+    get:
+      tags:
+      - CanonicalPurchasing
+      parameters:
+      - name: organization_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+      - name: updated_since
+        in: query
+        schema:
+          type: string
+          format: date-time
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 100
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/CanonicalPurchaseOrderDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalPurchaseOrderDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalPurchaseOrderDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: canonical
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
+      - CanonicalReader
+  /api/v1/canonical/purchase-orders/drafts:
+    post:
+      tags:
+      - CanonicalPurchasing
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
+        schema:
+          maxLength: 100
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CanonicalDraftPurchaseOrderRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CanonicalDraftPurchaseOrderRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/CanonicalDraftPurchaseOrderRequest'
+      responses:
+        '201':
+          description: Created
+          headers:
+            Location:
+              description: Relative URL of the newly created resource.
+              schema:
+                type: string
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/CanonicalDraftPurchaseOrderResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalDraftPurchaseOrderResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/CanonicalDraftPurchaseOrderResponse'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      x-stage: 3
+      x-surface: canonical
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+      - Pharmacist
 components:
   schemas:
     AddressDto:
@@ -11241,6 +14525,14 @@ components:
           type: string
           format: uuid
           nullable: true
+        purchase_order_line_id:
+          type: string
+          format: uuid
+          nullable: true
+        vendor_return_line_id:
+          type: string
+          format: uuid
+          nullable: true
       additionalProperties: false
     BootstrapInventoryTxnDto:
       type: object
@@ -11296,6 +14588,17 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BootstrapInventoryTxnLineDto'
+        purchase_order_id:
+          type: string
+          format: uuid
+          nullable: true
+        vendor_return_id:
+          type: string
+          format: uuid
+          nullable: true
+        supplier_invoice_no:
+          type: string
+          nullable: true
       additionalProperties: false
     SyncBootstrapCursorDto:
       type: object
@@ -11313,7 +14616,6 @@ components:
       additionalProperties: false
     SyncBootstrapResponse:
       type: object
-      description: Reference bootstrap snapshot for an enrolled branch. Explicitly excludes stock balances, inventory transactions, and opening balances.
       properties:
         organization_id:
           type: string
@@ -11394,6 +14696,22 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/BootstrapInventoryTxnDto'
+        suppliers:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapSupplierDto'
+        purchase_orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapPurchaseOrderDto'
+        supplier_payments:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapSupplierPaymentDto'
+        vendor_returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapVendorReturnDto'
       additionalProperties: false
     SyncChangeItemDto:
       type: object
@@ -11903,6 +15221,1786 @@ components:
           type: integer
           format: int32
       additionalProperties: false
+    ApprovePurchaseOrderRequest:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    BootstrapPurchaseOrderDto:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        created_by_employee_id:
+          type: string
+          format: uuid
+        po_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        currency_code:
+          type: string
+        subtotal:
+          type: number
+          format: double
+        tax_total:
+          type: number
+          format: double
+        additional_costs:
+          type: number
+          format: double
+        total_amount:
+          type: number
+          format: double
+        paid_amount:
+          type: number
+          format: double
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+        created_by_type:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderCreatedByType'
+        idempotency_key:
+          type: string
+        ordered_at:
+          type: string
+          format: date-time
+          nullable: true
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapPurchaseOrderLineDto'
+      additionalProperties: false
+    BootstrapPurchaseOrderLineDto:
+      type: object
+      properties:
+        po_line_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        purchase_order_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_uom_id:
+          type: string
+          format: uuid
+        entered_ordered_qty:
+          type: number
+          format: double
+        conversion_snapshot:
+          type: number
+          format: double
+        ordered_qty_base:
+          type: number
+          format: double
+        received_qty_base:
+          type: number
+          format: double
+        rejected_qty_base:
+          type: number
+          format: double
+        cancelled_qty_base:
+          type: number
+          format: double
+        unit_cost_entered:
+          type: number
+          format: double
+        unit_cost_base:
+          type: number
+          format: double
+        discount_amount:
+          type: number
+          format: double
+        tax_rate_snapshot:
+          type: number
+          format: double
+        tax_amount:
+          type: number
+          format: double
+        line_total:
+          type: number
+          format: double
+        allocated_additional_cost:
+          type: number
+          format: double
+        min_remaining_shelf_days:
+          type: integer
+          format: int32
+      additionalProperties: false
+    BootstrapSupplierDto:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        legal_name:
+          type: string
+        tax_registration_number:
+          type: string
+          nullable: true
+        contact_email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          allOf:
+          - $ref: '#/components/schemas/AddressDto'
+        default_lead_time_days:
+          type: integer
+          format: int32
+        is_active:
+          type: boolean
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    BootstrapSupplierPaymentDto:
+      type: object
+      properties:
+        supplier_payment_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        purchase_order_id:
+          type: string
+          format: uuid
+        recorded_by_employee_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: double
+        currency_code:
+          type: string
+        method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethod'
+        payment_reference:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+        paid_at:
+          type: string
+          format: date-time
+        note:
+          type: string
+          nullable: true
+      additionalProperties: false
+    BootstrapVendorReturnDto:
+      type: object
+      properties:
+        vendor_return_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        created_by_employee_id:
+          type: string
+          format: uuid
+        return_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/VendorReturnStatus'
+        reason_code:
+          type: string
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/BootstrapVendorReturnLineDto'
+      additionalProperties: false
+    BootstrapVendorReturnLineDto:
+      type: object
+      properties:
+        vendor_return_line_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        vendor_return_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        quantity_base:
+          type: number
+          format: double
+        unit_cost_snapshot:
+          type: number
+          format: double
+        reason_code:
+          type: string
+      additionalProperties: false
+    CancelPurchaseOrderRemainingRequest:
+      type: object
+      properties:
+        reason_code:
+          type: string
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CancelPurchaseOrderRequest:
+      type: object
+      properties:
+        reason_code:
+          type: string
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CancelRemainingPurchaseOrderResultDto:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        po_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        total_cancelled_qty_base:
+          type: number
+          format: double
+        reason_code:
+          type: string
+        note:
+          type: string
+          nullable: true
+        closed_at:
+          type: string
+          format: date-time
+        trace_id:
+          type: string
+      additionalProperties: false
+    CancelVendorReturnRequest:
+      type: object
+      properties:
+        reason_code:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CanonicalDraftPurchaseOrderLineRequest:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        quantity:
+          type: number
+          format: double
+        product_uom_id:
+          type: string
+          format: uuid
+          nullable: true
+        unit_cost_entered:
+          type: number
+          format: double
+          nullable: true
+        discount_amount:
+          type: number
+          format: double
+        min_remaining_shelf_days:
+          type: integer
+          format: int32
+          nullable: true
+      additionalProperties: false
+    CanonicalDraftPurchaseOrderRequest:
+      type: object
+      properties:
+        request_id:
+          type: string
+          format: uuid
+        source_prompt_id:
+          type: string
+        supplier_id:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalDraftPurchaseOrderLineRequest'
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        additional_costs:
+          type: number
+          format: double
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CanonicalDraftPurchaseOrderResponse:
+      type: object
+      properties:
+        write_result:
+          allOf:
+          - $ref: '#/components/schemas/CanonicalWriteResultDto'
+        purchase_order:
+          allOf:
+          - $ref: '#/components/schemas/CanonicalPurchaseOrderDto'
+      additionalProperties: false
+    CanonicalPurchaseOrderDto:
+      type: object
+      properties:
+        schema:
+          type: string
+        version:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        currency:
+          type: string
+        total_amount:
+          type: number
+          format: double
+        paid_amount:
+          type: number
+          format: double
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalPurchaseOrderLineDto'
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    CanonicalPurchaseOrderDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalPurchaseOrderDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CanonicalPurchaseOrderLineDto:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        ordered_quantity_base:
+          type: number
+          format: double
+        received_quantity_base:
+          type: number
+          format: double
+        remaining_quantity_base:
+          type: number
+          format: double
+        unit_cost_base:
+          type: number
+          format: double
+      additionalProperties: false
+    CanonicalSupplierDto:
+      type: object
+      properties:
+        schema:
+          type: string
+        version:
+          type: string
+        organization_id:
+          type: string
+          format: uuid
+        id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        legal_name:
+          type: string
+        default_lead_time_days:
+          type: integer
+          format: int32
+        is_active:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalSupplierProductDto'
+      additionalProperties: false
+    CanonicalSupplierDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CanonicalSupplierDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CanonicalSupplierProductDto:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        default_product_uom_id:
+          type: string
+          format: uuid
+        unit_cost_entered:
+          type: number
+          format: double
+        last_purchased_unit_cost:
+          type: number
+          format: double
+          nullable: true
+        effective_lead_time_days:
+          type: integer
+          format: int32
+        is_preferred:
+          type: boolean
+        is_active:
+          type: boolean
+      additionalProperties: false
+    CreatePurchaseOrderRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        currency_code:
+          type: string
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        additional_costs:
+          type: number
+          format: double
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderLineRequest'
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CreateSupplierRequest:
+      type: object
+      properties:
+        supplier_code:
+          type: string
+        legal_name:
+          type: string
+        tax_registration_number:
+          type: string
+          nullable: true
+        contact_email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          allOf:
+          - $ref: '#/components/schemas/AddressDto'
+        default_lead_time_days:
+          type: integer
+          format: int32
+        is_active:
+          type: boolean
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    CreateVendorReturnRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorReturnLineRequest'
+        reason_code:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    OrderPurchaseOrderRequest:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    PostVendorReturnRequest:
+      type: object
+      properties:
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    ProductSupplierOptionDto:
+      type: object
+      properties:
+        supplier_product_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        supplier_is_active:
+          type: boolean
+        product_id:
+          type: string
+          format: uuid
+        default_product_uom_id:
+          type: string
+          format: uuid
+        default_uom_code:
+          type: string
+        conversion_to_base:
+          type: number
+          format: double
+        unit_cost_entered:
+          type: number
+          format: double
+        last_purchased_unit_cost:
+          type: number
+          format: double
+          nullable: true
+        last_purchased_at:
+          type: string
+          format: date-time
+          nullable: true
+        effective_unit_cost_base:
+          type: number
+          format: double
+        supplier_sku:
+          type: string
+          nullable: true
+        effective_lead_time_days:
+          type: integer
+          format: int32
+        is_preferred:
+          type: boolean
+        is_active:
+          type: boolean
+      additionalProperties: false
+    PurchaseOrderCreatedByType:
+      enum:
+      - USER
+      - AI_ASSISTED
+      type: string
+    PurchaseOrderDto:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_name:
+          type: string
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        created_by_employee_id:
+          type: string
+          format: uuid
+        created_by_employee_name:
+          type: string
+        po_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        currency_code:
+          type: string
+        subtotal:
+          type: number
+          format: double
+        tax_total:
+          type: number
+          format: double
+        additional_costs:
+          type: number
+          format: double
+        total_amount:
+          type: number
+          format: double
+        paid_amount:
+          type: number
+          format: double
+        outstanding_amount:
+          type: number
+          format: double
+        effective_payable_amount:
+          type: number
+          format: double
+        returned_goods_amount:
+          type: number
+          format: double
+        effective_outstanding_amount:
+          type: number
+          format: double
+        overpaid_credit_amount:
+          type: number
+          format: double
+        is_financially_settled:
+          type: boolean
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+        created_by_type:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderCreatedByType'
+        ordered_at:
+          type: string
+          format: date-time
+          nullable: true
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderLineDto'
+      additionalProperties: false
+    PurchaseOrderLineDto:
+      type: object
+      properties:
+        po_line_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_sku:
+          type: string
+        product_name:
+          type: string
+        product_uom_id:
+          type: string
+          format: uuid
+        uom_code:
+          type: string
+        entered_ordered_qty:
+          type: number
+          format: double
+        conversion_snapshot:
+          type: number
+          format: double
+        ordered_qty_base:
+          type: number
+          format: double
+        received_qty_base:
+          type: number
+          format: double
+        rejected_qty_base:
+          type: number
+          format: double
+        cancelled_qty_base:
+          type: number
+          format: double
+        remaining_qty_base:
+          type: number
+          format: double
+        unit_cost_entered:
+          type: number
+          format: double
+        unit_cost_base:
+          type: number
+          format: double
+        discount_amount:
+          type: number
+          format: double
+        tax_rate_snapshot:
+          type: number
+          format: double
+        tax_amount:
+          type: number
+          format: double
+        line_total:
+          type: number
+          format: double
+        allocated_additional_cost:
+          type: number
+          format: double
+        min_remaining_shelf_days:
+          type: integer
+          format: int32
+        current_selling_price_base:
+          type: number
+          format: double
+          nullable: true
+        is_cost_above_selling_price:
+          type: boolean
+      additionalProperties: false
+    PurchaseOrderLineRequest:
+      type: object
+      properties:
+        product_id:
+          type: string
+          format: uuid
+        product_uom_id:
+          type: string
+          format: uuid
+        entered_ordered_qty:
+          type: number
+          format: double
+        unit_cost_entered:
+          type: number
+          format: double
+        discount_amount:
+          type: number
+          format: double
+        tax_rate_snapshot:
+          type: number
+          format: double
+          nullable: true
+        min_remaining_shelf_days:
+          type: integer
+          format: int32
+          nullable: true
+      additionalProperties: false
+    PurchaseOrderPatchRequest:
+      type: object
+      properties:
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        additional_costs:
+          type: number
+          format: double
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderLineRequest'
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    PurchaseOrderPaymentStatus:
+      enum:
+      - UNPAID
+      - PARTIALLY_PAID
+      - PAID
+      type: string
+    PurchaseOrderStatus:
+      enum:
+      - DRAFT
+      - APPROVED
+      - ORDERED
+      - PARTIALLY_RECEIVED
+      - RECEIVED
+      - CLOSED
+      - CANCELLED
+      type: string
+    PurchaseOrderSummaryDto:
+      type: object
+      properties:
+        branch_id:
+          type: string
+          format: uuid
+          nullable: true
+        supplier_id:
+          type: string
+          format: uuid
+          nullable: true
+        open_po_count:
+          type: integer
+          format: int32
+        pending_approval_count:
+          type: integer
+          format: int32
+        awaiting_receipt_count:
+          type: integer
+          format: int32
+        overdue_expected_count:
+          type: integer
+          format: int32
+        total_unpaid_payable_amount:
+          type: number
+          format: double
+        currency_code:
+          type: string
+      additionalProperties: false
+    PurchaseOrderSummaryItemDto:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_name:
+          type: string
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        po_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        expected_on:
+          type: string
+          format: date
+          nullable: true
+        currency_code:
+          type: string
+        subtotal:
+          type: number
+          format: double
+        tax_total:
+          type: number
+          format: double
+        additional_costs:
+          type: number
+          format: double
+        total_amount:
+          type: number
+          format: double
+        paid_amount:
+          type: number
+          format: double
+        outstanding_amount:
+          type: number
+          format: double
+        effective_payable_amount:
+          type: number
+          format: double
+        effective_outstanding_amount:
+          type: number
+          format: double
+        payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+        created_by_type:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderCreatedByType'
+        is_financially_settled:
+          type: boolean
+        ordered_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    PurchaseOrderSummaryItemDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PurchaseOrderSummaryItemDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    PurchaseReceiptResultDto:
+      type: object
+      properties:
+        purchase_order_id:
+          type: string
+          format: uuid
+        po_no:
+          type: string
+        purchase_order_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderStatus'
+        inventory_txn_id:
+          type: string
+          format: uuid
+          nullable: true
+        transaction_no:
+          type: string
+          nullable: true
+        location_id:
+          type: string
+          format: uuid
+        received_on:
+          type: string
+          format: date
+        supplier_invoice_no:
+          type: string
+          nullable: true
+        posted_at:
+          type: string
+          format: date-time
+        trace_id:
+          type: string
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiveLineDto'
+      additionalProperties: false
+    ReceiveLineDto:
+      type: object
+      properties:
+        po_line_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_uom_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        entered_qty:
+          type: number
+          format: double
+        entered_accepted_qty:
+          type: number
+          format: double
+        entered_rejected_qty:
+          type: number
+          format: double
+        conversion_snapshot:
+          type: number
+          format: double
+        received_qty_base:
+          type: number
+          format: double
+        accepted_qty_base:
+          type: number
+          format: double
+        rejected_qty_base:
+          type: number
+          format: double
+        cumulative_received_qty_base:
+          type: number
+          format: double
+        cumulative_rejected_qty_base:
+          type: number
+          format: double
+        remaining_qty_base:
+          type: number
+          format: double
+        batch_id:
+          type: string
+          format: uuid
+          nullable: true
+        batch_number:
+          type: string
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        released_additional_cost:
+          type: number
+          format: double
+        incoming_unit_cost_base:
+          type: number
+          format: double
+        new_location_batch_avg_cost:
+          type: number
+          format: double
+        current_selling_price_base:
+          type: number
+          format: double
+          nullable: true
+        is_cost_above_selling_price:
+          type: boolean
+      additionalProperties: false
+    ReceiveLineRequest:
+      type: object
+      properties:
+        po_line_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_uom_id:
+          type: string
+          format: uuid
+        entered_qty:
+          type: number
+          format: double
+        entered_accepted_qty:
+          type: number
+          format: double
+          nullable: true
+        entered_rejected_qty:
+          type: number
+          format: double
+          nullable: true
+        received_qty_base:
+          type: number
+          format: double
+          nullable: true
+        accepted_qty_base:
+          type: number
+          format: double
+          nullable: true
+        rejected_qty_base:
+          type: number
+          format: double
+          nullable: true
+        batch_number:
+          type: string
+          nullable: true
+        manufactured_on:
+          type: string
+          format: date
+          nullable: true
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        override_reason:
+          type: string
+          nullable: true
+        location_id:
+          type: string
+          format: uuid
+          nullable: true
+      additionalProperties: false
+    ReceivePurchaseOrderRequest:
+      type: object
+      properties:
+        location_id:
+          type: string
+          format: uuid
+        received_on:
+          type: string
+          format: date
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReceiveLineRequest'
+        supplier_invoice_no:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    RecordSupplierPaymentRequest:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        purchase_order_id:
+          type: string
+          format: uuid
+        amount:
+          type: number
+          format: double
+        currency_code:
+          type: string
+        method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethod'
+        payment_reference:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SupplierDto:
+      type: object
+      properties:
+        supplier_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        legal_name:
+          type: string
+        tax_registration_number:
+          type: string
+          nullable: true
+        contact_email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          allOf:
+          - $ref: '#/components/schemas/AddressDto'
+        default_lead_time_days:
+          type: integer
+          format: int32
+        is_active:
+          type: boolean
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    SupplierDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SupplierPatchRequest:
+      type: object
+      properties:
+        legal_name:
+          type: string
+          nullable: true
+        tax_registration_number:
+          type: string
+          nullable: true
+        contact_email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        address:
+          allOf:
+          - $ref: '#/components/schemas/AddressDto'
+          nullable: true
+        default_lead_time_days:
+          type: integer
+          format: int32
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SupplierPaymentDto:
+      type: object
+      properties:
+        supplier_payment_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        purchase_order_id:
+          type: string
+          format: uuid
+        po_no:
+          type: string
+        branch_id:
+          type: string
+          format: uuid
+        recorded_by_employee_id:
+          type: string
+          format: uuid
+        recorded_by_employee_name:
+          type: string
+        amount:
+          type: number
+          format: double
+        currency_code:
+          type: string
+        method:
+          allOf:
+          - $ref: '#/components/schemas/PaymentMethod'
+        payment_reference:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        paid_at:
+          type: string
+          format: date-time
+        po_total_amount:
+          type: number
+          format: double
+        po_effective_payable_amount:
+          type: number
+          format: double
+        po_paid_amount:
+          type: number
+          format: double
+        po_outstanding_amount:
+          type: number
+          format: double
+        po_effective_outstanding_amount:
+          type: number
+          format: double
+        po_payment_status:
+          allOf:
+          - $ref: '#/components/schemas/PurchaseOrderPaymentStatus'
+      additionalProperties: false
+    SupplierPaymentDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierPaymentDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SupplierProductDto:
+      type: object
+      properties:
+        supplier_product_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        supplier_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_sku:
+          type: string
+        product_name:
+          type: string
+        default_product_uom_id:
+          type: string
+          format: uuid
+        default_uom_code:
+          type: string
+        conversion_to_base:
+          type: number
+          format: double
+        unit_cost_entered:
+          type: number
+          format: double
+        last_purchased_unit_cost:
+          type: number
+          format: double
+          nullable: true
+        last_purchased_at:
+          type: string
+          format: date-time
+          nullable: true
+        supplier_sku:
+          type: string
+          nullable: true
+        lead_time_days_override:
+          type: integer
+          format: int32
+          nullable: true
+        effective_lead_time_days:
+          type: integer
+          format: int32
+        is_preferred:
+          type: boolean
+        is_active:
+          type: boolean
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+      additionalProperties: false
+    SupplierProductDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SupplierProductDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SupplierStatusPatchRequest:
+      type: object
+      properties:
+        is_active:
+          type: boolean
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    UpsertSupplierProductRequest:
+      type: object
+      properties:
+        default_product_uom_id:
+          type: string
+          format: uuid
+        unit_cost_entered:
+          type: number
+          format: double
+        supplier_sku:
+          type: string
+          nullable: true
+        lead_time_days_override:
+          type: integer
+          format: int32
+          nullable: true
+        is_preferred:
+          type: boolean
+        is_active:
+          type: boolean
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    VendorReturnDto:
+      type: object
+      properties:
+        vendor_return_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_name:
+          type: string
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        created_by_employee_id:
+          type: string
+          format: uuid
+        created_by_employee_name:
+          type: string
+        return_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/VendorReturnStatus'
+        reason_code:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        inventory_txn_id:
+          type: string
+          format: uuid
+          nullable: true
+        inventory_txn:
+          allOf:
+          - $ref: '#/components/schemas/InventoryTxnDto'
+          nullable: true
+        row_version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorReturnLineDto'
+      additionalProperties: false
+    VendorReturnLineDto:
+      type: object
+      properties:
+        vendor_return_line_id:
+          type: string
+          format: uuid
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        product_id:
+          type: string
+          format: uuid
+        product_sku:
+          type: string
+        product_name:
+          type: string
+        batch_id:
+          type: string
+          format: uuid
+        batch_number:
+          type: string
+        expires_on:
+          type: string
+          format: date
+          nullable: true
+        location_id:
+          type: string
+          format: uuid
+        location_code:
+          type: string
+        quantity_base:
+          type: number
+          format: double
+        unit_cost_snapshot:
+          type: number
+          format: double
+        reason_code:
+          type: string
+      additionalProperties: false
+    VendorReturnLineRequest:
+      type: object
+      properties:
+        purchase_order_line_id:
+          type: string
+          format: uuid
+        batch_id:
+          type: string
+          format: uuid
+        location_id:
+          type: string
+          format: uuid
+        quantity_base:
+          type: number
+          format: double
+        reason_code:
+          type: string
+      additionalProperties: false
+    VendorReturnPatchRequest:
+      type: object
+      properties:
+        reason_code:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorReturnLineRequest'
+          nullable: true
+        idempotency_key:
+          type: string
+          nullable: true
+      additionalProperties: false
+    VendorReturnStatus:
+      enum:
+      - DRAFT
+      - POSTED
+      - CANCELLED
+      type: string
+    VendorReturnSummaryDto:
+      type: object
+      properties:
+        vendor_return_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_name:
+          type: string
+        supplier_id:
+          type: string
+          format: uuid
+        supplier_code:
+          type: string
+        supplier_legal_name:
+          type: string
+        return_no:
+          type: string
+        status:
+          allOf:
+          - $ref: '#/components/schemas/VendorReturnStatus'
+        reason_code:
+          type: string
+          nullable: true
+        line_count:
+          type: integer
+          format: int32
+        total_quantity_base:
+          type: number
+          format: double
+        created_at:
+          type: string
+          format: date-time
+        posted_at:
+          type: string
+          format: date-time
+          nullable: true
+      additionalProperties: false
+    VendorReturnSummaryDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/VendorReturnSummaryDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
   securitySchemes:
     Bearer:
       type: http
@@ -11917,6 +17015,7 @@ tags:
 - name: CanonicalCapabilities
 - name: CanonicalCatalog
 - name: CanonicalInventory
+- name: CanonicalPurchasing
 - name: CanonicalSales
 - name: Dashboard
 - name: Employees
@@ -11926,9 +17025,14 @@ tags:
 - name: Organizations
 - name: ProductCategories
 - name: Products
+- name: PurchaseOrders
 - name: ReorderRules
 - name: SalesInvoices
 - name: SalesOrders
 - name: SalesReturns
+- name: SupplierPayments
+- name: SupplierProducts
+- name: Suppliers
 - name: Sync
 - name: Users
+- name: VendorReturns

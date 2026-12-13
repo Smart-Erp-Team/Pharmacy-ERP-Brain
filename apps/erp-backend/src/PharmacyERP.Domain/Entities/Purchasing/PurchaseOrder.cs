@@ -305,6 +305,7 @@ public sealed class PurchaseOrder
             ? (anyLineCancelled ? PurchaseOrderStatus.CLOSED : PurchaseOrderStatus.RECEIVED)
             : PurchaseOrderStatus.PARTIALLY_RECEIVED;
 
+        RecalculatePaymentStatus();
         RowVersion++;
         UpdatedAt = updatedAt;
     }
@@ -338,6 +339,7 @@ public sealed class PurchaseOrder
         }
 
         Status = PurchaseOrderStatus.CLOSED;
+        RecalculatePaymentStatus();
         RowVersion++;
         UpdatedAt = updatedAt;
     }
@@ -367,10 +369,14 @@ public sealed class PurchaseOrder
             throw new PurchasingDomainException("Payment amount must be strictly positive.");
         }
 
-        if (PaidAmount + normalizedAmount > TotalAmount)
+        decimal maxPayableAmount = Status == PurchaseOrderStatus.CLOSED
+            ? ComputeEffectivePayableAmount()
+            : TotalAmount;
+
+        if (PaidAmount + normalizedAmount > maxPayableAmount)
         {
             throw new PaymentExceedsOutstandingException(
-                $"Payment amount {normalizedAmount:F2} exceeds remaining balance {(TotalAmount - PaidAmount):F2}.");
+                $"Payment amount {normalizedAmount:F2} exceeds remaining balance {Math.Max(0m, maxPayableAmount - PaidAmount):F2}.");
         }
 
         PaidAmount = Math.Round(PaidAmount + normalizedAmount, 2, MidpointRounding.AwayFromZero);
@@ -380,13 +386,74 @@ public sealed class PurchaseOrder
     }
 
     /// <summary>
-    /// Synchronizes <see cref="PaymentStatus"/> from <see cref="PaidAmount"/> and <see cref="TotalAmount"/>.
+    /// Computes the net effective payable amount accounting for cancelled line quantities
+    /// (<c>0</c> when <see cref="PurchaseOrderStatus.CANCELLED"/>, <see cref="TotalAmount"/> when no lines
+    /// are cancelled, and component-prorated 2dp sum otherwise).
+    /// </summary>
+    public decimal ComputeEffectivePayableAmount()
+    {
+        if (Status == PurchaseOrderStatus.CANCELLED)
+        {
+            return 0m;
+        }
+
+        if (_lines.All(line => line.CancelledQtyBase == 0m))
+        {
+            return TotalAmount;
+        }
+
+        decimal effectivePayableAmount = 0m;
+        foreach (var line in _lines)
+        {
+            if (line.OrderedQtyBase <= 0m)
+            {
+                continue;
+            }
+
+            decimal effectiveQty = line.OrderedQtyBase - line.CancelledQtyBase;
+            if (effectiveQty <= 0m)
+            {
+                continue;
+            }
+
+            // Prorate each line's net total, tax, and allocated landed cost separately and round
+            // each component to 2 decimal places AwayFromZero so accounting buckets remain additive.
+            decimal ratio = effectiveQty / line.OrderedQtyBase;
+            decimal linePayable =
+                Math.Round(line.LineTotal * ratio, 2, MidpointRounding.AwayFromZero)
+                + Math.Round(line.TaxAmount * ratio, 2, MidpointRounding.AwayFromZero)
+                + Math.Round(line.AllocatedAdditionalCost * ratio, 2, MidpointRounding.AwayFromZero);
+
+            effectivePayableAmount = Math.Round(effectivePayableAmount + linePayable, 2, MidpointRounding.AwayFromZero);
+        }
+
+        return effectivePayableAmount;
+    }
+
+    /// <summary>
+    /// Synchronizes <see cref="PaymentStatus"/> from <see cref="PaidAmount"/> and effective payable amount
+    /// (<see cref="ComputeEffectivePayableAmount"/> when <see cref="PurchaseOrderStatus.CLOSED"/>, else <see cref="TotalAmount"/>).
     /// </summary>
     public void RecalculatePaymentStatus()
     {
-        PaymentStatus = PaidAmount == 0m
-            ? PurchaseOrderPaymentStatus.UNPAID
-            : (PaidAmount >= TotalAmount ? PurchaseOrderPaymentStatus.PAID : PurchaseOrderPaymentStatus.PARTIALLY_PAID);
+        if (PaidAmount == 0m)
+        {
+            PaymentStatus = PurchaseOrderPaymentStatus.UNPAID;
+            return;
+        }
+
+        if (Status == PurchaseOrderStatus.CLOSED)
+        {
+            decimal effectivePayable = ComputeEffectivePayableAmount();
+            PaymentStatus = effectivePayable > 0m && PaidAmount >= effectivePayable
+                ? PurchaseOrderPaymentStatus.PAID
+                : (PaidAmount >= TotalAmount ? PurchaseOrderPaymentStatus.PAID : PurchaseOrderPaymentStatus.PARTIALLY_PAID);
+            return;
+        }
+
+        PaymentStatus = PaidAmount >= TotalAmount
+            ? PurchaseOrderPaymentStatus.PAID
+            : PurchaseOrderPaymentStatus.PARTIALLY_PAID;
     }
 
     private void ApplyLinesAndTotals(List<PurchaseOrderLine> materializedLines, decimal normalizedAdditionalCosts)
@@ -413,21 +480,32 @@ public sealed class PurchaseOrder
 
         bool allocateByValue = Subtotal > 0m;
         decimal totalWeight = allocateByValue
-            ? Subtotal
+            ? orderedLines.Sum(line => line.LineTotal)
             : orderedLines.Sum(line => line.OrderedQtyBase);
+
+        // Assign any rounding residual cent to the last line with positive weight so 0-total bonus lines
+        // never steal the residual even when their PoLineId sorts last.
+        int lastPositiveWeightIndex = orderedLines.FindLastIndex(
+            line => (allocateByValue ? line.LineTotal : line.OrderedQtyBase) > 0m);
 
         decimal allocatedSoFar = 0m;
         for (int index = 0; index < orderedLines.Count; index++)
         {
             var line = orderedLines[index];
-            if (index == orderedLines.Count - 1)
+            decimal weight = allocateByValue ? line.LineTotal : line.OrderedQtyBase;
+            if (weight <= 0m)
+            {
+                line.SetAllocatedAdditionalCost(0m);
+                continue;
+            }
+
+            if (index == lastPositiveWeightIndex)
             {
                 decimal residual = Math.Round(normalizedAdditionalCosts - allocatedSoFar, 2, MidpointRounding.AwayFromZero);
                 line.SetAllocatedAdditionalCost(residual);
             }
             else
             {
-                decimal weight = allocateByValue ? line.LineTotal : line.OrderedQtyBase;
                 decimal proportionalShare = Math.Round(
                     normalizedAdditionalCosts * (weight / totalWeight),
                     2,

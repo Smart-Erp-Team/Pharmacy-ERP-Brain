@@ -1,3 +1,5 @@
+using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
+
 namespace PharmacyERP.Application.Features.Sync.Repositories.Interfaces;
 
 /// <summary>
@@ -17,6 +19,17 @@ public interface ISyncPurchasingFactRepository
         Guid organizationId,
         Guid branchId,
         Guid purchaseOrderId,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Acquires <c>SELECT ... FOR UPDATE</c> row locks on referenced <see cref="PurchaseOrderLine"/> rows
+    /// in ascending <c>po_line_id</c> order and computes cumulative <c>POSTED</c> receipt vs. vendor-return
+    /// eligibility for each requested <c>(PoLineId, BatchId, LocationId)</c> tuple.
+    /// </summary>
+    Task<IReadOnlyDictionary<(Guid PoLineId, Guid BatchId, Guid LocationId), TupleReturnEligibilityFact>> GetTupleReturnEligibilityForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)> keys,
         CancellationToken ct = default);
 
     /// <summary>

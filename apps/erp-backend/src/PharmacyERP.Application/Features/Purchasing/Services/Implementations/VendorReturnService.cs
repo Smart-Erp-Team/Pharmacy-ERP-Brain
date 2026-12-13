@@ -206,6 +206,12 @@ public sealed class VendorReturnService : IVendorReturnService
             return Result<VendorReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
+        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out Guid employeeId);
+        if (writeAccessFailure is not null)
+        {
+            return writeAccessFailure;
+        }
+
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidateCreateVendorReturn(request);
         if (validationErrors.Count > 0)
         {
@@ -213,12 +219,6 @@ public sealed class VendorReturnService : IVendorReturnService
                 ErrorCode.VALIDATION_ERROR,
                 ErrorMessages.ValidationError,
                 validationErrors);
-        }
-
-        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out Guid employeeId);
-        if (writeAccessFailure is not null)
-        {
-            return writeAccessFailure;
         }
 
         var branchBoundaryFailure = ValidateBranchAccessAndEnrollment<VendorReturnDto>(request.BranchId);
@@ -390,6 +390,12 @@ public sealed class VendorReturnService : IVendorReturnService
             return Result<VendorReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
+        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out _);
+        if (writeAccessFailure is not null)
+        {
+            return writeAccessFailure;
+        }
+
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidatePatchVendorReturn(request);
         if (validationErrors.Count > 0)
         {
@@ -397,12 +403,6 @@ public sealed class VendorReturnService : IVendorReturnService
                 ErrorCode.VALIDATION_ERROR,
                 ErrorMessages.ValidationError,
                 validationErrors);
-        }
-
-        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out _);
-        if (writeAccessFailure is not null)
-        {
-            return writeAccessFailure;
         }
 
         if (vendorReturnId == Guid.Empty)
@@ -576,6 +576,12 @@ public sealed class VendorReturnService : IVendorReturnService
             return Result<VendorReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
+        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out _);
+        if (writeAccessFailure is not null)
+        {
+            return writeAccessFailure;
+        }
+
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidateCancelVendorReturn(request);
         if (validationErrors.Count > 0)
         {
@@ -583,12 +589,6 @@ public sealed class VendorReturnService : IVendorReturnService
                 ErrorCode.VALIDATION_ERROR,
                 ErrorMessages.ValidationError,
                 validationErrors);
-        }
-
-        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out _);
-        if (writeAccessFailure is not null)
-        {
-            return writeAccessFailure;
         }
 
         if (vendorReturnId == Guid.Empty)
@@ -721,6 +721,12 @@ public sealed class VendorReturnService : IVendorReturnService
             return Result<VendorReturnDto>.Failure(ErrorCode.NOT_FOUND, ErrorMessages.NotFound);
         }
 
+        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out Guid employeeId);
+        if (writeAccessFailure is not null)
+        {
+            return writeAccessFailure;
+        }
+
         var validationErrors = PurchaseReceivingAndVendorReturnValidators.ValidatePostVendorReturn(request);
         if (validationErrors.Count > 0)
         {
@@ -728,12 +734,6 @@ public sealed class VendorReturnService : IVendorReturnService
                 ErrorCode.VALIDATION_ERROR,
                 ErrorMessages.ValidationError,
                 validationErrors);
-        }
-
-        var writeAccessFailure = ValidatePurchasingOperationsActor<VendorReturnDto>(out Guid organizationId, out Guid employeeId);
-        if (writeAccessFailure is not null)
-        {
-            return writeAccessFailure;
         }
 
         if (vendorReturnId == Guid.Empty)
@@ -794,7 +794,20 @@ public sealed class VendorReturnService : IVendorReturnService
                     .OrderBy(line => line.VendorReturnLineId)
                     .ToList();
 
-                // Re-verify tuple eligibility at post time because another vendor return may have posted since draft creation.
+                // Lock referenced PURCHASE_ORDER_LINE rows in ascending po_line_id order before checking
+                // cumulative tuple eligibility and before locking STOCK_BALANCE rows (prevents over-return races).
+                var distinctPoLineIds = orderedLines
+                    .Select(line => line.PurchaseOrderLineId)
+                    .Distinct()
+                    .OrderBy(id => id)
+                    .ToArray();
+
+                await _vendorReturnRepository.LockPurchaseOrderLinesForUpdateAsync(
+                    organizationId,
+                    distinctPoLineIds,
+                    ct);
+
+                // Re-verify tuple eligibility at post time under the PO line locks because another vendor return may have posted.
                 var tupleKeys = orderedLines
                     .Select(line => (line.PurchaseOrderLineId, line.BatchId, line.LocationId))
                     .Distinct()
