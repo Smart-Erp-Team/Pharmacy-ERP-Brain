@@ -1,0 +1,1391 @@
+# خطة تنفيذ تحديثات ERP Frontend بعد Stage 2
+
+**تاريخ المراجعة** 12 ديسمبر 2026 · **فرع التنفيذ** `stage3/omar_mashhour` · **نقطة المقارنة الحالية** `1db9d72` · **مرجع خطة Stage 2 الأصلي** `feat/erp-frontend-integration` عند `3bf12c2`
+
+> **تعليمات لكل من ينفذ أي Wave**  
+> افحص السلوك الموجود أولًا، ثم عدّل الجزء الناقص فقط. لو المهمة متنفذة، اختبرها وسجّل دليلها. لو متنفذة جزئيًا، كمّل نفس المسار. أنشئ ملفًا أو Hook أو Component جديدًا فقط لو فيه مسؤولية فعلية ملهاش مكان مناسب في الموجود. أسماء الملفات في الخطة أماكن تبدأ منها المراجعة، وليست قائمة ملفات مطلوب إنشاؤها.
+
+## ترتيب التنفيذ
+
+[ملف التسليم 15](./15_FRONTEND_INTEGRATION_HANDOFF_STAGE2_FINAL.md) يحدد نطاق التغييرات ومواصفاتها في الأقسام `1–12.16` والقسم 13. **اتبع ترتيب الموجات العشر هنا.** تبدأ الخطة بحماية بيانات الفرع وعمليات البيع، ثم تعالج دقة البيانات والصلاحيات، وبعدها تنتقل إلى الواجهة المشتركة والشاشات التي تستخدمها. أرقام الأقسام داخل التفاصيل تشير إلى ملف 15. [جدول المطابقة](#coverage) يربط بنود القسم 13 بالموجات الجديدة.
+
+| الموجة | نطاق العمل | مرجع ملف 15 | سبب الترتيب |
+| --- | --- | --- | --- |
+| [1](#wave-1) | التفعيل وإلغاء ربط الجهاز | 1–6، 9.2–9.3، 10.2 | أغلق مسار المسح غير الآمن وطابق الفرونت مع العقد قبل الاعتماد على البيانات الجديدة. |
+| [2](#wave-2) | رد الأموال وعكس المخزون والمسودات | 7.1، 9.4–9.5، 12.16.1 | احمِ العمليات المالية من إعادة التنفيذ وامنع العكس غير المسموح. |
+| [3](#wave-3) | المزامنة ودقة المخزون والأداء | 7.2–7.3، 9.1 | تأكد من صحة البيانات بعد المزامنة قبل إعادة تصميم عرضها. |
+| [4](#wave-4) | المسح بالباركود والمرتجعات وصلاحيات الفروع | 9.6، 10.1، 10.3–10.5 | ثبّت قواعد التشغيل ومصادر أسماء الفروع قبل تغيير الشريط العلوي. |
+| [5](#wave-5) | الخط والهوية والمكوّنات المشتركة | 12.1، 12.4–12.6، 12.10، 12.12.2 و12.12.4، 12.14–12.16 | وحّد الأزرار والنوافذ والنسخ والبحث قبل ربطها بالشاشات. |
+| [6](#wave-6) | الإشعارات والأخطاء والتعافي | 5.1، 12.13، 12.15.2 | وحّد إشعارات الجلسة والنماذج باستخدام مكوّنات العرض والنسخ الجاهزة. |
+| [7](#wave-7) | التنقل والصلاحيات وحالة الاتصال | 12.1–12.3، 12.12.3، 12.14.3، 12.15.5 | طبّق قواعد الفروع والـ Runtime دون تعطيل الوصول أو تبديل الفرع. |
+| [8](#wave-8) | الكتالوج والمخزون وعرض البيانات | 12.7–12.8، 12.10–12.11، 12.14.4، 12.16.2–3 و12.16.5–6 | اربط المؤشرات الصحيحة بالمكوّنات، ووحّد البحث والروابط والمعرّفات. |
+| [9](#wave-9) | إلغاء الطلب والدفع والطباعة | 12.9، 12.12.1، 12.16.4 | اختبر مسار الكاشير كاملًا بعد استقرار المبالغ والنسخ وتنسيق المستندات. |
+| [10](#wave-10) | الصفحة العامة ومسار الدخول | 11.1–11.4 | استفد من الهوية والتوجيه المستقرين مع إبقاء تشغيل أجهزة الفروع سريعًا. |
+
+افتح **تفاصيل التنفيذ** داخل كل موجة. تضم القيم والنصوص ومسارات الملفات وحالات الاختبار المطلوبة. نفّذ البنود المشتركة مرة واحدة، وتحقّق من تكاملها عند انتقالها بين موجتين. مثلًا، تضيف دعم التركيز في النافذة المشتركة في Wave 5، ثم تستخدمه عند فتح الدفع في Wave 9. إذا وجدت وظيفة مكافئة، وثّق موضعها ووسّعها عند الحاجة حتى لو اقترح المثال الإنجليزي ملفًا جديدًا.
+
+**عند تداخل التعليمات** — يسري فلتر آخر 14 يومًا واختصار `Ctrl+B` وفق §13. يظهر مرجع الدعم للمستخدم مع `5xx` فقط. يشمل Toggle الصغير الصفوف الستة. لمقاسات إجراءات الصفوف اتبع §§12.14.4 و12.15.4، وللجدول §12.14.2.7. راجع اختبارات §12.11 مع التعديلات المعنية. يعاد التحقق من التكامل بعد آخر موجة. بقي اقتراحا §7.4 اختياريين في نهاية الخطة.
+
+اقرأ [MEMORY](./MEMORY.md) و[STRUCTURE](./STRUCTURE.md) و[DESIGN](./DESIGN.md) وحالة `git status -sb`. تحقّق من أي تغييرات بعد نقطة المقارنة قبل افتراض أن مشكلة ما ما زالت قائمة.
+
+### التوافق مع Stage 3
+
+هذه المراجعة تخص استمرار عمل شاشات Stage 1 وStage 2 أثناء دمج المشتريات. لا تضف شاشات أو مسارات مشتريات ضمن الخطة. احتفظ بالموجات العشر، ونفّذ بنود التوافق داخل الموجة المعنية.
+
+| ما راجعناه في 12 ديسمبر | أثره على التنفيذ |
+| --- | --- |
+| فرع التنفيذ يطابق `origin/stage3-dev` عند `1db9d72`. شجرة الفرونت في `origin/main` عند `4ab7257` تطابق مرجع الخطة الأصلي. | حافظ على تغييرات الملفات الستة الموضحة في 1.4. لا تستبدلها بنسخة الفرع القديم. |
+| ملف `contracts/openapi.erp.yaml` فيه 76 عملية. عقد الباك إند المحلي فيه نفس العمليات والتعريفات القديمة و8 عمليات إضافية للاستلام وإلغاء المتبقي ومرتجعات الموردين. | ولّد الأنواع من YAML المعتمد فقط. [معاينة المشتريات](../../contracts/STAGE3_CONTRACT_PREVIEW.md) تصف هدف 107 عمليات عند `AH3-05`. أعد مقارنة العقود عند نشرها ولا تفترض تفعيلها كلها الآن. |
+| في `1db9d72` تعلن `CanonicalCapabilitiesService` المرحلة 2 رغم أن `IdentityScopeCatalog` يرسل صلاحيات مشتريات. | اختبر هذا المزيج صراحةً، إلى جانب Stage 2 التقليدية وStage 3. لا تستنتج رقم المرحلة من الصلاحيات. |
+| الفرع `origin/stage3/ahmed-salah-branch` عند `bdbccf6` يحتوي على رد المرحلة 3 ودعم إضافي لمزامنة المشتريات. لم يندمج في نقطة المقارنة. | استخدمه لإعداد حالات الاختبار في 3.1 و4.3. راجع التنفيذ المدمج والرد الفعلي قبل اعتبار التكامل متاحًا. |
+
+**فحص نسخة المشروع المحلية**
+
+- [ ] اعتمد على النسخة المحلية في كل موجة دون الاتصال بالمستودع البعيد. من جذر المشروع راجع `git status -sb` و`git rev-parse --short HEAD`، وافحص التغييرات المحلية منذ نقطة المقارنة باستخدام `git diff --stat 1db9d72 -- apps/erp-frontend contracts apps/erp-backend`.
+- [ ] راجع `GET /api/v1/canonical/capabilities` في بيئة الاختبار المتاحة لكل من Cloud وBranchLocal. إذا أعلن أيٌّ منهما `stage: 3` أو وصل تغيير المرحلة إلى الباك إند المستهدف قبل Wave 4، قدّم **بند 4.3 فقط** مع اختباراته قبل أعمال الموجة الحالية. سجّل تنفيذه مرة واحدة ثم أعد التحقق عند الوصول إلى Wave 4. عند غياب الخادم استخدم MSW وسجّل أن التحقق الحي معلّق.
+- [ ] الموجات 1 و2 و3 و4 و6 و7 و8 تتضمن الفحوص الإضافية أدناه. في Wave 5 حافظ على استثناء `expected_on`. تستمر Wave 9 وWave 10 بنطاقهما الحالي مع اختبار عدم تراجع البيع والدخول.
+
+### قواعد تنفيذ ثابتة
+
+- **التزم بهدف الموجة الحالية.** تتبّع المسار من الشاشة إلى الـ Hook والـ API والـ Normalizer والـ Cache والاختبار. غيّر الطبقات المتأثرة فقط. متعيدش كتابة شاشة كاملة عشان تعديل شرط أو حقل.
+- **أعد استخدام الموجود.** حافظ على `apiClient`، ومصدر الجلسة في `authStore`، وبيانات السيرفر في TanStack Query، ومحاولات البيع في `posSessionStorage`. تجنب تكرار الـ Query Keys والـ Stores والـ API Clients. لو منطق قائم محتاج مشاركة، انقله أو وسّع واجهته مع الحفاظ على المستهلكين الحاليين.
+- **احترم حدود المشروع.** اتبع اتجاهات الاستيراد في `STRUCTURE.md`. مرّر المسارات للـ Features من الـ Router. لا تستورد من ملفات داخلية لميزة أخرى. احتفظ بـ TypeScript الصارم وتجنب `any` والتحويلات غير الآمنة، وحافظ على حد 150 سطرًا لملفات الواجهة المعدلة قدر الإمكان.
+- **راجع العقد الفعلي.** مصدر التوليد هو [OpenAPI](../../contracts/openapi.erp.yaml). قارن عند التعارض مع [عقد الباك إند](../erp-backend/contracts/openapi.v1.json) والتنفيذ الفعلي. لا تعدّل العقود أو الباك إند ضمن إصلاحات الفرونت، ولا تعدّل `src/types/generated/` يدويًا. سجّل ما يحتاج الفريق الآخر بوضوح.
+- **حافظ على جودة الواجهة في كل تعديلات §12.** استخدم متغيرات `@theme` من `src/styles/main.css` في Tailwind v4 والتزم بـ `STRUCTURE.md` دون تغيير عقد الباك إند. حافظ على كامل دعم إمكانية الوصول وتغطية اختبارات Vitest. حدّث الاختبارات المتأثرة بدل تعطيلها، وتحقق من لوحة المفاتيح والتركيز والأسماء المقروءة لقارئ الشاشة.
+- **اختبر السلوك.** عدّل اختبارات السلوك القديم لما تتغير القاعدة، وحافظ على اختبارات الصلاحيات والحالات السلبية. استخدم MSW لمحاكاة الفشل. لا تختبر المسح على جهاز فرع حقيقي أو بيانات تشغيلية.
+- **أغلق كل موجة بدليل.** شغّل الاختبارات المتأثرة أولًا، ثم الأوامر التالية من `apps/erp-frontend`. راجع `git diff` و`git status -sb` وتأكد من عدم دخول تعديلات جانبية. سجّل الفشل أو الاختبار غير المنفّذ صراحةً.
+
+```bash
+npm run build
+npm run lint
+npm run test
+```
+
+**صيغة تسليم كل موجة** — ما كان موجودًا، وما تم تعديله، وأي إضافة احتاجت سببًا مستقلًا، والملفات المتأثرة، ونتائج الاختبارات، والبنود المتبقية. لا تُعلّم بندًا كمكتمل لمجرد وجود اسمه في الكود.
+
+---
+
+## Wave 1
+
+### التفعيل وإلغاء ربط الجهاز
+
+**التركيز الأساسي** — منع أي مسح غير مقصود، والحفاظ على الجلسة والعمليات المعلقة عند الفشل. هذه أول أولوية بعد تحديث `9b76042`.
+
+**مرجع التسليم** — الأقسام 1–6 و9.2 و9.3 و10.2.  
+**ابدأ من** `localNodeApi.ts` و`localNodeNormalizers.ts` و`useLocalNode.ts` و`client.ts` و`authStore.ts` و`LocalNodeBootGuard.tsx` وصفحة التفعيل و`NodeRuntimeControl.tsx` و`localNodeHandlers.ts`.
+
+**ترتيب العمل داخل الموجة** — ابدأ بإزالة أزرار المسح العامة والمباشرة في 1.2، ثم ولّد الأنواع وحدّث التحويل والاختبارات معًا. أكمل إعدادات الجهاز المحمية والتوجيه في 1.2 و1.3، واختبر الموجة كوحدة واحدة قبل إتاحتها.
+
+### 1.1 — تحديث الأنواع والتفعيل
+
+- [ ] ولّد الأنواع بأمر `npm run codegen:paths && npm run format` كما هو محدد في `package.json`، وتحقق من `src/types/generated/api-paths.ts`. راجع فرق التنسيق ولا تضم تغييرات على ملفات غير مرتبطة. حدّث الـ Normalizers والـ MSW والاختبارات في نفس التعديل. في مراجعة النسخة السابقة، التوليد وحده أظهر خطأين في `localNodeNormalizers.ts` لأن الأنواع المطبّعة تستخدم `Required<>`.
+- [ ] أضف للعدادات السبعة الموجودة العدادات الثمانية التالية، وتحقق أنها أعداد صحيحة غير سالبة. اختبر الصفر والقيمة المفقودة والسالبة والنوع الخطأ. أضف `synced_operations_count` و`local_data_cleared` لرد المسح مع التحقق من النوع.
+- [ ] حدّث الوصف وبطاقة نجاح التفعيل لتوضيح تحميل المخزون والتاريخ وعرض العدادات. احتفظ بحالة الانتظار الحالية. يتولى الباك إند `GET /sync/bootstrap` داخليًا، فلا تضف طلب Bootstrap من المتصفح أو تخزين بيانات اعتماد المزامنة فيه.
+
+| بيانات المخزون | بيانات المبيعات |
+| --- | --- |
+| `inventory_batches_synced` | `sales_orders_synced` و`sales_invoices_synced` |
+| `stock_balances_synced` | `sales_payments_synced` و`sales_returns_synced` |
+| `inventory_txns_synced` | `sales_refunds_synced` |
+
+- [ ] في `ActivateBranchPage.tsx` و`ActivateLocalNodeSuccessCard.tsx` اعرض نتائج المخزون والمبيعات بعد التفعيل. عدّادا المسح يخصان نتيجة المسح وحدها. اختبر أن الفواتير التاريخية المؤهلة تسمح ببدء مرتجع محلي دون الاتصال بـ Cloud.
+
+- [ ] طبّق `requireNonNegativeInteger` و`requireBoolean` في `normalizeActivateLocalNodeResponse` و`normalizeLocalNodeResetResponse`. غطِّ قيم `ActivateLocalNodeResponse` و`LocalNodeResetResponse` في اختبارات التحويل والمحاكاة. لا ترسل `X-Branch-Enrollment-Token` من الواجهة. عند وجود عمليات غير متزامنة، لا تعتبر عدادات اللقطة وحدها إثباتًا لتطبيق كل صف على الجهاز.
+
+<details>
+<summary>تفاصيل التنفيذ 1.1 — أمثلة الردود وأسماء الحقول وسيناريوهات التفعيل (§§2–4)</summary>
+
+##### `200 OK` Response (`LocalNodeResetResponse`)
+
+```json
+{
+  "reset": true,
+  "is_enrolled": false,
+  "message": "Local node decommissioned: pending offline operations verified synced, local branch data purged, and node enrollment binding cleared.",
+  "synced_operations_count": 3,
+  "local_data_cleared": true
+}
+```
+
+_This example assumes no statically configured `ENROLLED_BRANCH_ID`. When that setting remains present, the successful response can have `is_enrolled: true` and a message noting that static enrollment remains configured._
+
+_(New additive fields: `synced_operations_count: number`, `local_data_cleared: boolean`.)_
+
+##### `409 Conflict` Response (`ApiErrorEnvelopeDto`)
+
+```json
+{
+  "error": {
+    "code": "CONFLICT",
+    "message": "Cannot reset local node while 2 pending offline operation(s) remain unsynced. Cloud ERP could not be reached to drain pending operations.",
+    "details": [
+      {
+        "field": "pending_outbox_count",
+        "issue": "2 unsynced offline operation(s) remain in SYNC_OUTBOX."
+      }
+    ],
+    "trace_id": "00-..."
+  }
+}
+```
+
+##### Updated `200 OK` Response Example
+
+```json
+{
+  "organization_id": "11111111-1111-4111-8111-000000000001",
+  "organization_code": "MEDCARE",
+  "branch_id": "11111111-2222-4111-8111-000000000001",
+  "branch_code": "BR-01",
+  "branch_name": "Main Branch",
+  "cloud_base_url": "http://localhost:5001",
+  "credential_expires_at": "2026-12-10T18:00:00Z",
+  "bootstrap_applied": true,
+  "synced_at": "2026-12-09T18:00:00Z",
+  "employees_synced": 6,
+  "users_synced": 5,
+  "categories_synced": 12,
+  "products_synced": 118,
+  "product_uoms_synced": 280,
+  "locations_synced": 3,
+  "reorder_rules_synced": 144,
+  "inventory_batches_synced": 42,
+  "stock_balances_synced": 48,
+  "sales_orders_synced": 20,
+  "sales_invoices_synced": 13,
+  "sales_payments_synced": 13,
+  "sales_returns_synced": 5,
+  "sales_refunds_synced": 4,
+  "inventory_txns_synced": 56
+}
+```
+
+Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replacement branch device:
+
+- **Inventory pages** (`/api/v1/inventory/balances`, `/batches`, `/summary`, `/transactions`) immediately show the branch's real on-hand stock, expiry dates, and historical ledger transactions instead of starting at `0`.
+- **Sales & Returns pages** (`/api/v1/sales-orders`, `/api/v1/sales-invoices`, `/api/v1/sales-invoices/summary`, `/api/v1/sales-returns`, `/api/v1/dashboard/overview`) immediately show the branch's full historical orders, invoices, payments, returns, and refunds.
+- **Offline Returns on Historical Invoices:** Cashiers/Pharmacists/Admins can immediately process offline `POST /api/v1/sales-returns` against historical invoices hydrated from Cloud (within the 14-day return window).
+
+</details>
+
+### 1.2 — مسار المسح والصلاحيات
+
+- [ ] أزل `ActivateLocalNodeDevResetBar` من صفحة التفعيل وأزل زر `Reset Local Node` المباشر من الـ Topbar. عند ارتباط الجهاز، اعرض ملخص الفرع ورابط الدخول وإرشادًا للوصول لإعدادات الجهاز بحساب Admin.
+- [ ] أزل `VITE_ENABLE_LOCAL_NODE_RESET` من صفحة التفعيل و`Dockerfile` و[Compose المحلي](../../infrastructure/docker-compose.local.yml) بالتنسيق مع مالك البنية التحتية. حافظ على إعدادات الخدمات الأخرى.
+- [ ] أتح إعدادات الجهاز للمستخدم المخوّل في `BranchLocal` فقط، بما في ذلك Production. تحقّق من دور Admin ووصوله للفرع. حافظ على `Sync Now` للـ Admin والـ Pharmacist. أعد استخدام `apiClient` الذي يضيف Bearer بالفعل، وأرسل `POST /api/v1/local-node/reset` بلا Body.
+- [ ] اعرض في الشريط حالة الفرع مثل `BranchLocal: MED-DT` وعدّاد `Pending Sync: N`. داخل إعدادات الـ Admin، ضمّن زر `Sync Now` في بطاقة الحالة مع الفرع وCloud URL وآخر Bootstrap والعدد الحالي للعمليات المعلقة من `status`. استخدم مسار المزامنة نفسه في الموضعين.
+- [ ] في نافذة التأكيد، وضّح محاولة المزامنة أولًا، ثم مسح البيانات المحلية وإنهاء الجلسات عند النجاح. اشترط كتابة `branch_code` الصحيح، وعطّل التنفيذ إذا تعذّر التحقق من الكود. امنع الإغلاق والضغط المتكرر أثناء الطلب.
+
+- [ ] اجعل المدخل من `Terminal Settings` في الشريط، وافصل بطاقة الحالة عن منطقة الخطر `Unlink & Wipe Branch Terminal`. أزل استدعاء `ActivateLocalNodeDevResetBar.tsx` من صفحة التفعيل. احتفظ بتفعيل الجهاز غير المرتبط بتوكن المرة الواحدة وبزر `Continue to sign in` للجهاز المرتبط.
+
+| النتيجة | السلوك المطلوب |
+| --- | --- |
+| `200` | استخدم الرد الفعلي وعدد العمليات وحالة المسح. أعد استخدام `resetSession()` لتنظيف الجلسة وPOS والكاش، ثم حدّث حالة العقدة فورًا وأعد التحقق في الخلفية. انتقل إلى `/activate-branch` باستخدام `replace` بلا وميض Login. |
+| `is_enrolled: true` مع نجاح المسح | وضّح استمرار الربط الثابت عبر `ENROLLED_BRANCH_ID`. لا تعرض أن الجهاز انفصل ولا تعيد استخدام بيانات فرع قديمة على أنها مؤكدة. |
+| `401` | استخدم التجديد الموجود للجلسة الحقيقية فقط. لا تطلق إشعار انتهاء جلسة لزائر بلا Tokens. وحّد إشعار الانتهاء عند تزامن عدة طلبات. |
+| `403` أو `404` | ميّز رفض الصلاحية أو الفرع عن عدم إتاحة العملية على Cloud. |
+| `409 CONFLICT` | أبقِ الجلسة والـ Modal مفتوحتين. اعرض `error.message` وتفصيل `pending_outbox_count` من `details[].issue`، وحدّث العدد من `status` عند الحاجة. أتح إعادة المحاولة بعد حل السبب. |
+| انقطاع أو Timeout | اعتبر النتيجة غير مؤكدة. أعد فحص حالة الجهاز قبل إعادة المحاولة. لا تفترض الفشل أو النجاح ولا تكرر المسح تلقائيًا. |
+
+- [ ] قبل تنظيف الجلسة، افحص وجود Access أو Refresh Token للعقدة النشطة. لا ترسل `notifySessionEnd('expired')` لزائر بلا جلسة. عند النجاح امسح Tokens الخاصة بـ `branchLocal` وحدها، ثم املأ `localNodeKeys.status('branchLocal')` فورًا بـ `is_enrolled: res.is_enrolled` و`pending_outbox_count: 0` مع بقية حقول الحالة الصحيحة قبل إعادة الجلب. استخدم `res.message` للربط الثابت، وأظهر عدد العمليات المتزامنة عند وجودها.
+- [ ] عند نجاح المسح وفك الربط فعليًا، اعرض `toast.success` مرة واحدة قبل الانتقال. لو `res.synced_operations_count > 0` استخدم `Synced ${res.synced_operations_count} operation(s) and unlinked terminal.` ولو العدد صفر استخدم `Local branch data cleared and terminal unlinked.` عند استمرار الربط الثابت اعرض `res.message` بدل رسالتي فك الربط.
+
+### 1.3 — بدء التشغيل والمهل
+
+- [ ] عدّل `LocalNodeBootGuard` لانتظار الحالة على BranchLocal قبل تركيب الصفحات، مع Retry وSwitch to Cloud عند تعذر الاتصال. حافظ على تخطي الطلب في Cloud وعلى صفحة التفعيل خارج أي حلقة توجيه.
+- [ ] خصّص مهلة كل من `activate` و`reset` و`sync-now` حسب القياس وحدود السيرفر. المهلة العامة 15 ثانية قد لا تكفي. المسح قد ينفذ 10 دورات، ومهلة 30 ثانية تخص طلب Cloud منفردًا. لا تعتبر 120 ثانية سقفًا مضمونًا. لو تعذّر تحديد سقف كلي، سجّل الحاجة لآلية متابعة من الباك إند.
+- [ ] حدّث MSW ليحاكي الأدوار والتعارض والمزامنة الناجحة والربط الثابت. استبدل اختبار `ActivateBranchPage.test.tsx` الذي يتوقع مسحًا عامًا باختبار يمنعه.
+
+- [ ] اختبر في MSW طلب المسح بلا JWT (`401`)، ومن `Pharmacist` أو `Cashier` (`403 FORBIDDEN`)، ومن Admin خارج نطاق الفرع (`403 FORBIDDEN_BRANCH`)، وعلى Cloud (`404 NOT_FOUND`). تحقّق من إخفاء إعدادات المسح عن غير المخوّلين وإتاحتها للمسؤول المخوّل في Production على الفرع المحلي.
+- [ ] اختبر `409` عند تعارض أو تعذّر الوصول مع بقاء عمليات، ثم `200` بعد تفريغها، ونجاح المسح مع عدّاد صفر ومع الربط الثابت. تحقّق من الجلسة والبيانات والإشعار والتوجيه في كل حالة. لا تغيّر `nginx.conf` لمهلة API ما دام يقدم ملفات ثابتة فقط.
+
+<details>
+<summary>تفاصيل التنفيذ 1.2 و1.3 — طلب المسح وحدود المهلة (§§2 و4 و5.3)</summary>
+
+- **Method & Path:** `POST /api/v1/local-node/reset`
+- **Required Header:** `Authorization: Bearer <admin_access_token>`
+- **Request Body:** None (empty)
+- **Possible Status Codes:**
+  - `200 OK` — Decommission succeeded; local DB & binding cleared.
+  - `401 Unauthorized` — Missing or invalid JWT, or an expired access token when no valid refresh flow can re-authenticate the request.
+  - `403 Forbidden` — Caller is not an `Admin` or lacks access to the enrolled branch (`FORBIDDEN` / `FORBIDDEN_BRANCH`).
+  - `404 Not Found` — Running on `Cloud` runtime.
+  - `409 Conflict` — Unsynced offline operations remain in `SYNC_OUTBOX` after auto-sync attempt.
+
+- **Note on Activation Duration:** Because full branch history is downloaded during `/api/v1/local-node/activate`, ensure the frontend HTTP timeout on the activation request is generous (recommended `>= 60s`) and keep the loading spinner active until the response returns.
+
+- **Required Fix:** Set explicit per-request timeouts in `src/lib/api/localNodeApi.ts` based on bounded server work. A fixed `120_000ms` is not a safe upper bound for reset: up to 10 drain cycles can each make Cloud requests subject to the effective `BranchSyncWorkerOptions.HttpTimeout` (30 seconds by default), plus local processing. Give reset a documented server-side overall time bound and set the client timeout above that bound with processing margin; if the work cannot be bounded, use a job/progress flow instead of assuming a two-minute request is sufficient. Choose activation's timeout from measured or bounded full-history bootstrap duration; do not treat two minutes as guaranteed for an unbounded history. Keep `/sync-now` aligned with its own server-side execution bound (the current 60-second suggestion is only a starting point).
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 1.2 و1.3 — نصوص التأكيد، التنبيه ومحاولات الاسترداد (§§5.1، 6، 9.2)</summary>
+
+1. **Remove `ActivateLocalNodeDevResetBar`** from `/activate-branch` completely. When `isEnrolled === true`, show a helper note under **"Continue to sign in"**: _"To unlink or move this terminal to another branch, sign in as an Admin and open **Local Node & Sync Settings**."_
+  2. **Fix false "Session Expired" toast in `src/lib/api/client.ts` & `src/App.tsx`:**
+     - In `client.ts` (`endExpiredSession` / 401 handler), only call `notifySessionEnd('expired')` if a local session actually existed (`Boolean(tokenStorage.getAccessToken(activeNode) || tokenStorage.getRefreshToken(activeNode))`). If the user was already unauthenticated, reject the error cleanly without firing "Your session has expired".
+     - After migrating `App.tsx` to `sonner` (§12.13), pass `{ id: 'session-expired' }` to `toast.error('Your session has expired. Please sign in again.')` so concurrent `401`s update the same toast.
+
+1. **Pre-check summary inside modal:** Show current `pending_outbox_count` from `GET /api/v1/local-node/status` and clearly state:
+   - _"Pending offline operations will be synced to Cloud first."_
+   - _"If Cloud cannot be reached or a sync conflict exists, reset will be blocked and no local data will be lost."_
+   - _"Once synced, all local branch data on this terminal will be wiped and all users will be signed out."_
+2. **Typed confirmation guard:** Require the Admin to type the bound `branch_code` (e.g., `MED-DT`) to enable the red **"Sync & Unlink Terminal"** button.
+3. **In-flight loading state:** Disable modal close/buttons and display _"Syncing pending operations & clearing local terminal data..."_.
+4. **Error handling (`409 CONFLICT`):** Keep the Admin logged in and keep the modal open with a danger `<Alert>` displaying `error.message` and the remaining `pending_outbox_count` (with a **"Retry Sync & Reset"** button).
+
+1. In `LocalNodeBootGuard.tsx`, while `activeNode === 'branchLocal' && statusQuery.isPending`, render a lightweight centered loading state (`Checking BranchLocal node status...`) instead of `{children}`; if `statusQuery.isError`, show a recoverable `"Cannot reach BranchLocal service"` screen with a `Retry` button and `Switch to Cloud Hub` fallback.
+  2. In `useResetLocalNodeMutation.onSuccess(res)`: after `resetSession()`, seed the cleared cache immediately with `is_enrolled: res.is_enrolled` (`pending_outbox_count: 0`) via `queryClient.setQueryData(localNodeKeys.status('branchLocal'), ...)` (and still invalidate in the background) so `LocalNodeBootGuard` routes directly to `/activate-branch` with zero flash to `/login`.
+
+</details>
+
+### 1.4 — الحفاظ على تغييرات الفريق واختبار الجهاز مع المشتريات
+
+- [ ] حافظ على قبول `purchasing:read` و`purchasing:write` و`purchasing:admin` في `src/lib/api/normalizers.ts` و`src/types/generated/common.ts`، وعلى رفض الصلاحيات المجهولة. راجع `contracts/schemas/common.json`. أمر `codegen:paths` يولّد `api-paths.ts` فقط. لا تعدّل `common.ts` يدويًا.
+- [ ] حافظ على استدعاء `getExpectedRolePermissions` من `src/mocks/salesSeed.ts`، وعلى تغطية `src/lib/api/normalizers.test.ts` و`src/test/permissions.test.ts` و`src/test/contract-fixtures.test.ts`. وسّع الموجود في 4.3 ولا تكرر مصفوفة الصلاحيات داخل الموك.
+- [ ] اختبر تسجيل الدخول وتجديد الجلسة واستعادتها في `authStore.test.ts` مع `stage: 2` بالرد القديم وبرد يحتوي صلاحيات مشتريات حسب الدور. تحقّق من استخدام `user.scopes` الفعلية بعد التجديد، ومن بقاء مسح الجهاز مقصورًا على Admin المخوّل في BranchLocal.
+- [ ] اختبر التفعيل بالحقول المعتمدة في 1.1 دون اشتراط عدادات مشتريات إضافية أو استدعاء Bootstrap من المتصفح. سجّل أي حقول جديدة للمراجعة عند تعديل عقد التفعيل.
+- [ ] اختبر في MSW عدادًا يشمل عمليات مشتريات معلقة، ثم فشل تفريغها مع `409` وبقاء الجلسة والبيانات، ثم نجاح التفريغ والمسح مع `200`. وضّح أن المسح يشمل بيانات المشتريات المحلية. تحقّق من تنظيف الكاش ومنع ظهور بيانات الفرع السابق. فحص حذف صفوف الموردين والطلبات والمدفوعات والمرتجعات مسؤولية اختبار الباك إند في بيئة معزولة.
+
+**دليل الإتمام** — اختبر الدور والـ Runtime، والضغط المكرر، والمهلة، ونجاح المسح بحالتي الربط، ورفضه مع بقاء المستخدم وبياناته، وتفعيل جهاز جديد ثم قراءة المخزون والفواتير. استخدم `localNodeNormalizers.test.ts` و`apiClientRefresh.test.ts` و`AppShell.test.tsx` و`stage2-branch-local.spec.ts` وما يرتبط بها.
+
+**قبل إغلاق Wave 1**
+
+- [ ] تحقّق من الحقول العشرة، وجرّب إلغاء الربط دون عمليات معلقة، وبعد مزامنتها، وعند تعذّر تفريغها. اربط كل حالة بالنتيجة المتوقعة للجلسة والبيانات ومسار التوجيه.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 2
+
+### رد الأموال وعكس المخزون والمسودات
+
+**التركيز الأساسي** — استعادة نتيجة العملية المالية بعد انقطاع الرد، ومنع عرض إجراء عكس غير صالح.
+
+**مرجع التسليم** — 7.1 و9.4 و9.5 و12.16.1.  
+**ابدأ من** `useSalesReturns.ts` و`SettleRefundModal.tsx` و`posSessionStorage.ts` و`useSalesOrders.ts` و`useAdjustmentForm.ts` و`LedgerTxnDetailModal.tsx`.
+
+### 2.1 — التسوية والطلبات
+
+- [ ] طبّق على تسوية الـ Refund نمط حفظ المحاولة المستخدم في إنشاء المرتجع وإتمام البيع. مرّر معرّف الفرع الفعلي إلى العملية واربط المفتاح بالفرع ونوع العملية و`returnId` وتوقيع المحتوى. لا تستبدل محاولة مجهولة النتيجة بطلب مختلف.
+- [ ] أعد نفس `Idempotency-Key` عند إعادة نفس الطلب بعد انقطاع أو مهلة أو `5xx` أو Refresh في نفس الجلسة. امسح المحاولة عند النجاح أو الرفض النهائي المؤكد فقط، مع الحفاظ على حمايات التعارض الموجودة.
+- [ ] حدّث عدّاد `open_draft_orders_count` في Dashboard بعد إنشاء وإلغاء Draft عبر `invalidateDashboardOverviewQueries` الموجود. احتفظ بتحديثات تفاصيل الطلب والقوائم وإتمام البيع.
+
+- [ ] استخدم نطاق `sales-returns:settle-refund` في `useSettleSalesReturnRefundMutation`.
+
+### 2.2 — ضوابط العكس وتحميل السجل
+
+- [ ] اجمع شرط العكس في مكان مشترك بين القائمة ونافذة التفاصيل. اشترط صلاحية الكتابة و`POSTED` وحركة يدوية من `OPENING_BALANCE` أو `ADJUSTMENT_IN` أو `ADJUSTMENT_OUT`. استبعد المعكوس سابقًا، وامنع عكس البيع `SALE_ISSUE` والمرتجع `SALES_RETURN_IN` والسكراب `SCRAP_OUT` والمشتريات وحركة العكس نفسها. اشرح مسار تصحيح المبيعات المناسب.
+- [ ] لا تحمّل تاريخ الحركات عند فتح تسوية عادية. فعّل استعلام الأهداف عند اختيار `REVERSAL` فقط باستخدام صفحات أو فلتر النوع. لا تعتبر غياب حركة العكس من الصفحة الحالية دليلًا على عدم حدوثها. تعامل مع رفض السيرفر `409 INVALID_STATE_TRANSITION` وحدّث النتائج.
+- [ ] اختبر في `AdjustmentsAndLedger.test.tsx` حركتي `PURCHASE_RECEIPT` و`VENDOR_RETURN_OUT` بحالة `POSTED` لمستخدم يحق له إجراء تسويات. يجب ظهورهما في السجل وغيابهما من قائمة أهداف العكس ومنع زر `Reverse transaction` في التفاصيل. حافظ على إمكانية عكس حركة يدوية مؤهلة. استخدم الأنواع المعروفة في `catalogInventoryNormalizers.ts` و`useLedgerHistoryState.ts`.
+
+- [ ] طبّق قائمة السماح `OPENING_BALANCE | ADJUSTMENT_IN | ADJUSTMENT_OUT` بشرط `isManuallyReversibleTxnType` مشترك في `inventoryAdjustmentSchema.ts` أو في موضع مشترك مناسب. افحص `reverses_inventory_txn_id` للحركات المعكوسة، وعدّل شرح عدم قابلية العكس في نافذة التفاصيل.
+
+<details>
+<summary>تفاصيل التنفيذ 2.1 و2.2 — شرط العكس ومفتاح المحاولة وتحديث المسودات (§§7.1 و9.4–9.5 و12.16.1)</summary>
+
+  1. Enable the reversal transactions query **only** when `shouldLoadLookups && transactionType === 'REVERSAL'`.
+  2. Filter `reversibleTransactions` strictly to manual adjustment types (`OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`) and exclude any transaction whose `inventory_txn_id` is already referenced by an existing `REVERSAL`'s `reverses_inventory_txn_id`.
+  3. Prefer paginated/recent loading (e.g., last `50` transactions or filtered by `type`) instead of unbounded `fetchAllPages`.
+
+  - Export a single shared predicate `isManuallyReversibleTxnType(type)` in `src/features/inventory/hooks/useAdjustmentForm.ts` (or `inventoryAdjustmentSchema.ts`) permitting ONLY `'OPENING_BALANCE' | 'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT'` — used by **both** `useAdjustmentForm.ts` (§7.1) and `LedgerTxnDetailModal.tsx`.
+  - When `txn.status === 'POSTED'` and `!isManuallyReversibleTxnType(txn.transaction_type)` (e.g., `SALE_ISSUE`), hide `Reverse transaction` and adjust the info `<Alert>` copy to note that sales/return movements are corrected via **Sales Returns**, not manual inventory reversals.
+
+- **Required Fix:** Reuse `posSessionStorage` (scope `{ branchId, operation: 'sales-returns:settle-refund', entityId: returnId, signature }`) or `getStableAttemptKey` inside `useSettleSalesReturnRefundMutation`, clearing the stored attempt only on `200 OK` or definitive non-retryable `4xx` rejection.
+
+- **Required Fix:** Call `invalidateDashboardOverviewQueries(queryClient)` inside `onSuccess` of both `useCreateSalesOrderMutation` and `useCancelSalesOrderMutation`.
+
+</details>
+
+**دليل الإتمام** — اختبر ضياع الرد بعد نجاح التسوية ثم إعادة المحاولة بنفس المفتاح واسترجاع النتيجة دون تسوية ثانية. اختبر تغيّر المحتوى والفرع، وتحديث عدد المسودات فورًا، وكل أنواع الحركات من المدخلين. تحقّق من غياب طلبات سجل العكس عند فتح `ADJUSTMENT_IN`.
+
+**قبل إغلاق Wave 2**
+
+- [ ] اختبر التسوية في `SettleRefundModal.test.tsx` و`stage2-returns.spec.ts`، واختبر العكس في `AdjustmentsAndLedger.test.tsx`. تأكّد من بقاء استعادة محاولة الدفع في `stage2-checkout-recovery.spec.ts` سليمة.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 3
+
+### المزامنة ودقة المخزون والأداء
+
+**التركيز الأساسي** — عرض أرقام صحيحة للفرع كله، مع تقليل الطلبات والحفاظ على معنى كل مؤشر.
+
+**مرجع التسليم** — 7.2 و7.3 و9.1.  
+**ابدأ من** `useLocalNode.ts` و`useInventoryBranchState.ts` و`useInventoryQueries.ts` و`StockOverviewKpiCards.tsx` و`useDashboardOverview.ts` و`StockBalanceProductRow.tsx`.
+
+### 3.1 — ما يتجدد بعد المزامنة
+
+- [ ] بعد نجاح `POST /api/v1/local-node/sync-now` حدّث دائمًا `localNodeKeys.all` و`DASHBOARD_OVERVIEW_QUERY_KEY`. لتغطية §7.3 و§9.1 معًا، عند `res.pull_pages_applied > 0 || res.bootstrap_applied || res.synced_operations_count > 0` نفّذ `invalidateQueries` لكل مجالات القراءة للفرع، بما فيها المنتجات والوحدات وقواعد إعادة الطلب والمخزون والمبيعات والفروع والموظفون والمستخدمون. لو تغيّرت صلاحيات الجلسة، استخدم مسار تحديث المستخدم الحالي أيضًا.
+
+- [ ] اختبر طرفي شرط §13 `pull_pages_applied > 0 || bootstrap_applied` كلًّا على حدة، ثم اختبر رفع عمليات فقط وفق §7.3، وأخيرًا نجاح المزامنة بلا تغييرات. تحقّق من تحديث كل المجالات في كل حالة من الثلاث الأولى، ومن تحديث الحالة والـ Dashboard حتى في الرابعة، دون إعادة تحميل الصفحة.
+- [ ] اختبر عدّاد العمليات وحالات الانتظار والفشل وإعادة المحاولة مع `RECEIVE_PURCHASE_ORDER` و`CANCEL_REMAINING_PURCHASE_ORDER` و`POST_VENDOR_RETURN`. هذه عمليات يتعامل معها الباك إند. اعتمد على رد `sync-now` و`status` في الواجهة، دون اشتراط وصول نوع العملية للمتصفح أو بناء آلية إعادة إرسال محلية.
+- [ ] تحقّق من تحديث أرصدة المخزون والسجل والمنتجات والـ Dashboard بعد نجاح المزامنة وفق الشرط السابق. إذا وُجدت مفاتيح استعلام للموردين وأوامر الشراء والمرتجعات والمدفوعات، شملها بالتحديث وفق نطاق المؤسسة والفرع. تجنّب إنشاء مفاتيح أو Hooks لواجهات غير موجودة.
+- [ ] في `1db9d72` توجد عمليات تصدر من الفرع، بينما تطبيق هذه العمليات في `SyncOperationApplier` على Cloud ضمن التغييرات المنتظرة. اختبر الفشل والنجاح بـ MSW الآن. بعد الدمج، تحقّق في بيئة معزولة من مزامنة الموردين وأوامر الشراء، والفشل ثم الاستئناف بلا تكرار، وتحديث العداد وحماية المسح في 1.4. سجّل نتيجة الاختبار الحي منفصلة.
+
+### 3.2 — مصادر أرقام المخزون وعدد الطلبات
+
+- [ ] أوقف تقديم أول 200 رصيد أو تشغيلة باعتبارها إجمالي الفرع. استخدم مؤشرات `dashboard/overview` المطابقة، و`stock_status` للمعاينات مع الحفاظ على صفحات الأرصدة الحالية. شارك قراءة الـ Dashboard وفق حدود `STRUCTURE.md` دون تكرار الـ API أو استيراد Hook داخلي بين ميزتين.
+- [ ] أزل طلب `GET /products/{id}` لكل منتج في Overview وBalances. استخدم اسم المنتج وSKU والوحدة والموقع والتشغيلة من `StockBalanceDto`. اجلب التفاصيل الناقصة عند الحاجة فقط، مثل `expiry_alert_days` عند التوسيع. احتفظ بطلب ملخص المنتج المرتبط بفتح الصف.
+- [ ] حافظ على إظهار المعزول والمسحوب، وراعِ تاريخ المؤسسة وحدود الصلاحية والكمية. فرّق بين صفوف الأرصدة وعدد التشغيلات الفريدة. قد يضم فلتر الصلاحية صفوفًا بصفر مخزون بينما عداد Dashboard يشترط كمية موجبة.
+
+- [ ] في `useSyncLocalNodeMutation` راجع `pull_pages_applied` و`bootstrap_applied` و`synced_operations_count`. استخدم `useDashboardOverviewQuery(branchId)` لمؤشرات السيرفر و`useInventoryBalancesQuery` بفلاتر `EXPIRED` و`NEAR_EXPIRY` لمعاينة التنبيهات، و`LOW_STOCK` و`OUT_OF_STOCK` عند الانتقال للتفاصيل. اختبر عدم تحميل تفاصيل المنتجات جماعيًا في التبويبين.
+
+- [ ] راجع `useStockOverviewData` و`useStockBalancesState` و`useBalanceProductDetails` معًا.
+
+<details>
+<summary>تفاصيل التنفيذ 3.2 — مؤشرات السيرفر وحقول الأرصدة (§7.2)</summary>
+
+  - `GET /api/v1/dashboard/overview?branch_id={id}` already returns **exact server-side SQL KPI counts** (`active_products_count`, `low_stock_count`, `out_of_stock_count`, `near_expiry_batches_count`, `expired_batches_count`) with zero 200-row truncation.
+  - `GET /api/v1/inventory/balances?branch_id={id}&stock_status=EXPIRED|NEAR_EXPIRY|LOW_STOCK|OUT_OF_STOCK` already evaluates `expiry_alert_days` and `PRODUCT_REORDER_RULE` **server-side** and returns `product_sku`, `product_name`, `base_uom_code`, `location_code`, `batch_number`, `expires_on`, and `quality_status` directly on every `StockBalanceDto` row.
+- **Recommended Fix:** Power Stock Overview KPI cards from `useDashboardOverviewQuery(branchId)` and power the Stock Alerts preview table from `useInventoryBalancesQuery({ branch_id, stock_status: 'NEAR_EXPIRY' | 'EXPIRED' })` — eliminating up to 200 N+1 `GET /products/{id}` calls per view.
+
+</details>
+
+**قرار مهم قبل استبدال مؤشرات المخزون** — `active_products_count` يحسب المنتجات النشطة في كتالوج المؤسسة. لا تعرضه تحت عنوان عدد المنتجات ذات المخزون في الفرع. إجمالي الوحدات المتاحة والمواقع النشطة والتشغيلات المعزولة أو المسحوبة لها تعريفات مختلفة أيضًا. استخدم مؤشرًا مطابقًا بعنوان صحيح، أو احتفظ بمصدر دقيق للمؤشر، أو سجّل احتياجًا لتجميع من الباك إند. لا تُخفِ تحذير النتيجة الجزئية قبل توفير بديل صحيح.
+
+**دليل الإتمام** — جرّب فرعًا بأكثر من 200 رصيد ومنتج مكرر في أكثر من موقع. قارن المؤشرات بالبيانات المرجعية وسجّل عدد الطلبات قبل وبعد بكاش فارغ. غيّر سعرًا وصلاحية ثم نفّذ Sync Now وتحقق من تحديث الشاشة دون Reload ومن عدم اختلاط بيانات فرعين.
+
+**قبل إغلاق Wave 3**
+
+- [ ] سجّل عدد طلبات تفاصيل المنتج عند فتح القائمة ثم توسيع صف واحد. راجع `inventory-branch-sync.spec.ts` و`inventory-read.spec.ts`، وحدّد مصدر كل رقم معروض ووحدة عدّه ونطاق الفرع.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 4
+
+### المسح بالباركود والمرتجعات وصلاحيات الفروع
+
+**التركيز الأساسي** — منع أخطاء التشغيل قبل إرسال الطلب، والحفاظ على اختيار الفرع الصحيح قبل تعديل الـ Topbar.
+
+**مرجع التسليم** — 9.6 و10.1 و10.3–10.5 مع تجهيز اعتماد 12.2.  
+**ابدأ من** `usePosStagingQueue.ts` و`PosStagingQueueRow.tsx` و`ReturnInvoicePicker.tsx` و`useSalesInvoicesFilters.ts` و`SalesInvoiceDetailPage.tsx` ونماذج المستخدم و`normalizers.ts` و`types/api.ts`.
+
+### 4.1 — الباركود ونافذة المرتجع
+
+- [ ] وسّع اكتشاف GS1 ليقبل اختلاف حالة الأحرف ثم وحّد البادئة فقط إلى `]d2` أو `]C1` أو `]E0` أو `]Q3` قبل الإرسال. حافظ على باقي الباركود وفواصل FNC1 والبحث النصي والإدخال اليدوي. اعرض تحذيرًا واضحًا عند انتهاء صلاحية العبوة في تاريخ العمل أو قبله، واحتفظ بقرار FEFO لدى السيرفر.
+- [ ] انقل نمط البحث المؤجّل الموجود في الفواتير إلى اختيار فاتورة المرتجع عبر `invoice_no`. أعد الصفحة للأولى عند تغيير البحث أو الفرع أو الفلتر. أتح فلتر آخر 14 يومًا وإلغاءه، ونبّه للفواتير الأقدم في منتقي الفواتير والتفاصيل.
+- [ ] احسب نافذة المرتجع حسب تاريخ المؤسسة، واليوم الرابع عشر مشمول. راجع تحويل `from_date` الحالي إلى UTC عند حدود منتصف الليل. لو توقيت المؤسسة غير متاح، اجعل التنبيه إرشاديًا ولا تمنع فاتورة اعتمادًا على ساعة الجهاز وحدها. عالج `422` على `invoice_id`.
+
+- [ ] راجع `SalesInvoiceDetailHeader.tsx` و`ReturnInvoicePicker.tsx` لوسم `Outside 14-day return window`، وتحذير `Exp YYYY-MM-DD` في صف المسح. استخدم `from_date` لفلتر آخر 14 يومًا.
+
+### 4.2 — أسماء الفروع ونطاق المستخدم
+
+- [ ] اجعل جلب أسماء الفروع متاحًا للقارئ المصرح له في قائمة الفواتير والتفاصيل والمرتجعات، مستقلًا عن إظهار فلتر الفرع. راجع مستخدمي `ASSIGNED` بأكثر من فرع في الطلبات والفواتير والمرتجعات والمستخدمين. وفّر وسيلة لاختيار فرع مسموح قبل إزالة الاختيار العام من هذه الصفحات.
+- [ ] أعد استخدام قفل الفرع الأساسي في Create User داخل Edit User عند `ASSIGNED`. استخرج الفرع من موظف الحساب المستهدف، وثبّت الاختيار في النموذج والطلب، وحافظ على قيود تعديل الحساب الشخصي. راجع سلوك PATCH مع الباك إند، فالرفض الصريح مثبت في الإنشاء وحده ضمن المراجعة.
+
+- [ ] أبقِ `useAllBranchesQuery` مفعّلًا عند `canRead` في القائمة والتفاصيل، مع بقاء التحكم في الاختيار عبر `showBranchFilter`.
+
+- [ ] اتبع نمط `CreateUserFormModal.tsx` من خلال `useUsersPageState.ts` و`employeesById` حتى `EditUserFormModal.tsx` و`EditUserFormFields` و`UserFormFields`. مرّر `lockedBranchIds` عند نطاق `ASSIGNED` ووجود فرع أساسي.
+
+### 4.3 — توافق المرحلة الثالثة
+
+- [ ] وسّع `ErpStage` و`ERP_STAGES` ورسالة التحقق لقبول 1 و2 و3، واعرض المرحلة ديناميكيًا، وفي Wave 7 اقصر ظهورها على التطوير. حافظ على `StageGate` بحد أدنى 2 للمبيعات. غيّر اختباري `normalizers.test.ts` و`capabilities.test.tsx` اللذين يرفضان 3 حاليًا مع بقاء رفض القيم غير الصالحة. هذا استعداد للمرحلة التالية ولا يفعّل وظائف مشتريات جديدة.
+
+- [ ] استخدم `ERP_STAGES = [1, 2, 3]` ورسالة `must be 1, 2, or 3`، واعرض `Stage ${stage}` للمرحلة 2 فما فوق. راجع ظهور روابط المبيعات وحارس الدخول معًا.
+- [ ] في `salesSeed.ts` حدّث `readEnvDefaultCapabilities` لقبول `VITE_MSW_STAGE=3` كرقم أو نص مع الحفاظ على السلوك الافتراضي الحالي. راجع `parseCapabilitiesOverride` و`buildCapabilitiesDto` و`getMockCapabilities`. اختبر أولوية تجاوز الجلسة، وإزالته لاستعادة الإعداد، ورفض القيم غير المدعومة دون تحويلها تلقائيًا إلى المرحلة الثالثة.
+- [ ] وسّع `getExpectedRolePermissions` في `src/lib/auth/permissions.ts` لحالات الموك والاختبار وفق الجدول أدناه. حافظ على `STAGE2_ROLE_PERMISSIONS` واستخدم ردًا اختباريًا صريحًا لمحاكاة المرحلة الانتقالية. في الجلسة الحقيقية استخدم ما منحه الخادم فعلًا، وتحقق من الدور والـ Runtime ونطاق الفرع وفق الإجراء.
+
+| السيناريو | `supported_reads` و`supported_writes` | ما يجب إثباته |
+| --- | --- | --- |
+| Stage 1 | حافظ على القيم الموجودة | لا تتاح المبيعات المحمية بحد أدنى 2 ولا تضاف صلاحيات مشتريات. |
+| Stage 2 التقليدية | Cloud يعيد 5 قراءات وكتابتين | استمر في دعم الرد القديم وصلاحياته دون فرض صلاحيات مشتريات. |
+| Stage 2 الانتقالية | استمر بنفس القدرات رغم وصول صلاحيات المشتريات | يقبل الدخول والتجديد الصلاحيات حسب الدور وتظل المرحلة المعروضة 2. |
+| Stage 3 على Cloud | احتفظ بقراءات `products` و`inventory` و`sales` و`orders` و`returns` وأضف `suppliers` و`purchase-orders`. احتفظ بكتابتي `configuration.products` و`configuration.reorder-rules` وأضف `purchase-orders.drafts`. | 7 قراءات و3 كتابات وفق الرد المتوقع. تحقّق من إتاحة مسارات المبيعات المخوّلة فقط. |
+| Stage 3 على BranchLocal | `supported_reads: []` و`supported_writes: []` | فراغ قوائم Canonical لا يمنع البيع المحلي المصرّح به. |
+
+**الصلاحيات الإضافية المتوقعة في الرد الانتقالي وStage 3**
+
+| الدور | `purchasing:read` | `purchasing:write` | `purchasing:admin` |
+| --- | --- | --- | --- |
+| Admin | نعم | نعم | نعم |
+| Pharmacist | نعم | نعم | لا |
+| Cashier | لا | لا | لا |
+
+- [ ] أبقِ `sync:retry` حصرًا لـ Admin في Cloud بنطاق `ALL`. اختبر Admin بنطاق `ASSIGNED` وBranchLocal، وPharmacist وCashier. لا تمنح صلاحية جديدة عبر الدور في جلسة فعلية.
+- [ ] قارن القيم النصية نفسها مع `CanonicalCapabilitiesService`. يستخدم الموك الحالي مثلًا `canonical.products` و`canonical.configuration.reorder_rules` بينما ترجع الخدمة `products` و`configuration.reorder-rules`. حاكِ رد الخدمة الفعلي للمرحلتين 2 و3 في الاختبارات مع المحافظة على التوافق مع القيم القديمة. لا تجعل قبول الجلسة معتمدًا على قائمة مغلقة لأسماء القدرات.
+- [ ] نفّذ الحالات في `normalizers.test.ts` و`capabilities.test.tsx` و`permissions.test.ts` و`salesHandlers.test.ts` و`stageGate.test.tsx` واختبارات التنقل القائمة. استخدم قيمة غير مدعومة مثل `4` بدل `3` في اختبار الرفض، وتحقق من رفض النص `"3"` في رد API العددي حتى مع قبول نص متغير البيئة. اختبر المراحل الثلاث بلا فقد صلاحيات البيع والمرتجعات.
+
+<details>
+<summary>تفاصيل التنفيذ 4.1–4.3 — الفلاتر ونطاق المستخدم والمرحلة (§§9.6 و10.1 و10.3–10.5)</summary>
+
+  1. **Symbology Prefix Case & `]Q3` Support (`usePosStagingQueue.ts`):** `isBarcodeLikeQuery()` checks `trimmed.startsWith(']e0')` (case-sensitive lowercase) and omits `]Q3`, whereas the backend `Gs1BarcodeParser` supports `]d2`, `]C1`, `]E0`, and `]Q3`. Make symbology prefix matching case-insensitive (`/^](?:d2|c1|e0|q3)/i.test(trimmed)`).
+  2. **Proactive Expired-Scan Warning in POS Queue (`usePosStagingQueue.ts`):** When a scanned GS1 DataMatrix carries an `expires_on` date `<= today`, highlight the `Exp YYYY-MM-DD` badge in danger red so the cashier does not physically hand an expired pack to a customer (even though backend FEFO deducts eligible stock).
+  3. **14-Day Return Window Hint on Historical Invoices:** Now that `BranchLocal` hydrates **all** historical branch invoices from Cloud (potentially older than 14 days), show a subtle `"Outside 14-day return window"` badge/disabled tooltip on invoices older than 14 days (computed as a UI hint while keeping the backend's `Organization.TimeZoneId` check authoritative) so cashiers don't fill out the full return form before hitting `422`.
+
+  1. Expand `ErpStage` to `1 | 2 | 3` and update `ERP_STAGES = [1, 2, 3] as const` (with message `'must be 1, 2, or 3'`) in `src/lib/api/normalizers.ts`.
+  2. In `src/layouts/NodeRuntimeControl.tsx`, replace `stage === 2` with `(capabilitiesQuery.data?.stage ?? 0) >= 2` and render `Stage ${capabilitiesQuery.data.stage}`.
+
+- **Required Fix:** Add a debounced `invoice_no` search `<Input>` (already supported natively by `GET /api/v1/sales-invoices?invoice_no=...`) and, as required by §13, a toggle/default filter `"Last 14 days (returnable window)"` passing `from_date` = `today - 14 days` so returnable invoices appear immediately at the top.
+
+- **Required Fix:** If Section 12.2 is implemented, enable the branch-name lookup query for readers in `SalesInvoiceDetailPage.tsx` and `useSalesInvoicesFilters.ts`, while keeping the branch filter dropdown gated on `showBranchFilter`. Recheck request sharing after the Topbar change; a detail page may then make its own branch-directory request.
+
+- **Required Fix:** Resolve the target user's employee `branch_id` (already loaded in `useUsersPageState.ts`'s `employeesById`) and pass `lockedBranchIds={currentValues.branch_scope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : undefined}` to `EditUserFormFields` / `UserFormFields`.
+
+</details>
+
+**دليل الإتمام** — اختبر قارئ الباركود والإدخال اليدوي، وأمس واليوم والغد، وأيام المرتجع 13 و14 و15. افتح رابط فاتورة مباشرة بكاش فارغ. جرّب `ALL` و`ASSIGNED` بفرع واحد وبعدة فروع. تحقق من استمرار المبيعات على Stage 3.
+
+**قبل إغلاق Wave 4**
+
+- [ ] أثبت أن اسم الفرع يظهر في رابط فاتورة مباشر دون الاستعانة بكاش الـ Topbar. راجع `rbac-matrix.spec.ts` و`stage2-rbac-runtime.spec.ts`، وأعد اختبار هذا المسار بعد تغيير الشريط في Wave 7.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 5
+
+### الخط والهوية والمكوّنات المشتركة
+
+**التركيز الأساسي** — تحديث العناصر الموجودة دون إعادة بناء صفحاتها. جهّز الشعار والنسخ قبل استخدامهما في صفحات الخطأ والشريط والمبيعات. حافظ على السلوك الافتراضي للمكوّنات التي لم تنتقل بعد.
+
+**ابدأ من** `src/styles/main.css` و`src/components/ui/` و`src/main.tsx` و`index.html` ومكوّنات البحث والجداول الحالية.
+
+### 5.1 — الخط المحلي والهوية والنسخ
+
+- [ ] ثبّت `@fontsource-variable/inter` واستورده قبل الأنماط في `src/main.tsx` وتحقق من توافق اسم عائلة الخط مع `--font-sans`. اختبر فتح الفرع من دون تحميل خط من CDN.
+- [ ] اضبط `public/favicon.svg` وعنوان البداية `ForgeERP — Pharmacy Operations` وعنوان `document.title` لكل مسار، بما فيه التفاصيل. حافظ على تمرير المسارات من الراوتر عند استخدام الروابط.
+
+- [ ] عدّل قيم Body وBody Small وCaption وMicro إلى 13 و12 و11 و10.5 بكسل وRadius صغير إلى 7. أضف `--text-metric` الآن لتطبيقه على كروت Wave 8.
+
+- [ ] وحّد شعار ForgeERP في القائمة والدخول والصفحة العامة عند تنفيذ Wave 10 وأيقونة المتصفح. أصلح مرجع favicon المفقود وغيّر العنوان الافتراضي `erp-frontend` وعنوان كل مسار.
+
+- [ ] أعد استخدام عناصر النسخ الحالية إن أمكن لتقديم زر نسخ مشترك للأرقام والمعرّفات مع تأكيد النجاح ومعالجة فشل النسخ.
+
+<details>
+<summary>تفاصيل التنفيذ 5.1 — الخط والعناوين والشعار والنسخ (§§12.1 و12.10.3 و12.12.2 و12.15.1)</summary>
+
+2. **Browser Tab Identity (`index.html` Favicon + Dynamic `document.title`):**
+   - **Files:** `apps/erp-frontend/index.html`, `public/favicon.svg`, `src/layouts/Topbar.tsx`.
+   - Replace any default Vite icon/title in `index.html` with the new **ForgeERP SVG favicon** and default `<title>ForgeERP — Pharmacy Operations</title>`.
+   - Update `document.title` inside `Topbar.tsx` (or `AppShell.tsx`) via `useEffect` whenever the active route changes (e.g., `Sales Invoices · ForgeERP`, `Inventory · ForgeERP`, `Overview · ForgeERP`).
+
+1. Install `@fontsource-variable/inter` (or `@fontsource/inter` weights 400/500/600/700) in `apps/erp-frontend/package.json`.
+  2. Import `'@fontsource-variable/inter'` at the top of `src/main.tsx` (before `./styles/main.css`).
+  3. Update `index.html` `<title>` from `erp-frontend` to `ForgeERP — Pharmacy Operations` (pairing with §12.12 dynamic route titles and `/favicon.svg`).
+
+- **New:** `src/components/ui/ForgeErpLogo.tsx` (reusable brand mark for Sidebar, LoginPage, LandingPage)
+
+1. **Replace the Primitive `F` Box with a Clean SVG Brand Mark (`ForgeErpLogo.tsx`):**
+   - Render a crisp `32x32` (and optional `40x40` for auth/landing) rounded-lg (`rounded-[8px]`) SVG mark with a subtle vertical gradient (`#2563eb` → `#4f46e5` / `--color-ai` accent), containing a clean **medical cross + precision pharmacy shield/capsule geometry** and a tiny AI spark dot.
+   - Pair with crisp typography: `ForgeERP` (`text-[15px] font-bold tracking-tight text-white`) and subtitle `Pharmacy Suite` (`text-[11px] text-sidebar-muted`). When collapsed to mini-rail, render ONLY the centered `32x32` mark.
+
+3. **One-Click Copy Button on Long Document Numbers & SKUs:**
+   - Long generated IDs (`INV-20261209201601-4DB4431BB2A4`, `POS-...`, `RET-...`) are hard to select manually.
+   - Add a tiny reusable `CopyButton` (`src/components/ui/CopyButton.tsx`, `14px` `Copy` icon swapping to green `Check` for `1.5s`, `aria-label="Copy {label}"`) next to Invoice No, Order No, Return No, and Product SKU in detail headers (and optionally compact table cells with `font-mono text-[11px]`).
+
+</details>
+
+### 5.2 — المكوّنات وأحجام النوافذ والجداول والحقول
+
+- [ ] وحّد أنماط Button والروابط التي تعمل كأزرار، مع `xs|sm|md|icon`. حسّن Card وSelect وTabs وBadge وTable وPagination وEmptyState. طبّق `tabular-nums` للأرقام، و`cursor-pointer` للتفاعل، واقصر `select-none` على عناصر التحكم حتى تظل البيانات قابلة للنسخ.
+- [ ] وسّع Modal بالأحجام `sm|md|lg|xl` مع الحفاظ على الحجم الافتراضي. استخدم الأكبر لتفاصيل Ledger والنماذج الواسعة. قدّم `data-autofocus` إذا كان الهدف متاحًا، مع الحفاظ على حصر التركيز وEscape وإعادته عند الإغلاق.
+- [ ] أضف مسحًا اختياريًا للبحث والفلاتر وإعادة التركيز، وإظهار كلمة المرور وإخفاءها. استبدل زر `Clear search` اليدوي في `CatalogProductPicker` بدل تكراره. طبّق المسح على البحث والباركود المناسبين دون حقول الكميات والأسعار. اختصار `/` يركز البحث الأساسي فقط خارج الحقول القابلة للتحرير ودون تعطيل الماسح.
+- [ ] صغّر Toggle في صفوف المنتجات والوحدات والفروع والموظفين والمستخدمين والمواقع. أخفِ النص بصريًا مع إبقاء الاسم المقروء لقارئ الشاشة. انقل مفتاح الموقع إلى خانة الحالة، ووحّد أزرار الصفوف والروابط في سطر واحد ومحاذاة عمود الإجراءات.
+- [ ] وحّد قيود التاريخ في فلاتر الطلبات والفواتير والمرتجعات والسجل بحيث `From ≤ To ≤ Today`. راجع حد تاريخ التعيين الموجود وطبّقه على التصنيع. اسمح بالتواريخ المستقبلية للصلاحية و`expiring_before` والتوريدات. استفد من أدوات التاريخ الحالية مع التفريق بين تاريخ الجهاز وتاريخ المؤسسة.
+
+- [ ] استخدم `hideLabel` و`size="sm"` في الصفوف **الستة**. حافظ على تسميات قارئ الشاشة. انقل زر الموقع إلى خانة الحالة واستخدم `buttonVariants` لروابط الإجراءات. لا تعمّم إخفاء التسميات على النماذج والفلاتر.
+- [ ] أضف إمكانية `data-autofocus` للمكوّن المشترك فقط هنا. اربطها بمبلغ الدفع في Wave 9. حدّث `Pagination` و`EmptyState` في موضعهما واحفظ `Page 1` و`Page 2`. لا تضف زرًا ثانيًا إلى `CatalogProductPicker.tsx`.
+
+<details>
+<summary>تفاصيل التنفيذ 5.2 — مقاسات الخطوط والأزرار والتفاعل والجداول (§12.14.1–2 و12.16.2)</summary>
+
+- **Why:** Tailwind CSS v4 resets `<button>` cursor to `default`, and none of the chrome components currently apply `select-none`, causing drag/double-click interactions to highlight navigation labels and buttons.
+- **Exact Changes:**
+  - Add `select-none` to:
+    - `src/layouts/Sidebar.tsx` (`<aside>`, adding `select-text` only on the user's username/email if copyable)
+    - `src/layouts/Topbar.tsx` (`<header>`)
+    - `src/components/ui/Button.tsx`
+    - `src/components/ui/Badge.tsx` (also add `whitespace-nowrap`)
+    - `src/components/ui/Tabs.tsx` (`role="tablist"` & tab buttons)
+    - `src/components/ui/Table.tsx` (`TableHead` `<th>`)
+  - Keep all business data (`TableCell`, SKU/barcode/invoice numbers, descriptions, form inputs, `Alert` bodies) **fully selectable**.
+  - Add `cursor-pointer` (paired with existing `disabled:cursor-not-allowed`) to interactive buttons across `Button.tsx`, `Tabs.tsx`, `TableHead` sort button, `Modal.tsx` close button, and `Toggle.tsx`.
+
+1. **`src/styles/main.css` (`@theme` tokens):**
+   - Lift overly tiny desktop type tokens slightly for crisp 1080p/1440p legibility:
+     - `--text-body: 13px;` (up from `12px`)
+     - `--text-body-sm: 12px;` (up from `10px`)
+     - `--text-caption: 11px;` (up from `9px`)
+     - `--text-micro: 10.5px;` (up from `8px`, making uppercase table headers crisp instead of blurry)
+   - Soften control corners slightly: `--radius-sm: 7px;` (up from `6px`).
+2. **`src/components/ui/Button.tsx` (Introduce `size` Hierarchy & Tactile Depth):**
+   - Add optional `size?: 'xs' | 'sm' | 'md' | 'icon'` (default `'md'`, keeping 100% backward compatibility):
+     - `'md'` (page CTAs & modal footers): `h-9 px-3.5 text-[13px] gap-2`
+     - `'sm'` (card headers & filter bars): `h-8 px-2.5 text-[12px] gap-1.5`
+     - `'xs'` (compact table row actions): `h-7 px-2 text-[12px] gap-1`
+     - `'icon'` (compact square icon-only actions like category edit): `h-7 w-7 px-0`
+   - Upgrade variant styling with subtle depth & active feedback (`transition-all active:scale-[0.98] disabled:active:scale-100`):
+     - `primary`: `bg-primary text-white shadow-xs hover:bg-primary-hover`
+     - `secondary`: `border border-border-strong/90 bg-surface text-text shadow-xs hover:bg-background`
+     - `ghost`: `text-text-secondary hover:bg-background hover:text-text`
+     - `danger`: `bg-danger text-white shadow-xs hover:brightness-95`
+3. **`src/components/ui/Card.tsx`:** Refine `CardHeader` spacing to `px-5 py-3.5` and align header actions cleanly (`items-center`).
+4. **`src/components/ui/Input.tsx` & `src/components/ui/Select.tsx`:** Add subtle `shadow-[0_1px_2px_rgba(16,24,40,0.03)]` and hover border refinement (`hover:border-text-muted/70`) on enabled controls.
+5. **`src/components/ui/Modal.tsx`:** Add `backdrop-blur-[2px]` on the overlay scrim and subtle `bg-background/50 rounded-b-lg` on the footer bar for clear visual separation between scrollable body and action buttons.
+6. **`src/components/ui/Tabs.tsx`:** Add `border border-border/70` to the tablist container and `cursor-pointer` on tab buttons so the segmented control feels crisp.
+7. **`src/components/ui/Table.tsx`:** Apply `px-3.5 py-2.5` cell padding, `border-b border-border bg-background/80` header row, `hover:bg-primary-soft/25 transition-colors` on body rows, and `tabular-nums` when `numeric` is set (consolidating §12.10).
+
+1. Add a dedicated metric token in `src/styles/main.css` (`@theme`) matching `DESIGN.md §2.3`'s 23px desktop value; use a responsive 20px value at widths `<=1250px`:
+     ```css
+     --text-metric: 23px;
+     --text-metric--line-height: 1.2;
+     --text-metric--font-weight: 700;
+     --text-metric--letter-spacing: -0.02em;
+     ```
+     Add a `max-width: 1250px` token override for `--text-metric: 20px`.
+
+4. **`Pagination.tsx` & `EmptyState.tsx` Micro-Polish:**
+   - In `src/components/ui/Pagination.tsx`: add `select-none`, `tabular-nums` on summary and page counter, refine Prev/Next buttons to `h-8 w-8 cursor-pointer shadow-xs transition-colors`, and preserve `Page {safePage}`. There is no `Pagination.test.tsx`; `SalesInvoicesPage.test.tsx`, `SalesReturnsPage.test.tsx`, and `ProductsPage.test.tsx` currently assert labels such as `Page 1` and `Page 2`.
+   - In `src/components/ui/EmptyState.tsx`: upgrade spacing to `py-12 px-6` and icon container to `h-12 w-12 rounded-xl border border-border bg-background/80 shadow-xs`.
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 5.2 — توزيع أحجام النوافذ والإجراءات والروابط (§12.15.3–4 و12.14.4)</summary>
+
+- Add optional `size?: 'sm' | 'md' | 'lg' | 'xl'` (default `'md'` = `max-w-lg` for 100% backward compatibility):
+    - `'sm'`: `max-w-md` (`448px`) — confirmation modals (`EmployeeDeactivateConfirmModal`, `RevokeSessionsModal`, `CancelOrderModal`, `ResetPasswordModal`)
+    - `'md'`: `max-w-lg` (`512px`) — standard modals (`CategoryFormModal`, `LocationFormModal`, `EnrollmentTokenModal`, `SettleRefundModal`, `CashCheckoutModal`)
+    - `'lg'`: `max-w-2xl` (`672px`) — multi-column forms (`CreateProductModal`, `EditProductModal`, `ProductUomFormBody`, `BranchFormModal`, `EmployeeFormModal`, `UserFormModalShell`, LocalNode Decommission Modal)
+    - `'xl'`: `max-w-4xl` (`896px`) — tabular detail dialogs (`LedgerTxnDetailModal`)
+
+- **Verified Defect:** Thirteen components manually copy-paste slightly inconsistent Tailwind button classes onto React Router `<Link>` elements (`ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSuccessCard`, `BranchEnrollmentPage`, `StageGate`, `SalesInvoiceDetailHeader`, `SalesInvoiceErrorState`, `SalesInvoicesHeader`, `SalesOrderDetailPage`, `OrderDetailStateView`, `SalesReturnDetailPage`, `CheckoutModalFooter`, `ForbiddenPage`, `NotFoundPage`), and row actions across tables mix 4 incompatible visual styles (huge bordered `secondary` buttons in `Products`/`Branches`/`Employees`/`Users`/`Locations`/`Ledger`, custom bordered `<Link>` in `SalesInvoiceRow`, bare text `<Link>` in `OrdersTableRow`, mixed button + text link in `SalesReturnTableRow`).
+- **Required Fix:**
+  1. Extract a pure helper `buttonVariants({ variant, size, fullWidth, className })` into `src/components/ui/buttonStyles.ts` (separate `.ts` file to satisfy `eslint-plugin-react-refresh`), used by both `Button.tsx` and styled `<Link>` CTAs across the 13 files above.
+  2. Standardize **all table row actions** on compact single-line horizontal controls (`flex items-center justify-end gap-1 whitespace-nowrap`) with right-aligned `Actions` `<TableHead>`:
+     - `ProductTableRow`, `ProductUomTableRow`, `BranchTableRow`, `EmployeeTableRow`, `LocationTableRow`, `LedgerTxnTableRow`, `ReturnInvoicePickerRow`: use `<Button variant="ghost" size="xs">` (or `variant="secondary" size="xs"` for primary row triggers like `Select invoice` / `Settle Cash Refund`).
+     - `UserTableRow.tsx`: replace the 3 wrapping full-size `secondary` buttons (`Edit`, `Reset password`, `Revoke sessions`) with compact single-row `<Button variant="ghost" size="xs">` controls (giving `Revoke sessions` a subtle `text-danger hover:bg-danger-soft hover:text-danger` hover tone) while keeping all 3 accessible button names verbatim for `UsersPage.test.tsx`.
+     - `SalesInvoiceRow`, `OrdersTableRow`, `SalesReturnTableRow`: style `<Link>` actions with `buttonVariants({ variant: 'ghost', size: 'xs' })` so every table in the ERP shares one clean visual language.
+     - Move `LocationTableRow.tsx`'s `<Toggle>` cleanly into the `Status` cell beside the `Active`/`Inactive` `<Badge>` (matching `ProductTableRow`, `ProductUomTableRow`, `BranchTableRow`, `EmployeeTableRow`, `UserTableRow`) and apply `hideLabel size="sm"` across all **6** table rows (reconciling §12.4).
+
+1. **Clear Primary vs. Secondary Hierarchy:**
+   - Page CTA `Add product` (`ProductsCatalogView.tsx`): keep `<Button variant="primary" size="md">`.
+   - Card header action `Add category` (`CategoryTreePanel.tsx`): switch to `<Button variant="secondary" size="sm">` so it is visually subordinate to `Add product`.
+2. **Single-Row Compact Table Actions (`ProductTableRow.tsx` + sibling table rows in §12.4):**
+   - Replace the stacked `flex-wrap` full-size `secondary` buttons in `ProductTableRow.tsx` (and `BranchTableRow.tsx`, `EmployeeTableRow.tsx`, `UserTableRow.tsx`) with compact inline buttons inside `flex items-center justify-end gap-1 whitespace-nowrap`:
+     - `<Button variant="ghost" size="xs" leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}>View</Button>`
+     - `<Button variant="ghost" size="xs" leadingIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}>Edit</Button>`
+   - Right-align the `Actions` `<TableHead>` column so row buttons align cleanly along the right edge without ever wrapping onto two rows.
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 5.2 — حقول الإدخال والمفاتيح المختصرة والصفوف الستة (§§12.4–12.6 و12.12.4)</summary>
+
+1. **Extend `src/components/ui/Toggle.tsx`:**
+   - Add two optional props:
+     - `hideLabel?: boolean` (default `false`, preserving all form & filter bar toggles like `"Include inactive"` in `ProductsFilterBar.tsx`!).
+     - `size?: 'sm' | 'md'` (default `'md'`; `'sm'` = `h-5 w-9` track with `h-4 w-4` thumb for compact table cells).
+   - When `hideLabel === true`:
+     - Render `<span id={labelId} className="sr-only">{label}</span>` (NEVER omit the element — keeping `aria-labelledby={labelId}` intact ensures 100% of existing Vitest tests using `getByRole('switch', { name: 'Toggle status for ...' })` continue to pass!).
+     - Add `title={checked ? 'Active — click to deactivate' : 'Inactive — click to activate'}` on the `<button>` for clean mouse hover feedback.
+     - Remove outer `justify-between gap-4` wrapper spacing when `hideLabel === true` so the switch sits cleanly inline.
+
+- `ProductTableRow.tsx` · `ProductUomTableRow.tsx` · `BranchTableRow.tsx` · `EmployeeTableRow.tsx` · `UserTableRow.tsx` · `LocationTableRow.tsx`.
+
+- Pass `hideLabel size="sm"` to `<Toggle />` inside the Status cell (right beside the `Active`/`Inactive` `<Badge>`) in all six table-row components. Keep adjacent row action buttons compact with `Button size="xs"` as specified in §12.14.4 and §12.15.4.
+   - Change the Actions cell wrapper from `flex flex-wrap items-center gap-2` to `flex items-center justify-end gap-1.5 whitespace-nowrap` with compact button sizing (`min-h-8 px-2.5 text-[12px]`) so `View` and `Edit` sit cleanly side-by-side on a single crisp row!
+
+- **DO add inline `×` clear button (`clearable`)** on **every Search Bar and Filter Input** (high-frequency clear & re-search workflows).
+- **DO NOT add `×` clear buttons** to regular data-entry form inputs (names, addresses, quantities, prices, passwords) — it creates visual noise, disrupts `Tab` order, and causes accidental data loss.
+- **DO add a Password Reveal (`Eye` / `EyeOff`) toggle** automatically on `type="password"` inputs (huge UX improvement for 12-character passwords on Login, Change Password, Create User, Reset Password, and future Sign-Up).
+
+1. Add optional props to `InputProps`:
+   ```ts
+   clearable?: boolean;
+   onClear?: () => void;
+   clearLabel?: string; // Default: "Clear input"
+   showPasswordToggle?: boolean; // Defaults to true when type === 'password'
+   ```
+2. **Inline Clear Button Logic:**
+   - Shown when `clearable && typeof rest.value === 'string' && rest.value.length > 0 && !rest.disabled && !rest.readOnly`.
+   - Renders an absolute right-aligned `<button type="button" tabIndex={-1} aria-label={clearLabel ?? 'Clear search'}>` with `<X className="h-3.5 w-3.5" />` (`text-text-muted hover:text-text hover:bg-background rounded-full p-1`).
+   - On click: calls `onClear?.()` and refocuses the `<input>` cleanly via a merged ref (`inputRef.current?.focus()`).
+   - Automatically adds `pr-8` padding when active so text never overlaps the `×` icon.
+   - In `CatalogProductPicker.tsx`, replace the existing manual `Clear search` button with this input affordance; do not render both buttons. Keep the accessible name `Clear search` and preserve the existing behavior that clears and refocuses the input.
+3. **Password Visibility Toggle Logic:**
+   - When `type === 'password' && showPasswordToggle !== false`: toggle internal `isPasswordVisible` state between `'password'` and `'text'`, rendering a right-aligned `<button type="button" aria-label={isPasswordVisible ? 'Hide password' : 'Show password'}>` with `Eye` / `EyeOff` (`16px`) and adding `pr-9`.
+4. **Wire `clearable` + `onClear` Across All Search & Filter Inputs:**
+   - `ProductsFilterBar.tsx` (`searchTerm` -> `onClear={() => onSearchChange('')}`)
+   - `StockBalancesFilterBar.tsx` (`search` -> `onClear={() => onSearchChange('')}`)
+   - `InvoicesFilterBar.tsx` (`invoiceNo` -> `onClear={() => onInvoiceNoChange('')}`)
+   - `SalesReturnsFilterBar.tsx` (`invoiceId` -> `onClear={() => onInvoiceIdChange('')}`)
+   - `BranchesFilterBar.tsx` (`searchTerm` -> `onClear={() => onSearchChange('')}`)
+   - `EmployeesFilterBar.tsx` (`searchTerm` -> `onClear={() => onSearchChange('')}`)
+   - `UsersFilterBar.tsx` (`searchTerm` -> `onClear={() => onSearchChange('')}`)
+   - `CatalogProductPicker.tsx` / `AdjustmentBarcodeScanBar.tsx` (search / manual barcode inputs)
+
+4. **Quick Search Focus Shortcut (`/`):**
+   - In `src/components/ui/Input.tsx` (or primary filter search bars), allow focusing the page's primary search input when pressing `/` while focus is outside any editable field (`INPUT`/`TEXTAREA`/`SELECT`/`contenteditable`), pairing cleanly with `Ctrl+B` (Sidebar toggle) and the existing `F2` POS checkout shortcut.
+
+5. **Prevent Duplicate Clear Button in `CatalogProductPicker.tsx` (Reconciling §12.5):**
+   - `src/features/sales/components/orders/CatalogProductPicker.tsx` (around line 46) already renders a manual `<Button aria-label="Clear search">` overlaid on `<Input>`. When adding `clearable` to `Input.tsx` (§12.5), **replace** that manual button with `<Input clearable clearLabel="Clear search" onClear={picker.resetAndFocusSearch} ... />` (keeping `aria-label="Clear search"` identical for `SalesOrdersPage.test.tsx:1103`) so two `×` buttons never stack on top of each other.
+
+**قيود التاريخ** — راجع `InvoicesFilterBar.tsx` و`OrdersFilterBar.tsx` و`SalesReturnsFilterBar.tsx` و`LedgerHistoryTab.tsx`. اجعل حد البداية الأعلى `max={toDate && toDate < today ? toDate : today}`، والنهاية `min={fromDate || undefined}` و`max={today}`. في `EmployeeFormFields.tsx` و`AdjustmentLineRow.tsx` طبّق `max={today}` على `hired_on` و`manufactured_on`. اترك `expires_on` وفلتر `expiring_before` و`expected_on` في Stage 3 دون حد أعلى لليوم. يمكن استخدام `min={manufacturedOn || undefined}` على `expires_on` لمنع انتهاء الصلاحية قبل التصنيع.
+
+**Shared helper:** Create a small `getTodayLocalIsoDate()` helper (e.g., in `src/lib/api/salesDateRange.ts` or `src/lib/dateUtils.ts`, reusing the exact `YYYY-MM-DD` formatter already in `employeeSchema.ts` / `useInventoryBranchState.ts`) so all 4 filter bars and forms stay consistent without duplicating date formatting logic.
+
+</details>
+
+**دليل الإتمام** — اختبر أحجام النوافذ وTab وEscape والعودة للعنصر السابق وإظهار كلمة المرور والمسح وإعادة التركيز. تحقّق من وجود زر مسح واحد واسم مفهوم لكل Switch. راجع التخطيط عند 1180 و1250 وعلى شاشة واسعة، وجرّب تحميل الخط بدون اتصال خارجي.
+
+**قبل إغلاق Wave 5**
+
+- [ ] راجع `Toggle.test.tsx` و`Input.test.tsx` و`Modal.test.tsx`. حافظ على اسم المفتاح رغم إخفاء التسمية، ومنع تكرار زر المسح. اختبر النسخ وفشله والتواريخ المسموحة ودعم لوحة المفاتيح.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 6
+
+### الإشعارات والأخطاء والتعافي
+
+**التركيز الأساسي** — اعرض الخطأ مرة واحدة في مكانه الصحيح، وحافظ على الجلسة السليمة، وقدّم مسار عودة عند تعطل العرض. استخدم الـ Alert والنسخ والهوية من Wave 5.
+
+**ابدأ من** `App.tsx` و`client.ts` و`ToastHost.tsx` و`router.tsx` و`ProtectedRoute.tsx`. راجع §5.1 و§12.13 و§12.15.2.
+
+### 6.1 — تعطل العرض ومسارات الاسترداد
+
+- [ ] عالج أخطاء عرض React وأخطاء المسارات عبر Error Boundary و`errorElement` بواجهة إعادة تحميل وعودة آمنة دون تفاصيل تقنية في Production. استبدل روابط إعادة التحميل في Forbidden وNotFound بروابط SPA. وحّد شاشة الانتظار مع النظام البصري.
+
+<details>
+<summary>تفاصيل التنفيذ 6.1 — التعافي من الأعطال ومسارات التطبيق (§12.15.2)</summary>
+
+1. Create `src/features/errors/pages/RouteErrorPage.tsx` (using `Card`, `Alert variant="danger"`, `Reload page` button, and `<Link to={PATHS.HOME}>Back to overview</Link>`, showing technical error detail ONLY under `import.meta.env.DEV`), and wire `errorElement: <RouteErrorPage />` on the root route(s) in `src/routes/router.tsx`.
+  2. Wrap `<RouterProvider>` in `src/App.tsx` with a lightweight `AppErrorBoundary` class component (`src/components/ui/AppErrorBoundary.tsx`) as a final safety net outside the router.
+  3. Replace `<a href={homePath}>` with `<Link to={homePath}>` in both `ForbiddenPage.tsx` and `NotFoundPage.tsx` (updating `routingGuards.test.tsx` / `appRouter.test.tsx` only if any assertion inspects `href` behavior, noting `<Link>` still renders `<a href>` with `role="link"`).
+  4. Re-style `ProtectedRoute.tsx`'s `isInitializing` splash using design-system tokens (`bg-background text-text`, `<ForgeErpLogo />`, `Loader` in `text-primary`, preserving `data-testid="loading-spinner"` and `'Loading session...'`).
+
+</details>
+
+### 6.2 — الإشعارات ومعالجة أخطاء الطلبات
+
+- [ ] انقل الإشعارات من `react-toastify` إلى `sonner` طبقًا للتسليم، مع نقطة استدعاء موحدة ومضيف واحد أسفل اليمين. راجع استدعاءات `warn` و`isActive` و`update` ومعرّفات إشعارات الدخول وانتهاء الجلسة. احذف الاعتماد القديم وCSS بعد ترحيل التطبيق والاختبارات.
+- [ ] وحّد صياغة الأخطاء. اعرض أخطاء `4xx` المفهومة بلا Trace، واحتفظ بالمعرف داخل الخطأ. احتفظ بتصنيف الرد غير المتوقع داخليًا. لأخطاء `5xx` فقط اعرض مرجع دعم مختصرًا عند توفره مع نسخ القيمة كاملة في Alert أو Toast.
+- [ ] راجع مواضع التكرار الـ14 المفصّلة في 12.13 داخل الفروع والموظفين والمخزون والمنتجات والمستخدمين. اكتفِ برسالة داخل النموذج عند الفشل، واحتفظ بإشعارات النجاح والإجراءات التي ليس لها مكان خطأ داخل الشاشة. راجع الـ20 ملفًا التي تلحق Trace أو Ref بالنص.
+- [ ] حدّث اختبارات الرسائل والترحيل، واختبر `matchMedia` في jsdom قبل إضافة أي Polyfill. حافظ على منع تكرار إشعار انتهاء الجلسة من Wave 1.
+
+- [ ] طبّق `supportRef` في `Alert.tsx` ونسخ المرجع الكامل، ووحّد إخطارات الدخول والانتهاء باستخدام `id` ثابت. حدّث الأقسام 1 و2 و5 من `STRUCTURE.md` لتوضيح مسارات `lib/toast.ts` و`lib/api/errorFormatting.ts` وحدود الاستيراد. راجع `package.json` وملف القفل.
+- [ ] التزم بقاعدة العرض النهائية في §13 عند اختلافها عن التصنيف الأوسع في §12.13.2. لا يظهر مرجع الدعم لمجرد غياب HTTP status أو وجود `INVALID_RESPONSE`. لا تغيّر `trace_id` الخام على الخطأ.
+- [ ] اختبر `409 CONFLICT` عند تعديل منتج أو وحدة مستخدمة في المشتريات. راجع `catalogErrorMapper.ts` وأعد استخدام ربط الأخطاء الموجود. اربط الرسالة بالحقل عند توفر `details[].field`، واحتفظ بالتنبيه العام داخل النموذج للـ `409` حتى عند غياب التفاصيل. حافظ على المدخلات، وتجنب تكرار Toast أو إظهار مرجع دعم أو افتراض أن السبب هو المخزون وحده. في 8.4 اختبر الحالات بالحقول الفعلية.
+
+<details>
+<summary>تفاصيل التنفيذ 6.2 — إعدادات Sonner والترحيل والاختبارات الشرطية (§12.13.1)</summary>
+
+- **Packages (`package.json`):** Install `sonner` (`npm install sonner`) and remove `react-toastify` (`npm uninstall react-toastify`).
+- **Toast Host (`src/components/ui/ToastHost.tsx` — exports ONLY the `ToastHost` component to satisfy `eslint-plugin-react-refresh`):**
+  - Replace `ToastContainer` + `ReactToastify.css` with `sonner`'s `<Toaster />`:
+    - `position="bottom-right"` (never covers the Topbar, page headers, or modal close buttons)
+    - `theme="light"`, `richColors`, `closeButton`, `visibleToasts={4}`, `duration={4000}`, `offset={20}`, `gap={10}`
+    - Style `toastOptions.classNames` using `src/styles/main.css` tokens (`font-sans rounded-[10px] border border-border bg-surface text-text shadow-md text-[13px]`, `title: 'font-semibold text-[13px] leading-snug'`, `description: 'text-[12px] text-text-secondary leading-snug'`).
+- **Centralized Toast Wrapper (`src/lib/toast.ts`):**
+  - Create a thin, pure-TypeScript wrapper around `sonner` (`toast.success`, `toast.info`, `toast.warning`, `toast.error`, `toast.dismiss`) so `sonner` is imported in only two files (`ToastHost.tsx` and `src/lib/toast.ts`):
+    - Standardizes durations (`success`: `3500ms`, `info`: `4000ms`, `warning`: `5000ms`, `error`: `6000ms`).
+    - Supports `{ id?: string; description?: string; supportRef?: string }`: when `supportRef` is provided (for `5xx` only per §13), renders a subtle `description` (`Support ref: <shortRef>`) with a one-click `Copy ref` action copying the full `trace_id` to clipboard.
+  - Update `STRUCTURE.md` (§1, §2, and §5 `layouts` row) to register `lib/toast.ts` and `lib/api/errorFormatting.ts`.
+- **Migration Notes Across the 42 Existing `react-toastify` Import Statements:**
+  - Replace `import { toast } from 'react-toastify'` with `import { toast } from '.../lib/toast'` across all 31 app files and 10 test files (the 42nd import statement is the separate CSS import in `ToastHost.tsx`, which the Sonner host removes).
+  - Replace `toast.warn(...)` with `toast.warning(...)` in `src/features/inventory/hooks/useAdjustmentForm.ts` and `src/features/sales/hooks/usePosStagingQueue.ts`.
+  - Simplify `showDeduplicatedLoginError` in `src/features/auth/hooks/useLoginForm.ts`: replace `toast.isActive` / `toast.update` / `{ toastId: LOGIN_ERROR_TOAST_ID }` with `toast.error(message, { id: LOGIN_ERROR_TOAST_ID })` (`sonner` updates an active toast with the same `id` automatically).
+  - Update `src/App.tsx` session-expired toast to `toast.error('Your session has expired. Please sign in again.', { id: 'session-expired' })` (reconciling §5.1).
+  - **Vitest / `jsdom` Guard (`vitest.config.ts`):** Because `vitest.config.ts` currently has no `setupFiles`, verify `<ToastHost />` tests under `jsdom`; if `sonner` invokes `window.matchMedia`, add a lightweight `src/test/setup.ts` polyfill (only when `typeof window !== 'undefined' && !window.matchMedia`) and register `setupFiles: ['./src/test/setup.ts']` in `vitest.config.ts`.
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 6.2 — توحيد رسائل 20 ملفًا ومعالجة التكرار في 14 موضعًا (§12.13.2–3)</summary>
+
+Create `src/lib/api/errorFormatting.ts` (importable from every layer per `STRUCTURE.md` §5) as the **single source of truth** for turning `ApiClientError` into user-facing strings:
+
+- **`isServerOrUnexpectedApiError(error: ApiClientError): boolean`:**
+  - Returns `true` ONLY when `error.status === undefined || error.status >= 500 || error.code === 'INTERNAL_ERROR' || error.code === 'INVALID_RESPONSE' || error.code === 'UNKNOWN_ERROR'`.
+- **`formatApiErrorMessage(error: unknown, fallback: string): string`:**
+  - For **`4xx` business, validation, auth, permission, not-found, and conflict errors** (`400`, `401`, `403`, `404`, `409`, `422`, `429`): return **`error.message` cleanly with ZERO `(Trace: ...)` or `(Ref: ...)` suffix**.
+  - Never expose raw W3C `traceparent` strings inside normal user error messages (keep `ApiClientError.trace_id` intact on the error object for logging/telemetry and `normalizers.test.ts` / `apiClientRefresh.test.ts`).
+- **`getServerSupportTraceId(error: unknown): string | undefined` & `formatShortSupportRef(traceId: string): string`:**
+  - Returns `error.trace_id` ONLY when `error instanceof ApiClientError && isServerOrUnexpectedApiError(error) && error.trace_id`.
+  - For 55-character W3C `traceparent` values (`00-<32hex>-<16hex>-01`), `formatShortSupportRef` displays a compact 8-character hex code (e.g., `e60b3f41`), while the optional `Copy` button copies the full `trace_id` for backend log lookup. Short non-W3C IDs (`<= 20` chars) display as-is.
+- **`supportRef?: string` Prop on `src/components/ui/Alert.tsx`:**
+  - When passed (only on `5xx` per §13), render a subtle muted footer line (`Support ref: <code>` + `CopyButton` for full trace) cleanly separated from the main error message.
+- **Consolidate All 20 Files Currently Appending `(Trace: ...)` / `(Ref: ...)`:**
+  - `src/features/auth/hooks/useLoginForm.ts`, `src/features/auth/schemas/changePasswordSchema.ts`
+  - `src/features/branches/schemas/activateLocalNodeSchema.ts`, `src/features/branches/schemas/branchErrorMapper.ts`
+  - `src/features/employees/schemas/employeeErrorMapper.ts`
+  - `src/features/inventory/hooks/useInventoryBranchState.ts`, `src/features/inventory/hooks/useLedgerHistoryState.ts`, `src/features/inventory/schemas/inventoryErrorMapper.ts`
+  - `src/features/products/components/ProductDetailsView.tsx`, `src/features/products/components/ProductsCatalogView.tsx`, `src/features/products/hooks/useProductsPageState.ts`, `src/features/products/hooks/useProductUomsTab.ts`, `src/features/products/schemas/catalogErrorMapper.ts`
+  - `src/features/sales/schemas/checkoutErrorMapper.ts`, `src/features/sales/schemas/salesOrderErrorMapper.ts`, `src/features/sales/schemas/salesReturnErrorMapper.ts`, `src/features/sales/schemas/settleRefundSchema.ts`
+  - `src/features/users/components/RevokeSessionsModal.tsx`, `src/features/users/hooks/useUsersPageState.ts`, `src/features/users/schemas/userErrorMapper.ts`
+
+Standardize every mutation on the rule already followed by `sales` modals (`CancelOrderModal`, `CashCheckoutModal`, `SettleRefundModal`, `OrderLinesEditor`, `PosCartPanel`) and `ActivateLocalNodeForm`:
+
+- **Inside a Form or Modal that renders an inline `<Alert>` (`submitError` / `copyError` / `deactivateError` / `scanFeedback`):**
+  - On **error**: show **ONLY** field-level errors + the inline `<Alert>` inside the modal/form. **Remove the redundant `toast.error(...)` / `toast.warn(...)` call** from the listed 14 file-level touchpoints (some have multiple call sites):
+    1. `src/features/branches/components/BranchFormModal.tsx` (submit error)
+    2. `src/features/branches/components/EnrollmentTokenModal.tsx` (clipboard copy error)
+    3. `src/features/branches/hooks/useBranchesPageState.ts` (enrollment token modal error)
+    4. `src/features/employees/hooks/useEmployeeForm.ts` (create & edit submit errors)
+    5. `src/features/employees/hooks/useEmployeesPageState.ts` (deactivate confirmation modal error)
+    6. `src/features/inventory/hooks/useAdjustmentForm.ts` (submit error + barcode scan feedback already shown in `scanFeedback`)
+    7. `src/features/inventory/hooks/useInventoryBranchState.ts` (location create & edit modal submit errors)
+    8. `src/features/products/hooks/useProductsPageState.ts` (category, create product, & edit product modal submit errors)
+    9. `src/features/products/hooks/useProductUomForm.ts` (UOM modal submit error)
+    10. `src/features/products/hooks/useReorderRuleForm.ts` (reorder rule form submit error)
+    11. `src/features/users/components/CreateUserFormModal.tsx`
+    12. `src/features/users/components/EditUserFormModal.tsx`
+    13. `src/features/users/components/ResetPasswordModal.tsx`
+    14. `src/features/users/components/RevokeSessionsModal.tsx`
+  - On **success**: keep `toast.success(...)` (since the modal closes and the user needs confirmation).
+- **Inline Actions WITHOUT a Modal/Banner (Keep `toast.error` / `toast.warning`):**
+  - Keep toasts for table-row active/inactive toggles (`useProductsPageState`, `useBranchesPageState`, `useEmployeesPageState`, `useUsersPageState`, `useInventoryBranchState`, `useProductUomsTab`), `Sync Now` (`NodeRuntimeControl`, `DashboardOperationsSection`), POS barcode scan (`usePosStagingQueue`), login errors (`useLoginForm`), and expired-session redirect (`App.tsx`).
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 6.2 — اختبارات الترحيل و4xx و5xx (§12.13.4)</summary>
+
+- **10 test files importing `react-toastify`:** Switch toast imports to `src/lib/toast`; migrate `toast.dismiss()` calls in the test files that use them.
+- **11 test suites asserting `(Trace: ...)` on `4xx` errors:** Update assertions to expect clean messages **without** `(Trace: ...)` (`branchSchema.test.ts`, `employeeSchema.test.ts`, `EmployeesPage.test.tsx`, `inventorySchemas.test.ts`, `catalogSchemas.test.ts`, `ProductDetailsView.test.tsx` 409 case, `SettleRefundModal.test.tsx` 409 case, `SalesOrdersPage.test.tsx` 409 case, `checkoutSchema.test.ts` 409 cases, `salesOrderSchema.test.ts` 4xx cases, `userSchema.test.ts` 4xx cases).
+- **6 test suites asserting `5xx` trace visibility:** Update to verify the clean error message + `Support ref` display (`AdjustmentsAndLedger.test.tsx`, `CategoryAndProductList.test.tsx`, `ProductDetailsView.test.tsx` 500 cases, `SalesOrdersPage.test.tsx` 500 case, `checkoutSchema.test.ts` 500 case, `UsersPage.test.tsx` 500 cases).
+- **Add new unit tests:** `src/lib/api/errorFormatting.test.ts` covering `4xx` trace stripping, `5xx` short W3C `traceparent` extraction, and fallback messages.
+
+</details>
+
+**دليل الإتمام** — اختبر `401` متزامنة، و`409` داخل Modal، و`500` بمرجع دعم، وخطأ عرض متعمّدًا في الاختبار.
+
+**قبل إغلاق Wave 6**
+
+- [ ] تأكد من غياب الاعتماد القديم من التطبيق والاختبارات. افحص رسالة واحدة فقط عند فشل النموذج، ونسخ مرجع الدعم الكامل عند خطأ سيرفر، والرجوع من صفحات الخطأ دون إعادة تحميل غير مقصودة.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 7
+
+### التنقل والصلاحيات وحالة الاتصال
+
+**التركيز الأساسي** — احفظ اختيار الفرع الصحيح لكل دور عند تغيير الشريط، وأبقِ إجراءات الجهاز والمزامنة متاحة حسب الصلاحيات. تأكد من أن القوائم لا تعتمد على تحميل بيانات غير مقصودة من صفحة أخرى.
+
+**ابدأ من** `App.tsx` و`router.tsx` و`ProtectedRoute.tsx` و`ToastHost.tsx` و`AppShell.tsx` و`Sidebar.tsx` و`Topbar.tsx` و`navItems.ts` و`NodeRuntimeControl.tsx`.
+
+### 7.1 — القائمة الجانبية والشريط وأذونات الظهور
+
+- [ ] اجعل Sidebar قابلة للطي بين العرضين `248px ↔ 68px` مع ضبط هامش المحتوى وحفظ التفضيل بأمان، وزر واضح و`Ctrl+B` خارج الإدخال. أضف أيقونات وأسماء متاحة في الوضع المصغر وصورة بالأحرف الأولى ودور المستخدم، واحذف تكرار معلومات الفرع والـ Runtime.
+- [ ] قسّم القائمة إلى `Workspace` و`Catalog & Inventory` و`Sales & POS` و`Organization & Identity`، مع تحسين حالة العنصر النشط والحفاظ على صلاحيات كل رابط.
+- [ ] ثبّت الـ Topbar وقلّل ازدحامه واعرض حالة الجهاز والعمليات المعلقة والمزامنة والتبديل والإعدادات حسب الصلاحيات. اقصر `BranchContextControl` على Overview بعد اجتياز فحوص تعدد الفروع في Wave 4. أعد التمرير لأعلى عند تغيير مسار الصفحة.
+- [ ] اعرض مؤشر اتصال مناسب لكل Runtime. أحداث المتصفح `online/offline` لا تثبت وصول Cloud ولا سلامة الخادم المحلي. افصل حالة الاتصال عن حالة المزامنة ولا تعطل البيع المحلي لمجرد انقطاع الإنترنت.
+
+- [ ] افصل تبويب التسويات عن قراءة الـ Ledger. اعرض التبويب وإجراء العكس عند `canWriteAdjustments` فقط. أخفِ رابط تغيير كلمة المرور على BranchLocal، واحتفظ برسالة المسار المباشر وصفحات القراءة المشروعة.
+- [ ] طبّق مصفوفة 4.3 على اختبارات التنقل والدخول المباشر. حافظ على شرط `stage >= minStage` الموجود في `StageGate.tsx` والمنطق المكافئ في `navItems.ts`. تحقق أن المبيعات والفواتير والمرتجعات تظل متاحة للمخوّل على المرحلتين 2 و3. ظهور صلاحيات المشتريات وحده لا يفتح رابطًا جديدًا أو يتجاوز نطاق الفرع.
+- [ ] اختبر في `NodeRuntimeControl.tsx` ظهور رقم المرحلة الفعلي من 2 فأعلى في التطوير فقط، وبقاء `Sync Now` و`Terminal Settings` حسب ضوابط 1.2. أعد فحص الشريط والقائمة والمسارات بعد تبديل العقدة أو تجديد صلاحيات المستخدم. غطِّ Admin وPharmacist وCashier في `navItems.test.ts` و`AppShell.test.tsx` و`routingGuards.test.tsx`.
+
+- [ ] اخفِ رقم المرحلة خارج التطوير. لا تمرر `onRequestReversal` عند غياب الكتابة. راجع الشاشات التي تعتمد على أسماء الفروع عند إخفاء اختيار الفرع العام خارج Overview، خصوصًا مع `ASSIGNED` متعدد الفروع.
+- [ ] وحّد استخدام `ForgeErpLogo.tsx` في Login وSidebar وLanding عند تنفيذ Wave 10. اختبر `useOnlineStatus.ts` وأحداث الاتصال على العقدتين، وراجع عرض الشريط عند 1180 بكسل مع اسم فرع طويل.
+
+<details>
+<summary>تفاصيل التنفيذ 7.1 — الحفظ والاختصار والأيقونات وحالات القائمة (§§12.1 و12.14.3)</summary>
+
+- **Modified:** `src/layouts/AppShell.tsx`, `src/layouts/Sidebar.tsx`, `src/layouts/Topbar.tsx`, `src/layouts/navItems.ts`
+
+2. **Collapsible Mini Icon Rail (`248px` Expanded ↔ `68px` Collapsed):**
+   - Persist preference in `localStorage` under `'erp_sidebar_collapsed'` (wrapped in `try/catch` with `typeof window !== 'undefined'` guard for Vitest/SSR safety; default `false` = expanded).
+   - Lift state cleanly inside `AppShell.tsx` (e.g., via a lightweight `useSidebarState` hook in `src/layouts/`), driving BOTH:
+     - `Sidebar` width: `w-[248px]` (expanded) vs `w-[68px]` (collapsed) with `transition-[width] duration-200 ease-out`.
+     - Main shell margin: `ml-[248px]` (expanded) vs `ml-[68px]` (collapsed) with `transition-[margin-left] duration-200 ease-out` — giving `+180px` extra horizontal breathing room for dense data tables (`Sales Invoices`, `Inventory Balances`, `Products`, `Users`)!
+   - **Toggle Button Placement (Best Practice — Matches Linear / Shopify / Stripe):**
+     - Place a clean icon button (`PanelLeftClose` when expanded / `PanelLeftOpen` or `Menu` when collapsed, `aria-label="Collapse sidebar"` / `"Expand sidebar"`, `aria-expanded={!isCollapsed}`, `title="Toggle sidebar (Ctrl+B)"`) at the **far left of `Topbar.tsx`** immediately before the page title (with a `Ctrl+B` keyboard shortcut when focus is not inside an editable input).
+3. **Modernized Sidebar Navigation Hierarchy & Icons (`navItems.ts` + `Sidebar.tsx`):**
+   - Attach a semantic `lucide-react` icon identifier to every `NavItem` in `navItems.ts` (`LayoutDashboard` Overview, `Package` Products, `Boxes` Inventory, `ShoppingCart` Sales Orders, `Receipt` Sales Invoices, `RotateCcw` Sales Returns, `Building2` Branches, `Users` Employees, `ShieldCheck` User Accounts).
+   - **Remove Redundant Clutter from Sidebar:** Delete the bright white `• Cloud` badge and `All branches` text block currently sitting under the logo in `Sidebar.tsx` — it visually clashes with the dark `#101827` rail and duplicates information already shown in `Topbar.tsx`.
+   - **Refined Active & Hover States:**
+     - Expanded row: `flex items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] font-medium` (up from cramped `12px` `py-1.5`). Use the refined dark-rail active pill from §12.14.3 (`bg-white/10`, white text, subtle ring, and a left primary accent bar); inactive uses `text-sidebar-muted hover:bg-white/6 hover:text-white`.
+     - Use the domain-split `NAV_GROUPS` defined in §12.14.3 (`Workspace`, `Catalog & Inventory`, `Sales & POS`, and `Organization & Identity`) instead of a single overloaded `Operations` group.
+     - Collapsed mini-rail row: centered icon (`h-10 w-10 mx-auto justify-center`) with native `title={item.label}` + `aria-label={item.label}`; group titles turn into subtle horizontal dividers (`border-t border-white/10 mx-3 my-2`).
+   - **Modernized User Footer Card:**
+     - Show a circular initials avatar (`w-8 h-8 rounded-full bg-primary/20 text-blue-300 font-semibold`, e.g., `AD` for `admin@medcare.test`), truncated username (`truncate`), and a subtle role pill.
+     - Collapsed mode shows the avatar + stacked icon buttons (`KeyRound` when on Cloud + `LogOut` with `title` tooltips).
+
+1. **Split the Overloaded `Operations` Group into Two Pharmacy Domains (`src/layouts/navItems.ts`):**
+   - **`Workspace`:** `Overview`
+   - **`Catalog & Inventory`:** `Products`, `Inventory`
+   - **`Sales & POS`:** `Sales Orders`, `Sales Invoices`, `Sales Returns`
+   - **`Organization & Identity`:** `Branches`, `Employees`, `User Accounts`
+   - _(Naturally separates back-office catalog/stock management from cashier POS workflows, and leaves clean space for future `Purchasing` and `AI Intelligence` groups.)_
+   - **Test to Update:** Update the expected group-title arrays in `src/layouts/navItems.test.ts` (lines 140–161) to reflect `'Catalog & Inventory'` and `'Sales & POS'`.
+2. **Refined Active Indicator & Visual Rhythm (`src/layouts/Sidebar.tsx`):**
+   - Replace the harsh flat `#2563eb` active block with a refined modern dark-rail pill:
+     - Active link: `relative bg-white/10 text-white font-semibold ring-1 ring-white/10 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary` with icon colored `text-blue-400`.
+     - Inactive link: `text-sidebar-muted hover:bg-white/6 hover:text-white` with icon `text-sidebar-muted/80 group-hover:text-white`.
+   - Keep the group headings crisp (`text-[10px] font-semibold tracking-[0.08em] text-sidebar-muted/70 uppercase`) with consistent `gap-0.5` between items and `gap-5` between groups.
+   - Remove the bright white `• Cloud` badge and `All branches` text block from the top of `Sidebar.tsx` (matching §12.1).
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 7.1 — توزيع الشريط والتبويبات والروابط المباشرة (§§12.2–12.3 و12.15.5)</summary>
+
+- `src/layouts/Topbar.tsx`, `src/layouts/BranchContextControl.tsx`, `src/layouts/NodeRuntimeControl.tsx`
+
+1. **Show `BranchContextControl` ONLY on Overview (`/`):**
+   - Currently, `BranchContextControl` renders `"All branches"` in the Topbar on EVERY page, conflicting with page-level branch selectors inside `Inventory`, `Sales Invoices`, `Sales Orders`, `Sales Returns`, `Employees`, and `Users`.
+   - In `Topbar.tsx`, render `<BranchContextControl />` **only when `location.pathname === PATHS.HOME`**.
+   - On all other routes, omit `BranchContextControl` from the Topbar so each operational screen owns its single authoritative branch selector (note: on `BranchLocal`, `NodeRuntimeControl` already displays the bound terminal badge `MED-DT — Downtown Flagship` clearly).
+   - _(Update `AppShell.test.tsx` if any test asserts `BranchContextControl` on a non-HOME route.)_
+2. **Hide Developer `Stage 2` Badge Outside Development:**
+   - In `NodeRuntimeControl.tsx`, gate the `Stage 2` (or `Stage ${stage}`) pill behind `import.meta.env.DEV` so production pharmacy operators never see internal engineering milestone labels.
+3. **Unified Right-Side Context Cluster (`Topbar.tsx`):**
+   - Left side: `[Sidebar Toggle Button]` + `[Vertical hairline divider]` + `[Current Page Title]`.
+   - Right side: `[BranchContextControl (Overview only)]` + `[Clean Organization & Runtime Pill: e.g., MEDCARE · Cloud Hub or MED-DT · BranchLocal + Pending Sync counter]` + `[Sync Now button (BranchLocal Admin/Pharmacist)]` + `[Switch Node button]`.
+
+- Screens with **meaningful read-only value** in the secondary runtime (`Products`, `Inventory Balances`, `Inventory Ledger`, `Sales Invoices`, `Sales Orders`, `Sales Returns`, `Branches`, `Employees`, `Users`) MUST stay visible in navigation with write actions hidden/read-only.
+- Tabs or navigation items that are **100% blocked with zero read utility** in the active runtime MUST be **hidden from navigation** to eliminate dead ends, while keeping their route-level notice card intact ONLY as a direct-URL fallback!
+
+1. **`src/features/inventory/components/InventoryBranchWorkspace.tsx`:**
+   - Currently: `visibleTabs` adds `'Stock Adjustments & Opening Balance'` whenever `branchState.canReadLedger` is true — showing an empty Cloud-blocked dead-end tab on `Cloud`.
+   - **Fix:** Gate `'Stock Adjustments & Opening Balance'` strictly on **`branchState.canWriteAdjustments`** (which already requires `runtime === 'BranchLocal' && hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:write')`).
+   - Also pass `onRequestReversal` to `LedgerHistoryTab` ONLY when `branchState.canWriteAdjustments` is `true` so Cloud ledger modals never attempt to switch to a hidden tab.
+   - _(Keep `CloudAdjustmentsBanner.tsx` available if ever rendered via fallback, and update `InventoryPage.test.tsx` to assert 4 tabs on Cloud and 5 tabs on BranchLocal for Admin/Pharmacist!)_
+2. **`src/layouts/Sidebar.tsx`:**
+   - Currently: renders the `Change password` `<NavLink>` on both `Cloud` and `BranchLocal`, even though `POST /api/v1/auth/change-password` is strictly Cloud-only (`404` on BranchLocal).
+   - **Fix:** Render the `Change password` link in `Sidebar.tsx` **only when `runtime === 'Cloud'`** (keep `/change-password` route and its `"Cloud Hub connection required"` fallback card in `ChangePasswordPage.tsx` intact for direct URL visits, and update `AppShell.test.tsx` accordingly).
+
+1. Make `Topbar.tsx` sticky: `sticky top-0 z-10 border-b border-border bg-surface/95 backdrop-blur-sm h-[64px] px-6`.
+  2. In `NodeRuntimeControl.tsx`, use `size="sm"` on `Sync Now` and `Switch` buttons, truncate overly long branch names gracefully (`max-w-[200px] truncate` with full `title`), and separate context metadata from action buttons with a subtle hairline divider (`h-5 w-px bg-border`).
+  3. In `AppShell.tsx`, add a `useEffect` on `location.pathname` calling `window.scrollTo({ top: 0, behavior: 'instant' })` (guarded for `typeof window !== 'undefined'`).
+  4. In `LoginPage.tsx`, replace the generic `ShieldCheck` box with `<ForgeErpLogo size="lg" />` so brand identity is identical across Landing, Login, Sidebar, and Favicon.
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 7.1 — الاتصال في كل وضع تشغيل (§12.12.3)</summary>
+
+3. **Live Offline / Connectivity Indicator (`src/hooks/useOnlineStatus.ts`):**
+   - **Files:** New `src/hooks/useOnlineStatus.ts` (+ `.test.ts`), `src/layouts/NodeRuntimeControl.tsx`.
+   - Pure browser hook listening to `window` `'online'` / `'offline'` events (defaulting to `navigator.onLine ?? true`).
+   - Only when `isOnline === false`, render a subtle high-clarity status badge in the Topbar:
+     - On **`BranchLocal`**: amber/info badge `"Offline · Local POS Active"` (reassuring cashiers that sales continue normally and queue to local outbox).
+     - On **`Cloud`**: danger badge `"Offline · Check Connection"`.
+
+</details>
+
+**دليل الإتمام** — راجع `navItems.test.ts` و`AppShell.test.tsx` و`routingGuards.test.tsx`، وتأكد من ثبات الطي بعد Refresh وصحة التنقل واختيار الفرع بالكيبورد.
+
+**قبل إغلاق Wave 7**
+
+- [ ] راجع `InventoryPage.test.tsx`. تحقق من أربعة تبويبات على Cloud وخمسة على BranchLocal للـ Admin والـ Pharmacist المخولين، واختبر Cashier مستقلًا. أخفِ Change password على الفرع دون تعطيل رسالة الرابط المباشر. اختبر `layout-a11y.spec.ts` وتبديل الفرع وحالة الاتصال والشريط الضيق.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 8
+
+### الكتالوج والمخزون وعرض البيانات
+
+**التركيز الأساسي** — اعرض نتائج Wave 3 بطريقة واضحة مع تثبيت هوية الفرع وروابط المستندات. افصل تنسيق العرض عن حساب الكميات والمبالغ.
+
+**ابدأ من** `useProductsPageState.ts` و`ProductsPage.tsx` وشجرة التصنيفات وصفوف الأرصدة وملخصات المبيعات ونماذج الإلغاء والدفع الحالية.
+
+### 8.1 — شجرة الفئات وتفاصيل المنتج
+
+- [ ] **الكتالوج** — فعّل طي الفئات وتوسيعها فرديًا وجماعيًا مع إظهار عدد الأبناء ومسارات التدرج وفتح آباء الفئة المختارة. ابدأ بالشجرة مفتوحة. حافظ على اسم زر التعديل وأولوية إضافة المنتج فوق إضافة الفئة.
+- [ ] **تفاصيل المنتج** — اربط الاختيار الحالي بـ `?productId=...` حتى يعمل الرابط المباشر وRefresh وBack. حافظ على فلاتر القائمة والصفحة عند الرجوع، واختبر منتجًا خارج الصفحة الحالية ومعرّفًا غير صالح.
+
+<details>
+<summary>تفاصيل التنفيذ 8.1 — سلوك الشجرة وزر التعديل وسجل المتصفح (§§12.7 و12.14.4 و12.16.5)</summary>
+
+1. **Expand / Collapse State Management (`CategoryTreePanel.tsx`):**
+   - Maintain `collapsedIds: ReadonlySet<string>` in `CategoryTreePanel.tsx` (**empty by default = expanded on initial load** so 100% of existing Vitest tests inspecting nested category nodes continue to pass without breaking, while giving users full expand/collapse control!).
+   - Auto-expand ancestors whenever `selectedCategoryId` points to a node inside a collapsed parent so the active filter is always visible.
+   - When at least one category has children, render a subtle toolbar link in `CardHeader` (or right under the header border): **"Collapse all"** / **"Expand all"** (`Button variant="ghost"` compact `text-[11px]`).
+2. **Per-Node Tree Affordances (`CategoryTreeNode.tsx`):**
+   - If `children.length > 0`: render a crisp `24x24` icon button on the left of the folder icon (`ChevronDown` when expanded, `ChevronRight` when collapsed, `aria-expanded={!isCollapsed}`, `aria-label={isCollapsed ? 'Expand ' + category.name : 'Collapse ' + category.name}`). Clicking the chevron toggles collapse **without** changing the selected product filter (`e.stopPropagation()`).
+   - If `children.length === 0`: render a fixed `w-6 shrink-0` alignment spacer so leaf icons align neatly with sibling parent icons.
+   - Swap `<Folder>` for `<FolderOpen>` when a parent node is expanded; render a subtle child-count pill (`<span className="rounded-full bg-background px-1.5 py-0.5 text-[10px] font-semibold text-text-muted tabular-nums">{children.length}</span>`) next to parent names.
+   - **Visual Hierarchy Polish:**
+     - Style category codes as subtle monospace pills (`rounded bg-background border border-border px-1.5 py-0.5 font-mono text-[10px] text-text-secondary`).
+     - Clamp long descriptions cleanly (`line-clamp-1`) with full text on `title={category.description}`.
+     - Wrap nested `<ul>` in a vertical guide line (`ml-3 border-l border-border/80 pl-2 mt-1 flex flex-col gap-1`) instead of bare padding.
+     - Keep the row `Edit` pencil button subtle (`opacity-60 group-hover:opacity-100 focus-visible:opacity-100` on a `group` row wrapper, `h-7 w-7`) so it does not compete visually with category titles.
+
+3. **Polished Category Row & Edit Pencil Button (`CategoryTreeNode.tsx` — extends §12.7):**
+   - Change the row wrapper from `items-start` to `group flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 transition-colors` so the edit button aligns cleanly with the category title instead of floating in whitespace.
+   - Replace the oversized `h-9 w-9` bare pencil button with:
+     ```tsx
+       <Button
+         type="button"
+         variant="ghost"
+         size="icon"
+         aria-label={`Edit ${category.name}`}
+         title={`Edit ${category.name}`}
+         onClick={() => onEditCategory(category)}
+         className="shrink-0 border border-transparent text-text-muted opacity-60 transition-all group-hover:opacity-100 focus-visible:opacity-100 hover:border-border hover:bg-surface hover:text-text hover:shadow-xs"
+       >
+         <Pencil aria-hidden="true" className="h-3.5 w-3.5" />
+       </Button>
+     ```
+   - **Critical Test Preservation:** Keep ``aria-label={`Edit ${category.name}`}`` verbatim so all existing `CategoryAndProductList.test.tsx` assertions (`Edit Level Zero`, `Edit Dermatology`, `Edit Truncated Parent Child`, `Edit Cyclic Self`) continue passing untouched.
+
+- **Low-Risk Fix:** Sync `selectedProductId` with URL query param `?productId=<id>` via `useSearchParams` (pushing a history entry when opening a product so browser Back returns cleanly to the list, and removing `productId` on `onBack`). Update `ProductsPage.test.tsx` to cover direct detail links and browser Back while preserving the existing route.
+
+</details>
+
+### 8.2 — المخزون والمؤشرات والمبالغ
+
+- [ ] **الأرصدة** — اعرض ملخص الفرع الموجود في ثلاث قيم للكمية الفعلية والمتاحة ومتوسط التكلفة المرجح مع Skeleton وRetry. أخفِ `row_version` بصريًا فقط، وميّز المنتهي والقريب من الانتهاء بلون ونص. اعرض التكلفة بدقة من منزلتين إلى أربع دون تعديل القيمة المخزنة.
+- [ ] **المؤشرات والمبالغ** — طبّق Metric على Dashboard وملخصي الفواتير والمرتجعات وStock Overview. وضّح الكروت القابلة للنقر وصغّر Refresh وSync Now. وحّد عرض العملة مثل `EGP 16,154.06` مع مراجعة دقة الفواتير وقيم السالب والصفر. استفد من `Intl.NumberFormat` المستخدم بالفعل. لا تغيّر حسابات السيرفر أو دقة الكميات والتكلفة.
+
+<details>
+<summary>تفاصيل التنفيذ 8.2 — القيم المجمّعة والخطوط ودقة التكلفة (§§12.8 و12.10.2 و12.16.2)</summary>
+
+1. **3-KPI Summary Strip (`StockBalanceProductRow.tsx`):**
+   - Wrap the expanded panel inside a clean structured container (`rounded-md border border-border bg-surface p-3.5 shadow-xs`).
+   - Replace the raw `<p>` with a structured **`Branch Totals`** header + 3-column mini-KPI strip (`grid grid-cols-1 gap-3 sm:grid-cols-3 border-b border-border pb-3 mb-3`):
+     - **Total On-Hand:** `{formatNumericDisplay(summary.data.total_on_hand_qty_base)}` + subtle `{baseUomCode}` suffix (`text-[15px] font-bold text-text tabular-nums`).
+     - **Total Available:** `{formatNumericDisplay(summary.data.total_available_qty_base)}` + `{baseUomCode}` (`text-success` when `> 0`, `text-danger` when `0`).
+     - **Weighted Avg Cost:** `{formatNumericDisplay(summary.data.weighted_average_unit_cost_base, { minDecimals: 2, maxDecimals: 4 })}` (`text-[15px] font-bold text-text tabular-nums`).
+   - Replace `'Loading branch totals…'` with `<Skeleton className="h-14 w-full mb-3" />` and replace the bare retry `<button>` with `<Alert variant="warning">` + `<Button variant="secondary" onClick={...}>Retry branch totals</Button>`.
+   - _(Preserve `aria-label="Branch totals"` on the container and update any text-exact assertion in `BalancesAndLocations.test.tsx` to match the structured KPI labels.)_
+2. **Cleaner, Safer Batch Table (`StockBalanceBatchTable.tsx`):**
+   - **Remove visible `v{balance.row_version}`** from the Batch cell (internal concurrency token confuses pharmacy operators; if useful for support debugging, attach ``title={`Batch record v${balance.row_version}`}`` on the batch number `<span>` instead).
+   - **Highlight Risky Lots Immediately:** Apply `bg-danger-soft/40` on rows where `isExpired === true` and `bg-warning-soft/40` on rows where `isNearing === true` (keeping `bg-surface` on healthy rows) so pharmacists spot expiring/expired stock instantly.
+   - **Consistent Cost Precision:** Format `average_unit_cost` with minimum 2 decimal places (`78` → `78.00`, while preserving up to 4 decimals like `1.2575` when present).
+   - Wrap `<Table>` inside `rounded-sm border border-border overflow-hidden`.
+
+2. Apply `text-metric font-bold tabular-nums tracking-tight` to primary KPI values in:
+     - `src/features/dashboard/components/DashboardKpiTile.tsx`
+     - `src/features/sales/components/invoices/SalesInvoicesSummaryBar.tsx`
+     - `src/features/sales/components/returns/SalesReturnsSummaryBar.tsx`
+     - `src/features/inventory/components/StockOverviewKpiCards.tsx`
+  3. On clickable `<DashboardKpiTile to={...}>` cards, add subtle interactive lift (`transition-all duration-150 group-hover:border-primary/40 group-hover:shadow-md group-hover:-translate-y-0.5`) so staff immediately recognize clickable alert/drill-down cards.
+  4. Use `Button size="sm"` for the `Refresh` action in `DashboardPage.tsx` and the inline `Sync Now` action inside `DashboardOperationsSection.tsx`.
+
+2. **Thousands-Separated Money Formatting (`EGP 16,154.06` instead of `EGP 16154.06`):**
+   - Currently `SalesInvoicesSummaryBar`, `DashboardSalesSection`, and `SalesInvoicesTable` print ungrouped figures like `EGP 16154.06` and `EGP 2392.80`.
+   - Standardize currency formatters (`dashboardFormatters.ts`, `invoiceFormatters.ts`, `salesOrderSchema.ts`, `returnDisplay.ts`) on `Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })` so `16154.06` displays cleanly as **`EGP 16,154.06`** (update affected unit-test formatted string expectations cleanly).
+
+</details>
+
+### 8.3 — المعرّفات والفلاتر والنصوص
+
+- [ ] استخدم زر النسخ المشترك من Wave 5 في تفاصيل المستندات والمنتجات. ثبّت روابط المعرّفات الكاملة ونصوصها المختصرة قبل إضافة الطباعة.
+
+- [ ] **المراجع والنسخ** — اعرض اسم الفرع في المرتجع مع بديل مختصر عند تعذر القراءة. اختصر معرّفات المرتجع والـ Refund وأظهر رقم حركة المخزون المقروء في الإيصال. حافظ على المعرّفات الكاملة في الروابط والنسخ، وأتح نسخ أرقام الطلب والفاتورة والمرتجع وSKU. وضّح أن فلتر Invoice ID يتطلب UUID كاملًا.
+- [ ] **الفلاتر والنصوص** — وحّد `Clear filters` في المنتجات والطلبات والفواتير والمرتجعات والفروع والموظفين والمستخدمين، مع العودة للقيم الافتراضية. حسّن رسالة نطاق الموظفين وحالة الفواتير الفارغة. استبدل نص `"Stage 1"` القديم في التنبؤات بصياغة أمينة عن حالة ربط AI. طابق عناوين الأقسام مع القائمة الجديدة.
+
+- [ ] راجع `ProductsFilterBar.tsx` و`OrdersFilterBar.tsx` و`InvoicesFilterBar.tsx` و`SalesReturnsFilterBar.tsx` و`BranchesFilterBar.tsx` و`EmployeesFilterBar.tsx` و`UsersFilterBar.tsx`. أكمل الربط بخصائص `hasActiveFilters` و`onResetFilters` حيث تنقص. اختبر النسخ والروابط بعد إخفاء المعرفات.
+
+<details>
+<summary>تفاصيل التنفيذ 8.3 — المواضع الخمسة للمعرّفات وقواعد اختصارها واختبارها (§12.16.3)</summary>
+
+| Screen / File | Current Raw UUID Leak | Required Fix (Zero Backend Changes)                                                                                                                                                                                                                                                                                          |
+| :--- | :--- | :--- |
+| `src/features/sales/pages/SalesReturnDetailPage.tsx` & `SalesReturnHeaderCard.tsx` | Renders `<dt>Branch ID</dt>` with raw 36-char `detail.branch_id` UUID. | Query cached `useAllBranchesQuery({ include_inactive: false }, { enabled: canRead })` in `SalesReturnDetailPage.tsx`, resolve the branch code and name from the directory, pass that label to `SalesReturnHeaderCard.tsx`, and label the field **`Branch`** (falling back to compact `Branch <8-chars>` only if lookup is unavailable).   |
+| `src/features/sales/components/invoices/SalesInvoiceRefundsCard.tsx` | Link text renders full 36-char `refund.sales_return_id` UUID (since `SalesInvoiceRefundSummaryDto` omits `return_no`). | Display a compact reference `Return #${refund.sales_return_id.slice(0, 8).toUpperCase()}` with the full ID in `title` or a copy control. `SalesInvoicesPage.test.tsx:363` currently expects the full UUID as the link's accessible name; update that assertion to expect the compact label while separately verifying the full UUID remains in the link destination. |
+| `src/features/sales/components/returns/SalesReturnRefundsCard.tsx` | `Refund ID` column displays raw 36-char `refund.refund_id` UUID. | Display `#${refund.refund_id.slice(0, 8).toUpperCase()}` with `title={refund.refund_id}` and a `<CopyButton value={refund.refund_id} label="refund ID" />`. No current `SalesReturnsPage.test.tsx` assertion was found for the raw refund ID text; add coverage for the compact display and copy action. |
+| `src/features/sales/components/checkout/CheckoutReceiptView.tsx` | Prints raw `result.inventory_txn_id` UUID directly beneath the human-readable `result.inventory_txn_no` (`TXN-...`).   | Show `result.inventory_txn_no` cleanly with `<CopyButton />`, and move `result.inventory_txn_id` to `title={result.inventory_txn_id}` (keeping receipt clean for both screen and thermal print). `SalesOrderCheckout.test.tsx` currently checks the human-readable `TXN-...` number and does not assert the raw UUID text. |
+| `src/features/sales/components/returns/SalesReturnsFilterBar.tsx` | `Invoice ID` filter expects UUID with no clear button or helper text. | Wire `clearable` + `onClear` on the `Invoice ID` `<Input>` and add concise hint `"Filter by exact invoice UUID (or open directly from an invoice detail page)."`                                                                                                                                                             |
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 8.3 — الفلاتر والنسخ والعناوين والنصوص (§§12.10 و12.16.6)</summary>
+
+1. **Standardize Filter Bars & `Clear filters` Across Every List Screen:**
+   - Currently, `InvoicesFilterBar` uses `variant="secondary"` + `<X>`, `OrdersFilterBar` uses `variant="ghost"` + `<X>`, `SalesReturnsFilterBar` uses `variant="ghost"` + `<RotateCcw>`, `ProductsFilterBar` uses `variant="secondary"` (no icon), and `BranchesFilterBar`, `EmployeesFilterBar`, and `UsersFilterBar` have **no** `Clear filters` button at all.
+   - **Standard:** Use one consistent pattern across all 7 filter bars: a subtle `Button variant="ghost"` with `<X className="h-3.5 w-3.5" />` (`Clear filters`), visible/enabled whenever any filter differs from default, and wire `hasActiveFilters` + `onResetFilters` into `BranchesFilterBar`, `EmployeesFilterBar`, and `UsersFilterBar`.
+
+3. **One-Click Copy Button on Long Document Numbers & SKUs:**
+   - Long generated IDs (`INV-20261209201601-4DB4431BB2A4`, `POS-...`, `RET-...`) are hard to select manually.
+   - Add a tiny reusable `CopyButton` (`src/components/ui/CopyButton.tsx`, `14px` `Copy` icon swapping to green `Check` for `1.5s`, `aria-label="Copy {label}"`) next to Invoice No, Order No, Return No, and Product SKU in detail headers (and optionally compact table cells with `font-mono text-[11px]`).
+
+1. **Unstyled Raw `<p>` Fragments Found in Live Code:**
+   - `src/features/users/components/CreateUserFormModal.tsx` (line 116): replace bare `{!isOrgAdmin && <p>Employees in your assigned branches</p>}` with a subtle styled scope pill/banner (`className="text-body-sm text-text-secondary rounded-md border border-border bg-background px-3 py-2"`). No current `UsersPage.test.tsx` assertion was found for this exact sentence.
+   - `src/features/sales/components/returns/ReturnInvoicePicker.tsx` (line 114): replace bare `{invoices.length === 0 && <p>No invoices on this page.</p>}` with `<EmptyState title="No invoices on this page" description="Use the pagination controls to return to an earlier page." />`.
+2. **Stale Stage 1 Copy (`src/features/products/components/ProductForecastTab.tsx`, line 63):**
+   - Update `"are not populated in Stage 1."` to `"will appear automatically once AI Brain telemetry is connected."` No exact assertion for this Stage 1 sentence was found in `ProductDetailsView.test.tsx`.
+3. **Align `PageHeading` Eyebrows with Updated Sidebar Groups (§12.14):**
+   - `Workspace`: `DashboardPage.tsx` (`Overview`)
+   - `Catalog & Inventory`: `ProductsCatalogView.tsx`, `ProductDetailsHeader.tsx` (`Catalog & Inventory · Product Details`), `InventoryPage.tsx`
+   - `Sales & POS`: `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesHeader.tsx`, `SalesInvoiceDetailHeader.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
+   - `Organization & Identity`: `BranchesPage.tsx` (currently `"Administration"` — unify to `"Organization & Identity"`), `EmployeesPage.tsx`, `UsersPage.tsx`
+   - The current page tests do not assert these exact eyebrow strings. The separate `navItems.test.ts` does assert the sidebar group name `Operations`; update that expected group list for §12.14.3.
+
+</details>
+
+### 8.4 — أثر المشتريات على تعديل المنتج ووحدات القياس
+
+وسّع الباك إند `ProductInventoryUsageChecker`. قد يرفض التعديل حتى عند غياب رصيد أو حركة مخزون سابقة. قرار المنع النهائي للخادم.
+
+| موضع التعديل | ما يتحقق منه الخادم بالإضافة للقواعد السابقة |
+| --- | --- |
+| `lot_tracking_required` و`base_uom_code` في `EditProductFormFields.tsx` | ارتباط المنتج بأمر شراء أو مرتجع مورد غير ملغي، أو ربط نشط بكتالوج مورد. |
+| `conversion_to_base` في `ProductUomFormFields.tsx` | استخدام الوحدة المعنية في أمر غير ملغي، أو مرتجع غير ملغي حسب الوحدة الأساسية أو سطر الشراء المرتبط، أو تعيينها وحدة افتراضية لربط مورد نشط. |
+
+- [ ] حدّث النصوص الإرشادية التي تحصر المنع في المخزون والمستندات المرحلة. لا تقفل كل الوحدات لمجرد استخدام إحداها ولا تضف استعلام مشتريات لتخمين قرار الباك إند.
+- [ ] وسّع حالات `productHandlers.ts` و`productHandlers.test.ts` لتغطية `409 CONFLICT` مع مرجع مشتريات فقط، وحالات أمر أو مرتجع ملغي وربط مورد غير نشط مع غياب أي مانع آخر. أبقِ اختبارات المخزون والمبيعات والقيود المستقلة للوحدة الأساسية.
+- [ ] اختبر في `CategoryAndProductList.test.tsx` و`ProductDetailsView.test.tsx` نص المساعدة، وحفظ المدخلات ومعالجة الخطأ وفق Wave 6، ونجاح تعديل مسموح به دون ظهور رسالة نجاح عند رفض الطلب.
+
+**قبل إغلاق Wave 8**
+
+- [ ] اختبر `CategoryAndProductList.test.tsx` و`ProductsPage.test.tsx` و`BalancesAndLocations.test.tsx` و`SalesInvoicesPage.test.tsx` و`SalesReturnsPage.test.tsx` و`DashboardPage.test.tsx`. تحقق من روابط المنتجات والفلاتر، ومطابقة المبالغ قبل التنسيق وبعده وتفاصيل التشغيلات والنسخ وحالات التحميل والإعادة.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 9
+
+### إلغاء الطلب والدفع والطباعة
+
+**التركيز الأساسي** — تقليل خطوات الكاشير مع حماية استعادة الدفع من Wave 2 والحفاظ على دقة المستندات من Wave 8.
+
+**ابدأ من** `CancelOrderModal.tsx` و`salesOrderSchema.ts` و`CheckoutFormBody.tsx` و`CheckoutReceiptView.tsx` وترويسة الفاتورة والمرتجع. راجع §§12.9 و12.12.1 و12.16.4.
+
+### 9.1 — إلغاء المسودة وسرعة الدفع
+
+- [ ] **إلغاء الطلب** — استخدم قائمة الأسباب المحددة في 12.9 مع اختيار فارغ يرسل `{}`، و`OTHER` يتطلب نصًا بعد التشذيب بحد 500 حرف وعدّاد. حافظ على إرسال `reason` وحده ضمن بيانات السبب واربط أخطاء `422` بالحقل المناسب.
+- [ ] **الدفع** — احتفظ بـ `F2` و`Exact Amount` واستعادة المحاولة المعلقة. ركّز حقل المدفوع عند الفتح. لمبالغ EGP اقترح أقرب مضاعف عشرة أعلى من الإجمالي ثم القيم المناسبة من 20 و50 و100 و200، دون تكرار وبحد أقصى أربعة اقتراحات. ثبّت عرض أرقام الإجمالي والباقي والسلة والصفوف.
+
+- [ ] طبّق `data-autofocus` على `Cash Tendered (Paid Amount)`. لا تضف فئة 500 جنيه. تأكد من عدم تكرار القيم وغياب أي اقتراح أقل من الإجمالي أو مساوٍ له بخلاف `Exact Amount`. احتفظ بالتحقق قبل الإرسال.
+
+<details>
+<summary>تفاصيل التنفيذ 9.1 — قيم أسباب الإلغاء الستة والسبب المخصص والطلب الناتج (§12.9)</summary>
+
+`POST /api/v1/sales-orders/{id}/cancel` accepts optional `CancelSalesOrderRequest { reason?: string }` (max `500` chars). Converting the freeform textarea to a curated dropdown + `"Other"` mirrors the proven pattern already built in `CreateSalesReturnForm.tsx` and produces cleaner audit analytics.
+
+1. **Update `src/features/sales/schemas/salesOrderSchema.ts`:**
+   - Export `CANCEL_ORDER_REASON_OTHER = 'OTHER' as const` and `CANCEL_ORDER_REASON_OPTIONS`:
+     ```ts
+     export const CANCEL_ORDER_REASON_OPTIONS = [
+       { value: "", label: "No reason specified (optional)" },
+       { value: "Customer changed mind", label: "Customer changed mind" },
+       {
+         value: "Customer left before checkout",
+         label: "Customer left before checkout",
+       },
+       { value: "Duplicate draft order", label: "Duplicate draft order" },
+       { value: "Item out of stock", label: "Item out of stock" },
+       {
+         value: "Price or coverage discrepancy",
+         label: "Price or coverage discrepancy",
+       },
+       {
+         value: "Wrong product or unit selected",
+         label: "Wrong product or unit selected",
+       },
+       { value: "OTHER", label: "Other (specify below)" },
+     ] as const;
+     ```
+   - Update `cancelSalesOrderFormSchema`:
+     - `reason_choice: z.string()` (default `''`)
+     - `custom_reason: z.string().max(500, 'Cancellation reason cannot exceed 500 characters.')` (default `''`)
+     - `.superRefine(...)`: when `reason_choice === 'OTHER'` and `custom_reason.trim().length === 0`, attach inline validation error on `custom_reason`: `'Please enter a cancellation reason.'`.
+   - Update `toCancelSalesOrderPayload(values)`:
+     - If `values.reason_choice === ''` → return `{}` (omits `reason`).
+     - If `values.reason_choice === 'OTHER'` → return `{ reason: values.custom_reason.trim() }`.
+     - Otherwise → return `{ reason: values.reason_choice }`.
+2. **Update `src/features/sales/components/orders/CancelOrderModal.tsx`:**
+   - Render `<Select label="Cancellation reason (optional)" options={CANCEL_ORDER_REASON_OPTIONS} ... />`.
+   - When `reasonChoice === 'OTHER'`: conditionally render `<Textarea label="Specify cancellation reason" placeholder="Describe why this draft order is being cancelled..." maxLength={500} ... />` with a live right-aligned `N/500` character counter (matching `SettleRefundModal.tsx`).
+   - Map any backend `422` error on field `'reason'` onto `custom_reason` (when `'OTHER'`) or top-level banner.
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 9.1 — التركيز وفئات الدفع وتنسيق الأرقام (§12.16.4)</summary>
+
+1. **Opt-In `data-autofocus` Support in `src/components/ui/Modal.tsx`:**
+   - Currently, `Modal.tsx` focuses `focusable[0]` on open — which is **always** the top-right `Close dialog` (`×`) button in `<header>` rather than the primary form input!
+   - Update initial focus selection in `Modal.tsx` to check `dialog?.querySelector<HTMLElement>('[data-autofocus]:not([disabled])')` **first**, falling back to `firstFocusable ?? dialog` so all existing `Modal.test.tsx` Tab-trap tests continue passing 100% untouched.
+   - Add `data-autofocus` to the **`Cash Tendered (Paid Amount)`** `<Input>` in `src/features/sales/components/checkout/CheckoutFormBody.tsx` so opening checkout via `F2` immediately lets the cashier type the cash amount and hit `Enter`.
+2. **Smart Banknote Quick-Cash Chips (`CheckoutFormBody.tsx`):**
+   - Alongside the existing **`Exact Amount`** button (keep exact accessible name matching `/Exact Amount/i` for `SalesOrderCheckout.test.tsx`!), render up to 3–4 smart quick-cash chips (`Button variant="secondary" size="xs"`) computed dynamically from `grandTotal` using standard EGP banknote denominations:
+     - Next multiple of `10` (if `> grandTotal`), then the next standard Egyptian banknote amounts among `20`, `50`, `100`, and `200` (strictly deduplicated, strictly `> grandTotal`, capped at 4 chips). Do not include a `500` EGP note; the Central Bank of Egypt's [current denominations list](https://www.cbe.org.eg/en/banknote/printing-house/current-denominations) includes notes up to `200` EGP.
+   - Add `tabular-nums` to all monetary readouts in `CheckoutTotalsSummary.tsx`, `CheckoutChangePreviewBox.tsx`, `OrderDetailSummaryCard.tsx`, `PosCartSummaryFooter.tsx`, and `PosStagingQueueRow.tsx` so totals never jitter horizontally as digits change.
+
+</details>
+
+### 9.2 — مستندات الطباعة
+
+- [ ] **الطباعة** — أتح الطباعة للإيصال والفاتورة والمرتجع. اخفِ أدوات التنقل والأزرار فقط، وحافظ على عنوان المستند والأرقام والإجماليات. راجع معاينة A4 والحراري مع مستند طويل.
+
+<details>
+<summary>تفاصيل التنفيذ 9.2 — الطباعة للإيصال والفاتورة والمرتجع (§12.12.1)</summary>
+
+1. **Printable POS Receipts & Invoices (`@media print`):**
+   - **Files:** `src/styles/main.css`, `src/features/sales/components/checkout/CheckoutReceiptView.tsx`, `src/features/sales/components/invoices/SalesInvoiceDetailHeader.tsx`, `src/features/sales/components/returns/SalesReturnHeaderCard.tsx`.
+   - Add a clean **"Print Receipt"** / **"Print Invoice"** `Button variant="secondary"` (`Printer` icon) triggering `window.print()`.
+   - Add `@media print` utility rules in `src/styles/main.css` that hide `<aside>` (Sidebar), `<header>` (Topbar), buttons, and `.no-print` toolbars, reset `margin-left: 0` on the main container, and render clean black-on-white borders/totals so receipts print cleanly on both A4 and thermal printers.
+
+</details>
+
+**دليل الإتمام** — جرّب دورة بحث وفتح منتج ورجوع، ثم بيع نقدي ودفع دقيق ومبلغ أكبر وإلغاء مسودة ومرتجع وطباعة. حدّث اختبارات `CategoryAndProductList` و`BalancesAndLocations` و`SalesOrdersPage` و`SalesOrderCheckout` و`SalesInvoicesPage` و`SalesReturnsPage` والـ Dashboard بحسب التغييرات.
+
+**قبل إغلاق Wave 9**
+
+- [ ] اختبر أسباب الإلغاء وأزرار الدفع وأسماء عناصر التحكم. راجع `stage2-pos-checkout.spec.ts` و`stage2-checkout-recovery.spec.ts` و`stage2-returns.spec.ts`. تحقق من عنوان المستند والبنود والإجمالي في معاينة إيصال وفاتورة ومرتجع، على A4 ومقاس حراري.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## Wave 10
+
+### الصفحة العامة ومسار الدخول
+
+**التركيز الأساسي** — إظهار الصفحة العامة لزائر Cloud فقط مع الحفاظ على سرعة فتح أجهزة الفروع ومسارات العودة بعد الدخول.
+
+**مرجع التسليم** — 11.1–11.4.  
+**ابدأ من** `router.tsx` و`ProtectedRoute` و`LocalNodeBootGuard` و`LoginPage.tsx` و`LoginNodeSwitcher` و`authStore.initialize`. استخدم نفس حالة الجلسة وآلية تبديل الجهاز دون مسار دخول موازٍ.
+
+| حالة الدخول إلى `/` | النتيجة |
+| --- | --- |
+| التهيئة مستمرة | انتظار انتهاء فحص الجلسة |
+| المستخدم مسجّل | حارس الجهاز ثم AppShell وDashboard |
+| فشل استعادة الجلسة للمستخدم غير المسجّل | Session Recovery |
+| زائر BranchLocal | فحص الحالة ثم Activation لغير المفعّل أو Login للمفعّل |
+| زائر Cloud | Landing Page عامة |
+
+- [ ] نظّم واجهة الصفحة تحت `src/features/landing/*` واعزل قرار الدخول عند `/` عن حماية بقية المسارات. حافظ على `state.from` عند فتح `/inventory` أو رابط داخلي محمي ثم العودة إليه بعد الدخول. اعرض رابط العودة للرئيسية من Login على Cloud فقط.
+- [ ] استخدم الهوية والمكوّنات المشتركة من Wave 5 والتنقل من Wave 7 لتقديم شريط تنقل ومقدمة وست بطاقات قدرات وشرح Cloud وBranchLocal والمزامنة ونافذة تعريف بالانضمام وتذييل. اجعل الصفحة العامة متجاوبة مع الهاتف واللوحي والكمبيوتر، وميّز قدرات AI المخططة عن المتاحة فعليًا.
+- [ ] اربط تسجيل الدخول وتفعيل الجهاز بالمسارات الحالية، وانتظر تبديل العقدة قبل التوجيه. لا تُنشئ تسجيل مؤسسة عامًا أو استعادة كلمة سر بالبريد. `POST /organizations` محمي بـ `PlatformProvisioner`. لا تضع بيانات اعتماده في الواجهة أو `VITE_*`.
+- [ ] تجنب تحميل مكتبات ثقيلة للزائر. لا تطلب `auth/me` أو Dashboard أو الفروع أو حالة الجهاز لمجرد فتح الرئيسية العامة على Cloud بلا جلسة.
+
+- [ ] طبّق حالات `RootEntryRoute.tsx` داخل بنية التوجيه الحالية مع `homePath` و`loginPath` و`activateBranchPath`. حافظ على الحماية والعودة للمسار المطلوب. اربط `Back to home` بصفحة الدخول على Cloud فقط.
+- [ ] طبّق الأقسام الستة بأسمائها ونصوصها وتخطيطها في 11.3، وتحقق من عمل روابط الأقسام والأزرار. تجنّب الأرقام الوهمية أو عرض قدرات مخطط لها على أنها متاحة. استخدم نفس الشعار والهوية في الصفحة وLogin وSidebar.
+
+<details>
+<summary>تفاصيل التنفيذ 10.1 — حدود الحسابات وشجرة المسارات ومسؤوليات ملفات الصفحة (§§11.1–11.2)</summary>
+
+1. **Self-Service Organization Sign-Up (`DEFERRED`):** `POST /api/v1/organizations` is protected by `PlatformProvisionerOnly` at both controller (`OrganizationsController.cs`) and service (`OrganizationProvisioningService.cs`) layers.
+   - **NEVER** store or bundle a `PlatformProvisioner` JWT in `VITE_*` env vars or frontend code (`STRUCTURE.md` §6: all `VITE_*` variables are public in the browser bundle).
+   - **DO NOT** build a fake registration form that calls `/api/v1/organizations` directly. Keep the public **"Get Started / Request Onboarding"** CTA cleanly wired to an honest onboarding info modal (ready to be swapped for a SaaS billing + public signup flow in a future backend stage).
+2. **Forgot Password (`NOT SUPPORTED`):** The backend exposes only `POST /auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/change-password` (authenticated, Cloud-only), `GET /auth/me`, and Admin-only `POST /users/{id}/password-reset`. There is no `/auth/forgot-password` endpoint or email service.
+   - **DO NOT** add a Forgot Password route or modal.
+   - Optionally add a single muted helper line below the Sign-in button in `LoginForm.tsx`: _"Forgot your password? Contact your pharmacy administrator to reset your account."_
+
+| User / Node State | Behavior at `/` |
+| --- | --- |
+| `isInitializing === true` | Render centered loading state (`Loading session...`, matching `ProtectedRoute`). |
+| `isAuthenticated === true` | Render `<LocalNodeBootGuard><AppShell /></LocalNodeBootGuard>` with `<DashboardPage />` at `/` (preserves `PATHS.HOME`, `navItems.ts`, `resolveRedirectPath`, and all authenticated links). |
+| `!isAuthenticated && initError` | Render `<SessionRecovery initError={initError} />`. |
+| `!isAuthenticated && activeNode === 'branchLocal'` | Bypass marketing page completely: wrap with `<LocalNodeBootGuard>` -> redirects to `/activate-branch` if `is_enrolled === false`, or `<Navigate to={PATHS.LOGIN} replace />` if enrolled.   |
+| `!isAuthenticated && activeNode === 'cloud'` | Render `<LandingPage />` (public SaaS home screen). |
+
+- Visiting any protected sub-route (`/inventory`, `/products`, `/sales-orders`, `/users`, etc.) while unauthenticated **MUST** still redirect directly to `/login` with `state={{ from: location }}` via `ProtectedRoute`, so post-login redirect returns to the requested screen.
+- Add a clean `"← Back to home"` link at the bottom of `LoginPage.tsx` (visible when `activeNode === 'cloud'`) pointing to `PATHS.HOME` (`/`).
+
+1. **Create `src/routes/RootEntryRoute.tsx`:**
+   - Implements the 5-row state table above using `useAuthStore` (never duplicating auth logic).
+   - For `activeNode === 'branchLocal'` when unauthenticated, delegates to `<LocalNodeBootGuard><Navigate to={PATHS.LOGIN} replace /></LocalNodeBootGuard>`.
+2. **Update `src/routes/router.tsx`:**
+   - Split `/` out of the `<ProtectedRoute>` parent route (or mount `<RootEntryRoute />` on `path: PATHS.HOME`), keeping all child workspace routes (`/products`, `/inventory`, `/sales-*`, `/branches`, `/employees`, `/users`, `/change-password`, `/forbidden`, `*`) under `<LocalNodeBootGuard><ProtectedRoute><AppShell /></ProtectedRoute></LocalNodeBootGuard>`.
+   - Pass route paths into `<LandingPage loginPath={PATHS.LOGIN} activateBranchPath={PATHS.ACTIVATE_BRANCH} />` as props (NEVER import `routes/paths` inside `features/landing/`, obeying `STRUCTURE.md` §5 import direction rules).
+   - Update `src/features/auth/pages/LoginPage.tsx` to accept optional `homePath?: string` from `router.tsx` and render the subtle `"Back to home"` link on Cloud.
+3. **Create Feature Module `src/features/landing/`:**
+   - `src/features/landing/pages/LandingPage.tsx` (page orchestrator)
+   - `src/features/landing/components/LandingNavbar.tsx`
+   - `src/features/landing/components/LandingHeroSection.tsx`
+   - `src/features/landing/components/LandingCapabilitiesSection.tsx`
+   - `src/features/landing/components/LandingArchitectureSection.tsx`
+   - `src/features/landing/components/LandingOnboardingModal.tsx`
+   - `src/features/landing/components/LandingFooter.tsx`
+   - `src/features/landing/pages/LandingPage.test.tsx`
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 10.2 — نصوص الصفحة وأزرارها والألوان والتخطيط والبطاقات الست (§11.3)</summary>
+
+> Keep public marketing and AI-readiness statements strictly aligned with capabilities already shipped in the backend before external publication. Label roadmap features as planned, not currently available.
+
+Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--color-primary: #2563eb`, `--color-ai: #6d5bd0`, `--color-sidebar: #101827`, `--color-background: #f6f7f9`, `--color-surface: #ffffff`, `--color-text: #172033`, `Inter` font) and reuse `components/ui/` primitives (`Button`, `Badge`, `Card`, `Modal`, `Alert`). Unlike the `min-w-[1180px]` workspace shell, the **public landing page must be responsive** (mobile, tablet, and desktop `max-w-6xl mx-auto px-6`).
+
+##### Section-by-Section Layout:
+
+1. **Top Navigation Bar (`LandingNavbar.tsx`):**
+   - Sticky translucent white surface (`bg-surface/90 backdrop-blur border-b border-border`), height `64px`.
+   - **Left:** ForgeERP brand mark (`F` blue badge + `ForgeERP` title + subtle `"Pharmacy Operations"` tag).
+   - **Center (desktop):** Anchor links (`Capabilities`, `Offline POS`, `AI Readiness`).
+   - **Right Actions:**
+     - Secondary button: **Activate Terminal** (switches `activeNode` to `'branchLocal'` via `useAuth().switchNode('branchLocal')` and navigates to `activateBranchPath`).
+     - Primary button: **Sign in** (navigates to `loginPath`).
+
+2. **Hero Section (`LandingHeroSection.tsx`):**
+   - Clean 2-column split on desktop (`lg:grid-cols-12`, centered single column on mobile) over `bg-background` with subtle blue/AI-purple radial accent glow.
+   - **Left Copy:**
+     - Eyebrow badge (`Badge variant="info"`): `Multi-Branch Pharmacy ERP · Cloud + Offline POS`
+     - Headline: **Run every pharmacy branch smoothly — online or offline.**
+     - Subheadline: _Centralized catalog, FEFO batch & expiry tracking, atomic cashier POS, returns, and resilient branch-local synchronization built for modern pharmacy chains._
+     - Primary CTA row:
+       1. **Sign in to Cloud Hub** (`Button variant="primary"`, navigates to `loginPath`).
+       2. **Get Started / New Organization** (`Button variant="secondary"`, opens `LandingOnboardingModal`).
+       3. Inline subtle link: **Setting up a branch POS device? Activate Branch Terminal →** (switches to `branchLocal` and navigates to `activateBranchPath`).
+   - **Right Visual (Honest Architectural Preview Card — NO Fake Revenue Numbers):**
+     - A crisp UI preview card styled with `bg-sidebar` (`#101827`) header + `bg-surface` body showcasing the real 3-pillar operational flow using `Badge` + `lucide-react` icons:
+       - **Cloud Hub:** Multi-tenant RLS isolation, Catalog & multi-UOM pricing, Reorder policies, Staff RBAC.
+       - **BranchLocal POS:** Offline-first checkout, FEFO lot allocation, Egyptian GS1 DataMatrix scanning, Full-history sync.
+       - **AI Brain Ready (`variant="ai"`):** Canonical API feeds & human-in-the-loop draft PO governance.
+
+3. **Core Capabilities Grid (`LandingCapabilitiesSection.tsx`, `id="capabilities"`):**
+   - 6 crisp `Card` tiles (`grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5`) highlighting **strictly verified live capabilities** (zero fabricated claims):
+     1. **FEFO Batch & Expiry Control:** Lot-level tracking, near-expiry alerts, quarantine/scrap dispositions, and non-lot support.
+     2. **Offline-First Cashier POS:** Continue selling, scanning GS1 DataMatrix barcodes, and processing returns even when Internet drops.
+     3. **Multi-UOM Catalog & Pricing:** Seamless Box / Strip / Tablet conversions with server-authoritative pricing and tax snapshots.
+     4. **Multi-Branch & Role Governance:** Strict Admin, Pharmacist, and Cashier RBAC with branch-scoped access and instant session revocation.
+     5. **Immutable Audit & Stock Ledger:** Append-only inventory transactions, weighted-average costing, and tamper-resistant audit logs.
+     6. **AI-Ready Canonical Layer (`variant="ai"`):** Built-in canonical feeds and human-approved recommendation boundaries for demand forecasting.
+
+4. **How Dual-Runtime Works (`LandingArchitectureSection.tsx`, `id="offline-pos"`):**
+   - Clean 3-step horizontal flow card explaining the real deployment workflow:
+     1. **1. Manage in Cloud Hub** — Configure branches, staff, products, units, and reorder thresholds centrally.
+     2. **2. Activate Branch Terminals** — Issue a 15-minute single-use token to bind each branch POS and hydrate its full stock & sales history.
+     3. **3. Sell Offline & Auto-Sync** — Process sales and returns locally at full speed; queued outbox operations sync automatically to Cloud.
+
+5. **SaaS Onboarding Modal (`LandingOnboardingModal.tsx`):**
+   - Triggered by **"Get Started / New Organization"**.
+   - Shows a clear `Alert variant="info"` explaining that **self-service SaaS subscription & instant pharmacy provisioning is coming soon** (currently provisioned by platform onboarding).
+   - Offers two clear next actions inside the modal:
+     - **Already have an Organization Code? Sign in →** (`loginPath`)
+     - **Setting up an enrolled branch PC? Activate Terminal →** (switches to `branchLocal` + `activateBranchPath`)
+   - **Future-Ready Seam:** Keep `LandingOnboardingModal` isolated as a standalone component so when the backend adds public SaaS signup + billing, replacing the modal body with a multi-step signup/checkout flow touches only this component.
+
+6. **Footer (`LandingFooter.tsx`):**
+   - Minimal 1-row footer: `ForgeERP · Multi-Tenant Pharmacy Operations Platform`, plus quick links (`Sign in`, `Activate Branch Terminal`).
+
+</details>
+
+<details>
+<summary>تفاصيل التنفيذ 10.3 — اختبارات الدخول والأداء في المتصفح (§11.4)</summary>
+
+1. **Zero Extra Network Calls on Public Cloud Load:** `LandingPage` must NOT trigger `GET /auth/me`, `GET /dashboard/overview`, `GET /branches`, or `GET /local-node/status` while unauthenticated on `cloud` (`LocalNodeBootGuard` already skips `GET /local-node/status` when `activeNode === 'cloud'`).
+2. **Code-Splitting (Optional Recommended):** Lazy-load `LandingPage` or keep it lightweight with only `lucide-react` icons and `components/ui/` primitives (zero heavy chart libraries like `recharts` imported into the public landing bundle).
+3. **Required Tests (`LandingPage.test.tsx` + Router Guard Updates):**
+   - Unauthenticated visitor at `/` on `cloud` sees `<LandingPage />` (`Sign in to Cloud Hub`, `Get Started / New Organization`, `Activate Terminal`) with zero `/local-node/status` calls.
+   - Clicking **Get Started / New Organization** opens `LandingOnboardingModal` cleanly and closes on Escape / Cancel.
+   - Clicking **Activate Terminal** switches `activeNode` to `'branchLocal'` and navigates to `/activate-branch`.
+   - Unauthenticated visitor at `/` on `branchLocal` does NOT see `<LandingPage />`; redirects to `/activate-branch` (unenrolled) or `/login` (enrolled).
+   - Authenticated user at `/` renders `<AppShell>` + `<DashboardPage />`.
+   - Unauthenticated visitor at `/inventory` still redirects to `/login` with `state.from.pathname === '/inventory'`.
+   - Update affected assertions in `src/test/routingGuards.test.tsx` and `src/test/appRouter.test.tsx` to match the new Cloud `/` behavior.
+
+</details>
+
+**دليل الإتمام** — اختبر الحالات الخمس والروابط المباشرة وفتح نافذة الانضمام وإغلاقها بـ Escape، والتبديل للتفعيل والرجوع للدخول، وراقب عدد الطلبات. حدّث `routingGuards.test.tsx` و`appRouter.test.tsx` وأضف تغطية الصفحة العامة حيث تناسب بنية الاختبارات.
+
+**قبل إغلاق Wave 10**
+
+- [ ] سجّل نتيجة `LandingPage.test.tsx` و`routingGuards.test.tsx` و`appRouter.test.tsx`، وعدد طلبات الزائر العام، ونتيجة الدخول عبر رابط محمي.
+- [ ] تحقّق من أن صفحة الفرع المتعذر الوصول إليه تحتفظ بخيارات التعافي الخاصة بـ Wave 1. تأكد من عمل `AppErrorBoundary` و`errorElement` مع مسار الجذر العام والمحمِي، ومن عدم ظهور صفحة التسويق لجهاز الفرع.
+- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+
+---
+
+## التحقق النهائي بعد الموجات العشر
+
+**اختبارات إضافية للمشروع** — تتبّع النتائج هنا بصورة مستقلة عن متطلبات §13. لا تؤجّل فحص أي موجة إلى النهاية.
+
+**ابدأ من** اختبارات Vitest وملفات `tests/e2e/` الحالية، ثم وثائق الفرونت.
+
+- [ ] أعد تشغيل فحوص كل موجة، ثم `npx tsc -p tsconfig.e2e.json --noEmit` و`npm run test:e2e` في بيئة اختبار معزولة. افصل نتيجة MSW عن الاختبار مع Backend حقيقي. راجع خصوصًا `stage2-branch-local` و`stage2-checkout-recovery` و`stage2-returns` و`stage2-rbac-runtime` و`stage2-final-integration` و`layout-a11y`.
+- [ ] غطِّ Cloud وBranchLocal مع Admin وPharmacist وCashier ونطاقات الفروع المسموحة، وحالات الفرع المفعّل وغير المفعّل وغير المتاح. اختبر الانتقال بين العقدتين دون تسرب بيانات أو صلاحيات، وعودة الاتصال بعد العمل المحلي.
+- [ ] راجع التكامل على بيانات اختبار قابلة للاستبدال عند توفر الباك إند. تأكد من تحميل تاريخ جهاز جديد وحماية البيانات المعلقة في إعادة الـ Bootstrap، ومن إمكانية بيع ومرتجع ومزامنة وتسوية دون تكرار. إن لم تتوفر البيئة، سجّل السيناريوهات غير المتحقق منها.
+- [ ] أعد اختبار مصفوفة 4.3 على نسخة الدمج النهائية، وسجّل الـ Commit والمرحلة والـ Runtime المتاحة. راجع 1.4 و3.1 مع عمليات المشتريات المعلقة، و2.2 لحركات الاستلام والإرجاع، و6.2 و8.4 لتعارضات المنتج والوحدة، و7.1 للصلاحيات. ميّز نجاح المحاكاة عن الاختبارات الحية التي تنتظر الدمج.
+- [ ] راجع `STRUCTURE.md` و`DESIGN.md` مقابل ما نُفذ فعليًا، وحدّث `MEMORY.md` و`PROGRESS-OMAR.md` بالنتائج الحقيقية والـ Commit المتحقق منه. لا تنقل أرقام اختبارات سابقة بوصفها نتائج حالية. راجع الملفات الجديدة غير المتتبعة مع التغييرات المتتبعة.
+
+<details>
+<summary>تفاصيل الاختبارات المشتركة — راجع نتيجة كل اختبار في موجته (§12.11)</summary>
+
+- `AppShell.test.tsx`: verify sidebar collapse/expand toggle (`localStorage` persistence), `BranchContextControl` visible only on `/`, and `Change password` hidden on `BranchLocal`.
+- `InventoryPage.test.tsx` & `BalancesAndLocations.test.tsx`: verify `Stock Adjustments & Opening Balance` tab is hidden on `Cloud` (4 tabs) and visible on `BranchLocal` (5 tabs), structured 3-KPI expanded `Branch totals` strip renders cleanly, and `v{row_version}` is removed from visible batch text.
+- `Toggle.test.tsx`: verify `hideLabel` keeps the `sr-only` accessible name (`getByRole('switch', { name })`). Add `Input.test.tsx` (none currently exists) to verify `clearable` clears and refocuses the input, and password visibility toggles.
+- `CategoryAndProductList.test.tsx`: verify parent category chevron collapses/expands children, `"Collapse all"` / `"Expand all"` works, and auto-expand reveals selected child.
+- `SalesOrdersPage.test.tsx`: verify `CancelOrderModal` curated reason dropdown (`""` omits reason, preset sends exact string, `"OTHER"` requires & sends custom reason).
+- `SalesInvoicesPage.test.tsx` & `DashboardPage.test.tsx`: verify `max={today}` on historical date inputs (`From <= To <= today`) and grouped currency formatting (`EGP 16,154.06`).
+
+</details>
+
+### مسار اختياري — تحسينات المزامنة بعد استقرار الأساس
+
+**مرجع التسليم** — 7.4. لا يتوقف إغلاق إصلاحات التوافق على هذين الاقتراحين.
+
+- [ ] **هوية الفرع عند Login** — بعد Wave 1 استخدم بيانات `localNodeKeys.status` الموجودة لعرض كود الفرع واسمه على BranchLocal، مع إبراز `Activate branch device` عندما تكون الحالة غير مفعّلة، دون طلب مكرر أو ظهور البيانات على Cloud. حافظ على تحويل الجهاز غير المفعّل لصفحة التفعيل.
+- [ ] **إعادة محاولة التعارض** — بعد Wave 3 أعد استخدام `canRetrySync` مع Cloud وAdmin و`ALL` و`sync:retry` ونطاق الفرع. عند توفر `operationId` مؤكد، استخدم `POST /api/v1/sync/operations/{operationId}/retry` مع سبب من 3 إلى 500 حرف. لا تفترض وجود Endpoint لسرد التعارضات. سجّل الحاجة لمصدر موثوق للمعرّفات قبل تقديم شاشة قائمة كاملة.
+
+<details>
+<summary>تفاصيل الاقتراحين الاختياريين (§7.4)</summary>
+
+1. **Bound Branch Indicator on `BranchLocal` Login Card (`src/features/auth/pages/LoginPage.tsx`):** When `activeNode === 'branchLocal'`, query anonymous `GET /api/v1/local-node/status` and display a subtle status pill on the Sign-in card (e.g., `Terminal: MED-DT — MedCare Downtown`) so staff immediately know which branch they are signing into (and if `is_enrolled === false`, highlight **"Activate branch device"** as the primary action).
+2. **Cloud Sync Conflict Admin Screen (Stage 2 Backend Already Live):** `NodeRuntimeControl.tsx` currently displays a toast telling Admins to _"resolve head-of-line operation from Cloud Sync Admin"_, and the backend already exposes `POST /api/v1/sync/operations/{operationId}/retry` (`SyncAdminOnly`: `Admin` + `sync:retry`, `reason` body). Adding a lightweight Sync Conflict Retry panel on `Cloud` for Org Admins closes the end-to-end conflict recovery loop.
+
+</details>
+
+**دليل الإتمام عند التنفيذ** — تحقق من إخفاء الإجراءات عن غير المخوّلين، وعدم تقديم رابط لشاشة غير متاحة، وصحة السبب والمعرّف والنتيجة عند النجاح أو استمرار التعارض.
+
+<a id="coverage"></a>
+
+## جدول مطابقة ملف التسليم
+
+يُقرأ كل صف باعتباره إحالة لموضع التنفيذ، وليس مهمة إضافية. صفوف الملخص تشمل الموجات التي تتقاسم نفس البند. ترقيم السطور يخص [نسخة ملف 15 التي روجعت](./15_FRONTEND_INTEGRATION_HANDOFF_STAGE2_FINAL.md).
+
+| المجموعة في §13 | سطر ملف 15 | المطلب | الموجة الحالية |
+| --- | --- | --- | --- |
+| 1 | 1292 | التوليد والحقول العشرة | [1](#wave-1) |
+| 1 | 1293 | صلاحيات المسح وبدء التشغيل والمهل | [1](#wave-1) |
+| 1 | 1294 | إزالة زر التفعيل العام وعلم البناء | [1](#wave-1) |
+| 1 | 1295 | إعدادات الجهاز والتأكيد والتعارض وتنظيف الجلسة | [1](#wave-1) |
+| 1 | 1296 | منع انتهاء الجلسة الوهمي ومهل الطلبات | [1](#wave-1)، [6](#wave-6) |
+| 1 | 1297 | انتظار حالة الجهاز والتعافي من فشل الاتصال | [1](#wave-1) |
+| 1 | 1298 | صحة العمليات والكاش والمجالات | [2](#wave-2)، [3](#wave-3)، [4](#wave-4) |
+| 1 | 1299 | دعم المرحلة الثالثة ورقمها في الشريط | [4](#wave-4)، [7](#wave-7) |
+| 1 | 1300 | تحديث Dashboard بعد المسودات والكاش بعد المزامنة | [2](#wave-2)، [3](#wave-3) |
+| 1 | 1301 | ثبات مفتاح تسوية المرتجع | [2](#wave-2) |
+| 1 | 1302 | العكس اليدوي في النموذج ونافذة السجل | [2](#wave-2) |
+| 1 | 1303 | إلغاء حد 200 من المؤشرات وطلبات تفاصيل المنتجات الجماعية | [3](#wave-3) |
+| 1 | 1304 | GS1 والصلاحية والبحث ونافذة المرتجع والفرع الأساسي وأسماء الفروع | [4](#wave-4)، [7](#wave-7) |
+| 2 | 1308 | توجيه الجذر والصفحة العامة ورابط العودة | [10](#wave-10) |
+| 2 | 1309 | حالات الدخول والاختبارات وطلبات الشبكة | [10](#wave-10) |
+| 3 | 1313 | الخط والأيقونة والعناوين واستعادة الشاشة بعد الخطأ | [5](#wave-5)، [6](#wave-6) |
+| 3 | 1314 | Sonner وتنسيق الأخطاء والتغطية الاختبارية | [6](#wave-6) |
+| 3 | 1315 | مكوّنات الواجهة والتنقل | [5](#wave-5)، [7](#wave-7)، [9](#wave-9) |
+| 3 | 1316 | تحديد النص والمؤشر وأحجام الخط والزوايا | [5](#wave-5) |
+| 3 | 1317 | الأزرار والنوافذ والإدخال والتبديل والجدول والتنقل بين الصفحات | [5](#wave-5)، [9](#wave-9) |
+| 3 | 1318 | الهوية والتنقل والصلاحيات والاتصال والتواريخ والطباعة | [4](#wave-4)، [5](#wave-5)، [7](#wave-7)، [9](#wave-9)، [10](#wave-10) |
+| 4 | 1322 | شجرة الفئات ورابط المنتج | [8](#wave-8) |
+| 4 | 1323 | ملخص الرصيد والتشغيلات | [8](#wave-8) |
+| 4 | 1324 | أرقام المؤشرات في الشاشات الأربع | [5](#wave-5)، [8](#wave-8) |
+| 4 | 1325 | سبب الإلغاء والدفع السريع والتركيز | [9](#wave-9) |
+| 4 | 1326 | المعرّفات والنصوص والفلاتر والنسخ والعملة | [5](#wave-5)، [8](#wave-8)، [9](#wave-9) |
+
+**البنود خارج الملخص** — أمثلة الردود موجودة في 1.1. قوائم التأكد في §8 ونهاية §9 و§10 تتبع الموجات 1–4. خريطة الملفات في §12.11 موزّعة على المهام ومراجعة الاختبارات المشتركة أعلاه. اقتراحا §7.4 موجودان في المسار الاختياري. أي اعتماد على فريق آخر يُسجّل في الموجة المعنية ولا يُخفى عند الإغلاق.
+
+## ملاحظات لفريق الباك إند والكونتراكت
+
+| المسألة | المطلوب من الفريق المعني | أثرها على التنفيذ |
+| --- | --- | --- |
+| توثيق Reset وBootstrap | تصحيح [FRONTEND.md](../../contracts/FRONTEND.md) خصوصًا 8.1 و8.6 و8.8، و[README للعقود](../../contracts/README.md) و[README للباك إند](../erp-backend/contracts/README.md) وأوصاف Bootstrap داخل YAML | Wave 1 تعتمد على حقول الرد الجديدة وAdmin للـ Reset رغم بقاء وصف قديم |
+| تعريف الوصول العام | مراجعة إضافة `security: []` صراحة على `status` و`activate` بما يوافق `AllowAnonymous`، مع بقاء Reset محميًا | منع التباس أدوات توليد العملاء |
+| مدة العمليات وحالة الجهاز | تحديد سقف إجمالي أو طريقة متابعة للعمليات الطويلة، وتوضيح استرداد الحالة بعد انقطاع التفعيل | تجنب إعادة استخدام توكن تفعيل مستهلك أو تكرار المسح |
+| تفاصيل التعارض | تأكيد إمكان إتاحة عدد معلّق رقمي في خطأ Reset ومصدر معرّفات عمليات Sync المتعارضة | استخدم تفاصيل الخطأ النصية و`status` حاليًا، واترك قائمة التعارضات معلّقة حتى يتوفر مصدرها |
+| مؤشرات المخزون | الاتفاق على تعريف كل مؤشر ونطاق الفرع والتجميع عند الحاجة | لا تبدّل معنى الأرقام لتقليل الطلبات |
+| ثبات قواعد المستخدم والباركود | تأكيد فرض الفرع الأساسي في PATCH وتوحيد صيغ GS1 المقبولة | احتفظ بحماية الواجهة واختبر التوافق مع الخادم |
+| تفعيل Stage 3 | راجع بعد الدمج تطابق YAML مع عقد الباك إند ورد القدرات وصلاحيات الجلسة، ودعم Cloud للعمليات الثلاث من 3.1 | سجّل الفروق المتبقية وتاريخ التحقق. لا تفترض أن اكتمال المزامنة أو نشر الـ107 عمليات شرط لتنفيذ إصلاحات Stage 2. |
+
+## سجل التسليم
+
+أكمل السجل بعد التنفيذ. استخدم «موجود ومختبر» مع دليل لما لم يحتج تعديلًا. علامة الإتمام تتطلب تغطية جميع البنود التابعة، بما فيها التفاصيل المطوية. لم يبدأ تنفيذ الكود ضمن مراجعة الخطة.
+
+| الموجة | الحالة | التعديلات أو دليل الاكتفاء بالموجود | Build | Lint | Test | المتبقي |
+| --- | --- | --- | --- | --- | --- | --- |
+| [1](#wave-1) · التفعيل وإلغاء ربط الجهاز | لم تبدأ | — | — | — | — | — |
+| [2](#wave-2) · رد الأموال وعكس المخزون والمسودات | لم تبدأ | — | — | — | — | — |
+| [3](#wave-3) · المزامنة ودقة المخزون والأداء | لم تبدأ | — | — | — | — | — |
+| [4](#wave-4) · المسح بالباركود والمرتجعات وصلاحيات الفروع | لم تبدأ | — | — | — | — | — |
+| [5](#wave-5) · الخط والهوية والمكوّنات المشتركة | لم تبدأ | — | — | — | — | — |
+| [6](#wave-6) · الإشعارات والأخطاء والتعافي | لم تبدأ | — | — | — | — | — |
+| [7](#wave-7) · التنقل والصلاحيات وحالة الاتصال | لم تبدأ | — | — | — | — | — |
+| [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | لم تبدأ | — | — | — | — | — |
+| [9](#wave-9) · إلغاء الطلب والدفع والطباعة | لم تبدأ | — | — | — | — | — |
+| [10](#wave-10) · الصفحة العامة ومسار الدخول | لم تبدأ | — | — | — | — | — |
+| فحص التكامل | لم يبدأ | — | — | — | — | — |
+| اختياري 7.4 | مؤجل | — | — | — | — | — |
