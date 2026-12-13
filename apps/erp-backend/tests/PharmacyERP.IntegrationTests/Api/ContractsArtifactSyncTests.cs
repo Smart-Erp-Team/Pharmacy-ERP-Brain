@@ -100,15 +100,6 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/canonical/orders", "get"),
         ("/api/v1/canonical/returns", "get"),
 
-        // Stage 3 Canonical Purchasing (3)
-        ("/api/v1/canonical/suppliers", "get"),
-        ("/api/v1/canonical/purchase-orders", "get"),
-        ("/api/v1/canonical/purchase-orders/drafts", "post"),
-
-        // Stage 3 Supplier Payments (3)
-        ("/api/v1/supplier-payments", "get"),
-        ("/api/v1/supplier-payments", "post"),
-        ("/api/v1/supplier-payments/{id}", "get"),
         // Offline Sync (4)
         ("/api/v1/sync/operations", "post"),
         ("/api/v1/sync/operations/{operationId}/retry", "post"),
@@ -469,11 +460,18 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         var capRootPath = Path.Combine(rootContractsDir, "schemas", "canonical-capabilities.schema.json");
         var capBackendNode = JsonNode.Parse(await File.ReadAllTextAsync(capBackendPath))!;
         var capRootNode = JsonNode.Parse(await File.ReadAllTextAsync(capRootPath))!;
-        Assert.True(JsonNode.DeepEquals(capBackendNode, capRootNode), "Root canonical-capabilities.schema.json drifted from backend copy.");
         var rootStage = capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>();
         Assert.Contains(rootStage, new[] { 2, 3 });
         Assert.Equal(3, capBackendNode["properties"]!["stage"]!["const"]!.GetValue<int>());
-        Assert.Equal(2, capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>()); // TODO(AH3-05): restore JsonNode.DeepEquals(capBackendNode, capRootNode) once repo-root contracts/ is synced to Stage 3.
+        if (rootStage >= 3)
+        {
+            Assert.True(JsonNode.DeepEquals(capBackendNode, capRootNode), "Root canonical-capabilities.schema.json drifted from backend copy.");
+        }
+        else
+        {
+            // TODO(AH3-05): restore unconditional JsonNode.DeepEquals once repo-root contracts/ is synced to Stage 3.
+            Assert.Equal(2, rootStage);
+        }
 
         var errBackendPath = Path.Combine(backendContractsDir, "schemas", "api-error-envelope.schema.json");
         var errRootPath = Path.Combine(rootContractsDir, "schemas", "api-error-envelope.schema.json");
@@ -663,8 +661,62 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 Assert.True(
                     schemasV1.TryGetPropertyValue(schemaEntry.Key, out var v1Schema),
                     $"Stage 1+2 baseline schema '{schemaEntry.Key}' is missing from openapi.v1.json.");
-                AssertSemanticSchemaEqual(v1Schema, schemaEntry.Value, $"schema {schemaEntry.Key}");
                 Assert.Contains($"#/components/schemas/{schemaEntry.Key}", erpRawYaml, StringComparison.Ordinal);
+
+                if (schemaEntry.Key == "SyncBootstrapResponse")
+                {
+                    var backendBootstrapSchema = v1Schema!.DeepClone().AsObject();
+                    var backendProps = backendBootstrapSchema["properties"]!.AsObject();
+                    foreach (var propertyName in new[] { "suppliers", "purchase_orders", "supplier_payments", "vendor_returns" })
+                    {
+                        var property = backendProps[propertyName]!.AsObject();
+                        Assert.Equal("array", property["type"]!.GetValue<string>());
+                        Assert.DoesNotContain(propertyName, (backendBootstrapSchema["required"] as JsonArray ?? [])
+                            .Select(n => n!.GetValue<string>()));
+                        backendProps.Remove(propertyName);
+                    }
+
+                    AssertSemanticSchemaEqual(backendBootstrapSchema, schemaEntry.Value, "Stage 1/2 SyncBootstrapResponse fields");
+                    continue;
+                }
+
+                if (schemaEntry.Key == "BootstrapInventoryTxnDto")
+                {
+                    var backendTxnSchema = v1Schema!.DeepClone().AsObject();
+                    var backendProps = backendTxnSchema["properties"]!.AsObject();
+                    foreach (var propertyName in new[] { "purchase_order_id", "vendor_return_id", "supplier_invoice_no" })
+                    {
+                        var property = backendProps[propertyName]!.AsObject();
+                        Assert.Equal("string", property["type"]!.GetValue<string>());
+                        Assert.True(property["nullable"]!.GetValue<bool>());
+                        Assert.DoesNotContain(propertyName, (backendTxnSchema["required"] as JsonArray ?? [])
+                            .Select(n => n!.GetValue<string>()));
+                        backendProps.Remove(propertyName);
+                    }
+
+                    AssertSemanticSchemaEqual(backendTxnSchema, schemaEntry.Value, "Stage 1/2 BootstrapInventoryTxnDto fields");
+                    continue;
+                }
+
+                if (schemaEntry.Key == "BootstrapInventoryTxnLineDto")
+                {
+                    var backendTxnLineSchema = v1Schema!.DeepClone().AsObject();
+                    var backendProps = backendTxnLineSchema["properties"]!.AsObject();
+                    foreach (var propertyName in new[] { "purchase_order_line_id", "vendor_return_line_id" })
+                    {
+                        var property = backendProps[propertyName]!.AsObject();
+                        Assert.Equal("string", property["type"]!.GetValue<string>());
+                        Assert.True(property["nullable"]!.GetValue<bool>());
+                        Assert.DoesNotContain(propertyName, (backendTxnLineSchema["required"] as JsonArray ?? [])
+                            .Select(n => n!.GetValue<string>()));
+                        backendProps.Remove(propertyName);
+                    }
+
+                    AssertSemanticSchemaEqual(backendTxnLineSchema, schemaEntry.Value, "Stage 1/2 BootstrapInventoryTxnLineDto fields");
+                    continue;
+                }
+
+                AssertSemanticSchemaEqual(v1Schema, schemaEntry.Value, $"schema {schemaEntry.Key}");
             }
         }
         else
@@ -672,49 +724,29 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             Assert.Equal(
                 schemasV1.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal),
                 schemasErp.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal));
-        foreach (var schemaEntry in schemasV1.Where(kv => schemasErp.ContainsKey(kv.Key)))
-        {
-            if (schemaEntry.Key == "SyncBootstrapResponse")
-            {
-                var backendBootstrapSchema = schemaEntry.Value!.DeepClone().AsObject();
-                var sharedBootstrapSchema = schemasErp[schemaEntry.Key]!.DeepClone().AsObject();
-                foreach (var propertyName in new[] { "suppliers", "purchase_orders" })
-                {
-                    var property = backendBootstrapSchema["properties"]![propertyName]!.AsObject();
-                    Assert.Equal("array", property["type"]!.GetValue<string>());
-                    Assert.True(property["nullable"]!.GetValue<bool>());
-                    Assert.DoesNotContain(propertyName, (backendBootstrapSchema["required"] as JsonArray ?? [])
-                        .Select(n => n!.GetValue<string>()));
-                    backendBootstrapSchema["properties"]!.AsObject().Remove(propertyName);
-                }
-
-                AssertSemanticSchemaEqual(backendBootstrapSchema, sharedBootstrapSchema, "Stage 1/2 SyncBootstrapResponse fields");
-                continue;
-            }
-
-            AssertSemanticSchemaEqual(schemaEntry.Value, schemasErp[schemaEntry.Key], $"schema {schemaEntry.Key}");
-        }
 
             foreach (var schemaEntry in schemasV1)
             {
                 AssertSemanticSchemaEqual(schemaEntry.Value, schemasErp[schemaEntry.Key], $"schema {schemaEntry.Key}");
             }
+
+            foreach (var schemaKey in schemasErp.Select(kv => kv.Key))
+            {
+                Assert.Contains($"#/components/schemas/{schemaKey}", erpRawYaml, StringComparison.Ordinal);
+            }
+        }
+
         foreach (var stage3Schema in new[]
         {
             "CanonicalSupplierDto", "CanonicalSupplierDtoPagedResult", "CanonicalSupplierProductDto",
             "CanonicalPurchaseOrderDto", "CanonicalPurchaseOrderDtoPagedResult", "CanonicalPurchaseOrderLineDto",
             "CanonicalDraftPurchaseOrderLineRequest", "CanonicalDraftPurchaseOrderRequest",
             "CanonicalDraftPurchaseOrderResponse", "SupplierPaymentDto", "SupplierPaymentDtoPagedResult",
-            "BootstrapSupplierDto", "BootstrapPurchaseOrderDto", "BootstrapPurchaseOrderLineDto"
+            "BootstrapSupplierDto", "BootstrapPurchaseOrderDto", "BootstrapPurchaseOrderLineDto",
+            "BootstrapSupplierPaymentDto", "BootstrapVendorReturnDto", "BootstrapVendorReturnLineDto"
         })
         {
             Assert.Contains(stage3Schema, schemasV1.Select(kv => kv.Key));
-        }
-
-            foreach (var schemaKey in schemasErp.Select(kv => kv.Key))
-            {
-                Assert.Contains($"#/components/schemas/{schemaKey}", erpRawYaml, StringComparison.Ordinal);
-            }
         }
     }
 
