@@ -11,7 +11,7 @@ public class CanonicalCapabilitiesControllerTests
     public void GetCapabilities_ReturnsOkObjectResult_WithCorrectDtoType()
     {
         var expectedDto = new CanonicalCapabilitiesDto(
-            Stage: 2,
+            Stage: 3,
             RuntimeMode: "BranchLocal",
             SupportedReads: new[] { "products" },
             SupportedWrites: new[] { "configuration.products" }
@@ -25,7 +25,7 @@ public class CanonicalCapabilitiesControllerTests
 
         var okResult = Assert.IsType<OkObjectResult>(result);
         var returnValue = Assert.IsType<CanonicalCapabilitiesDto>(okResult.Value);
-        Assert.Equal(2, returnValue.Stage);
+        Assert.Equal(3, returnValue.Stage);
         Assert.Equal("BranchLocal", returnValue.RuntimeMode);
     }
 

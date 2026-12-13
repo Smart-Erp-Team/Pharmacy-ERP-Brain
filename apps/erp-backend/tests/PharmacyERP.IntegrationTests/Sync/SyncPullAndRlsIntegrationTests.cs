@@ -228,6 +228,10 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
                 Assert.Contains("sales_returns", rootPropertyNames);
                 Assert.Contains("sales_refunds", rootPropertyNames);
                 Assert.Contains("inventory_txns", rootPropertyNames);
+                Assert.Contains("suppliers", rootPropertyNames);
+                Assert.Contains("purchase_orders", rootPropertyNames);
+                Assert.Contains("supplier_payments", rootPropertyNames);
+                Assert.Contains("vendor_returns", rootPropertyNames);
                 Assert.DoesNotContain("opening_balances", rootPropertyNames);
                 }
 

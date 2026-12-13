@@ -28,7 +28,10 @@ public sealed class SyncPullService : ISyncPullService
         "inventory.txn.",
         "inventory.batch.",
         "inventory.opening_balance.",
-        "sales."
+        "sales.",
+        "purchasing.po.received",
+        "purchasing.po.remaining_cancelled",
+        "purchasing.vendor_return.posted"
     ];
 
     private readonly IBranchSyncAuthenticator _authenticator;
@@ -602,6 +605,9 @@ public sealed class SyncPullService : ISyncPullService
                 SalesReturnId: txn.SalesReturnId,
                 CreatedAt: txn.CreatedAt,
                 PostedAt: txn.PostedAt,
+                PurchaseOrderId: txn.PurchaseOrderId,
+                VendorReturnId: txn.VendorReturnId,
+                SupplierInvoiceNo: txn.SupplierInvoiceNo,
                 Lines: txn.Lines
                     .OrderBy(line => line.InventoryTxnLineId)
                     .Select(line => new BootstrapInventoryTxnLineDto(
@@ -618,8 +624,72 @@ public sealed class SyncPullService : ISyncPullService
                         QuantityDeltaBase: line.QuantityDeltaBase,
                         UnitCostBase: line.UnitCostBase,
                         SalesOrderLineId: line.SalesOrderLineId,
-                        SalesReturnLineId: line.SalesReturnLineId))
+                        SalesReturnLineId: line.SalesReturnLineId,
+                        PurchaseOrderLineId: line.PurchaseOrderLineId,
+                        VendorReturnLineId: line.VendorReturnLineId))
                     .ToArray()))
+            .ToArray();
+
+        var supplierPayments = snapshot.SupplierPayments.Select(payment => new BootstrapSupplierPaymentDto(
+            payment.SupplierPaymentId, payment.OrganizationId, payment.SupplierId, payment.PurchaseOrderId,
+            payment.RecordedByEmployeeId, payment.Amount, payment.CurrencyCode, payment.Method,
+            payment.PaymentReference, payment.IdempotencyKey, payment.PaidAt, payment.Note)).ToArray();
+        var vendorReturns = snapshot.VendorReturns.Select(vendorReturn => new BootstrapVendorReturnDto(
+            vendorReturn.VendorReturnId, vendorReturn.OrganizationId, vendorReturn.SupplierId, vendorReturn.BranchId,
+            vendorReturn.CreatedByEmployeeId, vendorReturn.ReturnNo, vendorReturn.Status, vendorReturn.ReasonCode,
+            vendorReturn.Note, vendorReturn.IdempotencyKey, vendorReturn.RowVersion, vendorReturn.CreatedAt,
+            vendorReturn.PostedAt, vendorReturn.Lines.OrderBy(line => line.VendorReturnLineId).Select(line => new BootstrapVendorReturnLineDto(
+                line.VendorReturnLineId, line.OrganizationId, line.VendorReturnId, line.BranchId,
+                line.PurchaseOrderLineId, line.ProductId, line.BatchId, line.LocationId, line.QuantityBase,
+                line.UnitCostSnapshot, line.ReasonCode)).ToArray())).ToArray();
+
+        var suppliers = (snapshot.Suppliers ?? Array.Empty<Supplier>())
+            .Select(supplier => new BootstrapSupplierDto(
+                SupplierId: supplier.SupplierId,
+                OrganizationId: supplier.OrganizationId,
+                SupplierCode: supplier.SupplierCode,
+                LegalName: supplier.LegalName,
+                TaxRegistrationNumber: supplier.TaxRegistrationNumber,
+                ContactEmail: supplier.ContactEmail,
+                Phone: supplier.Phone,
+                Address: AddressDto.From(supplier.Address),
+                DefaultLeadTimeDays: supplier.DefaultLeadTimeDays,
+                IsActive: supplier.IsActive,
+                RowVersion: supplier.RowVersion,
+                CreatedAt: supplier.CreatedAt,
+                UpdatedAt: supplier.UpdatedAt))
+            .ToArray();
+
+        var purchaseOrders = (snapshot.PurchaseOrders ?? Array.Empty<PurchaseOrder>())
+            .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId && purchaseOrder.BranchId == branchId)
+            .Select(purchaseOrder => new BootstrapPurchaseOrderDto(
+                PurchaseOrderId: purchaseOrder.PurchaseOrderId,
+                OrganizationId: purchaseOrder.OrganizationId,
+                SupplierId: purchaseOrder.SupplierId,
+                BranchId: purchaseOrder.BranchId,
+                CreatedByEmployeeId: purchaseOrder.CreatedByEmployeeId,
+                PoNo: purchaseOrder.PoNo,
+                Status: purchaseOrder.Status,
+                ExpectedOn: purchaseOrder.ExpectedOn,
+                CurrencyCode: purchaseOrder.CurrencyCode,
+                Subtotal: purchaseOrder.Subtotal,
+                TaxTotal: purchaseOrder.TaxTotal,
+                AdditionalCosts: purchaseOrder.AdditionalCosts,
+                TotalAmount: purchaseOrder.TotalAmount,
+                PaidAmount: purchaseOrder.PaidAmount,
+                PaymentStatus: purchaseOrder.PaymentStatus,
+                CreatedByType: purchaseOrder.CreatedByType,
+                IdempotencyKey: purchaseOrder.IdempotencyKey,
+                OrderedAt: purchaseOrder.OrderedAt,
+                RowVersion: purchaseOrder.RowVersion,
+                CreatedAt: purchaseOrder.CreatedAt,
+                UpdatedAt: purchaseOrder.UpdatedAt,
+                Lines: purchaseOrder.Lines.OrderBy(line => line.PoLineId).Select(line => new BootstrapPurchaseOrderLineDto(
+                    line.PoLineId, line.OrganizationId, line.PurchaseOrderId, line.ProductId, line.ProductUomId,
+                    line.EnteredOrderedQty, line.ConversionSnapshot, line.OrderedQtyBase, line.ReceivedQtyBase,
+                    line.RejectedQtyBase, line.CancelledQtyBase, line.UnitCostEntered, line.UnitCostBase,
+                    line.DiscountAmount, line.TaxRateSnapshot, line.TaxAmount, line.LineTotal,
+                    line.AllocatedAdditionalCost, line.MinRemainingShelfDays)).ToArray()))
             .ToArray();
 
         var cursors = new SyncBootstrapCursorDto(
@@ -649,7 +719,11 @@ public sealed class SyncPullService : ISyncPullService
             SalesPayments: salesPayments,
             SalesReturns: salesReturns,
             SalesRefunds: salesRefunds,
-            InventoryTxns: inventoryTxns);
+            InventoryTxns: inventoryTxns,
+            Suppliers: suppliers,
+            PurchaseOrders: purchaseOrders,
+            SupplierPayments: supplierPayments,
+            VendorReturns: vendorReturns);
     }
 
     private static bool ShouldDeliverToBranch(OutboxEvent outboxEvent, Guid enrolledBranchId)

@@ -1,4 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
+using PharmacyERP.Application.Features.Purchasing.Services.Implementations;
+using PharmacyERP.Application.Features.Purchasing.Services.Interfaces;
 
 namespace PharmacyERP.Application.Extensions;
 
@@ -11,6 +13,9 @@ public static class PurchasingCatalogAndOrdersDependencyInjection
     public static IServiceCollection AddPurchasingCatalogAndOrdersApplicationServices(this IServiceCollection services)
     {
         ArgumentNullException.ThrowIfNull(services);
+        services.AddScoped<ISupplierService, SupplierService>();
+        services.AddScoped<ISupplierProductService, SupplierProductService>();
+        services.AddScoped<IPurchaseOrderService, PurchaseOrderService>();
         return services;
     }
 }

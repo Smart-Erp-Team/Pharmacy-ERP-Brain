@@ -32,6 +32,7 @@ public sealed class SyncRepositoriesTests
             modelBuilder.Entity<Organization>().Ignore(x => x.Address);
             modelBuilder.Entity<Branch>().Ignore(x => x.Address);
             modelBuilder.Entity<Employee>().Ignore(x => x.Address);
+            modelBuilder.Entity<Supplier>().Ignore(x => x.Address);
         }
     }
 

@@ -301,7 +301,8 @@ public sealed class Stage2ContractSchemaTests
          {
             "employees", "users", "user_branch_accesses", "categories", "products",
             "product_uoms", "reorder_rules", "locations", "inventory_batches", "stock_balances",
-            "sales_orders", "sales_invoices", "sales_payments", "sales_returns", "sales_refunds", "inventory_txns"
+            "sales_orders", "sales_invoices", "sales_payments", "sales_returns", "sales_refunds", "inventory_txns",
+            "suppliers", "purchase_orders", "supplier_payments", "vendor_returns"
         })
         {
             Assert.Equal(JsonValueKind.Array, bootstrapDoc.RootElement.GetProperty(name).ValueKind);

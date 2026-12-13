@@ -149,7 +149,7 @@ public sealed class Stage2ReturnReadAndCanonicalEndpointsTests : IClassFixture<S
         using var capabilitiesResponse = await client.GetAsync("/api/v1/canonical/capabilities");
         Assert.Equal(HttpStatusCode.OK, capabilitiesResponse.StatusCode);
         using var capabilities = JsonDocument.Parse(await capabilitiesResponse.Content.ReadAsStringAsync());
-        Assert.Equal(2, capabilities.RootElement.GetProperty("stage").GetInt32());
+        Assert.Equal(3, capabilities.RootElement.GetProperty("stage").GetInt32());
         Assert.Equal("BranchLocal", capabilities.RootElement.GetProperty("runtime_mode").GetString());
         Assert.Empty(capabilities.RootElement.GetProperty("supported_reads").EnumerateArray());
         Assert.Empty(capabilities.RootElement.GetProperty("supported_writes").EnumerateArray());
