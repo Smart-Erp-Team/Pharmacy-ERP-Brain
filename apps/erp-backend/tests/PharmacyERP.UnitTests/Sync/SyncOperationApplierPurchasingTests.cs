@@ -1,4 +1,5 @@
 using PharmacyERP.Application.Features.Integration.Interfaces;
+using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
 using PharmacyERP.Infrastructure.Persistence.Repositories.Integration;
 
 namespace PharmacyERP.UnitTests.Sync;
@@ -598,14 +599,15 @@ public sealed class SyncOperationApplierPurchasingTests
         PurchaseOrderStatus resultingStatus)
     {
         var txnId = Guid.NewGuid();
+        var unitCostBase = Math.Round(10m + (releasedCost / acceptedQty), 4, MidpointRounding.AwayFromZero);
         return new ReceivePurchaseOrderSyncPayloadV1(
             poId, harness.OrganizationId, harness.BranchId, "PO-1", resultingStatus, FixedDate, FixedNow, "INV-1",
-            [new SyncPurchaseReceiptLineDeltaFactV1(poLineId, productId, uomId, acceptedQty, 0m, releasedCost, 10m, locationId)],
+            [new SyncPurchaseReceiptLineDeltaFactV1(poLineId, productId, uomId, acceptedQty, 0m, releasedCost, unitCostBase, locationId)],
             new SyncInventoryTxnFactV1(
                 txnId, harness.OrganizationId, harness.BranchId, "RCV-1",
                 InventoryTransactionType.PURCHASE_RECEIPT, InventoryTransactionStatus.POSTED,
                 "PO_RECEIPT", null, "idem-rcv", harness.EmployeeId, null, null, null, FixedNow, FixedNow,
-                [new SyncInventoryTxnLineFactV1(Guid.NewGuid(), productId, locationId, batchId, batchNumber, new DateOnly(2026, 2, 1), expiry, uomId, acceptedQty, 1m, acceptedQty, 10m, PurchaseOrderLineId: poLineId)],
+                [new SyncInventoryTxnLineFactV1(Guid.NewGuid(), productId, locationId, batchId, batchNumber, new DateOnly(2026, 2, 1), expiry, uomId, acceptedQty, 1m, acceptedQty, unitCostBase, PurchaseOrderLineId: poLineId)],
                 PurchaseOrderId: poId, SupplierInvoiceNo: "INV-1"),
             BuildAudit(Guid.NewGuid(), harness.UserId, harness.EmployeeId, "PO_RECEIVED", "purchasing", "PURCHASE_ORDER", poId));
     }
@@ -690,6 +692,20 @@ public sealed class SyncOperationApplierPurchasingTests
             TxnRepo.Setup(r => r.AddAsync(It.IsAny<InventoryTxn>(), It.IsAny<CancellationToken>()))
                 .Callback<InventoryTxn, CancellationToken>((txn, _) => AddedTxn = txn)
                 .Returns(Task.CompletedTask);
+
+            PurchasingRepo.Setup(r => r.GetTupleReturnEligibilityForUpdateAsync(
+                    It.IsAny<Guid>(),
+                    It.IsAny<Guid>(),
+                    It.IsAny<IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync((
+                    Guid _,
+                    Guid _,
+                    IReadOnlyCollection<(Guid PoLineId, Guid BatchId, Guid LocationId)> keys,
+                    CancellationToken _) =>
+                    keys.Distinct().ToDictionary(
+                        key => key,
+                        _ => new TupleReturnEligibilityFact(1000m, 0m)));
 
             PurchasingRepo.Setup(r => r.AddVendorReturnAsync(It.IsAny<VendorReturn>(), It.IsAny<CancellationToken>()))
                 .Callback<VendorReturn, CancellationToken>((vr, _) => AddedVendorReturn = vr)

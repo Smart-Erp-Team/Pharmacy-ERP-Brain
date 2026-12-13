@@ -15,9 +15,15 @@ namespace PharmacyERP.Infrastructure.BackgroundServices.Sync;
 public sealed class BranchSyncApplier : IBranchSyncApplier
 {
     private static readonly ConcurrentDictionary<(Type EntityType, string PropertyName), PropertyInfo> PropertyCache = new();
-    private static readonly JsonSerializerOptions PurchasingPayloadJsonOptions = new()
+    private static readonly JsonSerializerOptions PurchasingSnakeCaseJsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
+        PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
+    };
+    private static readonly JsonSerializerOptions PurchasingPascalCaseJsonOptions = new()
+    {
+        PropertyNamingPolicy = null,
         PropertyNameCaseInsensitive = true,
         Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
     };
@@ -255,6 +261,9 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 || (snapshot.SalesOrders is { Count: > 0 })
                 || (snapshot.SalesInvoices is { Count: > 0 })
                 || (snapshot.SalesReturns is { Count: > 0 })
+                || (snapshot.PurchaseOrders is { Count: > 0 })
+                || (snapshot.SupplierPayments is { Count: > 0 })
+                || (snapshot.VendorReturns is { Count: > 0 })
                 || (snapshot.InventoryTxns is { Count: > 0 }))
             {
                 _logger.LogInformation(
@@ -1903,6 +1912,11 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
     {
         var supplierPayload = ExtractEntityPayload(payload, "supplier");
         var dto = TryDeserializePayload<BootstrapSupplierDto>(supplierPayload);
+        if (dto is null || dto.SupplierId == Guid.Empty)
+        {
+            dto = TryDeserializePayloadAlternate<BootstrapSupplierDto>(supplierPayload);
+        }
+
         if (dto is null || dto.SupplierId == Guid.Empty || dto.OrganizationId != organizationId || dto.Address is null)
         {
             return $"{eventType} has an incomplete or invalid supplier snapshot.";
@@ -1922,7 +1936,12 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
     {
         var purchaseOrderPayload = ExtractEntityPayload(payload, "purchase_order");
         var dto = TryDeserializePayload<BootstrapPurchaseOrderDto>(purchaseOrderPayload);
-        if (dto is null || dto.PurchaseOrderId == Guid.Empty || dto.OrganizationId != organizationId)
+        if (dto is null || dto.PurchaseOrderId == Guid.Empty)
+        {
+            dto = TryDeserializePayloadAlternate<BootstrapPurchaseOrderDto>(purchaseOrderPayload);
+        }
+
+        if (dto is null || dto.PurchaseOrderId == Guid.Empty || dto.OrganizationId != organizationId || string.IsNullOrWhiteSpace(dto.IdempotencyKey))
         {
             return $"{eventType} has an incomplete or invalid purchase-order snapshot.";
         }
@@ -1953,11 +1972,15 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return $"{eventType} is missing purchase-order payment state.";
         }
 
-        var purchaseOrder = await _dbContext.PurchaseOrders.FirstOrDefaultAsync(
-            candidate => candidate.OrganizationId == organizationId
-                && candidate.BranchId == branchId
-                && candidate.PurchaseOrderId == purchaseOrderId,
-            ct);
+        var purchaseOrder = _dbContext.PurchaseOrders.Local.FirstOrDefault(
+                candidate => candidate.OrganizationId == organizationId
+                    && candidate.BranchId == branchId
+                    && candidate.PurchaseOrderId == purchaseOrderId)
+            ?? await _dbContext.PurchaseOrders.FirstOrDefaultAsync(
+                candidate => candidate.OrganizationId == organizationId
+                    && candidate.BranchId == branchId
+                    && candidate.PurchaseOrderId == purchaseOrderId,
+                ct);
         if (purchaseOrder is null)
         {
             return $"{eventType} references an unknown purchase order and requires bootstrap refresh.";
@@ -1965,6 +1988,7 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
         SetProperty(purchaseOrder, nameof(PurchaseOrder.PaidAmount), paidAmount);
         SetProperty(purchaseOrder, nameof(PurchaseOrder.PaymentStatus), paymentStatus);
+        SetProperty(purchaseOrder, nameof(PurchaseOrder.RowVersion), purchaseOrder.RowVersion + 1L);
         SetProperty(purchaseOrder, nameof(PurchaseOrder.UpdatedAt), occurredAt);
         return null;
     }
@@ -1980,10 +2004,19 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return;
         }
 
+        var existingById = new Dictionary<Guid, Supplier>();
+        foreach (var trackedSupplier in _dbContext.Suppliers.Local.Where(supplier => supplier.OrganizationId == organizationId))
+        {
+            existingById.TryAdd(trackedSupplier.SupplierId, trackedSupplier);
+        }
+
         var existingSuppliers = await _dbContext.Suppliers
             .Where(supplier => supplier.OrganizationId == organizationId)
             .ToListAsync(ct);
-        var existingById = existingSuppliers.ToDictionary(supplier => supplier.SupplierId);
+        foreach (var persistedSupplier in existingSuppliers)
+        {
+            existingById.TryAdd(persistedSupplier.SupplierId, persistedSupplier);
+        }
 
         foreach (var dto in suppliers)
         {
@@ -2011,7 +2044,10 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             SetProperty(supplier, nameof(Supplier.Address), dto.Address.ToValueObject());
             SetProperty(supplier, nameof(Supplier.DefaultLeadTimeDays), dto.DefaultLeadTimeDays);
             SetProperty(supplier, nameof(Supplier.IsActive), dto.IsActive);
-            SetProperty(supplier, nameof(Supplier.RowVersion), dto.RowVersion);
+            long nextRowVersion = supplier.RowVersion > 0
+                ? Math.Max(supplier.RowVersion + 1L, dto.RowVersion)
+                : dto.RowVersion;
+            SetProperty(supplier, nameof(Supplier.RowVersion), nextRowVersion);
             SetProperty(supplier, nameof(Supplier.UpdatedAt), timestamp);
         }
     }
@@ -2028,12 +2064,22 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             return;
         }
 
+        var existingById = new Dictionary<Guid, PurchaseOrder>();
+        foreach (var trackedOrder in _dbContext.PurchaseOrders.Local.Where(purchaseOrder =>
+            purchaseOrder.OrganizationId == organizationId && purchaseOrder.BranchId == branchId))
+        {
+            existingById.TryAdd(trackedOrder.PurchaseOrderId, trackedOrder);
+        }
+
         var existingPurchaseOrders = await _dbContext.PurchaseOrders
             .Include(purchaseOrder => purchaseOrder.Lines)
             .Where(purchaseOrder => purchaseOrder.OrganizationId == organizationId
                 && purchaseOrder.BranchId == branchId)
             .ToListAsync(ct);
-        var existingById = existingPurchaseOrders.ToDictionary(purchaseOrder => purchaseOrder.PurchaseOrderId);
+        foreach (var persistedOrder in existingPurchaseOrders)
+        {
+            existingById.TryAdd(persistedOrder.PurchaseOrderId, persistedOrder);
+        }
 
         foreach (var dto in purchaseOrders)
         {
@@ -2068,16 +2114,48 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
             SetProperty(purchaseOrder, nameof(PurchaseOrder.PaymentStatus), dto.PaymentStatus);
             SetProperty(purchaseOrder, nameof(PurchaseOrder.CreatedByType), dto.CreatedByType);
             SetProperty(purchaseOrder, nameof(PurchaseOrder.IdempotencyKey), dto.IdempotencyKey);
-            if (dto.OrderedAt.HasValue)
-            {
-                SetProperty(purchaseOrder, nameof(PurchaseOrder.OrderedAt), dto.OrderedAt);
-            }
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.OrderedAt), dto.OrderedAt);
 
-            SetProperty(purchaseOrder, nameof(PurchaseOrder.RowVersion), dto.RowVersion);
+            long nextRowVersion = purchaseOrder.RowVersion > 0
+                ? Math.Max(purchaseOrder.RowVersion + 1L, dto.RowVersion)
+                : dto.RowVersion;
+            SetProperty(purchaseOrder, nameof(PurchaseOrder.RowVersion), nextRowVersion);
             SetProperty(purchaseOrder, nameof(PurchaseOrder.UpdatedAt), timestamp);
 
-            var existingLines = purchaseOrder.Lines.ToDictionary(line => line.PoLineId);
-            foreach (var lineDto in dto.Lines ?? Array.Empty<BootstrapPurchaseOrderLineDto>())
+            var incomingLines = dto.Lines ?? Array.Empty<BootstrapPurchaseOrderLineDto>();
+            var incomingLineIds = incomingLines
+                .Where(lineDto => lineDto.OrganizationId == organizationId
+                    && lineDto.PurchaseOrderId == dto.PurchaseOrderId
+                    && lineDto.PoLineId != Guid.Empty)
+                .Select(lineDto => lineDto.PoLineId)
+                .ToHashSet();
+
+            var existingLines = new Dictionary<Guid, PurchaseOrderLine>();
+            foreach (var trackedLine in _dbContext.PurchaseOrderLines.Local.Where(line =>
+                line.OrganizationId == organizationId && line.PurchaseOrderId == dto.PurchaseOrderId))
+            {
+                existingLines.TryAdd(trackedLine.PoLineId, trackedLine);
+            }
+
+            if (purchaseOrder.Lines is not null)
+            {
+                foreach (var navLine in purchaseOrder.Lines)
+                {
+                    existingLines.TryAdd(navLine.PoLineId, navLine);
+                }
+            }
+
+            // Prune orphan local lines removed during Cloud DRAFT edits (or any unreceived line absent from Cloud snapshot)
+            // so deleted DRAFT lines cannot cause FACT_PARITY_MISMATCH on subsequent receive/cancel-remaining.
+            foreach (var orphanLine in existingLines.Values
+                .Where(existingLine => !incomingLineIds.Contains(existingLine.PoLineId)
+                    && (dto.Status == PurchaseOrderStatus.DRAFT || existingLine.ReceivedQtyBase == 0m))
+                .ToList())
+            {
+                _dbContext.PurchaseOrderLines.Remove(orphanLine);
+                existingLines.Remove(orphanLine.PoLineId);
+            }
+            foreach (var lineDto in incomingLines)
             {
                 if (lineDto.OrganizationId != organizationId
                     || lineDto.PurchaseOrderId != dto.PurchaseOrderId
@@ -2151,12 +2229,11 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
                 SetProperty(entity, nameof(VendorReturn.Status), VendorReturnStatus.DRAFT);
                 await _dbContext.VendorReturns.AddAsync(entity, ct);
             }
-            foreach (var lineDto in dto.Lines)
+            foreach (var lineDto in dto.Lines ?? Array.Empty<BootstrapVendorReturnLineDto>())
             {
                 if (entity.Lines.Any(line => line.VendorReturnLineId == lineDto.VendorReturnLineId)) continue;
                 var line = CreateUninitializedEntity<VendorReturnLine>();
                 foreach (var property in new[] { nameof(VendorReturnLine.VendorReturnLineId), nameof(VendorReturnLine.OrganizationId), nameof(VendorReturnLine.VendorReturnId), nameof(VendorReturnLine.BranchId), nameof(VendorReturnLine.PurchaseOrderLineId), nameof(VendorReturnLine.ProductId), nameof(VendorReturnLine.BatchId), nameof(VendorReturnLine.LocationId), nameof(VendorReturnLine.QuantityBase), nameof(VendorReturnLine.UnitCostSnapshot), nameof(VendorReturnLine.ReasonCode) }) SetProperty(line, property, typeof(BootstrapVendorReturnLineDto).GetProperty(property)!.GetValue(lineDto));
-                entity.Lines.ToList();
                 await _dbContext.VendorReturnLines.AddAsync(line, ct);
             }
             finalize.Add((entity, dto.Status, dto.PostedAt));
@@ -2173,14 +2250,50 @@ public sealed class BranchSyncApplier : IBranchSyncApplier
 
     private static TPayload? TryDeserializePayload<TPayload>(JsonElement payload) where TPayload : class
     {
+        var primaryOptions = HasUnderscorePropertyName(payload)
+            ? PurchasingSnakeCaseJsonOptions
+            : PurchasingPascalCaseJsonOptions;
+
+        return TryDeserializeWithOptions<TPayload>(payload, primaryOptions);
+    }
+
+    private static TPayload? TryDeserializePayloadAlternate<TPayload>(JsonElement payload) where TPayload : class
+    {
+        var alternateOptions = HasUnderscorePropertyName(payload)
+            ? PurchasingPascalCaseJsonOptions
+            : PurchasingSnakeCaseJsonOptions;
+
+        return TryDeserializeWithOptions<TPayload>(payload, alternateOptions);
+    }
+
+    private static TPayload? TryDeserializeWithOptions<TPayload>(JsonElement payload, JsonSerializerOptions options) where TPayload : class
+    {
         try
         {
-            return payload.Deserialize<TPayload>(PurchasingPayloadJsonOptions);
+            return payload.Deserialize<TPayload>(options);
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    private static bool HasUnderscorePropertyName(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        foreach (var property in element.EnumerateObject())
+        {
+            if (property.Name.Contains('_', StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private async Task<string?> ApplyCategoryChangeAsync(

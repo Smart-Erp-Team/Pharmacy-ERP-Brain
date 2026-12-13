@@ -179,12 +179,35 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         => RunSyncCycleAsync(ignoreWorkerEnabledFlag: false, ct);
 
     /// <summary>
+    /// Serializes a node-lifecycle operation (<c>activate</c> / <c>reset</c>) under <see cref="_cycleLock"/>
+    /// so background sync cycles and concurrent lifecycle requests never interleave with state-file or
+    /// database purge mutations.
+    /// </summary>
+    public async Task<T> ExecuteWithLifecycleLockAsync<T>(
+        Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<T>> operation,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(operation);
+
+        await _cycleLock.WaitAsync(ct);
+        try
+        {
+            var handle = new LifecycleLockHandle(this);
+            return await operation(handle, ct);
+        }
+        finally
+        {
+            _cycleLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Executes one full synchronization cycle, optionally bypassing <see cref="BranchSyncWorkerOptions.WorkerEnabled"/>
     /// for explicit operator-triggered <c>POST /api/v1/local-node/sync-now</c> requests.
     /// </summary>
     public async Task<BranchSyncCycleOutcome> RunSyncCycleAsync(bool ignoreWorkerEnabledFlag, CancellationToken ct = default)
     {
-        if (!TryValidateConfiguration(out var branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: true))
+        if (!TryValidateConfiguration(out _, ignoreWorkerEnabledFlag, emitDiagnosticLogs: true))
         {
             return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
         }
@@ -192,51 +215,68 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
         await _cycleLock.WaitAsync(ct);
         try
         {
-            if (!TryValidateConfiguration(out branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: false))
-            {
-                return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
-            }
-
-            var (organizationId, initialBootstrapApplied, discoveryTransientFailure) =
-                await DiscoverOrBootstrapOrganizationAsync(branchId, ct);
-
-            if (discoveryTransientFailure)
-            {
-                return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true);
-            }
-
-            if (!organizationId.HasValue)
-            {
-                return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false);
-            }
-
-            var pushResult = await ExecutePushCycleAsync(organizationId.Value, branchId, ct);
-            if (pushResult.HadTransientFailure)
-            {
-                // Cloud is currently unreachable or returning 5xx/429; skip pull in this cycle and back off.
-                return new BranchSyncCycleOutcome(
-                    Executed: true,
-                    SyncedOperationsCount: pushResult.SyncedOperationsCount,
-                    ConflictHalted: pushResult.ConflictHalted,
-                    PullPagesApplied: 0,
-                    BootstrapApplied: initialBootstrapApplied,
-                    HadTransientFailure: true);
-            }
-
-            var pullResult = await ExecutePullCycleAsync(organizationId.Value, branchId, ct);
-
-            return new BranchSyncCycleOutcome(
-                Executed: true,
-                SyncedOperationsCount: pushResult.SyncedOperationsCount,
-                ConflictHalted: pushResult.ConflictHalted,
-                PullPagesApplied: pullResult.PullPagesApplied,
-                BootstrapApplied: initialBootstrapApplied || pullResult.BootstrapApplied,
-                HadTransientFailure: pullResult.HadTransientFailure);
+            return await RunSyncCycleCoreAsync(ignoreWorkerEnabledFlag, ct);
         }
         finally
         {
             _cycleLock.Release();
         }
+    }
+
+    private async Task<BranchSyncCycleOutcome> RunSyncCycleCoreAsync(bool ignoreWorkerEnabledFlag, CancellationToken ct)
+    {
+        if (!TryValidateConfiguration(out var branchId, ignoreWorkerEnabledFlag, emitDiagnosticLogs: false))
+        {
+            return new BranchSyncCycleOutcome(false, 0, _haltedConflictOperationId.HasValue, 0, false, false);
+        }
+
+        var (organizationId, initialBootstrapApplied, discoveryTransientFailure) =
+            await DiscoverOrBootstrapOrganizationAsync(branchId, ct);
+
+        if (discoveryTransientFailure)
+        {
+            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, false, true);
+        }
+
+        if (!organizationId.HasValue)
+        {
+            return new BranchSyncCycleOutcome(true, 0, _haltedConflictOperationId.HasValue, 0, initialBootstrapApplied, false);
+        }
+
+        var pushResult = await ExecutePushCycleAsync(organizationId.Value, branchId, ct);
+        if (pushResult.HadTransientFailure)
+        {
+            // Cloud is currently unreachable or returning 5xx/429; skip pull in this cycle and back off.
+            return new BranchSyncCycleOutcome(
+                Executed: true,
+                SyncedOperationsCount: pushResult.SyncedOperationsCount,
+                ConflictHalted: pushResult.ConflictHalted,
+                PullPagesApplied: 0,
+                BootstrapApplied: initialBootstrapApplied,
+                HadTransientFailure: true);
+        }
+
+        var pullResult = await ExecutePullCycleAsync(organizationId.Value, branchId, ct);
+
+        return new BranchSyncCycleOutcome(
+            Executed: true,
+            SyncedOperationsCount: pushResult.SyncedOperationsCount,
+            ConflictHalted: pushResult.ConflictHalted,
+            PullPagesApplied: pullResult.PullPagesApplied,
+            BootstrapApplied: initialBootstrapApplied || pullResult.BootstrapApplied,
+            HadTransientFailure: pullResult.HadTransientFailure);
+    }
+
+    private sealed class LifecycleLockHandle(BranchSyncBackgroundWorker worker) : IBranchSyncLifecycleLockHandle
+    {
+        public Task<BranchSyncCycleOutcome> RunSyncCycleNowAsync(CancellationToken ct = default)
+            => worker.RunSyncCycleCoreAsync(ignoreWorkerEnabledFlag: true, ct);
+
+        public void NotifyEnrollmentChanged()
+            => worker.NotifyEnrollmentChanged();
+
+        public void ResetInMemoryState()
+            => worker.ResetInMemoryState();
     }
 
     /// <summary>

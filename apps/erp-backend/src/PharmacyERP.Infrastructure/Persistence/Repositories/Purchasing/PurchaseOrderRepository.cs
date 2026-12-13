@@ -28,8 +28,12 @@ public sealed class PurchaseOrderRepository : IPurchaseOrderRepository
         Guid[] uomIds = order.Lines.Select(x => x.ProductUomId).Distinct().ToArray();
         var products = await _context.Products.AsNoTracking().Where(x => x.OrganizationId == organizationId && productIds.Contains(x.ProductId)).ToDictionaryAsync(x => x.ProductId, ct);
         var uoms = await _context.ProductUoms.AsNoTracking().Where(x => x.OrganizationId == organizationId && uomIds.Contains(x.ProductUomId)).ToDictionaryAsync(x => x.ProductUomId, ct);
-        var priceUoms = await _context.ProductUoms.AsNoTracking().Where(x => x.OrganizationId == organizationId && productIds.Contains(x.ProductId)
-            && x.IsActive && x.IsSellable && x.IsBase && x.SaleUnitPrice.HasValue).ToListAsync(ct);
+        var priceUomsByProduct = (await _context.ProductUoms.AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && productIds.Contains(x.ProductId)
+                && x.IsActive && x.IsSellable && x.SaleUnitPrice.HasValue && x.ConversionToBase > 0m)
+            .ToListAsync(ct))
+            .GroupBy(x => x.ProductId)
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<ProductUom>)group.ToList());
         var returnedByLine = await GetReturnedAmountsByLineAsync(organizationId, order.Lines.Select(x => x.PoLineId).ToArray(), ct);
         decimal returned = returnedByLine.Values.Sum();
         var financial = PurchaseOrderFinancialCalculator.Compute(order, returned);
@@ -37,7 +41,9 @@ public sealed class PurchaseOrderRepository : IPurchaseOrderRepository
         {
             products.TryGetValue(line.ProductId, out var product);
             uoms.TryGetValue(line.ProductUomId, out var uom);
-            decimal? selling = priceUoms.Where(x => x.ProductId == line.ProductId).Select(x => (decimal?)(x.SaleUnitPrice!.Value / x.ConversionToBase)).FirstOrDefault();
+            decimal? selling = priceUomsByProduct.TryGetValue(line.ProductId, out var productPriceUoms)
+                ? PurchasingPricingHelper.ResolveCurrentSellingPriceBase(productPriceUoms)
+                : null;
             return new PurchaseOrderLineDto(line.PoLineId, line.ProductId, product?.Sku ?? string.Empty, product?.Name ?? string.Empty,
                 line.ProductUomId, uom?.UomCode ?? string.Empty, line.EnteredOrderedQty, line.ConversionSnapshot, line.OrderedQtyBase,
                 line.ReceivedQtyBase, line.RejectedQtyBase, line.CancelledQtyBase, line.GetRemainingQtyBase(), line.UnitCostEntered,

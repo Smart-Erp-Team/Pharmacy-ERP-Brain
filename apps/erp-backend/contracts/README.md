@@ -141,7 +141,7 @@ All 18 resource-creation `POST` endpoints (`13` Stage 1+2 + `5` Stage 3) return 
 - **Unpaginated ERP List Endpoint (Live Quirk):**
   - `GET /api/v1/products/{id}/uoms` returns raw `ProductUomDto[]` (defaults `include_inactive=false`). All other ERP list endpoints — including `GET /api/v1/inventory/balances` — return `PagedResult<T>`.
 - **Canonical Lists (Unified Stage 2 Protocol):**
-  - All 5 canonical read endpoints (`GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`) return `PagedResult<T>` (`limit` default `100`, clamped `1..1000`) and use opaque unpadded Base64Url `CanonicalOutboxCursor` (`m: "ks"` keyset initial scan handing off to `m: "seq"` durable `OUTBOX_EVENT.event_sequence` tailing).
+  - All 7 canonical read endpoints (`GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `/suppliers`, `/purchase-orders`) return `PagedResult<T>` (`limit` default `100`, clamped `1..1000`) and use opaque unpadded Base64Url `CanonicalOutboxCursor` (`m: "ks"` keyset initial scan handing off to `m: "seq"` durable `OUTBOX_EVENT.event_sequence` tailing).
 
 ---
 
@@ -227,7 +227,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | `GET /api/v1/sales-orders*`, `GET /api/v1/sales-invoices*`, `GET /api/v1/sales-returns*` | Allowed | Allowed |
 | `POST/PUT/PATCH/DELETE /api/v1/sales-orders*`, `POST/PUT/PATCH/DELETE /api/v1/sales-returns*` | **`404 NOT_FOUND`** | Allowed |
 | `GET/POST/PUT/PATCH/DELETE /api/v1/sync/*` | Allowed | **`404 NOT_FOUND`** |
-| `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `/sync-now`, `/reset` *(Dev-only)* | **`404 NOT_FOUND`** | Allowed |
+| `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `/sync-now`, `/reset` | **`404 NOT_FOUND`** | Allowed |
 | `GET /api/v1/canonical/products`, `/inventory`, `/sales`, `/orders`, `/returns`, `/suppliers`, `/purchase-orders`, canonical configuration writes, `POST /api/v1/canonical/purchase-orders/drafts` | Allowed | **`404 NOT_FOUND`** |
 | `GET /api/v1/supplier-payments` and `GET /api/v1/supplier-payments/{id}` | Allowed | Allowed |
 | `POST /api/v1/supplier-payments` | Allowed | **`404 NOT_FOUND`** |
@@ -324,7 +324,7 @@ Enforced at the HTTP pipeline edge by `RuntimeModeGuardMiddleware` **before auth
 | 67 | LocalNode | `GET /api/v1/local-node/status` | Public (`[AllowAnonymous]`) | **BranchLocal** | None | `200` `LocalNodeStatusDto` | `404` |
 | 68 | LocalNode | `POST /api/v1/local-node/activate` | Public (`[AllowAnonymous]`) | **BranchLocal** | None | `200` `ActivateLocalNodeResponse` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 69 | LocalNode | `POST /api/v1/local-node/sync-now` | `Admin,Pharmacist` + enrolled branch | **BranchLocal** | None | `200` `LocalNodeSyncNowResponse` | `401`, `403`, `404`, `409` |
-| 70 | LocalNode | `POST /api/v1/local-node/reset` | Public (`Development`-only) | **BranchLocal** | None | `200` `LocalNodeResetResponse` | `404` |
+| 70 | LocalNode | `POST /api/v1/local-node/reset` | `AdminOnly` (`Admin` + enrolled branch) | **BranchLocal** | None | `200` `LocalNodeResetResponse` | `401`, `403`, `404`, `409` |
 | 71 | Supplier Payments | `GET /api/v1/supplier-payments` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `PagedResult<SupplierPaymentDto>` | `401`, `403`, `404`, `422` |
 | 72 | Supplier Payments | `POST /api/v1/supplier-payments` | `PurchasingAdminAccess` (`Admin`) + branch | Cloud | Header/Body | `201` `SupplierPaymentDto` + `Location` | `400`, `401`, `403`, `404`, `409`, `422` |
 | 73 | Supplier Payments | `GET /api/v1/supplier-payments/{id}` | `PurchasingReadAccess` (`Admin,Pharmacist`) + branch | Both | None | `200` `SupplierPaymentDto` | `401`, `403`, `404` |
@@ -901,7 +901,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 #### 68. `POST /api/v1/local-node/activate`
 - **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`).
 - **Request (`ActivateLocalNodeRequest`):** `token` (`string`, required), `cloud_base_url` (`string?`, optional HTTP/HTTPS URL defaulting to `Sync:CloudBaseUrl`).
-- **Response (`200 OK`):** `ActivateLocalNodeResponse` (`organization_id`, `organization_code`, `branch_id`, `branch_code`, `branch_name`, `cloud_base_url`, `credential_expires_at`, `bootstrap_applied`, `synced_at`, `employees_synced`, `users_synced`, `categories_synced`, `products_synced`, `product_uoms_synced`, `locations_synced`, `reorder_rules_synced`).
+- **Response (`200 OK`):** `ActivateLocalNodeResponse` (`organization_id`, `organization_code`, `branch_id`, `branch_code`, `branch_name`, `cloud_base_url`, `credential_expires_at`, `bootstrap_applied`, `synced_at`, `employees_synced`, `users_synced`, `categories_synced`, `products_synced`, `product_uoms_synced`, `locations_synced`, `reorder_rules_synced`, `inventory_batches_synced`, `stock_balances_synced`, `sales_orders_synced`, `sales_invoices_synced`, `sales_payments_synced`, `sales_returns_synced`, `sales_refunds_synced`, `inventory_txns_synced`).
 - **Errors:** `400`, `401`, `403`, `404`, `409 CONFLICT` (Cloud unreachable / already enrolled), `422`.
 
 #### 69. `POST /api/v1/local-node/sync-now`
@@ -910,9 +910,9 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404`, `409 CONFLICT` (node not enrolled).
 
 #### 70. `POST /api/v1/local-node/reset`
-- **Auth:** Public (`[AllowAnonymous]`). **Runtime:** **`BranchLocal` + `Development` environment only** (`404 NOT_FOUND` on `Cloud` or outside `Development`).
-- **Response (`200 OK`):** `LocalNodeResetResponse` (`reset: true`, `is_enrolled: false`, `message`).
-- **Errors:** `404 NOT_FOUND`.
+- **Auth:** `AdminOnly` (`Admin` + enrolled branch access; `Pharmacist` and `Cashier` receive `403 FORBIDDEN`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`; production-enabled). Auto-drains pending `SYNC_OUTBOX` operations before atomically purging local branch tables and clearing node enrollment state.
+- **Response (`200 OK`):** `LocalNodeResetResponse` (`reset: true`, `is_enrolled`, `message`, `synced_operations_count`, `local_data_cleared: true`).
+- **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `409 CONFLICT` (unsynced `SYNC_OUTBOX` operations remain or Cloud unreachable).
 
 ---
 

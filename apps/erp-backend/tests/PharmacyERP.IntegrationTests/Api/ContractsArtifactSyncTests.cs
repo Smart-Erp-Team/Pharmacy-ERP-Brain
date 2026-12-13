@@ -633,6 +633,27 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 var erpLocationSchema = opErp["responses"]?["201"]?["headers"]?["Location"]?["schema"]?["type"]?.GetValue<string>();
                 Assert.Equal("string", erpLocationSchema);
             }
+
+            // Responses key-set and requestBody parity (S3A-011).
+            var responsesErp = opErp["responses"]!.AsObject();
+            Assert.Equal(
+                responsesV1.Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal),
+                responsesErp.Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal));
+
+            var hasRequestBodyV1 = opV1["requestBody"] is JsonObject;
+            var hasRequestBodyErp = opErp["requestBody"] is JsonObject;
+            Assert.True(
+                hasRequestBodyV1 == hasRequestBodyErp,
+                $"requestBody presence mismatch on {method} {path}: v1={hasRequestBodyV1}, erp={hasRequestBodyErp}");
+
+            if (hasRequestBodyV1 && hasRequestBodyErp)
+            {
+                var bodyReqV1 = opV1["requestBody"]!["required"]?.GetValue<bool>() ?? false;
+                var bodyReqErp = opErp["requestBody"]!["required"]?.GetValue<bool>() ?? false;
+                Assert.True(
+                    bodyReqV1 == bodyReqErp,
+                    $"requestBody.required mismatch on {method} {path}: v1={bodyReqV1}, erp={bodyReqErp}");
+            }
         }
 
         Assert.Equal(48, stage1Count);

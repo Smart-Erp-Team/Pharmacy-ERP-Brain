@@ -1,5 +1,6 @@
 using PharmacyERP.Application.Common.DTOs;
 using PharmacyERP.Application.Features.Purchasing.DTOs;
+using PharmacyERP.Application.Features.Sync.DTOs;
 using PharmacyERP.Domain.Enums;
 
 namespace PharmacyERP.UnitTests.Purchasing;
@@ -25,9 +26,15 @@ public sealed class PurchaseOrderLifecycleServiceTests
         var eventPayload = fixture.Outbox.Invocations
             .Where(invocation => invocation.Arguments[0] as string == "purchasing.po.ordered")
             .Select(invocation => invocation.Arguments[2]).Single();
-        var snapshot = Assert.IsType<PurchaseOrderDto>(eventPayload);
+        var snapshot = Assert.IsType<BootstrapPurchaseOrderDto>(eventPayload);
         Assert.Equal(ordered.Value.PurchaseOrderId, snapshot.PurchaseOrderId);
+        Assert.Equal(fixture.InsertedOrder.IdempotencyKey, snapshot.IdempotencyKey);
         Assert.NotEmpty(snapshot.Lines);
+        Assert.All(snapshot.Lines, line =>
+        {
+            Assert.Equal(snapshot.OrganizationId, line.OrganizationId);
+            Assert.Equal(snapshot.PurchaseOrderId, line.PurchaseOrderId);
+        });
         Assert.Equal(snapshot.Lines.Count, snapshot.Lines.Select(line => line.PoLineId).Distinct().Count());
         fixture.SupplierProducts.Verify(repository => repository.UpsertLastPurchasedCostsAsync(
             It.IsAny<Guid>(), It.IsAny<Guid>(), It.Is<IReadOnlyList<(Guid ProductId, Guid ProductUomId, decimal UnitCostEntered)>>(lines => lines.Count == 1),

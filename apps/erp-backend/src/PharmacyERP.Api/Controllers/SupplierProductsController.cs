@@ -39,7 +39,6 @@ public sealed class SupplierProductsController : ControllerBase
 
     [HttpDelete("suppliers/{id:guid}/products/{productId:guid}")]
     [Authorize(Policy = AuthorizationPolicyNames.PurchasingAdminAccess)]
-    [AllowHeaderIdempotencyKey]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]

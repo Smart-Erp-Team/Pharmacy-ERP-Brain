@@ -1,11 +1,14 @@
 using PharmacyERP.Application.Common.Constants;
 using PharmacyERP.Application.Common.DTOs;
+using PharmacyERP.Application.Common.Extensions;
 using PharmacyERP.Application.Features.Catalog.Interfaces;
 using PharmacyERP.Application.Features.Identity.Interfaces;
 using PharmacyERP.Application.Features.Purchasing.DTOs;
 using PharmacyERP.Application.Features.Purchasing.Repositories.Interfaces;
 using PharmacyERP.Application.Features.Purchasing.Services.Interfaces;
+using PharmacyERP.Application.Features.Purchasing.Utilities;
 using PharmacyERP.Application.Features.Purchasing.Validators;
+using PharmacyERP.Application.Features.Sync.DTOs;
 using PharmacyERP.Domain.Entities.Catalog;
 using PharmacyERP.Domain.Entities.Purchasing;
 using PharmacyERP.Domain.Enums;
@@ -107,7 +110,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                 ?? throw new InvalidOperationException("Purchase order could not be reloaded after draft creation.");
             await _audit.LogAsync("PO_CREATED", "purchasing", "PURCHASE_ORDER", order.PurchaseOrderId, null, dto,
                 branchId: order.BranchId, ct: ct);
-            await _outbox.EnqueueAsync("purchasing.po.created", order.BranchId, dto, ct: ct);
+            await _outbox.EnqueueAsync("purchasing.po.created", order.BranchId, MapBootstrapOutboxSnapshot(order), ct: ct);
             await _idempotency.PersistResponseAsync(CreateScope, key, request.BranchId, normalized, dto, ct);
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<PurchaseOrderDto>.Success(dto);
@@ -165,7 +168,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                 ?? throw new InvalidOperationException("Purchase order could not be reloaded after draft update.");
             await _audit.LogAsync("PO_UPDATED", "purchasing", "PURCHASE_ORDER", order.PurchaseOrderId, before, dto,
                 branchId: order.BranchId, ct: ct);
-            await _outbox.EnqueueAsync("purchasing.po.updated", order.BranchId, dto, ct: ct);
+            await _outbox.EnqueueAsync("purchasing.po.updated", order.BranchId, MapBootstrapOutboxSnapshot(order), ct: ct);
             await _idempotency.PersistResponseAsync(UpdateScope, key, order.BranchId, payload, dto, ct);
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<PurchaseOrderDto>.Success(dto);
@@ -304,7 +307,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
                     ?? throw new InvalidOperationException("Purchase order could not be reloaded after cancellation.");
                 await _audit.LogAsync("PO_CANCELLED", "purchasing", "PURCHASE_ORDER", order.PurchaseOrderId,
                     before, new { PurchaseOrder = dto, ReasonCode = reasonCode, Note = request.Note }, branchId: order.BranchId, ct: token);
-                await _outbox.EnqueueAsync("purchasing.po.cancelled", order.BranchId, dto, ct: token);
+                await _outbox.EnqueueAsync("purchasing.po.cancelled", order.BranchId, MapBootstrapOutboxSnapshot(order), ct: token);
                 await _idempotency.PersistResponseAsync(CancelScope, key, order.BranchId, payload, dto, token);
                 await _unitOfWork.CommitTransactionAsync(token);
                 return Result<PurchaseOrderDto>.Success(dto);
@@ -361,7 +364,7 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
             ?? throw new InvalidOperationException("Purchase order could not be reloaded after lifecycle transition.");
         await _audit.LogAsync(auditAction, "purchasing", "PURCHASE_ORDER", order.PurchaseOrderId,
             before, dto, branchId: order.BranchId, ct: ct);
-        await _outbox.EnqueueAsync(outboxEvent, order.BranchId, dto, ct: ct);
+        await _outbox.EnqueueAsync(outboxEvent, order.BranchId, MapBootstrapOutboxSnapshot(order), ct: ct);
         string scope = auditAction == "PO_APPROVED" ? ApproveScope : OrderScope;
         await _idempotency.PersistResponseAsync(scope, key, order.BranchId, payload, dto, ct);
         await _unitOfWork.CommitTransactionAsync(ct);
@@ -419,12 +422,8 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
         foreach (Guid productId in dto.Lines.Select(line => line.ProductId).Distinct())
         {
             var product = await _products.GetByIdWithUomsReadOnlyAsync(organizationId, productId, ct);
-            var activeUoms = (product?.Uoms ?? Array.Empty<ProductUom>()).Where(uom => uom.IsActive).ToArray();
-            var baseUom = activeUoms.FirstOrDefault(uom => uom.IsBase && uom.SaleUnitPrice.HasValue);
-            var sellingUom = baseUom ?? activeUoms.Where(uom => uom.IsSellable && uom.SaleUnitPrice.HasValue)
-                .OrderBy(uom => uom.ProductUomId).FirstOrDefault();
-            prices[productId] = sellingUom is null ? null : Math.Round(
-                sellingUom.SaleUnitPrice!.Value / sellingUom.ConversionToBase, 4, MidpointRounding.AwayFromZero);
+            prices[productId] = PurchasingPricingHelper.ResolveCurrentSellingPriceBase(
+                product?.Uoms ?? Array.Empty<ProductUom>());
         }
         var lines = dto.Lines.Select(line =>
         {
@@ -477,13 +476,69 @@ public sealed class PurchaseOrderService : IPurchaseOrderService
 
     private IReadOnlyCollection<Guid>? ResolveAllowedBranches()
     {
-        if (string.Equals(_user.BranchScope, "ASSIGNED", StringComparison.OrdinalIgnoreCase)) return _user.AuthorizedBranchIds;
-        if (_runtime.CurrentMode == ErpRuntimeMode.BranchLocal)
-            return _runtime.EnrolledBranchId.HasValue && _runtime.EnrolledBranchId.Value != Guid.Empty
-                ? [_runtime.EnrolledBranchId.Value]
-                : Array.Empty<Guid>();
-        return null;
+        IReadOnlyCollection<Guid>? allowed = _user.GetAllowedOperationalBranchIds();
+        if (_runtime.CurrentMode != ErpRuntimeMode.BranchLocal)
+        {
+            return allowed;
+        }
+
+        if (!_runtime.EnrolledBranchId.HasValue || _runtime.EnrolledBranchId.Value == Guid.Empty)
+        {
+            return Array.Empty<Guid>();
+        }
+
+        Guid enrolledBranchId = _runtime.EnrolledBranchId.Value;
+        return allowed is null || allowed.Contains(enrolledBranchId)
+            ? [enrolledBranchId]
+            : Array.Empty<Guid>();
     }
+
+    private static BootstrapPurchaseOrderDto MapBootstrapOutboxSnapshot(PurchaseOrder order)
+        => new(
+            PurchaseOrderId: order.PurchaseOrderId,
+            OrganizationId: order.OrganizationId,
+            SupplierId: order.SupplierId,
+            BranchId: order.BranchId,
+            CreatedByEmployeeId: order.CreatedByEmployeeId,
+            PoNo: order.PoNo,
+            Status: order.Status,
+            ExpectedOn: order.ExpectedOn,
+            CurrencyCode: order.CurrencyCode,
+            Subtotal: order.Subtotal,
+            TaxTotal: order.TaxTotal,
+            AdditionalCosts: order.AdditionalCosts,
+            TotalAmount: order.TotalAmount,
+            PaidAmount: order.PaidAmount,
+            PaymentStatus: order.PaymentStatus,
+            CreatedByType: order.CreatedByType,
+            IdempotencyKey: order.IdempotencyKey,
+            OrderedAt: order.OrderedAt,
+            RowVersion: order.RowVersion,
+            CreatedAt: order.CreatedAt,
+            UpdatedAt: order.UpdatedAt,
+            Lines: order.Lines
+                .OrderBy(line => line.PoLineId)
+                .Select(line => new BootstrapPurchaseOrderLineDto(
+                    PoLineId: line.PoLineId,
+                    OrganizationId: line.OrganizationId,
+                    PurchaseOrderId: line.PurchaseOrderId,
+                    ProductId: line.ProductId,
+                    ProductUomId: line.ProductUomId,
+                    EnteredOrderedQty: line.EnteredOrderedQty,
+                    ConversionSnapshot: line.ConversionSnapshot,
+                    OrderedQtyBase: line.OrderedQtyBase,
+                    ReceivedQtyBase: line.ReceivedQtyBase,
+                    RejectedQtyBase: line.RejectedQtyBase,
+                    CancelledQtyBase: line.CancelledQtyBase,
+                    UnitCostEntered: line.UnitCostEntered,
+                    UnitCostBase: line.UnitCostBase,
+                    DiscountAmount: line.DiscountAmount,
+                    TaxRateSnapshot: line.TaxRateSnapshot,
+                    TaxAmount: line.TaxAmount,
+                    LineTotal: line.LineTotal,
+                    AllocatedAdditionalCost: line.AllocatedAdditionalCost,
+                    MinRemainingShelfDays: line.MinRemainingShelfDays))
+                .ToArray());
 
     private async Task<Result<PurchaseOrderDto>?> CheckReplayAsync<TRequest>(string scope, string key, Guid branchId, TRequest payload, CancellationToken ct)
     {

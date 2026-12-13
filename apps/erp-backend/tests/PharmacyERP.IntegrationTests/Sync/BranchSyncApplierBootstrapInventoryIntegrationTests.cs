@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,6 +10,7 @@ using PharmacyERP.Application.Features.Sync.Validators;
 using PharmacyERP.Domain.Enums;
 using PharmacyERP.Domain.ValueObjects;
 using PharmacyERP.Infrastructure.BackgroundServices.Sync;
+using PharmacyERP.IntegrationTests.Api;
 using Xunit;
 
 namespace PharmacyERP.IntegrationTests.Sync;
@@ -25,14 +26,10 @@ public sealed class BranchSyncApplierBootstrapInventoryIntegrationTests
 {
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 9, 10, 0, 0, TimeSpan.Zero);
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task ApplyBootstrapAsync_FreshDevice_HydratesBatchesStockBalancesAndAdvancesReplacementSequenceFloor()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var dbName = "erp_it_applier_fresh_" + Guid.NewGuid().ToString("N")[..12];
         string? maintConn = null;
@@ -71,14 +68,10 @@ public sealed class BranchSyncApplierBootstrapInventoryIntegrationTests
         }
     }
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task ApplyBootstrapAsync_SecondBootstrapWithZeroPendingOutbox_UpdatesStockBalanceAndBatchQualityStatus()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var dbName = "erp_it_applier_upd_" + Guid.NewGuid().ToString("N")[..12];
         string? maintConn = null;
@@ -145,14 +138,10 @@ public sealed class BranchSyncApplierBootstrapInventoryIntegrationTests
         }
     }
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task ApplyBootstrapAsync_WhenPendingOutboxExists_SkipsStockBalanceOverwriteAndPreservesLocalSequence()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var dbName = "erp_it_applier_pend_" + Guid.NewGuid().ToString("N")[..12];
         string? maintConn = null;

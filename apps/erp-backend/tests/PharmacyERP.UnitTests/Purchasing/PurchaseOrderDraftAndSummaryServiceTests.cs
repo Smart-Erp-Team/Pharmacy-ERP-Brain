@@ -181,6 +181,7 @@ public sealed class PurchaseOrderDraftAndSummaryServiceTests
             User.SetupGet(x => x.IsAuthenticated).Returns(true);
             User.SetupGet(x => x.EmployeeId).Returns(EmployeeId);
             User.SetupGet(x => x.Role).Returns(nameof(UserRole.Admin));
+            User.SetupGet(x => x.BranchScope).Returns("ALL");
             User.Setup(x => x.CanAccessBranch(It.IsAny<Guid>())).Returns(canAccessBranch);
             Runtime.SetupGet(x => x.CurrentMode).Returns(mode);
             Clock.SetupGet(x => x.UtcNow).Returns(Now);
