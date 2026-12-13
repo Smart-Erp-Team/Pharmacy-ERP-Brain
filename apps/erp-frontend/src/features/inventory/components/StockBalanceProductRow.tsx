@@ -1,8 +1,8 @@
+import { summarizeAverageCost } from '../hooks/useInventoryBranchState';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useInventorySummaryQuery } from '../hooks/useInventoryQueries';
 import { Badge } from '../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import type { Product } from '../../products';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 import {
   StockBalanceBatchTable,
@@ -11,44 +11,13 @@ import {
 
 export interface StockBalanceProductRowProps {
   productId: string;
-  product: Product | undefined;
   items: readonly StockBalanceBatchItem[];
   expanded: boolean;
   onToggleExpand: () => void;
 }
 
-function summarizeAverageCost(items: readonly StockBalanceBatchItem[]): string {
-  let weightedSum = 0;
-  let totalQty = 0;
-  let minCost: number | null = null;
-  let maxCost: number | null = null;
-
-  for (const { balance } of items) {
-    const cost = balance.average_unit_cost;
-    if (cost === null || !Number.isFinite(cost)) continue;
-    minCost = minCost === null ? cost : Math.min(minCost, cost);
-    maxCost = maxCost === null ? cost : Math.max(maxCost, cost);
-    if (balance.on_hand_qty_base > 0) {
-      weightedSum += cost * balance.on_hand_qty_base;
-      totalQty += balance.on_hand_qty_base;
-    }
-  }
-
-  if (minCost === null || maxCost === null) {
-    return 'Unavailable';
-  }
-  if (totalQty > 0) {
-    return formatNumericDisplay(weightedSum / totalQty, { maxDecimals: 4 });
-  }
-  const formattedMin = formatNumericDisplay(minCost);
-  return minCost === maxCost
-    ? formattedMin
-    : `${formattedMin} – ${formatNumericDisplay(maxCost)}`;
-}
-
 export function StockBalanceProductRow({
   productId,
-  product,
   items,
   expanded,
   onToggleExpand,
@@ -62,11 +31,9 @@ export function StockBalanceProductRow({
     { enabled: expanded }
   );
   const productName =
-    product?.name ??
-    firstBalance?.product_name ??
-    `Product ${productId.slice(0, 8)}`;
-  const productSku = product?.sku ?? firstBalance?.product_sku;
-  const baseUomCode = product?.base_uom_code ?? firstBalance?.base_uom_code;
+    firstBalance?.product_name ?? `Product ${productId.slice(0, 8)}`;
+  const productSku = firstBalance?.product_sku;
+  const baseUomCode = firstBalance?.base_uom_code;
 
   const totalOnHand = formatNumericDisplay(
     items.reduce((sum, item) => sum + item.balance.on_hand_qty_base, 0)
@@ -127,7 +94,7 @@ export function StockBalanceProductRow({
         <tr className="border-border bg-background/60 border-b">
           <td colSpan={4} className="px-4 py-3">
             <div className="mb-3" aria-label="Branch totals">
-              {summary.data ? (
+              {summary.data && !summary.isError ? (
                 <p>
                   Branch totals across all locations and lots. On-hand{' '}
                   {formatNumericDisplay(summary.data.total_on_hand_qty_base)},
@@ -149,7 +116,8 @@ export function StockBalanceProductRow({
             </div>
             <StockBalanceBatchTable
               items={items}
-              expiryAlertDays={product?.expiry_alert_days}
+              productId={productId}
+              branchId={firstBalance?.branch_id ?? ''}
             />
           </td>
         </tr>

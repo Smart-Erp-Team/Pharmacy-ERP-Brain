@@ -943,3 +943,62 @@ describe('Stage 2 permission compatibility', () => {
     }
   );
 });
+
+describe('current user after a local pull', () => {
+  const currentUser = normalizeCurrentUser({
+    ...currentUserContextFixture,
+    runtime_mode: 'BranchLocal',
+  });
+  beforeEach(() => {
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      currentUser,
+      isAuthenticated: true,
+      isInitializing: false,
+      activeNode: 'branchLocal',
+    });
+  });
+  it('clears obsolete permissions and cached data after an explicit rejection', async () => {
+    queryClient.setQueryData(['inventory'], [1]);
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Access revoked',
+              details: [],
+              trace_id: 'revoked',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+    await expect(
+      useAuthStore.getState().refreshCurrentUser()
+    ).rejects.toMatchObject({ status: 403 });
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(queryClient.getQueryData(['inventory'])).toBeUndefined();
+  });
+  it('preserves the existing session on a temporary connection failure', async () => {
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.error()));
+    await expect(
+      useAuthStore.getState().refreshCurrentUser()
+    ).rejects.toBeDefined();
+    expect(useAuthStore.getState().currentUser).toBe(currentUser);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+  it('does not let a late user response replace another session', async () => {
+    const next = { ...currentUser, user_id: crypto.randomUUID() };
+    server.use(
+      http.get('*/api/v1/auth/me', () => {
+        useAuthStore.setState({ currentUser: next });
+        return HttpResponse.json(currentUser);
+      })
+    );
+    await useAuthStore.getState().refreshCurrentUser();
+    expect(useAuthStore.getState().currentUser).toBe(next);
+  });
+});

@@ -38,6 +38,7 @@ import {
   requireEnum,
   requireInteger,
   requireNullableString,
+  validateCalendarDay,
   requireNumber,
   requireString,
 } from './normalizers';
@@ -527,6 +528,7 @@ export function normalizeStockBalance(
     );
   }
 
+  const expiresOn = requireNullableString(raw, 'expires_on', endpoint);
   return {
     organization_id: requireString(raw, 'organization_id', endpoint),
     branch_id: requireString(raw, 'branch_id', endpoint),
@@ -541,7 +543,10 @@ export function normalizeStockBalance(
     batch_id: requireString(raw, 'batch_id', endpoint),
     batch_number: requireString(raw, 'batch_number', endpoint),
     manufactured_on: requireNullableString(raw, 'manufactured_on', endpoint),
-    expires_on: requireNullableString(raw, 'expires_on', endpoint),
+    expires_on:
+      expiresOn === null
+        ? null
+        : validateCalendarDay(expiresOn, 'expires_on', endpoint),
     quality_status: requireEnum(
       raw,
       'quality_status',

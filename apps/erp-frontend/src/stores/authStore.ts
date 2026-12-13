@@ -73,6 +73,7 @@ export interface AuthState {
   logout: () => Promise<void>;
   initialize: () => Promise<void>;
   switchNode: (target: ApiNodeTarget) => Promise<void>;
+  refreshCurrentUser: () => Promise<void>;
   syncCurrentUser: (user: CurrentUser) => void;
   setActiveBranch: (branchId: string | null) => void;
   resetSession: () => void;
@@ -225,6 +226,39 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     });
 
     await get().initialize();
+  },
+
+  refreshCurrentUser: async () => {
+    const { currentUser, activeNode, isAuthenticated } = get();
+    if (
+      !isAuthenticated ||
+      !currentUser ||
+      tokenStorage.getActiveNode() !== activeNode
+    )
+      return;
+    const generation = tokenStorage.getSessionGeneration(activeNode);
+    const stillCurrent = () =>
+      get().currentUser === currentUser &&
+      get().activeNode === activeNode &&
+      tokenStorage.getActiveNode() === activeNode &&
+      tokenStorage.getSessionGeneration(activeNode) === generation;
+    let user: CurrentUser;
+    try {
+      user = await authService.getCurrentUser();
+    } catch (error) {
+      // Only a definitive rejection of this session ends it. A transport error is recoverable.
+      if (stillCurrent() && isDefinitiveAuthRejection(error))
+        get().resetSession();
+      throw error;
+    }
+    if (!stillCurrent()) return;
+    if (
+      user.user_id !== currentUser.user_id ||
+      user.organization_id !== currentUser.organization_id ||
+      user.runtime_mode !== currentUser.runtime_mode
+    )
+      throw new Error('The refreshed user does not match the current session.');
+    get().syncCurrentUser(user);
   },
 
   syncCurrentUser: (user: CurrentUser) => {

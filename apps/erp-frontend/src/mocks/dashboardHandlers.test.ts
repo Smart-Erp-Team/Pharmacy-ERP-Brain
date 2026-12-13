@@ -8,6 +8,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { normalizeDashboardOverview } from '../lib/api/dashboardNormalizers';
 import {
@@ -28,6 +29,11 @@ import {
   setMockDashboardOverviewOverride,
   setMockLocalNodeState,
 } from './handlers';
+import {
+  seedMockInventoryBalances,
+  INITIAL_BALANCES,
+  resetMockInventory,
+} from './inventoryHandlers';
 import { MOCK_BRANCH_IDS } from './salesSeed';
 
 const CLOUD_BASE_URL = 'http://localhost:5001/api/v1';
@@ -103,6 +109,8 @@ describe('dashboardHandlers (MSW GET /api/v1/dashboard/overview)', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
+    resetMockInventory();
     server.resetHandlers();
     resetMockAuth();
     resetMockCapabilities();
@@ -140,6 +148,17 @@ describe('dashboardHandlers (MSW GET /api/v1/dashboard/overview)', () => {
   });
 
   it('returns org-wide and branch-specific deterministic Cloud KPIs for ALL-scope Admin', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-01T12:00:00Z'));
+    seedMockInventoryBalances([
+      ...INITIAL_BALANCES,
+      {
+        ...INITIAL_BALANCES[0],
+        location_id: crypto.randomUUID(),
+        on_hand_qty_base: 0,
+        available_qty_base: 0,
+      },
+    ]);
     const token = await loginAs(ADMIN_MOCK_USER.username, CLOUD_BASE_URL);
 
     const allResp = await requestJson(`${CLOUD_BASE_URL}/dashboard/overview`, {

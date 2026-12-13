@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeftRight, RefreshCw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { canAccessEnrolledBranch } from '../lib/auth/permissions';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
@@ -13,7 +13,6 @@ import {
 } from '../lib/api/useLocalNode';
 import { PATHS } from '../routes/paths';
 import { TerminalSettings } from './TerminalSettings';
-import { syncNotice } from './terminalMessages';
 
 /** Topbar node status badges, BranchLocal sync/reset actions, and node switcher. */
 export function NodeRuntimeControl() {
@@ -33,13 +32,9 @@ export function NodeRuntimeControl() {
   const [settings, setSettings] = useState(false);
   const authorizedBranch =
     isLocal &&
-    runtime === 'BranchLocal' &&
+    !statusQuery.isError &&
     auth.isAuthenticated &&
-    status?.runtime_mode === 'BranchLocal' &&
-    status.is_enrolled &&
-    status.organization_id === auth.currentUser?.organization_id &&
-    status.branch_id &&
-    auth.canAccessBranch(status.branch_id);
+    canAccessEnrolledBranch(auth.currentUser, status);
   const branchLabel =
     status?.branch_code && status?.branch_name
       ? `BranchLocal: ${status.branch_code} - ${status.branch_name}`
@@ -47,20 +42,6 @@ export function NodeRuntimeControl() {
   const nextNode = isLocal ? 'cloud' : 'branchLocal';
   const switchLabel =
     nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
-
-  const handleSyncNow = async () => {
-    try {
-      const res = await syncMutation.mutateAsync();
-      const { level, message } = syncNotice(res);
-      toast[level](message);
-    } catch (error: unknown) {
-      toast.error(
-        error instanceof Error && error.message.trim()
-          ? error.message
-          : 'Failed to sync local node.'
-      );
-    }
-  };
 
   const handleSwitchNode = async () => {
     setIsSwitching(true);
@@ -100,9 +81,9 @@ export function NodeRuntimeControl() {
       {authorizedBranch && hasAnyRole(['Admin', 'Pharmacist']) ? (
         <Button
           variant="secondary"
-          isLoading={syncMutation.isPending}
+          isLoading={syncMutation.isSyncing}
           leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={() => void handleSyncNow()}
+          onClick={syncMutation.syncNow}
         >
           Sync Now
         </Button>
@@ -122,8 +103,8 @@ export function NodeRuntimeControl() {
               ].join(':')}
               status={status}
               onClose={() => setSettings(false)}
-              onSync={() => void handleSyncNow()}
-              syncing={syncMutation.isPending}
+              onSync={syncMutation.syncNow}
+              syncing={syncMutation.isSyncing}
             />
           )}
         </>
@@ -131,7 +112,7 @@ export function NodeRuntimeControl() {
       <Button
         variant="ghost"
         aria-label={switchLabel}
-        disabled={syncMutation.isPending}
+        disabled={syncMutation.isSyncing}
         isLoading={isSwitching}
         leadingIcon={
           <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />

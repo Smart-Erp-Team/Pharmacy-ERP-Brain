@@ -1,127 +1,142 @@
 import { AlertTriangle, Boxes, MapPin, Package } from 'lucide-react';
 import { Card } from '../../../components/ui/Card';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { Button } from '../../../components/ui/Button';
 import type {
-  InventoryBatch,
-  InventoryLocation,
+  InventoryStockStatusFilter,
+  NormalizedDashboardOverview,
   StockBalance,
 } from '../../../types/api';
-import {
-  isBatchExpired,
-  localDateOffset,
-} from '../hooks/useInventoryBranchState';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 
 export interface StockOverviewKpiCardsProps {
-  balances: readonly StockBalance[];
-  batches: readonly InventoryBatch[];
-  locations: readonly InventoryLocation[];
-  isBalancesLoading: boolean;
-  isBalancesError: boolean;
-  isBatchesLoading: boolean;
-  isBatchesError: boolean;
-  isLocationsLoading: boolean;
-  isLocationsError: boolean;
+  overview?: NormalizedDashboardOverview;
+  legacy: boolean;
+  loading: boolean;
+  partial: boolean;
+  activeLocations?: number;
+  balances?: readonly StockBalance[];
+  flaggedCount?: number;
+  onViewStatus: (status: InventoryStockStatusFilter) => void;
 }
-
-function isBatchFlagged(batch: InventoryBatch, today: string): boolean {
-  if (
-    batch.quality_status === 'QUARANTINED' ||
-    batch.quality_status === 'RECALLED'
-  ) {
-    return true;
-  }
-  return isBatchExpired(batch, today);
-}
-
 export function StockOverviewKpiCards({
+  overview,
+  legacy,
+  loading,
+  partial,
+  activeLocations,
   balances,
-  batches,
-  locations,
-  isBalancesLoading,
-  isBalancesError,
-  isBatchesLoading,
-  isBatchesError,
-  isLocationsLoading,
-  isLocationsError,
+  flaggedCount,
+  onViewStatus,
 }: StockOverviewKpiCardsProps) {
-  const today = localDateOffset(0);
-
-  const activeSkuCount = new Set(
-    balances
-      .filter((row) => row.on_hand_qty_base > 0)
-      .map((row) => row.product_id)
-  ).size;
-
-  const totalSellableAvailable = formatNumericDisplay(
-    balances.reduce((sum, row) => sum + row.available_qty_base, 0),
-    { maxDecimals: 4 }
-  );
-
-  const flaggedBatchCount = batches.filter((batch) =>
-    isBatchFlagged(batch, today)
-  ).length;
-
-  const activeLocationCount = locations.filter((loc) => loc.is_active).length;
-
   const cards = [
     {
-      label: 'Active SKUs with stock',
-      value: isBalancesError ? 'Unavailable' : String(activeSkuCount),
-      helper: 'Distinct products with on-hand > 0',
-      loading: isBalancesLoading,
-      icon: Package,
-    },
-    {
-      label: 'Sellable available units',
-      value: isBalancesError ? 'Unavailable' : totalSellableAvailable,
-      helper: 'Summed base units eligible for sale',
-      loading: isBalancesLoading,
+      label: 'Low stock',
+      count: overview?.low_stock_count,
+      helper: 'Positive balance rows at or below the reorder point',
+      status: 'LOW_STOCK',
       icon: Boxes,
     },
     {
-      label: 'Batches flagged',
-      value: isBatchesError ? 'Unavailable' : String(flaggedBatchCount),
-      helper: 'Quarantined, recalled, or expired org lots',
-      loading: isBatchesLoading,
+      label: 'Out of stock',
+      count: overview?.out_of_stock_count,
+      helper: 'Balance rows with no stock on hand',
+      status: 'OUT_OF_STOCK',
+      icon: Package,
+    },
+    {
+      label: 'Near expiry',
+      count: overview?.near_expiry_batches_count,
+      helper: 'Distinct lots with stock inside the alert window',
+      status: 'NEAR_EXPIRY',
       icon: AlertTriangle,
     },
     {
-      label: 'Active storage locations',
-      value: isLocationsError ? 'Unavailable' : String(activeLocationCount),
-      helper: 'Configured shelf, quarantine, damaged, & scrap bins',
-      loading: isLocationsLoading,
-      icon: MapPin,
+      label: 'Expired batches',
+      count: overview?.expired_batches_count,
+      helper: 'Distinct lots with stock expiring today or earlier',
+      status: 'EXPIRED',
+      icon: AlertTriangle,
     },
-  ];
-
+  ] as const;
+  const stocked =
+    balances &&
+    new Set(
+      balances
+        .filter((row) => row.on_hand_qty_base > 0)
+        .map((row) => row.product_id)
+    ).size;
+  const units =
+    balances &&
+    formatNumericDisplay(
+      balances.reduce((sum, row) => sum + row.available_qty_base, 0),
+      { maxDecimals: 4 }
+    );
   return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {cards.map((item) => {
-        const Icon = item.icon;
-        return (
-          <Card key={item.label} className="p-4">
-            <div className="flex items-start justify-between gap-3">
-              <p className="text-body-sm text-text-secondary font-semibold">
-                {item.label}
-              </p>
-              <span className="bg-background text-text-muted flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-            </div>
-            <div className="mt-2">
-              {item.loading ? (
+    <>
+      <div className="text-body-sm text-text-secondary flex flex-wrap items-center gap-4">
+        <span className="inline-flex items-center gap-1">
+          <MapPin className="h-4 w-4" aria-hidden="true" />
+          Active storage locations{' '}
+          <strong>{activeLocations ?? 'Unavailable'}</strong>
+        </span>
+        {!legacy && (
+          <>
+            <span>
+              Active products across the organization{' '}
+              <strong>
+                {overview?.active_products_count ?? 'Unavailable'}
+              </strong>
+            </span>
+            {overview && (
+              <span>Business date {overview.as_of_business_date}</span>
+            )}
+          </>
+        )}
+      </div>
+      {!legacy && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {cards.map(({ label, count, helper, status, icon: Icon }) => (
+            <Card key={status} className="flex flex-col gap-2 p-4">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-body-sm text-text-secondary font-semibold">
+                  {label}
+                </p>
+                <Icon className="text-text-muted h-4 w-4" aria-hidden="true" />
+              </div>
+              {loading ? (
                 <Skeleton className="h-7 w-24" />
               ) : (
                 <p className="text-title text-text font-semibold tabular-nums">
-                  {item.value}
+                  {count ?? 'Unavailable'}
                 </p>
               )}
-            </div>
-            <p className="text-caption text-text-muted mt-1">{item.helper}</p>
-          </Card>
-        );
-      })}
-    </div>
+              <p className="text-caption text-text-muted grow">{helper}</p>
+              <Button
+                variant="secondary"
+                aria-label={'View ' + label.toLowerCase() + ' balances'}
+                disabled={!overview}
+                onClick={() => onViewStatus(status)}
+              >
+                View balances
+              </Button>
+            </Card>
+          ))}
+        </div>
+      )}
+      <div className="text-body-sm text-text-secondary flex flex-wrap items-center gap-4">
+        <strong>{partial ? 'Current balance page' : 'Branch balances'}</strong>
+        <span>
+          Products with stock <strong>{stocked ?? 'Unavailable'}</strong>
+        </span>
+        <span>
+          Sellable available base units{' '}
+          <strong>{units ?? 'Unavailable'}</strong>
+        </span>
+        <span>
+          Held or expired lots <strong>{flaggedCount ?? 'Unavailable'}</strong>
+        </span>
+      </div>
+    </>
   );
 }

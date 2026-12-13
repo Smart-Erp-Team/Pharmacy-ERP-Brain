@@ -1,13 +1,14 @@
 import { ClipboardList, CloudUpload, RefreshCw, RotateCcw } from 'lucide-react';
-import { toast } from 'react-toastify';
+import { canAccessEnrolledBranch } from '../../../lib/auth/permissions';
+import { useAuth } from '../../../hooks/useAuth';
 import { Button } from '../../../components/ui/Button';
-import { useSyncLocalNodeMutation } from '../../../lib/api/useLocalNode';
+import {
+  useSyncLocalNodeMutation,
+  useLocalNodeStatusQuery,
+} from '../../../lib/api/useLocalNode';
 import type { NormalizedDashboardOverview } from '../../../types/api';
 import { DashboardKpiTile } from './DashboardKpiTile';
-import {
-  extractDashboardErrorMessage,
-  formatDashboardCount,
-} from './dashboardFormatters';
+import { formatDashboardCount } from './dashboardFormatters';
 
 export interface DashboardOperationsSectionProps {
   readonly overview: NormalizedDashboardOverview;
@@ -32,29 +33,17 @@ export function DashboardOperationsSection({
   const syncMutation = useSyncLocalNodeMutation();
   const isBranchLocal = overview.runtime_mode === 'BranchLocal';
 
-  const handleSyncNow = async () => {
-    try {
-      const res = await syncMutation.mutateAsync();
-      if (res.conflict_halted) {
-        toast.warning(
-          'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
-        );
-      } else if (res.had_transient_failure) {
-        toast.warning(
-          'Cloud temporarily unreachable; pending items remain queued.'
-        );
-      } else {
-        toast.success(
-          `Synced ${res.synced_operations_count} operation(s); ${res.pending_outbox_count} pending.`
-        );
-      }
-    } catch (error: unknown) {
-      toast.error(
-        extractDashboardErrorMessage(error, 'Failed to sync local node.')
-      );
-    }
-  };
-
+  const { currentUser, activeNode, isAuthenticated } = useAuth();
+  const local =
+    isBranchLocal &&
+    activeNode === 'branchLocal' &&
+    isAuthenticated &&
+    canSyncLocalNode;
+  const status = useLocalNodeStatusQuery({ enabled: local });
+  const authorized =
+    local &&
+    !status.isError &&
+    canAccessEnrolledBranch(currentUser, status.data);
   return (
     <section
       aria-labelledby="dashboard-operations-heading"
@@ -111,19 +100,21 @@ export function DashboardOperationsSection({
               overview.pending_sync_outbox_count > 0 ? 'Queued' : 'Up to date'
             }
             helper={
-              canSyncLocalNode
-                ? 'Queued local operations waiting to sync to Cloud.'
-                : 'Queued local operations waiting to sync (read-only).'
+              local && status.isLoading
+                ? 'Checking terminal enrollment…'
+                : authorized
+                  ? 'Queued local operations waiting to sync to Cloud.'
+                  : 'Queued local operations waiting to sync (read-only).'
             }
             action={
-              canSyncLocalNode ? (
+              authorized ? (
                 <Button
                   variant="secondary"
-                  isLoading={syncMutation.isPending}
+                  isLoading={syncMutation.isSyncing}
                   leadingIcon={
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                   }
-                  onClick={() => void handleSyncNow()}
+                  onClick={syncMutation.syncNow}
                 >
                   Sync Now
                 </Button>

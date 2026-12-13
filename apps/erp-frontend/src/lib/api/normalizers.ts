@@ -8,6 +8,7 @@
  * Architectural invariant: NEVER imports `client.ts` (zero circular imports).
  */
 
+import { z } from 'zod';
 import type {
   AddressDto,
   BranchScope,
@@ -601,4 +602,24 @@ export function normalizeCanonicalCapabilities(
     supported_reads,
     supported_writes,
   };
+}
+
+const calendarDay = z.string().date();
+
+/** OpenAPI format: date, without implicit time zone or invalid-day rollover. */
+export function validateCalendarDay(
+  value: string,
+  field: string,
+  endpoint?: string
+): string {
+  if (!calendarDay.safeParse(value).success || value.startsWith('0000-'))
+    throw new ContractValidationError(
+      formatValidationMessage(
+        field,
+        'must be a valid calendar date (YYYY-MM-DD)',
+        endpoint
+      ),
+      endpoint
+    );
+  return value;
 }

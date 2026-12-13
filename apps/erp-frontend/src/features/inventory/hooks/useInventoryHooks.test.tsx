@@ -1603,3 +1603,60 @@ describe('inventoryKeys shared cache synchronization', () => {
     expect(queryClient.getQueryState(batchListKey)?.isInvalidated).toBe(false);
   });
 });
+
+describe('branch stock response integrity', () => {
+  const branch_id = MOCK_BRANCH_IDS.DOWNTOWN;
+  const product_id = MOCK_PRODUCT_IDS.AUGMENTIN_1G;
+  const other = MOCK_BRANCH_IDS.ALEXANDRIA;
+  const page = (item: unknown) =>
+    HttpResponse.json({
+      items: [item],
+      page: 1,
+      page_size: 25,
+      total_count: 1,
+      next_cursor: null,
+    });
+  it('rejects balances or locations from a different branch before aggregating', async () => {
+    server.use(
+      http.get('*/api/v1/inventory/balances', () =>
+        page({ ...INITIAL_BALANCES[0], branch_id: other })
+      ),
+      http.get('*/api/v1/inventory/locations', () =>
+        page({ ...INITIAL_LOCATIONS[0], branch_id: other })
+      )
+    );
+    await expect(listInventoryBalances({ branch_id })).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+    await expect(listInventoryLocations({ branch_id })).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
+  it('rejects an impossible expiry date in the balance feed', async () => {
+    server.use(
+      http.get('*/api/v1/inventory/balances', () =>
+        page({ ...INITIAL_BALANCES[0], expires_on: '2026-02-30' })
+      )
+    );
+    await expect(listInventoryBalances({ branch_id })).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
+  it('rejects another product’s totals and cross-branch summary lines', async () => {
+    const original = await getInventorySummary({ branch_id, product_id });
+    for (const patch of [
+      { product_id: MOCK_PRODUCT_IDS.PANADOL_EXTRA },
+      { branch_id: other },
+      { locations_and_lots: [{ ...INITIAL_BALANCES[0], branch_id: other }] },
+    ]) {
+      server.use(
+        http.get('*/api/v1/inventory/summary', () =>
+          HttpResponse.json({ ...original, ...patch })
+        )
+      );
+      await expect(
+        getInventorySummary({ branch_id, product_id })
+      ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    }
+  });
+});

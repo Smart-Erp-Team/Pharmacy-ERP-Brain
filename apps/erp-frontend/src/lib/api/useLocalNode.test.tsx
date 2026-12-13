@@ -336,3 +336,170 @@ it('reconciles a timed-out reset once without replay or loss of the current sess
     apiClient.interceptors.request.eject(interceptor);
   }
 });
+
+const upload = {
+  executed: true,
+  synced_operations_count: 2,
+  conflict_halted: false,
+  pull_pages_applied: 0,
+  bootstrap_applied: false,
+  had_transient_failure: false,
+  pending_outbox_count: 0,
+};
+it('discards a first status read that started before the outbox was uploaded', async () => {
+  const client = createTestQueryClient();
+  let finish: (() => void) | undefined;
+  const gate = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  let reads = 0;
+  server.use(
+    http.get('*/api/v1/local-node/status', async () => {
+      if (++reads === 1) {
+        await gate;
+        return HttpResponse.json(ENROLLED_STATUS);
+      }
+      return HttpResponse.json({ ...ENROLLED_STATUS, pending_outbox_count: 0 });
+    }),
+    http.post('*/api/v1/local-node/sync-now', () => HttpResponse.json(upload))
+  );
+  const { result } = renderHook(
+    () => ({
+      status: useLocalNodeStatusQuery(),
+      sync: useSyncLocalNodeMutation(),
+    }),
+    { wrapper: createWrapper(client) }
+  );
+  await waitFor(() => expect(reads).toBe(1));
+  act(() => result.current.sync.mutate());
+  try {
+    await waitFor(() => expect(reads).toBe(2));
+  } finally {
+    finish?.();
+  }
+  await waitFor(() => expect(result.current.sync.isSuccess).toBe(true));
+  await waitFor(() =>
+    expect(result.current.status.data?.pending_outbox_count).toBe(0)
+  );
+  expect(reads).toBe(2);
+});
+it('ignores a completed sync from a previous session on the same terminal', async () => {
+  const client = createTestQueryClient();
+  const key = localNodeKeys.status('branchLocal');
+  const currentUser = normalizeCurrentUser({
+    ...currentUserContextFixture,
+    runtime_mode: 'BranchLocal',
+  });
+  useAuthStore.setState({ currentUser, isAuthenticated: true });
+  server.use(
+    http.post('*/api/v1/local-node/sync-now', () => {
+      tokenStorage.clearTokens('branchLocal');
+      useAuthStore.setState({ currentUser: { ...currentUser } });
+      client.setQueryData(key, ENROLLED_STATUS);
+      return HttpResponse.json(upload);
+    })
+  );
+  const { result } = renderHook(() => useSyncLocalNodeMutation(), {
+    wrapper: createWrapper(client),
+  });
+  await act(async () => {
+    await result.current.mutateAsync();
+  });
+  expect(client.getQueryState(key)?.isInvalidated).toBe(false);
+});
+
+it('submits once even if the two sync controls fire before the next render', async () => {
+  const client = createTestQueryClient();
+  let calls = 0;
+  server.use(
+    http.post('*/api/v1/local-node/sync-now', ({ request }) => {
+      calls++;
+      expect(request.headers.has('Idempotency-Key')).toBe(false);
+      return HttpResponse.json(upload);
+    })
+  );
+  const { result } = renderHook(
+    () => [useSyncLocalNodeMutation(), useSyncLocalNodeMutation()],
+    { wrapper: createWrapper(client) }
+  );
+  act(() => {
+    result.current[0].syncNow();
+    result.current[1].syncNow();
+  });
+  await waitFor(() => expect(result.current[0].isSuccess).toBe(true));
+  expect(calls).toBe(1);
+});
+
+it.each([401, 403, 409])(
+  'does not report success, retry, or clear pending operations after HTTP %s',
+  async (status) => {
+    const client = createTestQueryClient();
+    const key = localNodeKeys.status('branchLocal');
+    client.setQueryData(key, ENROLLED_STATUS);
+    let writes = 0;
+    server.use(
+      http.post('*/api/v1/local-node/sync-now', () => {
+        writes++;
+        return HttpResponse.json(
+          {
+            error: {
+              code:
+                status === 401
+                  ? 'UNAUTHORIZED'
+                  : status === 403
+                    ? 'FORBIDDEN_BRANCH'
+                    : 'CONFLICT',
+              message: 'Sync rejected',
+              details: [],
+              trace_id: 'sync-rejected',
+            },
+          },
+          { status }
+        );
+      })
+    );
+    const { result } = renderHook(() => useSyncLocalNodeMutation(), {
+      wrapper: createWrapper(client),
+    });
+    await act(async () => {
+      await expect(result.current.mutateAsync()).rejects.toMatchObject({
+        status,
+      });
+    });
+    expect(writes).toBe(1);
+    expect(client.getQueryData(key)).toEqual(ENROLLED_STATUS);
+    expect(result.current.isSyncing).toBe(false);
+  }
+);
+it('does not replay a timed out sync and allows a manual retry', async () => {
+  const client = createTestQueryClient();
+  const key = localNodeKeys.status('branchLocal');
+  client.setQueryData(key, ENROLLED_STATUS);
+  let attempts = 0;
+  const interceptor = apiClient.interceptors.request.use((config) => {
+    if (config.url === '/local-node/sync-now' && ++attempts === 1)
+      throw new AxiosError('Request timed out', 'ECONNABORTED', config);
+    return config;
+  });
+  try {
+    server.use(
+      http.post('*/api/v1/local-node/sync-now', () => HttpResponse.json(upload))
+    );
+    const { result } = renderHook(() => useSyncLocalNodeMutation(), {
+      wrapper: createWrapper(client),
+    });
+    await act(async () => {
+      await expect(result.current.mutateAsync()).rejects.toThrow(
+        'Request timed out'
+      );
+    });
+    expect(attempts).toBe(1);
+    expect(client.getQueryData(key)).toEqual(ENROLLED_STATUS);
+    await act(async () => {
+      await expect(result.current.mutateAsync()).resolves.toMatchObject(upload);
+    });
+    expect(attempts).toBe(2);
+  } finally {
+    apiClient.interceptors.request.eject(interceptor);
+  }
+});

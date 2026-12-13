@@ -58,7 +58,7 @@ export {
 // Rounding & Organization Business Date helpers (Africa/Cairo)
 // ---------------------------------------------------------------------------
 
-export const MOCK_ORG_TIME_ZONE = 'Africa/Cairo';
+export { MOCK_ORG_TIME_ZONE, toOrgBusinessDate } from './branchHandlers';
 export const MOCK_CURRENCY_CODE = 'EGP';
 
 /**
@@ -73,27 +73,6 @@ export function roundAwayFromZero(value: number, decimals = 2): number {
   const scaled = Math.abs(value) * factor;
   const rounded = sign * (Math.floor(scaled + 0.5 + 1e-12) / factor);
   return Object.is(rounded, -0) ? 0 : rounded;
-}
-
-/**
- * Formats an instant into YYYY-MM-DD in the organization IANA timezone (`Africa/Cairo`).
- */
-export function toOrgBusinessDate(
-  date: Date | string,
-  timeZone = MOCK_ORG_TIME_ZONE
-): string {
-  const parsed = typeof date === 'string' ? new Date(date) : date;
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(parsed);
-
-  const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '01';
-  const day = parts.find((part) => part.type === 'day')?.value ?? '01';
-  return `${year}-${month}-${day}`;
 }
 
 /**

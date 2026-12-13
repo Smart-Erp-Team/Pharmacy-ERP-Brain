@@ -19,6 +19,7 @@ import {
 import type {
   BranchScope,
   CurrentUser,
+  LocalNodeStatus,
   ErpRuntimeMode,
   ErpStage,
   PermissionScope,
@@ -243,4 +244,19 @@ export function describeBranchScope(
   if (branchScope === 'ALL') return 'All branches';
   if (branchScope === 'ASSIGNED') return 'Assigned branches';
   return 'Unavailable';
+}
+
+/** Both sync entry points require access to the enrolled organization and branch. */
+export function canAccessEnrolledBranch(
+  user: CurrentUser | null,
+  status: LocalNodeStatus | undefined
+) {
+  return (
+    user?.runtime_mode === 'BranchLocal' &&
+    status?.runtime_mode === 'BranchLocal' &&
+    status.is_enrolled &&
+    status.organization_id === user.organization_id &&
+    !!status.branch_id &&
+    isAllowedBranch(user, status.branch_id)
+  );
 }

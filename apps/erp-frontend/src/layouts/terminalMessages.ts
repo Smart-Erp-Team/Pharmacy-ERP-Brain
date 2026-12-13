@@ -1,8 +1,5 @@
 import { ApiClientError } from '../lib/api/client';
-import type {
-  LocalNodeResetResult,
-  LocalNodeSyncNowResult,
-} from '../types/api';
+import type { LocalNodeResetResult } from '../types/api';
 export function resetSummary(result: LocalNodeResetResult): string {
   const count = result.synced_operations_count;
   if (result.is_enrolled)
@@ -34,31 +31,5 @@ export function resetFailure(error: Error | null) {
     title,
     issue,
     unavailable: api?.status === 403 || api?.status === 404,
-  };
-}
-
-export function syncNotice(result: LocalNodeSyncNowResult): {
-  level: 'success' | 'warning';
-  message: string;
-} {
-  if (result.conflict_halted)
-    return {
-      level: 'warning',
-      message:
-        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.',
-    };
-  if (result.had_transient_failure)
-    return {
-      level: 'warning',
-      message: 'Cloud temporarily unreachable; pending items remain queued.',
-    };
-  return {
-    level: 'success',
-    message:
-      'Synced ' +
-      result.synced_operations_count +
-      ' operation(s); ' +
-      result.pending_outbox_count +
-      ' pending.',
   };
 }

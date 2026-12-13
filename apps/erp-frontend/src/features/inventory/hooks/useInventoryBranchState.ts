@@ -1,6 +1,5 @@
-import { useQueries } from '@tanstack/react-query';
-import { getProduct } from '../../products/api/catalogApi';
-import { productsKeys } from '../../products/hooks/productsKeys';
+import { useProductQuery } from '../../products';
+import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -17,7 +16,6 @@ import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE_SIZE,
-  MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import type {
   BatchQualityStatus,
@@ -29,7 +27,8 @@ import type {
   StockBalance,
 } from '../../../types/api';
 import { useAllBranchesQuery, type Branch } from '../../branches';
-import { type Product } from '../../products';
+import { useDashboardOverviewQuery } from '../../../lib/dashboardCache';
+import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
 import {
   INVENTORY_STOCK_STATUS_FILTERS,
   isInventoryStockStatusFilter,
@@ -55,7 +54,6 @@ import {
 import {
   useAllInventoryLocationsQuery,
   useInventoryBalancesQuery,
-  useInventoryBatchesQuery,
   useInventoryLocationsQuery,
 } from './useInventoryQueries';
 
@@ -85,11 +83,9 @@ export type SellableFilter = 'ALL' | 'SELLABLE' | 'NON_SELLABLE';
 
 export interface GroupedBalanceItem {
   balance: StockBalance;
-  batch: InventoryBatch | undefined;
   location: InventoryLocation | undefined;
 }
 
-export const OVERVIEW_MAX_PAGE_SIZE = MAX_PAGE_SIZE;
 export const STOCK_BALANCES_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export const STORAGE_LOCATIONS_PAGE_SIZE = 20;
 
@@ -184,10 +180,10 @@ export function sortBalancesFefo(
   return items.slice().sort((a, b) => {
     const expA = isNonLotBatchNumber(a.balance.batch_number)
       ? null
-      : (a.balance.expires_on ?? a.batch?.expires_on ?? null);
+      : a.balance.expires_on;
     const expB = isNonLotBatchNumber(b.balance.batch_number)
       ? null
-      : (b.balance.expires_on ?? b.batch?.expires_on ?? null);
+      : b.balance.expires_on;
     if (expA && expB) {
       const cmp = expA.localeCompare(expB);
       if (cmp !== 0) return cmp;
@@ -324,140 +320,225 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
   };
 }
 
-function useBalanceProductDetails(rows: readonly StockBalance[]) {
-  const ids = [...new Set(rows.map((row) => row.product_id))];
-  return useQueries({
-    queries: ids.map((id) => ({
-      queryKey: productsKeys.detail(id),
-      queryFn: () => getProduct(id),
-    })),
-    combine: (results) => ({
-      products: results.flatMap((result) => (result.data ? [result.data] : [])),
-      isLoading: results.some((result) => result.isLoading),
-      isError: results.some((result) => result.isError),
-      retry: () => {
-        for (const result of results) if (result.isError) void result.refetch();
-      },
-    }),
+// Inventory is available on Stage 1. The dashboard and stock-status filters require Stage 2.
+function useBranchStockOverview(branchId: string, enabled = true) {
+  const active = enabled && Boolean(branchId.trim());
+  const capabilities = useCapabilitiesQuery({ enabled: active });
+  const supported = capabilities.data?.stage === 2;
+  const overview = useDashboardOverviewQuery(branchId, {
+    enabled: active && supported,
   });
+  const legacy = capabilities.data?.stage === 1;
+  const error = capabilities.isError || (supported && overview.isError);
+  return {
+    supported,
+    legacy,
+    data: supported && !error ? overview.data : undefined,
+    isLoading: capabilities.isLoading || (supported && overview.isLoading),
+    isError: error,
+    retry: () => {
+      if (capabilities.isError) void capabilities.refetch();
+      else if (supported && overview.isError) void overview.refetch();
+    },
+  };
 }
 
-export function useStockOverviewData(branchId: string) {
-  const balancesQuery = useInventoryBalancesQuery({
-    branch_id: branchId,
-    page: 1,
-    page_size: OVERVIEW_MAX_PAGE_SIZE,
-  });
-  const batchesQuery = useInventoryBatchesQuery({
-    page: 1,
-    page_size: OVERVIEW_MAX_PAGE_SIZE,
-  });
-  const locationsQuery = useAllInventoryLocationsQuery({
-    branch_id: branchId,
-    include_inactive: false,
-  });
-
-  const balances = useMemo(
-    () => balancesQuery.data?.items ?? [],
-    [balancesQuery.data?.items]
+export function useBalanceProductDetails(
+  items: readonly GroupedBalanceItem[],
+  productId: string,
+  branchId: string
+) {
+  const dated = items.some(
+    ({ balance }) =>
+      !isNonLotBatchNumber(balance.batch_number) && balance.expires_on !== null
   );
-  const batches = useMemo(
-    () => batchesQuery.data?.items ?? [],
-    [batchesQuery.data?.items]
-  );
-  const locations = useMemo(
-    () => locationsQuery.data ?? [],
-    [locationsQuery.data]
-  );
-
-  const today = localDateOffset(0);
-  const productsQuery = useBalanceProductDetails(
-    balances.filter(
-      (balance) =>
-        balance.quality_status === 'AVAILABLE' &&
+  const calendar = useBranchStockOverview(branchId, dated);
+  const today = calendar.legacy
+    ? localDateOffset()
+    : calendar.data?.as_of_business_date;
+  const needsRule =
+    dated &&
+    !!today &&
+    items.some(
+      ({ balance }) =>
         !isNonLotBatchNumber(balance.batch_number) &&
-        (balance.expires_on === null || balance.expires_on > today)
-    )
-  );
-  const totalBalanceCount = balancesQuery.data?.total_count ?? null;
-  const totalBatchCount = batchesQuery.data?.total_count ?? null;
-  const isTruncatedSummary =
-    (totalBalanceCount !== null &&
-      totalBalanceCount > OVERVIEW_MAX_PAGE_SIZE) ||
-    (totalBatchCount !== null && totalBatchCount > OVERVIEW_MAX_PAGE_SIZE);
-  const truncationNotice =
-    totalBalanceCount !== null && totalBalanceCount > OVERVIEW_MAX_PAGE_SIZE
-      ? `Showing overview metrics from the first ${OVERVIEW_MAX_PAGE_SIZE} of ${totalBalanceCount} balance records.`
-      : totalBatchCount !== null && totalBatchCount > OVERVIEW_MAX_PAGE_SIZE
-        ? `Showing overview metrics from the first ${OVERVIEW_MAX_PAGE_SIZE} of ${totalBatchCount} batch records.`
-        : null;
-
-  const flaggedRows = useMemo(() => {
-    const today = localDateOffset(0);
-    const batchMap = new Map(batches.map((b) => [b.batch_id, b]));
-    const productMap = new Map<string, Product>(
-      productsQuery.products.map((p) => [p.product_id, p])
+        balance.expires_on &&
+        balance.expires_on > today &&
+        balance.quality_status !== 'EXPIRED'
     );
-
-    return balances
-      .map((balance) => {
-        const batch = batchMap.get(balance.batch_id);
-        const product = productMap.get(balance.product_id);
-        const alertDays = product?.expiry_alert_days ?? 0;
-        const isNonLot = isNonLotBatchNumber(balance.batch_number);
-        const exp = isNonLot
-          ? null
-          : (balance.expires_on ?? batch?.expires_on ?? null);
-        const expired = isBalanceExpired(balance, exp, today);
-        const held =
-          balance.quality_status === 'QUARANTINED' ||
-          balance.quality_status === 'RECALLED';
-        const nearing = Boolean(
-          !expired && exp && alertDays > 0 && exp <= localDateOffset(alertDays)
-        );
-        const reason = expired
-          ? 'Expired'
-          : held
-            ? balance.quality_status
-            : nearing
-              ? 'Expiring soon'
-              : null;
-        return { balance, batch, product, reason };
-      })
-      .filter((item) => item.reason !== null);
-  }, [balances, batches, productsQuery.products]);
-
-  const retry = () => {
-    if (balancesQuery.isError) void balancesQuery.refetch();
-    if (batchesQuery.isError) void batchesQuery.refetch();
-    if (locationsQuery.isError) void locationsQuery.refetch();
-    productsQuery.retry();
-  };
+  const product = useProductQuery(productId, { enabled: needsRule });
+  const days =
+    needsRule && !product.isError ? product.data?.expiry_alert_days : undefined;
+  // StockBalanceRepository applies a 30-day default for a nonpositive rule.
+  const cutoff =
+    today && days !== undefined
+      ? Date.parse(today) + (days > 0 ? days : 30) * 86400000
+      : null;
 
   return {
+    today,
+    cutoff,
+    error:
+      dated && calendar.isError
+        ? 'Retry business date'
+        : needsRule && product.isError
+          ? 'Retry expiry alert rule'
+          : null,
+    retry: calendar.isError ? calendar.retry : () => void product.refetch(),
+    loading: dated && (calendar.isLoading || (needsRule && product.isLoading)),
+  };
+}
+
+export function summarizeAverageCost(
+  items: readonly GroupedBalanceItem[]
+): string {
+  let weightedSum = 0;
+  let totalQty = 0;
+  let minCost: number | null = null;
+  let maxCost: number | null = null;
+
+  for (const { balance } of items) {
+    const cost = balance.average_unit_cost;
+    if (cost === null || !Number.isFinite(cost)) continue;
+    minCost = minCost === null ? cost : Math.min(minCost, cost);
+    maxCost = maxCost === null ? cost : Math.max(maxCost, cost);
+    if (balance.on_hand_qty_base > 0) {
+      weightedSum += cost * balance.on_hand_qty_base;
+      totalQty += balance.on_hand_qty_base;
+    }
+  }
+
+  if (minCost === null || maxCost === null) {
+    return 'Unavailable';
+  }
+  if (totalQty > 0) {
+    return formatNumericDisplay(weightedSum / totalQty, { maxDecimals: 4 });
+  }
+  const formattedMin = formatNumericDisplay(minCost);
+  return minCost === maxCost
+    ? formattedMin
+    : `${formattedMin} – ${formatNumericDisplay(maxCost)}`;
+}
+
+const ALERT_PAGE_SIZE = 5;
+
+export function useStockOverviewData(branchId: string) {
+  const [page, setPage] = useState(1);
+  const dashboard = useBranchStockOverview(branchId);
+  const balances = useInventoryBalancesQuery({
+    branch_id: branchId,
+    page,
+    page_size: STOCK_BALANCES_PAGE_SIZE,
+  });
+  const locations = useAllInventoryLocationsQuery({
+    branch_id: branchId,
+    include_inactive: true,
+  });
+  const preview = { branch_id: branchId, page: 1, page_size: ALERT_PAGE_SIZE };
+  const expired = useInventoryBalancesQuery(
+    { ...preview, stock_status: 'EXPIRED' },
+    { enabled: dashboard.supported }
+  );
+  const near = useInventoryBalancesQuery(
+    { ...preview, stock_status: 'NEAR_EXPIRY' },
+    { enabled: dashboard.supported }
+  );
+
+  const pageRows =
+    balances.isError || balances.isPlaceholderData
+      ? undefined
+      : balances.data?.items;
+  const rows = pageRows ?? [];
+  const businessDate = dashboard.data?.as_of_business_date;
+  const flaggedRows = new Map<
+    string,
+    { balance: StockBalance; reason: string }
+  >();
+  const addFlag = (balance: StockBalance, reason: string) => {
+    if (balance.branch_id !== branchId) return;
+    const key = balance.location_id + '|' + balance.batch_id;
+    const held =
+      balance.quality_status === 'QUARANTINED' ||
+      balance.quality_status === 'RECALLED';
+    flaggedRows.set(key, {
+      balance,
+      reason:
+        held && balance.quality_status !== reason
+          ? reason + ' · ' + balance.quality_status
+          : reason,
+    });
+  };
+  for (const row of rows) {
+    if (
+      row.quality_status === 'QUARANTINED' ||
+      row.quality_status === 'RECALLED'
+    )
+      addFlag(row, row.quality_status);
+    if (
+      row.quality_status === 'EXPIRED' ||
+      (dashboard.legacy && isBatchExpired(row))
+    )
+      addFlag(row, 'Expired');
+  }
+  if (dashboard.supported) {
+    for (const row of near.data?.items ?? []) addFlag(row, 'Expiring soon');
+    for (const row of expired.data?.items ?? []) addFlag(row, 'Expired');
+  }
+  const queries = [
     balances,
-    batches,
     locations,
-    flaggedRows,
-    totalBalanceCount,
-    totalBatchCount,
-    isTruncatedSummary,
-    truncationNotice,
-    isBalancesLoading: balancesQuery.isLoading,
-    isBalancesError: balancesQuery.isError,
-    isBatchesLoading: batchesQuery.isLoading,
-    isBatchesError: batchesQuery.isError,
-    isLocationsLoading: locationsQuery.isLoading,
-    isLocationsError: locationsQuery.isError,
-    isPreviewLoading:
-      balancesQuery.isLoading ||
-      batchesQuery.isLoading ||
-      locationsQuery.isLoading ||
-      productsQuery.isLoading,
-    hasPreviewError:
-      balancesQuery.isError || batchesQuery.isError || locationsQuery.isError,
-    hasProductError: productsQuery.isError,
-    retry,
+    ...(dashboard.supported ? [expired, near] : []),
+  ];
+  const hasPreviewError = queries.some((q) => q.isError) || dashboard.isError;
+  const isPreviewLoading =
+    queries.some((q) => q.isLoading) ||
+    balances.isPlaceholderData ||
+    dashboard.isLoading;
+  const total = balances.data?.total_count;
+  const partial = page > 1 || hasNextNumberedPage(balances.data);
+  const flaggedBatches = new Set(
+    rows
+      .filter(
+        (row) =>
+          row.quality_status !== 'AVAILABLE' ||
+          (businessDate && isBatchExpired(row, businessDate)) ||
+          (dashboard.legacy && isBatchExpired(row))
+      )
+      .map((row) => row.batch_id)
+  );
+  return {
+    kpis: {
+      overview: dashboard.data,
+      loading: dashboard.isLoading,
+      legacy: dashboard.legacy,
+      activeLocations: locations.isError
+        ? undefined
+        : locations.data?.filter((l) => l.is_active).length,
+      balances: pageRows,
+      flaggedCount:
+        pageRows && (businessDate || dashboard.legacy)
+          ? flaggedBatches.size
+          : undefined,
+      partial,
+    },
+    pagination: partial
+      ? {
+          page,
+          pageSize: STOCK_BALANCES_PAGE_SIZE,
+          itemCount: total,
+          hasNextPage: hasNextNumberedPage(balances.data),
+          isDisabled: balances.isPlaceholderData,
+          onPageChange: setPage,
+        }
+      : null,
+    flaggedRows: [...flaggedRows.values()],
+    hasPreviewError,
+    isPreviewLoading,
+    previewLimit: ALERT_PAGE_SIZE,
+    retry: () => {
+      dashboard.retry();
+      for (const query of queries) if (query.isError) void query.refetch();
+    },
   };
 }
 
@@ -465,7 +546,9 @@ export function useStockBalancesState(branchId: string) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search, DEFAULT_DEBOUNCE_DELAY_MS);
-  const [locationId, setLocationId] = useState('');
+  const [location, setLocation] = useState({ branchId, id: '' });
+  const locationId = location.branchId === branchId ? location.id : '';
+  const setLocationId = (id: string) => setLocation({ branchId, id });
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: '',
     page: 1,
@@ -522,35 +605,27 @@ export function useStockBalancesState(branchId: string) {
     [balancesQ.data?.items]
   );
 
-  const productDetails = useBalanceProductDetails(pageItems);
-
   const groupedProducts = useMemo(() => {
-    const productsById = new Map(
-      productDetails.products.map((product) => [product.product_id, product])
-    );
     const locMap = new Map(
       (locationsQ.data ?? []).map((l) => [l.location_id, l])
     );
 
-    const groups = new Map<
-      string,
-      { product: Product | undefined; items: GroupedBalanceItem[] }
-    >();
+    const groups = new Map<string, { items: GroupedBalanceItem[] }>();
 
     for (const balance of pageItems) {
       const location = locMap.get(balance.location_id);
-      const product = productsById.get(balance.product_id);
-      const entry = groups.get(balance.product_id) ?? { product, items: [] };
-      entry.items.push({ balance, batch: undefined, location });
+
+      const entry = groups.get(balance.product_id) ?? { items: [] };
+      entry.items.push({ balance, location });
       groups.set(balance.product_id, entry);
     }
 
     return Array.from(groups.entries()).sort(([, a], [, b]) => {
-      const nameA = a.product?.name ?? a.items[0]?.balance.product_name ?? '';
-      const nameB = b.product?.name ?? b.items[0]?.balance.product_name ?? '';
+      const nameA = a.items[0]?.balance.product_name ?? '';
+      const nameB = b.items[0]?.balance.product_name ?? '';
       return nameA.localeCompare(nameB);
     });
-  }, [pageItems, productDetails.products, locationsQ.data]);
+  }, [pageItems, locationsQ.data]);
 
   const totalCount = balancesQ.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(balancesQ.data);
@@ -583,7 +658,6 @@ export function useStockBalancesState(branchId: string) {
   const retry = () => {
     if (balancesQ.isError) void balancesQ.refetch();
     if (locationsQ.isError) void locationsQ.refetch();
-    productDetails.retry();
   };
 
   return {
@@ -618,7 +692,7 @@ export function useStockBalancesState(branchId: string) {
     showInitialSkeleton,
     isUpdating,
     isError: balancesQ.isError,
-    hasLookupError: locationsQ.isError || productDetails.isError,
+    hasLookupError: locationsQ.isError,
     clearFilters,
     handlePageChange,
     retry,

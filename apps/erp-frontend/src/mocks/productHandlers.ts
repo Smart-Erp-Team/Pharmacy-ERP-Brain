@@ -659,6 +659,17 @@ export function resetMockCatalog(): void {
   idCounter = 100;
 }
 
+export function getMockCatalogProduct(id: string) {
+  return mockProducts.find((product) => product.product_id === id);
+}
+export function getMockReorderRule(branchId: string, productId: string) {
+  return mockReorderRules.get(reorderRuleKey(branchId, productId));
+}
+
+export function countActiveMockProducts() {
+  return mockProducts.filter((product) => product.is_active).length;
+}
+
 export function appendMockProducts(extra: readonly Product[]): void {
   const existingIds = new Set(mockProducts.map((item) => item.product_id));
   for (const product of extra) {

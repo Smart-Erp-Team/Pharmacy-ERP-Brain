@@ -17,6 +17,12 @@ import {
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import productFixture from '@contracts/fixtures/product.json';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
+import { dashboardKeys } from '../../../lib/dashboardCache';
+import { INVENTORY_BALANCES_KEY } from '../../../lib/inventoryCache';
+import {
+  getMockStockCounts,
+  resetMockInventory,
+} from '../../../mocks/inventoryHandlers';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import {
   INITIAL_CATEGORIES,
@@ -1317,5 +1323,78 @@ describe('useCatalogMutations hooks', () => {
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: productsKeys.reorderRule(branchId, productId),
     });
+  });
+});
+
+describe('stock overview dependencies', () => {
+  const branchId = MOCK_BRANCH_IDS.DOWNTOWN;
+  const productId = MOCK_PRODUCT_IDS.AUGMENTIN_1G;
+  const date = '2026-12-01';
+  beforeEach(() => resetMockInventory());
+  it('rejects a detail for the wrong product instead of applying its expiry rule', async () => {
+    server.use(
+      http.get('*/api/v1/products/:id', () =>
+        HttpResponse.json({
+          ...INITIAL_PRODUCTS[0],
+          product_id: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+        })
+      )
+    );
+    await expect(getProduct(productId)).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
+  it('refreshes branch counts and filtered stock after an alert window or reorder point changes', async () => {
+    const client = createTestQueryClient();
+    const { result } = renderHook(
+      () => ({
+        patch: usePatchProductMutation(),
+        put: useUpsertReorderRuleMutation(),
+      }),
+      { wrapper: createQueryWrapper(client) }
+    );
+    const count = () => getMockStockCounts([branchId], date);
+    expect(count()).toMatchObject({
+      near_expiry_batches_count: 1,
+      low_stock_count: 1,
+    });
+    const keys = [
+      dashboardKeys.overview(branchId),
+      dashboardKeys.overview(),
+      [
+        ...INVENTORY_BALANCES_KEY,
+        'list',
+        { branch_id: branchId, stock_status: 'NEAR_EXPIRY' },
+      ],
+    ];
+    const prime = () => {
+      for (const key of keys) client.setQueryData(key, []);
+    };
+    const stale = () =>
+      keys.map((key) => client.getQueryState(key)?.isInvalidated);
+    prime();
+    await act(async () => {
+      await result.current.patch.mutateAsync({
+        productId,
+        payload: { expiry_alert_days: 1 },
+      });
+    });
+    expect(stale()).toEqual([true, true, true]);
+    expect(count().near_expiry_batches_count).toBe(0);
+    prime();
+    await act(async () => {
+      await result.current.put.mutateAsync({
+        branchId,
+        productId,
+        payload: {
+          reorder_point_base: 75,
+          reorder_quantity_base: 200,
+          max_quantity_base: 500,
+          is_active: true,
+        },
+      });
+    });
+    expect(stale()).toEqual([true, true, true]);
+    expect(count().low_stock_count).toBe(2);
   });
 });

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { InventoryTxn } from '../../../types/api';
 import type { UseInventoryBranchStateResult } from '../hooks/useInventoryBranchState';
@@ -43,10 +44,16 @@ export function InventoryBranchWorkspace({
         onChange={onTabChange}
       />
 
-      {currentTab === 'Stock Overview' ? (
+      {currentTab === 'Stock Overview' && !branchState.branchId ? (
+        <EmptyState
+          title="Choose a branch"
+          description="Select an accessible branch to view its stock."
+        />
+      ) : currentTab === 'Stock Overview' ? (
         <StockOverviewTab
           branchId={branchState.branchId}
           branchName={branchState.branchName}
+          onViewBalances={() => onTabChange('Stock Balances & Batches')}
         />
       ) : currentTab === 'Stock Balances & Batches' ? (
         <StockBalancesTab branchId={branchState.branchId} />

@@ -35,10 +35,11 @@ import type {
   ReorderRule,
   StockBalance,
 } from '../types/api';
-import { MOCK_BRANCH_IDS } from './branchHandlers';
+import { MOCK_BRANCH_IDS, toOrgBusinessDate } from './branchHandlers';
 import { INITIAL_EMPLOYEES } from './employeeHandlers';
 import {
-  INITIAL_PRODUCTS,
+  getMockCatalogProduct,
+  getMockReorderRule,
   INITIAL_REORDER_RULES,
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
@@ -509,8 +510,7 @@ let mockBatches: InventoryBatch[] = INITIAL_BATCHES.map(cloneBatch);
 let mockBalances: StockBalance[] = INITIAL_BALANCES.map(cloneBalance);
 let mockTransactions: InventoryTxn[] = INITIAL_TRANSACTIONS.map(cloneTxn);
 let mockExtraProducts: Product[] = [];
-let mockReorderRules: ReorderRule[] =
-  INITIAL_REORDER_RULES.map(cloneReorderRule);
+let seededRules: ReorderRule[] | undefined;
 let idempotencyStore = new Map<string, IdempotencyEntry>();
 let idCounter = 100;
 let txnCounter = 3;
@@ -521,7 +521,7 @@ export function resetMockInventory(): void {
   mockBalances = INITIAL_BALANCES.map(cloneBalance);
   mockTransactions = INITIAL_TRANSACTIONS.map(cloneTxn);
   mockExtraProducts = [];
-  mockReorderRules = INITIAL_REORDER_RULES.map(cloneReorderRule);
+  seededRules = undefined;
   idempotencyStore = new Map<string, IdempotencyEntry>();
   idCounter = 100;
   txnCounter = 3;
@@ -555,9 +555,12 @@ export function seedMockInventoryBalances(
       : [...mockExtraProducts, ...options.products.map(cloneProduct)];
   }
   if (options.reorderRules) {
-    mockReorderRules = replace
+    seededRules = replace
       ? options.reorderRules.map(cloneReorderRule)
-      : [...mockReorderRules, ...options.reorderRules.map(cloneReorderRule)];
+      : [
+          ...(seededRules ?? INITIAL_REORDER_RULES),
+          ...options.reorderRules.map(cloneReorderRule),
+        ];
   }
 }
 
@@ -625,8 +628,8 @@ export function nextTransactionNo(): string {
   return `TXN-2026-${String(txnCounter).padStart(6, '0')}`;
 }
 
-function todayUtcDateString(): string {
-  return new Date().toISOString().slice(0, 10);
+function mockBusinessDate() {
+  return toOrgBusinessDate(new Date());
 }
 
 function round4(value: number): number {
@@ -1092,7 +1095,7 @@ function balanceMapKey(
 function recomputeBalanceAvailabilityForLocation(
   location: InventoryLocation
 ): void {
-  const businessDate = todayUtcDateString();
+  const businessDate = mockBusinessDate();
   mockBalances = mockBalances.map((balance) => {
     if (balance.location_id !== location.location_id) {
       return balance;
@@ -1145,10 +1148,21 @@ function addDaysToIsoDate(isoDate: string, days: number): string {
 function findCatalogProduct(productId: string): Product | undefined {
   return (
     mockExtraProducts.find((item) => item.product_id === productId) ??
-    INITIAL_PRODUCTS.find((item) => item.product_id === productId)
+    getMockCatalogProduct(productId)
   );
 }
 
+function projectBalance(balance: StockBalance): StockBalance {
+  const product = findCatalogProduct(balance.product_id);
+  return product
+    ? {
+        ...balance,
+        product_name: product.name,
+        product_sku: product.sku,
+        base_uom_code: product.base_uom_code,
+      }
+    : cloneBalance(balance);
+}
 function matchesBatchSearch(
   batch: InventoryBatch,
   product: Product | undefined,
@@ -1178,10 +1192,8 @@ function matchesBalanceSearch(
     return true;
   }
   const candidates: Array<string | null | undefined> = [
-    balance.product_name,
-    product?.name,
-    balance.product_sku,
-    product?.sku,
+    product?.name ?? balance.product_name,
+    product?.sku ?? balance.product_sku,
     product?.generic_name,
     product?.brand_name,
     product?.barcode,
@@ -1193,6 +1205,36 @@ function matchesBalanceSearch(
   );
 }
 
+export function getMockStockCounts(
+  branchIds: readonly string[] | null,
+  businessDate: string
+) {
+  const expired = new Set<string>();
+  const near = new Set<string>();
+  let low = 0;
+  let out = 0;
+  for (const balance of mockBalances) {
+    if (branchIds && !branchIds.includes(balance.branch_id)) continue;
+    if (balance.on_hand_qty_base <= 0) {
+      out++;
+      continue;
+    }
+    const product = findCatalogProduct(balance.product_id);
+    const batch = findMockInventoryBatch(balance.batch_id);
+    const matches = (status: InventoryStockStatusFilter) =>
+      matchesBalanceStockStatus(balance, status, product, batch, businessDate);
+    if (matches('LOW_STOCK')) low++;
+    if (matches('EXPIRED')) expired.add(balance.batch_id);
+    if (matches('NEAR_EXPIRY')) near.add(balance.batch_id);
+  }
+  return {
+    low_stock_count: low,
+    out_of_stock_count: out,
+    expired_batches_count: expired.size,
+    near_expiry_batches_count: near.size,
+  };
+}
+
 function matchesBalanceStockStatus(
   balance: StockBalance,
   stockStatus: InventoryStockStatusFilter,
@@ -1201,7 +1243,6 @@ function matchesBalanceStockStatus(
   businessDate: string
 ): boolean {
   const expiresOn = batch?.expires_on ?? balance.expires_on;
-  const qualityStatus = batch?.quality_status ?? balance.quality_status;
 
   switch (stockStatus) {
     case 'IN_STOCK':
@@ -1212,29 +1253,24 @@ function matchesBalanceStockStatus(
       if (balance.on_hand_qty_base <= 0) {
         return false;
       }
-      const activeRule = mockReorderRules.find(
-        (rule) =>
-          rule.organization_id === balance.organization_id &&
-          rule.branch_id === balance.branch_id &&
-          rule.product_id === balance.product_id &&
-          rule.is_active
-      );
+      const activeRule = seededRules
+        ? seededRules.find(
+            (rule) =>
+              rule.organization_id === balance.organization_id &&
+              rule.branch_id === balance.branch_id &&
+              rule.product_id === balance.product_id &&
+              rule.is_active
+          )
+        : getMockReorderRule(balance.branch_id, balance.product_id);
       return (
-        activeRule !== undefined &&
+        activeRule?.is_active === true &&
         balance.on_hand_qty_base <= activeRule.reorder_point_base
       );
     }
     case 'EXPIRED':
-      return (
-        qualityStatus === 'EXPIRED' ||
-        (expiresOn !== null && expiresOn <= businessDate)
-      );
+      return expiresOn !== null && expiresOn <= businessDate;
     case 'NEAR_EXPIRY': {
-      if (
-        qualityStatus === 'EXPIRED' ||
-        expiresOn === null ||
-        expiresOn <= businessDate
-      ) {
+      if (expiresOn === null || expiresOn <= businessDate) {
         return false;
       }
       const alertDays =
@@ -1705,7 +1741,7 @@ export const inventoryHandlers = [
       );
     }
 
-    const businessDate = todayUtcDateString();
+    const businessDate = mockBusinessDate();
     const filtered = mockBalances.filter((balance) => {
       if (balance.branch_id !== branchId) {
         return false;
@@ -1743,7 +1779,7 @@ export const inventoryHandlers = [
     });
 
     return HttpResponse.json(
-      buildPagedPayload(filtered, page, pageSize, cloneBalance),
+      buildPagedPayload(filtered, page, pageSize, projectBalance),
       { status: 200 }
     );
   }),
@@ -1782,7 +1818,7 @@ export const inventoryHandlers = [
         (balance) =>
           balance.branch_id === branchId && balance.product_id === productId
       )
-      .map(cloneBalance)
+      .map(projectBalance)
       .sort(compareFefoBatches);
 
     const totalOnHand = round4(
@@ -1952,7 +1988,7 @@ export const inventoryHandlers = [
     }
 
     const now = new Date().toISOString();
-    const businessDate = todayUtcDateString();
+    const businessDate = mockBusinessDate();
     const workingBatches = mockBatches.map(cloneBatch);
     const workingBalances = new Map<string, StockBalance>(
       mockBalances.map((balance) => [

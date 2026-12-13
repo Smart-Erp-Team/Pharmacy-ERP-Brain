@@ -23,6 +23,7 @@ import {
   requireNullableString,
   requireNumber,
   requireString,
+  validateCalendarDay,
 } from './normalizers';
 
 export type { DashboardOverview, NormalizedDashboardOverview };
@@ -78,7 +79,11 @@ export function normalizeDashboardOverview(
     runtime_mode: requireEnum(raw, 'runtime_mode', isErpRuntimeMode, endpoint),
     branch_id: requireNullableString(raw, 'branch_id', endpoint),
     currency_code: requireString(raw, 'currency_code', endpoint),
-    as_of_business_date: requireString(raw, 'as_of_business_date', endpoint),
+    as_of_business_date: validateCalendarDay(
+      requireString(raw, 'as_of_business_date', endpoint),
+      'as_of_business_date',
+      endpoint
+    ),
     today_sales_count: requireNonNegativeInteger(
       raw,
       'today_sales_count',

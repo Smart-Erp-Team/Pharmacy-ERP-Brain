@@ -6,12 +6,14 @@
  */
 
 import {
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
+import { toast } from 'react-toastify';
 import { useAuthStore } from '../../stores/authStore';
 import type {
   ActivateLocalNodeRequest,
@@ -23,7 +25,10 @@ import type {
 import type { ApiNodeTarget } from '../../types/ui';
 import { capabilitiesKeys } from '../auth/capabilities';
 import { tokenStorage } from '../auth/tokenStorage';
-import { invalidateDashboardOverviewQueries } from '../dashboardCache';
+import {
+  invalidateDashboardOverviewQueries,
+  DASHBOARD_OVERVIEW_QUERY_KEY,
+} from '../dashboardCache';
 import {
   activateLocalNode,
   getLocalNodeStatus,
@@ -33,6 +38,7 @@ import {
 
 export const localNodeKeys = {
   all: ['local-node'] as const,
+  sync: ['local-node', 'sync-now'] as const,
   status: (node: ApiNodeTarget) =>
     [...localNodeKeys.all, 'status', node] as const,
 };
@@ -85,27 +91,122 @@ export function useActivateLocalNodeMutation(): UseMutationResult<
   });
 }
 
-/**
- * Triggers an immediate BranchLocal sync cycle and refreshes status queries.
- */
-export function useSyncLocalNodeMutation(): UseMutationResult<
-  LocalNodeSyncNowResult,
-  Error,
-  void
-> {
-  const queryClient = useQueryClient();
+function syncNotice(result: LocalNodeSyncNowResult): {
+  level: 'success' | 'warning';
+  message: string;
+} {
+  if (result.conflict_halted)
+    return {
+      level: 'warning',
+      message:
+        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.',
+    };
+  if (result.had_transient_failure)
+    return {
+      level: 'warning',
+      message: 'Cloud temporarily unreachable; pending items remain queued.',
+    };
+  if (!result.executed)
+    return {
+      level: 'warning',
+      message: 'Sync did not run. ' + result.pending_outbox_count + ' pending.',
+    };
+  return {
+    level: 'success',
+    message:
+      'Synced ' +
+      result.synced_operations_count +
+      ' operation(s); ' +
+      result.pending_outbox_count +
+      ' pending.',
+  };
+}
 
-  return useMutation<LocalNodeSyncNowResult, Error, void>({
+function captureLocalSession() {
+  const user = useAuthStore.getState().currentUser;
+  const generation = tokenStorage.getSessionGeneration('branchLocal');
+  return () => {
+    const active = useAuthStore.getState();
+    return (
+      active.activeNode === 'branchLocal' &&
+      tokenStorage.getActiveNode() === 'branchLocal' &&
+      generation === tokenStorage.getSessionGeneration('branchLocal') &&
+      active.currentUser?.user_id === user?.user_id &&
+      active.currentUser?.organization_id === user?.organization_id
+    );
+  };
+}
+
+export function useSyncLocalNodeMutation() {
+  const queryClient = useQueryClient();
+  const syncFilter = { mutationKey: localNodeKeys.sync };
+  const syncing = useIsMutating(syncFilter) > 0;
+  const mutation = useMutation({
+    ...syncFilter,
     mutationFn: syncLocalNodeNow,
     networkMode: 'always',
     retry: false,
-    onSuccess: async () => {
+    onMutate: captureLocalSession,
+    onSuccess: async (res: LocalNodeSyncNowResult, _variables, isCurrent) => {
+      if (!isCurrent()) return;
+      const inbound = res.pull_pages_applied > 0 || res.bootstrap_applied;
+      const changed = inbound || res.synced_operations_count > 0;
+      const session = useAuthStore.getState();
+      if (inbound && session.isAuthenticated) {
+        try {
+          await session.refreshCurrentUser();
+        } catch {
+          if (
+            isCurrent() &&
+            useAuthStore.getState().currentUser === session.currentUser
+          )
+            toast.warning(
+              'Sync finished, but permissions could not be refreshed. Refresh the page before continuing.'
+            );
+        }
+      }
+      if (!isCurrent()) return;
+      const alwaysRefresh = (root: unknown) =>
+        root === localNodeKeys.all[0] ||
+        root === DASHBOARD_OVERVIEW_QUERY_KEY[0];
+      const branchRead = (root: unknown) =>
+        changed && !alwaysRefresh(root) && root !== capabilitiesKeys.all[0];
+      // Invalidation alone reuses pending first reads. Discard their pre-sync snapshots,
+      // including inactive pages which could otherwise turn fresh after invalidation.
+      await queryClient.cancelQueries({
+        predicate: ({ queryKey, state }) =>
+          state.fetchStatus !== 'idle' &&
+          (alwaysRefresh(queryKey[0]) || branchRead(queryKey[0])),
+      });
+      if (!isCurrent()) return;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
         invalidateDashboardOverviewQueries(queryClient),
+        changed &&
+          queryClient.invalidateQueries({
+            predicate: ({ queryKey }) => branchRead(queryKey[0]),
+          }),
       ]);
     },
   });
+  function syncNow() {
+    // Check the cache synchronously as both buttons may fire before React re-renders.
+    if (queryClient.isMutating(syncFilter)) return;
+    const isCurrent = captureLocalSession();
+    if (!isCurrent()) return;
+    mutation.mutate(undefined, {
+      onSuccess: (res) => {
+        if (!isCurrent()) return;
+        const { level, message } = syncNotice(res);
+        toast[level](message);
+      },
+      onError: (error) => {
+        if (isCurrent())
+          toast.error(error.message?.trim() || 'Failed to sync local node.');
+      },
+    });
+  }
+  return { ...mutation, syncNow, isSyncing: syncing || mutation.isPending };
 }
 
 /**
