@@ -4,7 +4,7 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 > **Idempotency & Determinism:** All Organization IDs, Branch IDs, Location IDs, Product IDs, UOM IDs, Batch IDs, Sales Document IDs, and Enrollment Tokens below are deterministic. Running the API multiple times skips re-seeding cleanly once Stage 1, Stage 2, and the `MEDCARE` rich QA expansion exist. Existing databases with Stage 1 + base Stage 2 automatically backfill the `MEDCARE` expansion on next `Development` boot without duplicating existing records.
 >
-> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1 & Stage 2 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
+> **Wire Format (`snake_case` & String-Only Enums):** All Stage 1, Stage 2, and Stage 3 HTTP request/response JSON properties and query parameters strictly use **`snake_case`** (`JsonNamingPolicy.SnakeCaseLower`), and all enums serialize/deserialize as **strings only** (`allowIntegerValues: false`). See [`contracts/README.md`](./contracts/README.md) and [`contracts/openapi.v1.json`](./contracts/openapi.v1.json) for the authoritative contract.
 
 ---
 
@@ -66,13 +66,14 @@ This guide documents the realistic, English-only multi-tenant dataset automatica
 
 ## 2. Branch Enrollment Tokens, LocalNode Self-Enrollment & `BranchLocal` Runtime Mode
 
-Operational stock and POS mutations (`POST /api/v1/inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns`, and `/api/v1/sales-returns/{id}/refund`) are permitted **only** when the backend runs in `BranchLocal` mode:
+Operational stock, POS, and branch-receiving/vendor-return mutations (`POST /api/v1/inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns`, `/api/v1/sales-returns/{id}/refund`, `POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining`, and `/api/v1/vendor-returns*` writes) are permitted **only** when the backend runs in `BranchLocal` mode:
 - On **`Cloud`** mode, `RuntimeModeGuardMiddleware` short-circuits `BranchLocal`-only mutations and `/api/v1/local-node/*` **before authentication/authorization** and returns **`404 NOT_FOUND`** (`ApiErrorEnvelopeDto`).
 - On **`BranchLocal`** mode:
-  - Self-enrollment is supported via `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate` (redeems a Cloud enrollment token and pulls `GET /api/v1/sync/bootstrap` automatically), `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and `POST /api/v1/local-node/reset` (`Development`-only).
+  - Self-enrollment is supported via `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate` (redeems a Cloud enrollment token and pulls full-history `GET /api/v1/sync/bootstrap` automatically across 8 collections), `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and `POST /api/v1/local-node/reset` (`AdminOnly`, production-enabled; auto-drains pending `SYNC_OUTBOX`, blocks `409 CONFLICT` with `pending_outbox_count` if unsynced operations remain, and atomically purges all 38 tables via `fn_purge_branch_local_node_data`).
   - `POST /api/v1/inventory/adjustments` is enabled for `Admin` and `Pharmacist` (returning **`201 Created`** + `Location`), while `Cashier` receives **`403 FORBIDDEN`**.
   - POS orders (`/sales-orders*`), sales returns (`/sales-returns`), and deferred refunds (`/sales-returns/{id}/refund`) are enabled for `Cashier`, `Pharmacist`, and `Admin`.
-  - Conversely, Cloud-only routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, `/api/v1/sync/*`, `POST /api/v1/auth/change-password`, and writes on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
+  - Stage 3 receiving (`POST /api/v1/purchase-orders/{id}/receive`, `POST /api/v1/purchase-orders/{id}/cancel-remaining`) and vendor returns (`/api/v1/vendor-returns*` writes) are enabled for `Admin` and `Pharmacist`, while `Cashier` receives **`403 FORBIDDEN`**.
+  - Conversely, Cloud-only routes (`/api/v1/organizations`, `/api/v1/canonical/*` except `/capabilities`, `/api/v1/branch-enrollment`, `/api/v1/sync/*`, `POST /api/v1/auth/change-password`, Stage 3 writes on `/suppliers*`, Cloud PO lifecycle `/purchase-orders`, `/purchase-orders/{id}/{approve,order,cancel}`, `POST /supplier-payments`, and Stage 1 writes on `/branches`, `/users`, `/employees`, `/product-categories`, `/products`, `/inventory/locations`, and `*/reorder-rule`) return **`404 NOT_FOUND`** on `BranchLocal`.
 
 ### How to Start Dual Demo (`Cloud :5001` + `BranchLocal :5002`) or Manual `BranchLocal`
 ```powershell
@@ -454,7 +455,7 @@ dotnet run --project src/PharmacyERP.Api
 ### 4. Stage 2 Canonical Read Feeds & Offline Sync QA Notes (`Cloud`-Only)
 
 - **Canonical Capabilities & Stage 2 Feeds:**
-  - `GET /api/v1/canonical/capabilities` (`AllowAnonymous`, enabled on both `Cloud` and `BranchLocal`) emits `"stage": 2` and on `Cloud` lists `"supported_reads": ["products", "inventory", "sales", "orders", "returns"]`.
+  - `GET /api/v1/canonical/capabilities` (`AllowAnonymous`, enabled on both `Cloud` and `BranchLocal`) emits `"stage": 3` and on `Cloud` lists `"supported_reads": ["products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders"]` and `"supported_writes": ["configuration.products", "configuration.reorder-rules", "purchase-orders.drafts"]`.
   - `GET /api/v1/canonical/sales`, `GET /api/v1/canonical/orders`, `GET /api/v1/canonical/returns` (`Cloud`-only; **`404 NOT_FOUND`** on `BranchLocal`):
     - Accessible to `Admin`, `Pharmacist`, and `CanonicalReader` service tokens (`Cashier` receives **`403 FORBIDDEN`**).
     - Query params: `organization_id`, `branch_id`, `from_date`, `to_date`, `updated_since`, `cursor`, `limit` (`1..1000`, default `100`). Passing a mismatched `organization_id` returns **`403 FORBIDDEN`**.

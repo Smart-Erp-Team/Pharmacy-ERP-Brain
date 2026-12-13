@@ -910,7 +910,7 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Errors:** `401`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404`, `409 CONFLICT` (node not enrolled).
 
 #### 70. `POST /api/v1/local-node/reset`
-- **Auth:** `AdminOnly` (`Admin` + enrolled branch access; `Pharmacist` and `Cashier` receive `403 FORBIDDEN`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`; production-enabled). Auto-drains pending `SYNC_OUTBOX` operations before atomically purging local branch tables and clearing node enrollment state.
+- **Auth:** `AdminOnly` (`Admin` + enrolled branch access; `Pharmacist` and `Cashier` receive `403 FORBIDDEN`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`; production-enabled). Auto-drains pending `SYNC_OUTBOX` operations before atomically purging all 38 local branch tables via `integration.fn_purge_branch_local_node_data` and clearing node enrollment state.
 - **Response (`200 OK`):** `LocalNodeResetResponse` (`reset: true`, `is_enrolled`, `message`, `synced_operations_count`, `local_data_cleared: true`).
 - **Errors:** `401 UNAUTHORIZED`, `403 FORBIDDEN`/`FORBIDDEN_BRANCH`, `404 NOT_FOUND`, `409 CONFLICT` (unsynced `SYNC_OUTBOX` operations remain or Cloud unreachable).
 
