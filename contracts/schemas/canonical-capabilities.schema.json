@@ -12,7 +12,7 @@
   "properties": {
     "stage": {
       "type": "integer",
-      "const": 2
+      "const": 3
     },
     "runtime_mode": {
       "type": "string",
@@ -24,13 +24,27 @@
     "supported_reads": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "enum": [
+          "products",
+          "inventory",
+          "sales",
+          "orders",
+          "returns",
+          "suppliers",
+          "purchase-orders"
+        ]
       }
     },
     "supported_writes": {
       "type": "array",
       "items": {
-        "type": "string"
+        "type": "string",
+        "enum": [
+          "configuration.products",
+          "configuration.reorder-rules",
+          "purchase-orders.drafts"
+        ]
       }
     }
   }

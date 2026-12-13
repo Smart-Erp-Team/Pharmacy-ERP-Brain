@@ -322,7 +322,7 @@ public sealed class LocalNodeSelfEnrollmentIntegrationTests
     }
 
     [SkipWhenPostgresUnavailableFact]
-    public async Task LocalNodeEndpoints_Return404OnCloud_401OnInvalidToken_And404OnResetOutsideDevelopment()
+    public async Task LocalNodeEndpoints_Return404OnCloud_401OnInvalidToken_And401OnUnauthenticatedResetInProduction()
     {
         var rawAdminConnStr = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
         var cloudDbName = $"erp_it_cloud_guard_{Guid.NewGuid():N}";
@@ -367,7 +367,7 @@ public sealed class LocalNodeSelfEnrollmentIntegrationTests
                 Assert.Equal(nameof(ErrorCode.NOT_FOUND), envelope.Error.Code);
             }
 
-            // 2. BranchLocal in Production environment: invalid token returns 401 UNAUTHORIZED and /reset returns 404 NOT_FOUND.
+            // 2. BranchLocal in Production environment: invalid token returns 401 UNAUTHORIZED and unauthenticated /reset returns 401 UNAUTHORIZED.
             await using var prodBranchFactory = CreateBranchLocalHostFactory(
                 branchAppConn,
                 stateFilePath,

@@ -9,7 +9,7 @@ namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 public static class PurchasingImmutabilityAndSourceConstraintSql
 {
     /// <summary>
-    /// Creates all 5 Stage 3 trigger functions and 6 triggers idempotently.
+    /// Creates all 7 Stage 3 trigger functions and 8 triggers idempotently.
     /// </summary>
     public const string CreateFunctionsAndTriggersSql = @"
 CREATE OR REPLACE FUNCTION purchasing.fn_prevent_supplier_payment_mutation()
@@ -195,6 +195,77 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
+CREATE OR REPLACE FUNCTION inventory.fn_verify_purchasing_txn_header_source_ownership()
+RETURNS TRIGGER AS $$
+DECLARE
+    mismatched_line_id UUID;
+BEGIN
+    SELECT line.inventory_txn_line_id
+    INTO mismatched_line_id
+    FROM inventory.""INVENTORY_TXN_LINE"" line
+    LEFT JOIN purchasing.""PURCHASE_ORDER_LINE"" pol
+        ON pol.organization_id = line.organization_id
+       AND pol.po_line_id = line.purchase_order_line_id
+    LEFT JOIN purchasing.""VENDOR_RETURN_LINE"" vrl
+        ON vrl.organization_id = line.organization_id
+       AND vrl.vendor_return_line_id = line.vendor_return_line_id
+    WHERE line.organization_id = NEW.organization_id
+      AND line.inventory_txn_id = NEW.inventory_txn_id
+      AND (
+          (line.purchase_order_line_id IS NOT NULL AND (
+              NEW.transaction_type IS DISTINCT FROM 'PURCHASE_RECEIPT'
+              OR pol.po_line_id IS NULL
+              OR NEW.purchase_order_id IS DISTINCT FROM pol.purchase_order_id))
+          OR
+          (line.vendor_return_line_id IS NOT NULL AND (
+              NEW.transaction_type IS DISTINCT FROM 'VENDOR_RETURN_OUT'
+              OR vrl.vendor_return_line_id IS NULL
+              OR NEW.vendor_return_id IS DISTINCT FROM vrl.vendor_return_id))
+      )
+    LIMIT 1;
+
+    IF FOUND THEN
+        RAISE EXCEPTION 'Inventory transaction % update invalidates purchasing source ownership on child line %.',
+            NEW.inventory_txn_id, mismatched_line_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION purchasing.fn_verify_vendor_return_header_po_ownership()
+RETURNS TRIGGER AS $$
+DECLARE
+    mismatched_line_id UUID;
+BEGIN
+    SELECT vrl.vendor_return_line_id
+    INTO mismatched_line_id
+    FROM purchasing.""VENDOR_RETURN_LINE"" vrl
+    LEFT JOIN purchasing.""PURCHASE_ORDER_LINE"" pol
+        ON pol.organization_id = vrl.organization_id
+       AND pol.po_line_id = vrl.purchase_order_line_id
+    LEFT JOIN purchasing.""PURCHASE_ORDER"" po
+        ON po.organization_id = pol.organization_id
+       AND po.purchase_order_id = pol.purchase_order_id
+    WHERE vrl.organization_id = NEW.organization_id
+      AND vrl.vendor_return_id = NEW.vendor_return_id
+      AND (
+          po.purchase_order_id IS NULL
+          OR po.organization_id IS DISTINCT FROM NEW.organization_id
+          OR po.supplier_id IS DISTINCT FROM NEW.supplier_id
+          OR po.branch_id IS DISTINCT FROM NEW.branch_id
+      )
+    LIMIT 1;
+
+    IF FOUND THEN
+        RAISE EXCEPTION 'Vendor return % header update invalidates purchase order ownership on child line %.',
+            NEW.vendor_return_id, mismatched_line_id;
+    END IF;
+
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
 DROP TRIGGER IF EXISTS trg_prevent_supplier_payment_mutation ON purchasing.""SUPPLIER_PAYMENT"";
 CREATE TRIGGER trg_prevent_supplier_payment_mutation
 BEFORE UPDATE OR DELETE ON purchasing.""SUPPLIER_PAYMENT""
@@ -226,12 +297,26 @@ CREATE CONSTRAINT TRIGGER trg_verify_vendor_return_line_po_ownership
 AFTER INSERT OR UPDATE ON purchasing.""VENDOR_RETURN_LINE""
 DEFERRABLE INITIALLY DEFERRED
 FOR EACH ROW EXECUTE FUNCTION purchasing.fn_verify_vendor_return_line_po_ownership();
+
+DROP TRIGGER IF EXISTS trg_verify_purchasing_txn_header_source_ownership ON inventory.""INVENTORY_TXN"";
+CREATE CONSTRAINT TRIGGER trg_verify_purchasing_txn_header_source_ownership
+AFTER UPDATE OF transaction_type, purchase_order_id, vendor_return_id ON inventory.""INVENTORY_TXN""
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION inventory.fn_verify_purchasing_txn_header_source_ownership();
+
+DROP TRIGGER IF EXISTS trg_verify_vendor_return_header_po_ownership ON purchasing.""VENDOR_RETURN"";
+CREATE CONSTRAINT TRIGGER trg_verify_vendor_return_header_po_ownership
+AFTER UPDATE OF organization_id, supplier_id, branch_id ON purchasing.""VENDOR_RETURN""
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION purchasing.fn_verify_vendor_return_header_po_ownership();
 ";
 
     /// <summary>
-    /// Drops all 6 Stage 3 triggers first, then drops all 5 Stage 3 trigger functions.
+    /// Drops all 8 Stage 3 triggers first, then drops all 7 Stage 3 trigger functions.
     /// </summary>
     public const string DropFunctionsAndTriggersSql = @"
+DROP TRIGGER IF EXISTS trg_verify_vendor_return_header_po_ownership ON purchasing.""VENDOR_RETURN"";
+DROP TRIGGER IF EXISTS trg_verify_purchasing_txn_header_source_ownership ON inventory.""INVENTORY_TXN"";
 DROP TRIGGER IF EXISTS trg_verify_vendor_return_line_po_ownership ON purchasing.""VENDOR_RETURN_LINE"";
 DROP TRIGGER IF EXISTS trg_verify_purchasing_txn_line_source_ownership ON inventory.""INVENTORY_TXN_LINE"";
 DROP TRIGGER IF EXISTS trg_prevent_post_commit_vendor_return_line_insert ON purchasing.""VENDOR_RETURN_LINE"";
@@ -239,6 +324,8 @@ DROP TRIGGER IF EXISTS trg_prevent_posted_vendor_return_line_mutation ON purchas
 DROP TRIGGER IF EXISTS trg_prevent_posted_vendor_return_mutation ON purchasing.""VENDOR_RETURN"";
 DROP TRIGGER IF EXISTS trg_prevent_supplier_payment_mutation ON purchasing.""SUPPLIER_PAYMENT"";
 
+DROP FUNCTION IF EXISTS purchasing.fn_verify_vendor_return_header_po_ownership();
+DROP FUNCTION IF EXISTS inventory.fn_verify_purchasing_txn_header_source_ownership();
 DROP FUNCTION IF EXISTS purchasing.fn_verify_vendor_return_line_po_ownership();
 DROP FUNCTION IF EXISTS inventory.fn_verify_purchasing_txn_line_source_ownership();
 DROP FUNCTION IF EXISTS purchasing.fn_prevent_post_commit_vendor_return_line_insert();

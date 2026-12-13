@@ -73,6 +73,16 @@ public interface IVendorReturnRepository
         CancellationToken ct = default);
 
     /// <summary>
+    /// Acquires <c>SELECT ... FOR UPDATE</c> row locks on the specified <see cref="PurchaseOrderLine"/> rows
+    /// in ascending <see cref="PurchaseOrderLine.PoLineId"/> order to serialize concurrent vendor return posts
+    /// on the same PO lines before checking cumulative return eligibility.
+    /// </summary>
+    Task LockPurchaseOrderLinesForUpdateAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> poLineIds,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Computes cumulative <c>POSTED</c> <c>PURCHASE_RECEIPT</c> and <c>POSTED</c> vendor-return base quantities
     /// strictly for each requested <c>(PoLineId, BatchId, LocationId)</c> tuple within the branch.
     /// </summary>

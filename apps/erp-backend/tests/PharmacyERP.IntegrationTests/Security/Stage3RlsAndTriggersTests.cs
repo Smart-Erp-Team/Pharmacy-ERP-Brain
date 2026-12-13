@@ -35,7 +35,7 @@ public sealed class Stage3RlsAndTriggersTests
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
         Assert.DoesNotContain(stage2Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
-        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (8 cumulative migrations).
+        // 2. Apply Stage 3 incremental migrations from Stage 2 -> Stage 3 (9 cumulative migrations).
         await using (var migratorContext = CreateDbContext(testDb.MigratorConnectionString))
         {
             await migratorContext.Database.MigrateAsync();
@@ -44,8 +44,9 @@ public sealed class Stage3RlsAndTriggersTests
         var stage3Migrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(8, stage3Migrations.Count);
+        Assert.Equal(9, stage3Migrations.Count);
         Assert.Contains(stage3Migrations, id => id.Contains("AddBranchLocalNodePurgeFunction", StringComparison.Ordinal));
+        Assert.Contains(stage3Migrations, id => id.Contains("AddStage3AuditSqlHardening", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3SupplierCatalogAndReceivingMetadata", StringComparison.Ordinal));
 
@@ -122,7 +123,7 @@ public sealed class Stage3RlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(8, reappliedMigrations.Count);
+        Assert.Equal(9, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

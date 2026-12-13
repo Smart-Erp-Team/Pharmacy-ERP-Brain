@@ -188,7 +188,7 @@ public sealed class SupplierService : ISupplierService
 
     private Result? ReadAccess() => !_user.IsAuthenticated || !_tenant.IsTenantBound || !_tenant.OrganizationId.HasValue || _tenant.OrganizationId == Guid.Empty
         ? Result.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized)
-        : _user.Role is not (nameof(UserRole.Admin) or nameof(UserRole.Pharmacist) or nameof(UserRole.Cashier))
+        : _user.Role is not (nameof(UserRole.Admin) or nameof(UserRole.Pharmacist))
             ? Result.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden) : null;
 
     private Result? WriteAccess()

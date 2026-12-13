@@ -66,7 +66,11 @@ public sealed partial class DevDatabaseSeeder
         }
     }
 
-    private async Task<bool> HasStage3TenantSentinelAsync(Guid organizationId, string poSentinelNo, CancellationToken ct)
+    private async Task<bool> HasStage3TenantSentinelAsync(
+        Guid organizationId,
+        string poSentinelNo,
+        string? vendorReturnSentinelNo,
+        CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
         var tenantContext = scope.ServiceProvider.GetRequiredService<ITenantContext>();
@@ -77,9 +81,18 @@ public sealed partial class DevDatabaseSeeder
         await unitOfWork.BeginTransactionAsync(ct);
         try
         {
-            return await db.PurchaseOrders
+            bool hasPo = await db.PurchaseOrders
                 .AsNoTracking()
                 .AnyAsync(po => po.OrganizationId == organizationId && po.PoNo == poSentinelNo, ct);
+
+            if (!hasPo || string.IsNullOrWhiteSpace(vendorReturnSentinelNo))
+            {
+                return hasPo;
+            }
+
+            return await db.VendorReturns
+                .AsNoTracking()
+                .AnyAsync(vr => vr.OrganizationId == organizationId && vr.ReturnNo == vendorReturnSentinelNo, ct);
         }
         finally
         {
@@ -89,12 +102,12 @@ public sealed partial class DevDatabaseSeeder
 
     private async Task SeedStage3Async(CancellationToken ct)
     {
-        if (!await HasStage3TenantSentinelAsync(DevSeedConstants.MedCareOrgId, MedCarePo1DraftNo, ct))
+        if (!await HasStage3TenantSentinelAsync(DevSeedConstants.MedCareOrgId, MedCarePo1DraftNo, MedCareVendorReturn1PostedNo, ct))
         {
             await SeedStage3MedCareAsync(ct);
         }
 
-        if (!await HasStage3TenantSentinelAsync(DevSeedConstants.AlNourOrgId, AlNourPo1OrderedNo, ct))
+        if (!await HasStage3TenantSentinelAsync(DevSeedConstants.AlNourOrgId, AlNourPo1OrderedNo, null, ct))
         {
             await SeedStage3AlNourAsync(ct);
         }

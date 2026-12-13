@@ -12963,7 +12963,8 @@
           {
             "name": "Idempotency-Key",
             "in": "header",
-            "description": "Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.",
+            "description": "Unique idempotency key (max 100 characters) for safe retries. Required via the Idempotency-Key HTTP header.",
+            "required": true,
             "schema": {
               "maxLength": 100,
               "type": "string"

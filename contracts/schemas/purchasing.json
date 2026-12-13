@@ -1,9 +1,9 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "Owner: erp-frontend (non-live Stage 3 preview draft — promoted to live in Backend AH3-05)",
+  "$comment": "Owner: erp-frontend / erp-backend (Live Stage 3 Purchasing Contract — promoted in AH3-05)",
   "$id": "https://example.com/contracts/schemas/purchasing.json",
   "title": "Pharmacy ERP — Purchasing Contract (Stage 3)",
-  "description": "NON-LIVE Stage 3 Preview Draft aligned with docs/stage3-tasks/*.md and Brain create_purchase_order_args.schema.json. Strict snake_case, native JSON numbers (D-01), string-only enums, and [AllowHeaderIdempotencyKey] optional idempotency_key on all mutating requests. Suppliers (Cloud), POs (Cloud: create/patch/approve/order/cancel; BranchLocal: receive/cancel-remaining), supplier payments (Cloud), vendor returns (BranchLocal), and Stage 3 Canonical APIs (Cloud).",
+  "description": "Live Stage 3 Purchasing Contract aligned with apps/erp-backend/contracts/openapi.v1.json and Brain create_purchase_order_args.schema.json. Strict snake_case, native JSON numbers (D-01), string-only enums, and [AllowHeaderIdempotencyKey] optional idempotency_key on all mutating requests. Suppliers (Cloud), POs (Cloud: create/patch/approve/order/cancel; BranchLocal: receive/cancel-remaining), supplier payments (Cloud), vendor returns (BranchLocal), and Stage 3 Canonical APIs (Cloud).",
   "$defs": {
     "SupplierDto": {
       "type": "object",
@@ -34,7 +34,7 @@
         "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
       }
     },
-    "SupplierPagedResult": {
+    "SupplierDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -122,10 +122,10 @@
         "organization_id": { "type": "string", "format": "uuid" },
         "supplier_id": { "type": "string", "format": "uuid" },
         "product_id": { "type": "string", "format": "uuid" },
-        "product_sku": { "type": ["string", "null"] },
-        "product_name": { "type": ["string", "null"] },
+        "product_sku": { "type": "string" },
+        "product_name": { "type": "string" },
         "default_product_uom_id": { "type": "string", "format": "uuid" },
-        "default_uom_code": { "type": ["string", "null"] },
+        "default_uom_code": { "type": "string" },
         "conversion_to_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
         "last_purchased_unit_cost": { "type": ["number", "null"], "format": "double", "minimum": 0 },
@@ -140,7 +140,7 @@
         "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
       }
     },
-    "SupplierProductPagedResult": {
+    "SupplierProductDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -178,7 +178,7 @@
         "supplier_is_active": { "type": "boolean" },
         "product_id": { "type": "string", "format": "uuid" },
         "default_product_uom_id": { "type": "string", "format": "uuid" },
-        "default_uom_code": { "type": ["string", "null"] },
+        "default_uom_code": { "type": "string" },
         "conversion_to_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "unit_cost_entered": { "type": "number", "format": "double", "minimum": 0 },
         "last_purchased_unit_cost": { "type": ["number", "null"], "format": "double", "minimum": 0 },
@@ -230,10 +230,10 @@
       "properties": {
         "po_line_id": { "type": "string", "format": "uuid" },
         "product_id": { "type": "string", "format": "uuid" },
-        "product_sku": { "type": ["string", "null"] },
-        "product_name": { "type": ["string", "null"] },
+        "product_sku": { "type": "string" },
+        "product_name": { "type": "string" },
         "product_uom_id": { "type": "string", "format": "uuid" },
-        "uom_code": { "type": ["string", "null"] },
+        "uom_code": { "type": "string" },
         "entered_ordered_qty": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "conversion_snapshot": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "ordered_qty_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
@@ -278,10 +278,10 @@
         "purchase_order_id": { "type": "string", "format": "uuid" },
         "organization_id": { "type": "string", "format": "uuid" },
         "branch_id": { "type": "string", "format": "uuid" },
-        "branch_name": { "type": ["string", "null"] },
+        "branch_name": { "type": "string" },
         "supplier_id": { "type": "string", "format": "uuid" },
-        "supplier_code": { "type": ["string", "null"] },
-        "supplier_legal_name": { "type": ["string", "null"] },
+        "supplier_code": { "type": "string" },
+        "supplier_legal_name": { "type": "string" },
         "po_no": { "type": "string", "maxLength": 40 },
         "status": { "$ref": "#/$defs/PurchaseOrderStatus" },
         "expected_on": { "type": ["string", "null"], "format": "date" },
@@ -331,12 +331,12 @@
         "organization_id": { "type": "string", "format": "uuid" },
         "po_no": { "type": "string", "maxLength": 40 },
         "supplier_id": { "type": "string", "format": "uuid" },
-        "supplier_code": { "type": ["string", "null"] },
-        "supplier_legal_name": { "type": ["string", "null"] },
+        "supplier_code": { "type": "string" },
+        "supplier_legal_name": { "type": "string" },
         "branch_id": { "type": "string", "format": "uuid" },
-        "branch_name": { "type": ["string", "null"] },
+        "branch_name": { "type": "string" },
         "created_by_employee_id": { "type": "string", "format": "uuid" },
-        "created_by_employee_name": { "type": ["string", "null"] },
+        "created_by_employee_name": { "type": "string" },
         "status": { "$ref": "#/$defs/PurchaseOrderStatus" },
         "expected_on": { "type": ["string", "null"], "format": "date" },
         "currency_code": { "type": "string", "minLength": 3, "maxLength": 3, "description": "Must equal Organization base_currency; no FX conversion in MVP." },
@@ -360,7 +360,7 @@
         "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
       }
     },
-    "PurchaseOrderPagedResult": {
+    "PurchaseOrderSummaryItemDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -410,7 +410,7 @@
     },
     "CreatePurchaseOrderRequest": {
       "type": "object",
-      "required": ["supplier_id", "branch_id", "currency_code", "lines"],
+      "required": ["supplier_id", "branch_id", "currency_code"],
       "properties": {
         "supplier_id": { "type": "string", "format": "uuid" },
         "branch_id": { "type": "string", "format": "uuid" },
@@ -418,7 +418,7 @@
         "currency_code": { "type": "string", "minLength": 3, "maxLength": 3, "description": "Must equal Organization base_currency." },
         "additional_costs": { "type": "number", "format": "double", "minimum": 0, "default": 0, "description": "Optional header cost; allocated to lines once at creation." },
         "lines": {
-          "type": "array",
+          "type": ["array", "null"],
           "minItems": 1,
           "items": { "$ref": "#/$defs/PurchaseOrderLineRequest" }
         },
@@ -616,13 +616,13 @@
         "supplier_payment_id": { "type": "string", "format": "uuid" },
         "organization_id": { "type": "string", "format": "uuid" },
         "supplier_id": { "type": "string", "format": "uuid" },
-        "supplier_code": { "type": ["string", "null"] },
-        "supplier_legal_name": { "type": ["string", "null"] },
+        "supplier_code": { "type": "string" },
+        "supplier_legal_name": { "type": "string" },
         "purchase_order_id": { "type": "string", "format": "uuid" },
-        "po_no": { "type": ["string", "null"] },
+        "po_no": { "type": "string" },
         "branch_id": { "type": "string", "format": "uuid" },
         "recorded_by_employee_id": { "type": "string", "format": "uuid" },
-        "recorded_by_employee_name": { "type": ["string", "null"] },
+        "recorded_by_employee_name": { "type": "string" },
         "amount": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "currency_code": { "type": "string", "minLength": 3, "maxLength": 3 },
         "method": { "type": "string", "const": "CASH" },
@@ -637,7 +637,7 @@
         "po_payment_status": { "$ref": "#/$defs/PurchaseOrderPaymentStatus" }
       }
     },
-    "SupplierPaymentPagedResult": {
+    "SupplierPaymentDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -715,13 +715,13 @@
         "vendor_return_line_id": { "type": "string", "format": "uuid" },
         "purchase_order_line_id": { "type": "string", "format": "uuid" },
         "product_id": { "type": "string", "format": "uuid" },
-        "product_sku": { "type": ["string", "null"] },
-        "product_name": { "type": ["string", "null"] },
+        "product_sku": { "type": "string" },
+        "product_name": { "type": "string" },
         "batch_id": { "type": "string", "format": "uuid" },
-        "batch_number": { "type": ["string", "null"] },
+        "batch_number": { "type": "string" },
         "expires_on": { "type": ["string", "null"], "format": "date" },
         "location_id": { "type": "string", "format": "uuid" },
-        "location_code": { "type": ["string", "null"] },
+        "location_code": { "type": "string" },
         "quantity_base": { "type": "number", "format": "double", "exclusiveMinimum": 0 },
         "unit_cost_snapshot": { "type": "number", "format": "double", "minimum": 0 },
         "reason_code": { "type": "string", "maxLength": 40 }
@@ -734,10 +734,10 @@
         "vendor_return_id": { "type": "string", "format": "uuid" },
         "organization_id": { "type": "string", "format": "uuid" },
         "branch_id": { "type": "string", "format": "uuid" },
-        "branch_name": { "type": ["string", "null"] },
+        "branch_name": { "type": "string" },
         "supplier_id": { "type": "string", "format": "uuid" },
-        "supplier_code": { "type": ["string", "null"] },
-        "supplier_legal_name": { "type": ["string", "null"] },
+        "supplier_code": { "type": "string" },
+        "supplier_legal_name": { "type": "string" },
         "return_no": { "type": "string", "maxLength": 40 },
         "status": { "$ref": "#/$defs/VendorReturnStatus" },
         "reason_code": { "type": ["string", "null"], "maxLength": 40 },
@@ -755,12 +755,12 @@
         "organization_id": { "type": "string", "format": "uuid" },
         "return_no": { "type": "string", "maxLength": 40 },
         "supplier_id": { "type": "string", "format": "uuid" },
-        "supplier_code": { "type": ["string", "null"] },
-        "supplier_legal_name": { "type": ["string", "null"] },
+        "supplier_code": { "type": "string" },
+        "supplier_legal_name": { "type": "string" },
         "branch_id": { "type": "string", "format": "uuid" },
-        "branch_name": { "type": ["string", "null"] },
+        "branch_name": { "type": "string" },
         "created_by_employee_id": { "type": "string", "format": "uuid" },
-        "created_by_employee_name": { "type": ["string", "null"] },
+        "created_by_employee_name": { "type": "string" },
         "status": { "$ref": "#/$defs/VendorReturnStatus" },
         "reason_code": { "type": ["string", "null"], "maxLength": 40 },
         "note": { "type": ["string", "null"], "maxLength": 500 },
@@ -778,7 +778,7 @@
         "lines": { "type": "array", "items": { "$ref": "#/$defs/VendorReturnLineDto" } }
       }
     },
-    "VendorReturnPagedResult": {
+    "VendorReturnSummaryDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -822,7 +822,7 @@
         "products": { "type": "array", "items": { "$ref": "#/$defs/CanonicalSupplierProductDto" } }
       }
     },
-    "CanonicalSupplierPagedResult": {
+    "CanonicalSupplierDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,
@@ -867,7 +867,7 @@
         "updated_at": { "$ref": "common.json#/$defs/Timestamp" }
       }
     },
-    "CanonicalPurchaseOrderPagedResult": {
+    "CanonicalPurchaseOrderDtoPagedResult": {
       "type": "object",
       "required": ["items", "page", "page_size", "total_count", "next_cursor"],
       "additionalProperties": false,

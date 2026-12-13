@@ -52,6 +52,7 @@
         "product_id": "f6a7b8c9-4444-4eee-9c3d-456789012abc",
         "location_id": "2f31c9d4-7070-4a10-8b2d-ce0f1a2b3c14",
         "batch_id": "3a42d0e5-8080-4b2f-8d4a-3c4d5e6f8a16",
+        "batch_number": "BATCH-AMOX-2026A",
         "product_uom_id": "d5e6f7a8-0505-4ddd-9e6f-90123456ab01",
         "entered_qty": 1000,
         "conversion_snapshot": 1,

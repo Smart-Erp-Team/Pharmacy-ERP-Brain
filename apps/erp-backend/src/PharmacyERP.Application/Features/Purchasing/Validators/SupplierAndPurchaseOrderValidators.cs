@@ -99,6 +99,10 @@ public static class SupplierAndPurchaseOrderValidators
         {
             errors.Add(new ApiErrorDetailDto("unit_cost_entered", "UnitCostEntered cannot be negative."));
         }
+        else
+        {
+            ValidateMaxScale(request.UnitCostEntered, 4, "unit_cost_entered", errors);
+        }
 
         if (request.SupplierSku is not null && request.SupplierSku.Length > 60)
         {
@@ -135,6 +139,7 @@ public static class SupplierAndPurchaseOrderValidators
 
         ValidateCurrencyCode(request.CurrencyCode, errors);
         ValidateNonnegative(request.AdditionalCosts, "additional_costs", errors);
+        ValidateMaxScale(request.AdditionalCosts, 2, "additional_costs", errors);
         ValidateLines(request.Lines, required: true, errors);
         ValidateIdempotencyKey(request.IdempotencyKey, errors);
         return errors;
@@ -152,6 +157,7 @@ public static class SupplierAndPurchaseOrderValidators
         if (request.AdditionalCosts is decimal additionalCosts)
         {
             ValidateNonnegative(additionalCosts, "additional_costs", errors);
+            ValidateMaxScale(additionalCosts, 2, "additional_costs", errors);
         }
 
         if (request.Lines is not null)
@@ -321,11 +327,19 @@ public static class SupplierAndPurchaseOrderValidators
             {
                 errors.Add(new ApiErrorDetailDto($"{prefix}.entered_ordered_qty", "EnteredOrderedQty must be greater than zero."));
             }
+            else
+            {
+                ValidateMaxScale(line.EnteredOrderedQty, 4, $"{prefix}.entered_ordered_qty", errors);
+            }
 
             var validCost = line.UnitCostEntered >= 0m;
             if (!validCost)
             {
                 errors.Add(new ApiErrorDetailDto($"{prefix}.unit_cost_entered", "UnitCostEntered cannot be negative."));
+            }
+            else
+            {
+                ValidateMaxScale(line.UnitCostEntered, 4, $"{prefix}.unit_cost_entered", errors);
             }
 
             var maximumDiscount = 0m;
@@ -337,6 +351,10 @@ public static class SupplierAndPurchaseOrderValidators
                     maximumDiscountKnown
                         ? "DiscountAmount must be between zero and the rounded gross line amount."
                         : "DiscountAmount cannot be negative."));
+            }
+            else
+            {
+                ValidateMaxScale(line.DiscountAmount, 2, $"{prefix}.discount_amount", errors);
             }
 
             if (line.MinRemainingShelfDays < 0)
@@ -431,6 +449,14 @@ public static class SupplierAndPurchaseOrderValidators
         if (value < 0m)
         {
             errors.Add(new ApiErrorDetailDto(field, "Value cannot be negative."));
+        }
+    }
+
+    private static void ValidateMaxScale(decimal value, int maxDecimalPlaces, string field, List<ApiErrorDetailDto> errors)
+    {
+        if (decimal.Round(value, maxDecimalPlaces) != value)
+        {
+            errors.Add(new ApiErrorDetailDto(field, $"Value cannot have more than {maxDecimalPlaces} decimal places."));
         }
     }
 

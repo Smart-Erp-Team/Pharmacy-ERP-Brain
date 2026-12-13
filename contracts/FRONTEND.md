@@ -1,9 +1,9 @@
-# PharmacyERP — Stage 1 (Live) + Stage 2 (Live) Frontend ↔ Backend Integration Guide
+# PharmacyERP — Stage 1 + Stage 2 + Stage 3 (Live) Frontend ↔ Backend Integration Guide
 
 > **Authoritative Source:**
 > - **Stage 1 (`x-stage: 1`, 48 Live Endpoints):** Matches the live Stage 1 backend contract in [`../apps/erp-backend/contracts/openapi.v1.json`](../apps/erp-backend/contracts/openapi.v1.json), [`../apps/erp-backend/contracts/README.md`](../apps/erp-backend/contracts/README.md), and [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md) **100% verbatim**.
-> - **Stage 2 (`x-stage: 2`, 24 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices (incl. financial summary), Cash Payments, Sales Returns/Refunds (incl. eligible approvers & deferred refund settlement), Inventory server-side filtering, GS1 barcode resolution, Workspace Dashboard Overview, Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`) (**76 total endpoints**: `48` live Stage 1 + `24` live Stage 2 core + `4` live `local-node`).
-> - **ZERO Live Stage 3 Purchasing Runtime Scope (Preview Drafts Only):** Stage 3 (`suppliers`, `purchase-orders`, `supplier-payments`, `vendor-returns`) endpoints are **not live**. Non-live Stage 3 preview draft files (`schemas/purchasing.json`, `fixtures/{supplier,purchase-order,vendor-return}.json`) remain marked strictly as preview drafts and must not be wired to live API calls.
+> - **Stage 2 (`x-stage: 2`, 24 Live Core Endpoints + 4 `BranchLocal` Self-Enrollment Endpoints):** Appended verbatim from the live backend contract covering POS Sales Orders, Atomic Checkout, Invoices (incl. financial summary), Cash Payments, Sales Returns/Refunds (incl. eligible approvers & deferred refund settlement), Inventory server-side filtering, GS1 barcode resolution, Workspace Dashboard Overview, Offline Sync, Stage 2 Canonical Read APIs, self-service password change, and `BranchLocal` self-enrollment (`x-surface: local-node`).
+> - **Stage 3 (`x-stage: 3`, 31 Live Purchasing & Canonical Purchasing Endpoints):** Promoted **live** (**107 total live endpoints**: `48` Stage 1 + `28` Stage 2 + `31` Stage 3 [`28` `purchasing` + `3` `canonical`]) covering Suppliers, Supplier Product Catalog, Cloud Purchase Orders, One-Step `BranchLocal` Receiving & Cancel-Remaining, Vendor Returns, Supplier Payments, and Stage 3 Canonical feeds + AI-assisted draft purchase orders (`stage: 3`, `7` reads, `3` writes).
 
 ---
 
@@ -11,9 +11,9 @@
 
 | Path | Contents |
 | --- | --- |
-| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 (Live) + Stage 2 (Live) OpenAPI 3.0.4 specification — **76 total endpoints** (**48 live Stage 1** + **24 live Stage 2 core** [`17` `erp-pos`/identity, `4` `sync`, `3` `canonical`] + **4 live `local-node`**), annotated with `x-stage`, `x-surface` (on Stage 2), `x-runtime`, and `x-roles`. |
-| [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), plus **non-live Stage 3 preview draft** `purchasing.json`. |
-| [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`), plus 3 **non-live Stage 3 preview drafts** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
+| [`openapi.erp.yaml`](./openapi.erp.yaml) | Combined Stage 1 + Stage 2 + Stage 3 (Live) OpenAPI 3.0.4 specification — **107 total endpoints** & **225 schemas** (**48 live Stage 1** + **28 live Stage 2** [`24` core + `4` `local-node`] + **31 live Stage 3** [`28` `purchasing` + `3` `canonical`]), annotated with `x-stage`, `x-surface`, `x-runtime`, and `x-roles`. |
+| [`schemas/*.json`](./schemas/) | Draft 2020-12 JSON Schema definitions: Stage 1 (`common.json`, `auth.json`, `identity.json`, `catalog.json`, `inventory.json`, `canonical.json`, `api-error-envelope.schema.json`, `canonical-capabilities.schema.json`), Stage 2 (`sales.json`, `sync.json`, and Stage 2 canonical read `$defs` in `canonical.json`), and **live Stage 3** (`purchasing.json` + Stage 3 canonical `$defs` in `canonical.json`). |
+| [`fixtures/*.json`](./fixtures/) | Mock/test payloads matching live DTO shapes and `MEDCARE` seeded IDs from `FRONTEND_TEST_DATA_GUIDE.md`: 6 Stage 1 fixtures + 3 Stage 2 fixtures (`sales-order-draft.json`, `sales-invoice-completed.json`, `sales-return.json`) + 3 **live Stage 3 Purchasing fixtures** (`supplier.json`, `purchase-order.json`, `vendor-return.json`). |
 
 - Generate frontend TypeScript types into `apps/erp-frontend/src/types/generated` directly from `openapi.erp.yaml` and `schemas/*.json`. Never hand-write divergent DTO types.
 
@@ -28,7 +28,7 @@ Enforced by `RuntimeModeGuardMiddleware` **before authentication and authorizati
 | `GET /.well-known/jwks.json` | ✅ | ✅ | Public RS256 JWKS (`application/jwk-set+json`) |
 | `POST /api/v1/auth/login`, `/refresh`, `/logout`, `GET /api/v1/auth/me` | ✅ | ✅ | **Auth IS allowed on `BranchLocal`** (branch-locked to `ENROLLED_BRANCH_ID`) |
 | `POST /api/v1/auth/change-password` | ✅ | ❌ (`404`) | Cloud-only self-service password change (`[Authorize]` + `Idempotency-Key`) |
-| `GET /api/v1/canonical/capabilities` | ✅ | ✅ | Public. `Cloud`: `stage: 2, reads: 5, writes: 2`; `BranchLocal`: `stage: 2, reads: [], writes: []` |
+| `GET /api/v1/canonical/capabilities` | ✅ | ✅ | Public. `Cloud`: `stage: 3, reads: 7, writes: 3`; `BranchLocal`: `stage: 3, reads: [], writes: []` |
 | `POST /api/v1/organizations` | ✅ | ❌ (`404`) | `PlatformProvisionerOnly` |
 | `POST /api/v1/branch-enrollment` | ✅ | ❌ (`404`) | Public single-use enrollment token redemption |
 | `GET /api/v1/branches`, `GET /api/v1/branches/{id}` | ✅ | ✅ | All 3 roles within authorized branches |
@@ -44,6 +44,17 @@ Enforced by `RuntimeModeGuardMiddleware` **before authentication and authorizati
 | `POST /api/v1/inventory/adjustments` | ❌ (`404`) | ✅ | **`BranchLocal`-only**; `Admin,Pharmacist` + branch access |
 | `GET /api/v1/canonical/products`, `GET /api/v1/canonical/inventory` | ✅ | ❌ (`404`) | External/Brain boundary; `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) |
 | `POST /api/v1/canonical/configuration/products`, `PUT /api/v1/canonical/configuration/reorder-rules` | ✅ | ❌ (`404`) | External/Brain boundary; `Admin,Pharmacist` only (`Cashier` -> `403 FORBIDDEN`) |
+| `GET /api/v1/suppliers*`, `GET /api/v1/products/{id}/suppliers` | ✅ | ✅ | `PurchasingReadAccess` (`Admin`, `Pharmacist`; `Cashier` -> `403`) |
+| `POST/PATCH /api/v1/suppliers*`, `PUT/DELETE /api/v1/suppliers/{id}/products/{productId}` | ✅ | ❌ (`404`) | `PurchasingAdminAccess` (`Admin` only) |
+| `GET /api/v1/purchase-orders*` | ✅ | ✅ | `PurchasingReadAccess` (`Admin`, `Pharmacist` + branch scope) |
+| `POST/PATCH /api/v1/purchase-orders`, `POST .../cancel`, `POST .../approve`, `POST .../order` | ✅ | ❌ (`404`) | `Admin,Pharmacist` (`approve` is `Admin` only) |
+| `POST /api/v1/purchase-orders/{id}/receive`, `POST .../cancel-remaining` | ❌ (`404`) | ✅ | **`BranchLocal`-only**; `Admin,Pharmacist` (`override_reason` is `Admin` only) |
+| `GET /api/v1/vendor-returns*` | ✅ | ✅ | `PurchasingReadAccess` (`Admin`, `Pharmacist` + branch scope) |
+| `POST/PATCH /api/v1/vendor-returns*`, `POST .../cancel`, `POST .../post` | ❌ (`404`) | ✅ | **`BranchLocal`-only**; `PurchasingOperationsAccess` (`Admin,Pharmacist`) |
+| `GET /api/v1/supplier-payments*` | ✅ | ✅ | `PurchasingReadAccess` (`Admin`, `Pharmacist` + branch scope) |
+| `POST /api/v1/supplier-payments` | ✅ | ❌ (`404`) | `PurchasingAdminAccess` (`Admin` only) |
+| `GET /api/v1/canonical/suppliers`, `GET /api/v1/canonical/purchase-orders` | ✅ | ❌ (`404`) | `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`) |
+| `POST /api/v1/canonical/purchase-orders/drafts` | ✅ | ❌ (`404`) | `CanonicalDraftPoWrite` (`Admin`, `Pharmacist`; `CanonicalReader` -> `403`) |
 
 ---
 
@@ -64,7 +75,7 @@ Both endpoints return `LoginResponse`:
     "role": "Admin",
     "branch_scope": "ALL",
     "branch_ids": [],
-    "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"],
+    "scopes": ["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry", "purchasing:read", "purchasing:write", "purchasing:admin"],
     "runtime_mode": "Cloud"
   },
   "token_type": "Bearer",
@@ -86,13 +97,13 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 
 - **`BranchLocal` Scope Downgrade:** In `BranchLocal` mode, even an `ALL`-scope Org Admin receives `branch_scope: "ASSIGNED"`, `branch_ids: [ENROLLED_BRANCH_ID]`, and `runtime_mode: "BranchLocal"` in both `LoginResponse.user` and `GET /api/v1/auth/me`. Non-`ALL` users without access to `ENROLLED_BRANCH_ID` receive `403 FORBIDDEN_BRANCH` on login/refresh.
 
-### 3.3 Exact Emitted JWT `scopes[]` per Role (Stage 2 Live Closed Vocabulary)
+### 3.3 Exact Emitted JWT `scopes[]` per Role (Stage 1 + Stage 2 + Stage 3 Live Closed Vocabulary)
 
 | Role | Exact Emitted `scopes[]` | Important Notes |
 | --- | --- | --- |
-| `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry"]` *(Cloud + `ALL`)* · omits `"sync:retry"` on `ASSIGNED` / `BranchLocal` | Does **not** emit `branch:admin` or `employee:admin`; `"sync:retry"` is exclusive to Org Admin (`ALL`) on `Cloud`. |
-| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write"]` | Full superset of `Cashier` on POS sales & returns (includes `sales:write`); denied (`403`) on `/employees`. |
-| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Denied (`403`) on `/employees`, `/inventory/transactions`, `/canonical/*`, and all catalog/inventory writes. |
+| `Admin` | `["user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry", "purchasing:read", "purchasing:write", "purchasing:admin"]` *(Cloud + `ALL`)* · omits `"sync:retry"` on `ASSIGNED` / `BranchLocal` | Does **not** emit `branch:admin` or `employee:admin`; `"sync:retry"` is exclusive to Org Admin (`ALL`) on `Cloud`. |
+| `Pharmacist` | `["inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "purchasing:read", "purchasing:write"]` | Full superset of `Cashier` on POS sales & returns plus Purchasing read/operations writes; denied (`403`) on `/employees`, supplier writes, PO approval, and supplier payments. |
+| `Cashier` | `["inventory:read", "sales:read", "sales:write", "return:read", "return:write"]` | Denied (`403`) on `/employees`, `/inventory/transactions`, `/canonical/*`, all catalog/inventory writes, and **all Stage 3 Purchasing endpoints**. |
 
 ---
 
@@ -141,8 +152,9 @@ Returns **`CurrentUserDto` directly at the root** (exact same 9 fields as `Login
 - **Canonical Lists:** `GET /api/v1/canonical/products` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalProductDto>`) and `GET /api/v1/canonical/inventory` (`cursor`, `limit` default `100`, `1..1000`, returns `PagedResult<CanonicalInventoryItemDto>`).
 
 ### 5.3 `Idempotency-Key` Rules
-- **27 body-bearing mutating endpoints (`20` Stage 1 + `7` Stage 2):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
-- **2 bodyless mutating endpoints:** `POST /api/v1/branches/{branchId}/enrollment-tokens` and `POST /api/v1/users/{id}/revoke-sessions` **require** the `Idempotency-Key` HTTP header.
+- **44 body-bearing mutating endpoints (`20` Stage 1 + `7` Stage 2 + `17` Stage 3):** Accept `Idempotency-Key` HTTP header **or** optional `idempotency_key` JSON body property (maxLength `100`). If both are supplied, the trimmed HTTP header wins.
+- **3 bodyless mutating endpoints:** `POST /api/v1/branches/{branchId}/enrollment-tokens`, `POST /api/v1/users/{id}/revoke-sessions`, and `DELETE /api/v1/suppliers/{id}/products/{productId}` **require** the `Idempotency-Key` HTTP header (**47 total idempotent endpoints**).
+- **18 `201 Created` + `Location` endpoints:** `13` Stage 1+2 + `5` Stage 3 (`POST /api/v1/suppliers`, `POST /api/v1/purchase-orders`, `POST /api/v1/vendor-returns`, `POST /api/v1/supplier-payments`, `POST /api/v1/canonical/purchase-orders/drafts`).
 - **Exempt:** `POST /api/v1/auth/login`, `/auth/refresh`, `/auth/logout`, and `POST /api/v1/branch-enrollment`.
 - **Responses:**
   - Missing in both header and body -> **`400 MALFORMED_REQUEST`** (`details: [{ "field": "Idempotency-Key", "issue": "The idempotency key is required." }]`).
@@ -203,7 +215,7 @@ See [`../apps/erp-backend/FRONTEND_TEST_DATA_GUIDE.md`](../apps/erp-backend/FRON
 
 ---
 
-## 8. Stage 2 — POS Sales, Checkout, Invoices, Returns, Offline Sync & Canonical Reads (`18` Endpoints)
+## 8. Stage 2 — POS Sales, Checkout, Invoices, Returns, Offline Sync & Canonical Reads (`28` Endpoints: `24` Core + `4` `local-node`)
 
 All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `snake_case` JSON properties, query parameters, and `error.details[].field` paths; native JSON numbers for all prices, quantities, taxes, costs, and totals; string-only enums (`allowIntegerValues: false`); optional trailing `idempotency_key` body field + `Idempotency-Key` HTTP header precedence (`400 MALFORMED_REQUEST` if absent in both, `422` if `> 100` chars, `409 IDEMPOTENCY_MISMATCH` on hash conflict); and uniform ERP pagination (`page = 1`, `page_size = 25`, valid bounds `page >= 1` & `1 <= page_size <= 200`, `422 VALIDATION_ERROR` on out-of-range values).
 
@@ -237,7 +249,7 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 | `GET /api/v1/local-node/status` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `LocalNodeStatusDto` |
 | `POST /api/v1/local-node/activate` | `local-node` | ❌ (`404`) | ✅ | Public (`[AllowAnonymous]`) | `200 OK` `ActivateLocalNodeResponse` |
 | `POST /api/v1/local-node/sync-now` | `local-node` | ❌ (`404`) | ✅ | `Admin,Pharmacist` + enrolled branch | `200 OK` `LocalNodeSyncNowResponse` |
-| `POST /api/v1/local-node/reset` | `local-node` | ❌ (`404`) | ✅ *(Dev-only)* | Public (`404` outside `Development`) | `200 OK` `LocalNodeResetResponse` |
+| `POST /api/v1/local-node/reset` | `local-node` | ❌ (`404`) | ✅ | `AdminOnly` (`Admin` + enrolled branch) | `200 OK` `LocalNodeResetResponse` (`409` if pending outbox) |
 
 ### 8.2 POS Draft Orders & Server-Authoritative Pricing
 - `POST /api/v1/sales-orders` and `PUT /api/v1/sales-orders/{id}/lines` accept only `product_id`, `product_uom_id`, and `entered_qty` per line (**never** client-supplied prices, discounts, tax rates, or totals).
@@ -272,7 +284,7 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 
 ### 8.6 Offline Sync (`POST/GET /api/v1/sync/*`, `Cloud`-only)
 - `POST /api/v1/sync/operations`, `GET /api/v1/sync/bootstrap`, and `GET /api/v1/sync/changes` use **`security: []`** and require the **`X-Branch-Enrollment-Token`** HTTP header (redeemed runtime credential verified against `identity."BRANCH_ENROLLMENT".runtime_credential_hash`; invalid/expired/inactive -> `401 UNAUTHORIZED`, branch mismatch -> `403 FORBIDDEN_BRANCH`).
-- `GET /api/v1/sync/bootstrap?branch_id=...` delivers reference/catalog/pricing/tax/authorized-branch-identity snapshots and **explicitly excludes stock balances, inventory transactions, and opening balances**.
+- `GET /api/v1/sync/bootstrap?branch_id=...` delivers the full `SyncBootstrapResponse` snapshot: master data, locations, `inventory_batches`, `stock_balances`, branch `sales_*` & `inventory_txns` history, `suppliers`, `purchase_orders`, `supplier_payments`, `vendor_returns`, and Cloud `cursors`.
 - `GET /api/v1/sync/changes?branch_id=...&since_cursor=...&limit=100` (`limit` `1..200`) streams commit-ordered `OUTBOX_EVENT.event_sequence` changes and returns **`409 SYNC_CURSOR_EXPIRED`** when `since_cursor` falls behind the retention floor (triggering controlled `/sync/bootstrap` resnapshot).
 - `POST /api/v1/sync/operations/{operationId}/retry` requires Bearer JWT with **`SyncAdminOnly`** (`Admin` role + `sync:retry` scope) + `reason` (`3..500` chars) to retry a head-of-line `CONFLICT` inbox item without editing its stored payload.
 
@@ -286,17 +298,39 @@ All Stage 2 endpoints follow the exact same Stage 1 wire conventions: strict `sn
 - `GET /api/v1/local-node/status` (`[AllowAnonymous]`): check on app boot when connected to a `BranchLocal` API. If `is_enrolled` is `false`, render the Branch Activation screen before Login.
 - `POST /api/v1/local-node/activate` (`[AllowAnonymous]`): send `{ "token": "<cloud-enrollment-token>", "cloud_base_url"?: "http://localhost:5001" }`. Redeems the token against Cloud, encrypts and persists the runtime credential via `IDataProtectionProvider`, activates `RuntimeModeProvider` live, pulls and applies the branch's initial master-data bootstrap, and starts background auto-sync immediately without restarting the API. Invalid/used tokens return **`401 UNAUTHORIZED`**; unreachable Cloud returns **`409 CONFLICT`** with diagnostics.
 - `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist` + Bearer JWT): triggers an immediate sync cycle and returns `{ executed, synced_operations_count, conflict_halted, pull_pages_applied, bootstrap_applied, had_transient_failure, pending_outbox_count }`.
-- `POST /api/v1/local-node/reset` (`Development`-only; `404` outside `Development`): clears the local state file to re-demonstrate fresh branch enrollment.
+- `POST /api/v1/local-node/reset` (`AdminOnly` on `BranchLocal`, production-enabled; `404` on `Cloud`): drains pending `SYNC_OUTBOX` operations, atomically purges all local branch tables (`409 CONFLICT` if unsynced outbox items remain), clears the local enrollment state file, and returns `{ reset, is_enrolled, message, synced_operations_count, local_data_cleared }`.
 
 ---
 
-## 9. Stage 2 Activation Status (Live on `stage2-dev`)
+## 9. Stage 2 + Stage 3 Activation Status (Live)
 
-All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 backend (`main`) today**. The following 4 Stage 1 → Stage 2 evolutions are active in the current live API:
+All 48 Stage 1 endpoints, 76 Stage 1 schemas, and 6 Stage 1 fixtures in this package remain **100% compatible with the live Stage 1 baseline**. The following Stage 1 → Stage 2 + Stage 3 evolutions are active in the current live API:
 
-| # | Contract Area | Stage 1 Baseline Behavior | Live Stage 2 (`stage2-dev`) |
+| # | Contract Area | Stage 1 Baseline Behavior | Live Stage 3 (`stage3-dev`) |
 | :---: | :--- | :--- | :--- |
 | **1** | **Error Codes** (`ApiErrorEnvelopeDto.error.code`) | 11 `ErrorCode` values + `INTERNAL_SERVER_ERROR` | Adds **`"SYNC_CURSOR_EXPIRED"`** (`HTTP 409 Conflict`) for expired pull cursors on `GET /api/v1/sync/changes` (`AH-01`, `AH-06`). |
-| **2** | **`GET /api/v1/canonical/capabilities`** | `stage: 1`; `Cloud`: `2` reads (`products`, `inventory`), `2` writes (`configuration.products`, `configuration.reorder-rules`); `BranchLocal`: `[]` / `[]` | **`stage: 2`**; `Cloud`: **`5` reads** (`products`, `inventory`, `sales`, `orders`, `returns`), `2` writes (unchanged — zero Stage 2 canonical writes); `BranchLocal`: stays `[]` / `[]` (`AS-07`). |
-| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `PagedResult<CanonicalProductDto>` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 5 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only (`AS-05`..`AS-07`). |
-| **4** | **Emitted JWT `scopes[]`** (`LoginResponse.user.scopes` & `GET /api/v1/auth/me`) | `Admin` (5), `Pharmacist` (3), `Cashier` (3) | Adds **`"return:read"`** and **`"return:write"`** to `Admin`, `Pharmacist`, and `Cashier`, plus **`"sync:retry"`** exclusively for `Admin` (`BranchScope.ALL` on `Cloud` only) (`AH-06`). |
+| **2** | **`GET /api/v1/canonical/capabilities`** | `stage: 1`; `Cloud`: `2` reads (`products`, `inventory`), `2` writes (`configuration.products`, `configuration.reorder-rules`); `BranchLocal`: `[]` / `[]` | **`stage: 3`**; `Cloud`: **`7` reads** (`products`, `inventory`, `sales`, `orders`, `returns`, `suppliers`, `purchase-orders`), **`3` writes** (`configuration.products`, `configuration.reorder-rules`, `purchase-orders.drafts`); `BranchLocal`: stays `[]` / `[]`. |
+| **3** | **Stage 1 Canonical Unification** (`/canonical/products`, `/canonical/inventory`, `/canonical/configuration/*`) | `/products` returns `PagedResult<CanonicalProductDto>` (`limit=50`); `/inventory` takes `int64 cursor`; config writes return `status: "APPLIED"`; `Admin,Pharmacist` only | All 7 canonical reads unify onto **`OUTBOX_EVENT.event_sequence` `string? cursor` + `PagedResult<T>`** (`limit=100`, `1..1000`, `422` on malformed cursor) under `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`); config writes return **`status: "succeeded"`** (`DTO-DIFF-034`) and remain `Admin,Pharmacist` only. |
+| **4** | **Emitted JWT `scopes[]`** (`LoginResponse.user.scopes` & `GET /api/v1/auth/me`) | `Admin` (5), `Pharmacist` (3), `Cashier` (3) | Adds **`"return:read"`**, **`"return:write"`**, **`"sync:retry"`** (`Admin` `ALL` on `Cloud`), plus Stage 3 **`"purchasing:read"`**, **`"purchasing:write"`** (`Admin` & `Pharmacist`), and **`"purchasing:admin"`** (`Admin` only). |
+
+---
+
+## 10. Stage 3 — Purchasing, Receiving, Payments, Vendor Returns & Canonical Purchasing (`31` Live Endpoints)
+
+All 31 Stage 3 endpoints (`28` `x-surface: purchasing` + `3` `x-surface: canonical`) are live alongside the 76 Stage 1+2 endpoints (**107 total live endpoints**, `stage: 3` capabilities with `7` reads and `3` writes):
+
+- **Strict Tiered RBAC (`Cashier` Always `403 FORBIDDEN`):**
+  - `PurchasingReadAccess` (`Admin`, `Pharmacist`): all Stage 3 `GET` routes (branch-scoped via `branch_id`).
+  - `PurchasingOperationsAccess` (`Admin`, `Pharmacist`): `POST/PATCH /purchase-orders`, `POST .../cancel`, `POST .../order`, `POST .../receive` (non-empty `override_reason` is `Admin`-only -> `403` for `Pharmacist`), `POST .../cancel-remaining`, and all `vendor-returns` writes.
+  - `PurchasingAdminAccess` (`Admin` only): `POST/PATCH /suppliers*`, `PUT/DELETE /suppliers/{id}/products/{productId}`, `POST /purchase-orders/{id}/approve`, and `POST /supplier-payments`.
+  - `CanonicalRead` (`Admin`, `Pharmacist`, `CanonicalReader`): `GET /api/v1/canonical/suppliers` (non-PII) and `GET /api/v1/canonical/purchase-orders`.
+  - `CanonicalDraftPoWrite` (`Admin`, `Pharmacist`; `CanonicalReader` & `Cashier` denied `403`): `POST /api/v1/canonical/purchase-orders/drafts` (creates `DRAFT` POs only, attributed to `AI_ASSISTED`, `201 Created` + `Location: /api/v1/purchase-orders/{id}`).
+- **Runtime Split:**
+  - **Cloud-only writes (`404` on `BranchLocal`):** Suppliers, supplier products, PO draft/edit/approve/order/cancel, supplier payments, and all 3 canonical Stage 3 endpoints.
+  - **BranchLocal-only writes (`404` on `Cloud`):** `POST /purchase-orders/{id}/receive`, `POST /purchase-orders/{id}/cancel-remaining`, and all `vendor-returns` writes (`POST`, `PATCH`, `POST .../cancel`, `POST .../post`).
+  - **Both (`Cloud` & `BranchLocal`) reads:** All `GET /suppliers*`, `GET /products/{id}/suppliers`, `GET /purchase-orders*`, `GET /vendor-returns*`, and `GET /supplier-payments*` endpoints.
+- **Enums (`allowIntegerValues: false`):** `PurchaseOrderStatus` (`DRAFT`, `APPROVED`, `ORDERED`, `PARTIALLY_RECEIVED`, `RECEIVED`, `CLOSED`, `CANCELLED`), `PurchaseOrderPaymentStatus` (`UNPAID`, `PARTIALLY_PAID`, `PAID`), `PurchaseOrderCreatedByType` (`USER`, `AI_ASSISTED`), `VendorReturnStatus` (`DRAFT`, `POSTED`, `CANCELLED`).
+- **Financial & Receiving Rules:**
+  - `PurchaseOrderDto` exposes `effective_payable_amount`, `returned_goods_amount`, `effective_outstanding_amount`, `overpaid_credit_amount`, and `is_financially_settled`; `POST /supplier-payments` enforces `amount <= effective_outstanding_amount` (`409` if exceeded).
+  - Expired lots (`expires_on <= received_on`) are **never** overridable (`422 EXPIRY_POLICY_VIOLATION`); short shelf-life (`expires_on < received_on + min_remaining_shelf_days`) requires `Admin` + non-empty `override_reason`.
+  - See [`schemas/purchasing.json`](./schemas/purchasing.json) and [`STAGE3_CONTRACT_PREVIEW.md`](./STAGE3_CONTRACT_PREVIEW.md) for the complete Stage 3 DTO and Brain mapping index.

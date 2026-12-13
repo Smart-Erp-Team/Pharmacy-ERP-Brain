@@ -312,6 +312,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             typeof(InventoryStockStatusFilter),
             typeof(BarcodeFormatType),
             typeof(PurchaseOrderStatus),
+            typeof(PurchaseOrderPaymentStatus),
+            typeof(PurchaseOrderCreatedByType),
             typeof(VendorReturnStatus)
         })
         {
@@ -539,6 +541,23 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         else
         {
             Assert.Empty(nonLiveSchemas);
+
+            var rootReadme = await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "README.md"));
+            var rootFrontendMd = await File.ReadAllTextAsync(Path.Combine(rootContractsDir, "FRONTEND.md"));
+            Assert.DoesNotContain("non-live Stage 3 preview draft", rootReadme, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("non-live Stage 3 preview draft", rootFrontendMd, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ZERO Live Stage 3", rootReadme, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("ZERO Live Stage 3", rootFrontendMd, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("107", rootReadme, StringComparison.Ordinal);
+            Assert.Contains("107", rootFrontendMd, StringComparison.Ordinal);
+
+            foreach (var stage3Fixture in new[] { "supplier.json", "purchase-order.json", "vendor-return.json" })
+            {
+                var fixturePath = Path.Combine(rootContractsDir, "fixtures", stage3Fixture);
+                Assert.True(File.Exists(fixturePath), $"Missing Stage 3 fixture {fixturePath}");
+                using var fixtureDoc = JsonDocument.Parse(await File.ReadAllTextAsync(fixturePath));
+                Assert.Equal(JsonValueKind.Object, fixtureDoc.RootElement.ValueKind);
+            }
         }
 
         // 4. GA-018, GA-031, GA-032, GA-033, GA-047, GA-048: Stage-aware OpenAPI parity between openapi.v1.json and root openapi.erp.yaml.
@@ -570,9 +589,9 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 Assert.Equal("string", locationSchema);
             }
 
-            if (ExpectedStage3Endpoints.Contains((path, method)))
+            if (rootStage == 2 && ExpectedStage3Endpoints.Contains((path, method)))
             {
-                // Stage 3 live endpoints are tracked by the backend OpenAPI snapshot; root contracts are synchronized centrally later.
+                // Stage 3 live endpoints are tracked by the backend OpenAPI snapshot; root contracts are synchronized centrally in AH3-05.
                 stage3Count++;
                 continue;
             }
@@ -581,10 +600,17 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
 
             var xStage = opErp["x-stage"]!.GetValue<long>();
             var xSurface = opErp["x-surface"]?.GetValue<string>();
+            var xRuntime = opErp["x-runtime"]!.GetValue<string>();
+            Assert.Contains(xRuntime, new[] { "Cloud", "BranchLocal", "Both" });
+            Assert.True(opErp["x-roles"] is JsonArray, $"Missing x-roles array on {method} {path}");
             if (xStage == 1) stage1Count++;
             else if (xStage == 2 && string.Equals(xSurface, "local-node", StringComparison.Ordinal)) stage2LocalNodeCount++;
             else if (xStage == 2) stage2CoreCount++;
-            else if (xStage == 3 && rootStage >= 3) stage3Count++;
+            else if (xStage == 3 && rootStage >= 3)
+            {
+                Assert.Contains(xSurface, new[] { "purchasing", "canonical" });
+                stage3Count++;
+            }
             else Assert.Fail($"Unexpected x-stage={xStage} on {method} {path}");
 
             // Parameters parity (GA-032)
@@ -602,7 +628,32 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 AssertSemanticSchemaEqual(paramsV1[key]["schema"], paramsErp[key]["schema"], $"{method} {path} param {key}");
             }
 
-            // Existing Stage 1/2 201 response headers stay compared through the frozen shared contract below.
+            if (responsesV1.ContainsKey("201"))
+            {
+                var erpLocationSchema = opErp["responses"]?["201"]?["headers"]?["Location"]?["schema"]?["type"]?.GetValue<string>();
+                Assert.Equal("string", erpLocationSchema);
+            }
+
+            // Responses key-set and requestBody parity (S3A-011).
+            var responsesErp = opErp["responses"]!.AsObject();
+            Assert.Equal(
+                responsesV1.Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal),
+                responsesErp.Select(r => r.Key).OrderBy(k => k, StringComparer.Ordinal));
+
+            var hasRequestBodyV1 = opV1["requestBody"] is JsonObject;
+            var hasRequestBodyErp = opErp["requestBody"] is JsonObject;
+            Assert.True(
+                hasRequestBodyV1 == hasRequestBodyErp,
+                $"requestBody presence mismatch on {method} {path}: v1={hasRequestBodyV1}, erp={hasRequestBodyErp}");
+
+            if (hasRequestBodyV1 && hasRequestBodyErp)
+            {
+                var bodyReqV1 = opV1["requestBody"]!["required"]?.GetValue<bool>() ?? false;
+                var bodyReqErp = opErp["requestBody"]!["required"]?.GetValue<bool>() ?? false;
+                Assert.True(
+                    bodyReqV1 == bodyReqErp,
+                    $"requestBody.required mismatch on {method} {path}: v1={bodyReqV1}, erp={bodyReqErp}");
+            }
         }
 
         Assert.Equal(48, stage1Count);
@@ -615,7 +666,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         else
         {
             Assert.Equal(ExpectedStage3Endpoints.Length, stage3Count);
-            Assert.True(created201Count >= 13);
+            Assert.Equal(18, created201Count);
         }
 
         // Local-node setup endpoints are strictly BranchLocal-only.
@@ -649,6 +700,57 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // GA-018: Inventory location mutations are Cloud-only
         Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations"]!["post"]!["x-runtime"]!.GetValue<string>());
         Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations/{id}"]!["patch"]!["x-runtime"]!.GetValue<string>());
+
+        if (rootStage >= 3)
+        {
+            Assert.Equal(3, erpPaths["/api/v1/canonical/capabilities"]!["get"]!["x-updated-in-stage"]!.GetValue<long>());
+
+            foreach (var stage3CanonicalRead in new[] { "/api/v1/canonical/suppliers", "/api/v1/canonical/purchase-orders" })
+            {
+                var op = erpPaths[stage3CanonicalRead]!["get"]!;
+                Assert.Equal("Cloud", op["x-runtime"]!.GetValue<string>());
+                Assert.Equal("canonical", op["x-surface"]!.GetValue<string>());
+                Assert.Equal(new[] { "Admin", "Pharmacist", "CanonicalReader" }, op["x-roles"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+            }
+
+            var draftPoOp = erpPaths["/api/v1/canonical/purchase-orders/drafts"]!["post"]!;
+            Assert.Equal("Cloud", draftPoOp["x-runtime"]!.GetValue<string>());
+            Assert.Equal("canonical", draftPoOp["x-surface"]!.GetValue<string>());
+            Assert.Equal(new[] { "Admin", "Pharmacist" }, draftPoOp["x-roles"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+
+            foreach (var (branchLocalPath, branchLocalMethod) in new[]
+            {
+                ("/api/v1/purchase-orders/{id}/receive", "post"),
+                ("/api/v1/purchase-orders/{id}/cancel-remaining", "post"),
+                ("/api/v1/vendor-returns", "post"),
+                ("/api/v1/vendor-returns/{id}", "patch"),
+                ("/api/v1/vendor-returns/{id}/cancel", "post"),
+                ("/api/v1/vendor-returns/{id}/post", "post")
+            })
+            {
+                var op = erpPaths[branchLocalPath]![branchLocalMethod]!;
+                Assert.Equal("BranchLocal", op["x-runtime"]!.GetValue<string>());
+                Assert.Equal("purchasing", op["x-surface"]!.GetValue<string>());
+                Assert.Equal(new[] { "Admin", "Pharmacist" }, op["x-roles"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+            }
+
+            foreach (var (adminCloudPath, adminCloudMethod) in new[]
+            {
+                ("/api/v1/suppliers", "post"),
+                ("/api/v1/suppliers/{id}", "patch"),
+                ("/api/v1/suppliers/{id}/status", "patch"),
+                ("/api/v1/suppliers/{id}/products/{productId}", "put"),
+                ("/api/v1/suppliers/{id}/products/{productId}", "delete"),
+                ("/api/v1/purchase-orders/{id}/approve", "post"),
+                ("/api/v1/supplier-payments", "post")
+            })
+            {
+                var op = erpPaths[adminCloudPath]![adminCloudMethod]!;
+                Assert.Equal("Cloud", op["x-runtime"]!.GetValue<string>());
+                Assert.Equal("purchasing", op["x-surface"]!.GetValue<string>());
+                Assert.Equal(new[] { "Admin" }, op["x-roles"]!.AsArray().Select(n => n!.GetValue<string>()).ToArray());
+            }
+        }
 
         // GA-032 & GA-047: Preserve shared Stage 1/2 schemas while backend-only Stage 3 schemas await central sync.
         var schemasV1 = v1Node["components"]!["schemas"]!.AsObject();

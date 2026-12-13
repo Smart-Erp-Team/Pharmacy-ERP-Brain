@@ -1,4 +1,4 @@
-﻿namespace PharmacyERP.Infrastructure.Persistence.Triggers;
+namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 
 /// <summary>
 /// PostgreSQL <c>SECURITY DEFINER</c> helper function owned by <c>erp_migrator</c> that atomically
@@ -22,9 +22,16 @@ DECLARE
     v_enrollment_count bigint;
     v_org_count bigint;
     v_target_org_exists boolean;
+    v_branch_count bigint;
+    v_target_branch_exists boolean;
 BEGIN
     IF p_organization_id IS NULL OR p_organization_id = '00000000-0000-0000-0000-000000000000'::uuid THEN
         RAISE EXCEPTION 'OrganizationId is required to purge BranchLocal node data.'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    IF p_branch_id IS NULL OR p_branch_id = '00000000-0000-0000-0000-000000000000'::uuid THEN
+        RAISE EXCEPTION 'BranchId is required to purge BranchLocal node data.'
             USING ERRCODE = 'P0001';
     END IF;
 
@@ -75,6 +82,24 @@ BEGIN
         IF NOT v_target_org_exists THEN
             RAISE EXCEPTION 'Refusing to purge database because the stored organization does not match p_organization_id.'
                 USING ERRCODE = 'P0001';
+        END IF;
+
+        SELECT COUNT(*) INTO v_branch_count
+        FROM identity.""BRANCH""
+        WHERE organization_id = p_organization_id;
+
+        IF v_branch_count > 0 THEN
+            SELECT EXISTS (
+                SELECT 1
+                FROM identity.""BRANCH""
+                WHERE organization_id = p_organization_id
+                  AND branch_id = p_branch_id
+            ) INTO v_target_branch_exists;
+
+            IF NOT v_target_branch_exists THEN
+                RAISE EXCEPTION 'Refusing to purge database because p_branch_id does not exist in identity.BRANCH for p_organization_id.'
+                    USING ERRCODE = 'P0001';
+            END IF;
         END IF;
     END IF;
 

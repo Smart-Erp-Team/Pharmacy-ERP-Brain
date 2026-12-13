@@ -125,7 +125,6 @@ public sealed class SupplierProductService : ISupplierProductService
             }
             var dto = Map(link, supplier, product, uom);
             await _audit.LogAsync("SUPPLIER_PRODUCT_UPSERTED", "purchasing", "SUPPLIER_PRODUCT", link.SupplierProductId, before, dto, ct: ct);
-            await _outbox.EnqueueAsync("purchasing.supplier.updated", null, dto, ct: ct);
             await _outbox.EnqueueAsync("purchasing.supplier_product.upserted", null, dto, ct: ct);
             if (key is not null) await _idempotency.PersistResponseAsync(UpsertScope, key, null, payload, dto, ct);
             await _unitOfWork.CommitTransactionAsync(ct);
@@ -176,7 +175,7 @@ public sealed class SupplierProductService : ISupplierProductService
 
     private Result? ReadAccess() => !_user.IsAuthenticated || !_tenant.IsTenantBound || !_tenant.OrganizationId.HasValue || _tenant.OrganizationId == Guid.Empty
         ? Result.Failure(ErrorCode.UNAUTHORIZED, ErrorMessages.Unauthorized)
-        : _user.Role is not (nameof(UserRole.Admin) or nameof(UserRole.Pharmacist) or nameof(UserRole.Cashier))
+        : _user.Role is not (nameof(UserRole.Admin) or nameof(UserRole.Pharmacist))
             ? Result.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden) : null;
 
     private Result? WriteAccess()

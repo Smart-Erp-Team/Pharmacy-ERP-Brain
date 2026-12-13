@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -23,6 +23,7 @@ using PharmacyERP.Domain.ValueObjects;
 using PharmacyERP.Infrastructure.BackgroundServices.Sync;
 using PharmacyERP.Infrastructure.Persistence.Database;
 using PharmacyERP.Infrastructure.Services.Context;
+using PharmacyERP.IntegrationTests.Api;
 using Xunit;
 
 namespace PharmacyERP.IntegrationTests;
@@ -43,14 +44,10 @@ public sealed class SyncAndLocalNodeProductionDecommissionTests
         Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
     };
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task Bootstrap_IncludesBranchBatchesAndStockBalances_AndHydratesFreshBranchLocalNodeEndToEnd()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var cloudDbName = "erp_it_boot_cloud_" + Guid.NewGuid().ToString("N")[..12];
         var branchDbName = "erp_it_boot_local_" + Guid.NewGuid().ToString("N")[..12];
@@ -161,14 +158,10 @@ public sealed class SyncAndLocalNodeProductionDecommissionTests
         }
     }
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task LocalNodeReset_InProduction_EnforcesAdminAuth_BlocksWhenPendingOutbox_AndPurgesAllLocalTablesWhenClean()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var dbName = "erp_it_reset_prod_" + Guid.NewGuid().ToString("N")[..12];
         var tempDir = CreateTempDir();
@@ -297,14 +290,10 @@ public sealed class SyncAndLocalNodeProductionDecommissionTests
         }
     }
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task PurgeSqlFunction_UnderLeastPrivilegeAppRole_BlocksPendingOutboxSyncInboxEnrollmentAndMultiTenant()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var dbName = "erp_it_purge_guards_" + Guid.NewGuid().ToString("N")[..12];
         string? maintConn = null;

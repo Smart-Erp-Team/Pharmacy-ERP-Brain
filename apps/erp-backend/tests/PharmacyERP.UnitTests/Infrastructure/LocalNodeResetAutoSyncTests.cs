@@ -1,4 +1,4 @@
-﻿using System.Reflection;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -224,6 +224,23 @@ public sealed class LocalNodeResetAutoSyncTests
 
         var stateStoreMock = new Mock<IBranchNodeStateStore>();
         var cycleRunnerMock = new Mock<IBranchSyncCycleRunner>();
+        cycleRunnerMock
+            .Setup(r => r.ExecuteWithLifecycleLockAsync(
+                It.IsAny<Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<LocalNodeResetResponse>>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<LocalNodeResetResponse>>> op,
+                CancellationToken ct) =>
+            {
+                var handle = new Mock<IBranchSyncLifecycleLockHandle>();
+                handle.Setup(h => h.RunSyncCycleNowAsync(It.IsAny<CancellationToken>()))
+                    .Returns((CancellationToken token) => cycleRunnerMock.Object.RunSyncCycleNowAsync(token));
+                handle.Setup(h => h.NotifyEnrollmentChanged())
+                    .Callback(() => cycleRunnerMock.Object.NotifyEnrollmentChanged());
+                handle.Setup(h => h.ResetInMemoryState())
+                    .Callback(() => cycleRunnerMock.Object.ResetInMemoryState());
+                return op(handle.Object, ct);
+            });
         var stampValidatorMock = new Mock<IUserSecurityStampValidator>();
 
         var service = new LocalNodeActivationService(

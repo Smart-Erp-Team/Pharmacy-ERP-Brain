@@ -1,19 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://pharmacy-erp.local/contracts/schemas/sync.json",
-  "title": "Pharmacy ERP — Offline Sync Engine Contract (Stage 2)",
-  "description": "Stage 2 BranchLocal-to-Cloud push ingestion, authorized conflict retry, Cloud-to-Branch bootstrap/changes pull feeds, sync enums, and versioned v1 immutable fact payloads derived verbatim from ahmed-hassan.md (AH-01, AH-07..AH-12). Strict snake_case, native JSON numbers, and string-only enums.",
+  "title": "Pharmacy ERP — Offline Sync Engine Contract (Stage 2 + Stage 3)",
+  "description": "Stage 2 + Stage 3 BranchLocal-to-Cloud push ingestion, authorized conflict retry, Cloud-to-Branch bootstrap/changes pull feeds, sync enums, and versioned v1 immutable fact payloads matching apps/erp-backend/contracts/openapi.v1.json and SyncPayloads*.cs. Strict snake_case, native JSON numbers, and string-only enums.",
   "$defs": {
     "SyncOperationType": {
       "type": "string",
-      "description": "Closed Blueprint §8.9.11 DB CHECK vocabulary; Stage 2 handlers accept strictly COMPLETE_SALES_ORDER, POST_SALES_RETURN, and POST_INVENTORY_ADJUSTMENT.",
+      "description": "Closed Blueprint §8.9.11 DB CHECK vocabulary extended for deferred sales return refund settlement. Stage 2 + Stage 3 handlers accept all 7 operation types.",
       "enum": [
         "COMPLETE_SALES_ORDER",
         "POST_SALES_RETURN",
         "POST_INVENTORY_ADJUSTMENT",
         "RECEIVE_PURCHASE_ORDER",
         "CANCEL_REMAINING_PURCHASE_ORDER",
-        "POST_VENDOR_RETURN"
+        "POST_VENDOR_RETURN",
+        "SETTLE_SALES_RETURN_REFUND"
       ]
     },
     "SyncProcessingStatus": {
@@ -207,6 +208,20 @@
             "null"
           ],
           "format": "uuid"
+        },
+        "purchase_order_line_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "vendor_return_line_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
         }
       }
     },
@@ -287,6 +302,26 @@
             "null"
           ],
           "format": "uuid"
+        },
+        "purchase_order_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "vendor_return_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "supplier_invoice_no": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "created_at": {
           "type": "string",
@@ -954,6 +989,374 @@
         }
       }
     },
+    "SettleSalesReturnRefundSyncPayloadV1": {
+      "type": "object",
+      "description": "Immutable v1 branch-to-cloud sync payload for SETTLE_SALES_RETURN_REFUND carrying exact deferred cash refund settlement and audit facts for an existing NOT_REFUNDED sales return.",
+      "required": [
+        "sales_return_id",
+        "invoice_id",
+        "sales_refund",
+        "audit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sales_return_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "invoice_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "sales_refund": {
+          "$ref": "#/$defs/SyncSalesRefundFactV1"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "audit": {
+          "$ref": "#/$defs/SyncAuditFactDto"
+        }
+      }
+    },
+    "SyncPurchaseReceiptLineDeltaFactV1": {
+      "type": "object",
+      "description": "Self-contained immutable v1 delta fact describing accepted/rejected receiving progress, released landed additional cost, and incoming base unit cost for a single purchase order line.",
+      "required": [
+        "po_line_id",
+        "product_id",
+        "product_uom_id",
+        "accepted_qty_base",
+        "rejected_qty_base",
+        "released_additional_cost",
+        "incoming_unit_cost_base"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "po_line_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "product_uom_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "accepted_qty_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "rejected_qty_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "released_additional_cost": {
+          "type": "number",
+          "format": "double"
+        },
+        "incoming_unit_cost_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "location_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        }
+      }
+    },
+    "ReceivePurchaseOrderSyncPayloadV1": {
+      "type": "object",
+      "description": "Immutable v1 branch-to-cloud sync payload for RECEIVE_PURCHASE_ORDER carrying exact line deltas, optional PURCHASE_RECEIPT inventory ledger fact, supplier invoice reference, and audit fact.",
+      "required": [
+        "purchase_order_id",
+        "organization_id",
+        "branch_id",
+        "po_no",
+        "resulting_status",
+        "received_on",
+        "posted_at",
+        "line_deltas",
+        "audit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "purchase_order_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "po_no": {
+          "type": "string"
+        },
+        "resulting_status": {
+          "$ref": "purchasing.json#/$defs/PurchaseOrderStatus"
+        },
+        "received_on": {
+          "type": "string",
+          "format": "date"
+        },
+        "posted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "supplier_invoice_no": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "line_deltas": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SyncPurchaseReceiptLineDeltaFactV1"
+          }
+        },
+        "purchase_receipt_txn": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/SyncInventoryTxnFactV1"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "audit": {
+          "$ref": "#/$defs/SyncAuditFactDto"
+        }
+      }
+    },
+    "SyncCancelRemainingLineDeltaFactV1": {
+      "type": "object",
+      "description": "Self-contained immutable v1 delta fact describing the remaining open quantity cancelled on a single purchase order line during cancel-remaining closure.",
+      "required": [
+        "po_line_id",
+        "cancelled_qty_delta_base"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "po_line_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "cancelled_qty_delta_base": {
+          "type": "number",
+          "format": "double"
+        }
+      }
+    },
+    "CancelRemainingPurchaseOrderSyncPayloadV1": {
+      "type": "object",
+      "description": "Immutable v1 branch-to-cloud sync payload for CANCEL_REMAINING_PURCHASE_ORDER carrying exact per-line cancelled quantity deltas, closure reason/note, and audit fact.",
+      "required": [
+        "purchase_order_id",
+        "organization_id",
+        "branch_id",
+        "po_no",
+        "reason_code",
+        "closed_at",
+        "line_deltas",
+        "audit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "purchase_order_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "po_no": {
+          "type": "string"
+        },
+        "reason_code": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "closed_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "line_deltas": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SyncCancelRemainingLineDeltaFactV1"
+          }
+        },
+        "audit": {
+          "$ref": "#/$defs/SyncAuditFactDto"
+        }
+      }
+    },
+    "SyncVendorReturnLineFactV1": {
+      "type": "object",
+      "required": [
+        "vendor_return_line_id",
+        "purchase_order_line_id",
+        "product_id",
+        "batch_id",
+        "location_id",
+        "quantity_base",
+        "unit_cost_snapshot",
+        "reason_code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vendor_return_line_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "purchase_order_line_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "product_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "batch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "location_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "quantity_base": {
+          "type": "number",
+          "format": "double"
+        },
+        "unit_cost_snapshot": {
+          "type": "number",
+          "format": "double"
+        },
+        "reason_code": {
+          "type": "string"
+        }
+      }
+    },
+    "SyncVendorReturnFactV1": {
+      "type": "object",
+      "required": [
+        "vendor_return_id",
+        "organization_id",
+        "supplier_id",
+        "branch_id",
+        "created_by_employee_id",
+        "return_no",
+        "status",
+        "reason_code",
+        "idempotency_key",
+        "created_at",
+        "posted_at",
+        "lines"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vendor_return_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "organization_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "supplier_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "branch_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "created_by_employee_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "return_no": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "purchasing.json#/$defs/VendorReturnStatus"
+        },
+        "reason_code": {
+          "type": "string"
+        },
+        "note": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "posted_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/SyncVendorReturnLineFactV1"
+          }
+        }
+      }
+    },
+    "PostVendorReturnSyncPayloadV1": {
+      "type": "object",
+      "description": "Immutable v1 branch-to-cloud sync payload for POST_VENDOR_RETURN carrying exact posted vendor return, VENDOR_RETURN_OUT inventory ledger, and audit facts.",
+      "required": [
+        "vendor_return",
+        "vendor_return_out_txn",
+        "audit"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "vendor_return": {
+          "$ref": "#/$defs/SyncVendorReturnFactV1"
+        },
+        "vendor_return_out_txn": {
+          "$ref": "#/$defs/SyncInventoryTxnFactV1"
+        },
+        "audit": {
+          "$ref": "#/$defs/SyncAuditFactDto"
+        }
+      }
+    },
     "SyncOperationItemRequest": {
       "type": "object",
       "required": [
@@ -993,7 +1396,7 @@
         "payload": {
           "type": "object",
           "additionalProperties": true,
-          "description": "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, or PostInventoryAdjustmentSyncPayloadV1)."
+          "description": "Versioned v1 canonical JSON payload (CompleteSalesOrderSyncPayloadV1, PostSalesReturnSyncPayloadV1, SettleSalesReturnRefundSyncPayloadV1, PostInventoryAdjustmentSyncPayloadV1, ReceivePurchaseOrderSyncPayloadV1, CancelRemainingPurchaseOrderSyncPayloadV1, or PostVendorReturnSyncPayloadV1)."
         },
         "created_at": {
           "type": "string",
@@ -1524,6 +1927,364 @@
         }
       }
     },
+    "BootstrapInventoryBatchDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "batch_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "batch_number": { "type": "string" },
+        "manufactured_on": { "type": ["string", "null"], "format": "date" },
+        "expires_on": { "type": ["string", "null"], "format": "date" },
+        "quality_status": { "$ref": "inventory.json#/$defs/BatchQualityStatus" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "BootstrapStockBalanceDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "organization_id": { "type": "string", "format": "uuid" },
+        "location_id": { "type": "string", "format": "uuid" },
+        "batch_id": { "type": "string", "format": "uuid" },
+        "on_hand_qty_base": { "type": "number", "format": "double" },
+        "average_unit_cost": { "type": "number", "format": "double" },
+        "row_version": { "type": "integer", "format": "int64" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "BootstrapSalesOrderLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "order_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "sales_order_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "product_uom_id": { "type": "string", "format": "uuid" },
+        "entered_qty": { "type": "number", "format": "double" },
+        "conversion_snapshot": { "type": "number", "format": "double" },
+        "quantity_base": { "type": "number", "format": "double" },
+        "unit_price_snapshot": { "type": "number", "format": "double" },
+        "discount_amount": { "type": "number", "format": "double" },
+        "tax_rate_snapshot": { "type": "number", "format": "double" },
+        "tax_amount_snapshot": { "type": "number", "format": "double" },
+        "line_total": { "type": "number", "format": "double" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "BootstrapSalesOrderDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sales_order_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "created_by_employee_id": { "type": "string", "format": "uuid" },
+        "order_no": { "type": "string" },
+        "channel": { "$ref": "sales.json#/$defs/OrderChannel" },
+        "order_status": { "$ref": "sales.json#/$defs/SalesOrderStatus" },
+        "currency_code": { "type": "string" },
+        "idempotency_key": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "completed_at": { "type": ["string", "null"], "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapSalesOrderLineDto" } }
+      }
+    },
+    "BootstrapSalesInvoiceLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invoice_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "source_order_line_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "product_uom_id": { "type": "string", "format": "uuid" },
+        "entered_qty": { "type": "number", "format": "double" },
+        "conversion_snapshot": { "type": "number", "format": "double" },
+        "quantity_base": { "type": "number", "format": "double" },
+        "unit_price_snapshot": { "type": "number", "format": "double" },
+        "discount_amount": { "type": "number", "format": "double" },
+        "tax_rate_snapshot": { "type": "number", "format": "double" },
+        "tax_amount": { "type": "number", "format": "double" },
+        "net_amount": { "type": "number", "format": "double" },
+        "line_total": { "type": "number", "format": "double" },
+        "unit_cost_snapshot": { "type": "number", "format": "double" }
+      }
+    },
+    "BootstrapSalesInvoiceDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "sales_order_id": { "type": "string", "format": "uuid" },
+        "invoice_no": { "type": "string" },
+        "status": { "$ref": "sales.json#/$defs/SalesInvoiceStatus" },
+        "currency_code": { "type": "string" },
+        "subtotal": { "type": "number", "format": "double" },
+        "discount_total": { "type": "number", "format": "double" },
+        "tax_total": { "type": "number", "format": "double" },
+        "grand_total": { "type": "number", "format": "double" },
+        "paid_amount": { "type": "number", "format": "double" },
+        "refunded_amount": { "type": "number", "format": "double" },
+        "payment_status": { "$ref": "sales.json#/$defs/SalesPaymentStatus" },
+        "issued_at": { "type": "string", "format": "date-time" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapSalesInvoiceLineDto" } }
+      }
+    },
+    "BootstrapSalesPaymentDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "payment_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "received_by_employee_id": { "type": "string", "format": "uuid" },
+        "amount_due": { "type": "number", "format": "double" },
+        "cash_tendered_amount": { "type": "number", "format": "double" },
+        "change_amount": { "type": "number", "format": "double" },
+        "method": { "$ref": "sales.json#/$defs/PaymentMethod" },
+        "idempotency_key": { "type": "string" },
+        "paid_at": { "type": "string", "format": "date-time" },
+        "note": { "type": ["string", "null"] }
+      }
+    },
+    "BootstrapSalesReturnLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "return_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "return_id": { "type": "string", "format": "uuid" },
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "invoice_line_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "batch_id": { "type": "string", "format": "uuid" },
+        "destination_location_id": { "type": "string", "format": "uuid" },
+        "quantity_base": { "type": "number", "format": "double" },
+        "refund_amount": { "type": "number", "format": "double" },
+        "disposition": { "$ref": "sales.json#/$defs/ReturnDisposition" }
+      }
+    },
+    "BootstrapSalesReturnDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "return_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "received_by_employee_id": { "type": "string", "format": "uuid" },
+        "approved_by_employee_id": { "type": ["string", "null"], "format": "uuid" },
+        "return_no": { "type": "string" },
+        "status": { "$ref": "sales.json#/$defs/SalesReturnStatus" },
+        "reason_code": { "type": "string" },
+        "refund_amount": { "type": "number", "format": "double" },
+        "refund_status": { "$ref": "sales.json#/$defs/SalesRefundStatus" },
+        "idempotency_key": { "type": "string" },
+        "received_at": { "type": "string", "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapSalesReturnLineDto" } }
+      }
+    },
+    "BootstrapSalesRefundDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "refund_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "sales_return_id": { "type": "string", "format": "uuid" },
+        "invoice_id": { "type": "string", "format": "uuid" },
+        "processed_by_employee_id": { "type": "string", "format": "uuid" },
+        "amount": { "type": "number", "format": "double" },
+        "method": { "$ref": "sales.json#/$defs/PaymentMethod" },
+        "idempotency_key": { "type": "string" },
+        "refunded_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "BootstrapInventoryTxnLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inventory_txn_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "inventory_txn_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "location_id": { "type": "string", "format": "uuid" },
+        "batch_id": { "type": "string", "format": "uuid" },
+        "product_uom_id": { "type": "string", "format": "uuid" },
+        "entered_qty": { "type": "number", "format": "double" },
+        "conversion_snapshot": { "type": "number", "format": "double" },
+        "quantity_delta_base": { "type": "number", "format": "double" },
+        "unit_cost_base": { "type": "number", "format": "double" },
+        "sales_order_line_id": { "type": ["string", "null"], "format": "uuid" },
+        "sales_return_line_id": { "type": ["string", "null"], "format": "uuid" },
+        "purchase_order_line_id": { "type": ["string", "null"], "format": "uuid" },
+        "vendor_return_line_id": { "type": ["string", "null"], "format": "uuid" }
+      }
+    },
+    "BootstrapInventoryTxnDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "inventory_txn_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "transaction_no": { "type": "string" },
+        "transaction_type": { "$ref": "inventory.json#/$defs/InventoryTransactionType" },
+        "status": { "$ref": "inventory.json#/$defs/InventoryTransactionStatus" },
+        "reason_code": { "type": ["string", "null"] },
+        "note": { "type": ["string", "null"] },
+        "idempotency_key": { "type": "string" },
+        "created_by_employee_id": { "type": "string", "format": "uuid" },
+        "reverses_inventory_txn_id": { "type": ["string", "null"], "format": "uuid" },
+        "sales_order_id": { "type": ["string", "null"], "format": "uuid" },
+        "sales_return_id": { "type": ["string", "null"], "format": "uuid" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "posted_at": { "type": ["string", "null"], "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapInventoryTxnLineDto" } },
+        "purchase_order_id": { "type": ["string", "null"], "format": "uuid" },
+        "vendor_return_id": { "type": ["string", "null"], "format": "uuid" },
+        "supplier_invoice_no": { "type": ["string", "null"] }
+      }
+    },
+    "BootstrapSupplierDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "supplier_code": { "type": "string" },
+        "legal_name": { "type": "string" },
+        "tax_registration_number": { "type": ["string", "null"] },
+        "contact_email": { "type": ["string", "null"] },
+        "phone": { "type": ["string", "null"] },
+        "address": { "$ref": "common.json#/$defs/AddressDto" },
+        "default_lead_time_days": { "type": "integer", "format": "int32" },
+        "is_active": { "type": "boolean" },
+        "row_version": { "type": "integer", "format": "int64" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "BootstrapPurchaseOrderLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "po_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "purchase_order_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "product_uom_id": { "type": "string", "format": "uuid" },
+        "entered_ordered_qty": { "type": "number", "format": "double" },
+        "conversion_snapshot": { "type": "number", "format": "double" },
+        "ordered_qty_base": { "type": "number", "format": "double" },
+        "received_qty_base": { "type": "number", "format": "double" },
+        "rejected_qty_base": { "type": "number", "format": "double" },
+        "cancelled_qty_base": { "type": "number", "format": "double" },
+        "unit_cost_entered": { "type": "number", "format": "double" },
+        "unit_cost_base": { "type": "number", "format": "double" },
+        "discount_amount": { "type": "number", "format": "double" },
+        "tax_rate_snapshot": { "type": "number", "format": "double" },
+        "tax_amount": { "type": "number", "format": "double" },
+        "line_total": { "type": "number", "format": "double" },
+        "allocated_additional_cost": { "type": "number", "format": "double" },
+        "min_remaining_shelf_days": { "type": "integer", "format": "int32" }
+      }
+    },
+    "BootstrapPurchaseOrderDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "purchase_order_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "created_by_employee_id": { "type": "string", "format": "uuid" },
+        "po_no": { "type": "string" },
+        "status": { "$ref": "purchasing.json#/$defs/PurchaseOrderStatus" },
+        "expected_on": { "type": ["string", "null"], "format": "date" },
+        "currency_code": { "type": "string" },
+        "subtotal": { "type": "number", "format": "double" },
+        "tax_total": { "type": "number", "format": "double" },
+        "additional_costs": { "type": "number", "format": "double" },
+        "total_amount": { "type": "number", "format": "double" },
+        "paid_amount": { "type": "number", "format": "double" },
+        "payment_status": { "$ref": "purchasing.json#/$defs/PurchaseOrderPaymentStatus" },
+        "created_by_type": { "$ref": "purchasing.json#/$defs/PurchaseOrderCreatedByType" },
+        "idempotency_key": { "type": "string" },
+        "ordered_at": { "type": ["string", "null"], "format": "date-time" },
+        "row_version": { "type": "integer", "format": "int64" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapPurchaseOrderLineDto" } }
+      }
+    },
+    "BootstrapSupplierPaymentDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "supplier_payment_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "purchase_order_id": { "type": "string", "format": "uuid" },
+        "recorded_by_employee_id": { "type": "string", "format": "uuid" },
+        "amount": { "type": "number", "format": "double" },
+        "currency_code": { "type": "string" },
+        "method": { "$ref": "sales.json#/$defs/PaymentMethod" },
+        "payment_reference": { "type": ["string", "null"] },
+        "idempotency_key": { "type": "string" },
+        "paid_at": { "type": "string", "format": "date-time" },
+        "note": { "type": ["string", "null"] }
+      }
+    },
+    "BootstrapVendorReturnLineDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor_return_line_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "vendor_return_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "purchase_order_line_id": { "type": "string", "format": "uuid" },
+        "product_id": { "type": "string", "format": "uuid" },
+        "batch_id": { "type": "string", "format": "uuid" },
+        "location_id": { "type": "string", "format": "uuid" },
+        "quantity_base": { "type": "number", "format": "double" },
+        "unit_cost_snapshot": { "type": "number", "format": "double" },
+        "reason_code": { "type": "string" }
+      }
+    },
+    "BootstrapVendorReturnDto": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "vendor_return_id": { "type": "string", "format": "uuid" },
+        "organization_id": { "type": "string", "format": "uuid" },
+        "supplier_id": { "type": "string", "format": "uuid" },
+        "branch_id": { "type": "string", "format": "uuid" },
+        "created_by_employee_id": { "type": "string", "format": "uuid" },
+        "return_no": { "type": "string" },
+        "status": { "$ref": "purchasing.json#/$defs/VendorReturnStatus" },
+        "reason_code": { "type": "string" },
+        "note": { "type": ["string", "null"] },
+        "idempotency_key": { "type": "string" },
+        "row_version": { "type": "integer", "format": "int64" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "posted_at": { "type": ["string", "null"], "format": "date-time" },
+        "lines": { "type": "array", "items": { "$ref": "#/$defs/BootstrapVendorReturnLineDto" } }
+      }
+    },
     "SyncBootstrapCursorDto": {
       "type": "object",
       "additionalProperties": false,
@@ -1546,7 +2307,7 @@
     },
     "SyncBootstrapResponse": {
       "type": "object",
-      "description": "Enrolled branch bootstrap snapshot. Explicitly excludes stock balances, inventory transactions, and opening balances.",
+      "description": "Enrolled branch bootstrap snapshot delivering master data, locations, inventory batches, stock balances, branch sales/returns/ledger history, suppliers, purchase orders, supplier payments, vendor returns, and Cloud cursor watermarks.",
       "additionalProperties": false,
       "properties": {
         "organization_id": {
@@ -1613,6 +2374,78 @@
         },
         "cursors": {
           "$ref": "#/$defs/SyncBootstrapCursorDto"
+        },
+        "inventory_batches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapInventoryBatchDto"
+          }
+        },
+        "stock_balances": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapStockBalanceDto"
+          }
+        },
+        "sales_orders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSalesOrderDto"
+          }
+        },
+        "sales_invoices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSalesInvoiceDto"
+          }
+        },
+        "sales_payments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSalesPaymentDto"
+          }
+        },
+        "sales_returns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSalesReturnDto"
+          }
+        },
+        "sales_refunds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSalesRefundDto"
+          }
+        },
+        "inventory_txns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapInventoryTxnDto"
+          }
+        },
+        "suppliers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSupplierDto"
+          }
+        },
+        "purchase_orders": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapPurchaseOrderDto"
+          }
+        },
+        "supplier_payments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapSupplierPaymentDto"
+          }
+        },
+        "vendor_returns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BootstrapVendorReturnDto"
+          }
         }
       }
     },
