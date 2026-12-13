@@ -52,12 +52,23 @@ public sealed partial class DevDatabaseSeeder
         if (await IsMedCareRichExpansionAlreadySeededAsync(ct))
         {
             _logger.LogInformation("MEDCARE rich QA expansion seed data already exists; skipping expansion.");
+        }
+        else
+        {
+            _logger.LogInformation("Seeding MEDCARE rich QA expansion dataset into erp_db...");
+            await SeedMedCareRichExpansionAsync(ct);
+            _logger.LogInformation("MEDCARE rich QA expansion seed data completed cleanly.");
+        }
+
+        if (await IsStage3AlreadySeededAsync(ct))
+        {
+            _logger.LogInformation("Stage 3 development seed data already exists; skipping Stage 3.");
             return;
         }
 
-        _logger.LogInformation("Seeding MEDCARE rich QA expansion dataset into erp_db...");
-        await SeedMedCareRichExpansionAsync(ct);
-        _logger.LogInformation("MEDCARE rich QA expansion seed data completed cleanly.");
+        _logger.LogInformation("Seeding realistic multi-tenant Stage 3 purchasing development data into erp_db...");
+        await SeedStage3Async(ct);
+        _logger.LogInformation("Stage 3 development seed data completed cleanly across MEDCARE and ALNOUR.");
     }
 
     /// <summary>
