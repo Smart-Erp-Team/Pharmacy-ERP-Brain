@@ -7,16 +7,23 @@ from uuid import UUID
 import pytest
 
 from brain.features.builder import DailyFeatureBuilder
-from brain.ports import CalendarFlags, DailyObservation
+from brain.ports import CalendarFlags, DailyObservation, SeriesKey
 
 TENANT = UUID("00000000-0000-0000-0000-000000000001")
 PRODUCT = UUID("00000000-0000-0000-0000-000000000002")
+BRANCH = UUID("d0000000-0000-4000-8000-0000000000b1")
+OTHER_BRANCH = UUID("d0000000-0000-4000-8000-0000000000b2")
+SERIES = SeriesKey(BRANCH, PRODUCT)
+OTHER_SERIES = SeriesKey(OTHER_BRANCH, PRODUCT)
 NOW = datetime(2026, 12, 7, 12, tzinfo=UTC)
 TODAY = date(2026, 12, 7)
 
 
-def obs(day: date, status: str = "observed", value: int | None = 10) -> DailyObservation:
+def obs(
+    day: date, status: str = "observed", value: int | None = 10, branch: UUID = BRANCH
+) -> DailyObservation:
     return DailyObservation(
+        branch_id=branch,
         product_id=PRODUCT,
         business_date=day,
         y_units=Decimal(value) if value is not None else None,
@@ -33,7 +40,7 @@ def build(
     return DailyFeatureBuilder().build(
         history,
         calendar or {},
-        [PRODUCT],
+        [SERIES],
         [target],
         tenant_id=TENANT,
         business_today=TODAY,
@@ -130,13 +137,13 @@ def test_outlier_flag_requires_an_explicit_upstream_mark() -> None:
     row = DailyFeatureBuilder().build(
         [obs(past)],
         {},
-        [PRODUCT],
+        [SERIES],
         [past],
         tenant_id=TENANT,
         business_today=TODAY,
         computed_at=NOW,
         compute_mode="backfill",
-        outlier_keys={(PRODUCT, past)},
+        outlier_keys={(SERIES, past)},
     )[0]
     assert row["is_outlier"] is True
 
@@ -146,13 +153,13 @@ def test_history_days_override_is_used_for_long_history() -> None:
     row = DailyFeatureBuilder().build(
         [],
         {},
-        [PRODUCT],
+        [SERIES],
         [past],
         tenant_id=TENANT,
         business_today=TODAY,
         computed_at=NOW,
         compute_mode="backfill",
-        history_days_by_key={(PRODUCT, past): 112},
+        history_days_by_key={(SERIES, past): 112},
     )[0]
     assert row["history_days"] == 112
 
@@ -165,7 +172,7 @@ def test_duplicate_observations_and_naive_computed_at_are_rejected() -> None:
         DailyFeatureBuilder().build(
             [],
             {},
-            [PRODUCT],
+            [SERIES],
             [TODAY],
             tenant_id=TENANT,
             business_today=TODAY,
@@ -184,3 +191,67 @@ def test_feature_inputs_never_overlap_labels_and_version_matches_database_contra
     assert set(LABEL_COLUMNS).isdisjoint(MODEL_INPUT_COLUMNS)
     assert "y_units" not in MODEL_INPUT_COLUMNS
     assert "is_outlier" not in MODEL_INPUT_COLUMNS
+
+
+def build_two_branches(
+    history: list[DailyObservation], **kwargs: object
+) -> list[dict[str, object]]:
+    return DailyFeatureBuilder().build(
+        history,
+        {},
+        [SERIES, OTHER_SERIES],
+        [TODAY - timedelta(days=1), TODAY],
+        tenant_id=TENANT,
+        business_today=TODAY,
+        computed_at=NOW,
+        compute_mode="nightly_full",
+        **kwargs,  # type: ignore[arg-type]
+    )
+
+
+def test_two_branches_of_one_product_build_independently() -> None:
+    history = [obs(TODAY - timedelta(days=i), value=10) for i in range(1, 29)]
+    history += [obs(TODAY - timedelta(days=i), value=50, branch=OTHER_BRANCH) for i in range(1, 29)]
+    rows = build_two_branches(history)
+    assert [(r["branch_id"], r["feature_date"]) for r in rows] == [
+        (BRANCH, TODAY - timedelta(days=1)),
+        (BRANCH, TODAY),
+        (OTHER_BRANCH, TODAY - timedelta(days=1)),
+        (OTHER_BRANCH, TODAY),
+    ]
+    by_branch = {r["branch_id"]: r for r in rows if r["feature_date"] == TODAY}
+    assert by_branch[BRANCH]["lag_1"] == Decimal("10.000")
+    assert by_branch[OTHER_BRANCH]["lag_1"] == Decimal("50.000")
+    assert by_branch[BRANCH]["roll_mean_28"] == Decimal("10.0000")
+    assert by_branch[OTHER_BRANCH]["roll_mean_28"] == Decimal("50.0000")
+    assert all(r["product_id"] == PRODUCT for r in rows)
+
+
+def test_a_branch_without_history_does_not_borrow_another_branchs_days() -> None:
+    history = [obs(TODAY - timedelta(days=i), value=10) for i in range(1, 29)]
+    rows = build_two_branches(history)
+    other = next(r for r in rows if r["branch_id"] == OTHER_BRANCH and r["feature_date"] == TODAY)
+    assert other["lag_1"] is None
+    assert other["n_obs_28"] == 0
+    assert other["history_days"] == 0
+
+
+def test_outliers_and_history_days_are_keyed_by_series_and_date() -> None:
+    day = TODAY - timedelta(days=1)
+    rows = build_two_branches(
+        [obs(day), obs(day, branch=OTHER_BRANCH)],
+        outlier_keys={(SERIES, day)},
+        history_days_by_key={(OTHER_SERIES, day): 300},
+    )
+    marked = {(r["branch_id"], r["feature_date"]): r for r in rows}
+    assert marked[(BRANCH, day)]["is_outlier"] is True
+    assert marked[(OTHER_BRANCH, day)]["is_outlier"] is False
+    assert marked[(OTHER_BRANCH, day)]["history_days"] == 300
+    assert marked[(BRANCH, day)]["history_days"] == 0
+
+
+def test_the_same_product_day_in_two_branches_is_not_a_duplicate() -> None:
+    day = TODAY - timedelta(days=1)
+    rows = build_two_branches([obs(day, value=3), obs(day, value=7, branch=OTHER_BRANCH)])
+    labels = {r["branch_id"]: r["y_units"] for r in rows if r["feature_date"] == day}
+    assert labels == {BRANCH: Decimal("3.000"), OTHER_BRANCH: Decimal("7.000")}

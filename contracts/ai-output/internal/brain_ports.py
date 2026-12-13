@@ -1,8 +1,12 @@
 """Brain internal contracts: domain types, ports (interfaces) and errors.
 
-Status: v1.1.0-proposed (6 Dec 2026; v1.0.0-proposed 21 Oct 2026). Owner: Ibrahim (contracts kit owner, D-02).
+Status: v1.4.0-proposed (8 Dec 2026; v1.1.0-proposed 6 Dec 2026; v1.0.0-proposed 21 Oct 2026). Owner: Ibrahim
+(contracts kit owner, D-02).
 v1.1: risk and recommendations per branch, reorder-rule suggestions (D-52 to D-55,
 docs/decisions/DECISIONS_2026-12-06_ERP_ALIGNMENT.md).
+v1.4: branch is the base grain of sales, coverage, features, forecasts and anomalies (D-56). Breaking: SeriesKey,
+branch_id on DailySalesRow, DailyObservation, AnomalyInput, AnomalyFinding and ForecastOutput, SalesPage.branch_ids,
+FeatureBuilder.build(series=...) and SalesRepository keyed by SeriesKey.
 Prose and rules: contracts/internal/BRAIN_CONTRACTS.md. That file wins if the two disagree.
 
 How to use this file
@@ -31,10 +35,10 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Literal, Protocol, runtime_checkable
+from typing import Literal, NamedTuple, Protocol, runtime_checkable
 from uuid import UUID
 
-CONTRACT_VERSION = "1.1"
+CONTRACT_VERSION = "1.4"
 
 # =====================================================================================================
 # 1. Shared vocabulary
@@ -94,10 +98,19 @@ class RunContext:
 # =====================================================================================================
 
 
+class SeriesKey(NamedTuple):
+    """One demand series: a product in one ERP branch (D-56). Hashable; use it as a dict or set key."""
+
+    branch_id: UUID
+    product_id: UUID
+
+
 @dataclass(frozen=True, slots=True)
 class DailySalesRow:
-    """One canonical.DailySalesTotal."""
+    """One (branch, product, business day) total, aggregated by the Brain from Canonical invoices and returns
+    (GAP-02). branch_id is the ERP branch id; it is not validated against a Brain table (D-56)."""
 
+    branch_id: UUID
     product_id: UUID
     business_date: date
     units_sold: Decimal
@@ -116,6 +129,7 @@ class SalesPage:
     coverage_from: date
     coverage_to: date
     incomplete_dates: Sequence[date]
+    branch_ids: Sequence[UUID]       # branches whose coverage this page states; every item's branch is listed (D-56)
     rejected_rows: int = 0           # rows that failed schema validation (skipped, see section 6.2)
 
 
@@ -493,15 +507,18 @@ class LlmReply:
 
 @dataclass(frozen=True, slots=True)
 class DailyObservation:
-    """One product-day as the feature builder sees it, already joined with sales_day_coverage.
+    """One (branch, product)-day as the feature builder sees it, already joined with THAT branch's
+    sales_day_coverage (D-56).
     status: observed (complete day, row present), zero_filled (complete day, no row = true zero),
             missing (gap day), open (day not closed/reconciled yet), future."""
 
+    branch_id: UUID
     product_id: UUID
     business_date: date
     y_units: Decimal | None          # max(net_units, 0) for observed, 0 for zero_filled, else None (D-35)
     status: Literal["observed", "zero_filled", "missing", "open", "future"]
     returns_exceed_sales: bool = False  # net_units < 0 in sales_fact (raw value kept there); handling: N-03
+    updated_at: datetime | None = None  # Brain sales_fact.updated_at; used for feature freshness fingerprints
 
 
 @dataclass(frozen=True, slots=True)
@@ -515,12 +532,18 @@ class CalendarFlags:
 class FeatureBuilder(Protocol):
     """Builds feat.feature_daily rows for FEATURE_SET_VERSION (contracts_jsonb.py). Shared by training and
     inference (MVP §3.6). Uses only observations strictly BEFORE feature_date for inputs (no leakage).
-    Returns one FeatureVector-compatible mapping per (product, date) requested."""
+    Returns one FeatureVector-compatible mapping per (series, date) requested; each carries its branch_id.
+    A series is one product in one branch (SeriesKey, D-56); history of one branch never feeds another."""
 
     feature_set_version: int
 
     def build(self, history: Sequence[DailyObservation], calendar: Mapping[date, CalendarFlags],
-              product_ids: Sequence[UUID], dates: Sequence[date]) -> Sequence[Mapping[str, object]]: ...
+              series: Sequence[SeriesKey], dates: Sequence[date], *, tenant_id: UUID,
+              business_today: date, computed_at: datetime,
+              compute_mode: Literal["incremental", "nightly_full", "backfill"],
+              outlier_keys: set[tuple[SeriesKey, date]] | None = None,
+              history_days_by_key: Mapping[tuple[SeriesKey, date], int] | None = None
+              ) -> Sequence[Mapping[str, object]]: ...
 
 
 # ---- 5.2 Anomaly (Fatma) -----------------------------------------------------------------------------
@@ -528,6 +551,7 @@ class FeatureBuilder(Protocol):
 
 @dataclass(frozen=True, slots=True)
 class AnomalyInput:
+    branch_id: UUID                               # D-56: one series per branch and product
     product_id: UUID
     observation_date: date
     observed_units: Decimal                       # today's running total (intraday) or the closed total
@@ -538,8 +562,9 @@ class AnomalyInput:
 
 @dataclass(frozen=True, slots=True)
 class AnomalyFinding:
-    """Maps 1:1 to intel.anomaly_event (natural key product, date, type, method)."""
+    """Maps 1:1 to intel.anomaly_event (natural key branch, product, date, type, method; D-56)."""
 
+    branch_id: UUID
     product_id: UUID
     observation_date: date
     anomaly_type: Literal["demand_spike", "demand_drop", "pattern_outlier"]
@@ -746,8 +771,10 @@ class ForecastPoint:
 
 @dataclass(frozen=True, slots=True)
 class ForecastOutput:
-    """Maps to intel.forecast + forecast_point and to contracts/schemas/brain/forecast.schema.json."""
+    """Maps to intel.forecast + forecast_point (one generation per branch and product, D-56) and to
+    contracts/schemas/brain/forecast.schema.json."""
 
+    branch_id: UUID
     product_id: UUID
     model_id: UUID
     model_version: str
@@ -852,9 +879,11 @@ class SalesRepository(Protocol):
         """BLUEPRINT §4.3 upsert; returns rows actually changed (older rows are ignored)."""
         ...
 
-    def dirty_products_since(self, ctx: RunContext, since: datetime | None) -> Sequence[UUID]: ...
+    def dirty_products_since(self, ctx: RunContext, since: datetime | None) -> Sequence[SeriesKey]:
+        """The (branch, product) series whose sales changed since the watermark (D-56)."""
+        ...
 
-    def history(self, ctx: RunContext, product_ids: Sequence[UUID], start: date,
+    def history(self, ctx: RunContext, keys: Sequence[SeriesKey], start: date,
                 end: date) -> Sequence[DailyObservation]: ...
 
 

@@ -1,0 +1,35 @@
+{
+  "$schema_ref": "schemas/brain/forecast.schema.json",
+  "document": {
+    "forecast_id": "a1000000-0000-4000-8000-000000000001",
+    "product_id": "b3f1c2a0-4e51-4a2e-9d3e-000000000001",
+    "model_version": "lgbm-global-2026-10-12",
+    "feature_set_version": 1,
+    "origin_date": "2026-10-17",
+    "generated_at": "2026-10-17T00:05:00Z",
+    "horizon_days": 3,
+    "forecast_confidence": "medium",
+    "cold_start": false,
+    "quality_flags": [],
+    "points": [
+      {
+        "target_date": "2026-10-18",
+        "predicted_demand": 24,
+        "confidence_low": 18,
+        "confidence_high": 30
+      },
+      {
+        "target_date": "2026-10-19",
+        "predicted_demand": 23,
+        "confidence_low": 17,
+        "confidence_high": 29
+      },
+      {
+        "target_date": "2026-10-20",
+        "predicted_demand": 26,
+        "confidence_low": 19,
+        "confidence_high": 33
+      }
+    ]
+  }
+}

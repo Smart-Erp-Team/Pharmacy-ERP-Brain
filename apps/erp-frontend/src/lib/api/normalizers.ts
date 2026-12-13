@@ -93,6 +93,9 @@ export const PERMISSION_SCOPES = [
   'return:read',
   'return:write',
   'sync:retry',
+  'purchasing:read',
+  'purchasing:write',
+  'purchasing:admin',
 ] as const satisfies readonly PermissionScope[];
 
 export const ERROR_CODES = [

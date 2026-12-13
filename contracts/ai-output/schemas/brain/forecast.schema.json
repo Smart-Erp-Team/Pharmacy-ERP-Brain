@@ -7,6 +7,7 @@
   "required": [
     "forecast_id",
     "product_id",
+    "branch_id",
     "model_version",
     "feature_set_version",
     "origin_date",
@@ -24,11 +25,25 @@
     "product_id": {
       "$ref": "../common/defs.schema.json#/$defs/uuid"
     },
+    "branch_id": {
+      "$ref": "../common/defs.schema.json#/$defs/uuid",
+      "description": "ERP branch id (D-56); not a foreign key."
+    },
     "model_version": {
       "type": "string"
     },
     "feature_set_version": {
-      "type": "string"
+      "description": "Feature definition version the model used; null for methods that use no features (seasonal-naive).",
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32767
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "origin_date": {
       "$ref": "../common/defs.schema.json#/$defs/business_date"

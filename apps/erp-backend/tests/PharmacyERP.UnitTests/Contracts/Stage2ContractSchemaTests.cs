@@ -297,15 +297,18 @@ public sealed class Stage2ContractSchemaTests
             new BranchBootstrapDto(branchId, organizationId, "B1", "Main", emptyAddress, true, now),
             [], [], [], [], [], [], [], [], new SyncBootstrapCursorDto(0, 0, "local", "cloud"));
         using var bootstrapDoc = JsonDocument.Parse(JsonSerializer.Serialize(bootstrap, ApiJson));
-        foreach (var name in new[] { "employees", "users", "user_branch_accesses", "categories", "products", "product_uoms", "reorder_rules", "locations" })
+        foreach (var name in new[]
+         {
+            "employees", "users", "user_branch_accesses", "categories", "products",
+            "product_uoms", "reorder_rules", "locations", "inventory_batches", "stock_balances",
+            "sales_orders", "sales_invoices", "sales_payments", "sales_returns", "sales_refunds", "inventory_txns"
+        })
         {
             Assert.Equal(JsonValueKind.Array, bootstrapDoc.RootElement.GetProperty(name).ValueKind);
             Assert.Empty(bootstrapDoc.RootElement.GetProperty(name).EnumerateArray());
         }
         Assert.DoesNotContain(bootstrapDoc.RootElement.EnumerateObject(), property =>
-            property.Name.Contains("stock", StringComparison.OrdinalIgnoreCase)
-            || property.Name.Contains("balance", StringComparison.OrdinalIgnoreCase)
-            || property.Name.Contains("batch", StringComparison.OrdinalIgnoreCase));
+            property.Name.Contains("opening_balance", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

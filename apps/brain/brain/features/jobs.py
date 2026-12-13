@@ -1,4 +1,7 @@
-"""Feature pipeline orchestration. Database transactions and locks belong to the runner."""
+"""Feature pipeline orchestration. Database transactions and locks belong to the runner.
+
+Every job works on series: one (branch, product) pair seen in ingest.sales_fact (D-56).
+"""
 
 from __future__ import annotations
 
@@ -7,22 +10,25 @@ from collections import defaultdict
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from typing import Literal, Protocol
-from uuid import UUID
+from typing import Literal, Protocol, TypeVar
 
 from brain.features.builder import DailyFeatureBuilder
-from brain.ports import CalendarFlags, DailyObservation, RunContext
+from brain.ports import CalendarFlags, DailyObservation, RunContext, SeriesKey
+
+T = TypeVar("T")
 
 
 class FeatureRepositoryPort(Protocol):
     def try_feature_pipeline_lock(self, ctx: RunContext, resource: str) -> bool: ...
-    def all_product_ids(self, ctx: RunContext) -> list[UUID]: ...
+    def all_series_keys(self, ctx: RunContext) -> list[SeriesKey]: ...
     def changed_sales(
         self, ctx: RunContext, since: datetime | None, overlap_minutes: int
-    ) -> tuple[list[tuple[UUID, date]], datetime | None]: ...
+    ) -> tuple[list[tuple[SeriesKey, date]], datetime | None]: ...
     def load_build_inputs(
-        self, ctx: RunContext, product_ids: list[UUID], start: date, end: date, business_today: date
-    ) -> tuple[list[DailyObservation], dict[date, CalendarFlags], dict[tuple[UUID, date], int]]: ...
+        self, ctx: RunContext, series: list[SeriesKey], start: date, end: date, business_today: date
+    ) -> tuple[
+        list[DailyObservation], dict[date, CalendarFlags], dict[tuple[SeriesKey, date], int]
+    ]: ...
     def upsert(self, ctx: RunContext, rows: list[dict[str, object]]) -> int: ...
     def get_feature_watermark(self, ctx: RunContext, resource: str) -> datetime | None: ...
     def set_feature_watermark(
@@ -79,24 +85,24 @@ class FeatureJobs:
     def _build_and_write(
         self,
         ctx: RunContext,
-        product_ids: list[UUID],
+        series: list[SeriesKey],
         target_dates: list[date],
         *,
         mode: Literal["incremental", "nightly_full", "backfill"],
     ) -> tuple[int, int]:
-        product_ids = list(dict.fromkeys(product_ids))
-        if not product_ids or not target_dates:
+        series = list(dict.fromkeys(series))
+        if not series or not target_dates:
             return 0, 0
         target_dates = sorted(set(target_dates))
         input_start = min(target_dates) - timedelta(days=28)
         input_end = max(target_dates)
         history, calendar, history_days = self.repository.load_build_inputs(
-            ctx, product_ids, input_start, input_end, ctx.business_today
+            ctx, series, input_start, input_end, ctx.business_today
         )
         built = self.builder.build(
             history,
             calendar,
-            product_ids,
+            series,
             target_dates,
             tenant_id=ctx.tenant_id,
             business_today=ctx.business_today,
@@ -120,14 +126,14 @@ class FeatureJobs:
         if not changed:
             return FeatureJobResult("incremental", 0, 0, 0, None, None, watermark)
 
-        affected: dict[UUID, set[date]] = defaultdict(set)
+        affected: dict[SeriesKey, set[date]] = defaultdict(set)
         retained_from = _subtract_months(ctx.business_today, self.settings.retention_months)
-        for product_id, changed_date in changed:
+        for key, changed_date in changed:
             # The changed day affects its label and each of the next 28 trailing windows.
             for offset in range(29):
                 target = changed_date + timedelta(days=offset)
                 if retained_from <= target <= ctx.business_today + timedelta(days=1):
-                    affected[product_id].add(target)
+                    affected[key].add(target)
 
         if not affected:
             if newest is not None:
@@ -135,20 +141,12 @@ class FeatureJobs:
             return FeatureJobResult("incremental", 0, 0, 0, None, None, newest or watermark)
 
         rows_built = rows_written = 0
-        for product_ids in _chunks(list(affected), self.settings.max_products_per_batch):
-            # Recompute the union of affected dates for this bounded product batch. This may
-            # refresh a few extra product/date pairs, but avoids one SQL round-trip set per SKU.
-            batch_dates = sorted(
-                {
-                    feature_date
-                    for product_id in product_ids
-                    for feature_date in affected[product_id]
-                }
-            )
-            for date_batch in _chunks_dates(batch_dates, self.settings.max_dates_per_batch):
-                built, written = self._build_and_write(
-                    ctx, product_ids, date_batch, mode="incremental"
-                )
+        for keys in _chunks(list(affected), self.settings.max_products_per_batch):
+            # Recompute the union of affected dates for this bounded series batch. This may
+            # refresh a few extra series/date pairs, but avoids one SQL round-trip set per series.
+            batch_dates = sorted({feature_date for key in keys for feature_date in affected[key]})
+            for date_batch in _chunks(batch_dates, self.settings.max_dates_per_batch):
+                built, written = self._build_and_write(ctx, keys, date_batch, mode="incremental")
                 rows_built += built
                 rows_written += written
         if newest is not None:
@@ -167,38 +165,36 @@ class FeatureJobs:
     def nightly_full(self, ctx: RunContext) -> FeatureJobResult:
         if not self.repository.try_feature_pipeline_lock(ctx, self.LOCK_RESOURCE):
             return FeatureJobResult("nightly_full", 0, 0, 0, None, None, status="skipped_locked")
-        product_ids = self.repository.all_product_ids(ctx)
+        series = self.repository.all_series_keys(ctx)
         start = _subtract_months(ctx.business_today, self.settings.retention_months)
         end = ctx.business_today + timedelta(days=1)
         target_dates = _date_range(start, end)
         rows_built = rows_written = 0
-        for product_ids_batch in _chunks(product_ids, self.settings.max_products_per_batch):
-            for date_batch in _chunks_dates(target_dates, self.settings.max_dates_per_batch):
+        for series_batch in _chunks(series, self.settings.max_products_per_batch):
+            for date_batch in _chunks(target_dates, self.settings.max_dates_per_batch):
                 built, written = self._build_and_write(
-                    ctx, product_ids_batch, date_batch, mode="nightly_full"
+                    ctx, series_batch, date_batch, mode="nightly_full"
                 )
                 rows_built += built
                 rows_written += written
         return FeatureJobResult(
             "nightly_full",
-            len(product_ids),
+            len(series),
             rows_built,
             rows_written,
-            start if product_ids else None,
-            end if product_ids else None,
+            start if series else None,
+            end if series else None,
         )
 
     def backfill(
-        self, ctx: RunContext, start: date, end: date, product_ids: list[UUID] | None = None
+        self, ctx: RunContext, start: date, end: date, series: list[SeriesKey] | None = None
     ) -> FeatureJobResult:
         if start > end:
             raise ValueError("backfill start must be <= end")
         if not self.repository.try_feature_pipeline_lock(ctx, self.LOCK_RESOURCE):
             return FeatureJobResult("backfill", 0, 0, 0, None, None, status="skipped_locked")
         selected = list(
-            dict.fromkeys(
-                product_ids if product_ids is not None else self.repository.all_product_ids(ctx)
-            )
+            dict.fromkeys(series if series is not None else self.repository.all_series_keys(ctx))
         )
         # A corrected sales day changes its own label and every following 28-day input window.
         retained_from = _subtract_months(ctx.business_today, self.settings.retention_months)
@@ -207,7 +203,7 @@ class FeatureJobs:
         target_dates = _date_range(start, target_end)
         rows_built = rows_written = 0
         for batch in _chunks(selected, self.settings.max_products_per_batch):
-            for date_batch in _chunks_dates(target_dates, self.settings.max_dates_per_batch):
+            for date_batch in _chunks(target_dates, self.settings.max_dates_per_batch):
                 built, written = self._build_and_write(ctx, batch, date_batch, mode="backfill")
                 rows_built += built
                 rows_written += written
@@ -221,7 +217,7 @@ class FeatureJobs:
         )
 
     def recompute_calendar_range(
-        self, ctx: RunContext, start: date, end: date, product_ids: list[UUID] | None = None
+        self, ctx: RunContext, start: date, end: date, series: list[SeriesKey] | None = None
     ) -> FeatureJobResult:
         """Refresh same-day calendar inputs after a calendar_day correction."""
         if start > end:
@@ -229,16 +225,14 @@ class FeatureJobs:
         if not self.repository.try_feature_pipeline_lock(ctx, self.LOCK_RESOURCE):
             return FeatureJobResult("backfill", 0, 0, 0, None, None, status="skipped_locked")
         selected = list(
-            dict.fromkeys(
-                product_ids if product_ids is not None else self.repository.all_product_ids(ctx)
-            )
+            dict.fromkeys(series if series is not None else self.repository.all_series_keys(ctx))
         )
         start = max(start, _subtract_months(ctx.business_today, self.settings.retention_months))
         end = min(end, ctx.business_today + timedelta(days=1))
         target_dates = _date_range(start, end)
         rows_built = rows_written = 0
         for batch in _chunks(selected, self.settings.max_products_per_batch):
-            for date_batch in _chunks_dates(target_dates, self.settings.max_dates_per_batch):
+            for date_batch in _chunks(target_dates, self.settings.max_dates_per_batch):
                 built, written = self._build_and_write(ctx, batch, date_batch, mode="backfill")
                 rows_built += built
                 rows_written += written
@@ -252,12 +246,7 @@ class FeatureJobs:
         )
 
 
-def _chunks(items: list[UUID], size: int) -> Iterator[list[UUID]]:
-    for offset in range(0, len(items), size):
-        yield items[offset : offset + size]
-
-
-def _chunks_dates(items: list[date], size: int) -> Iterator[list[date]]:
+def _chunks(items: list[T], size: int) -> Iterator[list[T]]:
     for offset in range(0, len(items), size):
         yield items[offset : offset + size]
 

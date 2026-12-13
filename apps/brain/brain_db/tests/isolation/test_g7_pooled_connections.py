@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError
 
 from brain.db.session import unit_of_work
-from harness import A, B, P, ctx
+from harness import A, B, BRANCH, P, ctx
 
 SALES = text("SELECT tenant_id FROM ingest.sales_fact")
 PROBE = text("SELECT pg_backend_pid(), nullif(current_setting('app.tenant_id', true), ''), (SELECT count(*) FROM ingest.sales_fact)")
@@ -24,8 +24,8 @@ def test_without_a_tenant_context_nothing_is_read_or_written(two_tenants, engine
         c.rollback()
     with worker.connect() as c:
         with pytest.raises(ProgrammingError, match="row-level security"):
-            c.execute(text("INSERT INTO ingest.sales_fact (tenant_id, product_id, sales_date, units_sold, units_returned, net_units, "
-                           "day_status, source_updated_at) VALUES (:t, :p, '2026-10-01', 1, 0, 1, 'closed', now())"), {"t": A, "p": P})
+            c.execute(text("INSERT INTO ingest.sales_fact (tenant_id, branch_id, product_id, sales_date, units_sold, units_returned, net_units, "
+                           "day_status, source_updated_at) VALUES (:t, :br, :p, '2026-10-01', 1, 0, 1, 'closed', now())"), {"t": A, "br": BRANCH, "p": P})
         c.rollback()
 
 

@@ -35,6 +35,7 @@ def stock(
 
 def anomaly(severity: str = "high") -> AnomalyFinding:
     return AnomalyFinding(
+        branch_id=BRANCH,
         product_id=PRODUCT,
         observation_date=date(2026, 12, 5),
         anomaly_type="demand_spike",

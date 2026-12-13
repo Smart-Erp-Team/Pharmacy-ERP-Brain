@@ -1,8 +1,8 @@
 namespace PharmacyERP.Application.Features.Sync.Services.Interfaces;
 
 /// <summary>
-/// Orchestrates <c>BranchLocal</c> node self-enrollment, initial Cloud master-data bootstrap,
-/// live status reporting, manual sync triggering, and Development-only state reset.
+/// Orchestrates <c>BranchLocal</c> node self-enrollment, initial Cloud bootstrap application,
+/// live status reporting, manual sync triggering, and production-safe Admin decommission reset.
 /// </summary>
 public interface ILocalNodeActivationService
 {
@@ -27,8 +27,9 @@ public interface ILocalNodeActivationService
     Task<Result<LocalNodeSyncNowResponse>> SyncNowAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// Clears local persisted node state in <c>Development</c> environments so activation can be re-demonstrated.
-    /// Returns <c>404 NOT_FOUND</c> outside <c>Development</c>.
+    /// Safely decommissions a <c>BranchLocal</c> node (Admin-only): automatically drains any pending
+    /// <c>SYNC_OUTBOX</c> operations to Cloud, aborts with <c>409 CONFLICT</c> if unsynced offline
+    /// operations remain, purges local branch database tables, and removes the persisted node state file.
     /// </summary>
     Task<Result<LocalNodeResetResponse>> ResetAsync(CancellationToken ct = default);
 }

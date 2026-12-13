@@ -49,7 +49,7 @@ Nothing is ever incremented. A sale at 23:59 that is edited at 00:01 is handled 
 
 **One table or several?** One is sufficient for the MVP. All feature columns share one grain (tenant, product, day), one producer, one lifecycle (fully rebuildable) and the same consumers. Splitting would add joins on the hot path (`get_features`) and a coordination problem between tables with no benefit. Split only if a different grain appears (hourly, per category) or a feature has a different refresh cycle. No feature registry: `feature_set_version` plus `FEATURE_COLUMNS` in code is enough.
 
-**Columns and types:** see `feat.feature_daily` below (30 columns). Inputs are listed in `MODEL_INPUT_COLUMNS` (20, ordered); labels in `LABEL_COLUMNS` (`y_units`, `y_status`, `is_outlier`).
+**Columns and types:** see `feat.feature_daily` below (31 columns). Inputs are listed in `MODEL_INPUT_COLUMNS` (20, ordered); labels in `LABEL_COLUMNS` (`y_units`, `y_status`, `is_outlier`).
 
 **Row semantics:** the row for day *d* describes the prediction of demand on *d* using only information from days before *d* plus calendar data that is known in advance. Example from the source: AMOX on 2026-09-24 has `lag_1 = 22` meaning sales on 2026-09-23.
 
@@ -63,7 +63,7 @@ Nothing is ever incremented. A sale at 23:59 that is edited at 00:01 is handled 
 | Current business day | `open` | Not used as a lag until the day is complete |
 | After today | `future` | Only the next-day row is persisted |
 
-Rolling features use only complete days and are `NULL` unless the window has enough observations (`n_obs_7 >= 5`, 14-day `>= 10`, `n_obs_28 >= 21`). `n_obs_7/28` are stored so a model or a quality check can see how complete the window was. Forward-filling short gaps (`max_gap_days_ffill`) is a *training-time* decision made by the forecasting code; the table never stores an imputed value as observed, and a forecast that relied on it records `quality_flags = {gap_filled}`.
+Rolling features use only complete days and are `NULL` unless the window has enough observations (`n_obs_7 >= 5`, 14-day `>= 10`, `n_obs_28 >= 21`). `n_obs_7/28` are stored so a model or a quality check can see how complete the window was. Forward-filling short gaps (`max_gap_days_ffill`) is a *training-time* decision made by the forecasting code; the table never stores an imputed value as observed, and a forecast that relied on it records `quality_flags = {incomplete_history}`.
 
 **Invalidation after corrections:** a feature row is stale when any `sales_fact` row in its window has `updated_at > inputs_max_updated_at`. The incremental job selects `sales_fact` rows changed since its watermark (`sync_checkpoint.resource = 'feature_incremental'`, with a `feature_overlap_minutes` safety lag) and recomputes feature rows for that product from the changed date through `date + 28` days. The nightly full recompute rewrites everything and is the safety net for any missed invalidation. A change to `calendar_day` or to `feature_set_version` triggers a targeted or full recompute.
 
@@ -307,21 +307,21 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `sales_fact` in schema `ingest` |
-| 2 | Purpose & ownership | Daily sales per product (product x business day), copied from the polled Canonical `DailySalesTotal`. The only persisted sales data in the Brain; aggregate, not per-sale-line. Every write is an absolute upsert keyed (tenant, product, date) that keeps the newest ERP `updated_at` (D-25), so re-reading a row is always harmless. |
+| 2 | Purpose & ownership | Daily sales per branch and product (branch x product x business day), copied from the polled Canonical `DailySalesTotal`. The only persisted sales data in the Brain; aggregate, not per-sale-line. Every write is an absolute upsert keyed (tenant, branch, product, date) that keeps the newest ERP `updated_at` (D-25), so re-reading a row is always harmless. Branch grain since 0009 (D-56). |
 | 3 | Writers / readers | **Writes:** Sales poller (every `sales_poll_interval_seconds`), nightly reconcile, manual backfill - Ibrahim (D-02). **Reads:** Feature pipeline, anomaly engine, BI (`get_sales_history` summaries), evaluation (actuals). |
 | 4 | Primary key | `pk_sales_fact` (id) |
 | 5 | Foreign keys | None (external references only) |
-| 6 | Unique constraints | `uq_sales_fact__tenant_product_date` (tenant_id, product_id, sales_date) |
+| 6 | Unique constraints | `uq_sales_fact__tenant_product_date` (tenant_id, branch_id, product_id, sales_date) |
 | 7 | Check constraints | 5 (listed below) |
 | 8 | Indexes | `ix_sales_fact__tenant_sales_date` (tenant_id, sales_date)<br>`ix_sales_fact__tenant_updated_at` (tenant_id, updated_at) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | `sales_date` is a DATE in the tenant business timezone; all other timestamps UTC. `updated_at` (Brain clock) is the change-detection key for downstream jobs; `source_updated_at` (ERP clock) is only the stale-overwrite guard. |
 | 11 | JSONB usage | No JSONB columns. |
-| 12 | Access patterns | Upsert by (tenant_id, product_id, sales_date) `... DO UPDATE ... WHERE EXCLUDED.source_updated_at >= sales_fact.source_updated_at`; range scans by date; per-product history scans via the unique index. |
+| 12 | Access patterns | Upsert by (tenant_id, branch_id, product_id, sales_date) `... DO UPDATE ... WHERE EXCLUDED.source_updated_at >= sales_fact.source_updated_at`; range scans by date; per-branch, per-product history scans via the unique index. |
 | 13 | Mutability | Mutable. Always absolute (never incremented), so duplicates, overlaps and out-of-order pages are harmless. |
 | 14 | Retention / deletion | Keep >= 3 years (seasonality needs full years). Rebuildable, so no archive. |
 | 15 | Recovery / backfill | Rebuild with a Canonical backfill over any date range; set `source_mode='backfill'`, then mark days complete in `sales_day_coverage`. |
-| 16 | Migration notes | Additive columns only. Grain is organization-level (N-05): one row per (tenant, product, business date) for the whole organization; branch-level forecasting is deferred. A product x location split would add `location_id` and change the unique key - a breaking migration. |
+| 16 | Migration notes | Additive columns only. Grain is branch-level since 0009 (D-56): one row per (tenant, branch, product, business date); branch_id is the ERP branch id, not a foreign key. 0009 refuses to upgrade a table that holds rows (no branch is inferred): re-ingest after upgrading. |
 | - | Triggers | `trg_sales_fact_set_updated_at` |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: no |
 
@@ -331,6 +331,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 |---|---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | PK | Internal Brain surrogate key. |
 | `tenant_id` | `UUID` | no |  |  | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  |  | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  |  | Canonical product id (external reference; see OD-02). |
 | `sales_date` | `DATE` | no |  |  | Canonical `business_date`, computed by the ERP in the tenant timezone (D-04, OD-03). |
 | `units_sold` | `NUMERIC(14,3)` | no | `0` |  | Gross units sold that day (Canonical `units_sold`). |
@@ -362,6 +363,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "b3f1c2a0-5d1e-4c7a-9a10-000000000001",
   "sales_date": "2026-10-16",
   "units_sold": 26,
@@ -382,21 +384,21 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `sales_day_coverage` in schema `ingest` |
-| 2 | Purpose & ownership | Per tenant-day statement of whether Brain sales data for that day is authoritative. Lets the feature job distinguish a TRUE zero-sales day from a MISSING day (source rule: never treat missing days as zero silently). |
+| 2 | Purpose & ownership | Per (tenant, branch, day) statement of whether that branch's Brain sales data for the day is authoritative. Lets the feature job distinguish a TRUE zero-sales day from a MISSING day (source rule: never treat missing days as zero silently). One branch's day can be complete while another's is open (D-56). |
 | 3 | Writers / readers | **Writes:** Sales poller (inserts `open`), nightly reconcile and backfill (set `complete` or `gap`) - Ibrahim (D-02). **Reads:** Feature pipeline (zero vs missing), forecasting validation, ops. |
-| 4 | Primary key | `pk_sales_day_coverage` (tenant_id, business_date) |
+| 4 | Primary key | `pk_sales_day_coverage` (tenant_id, branch_id, business_date) |
 | 5 | Foreign keys | None (external references only) |
 | 6 | Unique constraints | None beyond the PK |
 | 7 | Check constraints | 5 (listed below) |
-| 8 | Indexes | `ix_sales_day_coverage__tenant_status_date` (tenant_id, status, business_date) |
+| 8 | Indexes | `ix_sales_day_coverage__tenant_status_date` (tenant_id, branch_id, status, business_date) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | DATE in tenant business timezone; other columns UTC. |
 | 11 | JSONB usage | No JSONB columns. |
-| 12 | Access patterns | Range read by date for a tenant; upsert per day. |
+| 12 | Access patterns | Range read by date for a tenant and branch; upsert per branch and day. |
 | 13 | Mutability | Mutable: open -> complete, or open -> gap -> complete after a later reconcile/backfill. |
 | 14 | Retention / deletion | Permanent (one row per tenant-day, about 365 per year). |
 | 15 | Recovery / backfill | Rebuildable by re-running reconcile for the date range. |
-| 16 | Migration notes | Additive; tiny table. |
+| 16 | Migration notes | Additive; tiny table. Branch-level since 0009 (D-56): primary key (tenant_id, branch_id, business_date). |
 | - | Triggers | `trg_sales_day_coverage_set_updated_at` |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: no |
 
@@ -405,6 +407,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | Column | PostgreSQL type | Nullable | Default | PK/FK/Unique | Description |
 |---|---|---|---|---|---|
 | `tenant_id` | `UUID` | no |  | PK | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  | PK | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `business_date` | `DATE` | no |  | PK | Business date (tenant timezone). |
 | `status` | `TEXT` | no | `'open'` |  | open (ERP day still running) \| complete (closed, fully read, ERP vouches for it) \| gap (known hole: excluded from training). |
 | `verified_via` | `TEXT` | yes |  |  | reconcile \| backfill. Required when complete. |
@@ -430,6 +433,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "business_date": "2026-10-16",
   "status": "complete",
   "verified_via": "reconcile",
@@ -505,9 +509,9 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `feature_daily` in schema `feat` |
-| 2 | Purpose & ownership | One wide, typed feature row per (tenant, product, day). Single table serving training, backtesting, anomaly scoring and inference through `FeatureStore.get_features(product_id, date)`. Feature row for day d uses information from days < d only plus known-in-advance calendar data. |
+| 2 | Purpose & ownership | One wide, typed feature row per (tenant, branch, product, day). Single table serving training, backtesting, anomaly scoring and inference through `FeatureStore.get_features(branch_id, product_id, date)`. Feature row for day d uses information from days < d only plus known-in-advance calendar data. |
 | 3 | Writers / readers | **Writes:** Feature pipeline (incremental for products whose sales_fact rows changed since the last poll; nightly full) - Abdelrahman. Review of feature usefulness: Ibrahim. **Reads:** Forecasting (training, backtest, inference), anomaly engine, risk (rarely) - through `FeatureStore` only. |
-| 4 | Primary key | `pk_feature_daily` (tenant_id, product_id, feature_date) |
+| 4 | Primary key | `pk_feature_daily` (tenant_id, branch_id, product_id, feature_date) |
 | 5 | Foreign keys | None (external references only) |
 | 6 | Unique constraints | None beyond the PK |
 | 7 | Check constraints | 13 (listed below) |
@@ -515,11 +519,11 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | `feature_date` DATE (business tz). `computed_at` UTC. No `updated_at`: the row is replaced by upsert and `computed_at` is its version clock. |
 | 11 | JSONB usage | No JSONB columns. |
-| 12 | Access patterns | Point read (tenant, product, date) for get_features; range read per product for training; per-date scan across products. |
+| 12 | Access patterns | Point read (tenant, branch, product, date) for get_features; range read per branch and product for training; per-date scan across branches and products. |
 | 13 | Mutability | Replaced by upsert on recompute. Persisted rows exist for dates <= current business date + 1; multi-step future features are built in memory by the same pure function. |
 | 14 | Retention / deletion | 30 months of rows (covers a 24-month training window plus margin). |
 | 15 | Recovery / backfill | Fully rebuildable from sales_fact + sales_day_coverage + calendar_day (nightly full recompute is the safety net for any missed invalidation). |
-| 16 | Migration notes | Wide-table additive columns + bump `feature_set_version` + full recompute. Never repurpose a column. Dropping a column only after every validated model that used it is retired. |
+| 16 | Migration notes | Wide-table additive columns + bump `feature_set_version` + full recompute. Never repurpose a column. Dropping a column only after every validated model that used it is retired. Branch-level since 0009 (D-56): primary key (tenant_id, branch_id, product_id, feature_date). |
 | - | Triggers | none |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: yes |
 
@@ -528,6 +532,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 | Column | PostgreSQL type | Nullable | Default | PK/FK/Unique | Description |
 |---|---|---|---|---|---|
 | `tenant_id` | `UUID` | no |  | PK | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  | PK | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  | PK | Canonical product id (external reference). |
 | `feature_date` | `DATE` | no |  | PK | Day the features describe/predict (business date). |
 | `feature_set_version` | `SMALLINT` | no |  |  | Version of the feature definition that produced the row. Models record the version they were trained on; inference refuses a mismatch. |
@@ -583,6 +588,7 @@ Rolling features use only complete days and are `NULL` unless the window has eno
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "b3f1c2a0-5d1e-4c7a-9a10-000000000001",
   "feature_date": "2026-09-24",
   "feature_set_version": 1,
@@ -1001,21 +1007,21 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `forecast` in schema `intel` |
-| 2 | Purpose & ownership | Header of ONE forecast generation for one product by one model at one origin date. Daily values are in `forecast_point`. Never overwritten: each generation is kept so accuracy can be evaluated by lead time and audited. |
+| 2 | Purpose & ownership | Header of ONE forecast generation for one branch and product by one model at one origin date. Daily values are in `forecast_point`. Never overwritten: each generation is kept so accuracy can be evaluated by lead time and audited. The model is the product's (model_registry stays per product); the forecast carries its branch (D-56). |
 | 3 | Writers / readers | **Writes:** Forecast inference (Ibrahim). **Reads:** Risk engine, anomaly engine (expected value), recommendation, ForecastChart API, `get_forecast` tool, evaluation. |
 | 4 | Primary key | `pk_forecast` (id) |
 | 5 | Foreign keys | `fk_forecast__model_registry`: (tenant_id, model_id) &rarr; `intel.model_registry` (tenant_id, id) ON DELETE RESTRICT |
-| 6 | Unique constraints | `uq_forecast__tenant_id_id` (tenant_id, id)<br>`uq_forecast__run_product_model` (tenant_id, product_id, model_id, job_run_id) |
+| 6 | Unique constraints | `uq_forecast__tenant_id_id` (tenant_id, id)<br>`uq_forecast__run_product_model` (tenant_id, branch_id, product_id, model_id, job_run_id) |
 | 7 | Check constraints | 9 (listed below) |
-| 8 | Indexes | `ix_forecast__tenant_product_generated` (tenant_id, product_id, generated_at)<br>`ix_forecast__tenant_model_generated` (tenant_id, model_id, generated_at) |
+| 8 | Indexes | `ix_forecast__tenant_product_generated` (tenant_id, branch_id, product_id, generated_at)<br>`ix_forecast__tenant_model_generated` (tenant_id, model_id, generated_at) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | `origin_date` business DATE; `generated_at` UTC. |
 | 11 | JSONB usage | `factors`: array of `ForecastFactor {code, text_key, value, direction}`; Pydantic `ForecastFactor`. Never LLM-generated. |
-| 12 | Access patterns | Latest per product; range by generated_at for evaluation; point by id. |
+| 12 | Access patterns | Latest per branch and product; range by generated_at for evaluation; point by id. |
 | 13 | Mutability | Append-only (UPDATE forbidden). |
 | 14 | Retention / deletion | Headers 24 months (>= anomaly retention because anomalies FK to them); points 13 months. |
 | 15 | Recovery / backfill | Past forecasts are NOT exactly rebuildable (models and data drift): they are history and are backed up with the `intel` schema. |
-| 16 | Migration notes | Depends on model_registry. Unique key includes job_run_id so a retried nightly job cannot duplicate. |
+| 16 | Migration notes | Depends on model_registry. Unique key includes job_run_id so a retried nightly job cannot duplicate. Branch-level since 0009 (D-56): unique (tenant_id, branch_id, product_id, model_id, job_run_id). |
 | - | Triggers | `trg_forecast_forbid_update` |
 | - | App privileges | brain_app: SI; brain_worker: SI; retention role DELETE: yes |
 
@@ -1025,6 +1031,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 |---|---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | PK | Internal Brain surrogate key. |
 | `tenant_id` | `UUID` | no |  |  | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  |  | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  |  | Canonical product id. |
 | `model_id` | `UUID` | no |  | FK&rarr;model_registry | Model/method that produced the forecast. |
 | `job_run_id` | `UUID` | no |  |  | Correlation id of the batch/job (training_run id, nightly job id or on-demand request id). Makes retries idempotent. |
@@ -1039,7 +1046,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | `interval_coverage` | `NUMERIC(4,3)` | yes |  |  | Nominal coverage of [lower, upper], e.g. 0.800 for P10-P90. |
 | `feature_set_version` | `SMALLINT` | yes |  |  | Feature definition version used. |
 | `inputs_max_updated_at` | `TIMESTAMPTZ` | yes |  |  | max(sales_fact.updated_at) of the inputs (reproducibility fingerprint). |
-| `quality_flags` | `TEXT[]` | no | `'{}'::text[]` |  | Data-quality flags, e.g. gap_filled, sparse_history, outlier_winsorised. |
+| `quality_flags` | `TEXT[]` | no | `'{}'::text[]` |  | Data-quality flags, a subset of: cold_start, censored_by_stockout, incomplete_history, fallback_model, stale_inputs (forecast.schema.json). |
 | `factors` | `JSONB` | no | `'[]'::jsonb` |  | Explainability factors[] (e.g. '7-day mean 22% above 28-day mean'). |
 | `trace_id` | `CHAR(32)` | yes |  |  | W3C trace-id (32 lowercase hex) linking the work to the originating request/job. |
 | `created_at` | `TIMESTAMPTZ` | no | `now()` |  | Row creation time (UTC). |
@@ -1066,6 +1073,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "b3f1c2a0-5d1e-4c7a-9a10-000000000001",
   "job_run_id": "7d3e0c10-6b1a-4f6e-8c20-000000000001",
   "origin_date": "2026-09-24",
@@ -1153,21 +1161,21 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `anomaly_event` in schema `intel` |
-| 2 | Purpose & ownership | A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a product-day, with expected vs observed, score, severity, structured reasons and provenance. Re-detection updates the same row. |
+| 2 | Purpose & ownership | A detected unusual observation (an unexplained deviation, NOT a confirmed incident) for a branch, product and day, with expected vs observed, score, severity, structured reasons and provenance. Re-detection updates the same row (natural key tenant, branch, product, day, type, method; D-56). |
 | 3 | Writers / readers | **Writes:** Anomaly engine (Ibrahim); review fields by the Brain API on behalf of a user (SHOULD, OD-15). **Reads:** Risk engine, AlertBadge API, `get_anomalies` tool, evaluation (labels). |
 | 4 | Primary key | `pk_anomaly_event` (id) |
 | 5 | Foreign keys | `fk_anomaly_event__rule_config`: (tenant_id, rule_config_id) &rarr; `intel.rule_config` (tenant_id, id) ON DELETE RESTRICT<br>`fk_anomaly_event__model_registry`: (tenant_id, model_id) &rarr; `intel.model_registry` (tenant_id, id) ON DELETE RESTRICT<br>`fk_anomaly_event__forecast`: (tenant_id, forecast_id) &rarr; `intel.forecast` (tenant_id, id) ON DELETE RESTRICT |
-| 6 | Unique constraints | `uq_anomaly_event__tenant_id_id` (tenant_id, id)<br>`uq_anomaly_event__natural_key` (tenant_id, product_id, observation_date, anomaly_type, detection_method) |
+| 6 | Unique constraints | `uq_anomaly_event__tenant_id_id` (tenant_id, id)<br>`uq_anomaly_event__natural_key` (tenant_id, branch_id, product_id, observation_date, anomaly_type, detection_method) |
 | 7 | Check constraints | 12 (listed below) |
-| 8 | Indexes | `ix_anomaly_event__tenant_product_date` (tenant_id, product_id, observation_date)<br>`ix_anomaly_event__open_severity` (tenant_id, severity, last_detected_at) WHERE status = 'open' |
+| 8 | Indexes | `ix_anomaly_event__tenant_product_date` (tenant_id, branch_id, product_id, observation_date)<br>`ix_anomaly_event__open_severity` (tenant_id, severity, last_detected_at) WHERE status = 'open' |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | `observation_date` business DATE; detection timestamps UTC. |
 | 11 | JSONB usage | `reasons`: array of `AnomalyReason {code, value?, threshold?}`; Pydantic `AnomalyReason`. |
-| 12 | Access patterns | Upsert by natural key; list by product/date; list open by severity. |
+| 12 | Access patterns | Upsert by natural key; list by branch, product and date; list open by severity. |
 | 13 | Mutability | Identity (product, date, type, method, first_detected_at) immutable; measurements/status update in place on re-detection. |
 | 14 | Retention / deletion | 24 months (dismissed/confirmed rows double as evaluation labels). |
 | 15 | Recovery / backfill | Detections are re-computable from sales_fact+forecast; review status is not, so the table is backed up. |
-| 16 | Migration notes | Depends on rule_config, model_registry, forecast. |
+| 16 | Migration notes | Depends on rule_config, model_registry, forecast. Branch-level since 0009 (D-56). |
 | - | Triggers | `trg_anomaly_event_set_updated_at`, `trg_anomaly_event_guard_update` |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: yes |
 
@@ -1177,6 +1185,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 |---|---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | PK | Internal Brain surrogate key. |
 | `tenant_id` | `UUID` | no |  |  | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  |  | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  |  | Canonical product id. (MVP anomalies are sales anomalies per product-day.) |
 | `observation_date` | `DATE` | no |  |  | Business date of the observation. |
 | `anomaly_type` | `TEXT` | no |  |  | demand_spike \| demand_drop \| pattern_outlier. (single_line_outlier removed: daily totals carry no line detail.) |
@@ -1227,6 +1236,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "9d2c4e7a-1b3f-4a55-8e02-000000000002",
   "observation_date": "2026-09-24",
   "anomaly_type": "demand_spike",
@@ -1256,21 +1266,21 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `risk_assessment` in schema `intel` |
-| 2 | Purpose & ownership | Deterministic risk result per product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used. Versions are kept: a changed outcome inserts a new row and supersedes the old one, so recommendations keep pointing at the calculation they were based on. |
+| 2 | Purpose & ownership | Deterministic risk result per branch, product and risk type (stockout_risk, unusual_demand) with the exact inputs and rule version used (D-52). Versions are kept: a changed outcome inserts a new row and supersedes the old one, so recommendations keep pointing at the calculation they were based on. |
 | 3 | Writers / readers | **Writes:** Risk engine (Ibrahim). **Reads:** Recommendation engine, `get_insight` tool, InsightCard API, agent proposals (as `insight_id`). |
 | 4 | Primary key | `pk_risk_assessment` (id) |
 | 5 | Foreign keys | `fk_risk_assessment__forecast`: (tenant_id, forecast_id) &rarr; `intel.forecast` (tenant_id, id) ON DELETE RESTRICT<br>`fk_risk_assessment__anomaly_event`: (tenant_id, anomaly_event_id) &rarr; `intel.anomaly_event` (tenant_id, id) ON DELETE RESTRICT<br>`fk_risk_assessment__rule_config`: (tenant_id, rule_config_id) &rarr; `intel.rule_config` (tenant_id, id) ON DELETE RESTRICT<br>`fk_risk_assessment__superseded_by`: (tenant_id, superseded_by_id) &rarr; `intel.risk_assessment` (tenant_id, id) ON DELETE RESTRICT - self reference |
-| 6 | Unique constraints | `uq_risk_assessment__tenant_id_id` (tenant_id, id)<br>`uq_risk_assessment__current` (tenant_id, product_id, risk_type) WHERE superseded_at IS NULL |
+| 6 | Unique constraints | `uq_risk_assessment__tenant_id_id` (tenant_id, id)<br>`uq_risk_assessment__current` (tenant_id, branch_id, product_id, risk_type) WHERE superseded_at IS NULL |
 | 7 | Check constraints | 10 (listed below) |
-| 8 | Indexes | `ix_risk_assessment__current_severity` (tenant_id, severity, calculated_at) WHERE superseded_at IS NULL<br>`ix_risk_assessment__product_history` (tenant_id, product_id, calculated_at) |
+| 8 | Indexes | `ix_risk_assessment__current_severity` (tenant_id, severity, calculated_at) WHERE superseded_at IS NULL<br>`ix_risk_assessment__product_history` (tenant_id, branch_id, product_id, calculated_at) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | All UTC. `calculated_at` = first calculation of this version; `last_confirmed_at` = heartbeat. |
 | 11 | JSONB usage | `calculation`: object `RiskCalculation {rules[], anomaly_event_ids[], notes[]}`; Pydantic `RiskCalculation`. Typed columns hold every number the rule used so queries never need the JSON. |
-| 12 | Access patterns | Current row by (tenant, product, risk_type); current list by severity; history per product. |
+| 12 | Access patterns | Current row by (tenant, branch, product, risk_type); current list by severity; history per branch and product. |
 | 13 | Mutability | Inputs/outcome immutable. Only last_confirmed_at and supersession fields change (guard trigger). |
 | 14 | Retention / deletion | 13 months, but rows referenced by recommendations/proposals are kept (FK RESTRICT). |
 | 15 | Recovery / backfill | Recomputable from forecast + Canonical; history is kept because recommendations and approvals reference it. |
-| 16 | Migration notes | Depends on forecast, anomaly_event, rule_config. Self FK added with ALTER TABLE. |
+| 16 | Migration notes | Depends on forecast, anomaly_event, rule_config. Self FK added with ALTER TABLE. Branch-level since 0009 (D-52, D-56): one current row per (tenant, branch, product, risk type). |
 | - | Triggers | `trg_risk_assessment_guard_update` |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: yes |
 
@@ -1280,6 +1290,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 |---|---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | PK | Internal Brain surrogate key. |
 | `tenant_id` | `UUID` | no |  |  | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  |  | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  |  | Canonical product id. |
 | `supplier_id` | `UUID` | yes |  |  | Canonical supplier id whose lead time was used (external; see OD-04). |
 | `risk_type` | `TEXT` | no |  |  | stockout_risk \| unusual_demand. |
@@ -1329,6 +1340,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "b3f1c2a0-5d1e-4c7a-9a10-000000000001",
   "supplier_id": "8a1e5b3c-7d2f-4e1a-b6c4-000000000001",
   "risk_type": "stockout_risk",
@@ -1361,21 +1373,21 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 | # | Item | Specification |
 |---|---|---|
 | 1 | Table / schema | `recommendation` in schema `intel` |
-| 2 | Purpose & ownership | Deterministic, structured suggestion derived from a risk (e.g. order 100 units from supplier X). Separate from any ERP transaction: a recommendation is never an executed purchase order. |
+| 2 | Purpose & ownership | Deterministic, structured suggestion derived from a risk for one branch and product, such as a reorder rule (`upsert_reorder_rule`, D-52). Separate from any ERP transaction: a recommendation is never an executed ERP change. |
 | 3 | Writers / readers | **Writes:** Recommendation engine (Ibrahim). **Reads:** InsightCard API, `get_insight` tool, agent (builds ActionProposal), BI. |
 | 4 | Primary key | `pk_recommendation` (id) |
 | 5 | Foreign keys | `fk_recommendation__risk_assessment`: (tenant_id, risk_assessment_id) &rarr; `intel.risk_assessment` (tenant_id, id) ON DELETE RESTRICT<br>`fk_recommendation__forecast`: (tenant_id, forecast_id) &rarr; `intel.forecast` (tenant_id, id) ON DELETE RESTRICT<br>`fk_recommendation__rule_config`: (tenant_id, rule_config_id) &rarr; `intel.rule_config` (tenant_id, id) ON DELETE RESTRICT<br>`fk_recommendation__superseded_by`: (tenant_id, superseded_by_id) &rarr; `intel.recommendation` (tenant_id, id) ON DELETE RESTRICT - self reference |
-| 6 | Unique constraints | `uq_recommendation__tenant_id_id` (tenant_id, id)<br>`uq_recommendation__active` (tenant_id, product_id, recommendation_type) WHERE status = 'active' |
+| 6 | Unique constraints | `uq_recommendation__tenant_id_id` (tenant_id, id)<br>`uq_recommendation__active` (tenant_id, branch_id, product_id, recommendation_type) WHERE status = 'active' |
 | 7 | Check constraints | 7 (listed below) |
-| 8 | Indexes | `ix_recommendation__tenant_product_generated` (tenant_id, product_id, generated_at)<br>`ix_recommendation__tenant_risk` (tenant_id, risk_assessment_id) |
+| 8 | Indexes | `ix_recommendation__tenant_product_generated` (tenant_id, branch_id, product_id, generated_at)<br>`ix_recommendation__tenant_risk` (tenant_id, risk_assessment_id) |
 | 9 | Tenant isolation | `tenant_id` NOT NULL with no default on every row; every query, update and delete is `WHERE tenant_id = :tenant_id` taken from the verified tenant context. Constraints and FKs include `tenant_id`. Multi-tenancy is a core requirement (D-34). Second wall (N-02, migration 0007): `FORCE ROW LEVEL SECURITY` with policy `pol_tenant_isolation` (`tenant_id = public.brain_current_tenant()`, the transaction-local `app.tenant_id`); without a tenant context the table reads as empty and rejects writes. |
 | 10 | Timestamp semantics | UTC. |
 | 11 | JSONB usage | `payload`: Pydantic `PurchaseOrderRecommendationPayload` (identical field names/types to the `create_purchase_order` tool schema), `ReviewAnomalyPayload` or `ReorderRuleRecommendationPayload` (D-52). `calculation`: `RecommendationCalculation` (draft PO) or `ReorderRuleCalculation` (reorder rule). |
-| 12 | Access patterns | Active row by (tenant, product, type); history by product; by risk id. |
+| 12 | Access patterns | Active row by (tenant, branch, product, type); history by branch and product; by risk id. |
 | 13 | Mutability | Content immutable; lifecycle fields (status, supersession, expiry) mutable via guarded UPDATE with `row_version` check. |
 | 14 | Retention / deletion | 13 months; rows referenced by action proposals are kept (FK RESTRICT). |
 | 15 | Recovery / backfill | Re-generated from risk + forecast; history kept for provenance. |
-| 16 | Migration notes | Depends on risk_assessment, forecast, rule_config. |
+| 16 | Migration notes | Depends on risk_assessment, forecast, rule_config. Branch-level since 0009 (D-52, D-56): one active row per (tenant, branch, product, type); type `upsert_reorder_rule` added. |
 | - | Triggers | `trg_recommendation_set_updated_at`, `trg_recommendation_guard_update` |
 | - | App privileges | brain_app: SIU; brain_worker: SIU; retention role DELETE: yes |
 
@@ -1385,6 +1397,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 |---|---|---|---|---|---|
 | `id` | `UUID` | no | `gen_random_uuid()` | PK | Internal Brain surrogate key. |
 | `tenant_id` | `UUID` | no |  |  | Tenant UUID = ERP organization id (external reference owned by ERP Identity; not a FK). Always set explicitly from the verified tenant context (JWT for API calls, the job's tenant for worker runs). No column default (decision D-34): a missing tenant fails the insert instead of landing in a default tenant. |
+| `branch_id` | `UUID` | no |  |  | ERP branch id (Canonical `branch_id`, D-56). External reference owned by the ERP; not a foreign key and not validated by the Brain. |
 | `product_id` | `UUID` | no |  |  | Canonical product id. |
 | `supplier_id` | `UUID` | yes |  |  | Suggested supplier (external reference). |
 | `risk_assessment_id` | `UUID` | no |  | FK&rarr;risk_assessment | Risk this recommendation answers (the source `risk_id`). |
@@ -1406,7 +1419,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 
 **Check constraints**
 
-- `ck_recommendation__type`: `recommendation_type IN ('create_purchase_order','review_anomaly')`
+- `ck_recommendation__type`: `recommendation_type IN ('create_purchase_order','review_anomaly','upsert_reorder_rule')`
 - `ck_recommendation__status`: `status IN ('active','dismissed','superseded','expired')`
 - `ck_recommendation__expiry`: `expires_at > generated_at`
 - `ck_recommendation__supersede`: `(status = 'superseded') = (superseded_at IS NOT NULL AND superseded_by_id IS NOT NULL)`
@@ -1425,6 +1438,7 @@ Re-detection **upserts**: it updates `observed_value`, `expected_value`, `zscore
 ```json
 {
   "tenant_id": "00000000-0000-0000-0000-000000000001",
+  "branch_id": "d0000000-0000-4000-8000-0000000000b1",
   "product_id": "b3f1c2a0-5d1e-4c7a-9a10-000000000001",
   "supplier_id": "8a1e5b3c-7d2f-4e1a-b6c4-000000000001",
   "recommendation_type": "create_purchase_order",

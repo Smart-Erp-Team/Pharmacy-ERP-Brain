@@ -13,9 +13,16 @@ apps/brain/
 ## Implemented in this slice
 
 - `jobs.py`: incremental sales polling, recent-window reconciliation, explicit date-range backfill orchestration.
-- `postgres.py`: tenant-scoped, transactional upserts to `ingest.sales_fact`, explicit `open`/`gap`/`complete` sales-day coverage transitions, rejection-aware gap marking (never falsely complete a range with rejected rows), and atomic final-page watermark advancement. Each transaction sets the tenant, actor and trace context required by Brain RLS/runtime conventions.
+- `postgres.py`: tenant-scoped, transactional upserts to `ingest.sales_fact` keyed `(tenant, branch, product, date)`, explicit `open`/`gap`/`complete` sales-day coverage transitions per `(tenant, branch, day)`, rejection-aware gap marking (never falsely complete a range with rejected rows), and atomic final-page watermark advancement. Each transaction sets the tenant, actor and trace context required by Brain RLS/runtime conventions.
 - `repositories.py`: PostgreSQL checkpoint and failure persistence with safe allow-listed failure excerpts.
 - `tests/test_ingestion_jobs.py`: fake-adapter unit tests for pagination, overlap, failures, reconciliation window and invalid ranges.
+
+Branches (D-56): every `DailySalesRow` carries its ERP `branch_id`, and `SalesPage.branch_ids` lists the branches
+whose coverage the page states. Coverage is written for every listed branch, with or without rows, so a branch
+with no sales on a complete day becomes a true zero for features. A row whose branch is not listed refuses the
+whole page before anything is written (`row_branch_not_listed`; the job records the failure and the poll
+watermark does not move). An empty branch list writes no coverage. The final page of a run states gaps and
+completion for every branch any page of the run listed.
 
 Live events and Redis Streams are not used.
 

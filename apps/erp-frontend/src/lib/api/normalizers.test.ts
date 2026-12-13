@@ -66,7 +66,7 @@ describe('Stage 1 enum predicates', () => {
     expect(isErpRuntimeMode(0)).toBe(false);
   });
 
-  it('validates PermissionScope closed vocabulary (Stage 1 + Stage 2)', () => {
+  it('validates PermissionScope closed vocabulary (Stage 1 + Stage 2 + Stage 3)', () => {
     expect(STAGE1_PERMISSION_SCOPES).toEqual([
       'user:admin',
       'inventory:read',
@@ -83,13 +83,16 @@ describe('Stage 1 enum predicates', () => {
       'return:read',
       'return:write',
       'sync:retry',
+      'purchasing:read',
+      'purchasing:write',
+      'purchasing:admin',
     ]);
     for (const scope of PERMISSION_SCOPES) {
       expect(isPermissionScope(scope)).toBe(true);
     }
     expect(isPermissionScope('branch:admin')).toBe(false);
     expect(isPermissionScope('employee:admin')).toBe(false);
-    expect(isPermissionScope('purchasing:write')).toBe(false);
+    expect(isPermissionScope('billing:write')).toBe(false);
     expect(isPermissionScope(123)).toBe(false);
   });
 

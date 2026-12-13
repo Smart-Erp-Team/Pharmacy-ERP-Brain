@@ -1,13 +1,16 @@
 """PostgreSQL page writer for ingest.sales_fact and ingest.sales_day_coverage.
 
 The caller supplies a SQLAlchemy session factory connected to brain_db. Every transaction
-sets app.tenant_id locally; no tenant default is ever used.
+sets app.tenant_id locally; no tenant default is ever used. Sales and coverage are per ERP
+branch (D-56): coverage is stated for each listed branch, and a row of an unlisted branch
+refuses the whole page before any SQL runs.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
+from uuid import UUID
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
@@ -25,6 +28,7 @@ class PostgresSalesPageWriter:
         rows: tuple[DailySalesRow, ...],
         *,
         source_mode: str,
+        branch_ids: tuple[UUID, ...],
         final_watermark: datetime | None = None,
         incomplete_dates: tuple[date, ...] = (),
         rejected_rows: int = 0,
@@ -46,6 +50,11 @@ class PostgresSalesPageWriter:
             or any(char not in "0123456789abcdef" for char in ctx.trace_id)
         ):
             raise ValueError("verified_actor_and_trace_required")
+        listed = set(branch_ids)
+        if any(row.branch_id not in listed for row in rows):
+            raise ValueError("row_branch_not_listed")
+        # Coverage statements cross their dates with these branches; none listed, no coverage written.
+        branches = list(dict.fromkeys(branch_ids))
         changed = 0
         with self._session_factory() as session, session.begin():
             session.execute(
@@ -68,14 +77,14 @@ class PostgresSalesPageWriter:
                 result = session.execute(
                     text("""
                         INSERT INTO ingest.sales_fact
-                            (tenant_id, product_id, sales_date, units_sold, units_returned,
-                             net_units, day_status, is_complete, source_updated_at, source_mode,
-                             polled_at)
+                            (tenant_id, branch_id, product_id, sales_date, units_sold,
+                             units_returned, net_units, day_status, is_complete,
+                             source_updated_at, source_mode, polled_at)
                         VALUES
-                            (:tenant_id, :product_id, :sales_date, :units_sold, :units_returned,
-                             :net_units, :day_status, :is_complete, :source_updated_at,
-                             :source_mode, :polled_at)
-                        ON CONFLICT (tenant_id, product_id, sales_date) DO UPDATE SET
+                            (:tenant_id, :branch_id, :product_id, :sales_date, :units_sold,
+                             :units_returned, :net_units, :day_status, :is_complete,
+                             :source_updated_at, :source_mode, :polled_at)
+                        ON CONFLICT (tenant_id, branch_id, product_id, sales_date) DO UPDATE SET
                             units_sold = EXCLUDED.units_sold,
                             units_returned = EXCLUDED.units_returned,
                             net_units = EXCLUDED.net_units,
@@ -89,6 +98,7 @@ class PostgresSalesPageWriter:
                     """),
                     {
                         "tenant_id": ctx.tenant_id,
+                        "branch_id": row.branch_id,
                         "product_id": row.product_id,
                         "sales_date": row.business_date,
                         "units_sold": row.units_sold,
@@ -104,17 +114,25 @@ class PostgresSalesPageWriter:
                 changed += len(result.fetchall())
 
             # Poll coverage is explicitly open until a reconcile/backfill verifies the day.
-            if source_mode == "poll" and coverage_from is not None and coverage_to is not None:
+            if (
+                source_mode == "poll"
+                and branches
+                and coverage_from is not None
+                and coverage_to is not None
+            ):
                 session.execute(
                     text("""
-                        INSERT INTO ingest.sales_day_coverage (tenant_id, business_date, status)
-                        SELECT :tenant_id, generated_day::date, 'open'
-                          FROM generate_series(:coverage_from, :coverage_to, interval '1 day')
+                        INSERT INTO ingest.sales_day_coverage
+                            (tenant_id, branch_id, business_date, status)
+                        SELECT :tenant_id, listed.branch_id, generated_day::date, 'open'
+                          FROM unnest(CAST(:branch_ids AS uuid[])) AS listed(branch_id)
+                         CROSS JOIN generate_series(:coverage_from, :coverage_to, interval '1 day')
                                AS generated_days(generated_day)
-                        ON CONFLICT (tenant_id, business_date) DO NOTHING
+                        ON CONFLICT (tenant_id, branch_id, business_date) DO NOTHING
                     """),
                     {
                         "tenant_id": ctx.tenant_id,
+                        "branch_ids": branches,
                         "coverage_from": coverage_from,
                         "coverage_to": coverage_to,
                     },
@@ -125,23 +143,27 @@ class PostgresSalesPageWriter:
             if (
                 final_page
                 and rejected_rows > 0
+                and branches
                 and coverage_from is not None
                 and coverage_to is not None
             ):
                 session.execute(
                     text("""
                         INSERT INTO ingest.sales_day_coverage
-                            (tenant_id, business_date, status, verified_via, verified_at, gap_reason)
-                        SELECT :tenant_id, generated_day::date, 'gap', :verified_via, :verified_at,
-                               'validation_failures'
-                          FROM generate_series(:coverage_from, :coverage_to, interval '1 day')
+                            (tenant_id, branch_id, business_date, status, verified_via,
+                             verified_at, gap_reason)
+                        SELECT :tenant_id, listed.branch_id, generated_day::date, 'gap',
+                               :verified_via, :verified_at, 'validation_failures'
+                          FROM unnest(CAST(:branch_ids AS uuid[])) AS listed(branch_id)
+                         CROSS JOIN generate_series(:coverage_from, :coverage_to, interval '1 day')
                                AS generated_days(generated_day)
-                        ON CONFLICT (tenant_id, business_date) DO UPDATE SET
+                        ON CONFLICT (tenant_id, branch_id, business_date) DO UPDATE SET
                             status = 'gap', verified_via = EXCLUDED.verified_via,
                             verified_at = EXCLUDED.verified_at, gap_reason = 'validation_failures'
                     """),
                     {
                         "tenant_id": ctx.tenant_id,
+                        "branch_ids": branches,
                         "coverage_from": coverage_from,
                         "coverage_to": coverage_to,
                         "verified_via": source_mode
@@ -152,14 +174,16 @@ class PostgresSalesPageWriter:
                 )
 
             # Explicitly record incomplete days. Never silently treat missing days as zero.
-            for business_date in set(incomplete_dates):
+            for business_date in sorted(set(incomplete_dates)) if branches else ():
                 session.execute(
                     text("""
                         INSERT INTO ingest.sales_day_coverage
-                            (tenant_id, business_date, status, verified_via, verified_at, gap_reason)
-                        VALUES (:tenant_id, :business_date, 'gap', :verified_via, :verified_at,
-                                'erp_incomplete')
-                        ON CONFLICT (tenant_id, business_date) DO UPDATE SET
+                            (tenant_id, branch_id, business_date, status, verified_via,
+                             verified_at, gap_reason)
+                        SELECT :tenant_id, listed.branch_id, :business_date, 'gap',
+                               :verified_via, :verified_at, 'erp_incomplete'
+                          FROM unnest(CAST(:branch_ids AS uuid[])) AS listed(branch_id)
+                        ON CONFLICT (tenant_id, branch_id, business_date) DO UPDATE SET
                             status = 'gap',
                             verified_via = EXCLUDED.verified_via,
                             verified_at = EXCLUDED.verified_at,
@@ -167,6 +191,7 @@ class PostgresSalesPageWriter:
                     """),
                     {
                         "tenant_id": ctx.tenant_id,
+                        "branch_ids": branches,
                         "business_date": business_date,
                         "verified_via": source_mode
                         if source_mode in {"reconcile", "backfill"}
@@ -181,6 +206,7 @@ class PostgresSalesPageWriter:
                 final_page
                 and source_mode in {"reconcile", "backfill"}
                 and rejected_rows == 0
+                and branches
                 and coverage_from is not None
                 and coverage_to is not None
             ):
@@ -191,9 +217,12 @@ class PostgresSalesPageWriter:
                         session.execute(
                             text("""
                                 INSERT INTO ingest.sales_day_coverage
-                                    (tenant_id, business_date, status, verified_via, verified_at, gap_reason)
-                                VALUES (:tenant_id, :business_date, 'complete', :verified_via, :verified_at, NULL)
-                                ON CONFLICT (tenant_id, business_date) DO UPDATE SET
+                                    (tenant_id, branch_id, business_date, status, verified_via,
+                                     verified_at, gap_reason)
+                                SELECT :tenant_id, listed.branch_id, :business_date, 'complete',
+                                       :verified_via, :verified_at, NULL
+                                  FROM unnest(CAST(:branch_ids AS uuid[])) AS listed(branch_id)
+                                ON CONFLICT (tenant_id, branch_id, business_date) DO UPDATE SET
                                     status = 'complete',
                                     verified_via = EXCLUDED.verified_via,
                                     verified_at = EXCLUDED.verified_at,
@@ -201,6 +230,7 @@ class PostgresSalesPageWriter:
                             """),
                             {
                                 "tenant_id": ctx.tenant_id,
+                                "branch_ids": branches,
                                 "business_date": current,
                                 "verified_via": source_mode
                                 if source_mode in {"reconcile", "backfill"}

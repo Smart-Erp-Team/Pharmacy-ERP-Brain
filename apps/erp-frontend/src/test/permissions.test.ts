@@ -173,7 +173,7 @@ describe('Branch scope gating', () => {
 });
 
 describe('Stage 2 permissions matrix and helpers', () => {
-  it('exposes Stage 1 (5) and Stage 2 (8) scope vocabularies and STAGE2_ROLE_PERMISSIONS', () => {
+  it('exposes Stage 1 (5) and full (11) scope vocabularies and STAGE2_ROLE_PERMISSIONS', () => {
     expect(STAGE1_VALID_SCOPES).toEqual([
       'user:admin',
       'inventory:read',
@@ -190,6 +190,9 @@ describe('Stage 2 permissions matrix and helpers', () => {
       'return:read',
       'return:write',
       'sync:retry',
+      'purchasing:read',
+      'purchasing:write',
+      'purchasing:admin',
     ]);
 
     expect(STAGE2_ROLE_PERMISSIONS.Admin).toEqual([

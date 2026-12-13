@@ -873,3 +873,79 @@ All list query parameters below use explicit `snake_case` names. Pagination defa
 - **Response (`200 OK`):** `LocalNodeResetResponse` (`reset: true`, `is_enrolled: false`, `message`).
 - **Errors:** `404 NOT_FOUND`.
 
+---
+
+### 5.14 Stage 3 Purchasing Receiving & Vendor Returns (EH3-07)
+
+#### 71. `POST /api/v1/purchase-orders/{id}/receive`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access (`Cashier` receives `403 FORBIDDEN`). **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`ReceivePurchaseOrderRequest`):** `location_id`, `received_on` (`DateOnly`), `lines` (`ReceiveLineRequest[]`), optional `supplier_invoice_no`, `note`, `idempotency_key`.
+- **Response (`200 OK`):** `PurchaseReceiptResultDto` (`purchase_order_id`, `po_no`, `purchase_order_status: PurchaseOrderStatus`, `inventory_txn_id`, `transaction_no`, `location_id`, `received_on`, `supplier_invoice_no`, `posted_at`, `trace_id`, `lines: ReceiveLineDto[]`).
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 72. `POST /api/v1/purchase-orders/{id}/cancel-remaining`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`CancelPurchaseOrderRemainingRequest`):** `reason_code`, optional `note`, `idempotency_key`.
+- **Response (`200 OK`):** `CancelRemainingPurchaseOrderResultDto` (`purchase_order_id`, `po_no`, `status: PurchaseOrderStatus`, `total_cancelled_qty_base`, `reason_code`, `note`, `closed_at`, `trace_id`).
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 73. `GET /api/v1/vendor-returns`
+- **Auth:** `PurchasingReadAccess` (`Admin`, `Pharmacist`) + branch scope. **Runtime:** Both (`Cloud` & `BranchLocal`).
+- **Query Params:** `branch_id` (`Guid?`), `supplier_id` (`Guid?`), `status` (`VendorReturnStatus?`), `from_date` (`DateOnly?`), `to_date` (`DateOnly?`), `page` (`int`, default `1`), `page_size` (`int`, default `25`, max `200`).
+- **Response (`200 OK`):** `PagedResult<VendorReturnSummaryDto>`.
+- **Errors:** `401`, `403`, `422`.
+
+#### 74. `GET /api/v1/vendor-returns/{id}`
+- **Auth:** `PurchasingReadAccess` (`Admin`, `Pharmacist`) + branch scope. **Runtime:** Both (`Cloud` & `BranchLocal`).
+- **Response (`200 OK`):** `VendorReturnDto` (includes `lines: VendorReturnLineDto[]` and optional linked `inventory_txn: InventoryTxnDto`).
+- **Errors:** `401`, `403`, `404`.
+
+#### 75. `POST /api/v1/vendor-returns`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`CreateVendorReturnRequest`):** `supplier_id`, `branch_id`, `lines` (`VendorReturnLineRequest[]`), optional `reason_code`, `note`, `idempotency_key`.
+- **Response (`201 Created`):** `VendorReturnDto` + `Location: /api/v1/vendor-returns/{vendor_return_id}`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 76. `PATCH /api/v1/vendor-returns/{id}`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`VendorReturnPatchRequest`):** optional `reason_code`, `note`, `lines` (`VendorReturnLineRequest[]?`), `idempotency_key`.
+- **Response (`200 OK`):** `VendorReturnDto`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 77. `POST /api/v1/vendor-returns/{id}/cancel`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`CancelVendorReturnRequest`):** optional `reason_code`, `note`, `idempotency_key`.
+- **Response (`200 OK`):** `VendorReturnDto`.
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+#### 78. `POST /api/v1/vendor-returns/{id}/post`
+- **Auth:** `PurchasingOperationsAccess` (`Admin`, `Pharmacist`) + branch access. **Runtime:** **`BranchLocal`-only** (`404 NOT_FOUND` on `Cloud`). **Idempotency:** Trimmed `Idempotency-Key` header precedence over `idempotency_key` body; both blank -> `400 MALFORMED_REQUEST`.
+- **Request (`PostVendorReturnRequest`):** optional `idempotency_key`.
+- **Response (`200 OK`):** `VendorReturnDto` (with `status: "POSTED"` and linked `VENDOR_RETURN_OUT` `inventory_txn`).
+- **Errors:** `400`, `401`, `403`, `404`, `409`, `422`.
+
+### 5.15 Suppliers, Supplier Catalog & Cloud Purchase Orders (YA3-07)
+
+#### 79–83. Supplier management
+- `GET /api/v1/suppliers` — `PurchasingReadAccess`; filters: `search`, `is_active`, `page`, `page_size`; returns `PagedResult<SupplierDto>`.
+- `POST /api/v1/suppliers` — `PurchasingAdminAccess`; idempotent; `201` with supplier `Location`.
+- `GET /api/v1/suppliers/{id}` — `PurchasingReadAccess`; returns `SupplierDto`.
+- `PATCH /api/v1/suppliers/{id}` and `PATCH /api/v1/suppliers/{id}/status` — `PurchasingAdminAccess`; idempotent.
+- Mutations accept trimmed `Idempotency-Key` header before the request body's `idempotency_key`; blank in both returns `400`.
+
+#### 84–87. Supplier product catalog
+- `GET /api/v1/suppliers/{id}/products` — `PurchasingReadAccess`; filters: `search`, `is_active`, `is_preferred`, `page`, `page_size`.
+- `PUT /api/v1/suppliers/{id}/products/{productId}` — `PurchasingAdminAccess`; idempotent upsert.
+- `DELETE /api/v1/suppliers/{id}/products/{productId}` — `PurchasingAdminAccess`; idempotent, `204` on success.
+- `GET /api/v1/products/{id}/suppliers` — `PurchasingReadAccess`; returns available `ProductSupplierOptionDto` entries.
+
+#### 88–95. Cloud purchase order management
+- `GET /api/v1/purchase-orders` — `PurchasingReadAccess`; filters include `branch_id`, `supplier_id`, `status`, `payment_status`, `receivable_only`, `search`, `from_date`, `to_date`, `page`, `page_size`.
+- `GET /api/v1/purchase-orders/summary` — `PurchasingReadAccess`; optional `branch_id` and `supplier_id`.
+- `GET /api/v1/purchase-orders/{id}` — `PurchasingReadAccess`; returns `PurchaseOrderDto`.
+- `POST /api/v1/purchase-orders` — `PurchasingOperationsAccess`; idempotent draft creation, `201` with resource `Location`.
+- `PATCH /api/v1/purchase-orders/{id}` — `PurchasingOperationsAccess`; idempotent draft update.
+- `POST /api/v1/purchase-orders/{id}/cancel` — `PurchasingOperationsAccess`; idempotent pre-order cancellation.
+- `POST /api/v1/purchase-orders/{id}/approve` — `PurchasingAdminAccess`; idempotent approval.
+- `POST /api/v1/purchase-orders/{id}/order` — `PurchasingOperationsAccess`; idempotent ordering.
+- All mutating endpoints return `400`, `401`, `403`, `404`, `409`, or `422` error envelopes as applicable. Purchase order query filters use explicit `snake_case` names.
