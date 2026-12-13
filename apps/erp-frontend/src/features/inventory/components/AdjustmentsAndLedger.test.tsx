@@ -23,6 +23,7 @@ import { resetMockEmployees } from '../../../mocks/employeeHandlers';
 import { handlers } from '../../../mocks/handlers';
 import {
   MOCK_BRANCH_IDS,
+  INITIAL_TRANSACTIONS,
   MOCK_LOCATION_IDS,
   MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
@@ -238,37 +239,53 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
-  it('blocks Cashier on both tabs with Access restricted and zero network calls', async () => {
-    seedAuth({
-      role: 'Cashier',
-      branch_scope: 'ASSIGNED',
-      branch_ids: [DOWNTOWN_BRANCH_ID],
-      scopes: ['inventory:read', 'sales:read', 'sales:write'],
-      runtime_mode: 'BranchLocal',
-    });
+  it.each([
+    {
+      name: 'Cashier',
+      auth: {
+        role: 'Cashier',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [DOWNTOWN_BRANCH_ID],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        runtime_mode: 'BranchLocal',
+      },
+    },
+    {
+      name: 'Pharmacist outside assigned branches',
+      auth: {
+        role: 'Pharmacist',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [crypto.randomUUID()],
+        scopes: ['inventory:read', 'inventory:write'],
+      },
+    },
+  ] satisfies { name: string; auth: SeedAuthOverrides }[])(
+    'blocks $name on both tabs with Access restricted and zero network calls',
+    async ({ auth }) => {
+      seedAuth(auth);
+      const requestedUrls: string[] = [];
+      const recordUrl = ({ request }: { request: Request }) => {
+        requestedUrls.push(request.url);
+      };
+      server.events.on('request:start', recordUrl);
 
-    const requestedUrls: string[] = [];
-    const recordUrl = ({ request }: { request: Request }) => {
-      requestedUrls.push(request.url);
-    };
-    server.events.on('request:start', recordUrl);
+      try {
+        renderWithProviders(
+          <>
+            <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
+            <LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />
+          </>
+        );
 
-    try {
-      renderWithProviders(
-        <>
-          <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
-          <LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />
-        </>
-      );
-
-      expect(screen.getAllByText('Access restricted')).toHaveLength(2);
-      await waitFor(() => {
-        expect(requestedUrls).toEqual([]);
-      });
-    } finally {
-      server.events.removeListener('request:start', recordUrl);
+        expect(screen.getAllByText('Access restricted')).toHaveLength(2);
+        await waitFor(() => {
+          expect(requestedUrls).toEqual([]);
+        });
+      } finally {
+        server.events.removeListener('request:start', recordUrl);
+      }
     }
-  });
+  );
 
   it('replaces the adjustment form with BranchLocal banner & Switch to BranchLocal CTA for Admin on Cloud while Ledger resolves Omar Khaled & Mona Adel and opens inline detail modal with zero GET /transactions/:id calls', async () => {
     const user = userEvent.setup();
@@ -701,6 +718,258 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('keeps a read-only pharmacist out of reversal lookups and actions on both tabs', async () => {
+    const user = userEvent.setup();
+    seedAuth({ role: 'Pharmacist', scopes: ['inventory:read'] });
+    const reversalChecks: string[] = [];
+    server.use(
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        if (new URL(request.url).searchParams.get('type') === 'REVERSAL')
+          reversalChecks.push(request.url);
+        return undefined;
+      })
+    );
+    renderWithProviders(
+      <CombinedInventoryHarness branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    const row = (await screen.findByText('TXN-2026-000001')).closest('tr');
+    if (!row) throw new Error('Missing opening balance');
+    await user.click(within(row).getByRole('button', { name: 'View details' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(
+      dialog.queryByRole('button', { name: 'Reverse transaction' })
+    ).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Adjustments View' }));
+    await screen.findByLabelText('Transaction type');
+    expect(getSelect(document.body, 'Transaction type').disabled).toBe(true);
+    expect(reversalChecks).toEqual([]);
+  });
+
+  it('fails closed on unavailable reversal history and lets the operator return to ordinary adjustments', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        if (new URL(request.url).searchParams.get('type') !== 'REVERSAL')
+          return undefined;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'History unavailable',
+              details: [],
+              trace_id: 'failed',
+            },
+          },
+          { status: 503 }
+        );
+      })
+    );
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+    await user.selectOptions(
+      await screen.findByLabelText('Transaction type'),
+      'REVERSAL'
+    );
+    await screen.findByText(/History unavailable/);
+    expect(
+      screen.queryByRole('button', { name: 'Submit adjustment' })
+    ).toBeNull();
+    await user.click(
+      screen.getByRole('button', { name: 'Back to adjustments' })
+    );
+    expect(getSelect(document.body, 'Transaction type').value).toBe(
+      'ADJUSTMENT_IN'
+    );
+    expect(screen.queryByText(/History unavailable/)).toBeNull();
+  });
+
+  it('loads only recent targets and filtered reversal pages on demand, then refreshes both on a 409 race', async () => {
+    const user = userEvent.setup();
+    const original = INITIAL_TRANSACTIONS[0];
+    if (!original) throw new Error('Missing adjustment fixture');
+    const calls: string[] = [];
+    let conflict = false;
+    server.use(
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const type = params.get('type');
+        calls.push(type ?? 'recent');
+        if (!type) return undefined;
+        const items = conflict
+          ? [
+              {
+                ...original,
+                transaction_type: 'REVERSAL',
+                inventory_txn_id: crypto.randomUUID(),
+                reverses_inventory_txn_id: original.inventory_txn_id,
+              },
+            ]
+          : [];
+        return HttpResponse.json({
+          items,
+          page: 1,
+          page_size: 200,
+          total_count: items.length,
+          next_cursor: null,
+        });
+      }),
+      http.post('*/api/v1/inventory/adjustments', () => {
+        conflict = true;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'INVALID_STATE_TRANSITION',
+              message: 'Another user already reversed this entry.',
+              details: [],
+              trace_id: 'race',
+            },
+          },
+          { status: 409 }
+        );
+      })
+    );
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const type = await screen.findByLabelText('Transaction type');
+    expect(getSelect(document.body, 'Transaction type').value).toBe(
+      'ADJUSTMENT_IN'
+    );
+    await user.selectOptions(type, 'ADJUSTMENT_OUT');
+    expect(calls).toEqual([]);
+    await user.selectOptions(type, 'REVERSAL');
+    const label = 'Original transaction to reverse';
+    await user.selectOptions(
+      await screen.findByLabelText(label),
+      original.inventory_txn_id
+    );
+    expect(calls.sort()).toEqual(['REVERSAL', 'recent']);
+    await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
+    await screen.findByText('Adjustment submission failed');
+    expect(
+      within(getAdjustmentsFormSection()).getByText(
+        /Another user already reversed/
+      )
+    ).toBeDefined();
+    expect(calls.sort()).toEqual(['REVERSAL', 'REVERSAL', 'recent', 'recent']);
+    const select = getSelect(document.body, label);
+    expect(select.value).toBe('');
+    expect(Array.from(select.options, (o) => o.value)).not.toContain(
+      original.inventory_txn_id
+    );
+  });
+
+  it('restricts both entry points to posted manual movements, including off-page reversal references', async () => {
+    const user = userEvent.setup();
+    const seed = INITIAL_TRANSACTIONS[0];
+    function entry(
+      transaction_type: InventoryTxn['transaction_type'],
+      status: InventoryTxn['status'] = 'POSTED'
+    ): InventoryTxn {
+      if (!seed) throw new Error('Missing adjustment fixture');
+      return {
+        ...seed,
+        transaction_type,
+        status,
+        inventory_txn_id: crypto.randomUUID(),
+        transaction_no: transaction_type + '-' + status,
+      };
+    }
+    const allowed = [
+      entry('OPENING_BALANCE'),
+      entry('ADJUSTMENT_IN'),
+      entry('ADJUSTMENT_OUT'),
+    ];
+    const reversed = {
+      ...entry('ADJUSTMENT_OUT'),
+      transaction_no: 'Earlier adjustment',
+    };
+    const blocked = [
+      entry('SALE_ISSUE'),
+      entry('SALES_RETURN_IN'),
+      entry('SCRAP_OUT'),
+      entry('PURCHASE_RECEIPT'),
+      entry('VENDOR_RETURN_OUT'),
+      entry('REVERSAL'),
+      entry('OPENING_BALANCE', 'DRAFT'),
+      entry('ADJUSTMENT_IN', 'CANCELLED'),
+      reversed,
+    ];
+    const rows = [...allowed, ...blocked];
+    const history = [
+      ...rows,
+      ...Array.from({ length: 45 }, (_, index) => ({
+        ...entry('SALE_ISSUE'),
+        transaction_no: 'Sale ' + index,
+      })),
+      ...Array.from({ length: 200 }, (_, index) => ({
+        ...entry('REVERSAL'),
+        transaction_no: 'Other reversal ' + index,
+        reverses_inventory_txn_id: crypto.randomUUID(),
+      })),
+      {
+        ...entry('REVERSAL'),
+        reverses_inventory_txn_id: reversed.inventory_txn_id,
+      },
+    ];
+    const sizes: number[] = [];
+    const reversalPages: number[] = [];
+    server.use(
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const page_size = Number(params.get('page_size')),
+          page = Number(params.get('page'));
+        const type = params.get('type');
+        const source = history.filter(
+          (txn) => !type || txn.transaction_type === type
+        );
+        sizes.push(page_size);
+        if (type === 'REVERSAL') reversalPages.push(page);
+        return HttpResponse.json({
+          items: source.slice((page - 1) * page_size, page * page_size),
+          page,
+          page_size,
+          total_count: source.length,
+          next_cursor: null,
+        });
+      })
+    );
+    renderWithProviders(
+      <CombinedInventoryHarness branchId={DOWNTOWN_BRANCH_ID} />
+    );
+    await screen.findByText(reversed.transaction_no);
+    for (const txn of rows) {
+      const row = screen.getByText(txn.transaction_no).closest('tr');
+      if (!row) throw new Error('Missing ' + txn.transaction_no);
+      await user.click(
+        within(row).getByRole('button', { name: 'View details' })
+      );
+      const dialog = within(await screen.findByRole('dialog'));
+      const action = { name: 'Reverse transaction' };
+      if (allowed.includes(txn))
+        expect(await dialog.findByRole('button', action)).toBeDefined();
+      else {
+        if (txn === reversed) await dialog.findByText(/already been reversed/);
+        expect(dialog.queryByRole('button', action)).toBeNull();
+        if (txn.transaction_type === 'SALE_ISSUE')
+          expect(dialog.getByText(/Sales Returns/)).toBeDefined();
+      }
+      await user.click(dialog.getByRole('button', { name: 'Close' }));
+    }
+    await user.click(screen.getByRole('button', { name: 'Adjustments View' }));
+    await user.selectOptions(
+      await screen.findByLabelText('Transaction type'),
+      'REVERSAL'
+    );
+    await screen.findByLabelText('Original transaction to reverse');
+    const select = getSelect(document.body, 'Original transaction to reverse');
+    expect(reversalPages).toContain(2);
+    expect(document.activeElement).toBe(select);
+    expect(Array.from(select.options, (o) => o.value)).toEqual([
+      '',
+      ...allowed.map((txn) => txn.inventory_txn_id),
+    ]);
+    expect(sizes).toContain(50);
+  }, 15000);
+
   it('filters ledger history, paginates server pages, handles error/retry, and executes inline Detail -> Reverse transaction -> REVERSAL post flow', async () => {
     const user = userEvent.setup();
     let failFirstLedgerLoad = true;
@@ -773,7 +1042,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(within(dialog).getByText('+70')).toBeDefined();
 
     await user.click(
-      within(dialog).getByRole('button', { name: 'Reverse transaction' })
+      await within(dialog).findByRole('button', { name: 'Reverse transaction' })
     );
 
     // Switched to StockAdjustmentsTab with REVERSAL selected and lines hidden

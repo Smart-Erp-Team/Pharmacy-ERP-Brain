@@ -6,6 +6,7 @@ import { http, HttpResponse } from 'msw';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import {
   isAdjustmentsTxnType,
+  isManuallyReversibleTxnType,
   isBatchQualityStatus,
   isInventoryTransactionType,
   isLocationType,
@@ -1985,15 +1986,15 @@ export const inventoryHandlers = [
 
       if (
         originalTxn.status !== 'POSTED' ||
-        originalTxn.transaction_type === 'REVERSAL'
+        !isManuallyReversibleTxnType(originalTxn.transaction_type)
       ) {
         return invalidStateTransitionResponse(
-          'Only POSTED non-reversal inventory transactions can be reversed.',
+          'Only POSTED manual adjustments and opening balances can be reversed.',
           [
             {
               field: 'reverses_inventory_txn_id',
               issue:
-                'Target transaction must be POSTED and cannot itself be a REVERSAL.',
+                'Target transaction must be a POSTED manual adjustment or opening balance.',
             },
           ]
         );

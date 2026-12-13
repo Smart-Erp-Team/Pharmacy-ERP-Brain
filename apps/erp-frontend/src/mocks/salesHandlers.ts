@@ -131,6 +131,14 @@ let orderSeqCounter = 10;
 let invoiceSeqCounter = 10;
 let returnSeqCounter = 10;
 
+export function countMockDraftOrders(branchIds: readonly string[] | null) {
+  return dataset.orders.filter(
+    (order) =>
+      order.order_status === 'DRAFT' &&
+      (!branchIds || branchIds.includes(order.branch_id))
+  ).length;
+}
+
 export function resetMockSales(): void {
   dataset = createInitialSalesDataset();
   idempotencyStore = new Map<string, IdempotencyCachedResponse>();

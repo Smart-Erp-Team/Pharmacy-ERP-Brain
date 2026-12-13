@@ -1,8 +1,10 @@
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
+import { RefundStorageError } from '../../../lib/api/posSessionStorage';
 import { hasPermission } from '../../../lib/auth/permissions';
 import type {
+  NormalizedSalesReturn,
   PermissionScope,
   SalesRefundStatus,
   SalesReturnStatus,
@@ -15,6 +17,7 @@ export const SETTLE_REFUND_CLOUD_TOOLTIP =
   'Switch to BranchLocal to settle cash refund';
 
 export interface SettleRefundTarget {
+  readonly branchId: Uuid;
   readonly returnId: Uuid;
   readonly returnNo: string;
   readonly invoiceId: Uuid;
@@ -56,6 +59,7 @@ export function formatSettleAmountDisplay(
 
 export function buildSettleTargetFromDetail(
   detail: {
+    branch_id: Uuid;
     return_id: Uuid;
     return_no: string;
     invoice_id: Uuid;
@@ -64,6 +68,7 @@ export function buildSettleTargetFromDetail(
   currencyCode?: string | null
 ): SettleRefundTarget {
   return {
+    branchId: detail.branch_id,
     returnId: detail.return_id,
     returnNo: detail.return_no,
     invoiceId: detail.invoice_id,
@@ -73,15 +78,14 @@ export function buildSettleTargetFromDetail(
 }
 
 export function formatSettleSuccessMessage(
-  returnNo: string,
-  refundAmount: number,
+  result: Pick<NormalizedSalesReturn, 'return_no' | 'refund_amount'>,
   currencyCode: string | null | undefined,
   formatCurrency: (
     value: number | null | undefined,
     code?: string | null
   ) => string
 ): string {
-  return `Cash refund settled for ${returnNo} (${formatCurrency(refundAmount, currencyCode)}).`;
+  return `Cash refund settled for ${result.return_no} (${formatCurrency(result.refund_amount, currencyCode)}).`;
 }
 
 export function canShowSettleRefundAction(
@@ -105,6 +109,7 @@ export function applySettleRefundApiError(
   error: unknown,
   setError: UseFormSetError<SettleRefundFormValues>
 ): string | null {
+  if (error instanceof RefundStorageError) return error.message;
   if (!(error instanceof ApiClientError)) {
     return 'Unable to settle cash refund. Check your connection and retry.';
   }

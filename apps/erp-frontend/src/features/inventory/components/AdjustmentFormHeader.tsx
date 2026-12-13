@@ -42,18 +42,6 @@ export function AdjustmentFormHeader({
     })),
   ];
 
-  if (
-    reversesTxnId &&
-    !reversibleTransactions.some(
-      (txn) => txn.inventory_txn_id === reversesTxnId
-    )
-  ) {
-    reversalOptions.push({
-      value: reversesTxnId,
-      label: `Transaction ${reversesTxnId.slice(0, 8)}`,
-    });
-  }
-
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
       <Select
@@ -101,13 +89,14 @@ export function AdjustmentFormHeader({
       {transactionType === 'REVERSAL' ? (
         <div className="md:col-span-2">
           <Select
+            autoFocus
             label="Original transaction to reverse"
             name="reverses_inventory_txn_id"
             options={reversalOptions}
             value={reversesTxnId}
             onChange={(event) => onReversalTargetChange(event.target.value)}
             disabled={disabled}
-            hint="Select a POSTED non-reversal transaction from this branch to negate its lines."
+            hint="Showing eligible manual entries from the last 50 transactions. Open older entries in the ledger to reverse them."
             error={errors.reverses_inventory_txn_id?.message}
           />
         </div>

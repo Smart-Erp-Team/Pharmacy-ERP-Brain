@@ -12,7 +12,10 @@ import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
-import type { SettleRefundTarget } from '../../schemas/settleRefundSchema';
+import {
+  buildSettleTargetFromDetail,
+  canShowSettleRefundAction,
+} from '../../schemas/settleRefundSchema';
 import { SalesReturnsFilterBar } from './SalesReturnsFilterBar';
 import { SalesReturnsSummaryBar } from './SalesReturnsSummaryBar';
 import { SalesReturnsTable } from './SalesReturnsTable';
@@ -31,10 +34,8 @@ export function SalesReturnsHistoryCard({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
-  const { runtime, scopes } = useAuth();
-  const [settleTarget, setSettleTarget] = useState<SettleRefundTarget | null>(
-    null
-  );
+  const { runtime, scopes, canAccessBranch } = useAuth();
+  const [settlingId, setSettlingId] = useState<string | null>(null);
   const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
   const filters = useSalesReturnsHistoryFilters(
@@ -48,6 +49,16 @@ export function SalesReturnsHistoryCard({
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
 
   const items = returnsQuery.data?.items ?? [];
+  const selected = settlingId
+    ? items.find((item) => item.return_id === settlingId)
+    : undefined;
+  const settleTarget =
+    selected &&
+    isBranchLocal &&
+    canAccessBranch(selected.branch_id) &&
+    canShowSettleRefundAction(selected.status, selected.refund_status, scopes)
+      ? buildSettleTargetFromDetail(selected, summaryQuery.data?.currency_code)
+      : null;
   const pageData = returnsQuery.data;
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
@@ -98,15 +109,7 @@ export function SalesReturnsHistoryCard({
           hasActiveFilters={filters.hasActiveFilters}
           canSettleRefund={canSettleRefund}
           isBranchLocal={isBranchLocal}
-          onSettleRefund={(item) =>
-            setSettleTarget({
-              returnId: item.return_id,
-              returnNo: item.return_no,
-              invoiceId: item.invoice_id,
-              refundAmount: item.refund_amount,
-              currencyCode: summaryQuery.data?.currency_code,
-            })
-          }
+          onSettleRefund={(item) => setSettlingId(item.return_id)}
           buildReturnDetailPath={buildReturnDetailPath}
           buildInvoiceDetailPath={buildInvoiceDetailPath}
           onRetry={() => void returnsQuery.refetch()}
@@ -125,9 +128,10 @@ export function SalesReturnsHistoryCard({
         ) : null}
       </Card>
       <SettleRefundModal
+        key={settleTarget?.returnId}
         open={settleTarget !== null}
         target={settleTarget}
-        onClose={() => setSettleTarget(null)}
+        onClose={() => setSettlingId(null)}
       />
     </div>
   );

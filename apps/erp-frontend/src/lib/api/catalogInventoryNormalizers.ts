@@ -93,10 +93,18 @@ export const INVENTORY_TRANSACTION_TYPES = [
   'REVERSAL',
 ] as const satisfies readonly InventoryTransactionType[];
 
-export const ADJUSTMENTS_TXN_TYPES = [
+const MANUAL_TXN_TYPES = [
   'OPENING_BALANCE',
   'ADJUSTMENT_IN',
   'ADJUSTMENT_OUT',
+] as const satisfies readonly AdjustmentsTxnType[];
+
+export function isManuallyReversibleTxnType(type: InventoryTransactionType) {
+  return MANUAL_TXN_TYPES.some((candidate) => candidate === type);
+}
+
+export const ADJUSTMENTS_TXN_TYPES = [
+  ...MANUAL_TXN_TYPES,
   'REVERSAL',
 ] as const satisfies readonly AdjustmentsTxnType[];
 

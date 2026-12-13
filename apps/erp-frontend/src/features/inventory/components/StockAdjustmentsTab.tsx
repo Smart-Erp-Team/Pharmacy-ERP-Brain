@@ -17,21 +17,13 @@ export interface StockAdjustmentsTabProps {
   onClearReversal?: () => void;
 }
 
-export function StockAdjustmentsTab({
-  branchId,
-  initialReversalTxn = null,
-  onClearReversal,
-}: StockAdjustmentsTabProps) {
-  const form = useAdjustmentForm({
-    branchId,
-    initialReversalTxn,
-    onClearReversal,
-  });
+export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
+  const form = useAdjustmentForm(props);
 
   if (form.canAccessTab && form.runtime !== 'BranchLocal') {
     return <CloudAdjustmentsBanner />;
   }
-  if (!form.canAccessTab || !branchId.trim()) {
+  if (!form.canAccessTab || !props.branchId.trim()) {
     return (
       <Card>
         <CardHeader title="Stock Adjustments & Opening Balance" />
@@ -61,7 +53,7 @@ export function StockAdjustmentsTab({
       <Card>
         <CardHeader
           title="Stock Adjustments & Opening Balance"
-          description="Post atomic opening balances, stock adjustments, or reversals of posted ledger transactions."
+          description="Post atomic opening balances, stock adjustments, or reversals of eligible manual entries."
         />
         <div className="p-4">
           {form.hasLookupsError ? (
@@ -71,6 +63,11 @@ export function StockAdjustmentsTab({
                 <Button variant="secondary" onClick={form.retryLookups}>
                   Retry
                 </Button>
+                {form.backToAdjustments && (
+                  <Button variant="secondary" onClick={form.backToAdjustments}>
+                    Back to adjustments
+                  </Button>
+                )}
               </div>
             </Alert>
           ) : form.isLoadingLookups ? (

@@ -21,10 +21,10 @@ import { useCartStore } from './cartStore';
 const DEFAULT_SESSION_INIT_ERROR =
   'Unable to reach the server to restore your session.';
 
-function clearPosSessionState(): void {
+function clearPosSessionState(options?: { preserveRefunds: boolean }): void {
   useCartStore.getState().clearCart();
   useCartStore.getState().setScope(null, null);
-  posSessionStorage.clearAllPosSessionStorage();
+  posSessionStorage.clearAllPosSessionStorage(options);
 }
 
 function resolveInitialBranchId(userContext: CurrentUser): string | null {
@@ -254,13 +254,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
     if (branchId === null) {
       if (currentUser.branch_scope === 'ALL' && activeBranchId !== null) {
-        clearPosSessionState();
+        clearPosSessionState({ preserveRefunds: true });
         set({ activeBranchId: null });
       }
       return;
     }
     if (isAllowedBranch(currentUser, branchId) && branchId !== activeBranchId) {
-      clearPosSessionState();
+      clearPosSessionState({ preserveRefunds: true });
       set({ activeBranchId: branchId });
     }
   },

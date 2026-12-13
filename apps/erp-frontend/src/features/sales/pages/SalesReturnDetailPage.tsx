@@ -32,23 +32,27 @@ export function SalesReturnDetailPage({
   buildInvoiceDetailPath,
 }: SalesReturnDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes } = useAuth();
-  const [settleOpen, setSettleOpen] = useState(false);
+  const { runtime, scopes, canAccessBranch } = useAuth();
+  const [settlingId, setSettlingId] = useState<string | null>(null);
   const canRead = canReadSales(scopes);
   const normalizedId = id?.trim() ?? '';
   const returnQuery = useSalesReturnQuery(normalizedId || undefined, {
     enabled: canRead && Boolean(normalizedId),
   });
   const detail = returnQuery.data;
+  const showSettleRefund =
+    !!detail &&
+    canAccessBranch(detail.branch_id) &&
+    canShowSettleRefundAction(detail.status, detail.refund_status, scopes);
+  const local = runtime === 'BranchLocal';
+  const settleOpen = settlingId === normalizedId && local && showSettleRefund;
   const invoiceQuery = useSalesInvoiceQuery(detail?.invoice_id, {
     enabled: settleOpen && Boolean(detail?.invoice_id),
   });
   const settleProps = {
-    showSettleRefund:
-      detail !== undefined &&
-      canShowSettleRefundAction(detail.status, detail.refund_status, scopes),
-    isBranchLocal: runtime === 'BranchLocal',
-    onSettleRefund: () => setSettleOpen(true),
+    showSettleRefund,
+    isBranchLocal: local,
+    onSettleRefund: () => setSettlingId(normalizedId),
   };
 
   return (
@@ -128,14 +132,16 @@ export function SalesReturnDetailPage({
             refunds={detail.refunds}
             {...settleProps}
           />
-          <SettleRefundModal
-            open={settleOpen}
-            target={buildSettleTargetFromDetail(
-              detail,
-              invoiceQuery.data?.currency_code
-            )}
-            onClose={() => setSettleOpen(false)}
-          />
+          {settleOpen && (
+            <SettleRefundModal
+              open
+              target={buildSettleTargetFromDetail(
+                detail,
+                invoiceQuery.data?.currency_code
+              )}
+              onClose={() => setSettlingId(null)}
+            />
+          )}
         </>
       )}
     </div>

@@ -198,7 +198,8 @@ describe('DashboardPage', () => {
       name: /Open Draft Orders/i,
     });
     expect(draftOrdersLink.getAttribute('href')).toBe(PATHS.SALES_ORDERS);
-    expect(within(draftOrdersLink).getByText('3')).toBeDefined();
+    // One seeded draft per branch in the sales dataset.
+    expect(within(draftOrdersLink).getByText('2')).toBeDefined();
 
     const pendingRefundsLink = screen.getByRole('link', {
       name: /Pending Refunds/i,

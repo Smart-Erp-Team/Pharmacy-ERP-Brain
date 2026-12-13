@@ -11,7 +11,14 @@ import {
 import userEvent from '@testing-library/user-event';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  renderHook,
+  cleanup,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
@@ -26,7 +33,17 @@ import {
   setMockCapabilities,
   setMockLocalNodeState,
 } from '../mocks/handlers';
-import { MOCK_SALES_IDS } from '../mocks/salesSeed';
+import { loginMockSalesUser } from './loginMockSalesUser';
+import {
+  useCreateSalesOrderMutation,
+  useCancelSalesOrderMutation,
+} from '../features/sales/hooks/useSalesOrders';
+import {
+  MOCK_BRANCH_IDS,
+  MOCK_PRODUCT_IDS,
+  MOCK_PRODUCT_UOM_IDS,
+  MOCK_SALES_IDS,
+} from '../mocks/salesSeed';
 import {
   PATHS,
   buildSalesInvoiceDetailPath,
@@ -105,11 +122,12 @@ const renderRouter = (path: string) => {
 
   const memoryRouter = createMemoryRouter(routes, { initialEntries: [path] });
 
-  return render(
+  const view = render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={memoryRouter} />
     </QueryClientProvider>
   );
+  return { ...view, queryClient };
 };
 
 const getTopbar = (): HTMLElement => {
@@ -157,6 +175,66 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('Application router', () => {
+  it('refreshes the active Dashboard draft counter immediately on create and cancel', async () => {
+    const branchId = MOCK_BRANCH_IDS.DOWNTOWN;
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: true });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    const currentUser = await loginMockSalesUser('cashier');
+    useAuthStore.setState({
+      currentUser,
+      activeBranchId: branchId,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'branchLocal',
+    });
+    const { queryClient } = renderRouter(PATHS.HOME);
+    const { result } = renderHook(
+      () => ({
+        create: useCreateSalesOrderMutation(),
+        cancel: useCancelSalesOrderMutation(),
+      }),
+      {
+        wrapper: ({ children }) => (
+          <QueryClientProvider client={queryClient}>
+            {children}
+          </QueryClientProvider>
+        ),
+      }
+    );
+    const expectDrafts = async (count: string) => {
+      const tile = await screen.findByRole('link', {
+        name: /Open Draft Orders/i,
+      });
+      expect(await within(tile).findByText(count)).toBeDefined();
+    };
+    await expectDrafts('1');
+    const created = await act(() =>
+      result.current.create.mutateAsync({
+        payload: {
+          branch_id: branchId,
+          lines: [
+            {
+              product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+              product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+              entered_qty: 1,
+            },
+          ],
+        },
+      })
+    );
+    await expectDrafts('2');
+    await act(() =>
+      result.current.cancel.mutateAsync({
+        branchId,
+        orderId: created.sales_order_id,
+        payload: { reason: 'Customer left' },
+      })
+    );
+    await expectDrafts('1');
+  });
+
   it('opens an organization screen for an Admin on Cloud and renders shell context', () => {
     useAuthStore.setState({
       currentUser: buildUser({ runtime_mode: 'Cloud' }),

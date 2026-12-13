@@ -688,6 +688,36 @@ describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
     ).toBeNull();
   });
 
+  it('preserves a scoped unresolved refund across branch selection, then clears it at session end', () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    useAuthStore.setState({
+      currentUser: admin,
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+    });
+    const scope = {
+      branchId: BRANCH_DT,
+      operation: 'sales-returns:settle-refund',
+      entityId: 'ret-1',
+      signature: 'original',
+    };
+    const attempt = posSessionStorage.setPendingAttempt(
+      scope,
+      'original-refund-key'
+    );
+    const { setActiveBranch, resetSession } = useAuthStore.getState();
+    setActiveBranch(BRANCH_NS);
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_NS);
+    expect(
+      posSessionStorage.getPendingAttempt({ ...scope, branchId: BRANCH_NS })
+    ).toBeNull();
+    setActiveBranch(null);
+    setActiveBranch(BRANCH_DT);
+    expect(posSessionStorage.getPendingAttempt(scope)).toEqual(attempt);
+    resetSession();
+    expect(posSessionStorage.getPendingAttempt(scope)).toBeNull();
+  });
+
   it('syncCurrentUser() clears cart and POS sessionStorage when reconciling to a different activeBranchId', () => {
     const pharmacist = normalizeCurrentUser(authTokenPairFixture.user);
     useAuthStore.setState({

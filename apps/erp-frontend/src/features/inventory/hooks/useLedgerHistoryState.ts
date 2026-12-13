@@ -241,13 +241,13 @@ export function useLedgerHistoryState({
   pageSize = DEFAULT_PAGE_SIZE,
   onRequestReversal,
 }: UseLedgerHistoryStateOptions) {
-  const { hasRole, hasAnyRole, can, runtime } = useAuth();
+  const { hasRole, hasAnyRole, can, runtime, canAccessBranch } = useAuth();
   const canReadLedger =
-    hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read');
-  const canWriteAdjustments =
-    runtime === 'BranchLocal' &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
-    can('inventory:write');
+    can('inventory:read') &&
+    (!branchId || canAccessBranch(branchId));
+  const canWriteAdjustments =
+    runtime === 'BranchLocal' && canReadLedger && can('inventory:write');
   const isAdmin = canReadLedger && hasRole('Admin');
 
   const [prevBranchId, setPrevBranchId] = useState(branchId);
@@ -464,7 +464,8 @@ export function useLedgerHistoryState({
   const detailModalProps = {
     open: selectedTxn !== null,
     txn: selectedTxn,
-    canWriteAdjustments,
+    canWriteAdjustments:
+      canWriteAdjustments && selectedTxn?.branch_id === branchId,
     lookups,
     onClose: () => setSelectedTxn(null),
     onReverseTransaction: (txn: InventoryTxn) => {

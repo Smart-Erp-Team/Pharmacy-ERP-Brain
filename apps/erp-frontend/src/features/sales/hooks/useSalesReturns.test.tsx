@@ -2,7 +2,7 @@
 import { createElement, type ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { http, HttpResponse } from 'msw';
+import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
   afterAll,
@@ -1099,6 +1099,123 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
     });
   });
 
+  it('coalesces simultaneous submissions of one refund and rejects a conflicting body', async () => {
+    await setActivePharmacist('BranchLocal');
+    const variables = {
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      returnId: MOCK_SALES_IDS.RETURN_DT_RESTOCK,
+    };
+    let requests = 0;
+    server.use(
+      http.post('*/api/v1/sales-returns/:id/refund', async () => {
+        requests++;
+        await delay(35);
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Temporary',
+              details: [],
+              trace_id: 'test',
+            },
+          },
+          { status: 503 }
+        );
+      })
+    );
+    const { result } = renderHook(() => useSettleSalesReturnRefundMutation(), {
+      wrapper: createQueryWrapper(createTestQueryClient()),
+    });
+    const submit = result.current.mutateAsync;
+    await Promise.all([
+      expect(submit(variables)).rejects.toMatchObject({ status: 503 }),
+      expect(submit(variables)).rejects.toMatchObject({ status: 503 }),
+      expect(
+        submit({ ...variables, payload: { note: 'Other' } })
+      ).rejects.toThrow(/pending/),
+    ]);
+    expect(requests).toBe(1);
+  });
+
+  it('keeps uncertain settlements isolated by branch, return and content until a definitive rejection', async () => {
+    await setActivePharmacist('BranchLocal');
+    const variables = {
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      returnId: MOCK_SALES_IDS.RETURN_DT_RESTOCK,
+      payload: { note: 'Counter A' },
+    };
+    const scope = {
+      branchId: variables.branchId,
+      entityId: variables.returnId,
+      operation: 'sales-returns:settle-refund',
+    };
+    const keys: string[] = [];
+    const replies: [number, string][] = [
+      [503, 'INTERNAL_SERVER_ERROR'],
+      [403, 'FORBIDDEN_BRANCH'],
+      [409, 'IDEMPOTENCY_MISMATCH'],
+      [403, 'FORBIDDEN_BRANCH'],
+      [404, 'NOT_FOUND'],
+      [422, 'VALIDATION_ERROR'],
+      [409, 'INVALID_STATE_TRANSITION'],
+    ];
+    server.use(
+      http.post('*/api/v1/sales-returns/:id/refund', ({ request }) => {
+        keys.push(request.headers.get('Idempotency-Key') ?? '');
+        const [status, code] = replies.shift() ?? [
+          500,
+          'INTERNAL_SERVER_ERROR',
+        ];
+        return HttpResponse.json(
+          {
+            error: {
+              code,
+              message: 'Settlement failed',
+              details: [],
+              trace_id: 'retry',
+            },
+          },
+          { status }
+        );
+      })
+    );
+    const { result } = renderHook(() => useSettleSalesReturnRefundMutation(), {
+      wrapper: createQueryWrapper(createTestQueryClient()),
+    });
+    const submit = result.current.mutateAsync;
+    await expect(submit(variables)).rejects.toMatchObject({ status: 503 });
+    const first = posSessionStorage.getPendingAttempt(scope);
+    expect(first?.idempotencyKey).toBe(keys[0]);
+    expect(keys[0]).toBeTruthy();
+    await expect(
+      submit({ ...variables, payload: { note: 'Counter B' } })
+    ).rejects.toThrow(/pending/);
+    await expect(
+      submit({ ...variables, idempotencyKey: 'replacement' })
+    ).rejects.toThrow(/pending/);
+    expect(keys).toHaveLength(1);
+    await expect(
+      submit({ ...variables, branchId: MOCK_BRANCH_IDS.ALEXANDRIA })
+    ).rejects.toMatchObject({ status: 403 });
+    expect(keys[1]).not.toBe(keys[0]);
+    expect(
+      posSessionStorage.getPendingAttempt({
+        ...scope,
+        branchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      })
+    ).toBeNull();
+    for (const status of [409, 403, 404, 422]) {
+      await expect(submit(variables)).rejects.toMatchObject({ status });
+      expect(keys.at(-1)).toBe(keys[0]);
+      if (status !== 422)
+        expect(posSessionStorage.getPendingAttempt(scope)).toEqual(first);
+    }
+    expect(posSessionStorage.getPendingAttempt(scope)).toBeNull();
+    await expect(submit(variables)).rejects.toMatchObject({ status: 409 });
+    expect(keys.at(-1)).not.toBe(keys[0]);
+    expect(posSessionStorage.getPendingAttempt(scope)).toBeNull();
+  });
+
   it('settles a deferred refund via useSettleSalesReturnRefundMutation, defaults CASH + Idempotency-Key, and invalidates all 7 cache targets', async () => {
     await setActivePharmacist('BranchLocal');
 
@@ -1155,13 +1272,24 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
       { wrapper }
     );
 
-    const settled = await act(async () =>
-      settleHook.current.mutateAsync({
-        returnId: pendingReturn.return_id,
-        invoiceId: MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN,
-        payload: { note: 'Customer collected cash later' },
-      })
+    const variables = {
+      branchId: pendingReturn.branch_id,
+      returnId: pendingReturn.return_id,
+      invoiceId: MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN,
+      payload: { note: 'Customer collected cash later' },
+    };
+    const [settled, second] = await act(async () =>
+      Promise.all([
+        settleHook.current.mutateAsync(variables),
+        settleHook.current.mutateAsync(variables),
+      ])
     );
+    expect(second).toEqual(settled);
+    expect(
+      invalidateSpy.mock.calls.filter(
+        ([filters]) => filters?.queryKey === DASHBOARD_OVERVIEW_QUERY_KEY
+      )
+    ).toHaveLength(1);
     server.events.removeListener('request:start', listener);
 
     expect(settled.return_id).toBe(pendingReturn.return_id);
