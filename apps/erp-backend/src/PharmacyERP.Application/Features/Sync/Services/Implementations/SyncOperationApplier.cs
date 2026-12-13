@@ -13,6 +13,9 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
     private const string SalesOrderCompletedOutboxTopic = "sales.order.completed";
     private const string SalesReturnPostedOutboxTopic = "sales.return.posted";
     private const string SalesReturnRefundSettledOutboxTopic = "sales.return.refund_settled";
+    private const string PurchaseOrderReceivedOutboxTopic = "purchasing.po.received";
+    private const string PurchaseOrderRemainingCancelledOutboxTopic = "purchasing.po.remaining_cancelled";
+    private const string VendorReturnPostedOutboxTopic = "purchasing.vendor_return.posted";
 
     private readonly IInventoryBatchRepository _batchRepository;
     private readonly IInventoryTxnRepository _inventoryTxnRepository;
@@ -21,6 +24,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
     private readonly IAuditLogRepository _auditLogRepository;
     private readonly IOutboxService _outboxService;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ISyncPurchasingFactRepository? _purchasingFactRepository;
 
     public SyncOperationApplier(
         IInventoryBatchRepository batchRepository,
@@ -29,7 +33,8 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         ISyncSalesFactRepository salesFactRepository,
         IAuditLogRepository auditLogRepository,
         IOutboxService outboxService,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ISyncPurchasingFactRepository? purchasingFactRepository = null)
     {
         _batchRepository = batchRepository;
         _inventoryTxnRepository = inventoryTxnRepository;
@@ -38,6 +43,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         _auditLogRepository = auditLogRepository;
         _outboxService = outboxService;
         _unitOfWork = unitOfWork;
+        _purchasingFactRepository = purchasingFactRepository;
     }
 
     /// <inheritdoc />
@@ -59,11 +65,11 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                 expectedOperationType);
         }
 
-        if (expectedOperationType.HasValue && !IsSupportedStage2OperationType(expectedOperationType.Value))
+        if (expectedOperationType.HasValue && !IsSupportedOperationType(expectedOperationType.Value))
         {
             return SyncOperationApplyResult.Conflict(
                 "UNSUPPORTED_OPERATION_TYPE",
-                $"Sync operation type '{expectedOperationType.Value}' is not supported in Stage 2.",
+                $"Sync operation type '{expectedOperationType.Value}' is not supported.",
                 expectedOperationType);
         }
 
@@ -99,14 +105,14 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                     expectedOperationType);
             }
 
-            // When invoked from SYNC_INBOX conflict retry (AH-10), infer the Stage 2 v1 operation type
+            // When invoked from SYNC_INBOX conflict retry (AH-10), infer the v1 operation type
             // from the canonical root property layout since SYNC_INBOX does not store a separate type column.
-            var resolvedOperationType = expectedOperationType ?? TryInferStage2OperationType(root);
+            var resolvedOperationType = expectedOperationType ?? TryInferOperationType(root);
             if (!resolvedOperationType.HasValue)
             {
                 return SyncOperationApplyResult.Conflict(
                     "UNSUPPORTED_OPERATION_TYPE",
-                    "Unable to determine a supported Stage 2 v1 sync operation type from the payload.");
+                    "Unable to determine a supported v1 sync operation type from the payload.");
             }
 
             // Verify raw JsonElement canonical SHA-256 parity BEFORE typed deserialization so unknown
@@ -132,9 +138,15 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                         organizationId, branchId, operationId, expectedPayloadHash, root, ct),
                     SyncOperationType.SETTLE_SALES_RETURN_REFUND => await ApplySettleSalesReturnRefundAsync(
                         organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.RECEIVE_PURCHASE_ORDER => await ApplyReceivePurchaseOrderAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER => await ApplyCancelRemainingPurchaseOrderAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
+                    SyncOperationType.POST_VENDOR_RETURN => await ApplyPostVendorReturnAsync(
+                        organizationId, branchId, operationId, expectedPayloadHash, root, ct),
                     _ => SyncOperationApplyResult.Conflict(
                         "UNSUPPORTED_OPERATION_TYPE",
-                        $"Sync operation type '{resolvedOperationType.Value}' is not supported in Stage 2.",
+                        $"Sync operation type '{resolvedOperationType.Value}' is not supported.",
                         resolvedOperationType)
                 };
             }
@@ -1468,6 +1480,996 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         return SyncOperationApplyResult.Applied(operationType);
     }
 
+    private async Task<SyncOperationApplyResult> ApplyReceivePurchaseOrderAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.RECEIVE_PURCHASE_ORDER;
+        var purchasingFactRepository = RequirePurchasingFactRepository();
+
+        if (!TryDeserializeAndVerifyTypedHash<ReceivePurchaseOrderSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        if (payload!.Audit is null || payload.LineDeltas is null || payload.LineDeltas.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "RECEIVE_PURCHASE_ORDER payload requires non-empty line_deltas and an audit fact.",
+                operationType);
+        }
+
+        var txnFact = payload.PurchaseReceiptTxn;
+        if (payload.OrganizationId != organizationId || payload.BranchId != branchId
+            || (txnFact is not null && (txnFact.OrganizationId != organizationId || txnFact.BranchId != branchId)))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Purchase order receipt or ledger transaction organization_id/branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (payload.PurchaseOrderId == Guid.Empty
+            || string.IsNullOrWhiteSpace(payload.PoNo)
+            || payload.PoNo.Trim().Length > 40
+            || payload.ReceivedOn == default
+            || payload.PostedAt == default
+            || (payload.SupplierInvoiceNo is not null && payload.SupplierInvoiceNo.Trim().Length > 60))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "RECEIVE_PURCHASE_ORDER payload contains invalid purchase_order_id, po_no, supplier_invoice_no, or timestamps.",
+                operationType);
+        }
+
+        if (payload.ResultingStatus is not (PurchaseOrderStatus.PARTIALLY_RECEIVED
+            or PurchaseOrderStatus.RECEIVED
+            or PurchaseOrderStatus.CLOSED))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"RECEIVE_PURCHASE_ORDER resulting_status '{payload.ResultingStatus}' is not valid.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(payload.Audit, operationType, payload.PurchaseOrderId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        // Multiple line_deltas may share a PoLineId when a PO line is received across multiple batches/locations.
+        var aggregatedReceiptsByPoLineId = new Dictionary<Guid, (decimal AcceptedQtyBase, decimal RejectedQtyBase)>();
+        var productIdByPoLineId = new Dictionary<Guid, Guid>();
+        var acceptedByPoLineLocation = new Dictionary<(Guid PoLineId, Guid LocationId), decimal>();
+        var totalAcceptedBase = 0m;
+        var hasAnyLocationId = false;
+        var hasMissingLocationIdForAccepted = false;
+
+        foreach (var delta in payload.LineDeltas)
+        {
+            if (delta is null
+                || delta.PoLineId == Guid.Empty
+                || delta.ProductId == Guid.Empty
+                || delta.ProductUomId == Guid.Empty
+                || (delta.LocationId.HasValue && delta.LocationId.Value == Guid.Empty)
+                || delta.AcceptedQtyBase < 0m
+                || delta.RejectedQtyBase < 0m
+                || (delta.AcceptedQtyBase + delta.RejectedQtyBase) <= 0m
+                || delta.ReleasedAdditionalCost < 0m
+                || delta.IncomingUnitCostBase < 0m)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "RECEIVE_PURCHASE_ORDER line_deltas contain empty IDs, negative values, or zero received quantities.",
+                    operationType);
+            }
+
+            if (productIdByPoLineId.TryGetValue(delta.PoLineId, out var existingProductId))
+            {
+                if (existingProductId != delta.ProductId)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"RECEIVE_PURCHASE_ORDER line_deltas for po_line_id '{delta.PoLineId}' specify conflicting product_id values.",
+                        operationType);
+                }
+            }
+            else
+            {
+                productIdByPoLineId[delta.PoLineId] = delta.ProductId;
+            }
+
+            aggregatedReceiptsByPoLineId.TryGetValue(delta.PoLineId, out var currentTotals);
+            aggregatedReceiptsByPoLineId[delta.PoLineId] = (
+                currentTotals.AcceptedQtyBase + delta.AcceptedQtyBase,
+                currentTotals.RejectedQtyBase + delta.RejectedQtyBase);
+
+            if (delta.AcceptedQtyBase > 0m)
+            {
+                totalAcceptedBase += delta.AcceptedQtyBase;
+                if (delta.LocationId.HasValue)
+                {
+                    hasAnyLocationId = true;
+                    var locationKey = (delta.PoLineId, delta.LocationId.Value);
+                    acceptedByPoLineLocation.TryGetValue(locationKey, out var currentLocQty);
+                    acceptedByPoLineLocation[locationKey] = currentLocQty + delta.AcceptedQtyBase;
+                }
+                else
+                {
+                    hasMissingLocationIdForAccepted = true;
+                }
+            }
+            else if (delta.ReleasedAdditionalCost != 0m)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Rejected-only receipt delta for po_line_id '{delta.PoLineId}' must have zero released_additional_cost.",
+                    operationType);
+            }
+        }
+
+        if (hasAnyLocationId && hasMissingLocationIdForAccepted)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "RECEIVE_PURCHASE_ORDER accepted line_deltas cannot mix populated and null location_id values.",
+                operationType);
+        }
+
+        if (totalAcceptedBase > 0m && txnFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "Positive accepted receipt quantity requires a purchase_receipt_txn fact.",
+                operationType);
+        }
+
+        if (totalAcceptedBase == 0m && txnFact is not null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "100%-rejected receipt must not include purchase_receipt_txn.",
+                operationType);
+        }
+
+        if (txnFact is not null)
+        {
+            if (txnFact.InventoryTxnId == Guid.Empty
+                || txnFact.CreatedByEmployeeId == Guid.Empty
+                || string.IsNullOrWhiteSpace(txnFact.TransactionNo)
+                || txnFact.TransactionNo.Trim().Length > 40
+                || string.IsNullOrWhiteSpace(txnFact.IdempotencyKey)
+                || txnFact.IdempotencyKey.Trim().Length > 100
+                || txnFact.CreatedAt == default
+                || txnFact.PostedAt == default
+                || txnFact.Lines is null
+                || txnFact.Lines.Count == 0)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "purchase_receipt_txn requires valid IDs, transaction metadata, timestamps, and at least one line.",
+                    operationType);
+            }
+
+            if (txnFact.TransactionType != InventoryTransactionType.PURCHASE_RECEIPT
+                || txnFact.Status != InventoryTransactionStatus.POSTED)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_STATE_TRANSITION",
+                    "purchase_receipt_txn must be a POSTED PURCHASE_RECEIPT transaction.",
+                    operationType);
+            }
+
+            if (txnFact.PurchaseOrderId != payload.PurchaseOrderId
+                || txnFact.SalesOrderId.HasValue
+                || txnFact.SalesReturnId.HasValue
+                || txnFact.VendorReturnId.HasValue
+                || txnFact.ReversesInventoryTxnId.HasValue)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    "purchase_receipt_txn linkage does not match purchase_order_id.",
+                    operationType);
+            }
+
+            if (!string.Equals(
+                NormalizeOptionalText(payload.SupplierInvoiceNo),
+                NormalizeOptionalText(txnFact.SupplierInvoiceNo),
+                StringComparison.Ordinal))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    "purchase_receipt_txn supplier_invoice_no does not match the payload supplier_invoice_no.",
+                    operationType);
+            }
+
+            var seenTxnLineIds = new HashSet<Guid>(txnFact.Lines.Count);
+            var txnQtyByPoLineId = new Dictionary<Guid, decimal>(aggregatedReceiptsByPoLineId.Count);
+            var txnQtyByPoLineLocation = new Dictionary<(Guid PoLineId, Guid LocationId), decimal>();
+
+            foreach (var txnLine in txnFact.Lines)
+            {
+                if (txnLine is null
+                    || txnLine.InventoryTxnLineId == Guid.Empty
+                    || !seenTxnLineIds.Add(txnLine.InventoryTxnLineId))
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "INVALID_PAYLOAD",
+                        "purchase_receipt_txn lines must have unique non-empty inventory_txn_line_id values.",
+                        operationType);
+                }
+
+                if (!txnLine.PurchaseOrderLineId.HasValue
+                    || txnLine.PurchaseOrderLineId.Value == Guid.Empty
+                    || txnLine.SalesOrderLineId.HasValue
+                    || txnLine.SalesReturnLineId.HasValue
+                    || txnLine.VendorReturnLineId.HasValue)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"PURCHASE_RECEIPT line '{txnLine.InventoryTxnLineId}' must reference only purchase_order_line_id.",
+                        operationType);
+                }
+
+                var poLineId = txnLine.PurchaseOrderLineId.Value;
+                if (!productIdByPoLineId.TryGetValue(poLineId, out var expectedProductId)
+                    || txnLine.ProductId != expectedProductId
+                    || txnLine.QuantityDeltaBase <= 0m)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"PURCHASE_RECEIPT line '{txnLine.InventoryTxnLineId}' does not match line_deltas product_id or positive receipt quantity.",
+                        operationType);
+                }
+
+                txnQtyByPoLineId.TryGetValue(poLineId, out var currentPoLineQty);
+                txnQtyByPoLineId[poLineId] = currentPoLineQty + txnLine.QuantityDeltaBase;
+
+                var locationKey = (poLineId, txnLine.LocationId);
+                txnQtyByPoLineLocation.TryGetValue(locationKey, out var currentLocQty);
+                txnQtyByPoLineLocation[locationKey] = currentLocQty + txnLine.QuantityDeltaBase;
+            }
+
+            foreach (var (poLineId, agg) in aggregatedReceiptsByPoLineId)
+            {
+                txnQtyByPoLineId.TryGetValue(poLineId, out var actualTxnQty);
+                if (actualTxnQty != agg.AcceptedQtyBase)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"PURCHASE_RECEIPT total quantity for po_line_id '{poLineId}' does not match accepted_qty_base.",
+                        operationType);
+                }
+            }
+
+            if (hasAnyLocationId)
+            {
+                if (txnQtyByPoLineLocation.Count != acceptedByPoLineLocation.Count)
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        "PURCHASE_RECEIPT per-(po_line_id, location_id) distribution does not match line_deltas.",
+                        operationType);
+                }
+
+                foreach (var (locationKey, expectedLocQty) in acceptedByPoLineLocation)
+                {
+                    if (!txnQtyByPoLineLocation.TryGetValue(locationKey, out var actualLocQty)
+                        || actualLocQty != expectedLocQty)
+                    {
+                        return SyncOperationApplyResult.Conflict(
+                            "FACT_PARITY_MISMATCH",
+                            $"PURCHASE_RECEIPT quantity for (po_line_id='{locationKey.PoLineId}', location_id='{locationKey.LocationId}') does not match line_deltas.",
+                            operationType);
+                    }
+                }
+            }
+        }
+
+        // Acquire FOR UPDATE row locks on PURCHASE_ORDER and PURCHASE_ORDER_LINE (ordered by po_line_id ASC).
+        var purchaseOrder = await purchasingFactRepository.GetPurchaseOrderWithLinesForUpdateAsync(
+            organizationId,
+            branchId,
+            payload.PurchaseOrderId,
+            ct);
+
+        if (purchaseOrder is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "REFERENCE_NOT_FOUND",
+                $"Referenced purchase order '{payload.PurchaseOrderId}' was not found in Cloud.",
+                operationType);
+        }
+
+        if (!string.Equals(purchaseOrder.PoNo, payload.PoNo.Trim(), StringComparison.Ordinal))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                $"Purchase order '{payload.PurchaseOrderId}' po_no does not match payload po_no '{payload.PoNo}'.",
+                operationType);
+        }
+
+        if (purchaseOrder.Status is not (PurchaseOrderStatus.ORDERED or PurchaseOrderStatus.PARTIALLY_RECEIVED))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"Purchase order '{purchaseOrder.PurchaseOrderId}' in status '{purchaseOrder.Status}' cannot accept receipts.",
+                operationType);
+        }
+
+        var poLinesById = purchaseOrder.Lines.ToDictionary(line => line.PoLineId);
+
+        foreach (var (poLineId, agg) in aggregatedReceiptsByPoLineId)
+        {
+            if (!poLinesById.TryGetValue(poLineId, out var poLine))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Purchase order line '{poLineId}' does not belong to purchase order '{purchaseOrder.PurchaseOrderId}'.",
+                    operationType);
+            }
+
+            if (poLine.ProductId != productIdByPoLineId[poLineId])
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Purchase order line '{poLineId}' product_id does not match Cloud PO line.",
+                    operationType);
+            }
+
+            if (poLine.ReceivedQtyBase + agg.AcceptedQtyBase + poLine.CancelledQtyBase > poLine.OrderedQtyBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Accepted receipt quantity {agg.AcceptedQtyBase} exceeds remaining open quantity {poLine.GetRemainingQtyBase()} on PO line '{poLineId}'.",
+                    operationType);
+            }
+        }
+
+        // Verify pro-rata landed additional cost release formula sequentially across deltas per PO line
+        // so multi-batch receipts on the same line reproduce the exact cent residual.
+        var runningAcceptedByPoLineId = new Dictionary<Guid, decimal>(aggregatedReceiptsByPoLineId.Count);
+        foreach (var delta in payload.LineDeltas)
+        {
+            if (delta.AcceptedQtyBase == 0m)
+            {
+                continue;
+            }
+
+            var poLine = poLinesById[delta.PoLineId];
+            if (!runningAcceptedByPoLineId.TryGetValue(delta.PoLineId, out var priorAccepted))
+            {
+                priorAccepted = poLine.ReceivedQtyBase;
+            }
+
+            var effectiveBillableQty = poLine.OrderedQtyBase - poLine.CancelledQtyBase;
+            var priorReleased = effectiveBillableQty > 0m
+                ? Math.Round(poLine.AllocatedAdditionalCost * (priorAccepted / effectiveBillableQty), 2, MidpointRounding.AwayFromZero)
+                : 0m;
+            var newAcceptedTotal = priorAccepted + delta.AcceptedQtyBase;
+            var newReleased = newAcceptedTotal >= effectiveBillableQty
+                ? poLine.AllocatedAdditionalCost
+                : Math.Round(poLine.AllocatedAdditionalCost * (newAcceptedTotal / effectiveBillableQty), 2, MidpointRounding.AwayFromZero);
+            var expectedReleasedAdditionalCost = Math.Round(newReleased - priorReleased, 2, MidpointRounding.AwayFromZero);
+
+            if (delta.ReleasedAdditionalCost != expectedReleasedAdditionalCost)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Released additional cost {delta.ReleasedAdditionalCost:F2} for po_line_id '{delta.PoLineId}' does not match expected pro-rata release {expectedReleasedAdditionalCost:F2}.",
+                    operationType);
+            }
+
+            runningAcceptedByPoLineId[delta.PoLineId] = newAcceptedTotal;
+        }
+
+        var allLinesFinishedAfterReceipt = purchaseOrder.Lines.All(line =>
+        {
+            var addedAccepted = aggregatedReceiptsByPoLineId.TryGetValue(line.PoLineId, out var agg)
+                ? agg.AcceptedQtyBase
+                : 0m;
+            return line.ReceivedQtyBase + addedAccepted + line.CancelledQtyBase == line.OrderedQtyBase;
+        });
+        var anyLineCancelled = purchaseOrder.Lines.Any(line => line.CancelledQtyBase > 0m);
+        var expectedResultingStatus = allLinesFinishedAfterReceipt
+            ? (anyLineCancelled ? PurchaseOrderStatus.CLOSED : PurchaseOrderStatus.RECEIVED)
+            : PurchaseOrderStatus.PARTIALLY_RECEIVED;
+
+        if (expectedResultingStatus != payload.ResultingStatus)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                $"Payload resulting_status '{payload.ResultingStatus}' does not match computed status '{expectedResultingStatus}'.",
+                operationType);
+        }
+
+        // Upsert deterministic batches (with §8.9.3 attribute conflict checks) and flush any newly staged
+        // InventoryBatch rows BEFORE executing StockBalanceRepository's raw-SQL INSERT/FOR UPDATE lock.
+        if (txnFact is not null)
+        {
+            var batchResult = await VerifyAndResolveBatchesAsync(
+                organizationId,
+                txnFact.Lines,
+                allowCreateMissingBatches: true,
+                operationType,
+                ct);
+            if (batchResult.ConflictResult is not null)
+            {
+                return batchResult.ConflictResult;
+            }
+
+            if (batchResult.CreatedAnyBatch)
+            {
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+        }
+
+        purchaseOrder.ApplyReceiptProgress(aggregatedReceiptsByPoLineId, payload.PostedAt);
+        if (purchaseOrder.Status != payload.ResultingStatus)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                $"Purchase order status '{purchaseOrder.Status}' after receipt does not match payload resulting_status '{payload.ResultingStatus}'.",
+                operationType);
+        }
+
+        InventoryTxn? purchaseReceiptTxn = null;
+        if (txnFact is not null)
+        {
+            purchaseReceiptTxn = InventoryTxn.CreateDraft(
+                organizationId: organizationId,
+                branchId: branchId,
+                transactionNo: txnFact.TransactionNo.Trim(),
+                transactionType: InventoryTransactionType.PURCHASE_RECEIPT,
+                idempotencyKey: txnFact.IdempotencyKey.Trim(),
+                createdByEmployeeId: txnFact.CreatedByEmployeeId,
+                now: txnFact.CreatedAt,
+                reasonCode: txnFact.ReasonCode,
+                note: txnFact.Note,
+                reversesInventoryTxnId: null,
+                salesOrderId: null,
+                salesReturnId: null,
+                purchaseOrderId: payload.PurchaseOrderId,
+                vendorReturnId: null,
+                inventoryTxnId: txnFact.InventoryTxnId,
+                supplierInvoiceNo: txnFact.SupplierInvoiceNo);
+
+            foreach (var line in txnFact.Lines)
+            {
+                purchaseReceiptTxn.AddLine(
+                    productId: line.ProductId,
+                    locationId: line.LocationId,
+                    batchId: line.BatchId,
+                    productUomId: line.ProductUomId,
+                    enteredQty: line.EnteredQty,
+                    conversionSnapshot: line.ConversionSnapshot,
+                    quantityDeltaBase: line.QuantityDeltaBase,
+                    unitCostBase: line.UnitCostBase,
+                    salesOrderLineId: null,
+                    salesReturnLineId: null,
+                    purchaseOrderLineId: line.PurchaseOrderLineId,
+                    vendorReturnLineId: null,
+                    inventoryTxnLineId: line.InventoryTxnLineId);
+            }
+
+            // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order to prevent cross-transaction deadlocks.
+            var orderedLines = txnFact.Lines
+                .OrderBy(line => line.LocationId)
+                .ThenBy(line => line.BatchId)
+                .ToList();
+
+            var orderedBalanceKeys = orderedLines
+                .Select(line => (line.LocationId, line.BatchId))
+                .Distinct()
+                .ToArray();
+
+            var lockedBalances = await _stockBalanceRepository.GetOrCreateForUpdateBatchAsync(
+                organizationId,
+                orderedBalanceKeys,
+                txnFact.PostedAt,
+                ct);
+
+            foreach (var line in orderedLines)
+            {
+                var stockBalance = lockedBalances[(line.LocationId, line.BatchId)];
+                stockBalance.ApplyIncomingStock(line.QuantityDeltaBase, line.UnitCostBase, txnFact.PostedAt);
+            }
+
+            // Persist DRAFT header + lines first so PostgreSQL's BEFORE INSERT line-immutability trigger
+            // sees parent status = 'DRAFT', then transition to POSTED atomically within the same transaction.
+            await _inventoryTxnRepository.AddAsync(purchaseReceiptTxn, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+
+            purchaseReceiptTxn.Post(txnFact.PostedAt);
+        }
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, payload.Audit, ct);
+
+        await _outboxService.EnqueueAsync(
+            PurchaseOrderReceivedOutboxTopic,
+            branchId,
+            new
+            {
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.OrganizationId,
+                purchaseOrder.BranchId,
+                purchaseOrder.PoNo,
+                purchaseOrder.Status,
+                payload.ReceivedOn,
+                payload.PostedAt,
+                SupplierInvoiceNo = NormalizeOptionalText(payload.SupplierInvoiceNo),
+                PurchaseReceiptTxnId = purchaseReceiptTxn?.InventoryTxnId,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private async Task<SyncOperationApplyResult> ApplyCancelRemainingPurchaseOrderAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER;
+        var purchasingFactRepository = RequirePurchasingFactRepository();
+
+        if (!TryDeserializeAndVerifyTypedHash<CancelRemainingPurchaseOrderSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        if (payload!.Audit is null || payload.LineDeltas is null || payload.LineDeltas.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "CANCEL_REMAINING_PURCHASE_ORDER payload requires non-empty line_deltas and an audit fact.",
+                operationType);
+        }
+
+        if (payload.OrganizationId != organizationId || payload.BranchId != branchId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Cancel remaining purchase order organization_id or branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (payload.PurchaseOrderId == Guid.Empty
+            || string.IsNullOrWhiteSpace(payload.PoNo)
+            || payload.PoNo.Trim().Length > 40
+            || string.IsNullOrWhiteSpace(payload.ReasonCode)
+            || payload.ReasonCode.Trim().Length > 40
+            || (payload.Note is not null && payload.Note.Trim().Length > 500)
+            || payload.ClosedAt == default)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "CANCEL_REMAINING_PURCHASE_ORDER payload contains invalid purchase_order_id, po_no, reason_code, note, or closed_at.",
+                operationType);
+        }
+
+        var deltasByLineId = new Dictionary<Guid, decimal>(payload.LineDeltas.Count);
+        foreach (var delta in payload.LineDeltas)
+        {
+            if (delta is null
+                || delta.PoLineId == Guid.Empty
+                || delta.CancelledQtyDeltaBase <= 0m
+                || !deltasByLineId.TryAdd(delta.PoLineId, delta.CancelledQtyDeltaBase))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "CANCEL_REMAINING_PURCHASE_ORDER line_deltas must have unique non-empty po_line_id values with positive cancelled_qty_delta_base.",
+                    operationType);
+            }
+        }
+
+        var auditValidationError = ValidateAuditFact(payload.Audit, operationType, payload.PurchaseOrderId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        var purchaseOrder = await purchasingFactRepository.GetPurchaseOrderWithLinesForUpdateAsync(
+            organizationId,
+            branchId,
+            payload.PurchaseOrderId,
+            ct);
+
+        if (purchaseOrder is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "REFERENCE_NOT_FOUND",
+                $"Referenced purchase order '{payload.PurchaseOrderId}' was not found in Cloud.",
+                operationType);
+        }
+
+        if (!string.Equals(purchaseOrder.PoNo, payload.PoNo.Trim(), StringComparison.Ordinal))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                $"Purchase order '{payload.PurchaseOrderId}' po_no does not match payload po_no '{payload.PoNo}'.",
+                operationType);
+        }
+
+        if (purchaseOrder.Status is not (PurchaseOrderStatus.ORDERED or PurchaseOrderStatus.PARTIALLY_RECEIVED))
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"Purchase order '{purchaseOrder.PurchaseOrderId}' in status '{purchaseOrder.Status}' cannot cancel remaining quantities.",
+                operationType);
+        }
+
+        var openLinesById = purchaseOrder.Lines
+            .Where(line => line.GetRemainingQtyBase() > 0m)
+            .ToDictionary(line => line.PoLineId);
+
+        if (openLinesById.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                $"Purchase order '{purchaseOrder.PurchaseOrderId}' has no remaining open quantity to cancel.",
+                operationType);
+        }
+
+        if (deltasByLineId.Count != openLinesById.Count)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "CANCEL_REMAINING_PURCHASE_ORDER line_deltas must match the exact set of open purchase order lines 1-to-1.",
+                operationType);
+        }
+
+        foreach (var (poLineId, openLine) in openLinesById)
+        {
+            if (!deltasByLineId.TryGetValue(poLineId, out var cancelledDelta)
+                || cancelledDelta != openLine.GetRemainingQtyBase())
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"CANCEL_REMAINING_PURCHASE_ORDER delta for po_line_id '{poLineId}' does not match remaining open quantity {openLine.GetRemainingQtyBase()}.",
+                    operationType);
+            }
+        }
+
+        purchaseOrder.CancelRemaining(payload.ClosedAt);
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, payload.Audit, ct);
+
+        await _outboxService.EnqueueAsync(
+            PurchaseOrderRemainingCancelledOutboxTopic,
+            branchId,
+            new
+            {
+                purchaseOrder.PurchaseOrderId,
+                purchaseOrder.OrganizationId,
+                purchaseOrder.BranchId,
+                purchaseOrder.PoNo,
+                purchaseOrder.Status,
+                ReasonCode = payload.ReasonCode.Trim(),
+                Note = NormalizeOptionalText(payload.Note),
+                payload.ClosedAt,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private async Task<SyncOperationApplyResult> ApplyPostVendorReturnAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid operationId,
+        string expectedPayloadHash,
+        JsonElement root,
+        CancellationToken ct)
+    {
+        const SyncOperationType operationType = SyncOperationType.POST_VENDOR_RETURN;
+        var purchasingFactRepository = RequirePurchasingFactRepository();
+
+        if (!TryDeserializeAndVerifyTypedHash<PostVendorReturnSyncPayloadV1>(
+            root, expectedPayloadHash, operationType, out var payload, out var deserializeConflict))
+        {
+            return deserializeConflict!;
+        }
+
+        var returnFact = payload!.VendorReturn;
+        var txnFact = payload.VendorReturnOutTxn;
+        var auditFact = payload.Audit;
+
+        if (returnFact is null || txnFact is null || auditFact is null)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "POST_VENDOR_RETURN payload requires vendor_return, vendor_return_out_txn, and audit facts.",
+                operationType);
+        }
+
+        if (returnFact.OrganizationId != organizationId || returnFact.BranchId != branchId
+            || txnFact.OrganizationId != organizationId || txnFact.BranchId != branchId)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "TENANT_BRANCH_MISMATCH",
+                "Vendor return or VENDOR_RETURN_OUT transaction organization_id/branch_id does not match the authenticated branch.",
+                operationType);
+        }
+
+        if (returnFact.VendorReturnId == Guid.Empty
+            || returnFact.SupplierId == Guid.Empty
+            || returnFact.CreatedByEmployeeId == Guid.Empty
+            || returnFact.CreatedAt == default
+            || returnFact.PostedAt == default
+            || returnFact.Lines is null
+            || returnFact.Lines.Count == 0
+            || txnFact.InventoryTxnId == Guid.Empty
+            || txnFact.CreatedByEmployeeId == Guid.Empty
+            || txnFact.CreatedAt == default
+            || txnFact.PostedAt == default
+            || txnFact.Lines is null
+            || txnFact.Lines.Count == 0)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_PAYLOAD",
+                "POST_VENDOR_RETURN payload contains empty IDs, missing timestamps, or empty line collections.",
+                operationType);
+        }
+
+        if (returnFact.Status != VendorReturnStatus.POSTED
+            || txnFact.TransactionType != InventoryTransactionType.VENDOR_RETURN_OUT
+            || txnFact.Status != InventoryTransactionStatus.POSTED)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "INVALID_STATE_TRANSITION",
+                "POST_VENDOR_RETURN requires a POSTED vendor return and a POSTED VENDOR_RETURN_OUT transaction.",
+                operationType);
+        }
+
+        if (txnFact.VendorReturnId != returnFact.VendorReturnId
+            || txnFact.PurchaseOrderId.HasValue
+            || txnFact.SalesOrderId.HasValue
+            || txnFact.SalesReturnId.HasValue
+            || txnFact.ReversesInventoryTxnId.HasValue)
+        {
+            return SyncOperationApplyResult.Conflict(
+                "FACT_PARITY_MISMATCH",
+                "vendor_return_out_txn linkage does not match vendor_return_id.",
+                operationType);
+        }
+
+        var auditValidationError = ValidateAuditFact(auditFact, operationType, returnFact.VendorReturnId);
+        if (auditValidationError is not null)
+        {
+            return auditValidationError;
+        }
+
+        // Construct VendorReturn in DRAFT first so PostgreSQL's BEFORE INSERT line-immutability trigger
+        // sees parent status = 'DRAFT' before SaveChangesAsync + Post().
+        var vendorReturn = VendorReturn.CreateDraft(
+            organizationId: organizationId,
+            supplierId: returnFact.SupplierId,
+            branchId: branchId,
+            createdByEmployeeId: returnFact.CreatedByEmployeeId,
+            returnNo: returnFact.ReturnNo,
+            reasonCode: returnFact.ReasonCode,
+            idempotencyKey: returnFact.IdempotencyKey,
+            note: returnFact.Note,
+            createdAt: returnFact.CreatedAt,
+            vendorReturnId: returnFact.VendorReturnId);
+
+        var returnLinesById = new Dictionary<Guid, VendorReturnLine>(returnFact.Lines.Count);
+        foreach (var lineFact in returnFact.Lines)
+        {
+            if (lineFact is null || lineFact.VendorReturnLineId == Guid.Empty)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "Vendor return lines must have non-empty vendor_return_line_id values.",
+                    operationType);
+            }
+
+            if (returnLinesById.ContainsKey(lineFact.VendorReturnLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    $"Duplicate vendor_return_line_id '{lineFact.VendorReturnLineId}' in vendor_return.lines.",
+                    operationType);
+            }
+
+            var returnLine = VendorReturnLine.Create(
+                organizationId: organizationId,
+                vendorReturnId: returnFact.VendorReturnId,
+                branchId: branchId,
+                purchaseOrderLineId: lineFact.PurchaseOrderLineId,
+                productId: lineFact.ProductId,
+                batchId: lineFact.BatchId,
+                locationId: lineFact.LocationId,
+                quantityBase: lineFact.QuantityBase,
+                reasonCode: lineFact.ReasonCode,
+                unitCostSnapshot: lineFact.UnitCostSnapshot,
+                vendorReturnLineId: lineFact.VendorReturnLineId);
+
+            if (returnLine.QuantityBase != lineFact.QuantityBase
+                || returnLine.UnitCostSnapshot != lineFact.UnitCostSnapshot)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Vendor return line '{lineFact.VendorReturnLineId}' quantity_base or unit_cost_snapshot exceeds 4-decimal precision invariants.",
+                    operationType);
+            }
+
+            returnLinesById.Add(returnLine.VendorReturnLineId, returnLine);
+            vendorReturn.AddLine(returnLine);
+        }
+
+        var seenTxnLineIds = new HashSet<Guid>(txnFact.Lines.Count);
+        var outQtyByReturnLineId = new Dictionary<Guid, decimal>(returnLinesById.Count);
+
+        foreach (var outLine in txnFact.Lines)
+        {
+            if (outLine is null
+                || outLine.InventoryTxnLineId == Guid.Empty
+                || !seenTxnLineIds.Add(outLine.InventoryTxnLineId))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_PAYLOAD",
+                    "VENDOR_RETURN_OUT lines must have unique non-empty inventory_txn_line_id values.",
+                    operationType);
+            }
+
+            if (!outLine.VendorReturnLineId.HasValue
+                || outLine.SalesOrderLineId.HasValue
+                || outLine.SalesReturnLineId.HasValue
+                || outLine.PurchaseOrderLineId.HasValue
+                || !returnLinesById.TryGetValue(outLine.VendorReturnLineId.Value, out var returnLine)
+                || outLine.ProductId != returnLine.ProductId
+                || outLine.BatchId != returnLine.BatchId
+                || outLine.LocationId != returnLine.LocationId
+                || outLine.UnitCostBase != returnLine.UnitCostSnapshot
+                || outLine.QuantityDeltaBase >= 0m)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"VENDOR_RETURN_OUT line '{outLine.InventoryTxnLineId}' does not match its referenced vendor return line.",
+                    operationType);
+            }
+
+            outQtyByReturnLineId.TryGetValue(returnLine.VendorReturnLineId, out var runningOutQty);
+            outQtyByReturnLineId[returnLine.VendorReturnLineId] = runningOutQty + Math.Abs(outLine.QuantityDeltaBase);
+        }
+
+        foreach (var (vendorReturnLineId, returnLine) in returnLinesById)
+        {
+            if (!outQtyByReturnLineId.TryGetValue(vendorReturnLineId, out var totalOutQty)
+                || totalOutQty != returnLine.QuantityBase)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Total VENDOR_RETURN_OUT quantity for vendor return line '{vendorReturnLineId}' does not match quantity_base.",
+                    operationType);
+            }
+        }
+
+        // Verify deterministic batch UUIDv5 identity and Cloud attribute parity (§8.9.3); batches must already exist.
+        var batchCheckResult = await VerifyAndResolveBatchesAsync(
+            organizationId,
+            txnFact.Lines,
+            allowCreateMissingBatches: false,
+            operationType,
+            ct);
+        if (batchCheckResult.ConflictResult is not null)
+        {
+            return batchCheckResult.ConflictResult;
+        }
+
+        var vendorReturnOutTxn = InventoryTxn.CreateDraft(
+            organizationId: organizationId,
+            branchId: branchId,
+            transactionNo: txnFact.TransactionNo.Trim(),
+            transactionType: InventoryTransactionType.VENDOR_RETURN_OUT,
+            idempotencyKey: txnFact.IdempotencyKey.Trim(),
+            createdByEmployeeId: txnFact.CreatedByEmployeeId,
+            now: txnFact.CreatedAt,
+            reasonCode: txnFact.ReasonCode,
+            note: txnFact.Note,
+            reversesInventoryTxnId: null,
+            salesOrderId: null,
+            salesReturnId: null,
+            purchaseOrderId: null,
+            vendorReturnId: returnFact.VendorReturnId,
+            inventoryTxnId: txnFact.InventoryTxnId,
+            supplierInvoiceNo: null);
+
+        foreach (var outLine in txnFact.Lines)
+        {
+            vendorReturnOutTxn.AddLine(
+                productId: outLine.ProductId,
+                locationId: outLine.LocationId,
+                batchId: outLine.BatchId,
+                productUomId: outLine.ProductUomId,
+                enteredQty: outLine.EnteredQty,
+                conversionSnapshot: outLine.ConversionSnapshot,
+                quantityDeltaBase: outLine.QuantityDeltaBase,
+                unitCostBase: outLine.UnitCostBase,
+                salesOrderLineId: null,
+                salesReturnLineId: null,
+                purchaseOrderLineId: null,
+                vendorReturnLineId: outLine.VendorReturnLineId,
+                inventoryTxnLineId: outLine.InventoryTxnLineId);
+        }
+
+        // Lock STOCK_BALANCE rows in deterministic (LocationId, BatchId) order and apply exact outgoing quantities.
+        var orderedOutLines = txnFact.Lines
+            .OrderBy(line => line.LocationId)
+            .ThenBy(line => line.BatchId)
+            .ToList();
+
+        var orderedBalanceKeys = orderedOutLines
+            .Select(line => (line.LocationId, line.BatchId))
+            .Distinct()
+            .ToArray();
+
+        var lockedBalances = await _stockBalanceRepository.GetOrCreateForUpdateBatchAsync(
+            organizationId,
+            orderedBalanceKeys,
+            txnFact.PostedAt,
+            ct);
+
+        foreach (var outLine in orderedOutLines)
+        {
+            var stockBalance = lockedBalances[(outLine.LocationId, outLine.BatchId)];
+            stockBalance.ApplyOutgoingStock(Math.Abs(outLine.QuantityDeltaBase), txnFact.PostedAt);
+        }
+
+        // Persist DRAFT VendorReturn + DRAFT VENDOR_RETURN_OUT txn first so PostgreSQL BEFORE INSERT line triggers
+        // see status = 'DRAFT', flush once, then transition both to POSTED atomically within the same transaction.
+        await purchasingFactRepository.AddVendorReturnAsync(vendorReturn, ct);
+        await _inventoryTxnRepository.AddAsync(vendorReturnOutTxn, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        vendorReturn.Post(returnFact.PostedAt);
+        vendorReturnOutTxn.Post(txnFact.PostedAt);
+
+        await PersistReplicatedAuditLogAsync(organizationId, branchId, auditFact, ct);
+
+        await _outboxService.EnqueueAsync(
+            VendorReturnPostedOutboxTopic,
+            branchId,
+            new
+            {
+                vendorReturn.VendorReturnId,
+                vendorReturn.OrganizationId,
+                vendorReturn.BranchId,
+                vendorReturn.SupplierId,
+                vendorReturn.ReturnNo,
+                vendorReturn.Status,
+                vendorReturn.PostedAt,
+                VendorReturnOutTxnId = vendorReturnOutTxn.InventoryTxnId,
+                SyncOperationId = operationId
+            },
+            ct: ct);
+
+        return SyncOperationApplyResult.Applied(operationType);
+    }
+
+    private ISyncPurchasingFactRepository RequirePurchasingFactRepository()
+        => _purchasingFactRepository
+            ?? throw new InvalidOperationException(
+                "ISyncPurchasingFactRepository is required to apply Stage 3 purchasing sync operations.");
+
+    private static string? NormalizeOptionalText(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private async Task<(SyncOperationApplyResult? ConflictResult, bool CreatedAnyBatch)> VerifyAndResolveBatchesAsync(
         Guid organizationId,
         IReadOnlyList<SyncInventoryTxnLineFactV1> lines,
@@ -1757,38 +2759,73 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
         return true;
     }
 
-    private static bool IsSupportedStage2OperationType(SyncOperationType operationType)
+    private static bool IsSupportedOperationType(SyncOperationType operationType)
         => operationType is SyncOperationType.POST_INVENTORY_ADJUSTMENT
             or SyncOperationType.COMPLETE_SALES_ORDER
             or SyncOperationType.POST_SALES_RETURN
-            or SyncOperationType.SETTLE_SALES_RETURN_REFUND;
+            or SyncOperationType.SETTLE_SALES_RETURN_REFUND
+            or SyncOperationType.RECEIVE_PURCHASE_ORDER
+            or SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER
+            or SyncOperationType.POST_VENDOR_RETURN;
 
-    private static SyncOperationType? TryInferStage2OperationType(JsonElement root)
+    private static SyncOperationType? TryInferOperationType(JsonElement root)
     {
         var hasInventoryTxn = root.TryGetProperty("inventory_txn", out _);
         var hasSalesOrder = root.TryGetProperty("sales_order", out _);
         var hasSalesReturn = root.TryGetProperty("sales_return", out _);
         var hasSalesReturnId = root.TryGetProperty("sales_return_id", out _);
         var hasSalesRefund = root.TryGetProperty("sales_refund", out _);
+        var hasPurchaseOrderId = root.TryGetProperty("purchase_order_id", out _);
+        var hasVendorReturn = root.TryGetProperty("vendor_return", out _);
+        var hasVendorReturnOutTxn = root.TryGetProperty("vendor_return_out_txn", out _);
 
-        if (hasInventoryTxn && !hasSalesOrder && !hasSalesReturn && !hasSalesReturnId)
+        if (hasInventoryTxn && !hasSalesOrder && !hasSalesReturn && !hasSalesReturnId
+            && !hasPurchaseOrderId && !hasVendorReturn && !hasVendorReturnOutTxn)
         {
             return SyncOperationType.POST_INVENTORY_ADJUSTMENT;
         }
 
-        if (hasSalesOrder && !hasInventoryTxn && !hasSalesReturn && !hasSalesReturnId)
+        if (hasSalesOrder && !hasInventoryTxn && !hasSalesReturn && !hasSalesReturnId
+            && !hasPurchaseOrderId && !hasVendorReturn && !hasVendorReturnOutTxn)
         {
             return SyncOperationType.COMPLETE_SALES_ORDER;
         }
 
-        if (hasSalesReturn && !hasInventoryTxn && !hasSalesOrder)
+        if (hasSalesReturn && !hasInventoryTxn && !hasSalesOrder
+            && !hasPurchaseOrderId && !hasVendorReturn && !hasVendorReturnOutTxn)
         {
             return SyncOperationType.POST_SALES_RETURN;
         }
 
-        if (hasSalesReturnId && hasSalesRefund && !hasInventoryTxn && !hasSalesOrder && !hasSalesReturn)
+        if (hasSalesReturnId && hasSalesRefund && !hasInventoryTxn && !hasSalesOrder && !hasSalesReturn
+            && !hasPurchaseOrderId && !hasVendorReturn && !hasVendorReturnOutTxn)
         {
             return SyncOperationType.SETTLE_SALES_RETURN_REFUND;
+        }
+
+        if (hasPurchaseOrderId && !hasInventoryTxn && !hasSalesOrder && !hasSalesReturn && !hasSalesReturnId
+            && !hasVendorReturn && !hasVendorReturnOutTxn)
+        {
+            var hasReceivedOn = root.TryGetProperty("received_on", out _);
+            var hasResultingStatus = root.TryGetProperty("resulting_status", out _);
+            var hasClosedAt = root.TryGetProperty("closed_at", out _);
+            var hasReasonCode = root.TryGetProperty("reason_code", out _);
+
+            if ((hasReceivedOn || hasResultingStatus) && !hasClosedAt && !hasReasonCode)
+            {
+                return SyncOperationType.RECEIVE_PURCHASE_ORDER;
+            }
+
+            if ((hasClosedAt || hasReasonCode) && !hasReceivedOn && !hasResultingStatus)
+            {
+                return SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER;
+            }
+        }
+
+        if (hasVendorReturn && hasVendorReturnOutTxn
+            && !hasInventoryTxn && !hasSalesOrder && !hasSalesReturn && !hasSalesReturnId && !hasPurchaseOrderId)
+        {
+            return SyncOperationType.POST_VENDOR_RETURN;
         }
 
         return null;

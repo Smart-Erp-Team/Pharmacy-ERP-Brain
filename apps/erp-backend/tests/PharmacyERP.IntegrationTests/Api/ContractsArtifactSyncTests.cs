@@ -99,6 +99,16 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/canonical/sales", "get"),
         ("/api/v1/canonical/orders", "get"),
         ("/api/v1/canonical/returns", "get"),
+
+        // Stage 3 Canonical Purchasing (3)
+        ("/api/v1/canonical/suppliers", "get"),
+        ("/api/v1/canonical/purchase-orders", "get"),
+        ("/api/v1/canonical/purchase-orders/drafts", "post"),
+
+        // Stage 3 Supplier Payments (3)
+        ("/api/v1/supplier-payments", "get"),
+        ("/api/v1/supplier-payments", "post"),
+        ("/api/v1/supplier-payments/{id}", "get"),
         // Offline Sync (4)
         ("/api/v1/sync/operations", "post"),
         ("/api/v1/sync/operations/{operationId}/retry", "post"),
@@ -159,7 +169,13 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/vendor-returns", "post"),
         ("/api/v1/vendor-returns/{id}", "patch"),
         ("/api/v1/vendor-returns/{id}/cancel", "post"),
-        ("/api/v1/vendor-returns/{id}/post", "post")
+        ("/api/v1/vendor-returns/{id}/post", "post"),
+        ("/api/v1/canonical/suppliers", "get"),
+        ("/api/v1/canonical/purchase-orders", "get"),
+        ("/api/v1/canonical/purchase-orders/drafts", "post"),
+        ("/api/v1/supplier-payments", "get"),
+        ("/api/v1/supplier-payments", "post"),
+        ("/api/v1/supplier-payments/{id}", "get")
     ];
 
     private static readonly (string Path, string Method)[] ExpectedLiveEndpoints =
@@ -396,7 +412,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         // Validate live Cloud and BranchLocal /api/v1/canonical/capabilities responses against schema contract
         foreach (var (mode, expectedReadsCount, expectedWritesCount) in new[]
         {
-            ("Cloud", 5, 2),
+            ("Cloud", 7, 3),
             ("BranchLocal", 0, 0)
         })
         {
@@ -413,7 +429,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 .ToArray();
 
             Assert.Equal(requiredCapProps, livePropNames);
-            Assert.Equal(2, liveDoc.RootElement.GetProperty("stage").GetInt32());
+            Assert.Equal(3, liveDoc.RootElement.GetProperty("stage").GetInt32());
             Assert.Contains(liveDoc.RootElement.GetProperty("runtime_mode").GetString()!, allowedModes);
             Assert.Equal(mode, liveDoc.RootElement.GetProperty("runtime_mode").GetString());
             Assert.Equal(expectedReadsCount, liveDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
@@ -447,7 +463,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         var rootContractsDir = Path.GetFullPath(Path.Combine(backendContractsDir, "..", "..", "..", "contracts"));
         Assert.True(Directory.Exists(rootContractsDir), $"Expected repo-root contracts directory at {rootContractsDir}");
 
-        // 1. GA-010 & GA-011: Exact JSON schema parity between backend contracts/schemas/* and root contracts/schemas/*
+        // 1. GA-010 & GA-011: Backend canonical-capabilities.schema.json is at Stage 3 (AS3-04);
+        // repo-root contracts/ stays frozen until AH3-05 centrally synchronizes the monorepo contracts package.
         var capBackendPath = Path.Combine(backendContractsDir, "schemas", "canonical-capabilities.schema.json");
         var capRootPath = Path.Combine(rootContractsDir, "schemas", "canonical-capabilities.schema.json");
         var capBackendNode = JsonNode.Parse(await File.ReadAllTextAsync(capBackendPath))!;
@@ -455,6 +472,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.True(JsonNode.DeepEquals(capBackendNode, capRootNode), "Root canonical-capabilities.schema.json drifted from backend copy.");
         var rootStage = capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>();
         Assert.Contains(rootStage, new[] { 2, 3 });
+        Assert.Equal(3, capBackendNode["properties"]!["stage"]!["const"]!.GetValue<int>());
+        Assert.Equal(2, capRootNode["properties"]!["stage"]!["const"]!.GetValue<int>()); // TODO(AH3-05): restore JsonNode.DeepEquals(capBackendNode, capRootNode) once repo-root contracts/ is synced to Stage 3.
 
         var errBackendPath = Path.Combine(backendContractsDir, "schemas", "api-error-envelope.schema.json");
         var errRootPath = Path.Combine(rootContractsDir, "schemas", "api-error-envelope.schema.json");
@@ -545,6 +564,21 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         foreach (var (path, method) in expectedRootEndpoints)
         {
             var opV1 = v1Paths[path]![method]!.AsObject();
+            var responsesV1 = opV1["responses"]!.AsObject();
+            if (responsesV1.TryGetPropertyValue("201", out var resp201V1))
+            {
+                created201Count++;
+                var locationSchema = resp201V1!["headers"]?["Location"]?["schema"]?["type"]?.GetValue<string>();
+                Assert.Equal("string", locationSchema);
+            }
+
+            if (ExpectedStage3Endpoints.Contains((path, method)))
+            {
+                // Stage 3 live endpoints are tracked by the backend OpenAPI snapshot; root contracts are synchronized centrally later.
+                stage3Count++;
+                continue;
+            }
+
             var opErp = erpPaths[path]![method]!.AsObject();
 
             var xStage = opErp["x-stage"]!.GetValue<long>();
@@ -570,14 +604,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
                 AssertSemanticSchemaEqual(paramsV1[key]["schema"], paramsErp[key]["schema"], $"{method} {path} param {key}");
             }
 
-            // 201 Location header parity (GA-033)
-            var responsesErp = opErp["responses"]!.AsObject();
-            if (responsesErp.TryGetPropertyValue("201", out var resp201Erp))
-            {
-                created201Count++;
-                var locSchema = resp201Erp!["headers"]?["Location"]?["schema"]?["type"]?.GetValue<string>();
-                Assert.Equal("string", locSchema);
-            }
+            // Existing Stage 1/2 201 response headers stay compared through the frozen shared contract below.
         }
 
         Assert.Equal(48, stage1Count);
@@ -625,7 +652,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations"]!["post"]!["x-runtime"]!.GetValue<string>());
         Assert.Equal("Cloud", erpPaths["/api/v1/inventory/locations/{id}"]!["patch"]!["x-runtime"]!.GetValue<string>());
 
-        // GA-032 & GA-047: Schema parity + zero unreferenced component schemas
+        // GA-032 & GA-047: Preserve shared Stage 1/2 schemas while backend-only Stage 3 schemas await central sync.
         var schemasV1 = v1Node["components"]!["schemas"]!.AsObject();
         var schemasErp = erpNode["components"]!["schemas"]!.AsObject();
         if (rootStage == 2)
@@ -645,11 +672,44 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             Assert.Equal(
                 schemasV1.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal),
                 schemasErp.Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal));
+        foreach (var schemaEntry in schemasV1.Where(kv => schemasErp.ContainsKey(kv.Key)))
+        {
+            if (schemaEntry.Key == "SyncBootstrapResponse")
+            {
+                var backendBootstrapSchema = schemaEntry.Value!.DeepClone().AsObject();
+                var sharedBootstrapSchema = schemasErp[schemaEntry.Key]!.DeepClone().AsObject();
+                foreach (var propertyName in new[] { "suppliers", "purchase_orders" })
+                {
+                    var property = backendBootstrapSchema["properties"]![propertyName]!.AsObject();
+                    Assert.Equal("array", property["type"]!.GetValue<string>());
+                    Assert.True(property["nullable"]!.GetValue<bool>());
+                    Assert.DoesNotContain(propertyName, (backendBootstrapSchema["required"] as JsonArray ?? [])
+                        .Select(n => n!.GetValue<string>()));
+                    backendBootstrapSchema["properties"]!.AsObject().Remove(propertyName);
+                }
+
+                AssertSemanticSchemaEqual(backendBootstrapSchema, sharedBootstrapSchema, "Stage 1/2 SyncBootstrapResponse fields");
+                continue;
+            }
+
+            AssertSemanticSchemaEqual(schemaEntry.Value, schemasErp[schemaEntry.Key], $"schema {schemaEntry.Key}");
+        }
 
             foreach (var schemaEntry in schemasV1)
             {
                 AssertSemanticSchemaEqual(schemaEntry.Value, schemasErp[schemaEntry.Key], $"schema {schemaEntry.Key}");
             }
+        foreach (var stage3Schema in new[]
+        {
+            "CanonicalSupplierDto", "CanonicalSupplierDtoPagedResult", "CanonicalSupplierProductDto",
+            "CanonicalPurchaseOrderDto", "CanonicalPurchaseOrderDtoPagedResult", "CanonicalPurchaseOrderLineDto",
+            "CanonicalDraftPurchaseOrderLineRequest", "CanonicalDraftPurchaseOrderRequest",
+            "CanonicalDraftPurchaseOrderResponse", "SupplierPaymentDto", "SupplierPaymentDtoPagedResult",
+            "BootstrapSupplierDto", "BootstrapPurchaseOrderDto", "BootstrapPurchaseOrderLineDto"
+        })
+        {
+            Assert.Contains(stage3Schema, schemasV1.Select(kv => kv.Key));
+        }
 
             foreach (var schemaKey in schemasErp.Select(kv => kv.Key))
             {
