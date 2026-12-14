@@ -1,3 +1,6 @@
+import { authService } from '../features/auth/api/authService';
+import { fetchCanonicalCapabilities } from '../lib/auth/capabilities';
+import { buildCapabilitiesDto } from '../mocks/salesSeed';
 import axios from 'axios';
 import {
   afterAll,
@@ -76,6 +79,59 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('401 refresh interceptor', () => {
+  it('keeps the transitional server at Stage 2 and uses exactly the refreshed grants', async () => {
+    const capabilities = buildCapabilitiesDto(2, 'Cloud');
+    const grants = [
+      'inventory:read',
+      'inventory:write',
+      'sales:read',
+      'sales:write',
+      'return:read',
+      'return:write',
+      'purchasing:read',
+      'purchasing:write',
+    ];
+    const user = {
+      ...authTokenPair.user,
+      role: 'Pharmacist',
+      runtime_mode: 'Cloud',
+      scopes: grants,
+    };
+    const updated = {
+      ...user,
+      scopes: grants.filter((scope) => scope !== 'sales:write'),
+    };
+    const sessionUpdate = vi.fn();
+    registerSessionUserUpdatedHandler(sessionUpdate);
+    server.use(
+      http.get('*/api/v1/canonical/capabilities', () =>
+        HttpResponse.json(capabilities)
+      ),
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json({ ...authTokenPair, user })
+      ),
+      http.get('*/api/v1/auth/me', unauthorized, { once: true }),
+      http.post('*/api/v1/auth/refresh', () =>
+        HttpResponse.json({
+          ...authTokenPair,
+          user: updated,
+          access_token: ROTATED_ACCESS_TOKEN,
+          refresh_token: ROTATED_REFRESH_TOKEN,
+        })
+      ),
+      http.get('*/api/v1/auth/me', () => HttpResponse.json(updated))
+    );
+    const login = await authService.login({
+      organization_code: 'MEDCARE',
+      username: user.username,
+      password: 'mock-only',
+    });
+    expect(login.user.scopes).toEqual(grants);
+    expect(await fetchCanonicalCapabilities()).toEqual(capabilities);
+    expect((await authService.getCurrentUser()).scopes).toEqual(updated.scopes);
+    expect(sessionUpdate).toHaveBeenCalledExactlyOnceWith(updated);
+    expect((await fetchCanonicalCapabilities()).stage).toBe(2);
+  });
   it('refreshes once for concurrent 401 answers and retries both requests', async () => {
     let refreshCalls = 0;
     let protectedCalls = 0;

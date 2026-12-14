@@ -8,6 +8,7 @@ import type { SalesDatePresetId } from '../invoices/salesDatePresets';
 
 export interface SalesReturnsFilterBarProps {
   showBranchFilter: boolean;
+  allowAll: boolean;
   branches: readonly Branch[];
   branchesLoading: boolean;
   branchId: string;
@@ -26,6 +27,7 @@ export interface SalesReturnsFilterBarProps {
 
 export function SalesReturnsFilterBar({
   showBranchFilter,
+  allowAll,
   branches,
   branchesLoading,
   branchId,
@@ -42,10 +44,14 @@ export function SalesReturnsFilterBar({
   onClearFilters,
 }: SalesReturnsFilterBarProps) {
   const branchOptions: SelectOption[] = [
-    {
-      value: '',
-      label: branchesLoading ? 'Loading branches...' : 'All branches',
-    },
+    ...(allowAll
+      ? [
+          {
+            value: '',
+            label: branchesLoading ? 'Loading branches...' : 'All branches',
+          },
+        ]
+      : []),
     ...branches.map((branch) => ({
       value: branch.branch_id,
       label: `${branch.branch_code} — ${branch.name}`,

@@ -1,3 +1,5 @@
+import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
+import { ReturnWindowHint } from '../invoices/ReturnWindowHint';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
@@ -16,10 +18,12 @@ export function ReturnInvoiceContextBar({
   disabled,
   onChangeInvoice,
 }: ReturnInvoiceContextBarProps) {
+  const fromDate = useReturnWindowStart(invoice.branch_id);
   return (
     <div className="border-border bg-primary-soft/60 flex flex-wrap items-center justify-between gap-3 rounded-md border px-3.5 py-2.5">
       <div className="flex flex-col gap-0.5">
         <div className="flex flex-wrap items-center gap-2">
+          <ReturnWindowHint issuedAt={invoice.issued_at} fromDate={fromDate} />
           <span className="text-body text-text font-semibold">
             Invoice{' '}
             <Link

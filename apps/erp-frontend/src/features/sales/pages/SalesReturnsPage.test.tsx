@@ -77,6 +77,15 @@ async function signInMockUser(
   return resolved;
 }
 
+function switchEnrolledBranch(branchId: string) {
+  const current = useAuthStore.getState().currentUser;
+  if (!current) throw new Error('Missing user');
+  act(() =>
+    useAuthStore
+      .getState()
+      .syncCurrentUser({ ...current, branch_ids: [branchId] })
+  );
+}
 function renderSalesReturnsApp(initialEntries: string[]) {
   return renderWithProviders(
     <Routes>
@@ -127,6 +136,71 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesReturnsPage & SalesReturnDetailPage', () => {
+  it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud');
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing test user');
+    useAuthStore.setState({
+      currentUser: {
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        scopes: current.scopes.filter((scope) => scope !== 'sync:retry'),
+      },
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    renderSalesReturnsApp(['/sales-returns']);
+    expect(await screen.findByText('RET-MED-DT-0001')).toBeDefined();
+    const select = screen.getByLabelText('Filter by branch');
+    await waitFor(() => expect(select).toHaveProperty('length', 2));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    expect(screen.queryByText('RET-MED-ALX-0001')).toBeNull();
+    await user.selectOptions(select, MOCK_BRANCH_IDS.ALEXANDRIA);
+    expect(await screen.findByText('RET-MED-ALX-0001')).toBeDefined();
+    expect(screen.queryByText('RET-MED-DT-0001')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+  });
+  it('closes access to an already loaded invoice on switching the enrolled branch', async () => {
+    const current = await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+    renderSalesReturnsApp([
+      '/sales-returns?invoiceId=' + MOCK_SALES_IDS.INVOICE_DT_PAID,
+    ]);
+    expect(await screen.findByLabelText(/Return reason/i)).toBeTruthy();
+    act(() =>
+      useAuthStore.setState({
+        currentUser: { ...current, branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA] },
+        activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      })
+    );
+    expect(screen.queryByLabelText(/Return reason/i)).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: /Post sales return/i })
+    ).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /Choose another invoice/i })
+    ).toBeTruthy();
+  });
+
+  it('removes return details when the current branch grant is revoked', async () => {
+    const current = await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
+    renderSalesReturnsApp([
+      '/sales-returns/' + MOCK_SALES_IDS.RETURN_ALX_SCRAP,
+    ]);
+    await screen.findByRole('heading', { name: 'RET-MED-ALX-0001' });
+    act(() =>
+      useAuthStore.getState().syncCurrentUser({
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      })
+    );
+    expect(screen.queryByText('RET-MED-ALX-0001')).toBeNull();
+    expect(screen.getByText('Access restricted')).toBeTruthy();
+  });
+
   it('allows Pharmacist (with sales:write and return:write) to create a partial return in unit mode from ?invoiceId without calling /employees, then navigates to detail view', async () => {
     const user = userEvent.setup();
     const pharmacist = await signInMockUser(
@@ -396,10 +470,117 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
 
     expect(
-      await screen.findByText(/outside the 14-day return window/i)
+      await screen.findByText(/Sales return window of 14 days has expired/i)
     ).toBeDefined();
   });
 
+  it('uses inclusive Cairo midnight, debounces invoice_no, clears empty results and warns without blocking older invoices', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-13T22:00:00.000Z'));
+    try {
+      const user = userEvent.setup();
+      await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get('*/api/v1/sales-invoices', ({ request }) => {
+          requests.push(new URL(request.url).searchParams);
+        })
+      );
+      renderSalesReturnsApp(['/sales-returns']);
+      await user.click(
+        await screen.findByRole('button', { name: /New sales return/i })
+      );
+      const picker = within(
+        screen.getByRole('region', { name: 'Branch invoices' })
+      );
+      await picker.findByText('INV-MED-DT-0002');
+      expect(requests.map((params) => params.get('from_date'))).toEqual([
+        '2026-11-29T22:00:00.000Z',
+      ]);
+      expect(picker.queryByText('INV-MED-DT-0003')).toBeNull();
+      const input = picker.getByLabelText('Invoice number');
+      await user.type(input, 'dt-0003');
+      expect(
+        picker.queryByRole('link', { name: 'INV-MED-DT-0002' })
+      ).toBeNull();
+      await picker.findByText('No invoices found for this branch');
+      expect(requests.map((params) => params.get('invoice_no'))).toEqual([
+        null,
+        'dt-0003',
+      ]);
+      const toggle = picker.getByRole('switch', { name: /Last 14 days/i });
+      expect(toggle.getAttribute('aria-checked')).toBe('true');
+      await user.click(toggle);
+      const row = await picker.findByRole('row', { name: /INV-MED-DT-0003/ });
+      expect(requests.at(-1)?.has('from_date')).toBe(false);
+      expect(
+        within(row).getByText('Outside 14-day return window')
+      ).toBeTruthy();
+      expect(
+        within(row).getByRole('button', { name: 'Select invoice' })
+      ).toHaveProperty('disabled', false);
+      await user.clear(input);
+      await picker.findByText('INV-MED-DT-0002');
+      expect(requests.at(-1)?.has('invoice_no')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('shows the 13th and 14th days as in-window and warns one millisecond before the cutoff even if the dashboard fails', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-07-14T21:00:00Z'));
+    try {
+      const user = userEvent.setup();
+      await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
+      const invoice = createInitialSalesDataset().invoices.find(
+        (i) => i.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+      );
+      if (!invoice) throw Error('missing source invoice');
+      const items = [
+        '2026-07-01T21:00:00Z',
+        '2026-06-30T21:00:00Z',
+        '2026-06-30T20:59:59.999Z',
+      ].map((issued_at, index) => ({
+        ...invoice,
+        invoice_id: crypto.randomUUID(),
+        issued_at,
+        invoice_no: 'DAY-' + (13 + index),
+      }));
+      server.use(
+        http.get('*/api/v1/dashboard/overview', () => HttpResponse.error()),
+        http.get('*/api/v1/sales-invoices', ({ request }) => {
+          const from = new URL(request.url).searchParams.get('from_date');
+          const rows = items.filter(
+            (item) => !from || Date.parse(item.issued_at) >= Date.parse(from)
+          );
+          return HttpResponse.json({
+            items: rows,
+            page: 1,
+            page_size: 25,
+            total_count: rows.length,
+            next_cursor: null,
+          });
+        })
+      );
+      renderSalesReturnsApp(['/sales-returns']);
+      await user.click(
+        await screen.findByRole('button', { name: /New sales return/i })
+      );
+      await screen.findByText('DAY-14');
+      expect(screen.getByText('DAY-13')).toBeTruthy();
+      expect(screen.queryByText('DAY-15')).toBeNull();
+      await user.click(screen.getByRole('switch', { name: /Last 14 days/i }));
+      await screen.findByText('DAY-15');
+      expect(screen.getAllByText('Outside 14-day return window')).toHaveLength(
+        1
+      );
+      expect(
+        screen.getByRole('row', { name: /DAY-15.*Outside 14-day/ })
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('allows picking an active branch invoice when opened without ?invoiceId', async () => {
     const user = userEvent.setup();
     await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
@@ -451,9 +632,13 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
         const page = Number(query.get('page'));
         const size = Number(query.get('page_size'));
         requests.push(`${branch}/${page}/${size}`);
+        const term = query.get('invoice_no') ?? '';
         const rows = downtownInvoices
           .concat(alex)
-          .filter((item) => item.branch_id === branch);
+          .filter(
+            (item) =>
+              item.branch_id === branch && item.invoice_no.includes(term)
+          );
         return HttpResponse.json({
           items: rows.slice((page - 1) * size, page * size),
           page,
@@ -481,14 +666,30 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await screen.findByText('INV-NEW-25');
     await user.click(picker().getByRole('button', { name: 'Next page' }));
     await screen.findByText('Page 2');
-    act(() => useAuthStore.setState({ activeBranchId: alex.branch_id }));
+    const search = picker().getByLabelText('Invoice number');
+    await user.type(search, 'NEW-23');
+    await waitFor(() =>
+      expect(picker().queryByText(downtown.invoice_no)).toBeNull()
+    );
+    expect(await picker().findByText('INV-NEW-23')).toBeTruthy();
+    expect(requests.at(-1)).toBe(downtown.branch_id + '/1/25');
+    await user.clear(search);
+    await picker().findByText('INV-NEW-25');
+    await user.click(picker().getByRole('button', { name: 'Next page' }));
+    await screen.findByText('Page 2');
+    await user.click(picker().getByRole('switch', { name: /Last 14 days/i }));
+    await picker().findByText('INV-NEW-25');
+    expect(requests.at(-1)).toBe(downtown.branch_id + '/1/25');
+    await user.click(picker().getByRole('button', { name: 'Next page' }));
+    await screen.findByText('Page 2');
+    switchEnrolledBranch(alex.branch_id);
     await screen.findByRole('row', {
       name: new RegExp(alex.invoice_no + '.*Select invoice'),
     });
     expect(picker().queryByText(downtown.invoice_no)).toBeNull();
     expect(requests).toContain(`${alex.branch_id}/1/25`);
     expect(requests).not.toContain(`${alex.branch_id}/2/25`);
-    act(() => useAuthStore.setState({ activeBranchId: downtown.branch_id }));
+    switchEnrolledBranch(downtown.branch_id);
     await screen.findByText('INV-NEW-25');
     await user.click(picker().getByRole('button', { name: 'Next page' }));
     const row = await screen.findByRole('row', {
@@ -588,6 +789,12 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(await screen.findByText('RET-PAGE-0002')).toBeDefined();
     expect(screen.getByText('Page 2')).toBeDefined();
     expect(seenPages).toContain('2');
+    const branch = screen.getByLabelText('Filter by branch');
+    await user.selectOptions(branch, MOCK_BRANCH_IDS.DOWNTOWN);
+    await screen.findByText('RET-PAGE-0001');
+    await user.selectOptions(branch, '');
+    expect(screen.queryByText('Page 2')).toBeNull();
+    expect(await screen.findByText('RET-PAGE-0001')).toBeTruthy();
   });
 
   it('renders FORBIDDEN_BRANCH and NOT_FOUND errors with retry on SalesReturnDetailPage', async () => {
@@ -782,9 +989,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
       // Slow branch switch (>=150ms): no skeleton at 0ms, Loading branch invoices skeleton at >=150ms
       pickerMode = 'slow-branch';
-      act(() =>
-        useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA })
-      );
+      switchEnrolledBranch(MOCK_BRANCH_IDS.ALEXANDRIA);
       await waitFor(() => {
         expect(sawSlowBranch).toBe(true);
       });

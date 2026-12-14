@@ -324,7 +324,7 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
 function useBranchStockOverview(branchId: string, enabled = true) {
   const active = enabled && Boolean(branchId.trim());
   const capabilities = useCapabilitiesQuery({ enabled: active });
-  const supported = capabilities.data?.stage === 2;
+  const supported = (capabilities.data?.stage ?? 0) >= 2;
   const overview = useDashboardOverviewQuery(branchId, {
     enabled: active && supported,
   });

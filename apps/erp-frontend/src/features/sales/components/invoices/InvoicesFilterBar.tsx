@@ -61,6 +61,7 @@ export function InvoicesFilterBar({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
         <Input
           label="Invoice number"
+          maxLength={40}
           placeholder="Search invoice no..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={invoiceNo}

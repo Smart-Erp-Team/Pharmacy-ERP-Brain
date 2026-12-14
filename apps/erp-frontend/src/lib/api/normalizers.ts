@@ -79,7 +79,7 @@ export const ERP_RUNTIME_MODES = [
   'BranchLocal',
 ] as const satisfies readonly ErpRuntimeMode[];
 
-export const ERP_STAGES = [1, 2] as const satisfies readonly ErpStage[];
+export const ERP_STAGES = [1, 2, 3] as const satisfies readonly ErpStage[];
 
 export const STAGE1_PERMISSION_SCOPES = [
   'user:admin',
@@ -546,7 +546,7 @@ export function normalizeCanonicalCapabilities(
   const rawStage = requireInteger(raw, 'stage', endpoint);
   if (!isErpStage(rawStage)) {
     throw new ContractValidationError(
-      formatValidationMessage('stage', 'must be 1 or 2', endpoint),
+      formatValidationMessage('stage', 'must be 1, 2, or 3', endpoint),
       endpoint
     );
   }

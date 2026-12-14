@@ -190,56 +190,61 @@ describe('Navigation visibility', () => {
     }
   });
 
-  it('shows Stage 2 sales nav items when stage is 2 with sales:read across roles and runtimes, and hides them without sales:read', () => {
-    for (const runtime of ['Cloud', 'BranchLocal'] as const) {
-      for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
-        for (const item of [
-          salesOrdersItem,
-          salesInvoicesItem,
-          salesReturnsItem,
-        ]) {
-          expect(
-            isNavItemVisible(item, {
-              roles: [role],
-              scopes: ['sales:read'],
-              runtime,
-              stage: 2,
-            })
-          ).toBe(true);
-          expect(
-            isNavItemVisible(item, {
-              roles: [role],
-              scopes: ['inventory:read'],
-              runtime,
-              stage: 2,
-            })
-          ).toBe(false);
+  it.each([2, 3] as const)(
+    'shows sales nav items when stage is %i with sales:read across roles and runtimes, and hides them without sales:read',
+    (stage) => {
+      for (const runtime of ['Cloud', 'BranchLocal'] as const) {
+        for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+          for (const item of [
+            salesOrdersItem,
+            salesInvoicesItem,
+            salesReturnsItem,
+          ]) {
+            expect(
+              isNavItemVisible(item, {
+                roles: [role],
+                scopes: ['sales:read'],
+                runtime,
+                stage,
+              })
+            ).toBe(true);
+            expect(
+              isNavItemVisible(item, {
+                roles: [role],
+                scopes: ['inventory:read'],
+                runtime,
+                stage,
+              })
+            ).toBe(false);
+          }
         }
       }
+
+      expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', stage)).toEqual(
+        [
+          'Overview',
+          'Products',
+          'Inventory',
+          'Sales Orders',
+          'Sales Invoices',
+          'Sales Returns',
+          'Branches',
+          'Employees',
+          'User Accounts',
+        ]
+      );
+
+      expect(
+        getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', stage)
+      ).toEqual([
+        'Overview',
+        'Products',
+        'Inventory',
+        'Sales Orders',
+        'Sales Invoices',
+        'Sales Returns',
+        'Branches',
+      ]);
     }
-
-    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Sales Orders',
-      'Sales Invoices',
-      'Sales Returns',
-      'Branches',
-      'Employees',
-      'User Accounts',
-    ]);
-
-    expect(
-      getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', 2)
-    ).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Sales Orders',
-      'Sales Invoices',
-      'Sales Returns',
-      'Branches',
-    ]);
-  });
+  );
 });

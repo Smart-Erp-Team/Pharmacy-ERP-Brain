@@ -1,3 +1,5 @@
+import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
+import { ReturnWindowHint } from './ReturnWindowHint';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
@@ -29,6 +31,7 @@ export function SalesInvoiceDetailHeader({
   orderDetailPath,
   createReturnPath,
 }: SalesInvoiceDetailHeaderProps) {
+  const fromDate = useReturnWindowStart(invoice.branch_id);
   return (
     <PageHeading
       eyebrow="Sales Invoice"
@@ -36,6 +39,7 @@ export function SalesInvoiceDetailHeader({
       description={`${branchLabel} · Currency ${invoice.currency_code}`}
       status={
         <div className="flex flex-wrap items-center gap-2">
+          <ReturnWindowHint issuedAt={invoice.issued_at} fromDate={fromDate} />
           <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
             {invoice.status}
           </Badge>

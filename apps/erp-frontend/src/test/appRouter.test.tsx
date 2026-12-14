@@ -617,95 +617,107 @@ describe('Application router', () => {
     }
   });
 
-  it('opens all 6 Stage 2 list and detail routes when stage is 2 with sales:read, showing Stage 2 sidebar links and contextual Topbar labels', async () => {
-    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-    useAuthStore.setState({
-      currentUser: buildUser({
-        username: 'cashier@medcare.test',
-        role: 'Cashier',
-        branch_scope: 'ASSIGNED',
-        branch_ids: [BRANCH_DT_ID],
-        scopes: [
-          'inventory:read',
-          'sales:read',
-          'sales:write',
-          'return:read',
-          'return:write',
-        ],
-        runtime_mode: 'BranchLocal',
-      }),
-      organizationCode: 'MEDCARE',
-      activeBranchId: BRANCH_DT_ID,
-      isAuthenticated: true,
-      isInitializing: false,
-    });
+  it.each([2, 3] as const)(
+    'opens all 6 local sales routes with sales:read on stage %i',
+    async (stage) => {
+      setMockCapabilities({ stage, runtime_mode: 'BranchLocal' });
+      useAuthStore.setState({
+        currentUser: buildUser({
+          username: 'cashier@medcare.test',
+          role: 'Cashier',
+          branch_scope: 'ASSIGNED',
+          branch_ids: [BRANCH_DT_ID],
+          scopes: [
+            'inventory:read',
+            'sales:read',
+            'sales:write',
+            'return:read',
+            'return:write',
+          ],
+          runtime_mode: 'BranchLocal',
+        }),
+        organizationCode: 'MEDCARE',
+        activeBranchId: BRANCH_DT_ID,
+        isAuthenticated: true,
+        isInitializing: false,
+      });
 
-    renderRouter(PATHS.SALES_ORDERS);
-    expect(
-      await screen.findByRole('heading', { name: 'Sales Orders' })
-    ).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
-    cleanup();
+      renderRouter(PATHS.SALES_ORDERS);
+      expect(
+        await screen.findByRole('heading', { name: 'Sales Orders' })
+      ).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
+      expect(
+        screen.getByRole('link', { name: 'Sales Invoices' })
+      ).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+      cleanup();
 
-    renderRouter(
-      buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
-    );
-    expect(
-      await screen.findByRole('link', { name: /Back to Sales Orders/i })
-    ).toBeDefined();
-    expect(within(getTopbar()).getByText('Sales Orders')).toBeDefined();
-    cleanup();
+      renderRouter(
+        buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
+      );
+      expect(
+        await screen.findByRole('link', { name: /Back to Sales Orders/i })
+      ).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales Orders')).toBeDefined();
+      cleanup();
 
-    renderRouter(PATHS.SALES_INVOICES);
-    expect(
-      await screen.findByRole('heading', { name: 'Sales Invoices' })
-    ).toBeDefined();
-    cleanup();
+      renderRouter(PATHS.SALES_INVOICES);
+      expect(
+        await screen.findByRole('heading', { name: 'Sales Invoices' })
+      ).toBeDefined();
+      cleanup();
 
-    renderRouter(
-      buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
-    );
-    expect(
-      await screen.findByRole('link', { name: /Back to invoices/i })
-    ).toBeDefined();
-    expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
-    cleanup();
+      renderRouter(
+        buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+      );
+      expect(
+        await screen.findByRole('link', { name: /Back to invoices/i })
+      ).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
+      cleanup();
 
-    renderRouter(PATHS.SALES_RETURNS);
-    expect(
-      await screen.findByRole('heading', { name: 'Sales Returns' })
-    ).toBeDefined();
-    cleanup();
+      renderRouter(PATHS.SALES_RETURNS);
+      expect(
+        await screen.findByRole('heading', { name: 'Sales Returns' })
+      ).toBeDefined();
+      cleanup();
 
-    renderRouter(buildSalesReturnDetailPath(MOCK_SALES_IDS.RETURN_DT_RESTOCK));
-    expect(
-      await screen.findByRole('link', { name: /Back to returns/i })
-    ).toBeDefined();
-    expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
-  });
+      renderRouter(
+        buildSalesReturnDetailPath(MOCK_SALES_IDS.RETURN_DT_RESTOCK)
+      );
+      expect(
+        await screen.findByRole('link', { name: /Back to returns/i })
+      ).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
+    }
+  );
 
-  it('opens Stage 2 routes in read-only mode on Cloud runtime when stage is 2', async () => {
-    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
-    useAuthStore.setState({
-      currentUser: buildUser({
-        runtime_mode: 'Cloud',
-        scopes: ['inventory:read', 'sales:read'],
-      }),
-      organizationCode: 'MEDCARE',
-      isAuthenticated: true,
-      isInitializing: false,
-    });
+  it.each([2, 3] as const)(
+    'opens read-only Cloud sales routes on stage %i',
+    async (stage) => {
+      setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+      useAuthStore.setState({
+        currentUser: buildUser({
+          runtime_mode: 'Cloud',
+          scopes: ['inventory:read', 'sales:read'],
+        }),
+        organizationCode: 'MEDCARE',
+        isAuthenticated: true,
+        isInitializing: false,
+      });
 
-    renderRouter(PATHS.SALES_ORDERS);
-    expect(
-      await screen.findByRole('heading', { name: 'Sales Orders' })
-    ).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Invoices' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
-  });
+      renderRouter(PATHS.SALES_ORDERS);
+      expect(
+        await screen.findByRole('heading', { name: 'Sales Orders' })
+      ).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
+      expect(
+        screen.getByRole('link', { name: 'Sales Invoices' })
+      ).toBeDefined();
+      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+    }
+  );
 
   it('opens /change-password for Admin, Pharmacist, and Cashier on both Cloud and BranchLocal', async () => {
     for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {

@@ -588,22 +588,25 @@ describe('AppShell', () => {
     }
   });
 
-  it('renders Cloud Hub badge on Cloud and Stage 2 badge when capabilities report stage 2', async () => {
-    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
-    useAuthStore.setState({
-      activeNode: 'cloud',
-      currentUser: buildUser({ runtime_mode: 'Cloud' }),
-      organizationCode: 'MEDCARE',
-      isAuthenticated: true,
-      isInitializing: false,
-    });
+  it.each([2, 3] as const)(
+    'renders Cloud Hub and the actual Stage %i',
+    async (stage) => {
+      setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+      useAuthStore.setState({
+        activeNode: 'cloud',
+        currentUser: buildUser({ runtime_mode: 'Cloud' }),
+        organizationCode: 'MEDCARE',
+        isAuthenticated: true,
+        isInitializing: false,
+      });
 
-    renderShell();
+      renderShell();
 
-    const banner = screen.getByRole('banner');
-    expect(within(banner).getByText('Cloud Hub')).toBeDefined();
-    expect(await within(banner).findByText('Stage 2')).toBeDefined();
-  });
+      const banner = screen.getByRole('banner');
+      expect(within(banner).getByText('Cloud Hub')).toBeDefined();
+      expect(await within(banner).findByText('Stage ' + stage)).toBeDefined();
+    }
+  );
 
   it('renders BranchLocal branch badge + Pending Sync count and allows Sync Now for Admin and Pharmacist', async () => {
     const user = userEvent.setup();

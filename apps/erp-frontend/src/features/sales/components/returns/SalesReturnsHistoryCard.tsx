@@ -9,6 +9,7 @@ import {
 } from '../../../../lib/api/pagination';
 import { hasPermission } from '../../../../lib/auth/permissions';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
+import { useHistoryBranchLabels } from '../../hooks/useSalesBranches';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
@@ -22,15 +23,11 @@ import { SalesReturnsTable } from './SalesReturnsTable';
 import { SettleRefundModal } from './SettleRefundModal';
 
 export interface SalesReturnsHistoryCardProps {
-  showBranchFilter: boolean;
-  effectiveBranchId: string;
   buildReturnDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
 }
 
 export function SalesReturnsHistoryCard({
-  showBranchFilter,
-  effectiveBranchId,
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
@@ -38,10 +35,7 @@ export function SalesReturnsHistoryCard({
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
-  const filters = useSalesReturnsHistoryFilters(
-    showBranchFilter,
-    effectiveBranchId
-  );
+  const filters = useSalesReturnsHistoryFilters();
 
   const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
   const returnsQuery = useSalesReturnsQuery(filters.queryParams);
@@ -49,6 +43,11 @@ export function SalesReturnsHistoryCard({
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
 
   const items = returnsQuery.data?.items ?? [];
+  const labels = useHistoryBranchLabels(
+    filters.branchLabelsById,
+    filters.directoryReady,
+    items
+  );
   const selected = settlingId
     ? items.find((item) => item.return_id === settlingId)
     : undefined;
@@ -76,7 +75,8 @@ export function SalesReturnsHistoryCard({
           description="Posted sales returns and cash refund status across authorized branches."
         />
         <SalesReturnsFilterBar
-          showBranchFilter={showBranchFilter}
+          showBranchFilter={filters.showBranchFilter}
+          allowAll={filters.all}
           branches={filters.branches}
           branchesLoading={filters.branchesLoading}
           branchId={filters.branchFilter}
@@ -94,7 +94,7 @@ export function SalesReturnsHistoryCard({
         />
         <SalesReturnsTable
           items={items}
-          branchLabelsById={filters.branchLabelsById}
+          branchLabelsById={labels}
           isPending={returnsQuery.isPending}
           showSkeleton={showSkeleton}
           isUpdating={isUpdating}

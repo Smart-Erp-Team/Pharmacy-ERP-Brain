@@ -1,52 +1,46 @@
 import { useMemo, useState } from 'react';
-import { DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import { useSalesHistoryPage } from './useSalesInvoicesFilters';
+import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
-import { useAllBranchesQuery } from '../../branches';
+import { useSalesBranches } from './useSalesBranches';
 import {
   resolveSalesDatePresetRange,
   type SalesDatePresetId,
 } from '../components/invoices/salesDatePresets';
 import { buildBranchLabelsMap } from '../components/returns/returnDisplay';
 
-export function useSalesReturnsHistoryFilters(
-  showBranchFilter: boolean,
-  effectiveBranchId: string
-) {
-  const [branchFilter, setBranchFilter] = useState('');
+export function useSalesReturnsHistoryFilters() {
+  const {
+    branches,
+    all,
+    showBranchFilter,
+    initialBranch,
+    resolveBranch,
+    branchesLoading,
+    directoryReady,
+  } = useSalesBranches();
+  const [branchFilter, setBranchFilter] = useState(all ? '' : initialBranch);
   const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [activeDatePreset, setActiveDatePreset] =
     useState<SalesDatePresetId>('ALL_TIME');
 
-  const scopedBranchId = showBranchFilter
-    ? branchFilter.trim()
-    : effectiveBranchId.trim();
-  const filterScopeKey = JSON.stringify([
+  const scopedBranchId = resolveBranch(branchFilter);
+  const { page, setPage } = useSalesHistoryPage([
     scopedBranchId,
     invoiceIdFilter.trim(),
     fromDate.trim(),
     toDate.trim(),
   ]);
-  const [paginationState, setPaginationState] = useState({
-    scopeKey: filterScopeKey,
-    page: 1,
-  });
-  const page =
-    paginationState.scopeKey === filterScopeKey ? paginationState.page : 1;
 
-  const branchesQuery = useAllBranchesQuery({}, { enabled: showBranchFilter });
-  const branches = useMemo(
-    () => branchesQuery.data ?? [],
-    [branchesQuery.data]
-  );
   const branchLabelsById = useMemo(
     () => buildBranchLabelsMap(branches),
     [branches]
   );
 
   const hasActiveFilters = Boolean(
-    (showBranchFilter && branchFilter.trim()) ||
+    (showBranchFilter && scopedBranchId !== (all ? '' : initialBranch)) ||
     invoiceIdFilter.trim() ||
     fromDate.trim() ||
     toDate.trim()
@@ -73,12 +67,12 @@ export function useSalesReturnsHistoryFilters(
   };
 
   const handleClearFilters = () => {
-    setBranchFilter('');
+    setBranchFilter(all ? '' : initialBranch);
     setInvoiceIdFilter('');
     setFromDate('');
     setToDate('');
     setActiveDatePreset('ALL_TIME');
-    setPaginationState({ scopeKey: filterScopeKey, page: 1 });
+    setPage(DEFAULT_PAGE);
   };
 
   const summaryParams: Pick<
@@ -91,7 +85,9 @@ export function useSalesReturnsHistoryFilters(
   };
 
   return {
-    branchFilter,
+    branchFilter: scopedBranchId,
+    showBranchFilter,
+    all,
     setBranchFilter,
     invoiceIdFilter,
     setInvoiceIdFilter,
@@ -102,10 +98,10 @@ export function useSalesReturnsHistoryFilters(
     activeDatePreset,
     applyDatePreset,
     page,
-    setPage: (nextPage: number) =>
-      setPaginationState({ scopeKey: filterScopeKey, page: nextPage }),
+    setPage,
     branches,
-    branchesLoading: branchesQuery.isPending,
+    branchesLoading,
+    directoryReady,
     branchLabelsById,
     hasActiveFilters,
     handleClearFilters,

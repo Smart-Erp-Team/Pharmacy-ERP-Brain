@@ -8,7 +8,7 @@ import { useCreateUserMutation } from '../hooks/useUsers';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
 import { applyCreateUserFormApiError } from '../schemas/userErrorMapper';
 import {
-  applyCreateUserAccessPatch,
+  applyUserAccessPatch,
   areBranchIdListsEqual,
   createUserFormSchema,
   DEFAULT_CREATE_USER_FORM_VALUES,
@@ -136,7 +136,7 @@ export function CreateUserFormModal({
         branchScopeError={errors.branch_scope?.message}
         branchIdsError={errors.branch_ids?.message}
         onAccessChange={(patch: UserAccessPatch) =>
-          applyCreateUserAccessPatch(
+          applyUserAccessPatch(
             form,
             patch,
             branchScope,

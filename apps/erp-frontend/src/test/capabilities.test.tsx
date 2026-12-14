@@ -96,32 +96,61 @@ describe('canonical capabilities API and query hook', () => {
     });
   });
 
-  it('wraps ContractValidationError into ApiClientError with INVALID_RESPONSE code', async () => {
+  it('accepts Stage 3 Cloud from the server', async () => {
+    const payload = {
+      stage: 3,
+      runtime_mode: 'Cloud',
+      supported_reads: [
+        'products',
+        'inventory',
+        'sales',
+        'orders',
+        'returns',
+        'suppliers',
+        'purchase-orders',
+      ],
+      supported_writes: [
+        'configuration.products',
+        'configuration.reorder-rules',
+        'purchase-orders.drafts',
+      ],
+    };
     server.use(
       http.get('*/api/v1/canonical/capabilities', () =>
-        HttpResponse.json({
-          stage: 3,
-          runtime_mode: 'Cloud',
-          supported_reads: [],
-          supported_writes: [],
-        })
+        HttpResponse.json(payload)
       )
     );
-
-    let caught: unknown = null;
-    try {
-      await fetchCanonicalCapabilities();
-    } catch (error: unknown) {
-      caught = error;
-    }
-
-    expect(caught).toBeInstanceOf(ApiClientError);
-    if (caught instanceof ApiClientError) {
-      expect(caught.code).toBe('INVALID_RESPONSE');
-      expect(caught.status).toBe(200);
-      expect(caught.message).toContain('/canonical/capabilities');
-    }
+    expect(await fetchCanonicalCapabilities()).toEqual(payload);
   });
+  it.each([4, '3'])(
+    'wraps invalid stage %j as INVALID_RESPONSE',
+    async (stage) => {
+      server.use(
+        http.get('*/api/v1/canonical/capabilities', () =>
+          HttpResponse.json({
+            stage,
+            runtime_mode: 'Cloud',
+            supported_reads: [],
+            supported_writes: [],
+          })
+        )
+      );
+
+      let caught: unknown = null;
+      try {
+        await fetchCanonicalCapabilities();
+      } catch (error: unknown) {
+        caught = error;
+      }
+
+      expect(caught).toBeInstanceOf(ApiClientError);
+      if (caught instanceof ApiClientError) {
+        expect(caught.code).toBe('INVALID_RESPONSE');
+        expect(caught.status).toBe(200);
+        expect(caught.message).toContain('/canonical/capabilities');
+      }
+    }
+  );
 
   it('useCapabilitiesQuery() returns normalized Stage 2 capabilities via TanStack Query', async () => {
     server.use(

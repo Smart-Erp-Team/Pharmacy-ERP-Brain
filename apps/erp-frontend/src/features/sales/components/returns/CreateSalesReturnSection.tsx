@@ -97,6 +97,15 @@ export function CreateSalesReturnSection({
               </div>
             </div>
           </Alert>
+        ) : invoiceQuery.data.branch_id !== activeBranchId ? (
+          <Alert
+            variant="warning"
+            title="Invoice belongs to a different branch"
+          >
+            <Button variant="secondary" onClick={onClearInvoice}>
+              Choose another invoice
+            </Button>
+          </Alert>
         ) : (
           <CreateSalesReturnForm
             key={invoiceQuery.data.invoice_id}

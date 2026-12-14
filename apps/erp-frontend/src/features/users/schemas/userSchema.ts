@@ -1,4 +1,4 @@
-import type { UseFormReturn } from 'react-hook-form';
+import type { SetValueConfig } from 'react-hook-form';
 import { z } from 'zod';
 import type {
   BranchScope,
@@ -69,8 +69,22 @@ export function areBranchIdListsEqual(
   return a.length === b.length && a.every((id, idx) => id === b[idx]);
 }
 
-export function applyCreateUserAccessPatch(
-  form: UseFormReturn<CreateUserFormValues>,
+export function applyUserAccessPatch(
+  form: {
+    setValue(
+      name: 'branch_ids',
+      value: string[],
+      options: SetValueConfig
+    ): void;
+    setValue(name: 'role', value: UserRole, options: SetValueConfig): void;
+    setValue(
+      name: 'branch_scope',
+      value: BranchScope,
+      options: SetValueConfig
+    ): void;
+    trigger(name: 'role' | 'branch_scope' | 'branch_ids'): Promise<boolean>;
+    clearErrors(name: 'branch_scope' | 'branch_ids'): void;
+  },
   patch: {
     role?: UserRole;
     branch_scope?: BranchScope;
@@ -232,14 +246,9 @@ export function userDtoToEditFormValues(user: User): EditUserFormValues {
 }
 
 export function toUserPatchPayload(
-  values: EditUserFormValues
-): UpdateUserRequest;
-export function toUserPatchPayload(
   values: EditUserFormValues,
-  original: User
-): UpdateUserRequest;
-export function toUserPatchPayload(
-  values: EditUserFormValues
+  _original?: User,
+  homeBranchId?: string
 ): UpdateUserRequest {
   return {
     role: values.role,
@@ -247,7 +256,7 @@ export function toUserPatchPayload(
     branch_ids:
       values.branch_scope === 'ALL'
         ? []
-        : normalizeBranchIds(values.branch_ids),
+        : ensureRequiredBranchId(values.branch_ids, homeBranchId),
     is_active: values.is_active,
   };
 }

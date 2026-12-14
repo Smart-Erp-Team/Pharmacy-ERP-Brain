@@ -2,7 +2,7 @@
  * Pharmacy ERP — Stage 2 POS Sales, Invoices & Returns Mock Seed + Runtime Context
  *
  * Provides:
- *  - Shared MSW capabilities (`stage: 1 | 2`, `runtime_mode: Cloud | BranchLocal`)
+ *  - Shared MSW capabilities (`stage: 1 | 2 | 3`, `runtime_mode: Cloud | BranchLocal`)
  *    and mock auth session context (Stage 1 backward-compatible defaults).
  *  - Coherent in-memory Stage 2 POS dataset linking existing Stage 1 branch,
  *    product, UOM, location, batch, and employee IDs across orders, invoices,
@@ -108,14 +108,18 @@ const STAGE1_CLOUD_READS = [
 ] as const;
 
 const STAGE2_CLOUD_READS = [
-  'canonical.products',
-  'canonical.inventory',
-  'canonical.sales',
-  'canonical.orders',
-  'canonical.returns',
+  'products',
+  'inventory',
+  'sales',
+  'orders',
+  'returns',
+] as const;
+const STAGE2_CLOUD_WRITES = [
+  'configuration.products',
+  'configuration.reorder-rules',
 ] as const;
 
-const CLOUD_WRITES = [
+const STAGE1_CLOUD_WRITES = [
   'canonical.configuration.products',
   'canonical.configuration.reorder_rules',
 ] as const;
@@ -141,14 +145,15 @@ function readSessionStorageItem(key: string): string | null {
   }
 }
 
-function writeSessionStorageItem(key: string, value: string): void {
+function writeSessionStorageItem(key: string, value: string): boolean {
   if (typeof sessionStorage === 'undefined') {
-    return;
+    return false;
   }
   try {
     sessionStorage.setItem(key, value);
+    return true;
   } catch {
-    // Ignore storage quota or restricted-environment errors in mock helpers.
+    return false;
   }
 }
 
@@ -163,20 +168,22 @@ function removeSessionStorageItem(key: string): void {
   }
 }
 
-function readEnvDefaultCapabilities(): {
+export function readEnvDefaultCapabilities(
+  envRecord: Record<string, unknown> = import.meta.env
+): {
   stage: ErpStage;
   runtime_mode: ErpRuntimeMode;
 } {
-  const envRecord: Record<string, unknown> = import.meta.env;
   const rawStage = envRecord.VITE_MSW_STAGE;
   const rawRuntime = envRecord.VITE_MSW_RUNTIME;
 
-  let stage: ErpStage = 1;
-  if (rawStage === 2 || rawStage === '2') {
-    stage = 2;
-  } else if (rawStage === 1 || rawStage === '1') {
-    stage = 1;
-  }
+  const stage = isErpStage(rawStage)
+    ? rawStage
+    : rawStage === '3'
+      ? 3
+      : rawStage === '2'
+        ? 2
+        : 1;
 
   let runtimeMode: ErpRuntimeMode = 'Cloud';
   if (isErpRuntimeMode(rawRuntime)) {
@@ -229,8 +236,19 @@ export function buildCapabilitiesDto(
     stage,
     runtime_mode: 'Cloud',
     supported_reads:
-      stage === 2 ? [...STAGE2_CLOUD_READS] : [...STAGE1_CLOUD_READS],
-    supported_writes: [...CLOUD_WRITES],
+      stage === 1
+        ? [...STAGE1_CLOUD_READS]
+        : [
+            ...STAGE2_CLOUD_READS,
+            ...(stage === 3 ? ['suppliers', 'purchase-orders'] : []),
+          ],
+    supported_writes:
+      stage === 1
+        ? [...STAGE1_CLOUD_WRITES]
+        : [
+            ...STAGE2_CLOUD_WRITES,
+            ...(stage === 3 ? ['purchase-orders.drafts'] : []),
+          ],
   };
 }
 
@@ -264,12 +282,16 @@ export function setMockCapabilities(
 ): CanonicalCapabilitiesDto {
   const defaults = readEnvDefaultCapabilities();
   const next = {
-    stage: override.stage ?? defaults.stage,
+    stage: isErpStage(override.stage) ? override.stage : defaults.stage,
     runtime_mode: override.runtime_mode ?? defaults.runtime_mode,
   };
-  memoryCapabilitiesOverride = next;
-  setMockRuntimeOverride(next.runtime_mode);
-  writeSessionStorageItem(CAPABILITIES_SESSION_KEY, JSON.stringify(next));
+  // Only retain a memory fallback if browser storage was unavailable.
+  const persisted = writeSessionStorageItem(
+    CAPABILITIES_SESSION_KEY,
+    JSON.stringify(next)
+  );
+  memoryCapabilitiesOverride = persisted ? null : next;
+  setMockRuntimeOverride(memoryCapabilitiesOverride?.runtime_mode ?? null);
   return buildCapabilitiesDto(next.stage, next.runtime_mode);
 }
 
@@ -341,15 +363,12 @@ export function resolveMockUserForCapabilities(
   capabilities: CanonicalCapabilitiesDto = getMockCapabilities()
 ): NormalizedCurrentUser {
   const runtimeMode = capabilities.runtime_mode;
-  const isBranchLocalDowngrade =
-    runtimeMode === 'BranchLocal' && baseUser.branch_scope === 'ALL';
-
-  const branchScope: BranchScope = isBranchLocalDowngrade
-    ? 'ASSIGNED'
-    : baseUser.branch_scope;
-  const branchIds = isBranchLocalDowngrade
-    ? [ENROLLED_BRANCH_ID]
-    : [...baseUser.branch_ids];
+  const local = runtimeMode === 'BranchLocal';
+  const branchScope: BranchScope = local ? 'ASSIGNED' : baseUser.branch_scope;
+  const branchIds =
+    baseUser.branch_scope === 'ALL' && local
+      ? [ENROLLED_BRANCH_ID]
+      : baseUser.branch_ids.filter((id) => !local || id === ENROLLED_BRANCH_ID);
 
   const scopes: PermissionScope[] = [
     ...getExpectedRolePermissions(baseUser.role, {

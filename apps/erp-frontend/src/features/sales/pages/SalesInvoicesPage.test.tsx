@@ -24,7 +24,11 @@ import {
   resetMockSales,
   setMockCapabilities,
 } from '../../../mocks/handlers';
-import { MOCK_BRANCH_IDS, MOCK_SALES_IDS } from '../../../mocks/salesSeed';
+import {
+  createInitialSalesDataset,
+  MOCK_BRANCH_IDS,
+  MOCK_SALES_IDS,
+} from '../../../mocks/salesSeed';
 import { useAuthStore } from '../../../stores/authStore';
 import type {
   NormalizedSalesInvoiceSummary,
@@ -131,6 +135,63 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
+  it('never falls back to all invoices when ASSIGNED loses its last branch', async () => {
+    setMockCapabilities({ stage: 3, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing user');
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => '/sales-invoices/' + id}
+        returnsPath="/sales-returns"
+      />
+    );
+    await screen.findByText('INV-MED-DT-0002');
+    act(() =>
+      useAuthStore.getState().syncCurrentUser({
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [],
+      })
+    );
+    expect(screen.queryByText('INV-MED-DT-0002')).toBeNull();
+    expect(screen.getByText('Access denied')).toBeTruthy();
+  });
+  it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 3, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing test user');
+    useAuthStore.setState({
+      currentUser: {
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        scopes: current.scopes.filter((scope) => scope !== 'sync:retry'),
+      },
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => '/sales-invoices/' + id}
+        returnsPath="/sales-returns"
+      />
+    );
+    expect(await screen.findByText('INV-MED-DT-0002')).toBeDefined();
+    const select = screen.getByLabelText('Branch');
+    await waitFor(() => expect(select).toHaveProperty('length', 2));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    expect(screen.queryByText('INV-MED-ALX-0001')).toBeNull();
+    await user.selectOptions(select, MOCK_BRANCH_IDS.ALEXANDRIA);
+    expect(await screen.findByText('INV-MED-ALX-0001')).toBeDefined();
+    expect(screen.queryByText('INV-MED-DT-0002')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+  });
   it('supports list filters (invoice_no, branch_id, payment_status, date range), clear filters, and empty/error retry states on Cloud', async () => {
     const user = userEvent.setup();
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
@@ -397,6 +458,73 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(catalogProductsFetched).toBe(false);
   });
 
+  it('hides cached invoice details and return actions if the authorized branch changes', async () => {
+    setMockCapabilities({ stage: 3, runtime_mode: 'BranchLocal' });
+    await signInAs('pharmacist');
+    renderInvoicesRoute(
+      <div />,
+      '/sales-invoices/' + MOCK_SALES_IDS.INVOICE_DT_PAID
+    );
+    await screen.findByRole('link', { name: 'Create Return' });
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing user');
+    act(() =>
+      useAuthStore.setState({
+        currentUser: { ...current, branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA] },
+        activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      })
+    );
+    expect(screen.queryByRole('link', { name: 'Create Return' })).toBeNull();
+    expect(screen.queryByText(/INV-MED-DT-0002/)).toBeNull();
+    expect(screen.getByText('Access denied')).toBeTruthy();
+  });
+  it('resolves a historical invoice from an inactive branch without making that branch selectable for sales', async () => {
+    setMockCapabilities({ stage: 3, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+    const invoice = createInitialSalesDataset().invoices.find(
+      (x) => x.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+    );
+    if (!invoice) throw new Error('Missing invoice');
+    const calls: string[] = [];
+    server.use(
+      http.get('*/api/v1/sales-invoices/:id', () =>
+        HttpResponse.json({ ...invoice, branch_id: MOCK_BRANCH_IDS.GIZA })
+      ),
+      http.get('*/api/v1/branches', ({ request }) => {
+        calls.push(
+          new URL(request.url).searchParams.get('include_inactive') ?? 'false'
+        );
+      })
+    );
+    renderInvoicesRoute(<div />, '/sales-invoices/' + invoice.invoice_id);
+    expect(
+      (await screen.findAllByText(/MED-GZ — MedCare - Giza Storage/)).length
+    ).toBeGreaterThan(0);
+    expect(calls).toEqual(['false', 'true']);
+  });
+  it('loads a cold Stage 3 ASSIGNED invoice link without a shell, labels its branch once and leaves historical eligibility to the server', async () => {
+    setMockCapabilities({ stage: 3, runtime_mode: 'BranchLocal' });
+    await signInAs('pharmacist');
+    const requests: string[] = [];
+    server.use(
+      http.get('*/api/v1/branches', ({ request }) => {
+        requests.push(request.url);
+      })
+    );
+    renderInvoicesRoute(
+      <div />,
+      '/sales-invoices/' + MOCK_SALES_IDS.INVOICE_DT_EXPIRED_WINDOW
+    );
+    expect(
+      await screen.findByText('Outside 14-day return window')
+    ).toBeTruthy();
+    expect(
+      (await screen.findAllByText(/MED-DT — MedCare - Downtown Flagship/))
+        .length
+    ).toBeGreaterThan(0);
+    expect(requests).toHaveLength(1);
+    expect(screen.getByRole('link', { name: 'Create Return' })).toBeTruthy();
+  });
   it('shows Create Return link on BranchLocal with return:write and hides it on Cloud or without return:write', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     await signInAs('pharmacist');

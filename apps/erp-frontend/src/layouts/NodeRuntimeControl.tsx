@@ -19,6 +19,7 @@ export function NodeRuntimeControl() {
   const auth = useAuth();
   const { activeNode, switchNode, runtime, hasAnyRole } = auth;
   const capabilitiesQuery = useCapabilitiesQuery();
+  const stage = capabilitiesQuery.data?.stage ?? 0;
   const isLocal = activeNode === 'branchLocal';
   const statusQuery = useLocalNodeStatusQuery({
     enabled: isLocal,
@@ -73,11 +74,9 @@ export function NodeRuntimeControl() {
           <Badge variant="neutral" dot>
             {runtime === null ? 'Runtime unavailable' : 'Cloud Hub'}
           </Badge>
-          {capabilitiesQuery.data?.stage === 2 ? (
-            <Badge variant="info">Stage 2</Badge>
-          ) : null}
         </>
       )}
+      {stage >= 2 && <Badge variant="info">Stage {stage}</Badge>}
       {authorizedBranch && hasAnyRole(['Admin', 'Pharmacist']) ? (
         <Button
           variant="secondary"

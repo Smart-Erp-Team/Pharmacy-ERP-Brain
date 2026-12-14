@@ -1,3 +1,7 @@
+import {
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../../hooks/useSalesBranches';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -5,6 +9,7 @@ import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesReturnDetail } from '../../../../types/api';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
+  buildBranchLabelsMap,
   formatCurrencyAmount,
   formatDateTime,
   getRefundStatusBadgeVariant,
@@ -26,6 +31,12 @@ export function SalesReturnHeaderCard({
   isBranchLocal = false,
   onSettleRefund,
 }: SalesReturnHeaderCardProps) {
+  const { branches, directoryReady } = useSalesBranches();
+  const labels = useHistoryBranchLabels(
+    buildBranchLabelsMap(branches),
+    directoryReady,
+    [detail]
+  );
   const approverDisplay =
     detail.approved_by_employee_name ??
     detail.approved_by_employee_id ??
@@ -124,10 +135,10 @@ export function SalesReturnHeaderCard({
 
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
-            Branch ID
+            Branch
           </dt>
           <dd className="text-body-sm text-text-secondary font-mono">
-            {detail.branch_id}
+            {labels.get(detail.branch_id) ?? detail.branch_id}
           </dd>
         </div>
       </dl>

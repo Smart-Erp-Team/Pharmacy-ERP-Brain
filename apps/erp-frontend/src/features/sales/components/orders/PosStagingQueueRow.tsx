@@ -11,16 +11,25 @@ import {
   type PosStagingQueueActions,
 } from '../../hooks/usePosStagingQueue';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
-
 export interface PosStagingQueueRowProps {
   item: PosStagedQueueItem;
+  businessDate: string;
   currencyCode?: string;
   actions: PosStagingQueueActions;
   onCommitRow: (queueItemId: string, line: PickedCatalogLineInput) => void;
 }
-
 export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
   const row = useStagingRowController(props);
+  const expiry = props.item.scanMetadata?.expiresOn;
+  const expired = expiry && expiry <= props.businessDate;
+  const badge = row.scanBadge && (
+    <span role={expired ? 'alert' : undefined}>
+      <Badge className="wrap-anywhere" variant={expired ? 'danger' : 'info'}>
+        {expired ? 'Expired pack — do not dispense · ' : ''}
+        {row.scanBadge}
+      </Badge>
+    </span>
+  );
   const removeBtn = (
     <Button
       variant="ghost"
@@ -30,28 +39,22 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
       <X className="h-4 w-4" aria-hidden="true" />
     </Button>
   );
-
   if (row.isPending) {
     return (
-      <li className="border-border bg-surface rounded-md border p-3">
-        {row.showSkeleton ? (
-          <div
-            role="status"
-            aria-busy="true"
-            aria-label="Loading product units"
-          >
+      <li className="border-border bg-surface min-h-14 rounded-md border p-3">
+        {badge}
+        {row.showSkeleton && (
+          <div role="status" aria-label="Loading product units">
             <Skeleton className="h-9 w-full" />
           </div>
-        ) : (
-          <div aria-busy="true" className="min-h-14" />
         )}
       </li>
     );
   }
-
   if (row.alert) {
     return (
       <li className="border-border bg-surface rounded-md border p-3">
+        {badge}
         <Alert variant={row.alert.variant} title={row.alert.title}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{row.alert.message}</span>
@@ -68,18 +71,15 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
       </li>
     );
   }
-
   return (
     <li className="border-border bg-surface flex flex-col gap-2.5 rounded-md border p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="flex flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body text-text font-semibold">
               {row.product.name}
             </span>
-            {row.scanBadge ? (
-              <Badge variant="info">{row.scanBadge}</Badge>
-            ) : null}
+            {badge}
           </div>
           <span className="text-caption text-text-muted">
             SKU: {row.product.sku}

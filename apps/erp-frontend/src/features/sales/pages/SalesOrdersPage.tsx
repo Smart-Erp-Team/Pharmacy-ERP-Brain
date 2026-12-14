@@ -4,12 +4,8 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Tabs } from '../../../components/ui/Tabs';
-import { useAuth } from '../../../hooks/useAuth';
-import {
-  canReadSales,
-  canWriteSalesOrders,
-} from '../../../lib/auth/permissions';
-import { useAllBranchesQuery } from '../../branches';
+import { canWriteSalesOrders } from '../../../lib/auth/permissions';
+import { useSalesBranches } from '../hooks/useSalesBranches';
 import { OrdersHistoryPanel } from '../components/orders/OrdersHistoryPanel';
 import { PosCartPanel } from '../components/orders/PosCartPanel';
 import { buildBranchLookup } from '../schemas/salesOrderSchema';
@@ -26,34 +22,19 @@ const NEW_DRAFT_TAB = 'New Draft / POS Cart';
 export function SalesOrdersPage({
   buildOrderDetailPath,
 }: SalesOrdersPageProps) {
-  const {
-    currentUser,
-    activeBranchId,
-    runtime,
-    scopes,
-    branchScope,
-    branchIds,
-  } = useAuth();
   const [selectedTab, setSelectedTab] = useState<string>(HISTORY_TAB);
 
-  const canRead = canReadSales(scopes);
+  const {
+    access: { currentUser, runtime, scopes, canRead },
+    branches,
+    showBranchFilter,
+    initialBranch: historyInitialBranchId,
+    all,
+  } = useSalesBranches();
   const canWrite = canWriteSalesOrders(runtime, scopes);
-  const branchesQuery = useAllBranchesQuery(
-    { include_inactive: false },
-    { enabled: canRead }
-  );
-
-  const branchLookup = useMemo(
-    () => buildBranchLookup(branchesQuery.data ?? []),
-    [branchesQuery.data]
-  );
-
-  const showBranchFilter = branchScope === 'ALL';
-  const historyInitialBranchId = showBranchFilter
-    ? (activeBranchId ?? '')
-    : (activeBranchId ?? branchIds[0] ?? '');
+  const branchLookup = useMemo(() => buildBranchLookup(branches), [branches]);
   const posBranchId =
-    activeBranchId ?? branchIds[0] ?? branchLookup.active[0]?.branch_id ?? '';
+    historyInitialBranchId || branchLookup.active[0]?.branch_id || '';
   const posBranchLabel = posBranchId
     ? (branchLookup.nameById.get(posBranchId) ??
       `Branch ${posBranchId.slice(0, 8)}`)
@@ -119,10 +100,16 @@ export function SalesOrdersPage({
         />
       ) : (
         <OrdersHistoryPanel
-          key={historyInitialBranchId || 'all-branches'}
+          key={JSON.stringify([
+            historyInitialBranchId,
+            all,
+            currentUser?.branch_ids,
+          ])}
           initialBranchId={historyInitialBranchId}
           showBranchFilter={showBranchFilter}
-          branchOptions={branchLookup.filterOptions}
+          branchOptions={branchLookup.filterOptions.filter(
+            (option) => all || option.value
+          )}
           branchNameById={branchLookup.nameById}
           buildOrderDetailPath={buildOrderDetailPath}
           onStartNewDraft={

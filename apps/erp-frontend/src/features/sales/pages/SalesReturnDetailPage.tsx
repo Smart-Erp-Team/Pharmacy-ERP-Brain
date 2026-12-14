@@ -1,3 +1,4 @@
+import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -6,8 +7,6 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { useAuth } from '../../../hooks/useAuth';
-import { canReadSales } from '../../../lib/auth/permissions';
 import { getReturnStatusBadgeVariant } from '../components/returns/returnDisplay';
 import { SalesReturnHeaderCard } from '../components/returns/SalesReturnHeaderCard';
 import { SalesReturnLinesTable } from '../components/returns/SalesReturnLinesTable';
@@ -32,17 +31,15 @@ export function SalesReturnDetailPage({
   buildInvoiceDetailPath,
 }: SalesReturnDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes, canAccessBranch } = useAuth();
+  const { runtime, scopes, canAccessBranch, canRead } = useSalesAccess();
   const [settlingId, setSettlingId] = useState<string | null>(null);
-  const canRead = canReadSales(scopes);
   const normalizedId = id?.trim() ?? '';
-  const returnQuery = useSalesReturnQuery(normalizedId || undefined, {
-    enabled: canRead && Boolean(normalizedId),
-  });
-  const detail = returnQuery.data;
+  const returnQuery = useSalesReturnQuery(normalizedId, { enabled: canRead });
+  const data = returnQuery.data;
+  const detail =
+    canRead && data && canAccessBranch(data.branch_id) ? data : undefined;
   const showSettleRefund =
     !!detail &&
-    canAccessBranch(detail.branch_id) &&
     canShowSettleRefundAction(detail.status, detail.refund_status, scopes);
   const local = runtime === 'BranchLocal';
   const settleOpen = settlingId === normalizedId && local && showSettleRefund;
@@ -82,9 +79,9 @@ export function SalesReturnDetailPage({
           </Link>
         }
       />
-      {!canRead ? (
+      {!canRead || (returnQuery.data && !detail) ? (
         <Alert variant="warning" title="Access restricted">
-          Viewing sales return details requires the sales:read permission scope.
+          You do not have permission to view this sales return.
         </Alert>
       ) : !normalizedId ? (
         <Alert variant="danger" title="Missing sales return ID">

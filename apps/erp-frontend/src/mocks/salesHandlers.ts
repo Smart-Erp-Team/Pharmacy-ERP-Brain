@@ -1,3 +1,4 @@
+import { RETURN_WINDOW_DAYS } from '../lib/api/salesDateRange';
 /**
  * Pharmacy ERP — Stage 2 POS Sales Orders, Invoices & Returns MSW Handlers
  *
@@ -106,7 +107,7 @@ import {
 
 const MAX_ORDER_LINES = 200;
 const MAX_RETURN_LINES = 200;
-const RETURN_WINDOW_DAYS = 14;
+
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -2493,7 +2494,7 @@ export const salesHandlers = [
     if (daysElapsed > RETURN_WINDOW_DAYS) {
       details.push({
         field: 'invoice_id',
-        issue: `Invoice is outside the ${RETURN_WINDOW_DAYS}-day return window.`,
+        issue: `Sales return window of ${RETURN_WINDOW_DAYS} days has expired.`,
       });
     }
 

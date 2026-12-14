@@ -123,6 +123,51 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesOrdersPage & SalesOrderDetailPage', () => {
+  it('drops cached order data when its branch is removed from a refreshed session', async () => {
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await screen.findByRole('heading', { name: /POS-MED-DT-0003/ });
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing user');
+    act(() =>
+      useAuthStore.getState().syncCurrentUser({
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA],
+      })
+    );
+    expect(screen.queryByText(/POS-MED-DT-0003/)).toBeNull();
+    expect(
+      within(screen.getByRole('status')).getByText('Access denied')
+    ).toBeTruthy();
+  });
+  it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', MOCK_BRANCH_IDS.DOWNTOWN);
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing test user');
+    useAuthStore.setState({
+      currentUser: {
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        scopes: current.scopes.filter((scope) => scope !== 'sync:retry'),
+      },
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    renderSalesRoutes();
+    expect(await screen.findByText('POS-MED-DT-0003')).toBeDefined();
+    const select = screen.getByLabelText('Branch');
+    await waitFor(() => expect(select).toHaveProperty('length', 2));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    expect(screen.queryByText('POS-MED-ALX-0001')).toBeNull();
+    await user.selectOptions(select, MOCK_BRANCH_IDS.ALEXANDRIA);
+    expect(await screen.findByText('POS-MED-ALX-0001')).toBeDefined();
+    expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+  });
   it('enforces Cloud read-only mode, grants BranchLocal Pharmacist POS write controls, and shows read-only notice when sales:write is missing', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
@@ -1147,7 +1192,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Always-on GS1 DataMatrix burst scan (< 50ms + Enter) enqueues Panadol with GS1 badge & BOX UOM
     const panadolGs1 =
-      ']C117280200010622100100002610MEDCARE-PAN-01\u001D21SN-LEAP';
+      ']c117280200010622100100002610MEDCARE-PAN-01\u001D21SN-LEAP';
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       act(() => {
@@ -1178,7 +1223,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await screen.findByText(/GS1 · Lot MEDCARE-PAN-01 · Exp 2027-03-31/i)
     ).toBeTruthy();
     expect(resolvedQueries[0]).toEqual({
-      code: panadolGs1,
+      code: panadolGs1.replace(']c1', ']C1'),
       branchId: MOCK_BRANCH_IDS.DOWNTOWN,
     });
     expect(searchInput instanceof HTMLInputElement && searchInput.value).toBe(

@@ -1,3 +1,4 @@
+import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -5,11 +6,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { useAuth } from '../../../hooks/useAuth';
-import {
-  canCreateSalesReturn,
-  canReadSales,
-} from '../../../lib/auth/permissions';
+import { canCreateSalesReturn } from '../../../lib/auth/permissions';
 import { CreateSalesReturnSection } from '../components/returns/CreateSalesReturnSection';
 import { SalesReturnsHistoryCard } from '../components/returns/SalesReturnsHistoryCard';
 
@@ -26,17 +23,19 @@ export function SalesReturnsPage({
   invoicesPath,
   buildInvoiceDetailPath,
 }: SalesReturnsPageProps) {
-  const { runtime, scopes, branchScope, activeBranchId, branchIds } = useAuth();
+  const {
+    runtime,
+    scopes,
+    initialBranch: effectiveBranchId,
+    canRead,
+  } = useSalesAccess();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [manualCreateOpen, setManualCreateOpen] = useState(false);
 
-  const canRead = canReadSales(scopes);
   const canCreate = canCreateSalesReturn(runtime, scopes);
   const urlInvoiceId = searchParams.get('invoiceId')?.trim() ?? '';
   const isCreateOpen = canCreate && (Boolean(urlInvoiceId) || manualCreateOpen);
-  const effectiveBranchId = activeBranchId ?? branchIds[0] ?? '';
-  const showBranchFilter = branchScope === 'ALL';
 
   const handleSelectInvoice = (invoiceId: string) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -122,8 +121,7 @@ export function SalesReturnsPage({
       ) : null}
 
       <SalesReturnsHistoryCard
-        showBranchFilter={showBranchFilter}
-        effectiveBranchId={effectiveBranchId}
+        key={effectiveBranchId}
         buildReturnDetailPath={buildReturnDetailPath}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
       />

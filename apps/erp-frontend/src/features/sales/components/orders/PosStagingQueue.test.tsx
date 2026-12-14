@@ -36,6 +36,7 @@ import { loginMockSalesUser } from '../../../../test/loginMockSalesUser';
 import { renderWithProviders } from '../../../../test/renderWithProviders';
 import {
   isBarcodeLikeQuery,
+  normalizeScanCode,
   mergeStagedCatalogLines,
   type PosStagedQueueItem,
   type PosStagingQueueActions,
@@ -273,6 +274,122 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
     ).toBeNull();
   });
 
+  it.each([
+    [']D2', ']d2'],
+    [']d2', ']d2'],
+    [']c1', ']C1'],
+    [']C1', ']C1'],
+    [']e0', ']E0'],
+    [']E0', ']E0'],
+    [']q3', ']Q3'],
+    [']Q3', ']Q3'],
+  ])(
+    'canonicalizes only %s, keeping FNC1 and mixed case data',
+    (input, prefix) => {
+      const body = '010622100100001910aBc\u001D21Q3d2';
+      expect(isBarcodeLikeQuery(input + body)).toBe(true);
+      expect(normalizeScanCode(input + body)).toBe(prefix + body);
+      expect(normalizeScanCode('Medicine ]d2')).toBe('Medicine ]d2');
+    }
+  );
+  it.each([
+    ['261213', true],
+    ['261214', true],
+    ['261215', false],
+  ] as const)(
+    'checks pack expiry %s at Cairo midnight and preserves the earliest expiry',
+    async (expiry, expired) => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-13T22:00:00Z'));
+      try {
+        const user = userEvent.setup();
+        setMockCapabilities({ stage: 3, runtime_mode: 'BranchLocal' });
+        const currentUser = await loginMockSalesUser(
+          CASHIER_MOCK_USER.username
+        );
+        useAuthStore.setState({
+          currentUser,
+          activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+          isAuthenticated: true,
+          isInitializing: false,
+        });
+        const codes: string[] = [];
+        server.use(
+          http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+            codes.push(new URL(request.url).searchParams.get('code') ?? '');
+          })
+        );
+        renderWithProviders(<CatalogProductPicker onAddLine={vi.fn()} />);
+        const input = await screen.findByLabelText(/Search catalog/i);
+        const body =
+          '010622100100001917' + expiry + '10MEDCARE-LOT-2601\u001D21sEr';
+        await user.click(input);
+        await user.paste(']q3' + body);
+        await user.keyboard('{Enter}');
+        const badge = await screen.findByText(/Exp 2026-12-/);
+        expect(codes).toEqual([']Q3' + body]);
+        expect(badge.textContent?.includes('Expired pack')).toBe(expired);
+        await user.paste(']e0' + body.replace(expiry, '271201'));
+        await user.keyboard('{Enter}');
+        await waitFor(() =>
+          expect(
+            screen.getByLabelText(/^Quantity for Augmentin/i)
+          ).toHaveProperty('value', '2')
+        );
+        expect(codes).toEqual([
+          ']Q3' + body,
+          ']E0' + body.replace(expiry, '271201'),
+        ]);
+        expect(
+          screen.getByText(/Exp 2026-12-/).textContent?.includes('Expired pack')
+        ).toBe(expired);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+  it('keeps the expired pack warning visible without a sellable unit', () => {
+    const product = getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
+    renderWithProviders(
+      <PosStagingQueue
+        actions={createNoopActions()}
+        onAddLine={vi.fn()}
+        items={[
+          {
+            product,
+            queueItemId: 'unavailable',
+            selectedUomId: '',
+            sellableUoms: [],
+            quantity: 1,
+            quantityInput: '1',
+            scanMetadata: {
+              format: 'GS1_DATAMATRIX',
+              batchNumber: 'badLot',
+              expiresOn: '2020-01-01',
+            },
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText('No sellable units available')).toBeTruthy();
+    expect(screen.getByText(/Expired pack.*Exp 2020-01-01/)).toBeTruthy();
+  });
+
+  it('keeps a fast text query in the focused catalog field out of the scanner', async () => {
+    const user = userEvent.setup();
+    const codes: string[] = [];
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        codes.push(request.url);
+      })
+    );
+    renderWithProviders(<CatalogProductPicker onAddLine={vi.fn()} />);
+    const input = screen.getByLabelText('Search catalog');
+    await user.type(input, 'Augmentin{Enter}');
+    expect(input).toHaveProperty('value', 'Augmentin');
+    expect(codes).toEqual([]);
+  });
+
   it('resolves manual Enter barcode inputs while flushing regular text searches, and handles unmatched Enter barcodes with warning toast', async () => {
     const user = userEvent.setup();
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
@@ -292,7 +409,12 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
     expect(isBarcodeLikeQuery('Panadol')).toBe(false);
 
     const resolvedCodes: string[] = [];
+    const searches: string[] = [];
     server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const search = new URL(request.url).searchParams.get('search');
+        if (search) searches.push(search);
+      }),
       http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
         resolvedCodes.push(new URL(request.url).searchParams.get('code') ?? '');
         return undefined;
@@ -304,6 +426,9 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
 
     // Manual Enter with 13-digit EAN barcode resolves and stages Augmentin
     await user.type(searchInput, '6221001000019');
+    // Numeric SKU suggestions still work before explicit barcode resolution.
+    await waitFor(() => expect(searches).toContain('6221001000019'));
+    expect(resolvedCodes).toEqual([]);
     await user.keyboard('{Enter}');
 
     await waitFor(() => {

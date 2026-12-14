@@ -57,7 +57,14 @@ export function OrdersHistoryPanel({
     toDate !== '';
 
   const handleClearFilters = () => {
-    setBranchId(showBranchFilter ? '' : initialBranchId);
+    setBranchId(
+      showBranchFilter &&
+        branchOptions.some(
+          (option) => typeof option !== 'string' && !option.value
+        )
+        ? ''
+        : initialBranchId
+    );
     setStatus('ALL');
     setFromDate('');
     setToDate('');

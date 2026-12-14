@@ -1,12 +1,11 @@
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
-import { useAuth } from '../../../hooks/useAuth';
+import { canCreateSalesReturn } from '../../../lib/auth/permissions';
 import {
-  canCreateSalesReturn,
-  canReadSales,
-} from '../../../lib/auth/permissions';
-import { useAllBranchesQuery } from '../../branches';
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../hooks/useSalesBranches';
 import { SalesInvoiceDetailHeader } from '../components/invoices/SalesInvoiceDetailHeader';
 import { SalesInvoiceDetailSkeleton } from '../components/invoices/SalesInvoiceDetailSkeleton';
 import { SalesInvoiceErrorState } from '../components/invoices/SalesInvoiceErrorState';
@@ -32,26 +31,30 @@ export function SalesInvoiceDetailPage({
   buildOrderDetailPath,
 }: SalesInvoiceDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes, branchScope } = useAuth();
-  const canRead = canReadSales(scopes);
+  const {
+    branches,
+    directoryReady,
+    access: { runtime, scopes, canAccessBranch, initialBranch, canRead },
+  } = useSalesBranches();
   const canCreateReturn = canCreateSalesReturn(runtime, scopes);
 
   const invoiceQuery = useSalesInvoiceQuery(id, { enabled: canRead });
-  const branchesQuery = useAllBranchesQuery(
-    { include_inactive: false },
-    { enabled: canRead && branchScope === 'ALL' }
-  );
 
-  const branchNameById = useMemo(
-    () => buildBranchLabelMap(branchesQuery.data ?? []),
-    [branchesQuery.data]
-  );
+  const activeLabels = useMemo(() => buildBranchLabelMap(branches), [branches]);
 
-  if (!canRead) {
+  const branchNameById = useHistoryBranchLabels(
+    activeLabels,
+    directoryReady,
+    invoiceQuery.data ? [invoiceQuery.data] : undefined
+  );
+  if (
+    !canRead ||
+    (invoiceQuery.data && !canAccessBranch(invoiceQuery.data.branch_id))
+  ) {
     return (
       <div className="flex flex-col gap-4">
         <Alert variant="danger" title="Access denied">
-          You do not have permission to view sales invoices.
+          You do not have permission to view this invoice.
         </Alert>
         <div>
           <Link
@@ -84,9 +87,10 @@ export function SalesInvoiceDetailPage({
   const invoice = invoiceQuery.data;
   const branchLabel = resolveBranchLabel(invoice.branch_id, branchNameById);
   const orderDetailPath = buildOrderDetailPath(invoice.sales_order_id);
-  const createReturnPath = canCreateReturn
-    ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`
-    : null;
+  const createReturnPath =
+    canCreateReturn && invoice.branch_id === initialBranch
+      ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`
+      : null;
 
   return (
     <div className="flex flex-col gap-6">

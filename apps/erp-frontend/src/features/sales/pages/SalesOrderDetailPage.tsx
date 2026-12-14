@@ -1,11 +1,8 @@
+import { useSalesAccess } from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { useAuth } from '../../../hooks/useAuth';
-import {
-  canReadSales,
-  canWriteSalesOrders,
-} from '../../../lib/auth/permissions';
+import { canWriteSalesOrders } from '../../../lib/auth/permissions';
 import { useAllBranchesQuery } from '../../branches';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
@@ -24,9 +21,9 @@ export function SalesOrderDetailPage({
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes } = useAuth();
+  const { runtime, scopes, canRead, canAccessBranch, initialBranch } =
+    useSalesAccess();
 
-  const canRead = canReadSales(scopes);
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const orderQuery = useSalesOrderQuery(id, { enabled: canRead });
   const branchesQuery = useAllBranchesQuery(
@@ -34,7 +31,10 @@ export function SalesOrderDetailPage({
     { enabled: canRead }
   );
 
-  if (!canRead) {
+  if (
+    !canRead ||
+    (orderQuery.data && !canAccessBranch(orderQuery.data.branch_id))
+  ) {
     return <OrderDetailStateView mode="denied" ordersPath={ordersPath} />;
   }
   if (!id) {
@@ -82,7 +82,7 @@ export function SalesOrderDetailPage({
         order={order}
         branchLabel={branchLabel}
         runtime={runtime}
-        canWrite={canWrite}
+        canWrite={canWrite && order.branch_id === initialBranch}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onRefetchOrder={() => void orderQuery.refetch()}
       />

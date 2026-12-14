@@ -50,6 +50,10 @@ import {
   setMockSalesStock,
 } from './salesHandlers';
 import {
+  resolveMockUserForCapabilities,
+  buildCapabilitiesDto,
+  readEnvDefaultCapabilities,
+  getMockCapabilities,
   MOCK_BATCH_IDS,
   MOCK_BRANCH_IDS,
   MOCK_LOCATION_IDS,
@@ -175,16 +179,10 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
     expect(normalizeCanonicalCapabilities(await res.json())).toEqual({
       stage: 2,
       runtime_mode: 'Cloud',
-      supported_reads: [
-        'canonical.products',
-        'canonical.inventory',
-        'canonical.sales',
-        'canonical.orders',
-        'canonical.returns',
-      ],
+      supported_reads: ['products', 'inventory', 'sales', 'orders', 'returns'],
       supported_writes: [
-        'canonical.configuration.products',
-        'canonical.configuration.reorder_rules',
+        'configuration.products',
+        'configuration.reorder-rules',
       ],
     });
 
@@ -218,6 +216,129 @@ describe('MSW /canonical/capabilities & Stage 1/2 Auth Parity', () => {
     });
   });
 
+  it('restricts multi-branch ASSIGNED grants to the enrolled branch on BranchLocal', () => {
+    const base = {
+      ...CASHIER_MOCK_USER,
+      branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA, MOCK_BRANCH_IDS.DOWNTOWN],
+    };
+    for (const stage of [2, 3] as const) {
+      expect(
+        resolveMockUserForCapabilities(
+          base,
+          buildCapabilitiesDto(stage, 'Cloud')
+        ).branch_ids
+      ).toEqual(base.branch_ids);
+      expect(
+        resolveMockUserForCapabilities(
+          base,
+          buildCapabilitiesDto(stage, 'BranchLocal')
+        ).branch_ids
+      ).toEqual([MOCK_BRANCH_IDS.DOWNTOWN]);
+    }
+  });
+  it('accepts numeric and text env stage 3 and prioritizes session overrides until reset', () => {
+    for (const input of [3, '3'])
+      expect(readEnvDefaultCapabilities({ VITE_MSW_STAGE: input }).stage).toBe(
+        3
+      );
+    for (const input of [4, '4', '03', 'bad', null])
+      expect(readEnvDefaultCapabilities({ VITE_MSW_STAGE: input }).stage).toBe(
+        1
+      );
+    vi.stubEnv('VITE_MSW_STAGE', '3');
+    try {
+      expect(getMockCapabilities().stage).toBe(3);
+      setMockCapabilities({ stage: 2 });
+      expect(getMockCapabilities().stage).toBe(2);
+      sessionStorage.setItem(
+        CAPABILITIES_SESSION_KEY,
+        JSON.stringify({ stage: 1 })
+      );
+      expect(getMockCapabilities().stage).toBe(1);
+      sessionStorage.removeItem(CAPABILITIES_SESSION_KEY);
+      expect(getMockCapabilities().stage).toBe(3);
+      setMockCapabilities({ stage: 1 });
+      resetMockCapabilities();
+      expect(getMockCapabilities().stage).toBe(3);
+      vi.stubEnv('VITE_MSW_STAGE', '2');
+      for (const stage of ['3', 4]) {
+        sessionStorage.setItem(
+          CAPABILITIES_SESSION_KEY,
+          JSON.stringify({ stage })
+        );
+        expect(getMockCapabilities().stage).toBe(2);
+      }
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+  it.each(['Cloud', 'BranchLocal'] as const)(
+    'returns Stage 3 capabilities and preserves operational scopes after refresh on %s',
+    async (runtime_mode) => {
+      setMockCapabilities({ stage: 3, runtime_mode });
+      const cloud = runtime_mode === 'Cloud';
+      expect(
+        normalizeCanonicalCapabilities(
+          await (await apiFetch('/canonical/capabilities')).json()
+        )
+      ).toEqual({
+        stage: 3,
+        runtime_mode,
+        supported_reads: cloud
+          ? [
+              'products',
+              'inventory',
+              'sales',
+              'orders',
+              'returns',
+              'suppliers',
+              'purchase-orders',
+            ]
+          : [],
+        supported_writes: cloud
+          ? [
+              'configuration.products',
+              'configuration.reorder-rules',
+              'purchase-orders.drafts',
+            ]
+          : [],
+      });
+      for (const username of [
+        'admin@medcare.test',
+        'sarah.pharm@medcare.test',
+        'cashier',
+      ]) {
+        const { user, refreshToken } = await loginAs(username);
+        expect(user.scopes).toEqual(
+          expect.arrayContaining([
+            'sales:read',
+            'sales:write',
+            'return:read',
+            'return:write',
+          ])
+        );
+        expect(user.scopes.includes('sync:retry')).toBe(
+          cloud && user.role === 'Admin'
+        );
+        expect(user.scopes.includes('purchasing:read')).toBe(
+          user.role !== 'Cashier'
+        );
+        expect(user.scopes.includes('purchasing:write')).toBe(
+          user.role !== 'Cashier'
+        );
+        expect(user.scopes.includes('purchasing:admin')).toBe(
+          user.role === 'Admin'
+        );
+        const res = await apiFetch('/auth/refresh', {
+          method: 'POST',
+          body: { refresh_token: refreshToken },
+        });
+        expect(
+          normalizeLoginResponse(await res.json(), '/auth/refresh').user
+        ).toEqual(user);
+      }
+    }
+  );
   it('supports Cashier login and emits Stage 1 vs Stage 2 scopes and runtime_mode across all 3 roles', async () => {
     // Stage 1 Cloud parity
     const stage1Admin = await loginAs('admin@medcare.test');

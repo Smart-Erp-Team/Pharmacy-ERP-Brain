@@ -76,16 +76,24 @@ export function formatScanBadgeLabel(meta: PosScanMetadata): string {
   return parts.join(' · ');
 }
 
+const GS1_PREFIX = /^\](?:d2|c1|e0|q3)/i;
+export function normalizeScanCode(value: string): string {
+  return value
+    .trim()
+    .replace(GS1_PREFIX, (prefix) =>
+      prefix.toLowerCase() === ']d2' ? ']d2' : prefix.toUpperCase()
+    );
+}
+
 export function isBarcodeLikeQuery(value: string): boolean {
   const trimmed = value.trim();
   if (!trimmed) {
     return false;
   }
   return (
-    trimmed.startsWith(']d2') ||
-    trimmed.startsWith(']C1') ||
-    trimmed.startsWith(']e0') ||
+    GS1_PREFIX.test(trimmed) ||
     trimmed.startsWith('(01)') ||
+    trimmed.includes('\u001D') ||
     /^\d{8,}$/.test(trimmed)
   );
 }
@@ -207,7 +215,13 @@ export function usePosStagingQueue() {
               ...entry,
               quantity: nextQty,
               quantityInput: String(nextQty),
-              scanMetadata: scanMetadata ?? entry.scanMetadata,
+              // Keep the earliest expiry visible when multiple packs share a row.
+              scanMetadata:
+                entry.scanMetadata?.expiresOn &&
+                (!scanMetadata?.expiresOn ||
+                  entry.scanMetadata.expiresOn <= scanMetadata.expiresOn)
+                  ? entry.scanMetadata
+                  : (scanMetadata ?? entry.scanMetadata),
             };
           });
         }
@@ -367,8 +381,9 @@ export function usePosBarcodeLookup({
 
   const resolveCode = useCallback(
     async (rawCode: string) => {
-      const code = rawCode.trim();
-      if (!code || searchInputRef.current?.disabled) {
+      const code = normalizeScanCode(rawCode);
+      const input = searchInputRef.current;
+      if (!code || !input || input.disabled) {
         return;
       }
       onResetSearch();
@@ -377,6 +392,7 @@ export function usePosBarcodeLookup({
           code,
           branch_id: activeBranchId ?? undefined,
         });
+        if (input !== searchInputRef.current) return;
         if (!resolved.product || !resolved.product.is_active) {
           toast.warn('No active product matched scanned barcode');
           searchInputRef.current?.focus();
@@ -386,11 +402,16 @@ export function usePosBarcodeLookup({
           format: resolved.format,
           batchNumber:
             resolved.matched_batch?.batch_number ?? resolved.batch_number,
-          expiresOn: resolved.matched_batch?.expires_on ?? resolved.expires_on,
+          // Warn on either an expired physical pack or an earlier recorded expiry.
+          expiresOn:
+            [resolved.expires_on, resolved.matched_batch?.expires_on]
+              .filter((date): date is string => Boolean(date))
+              .sort()[0] ?? null,
         });
         toast.success(`Added ${resolved.product.name} to queue`);
         searchInputRef.current?.focus();
       } catch (error: unknown) {
+        if (input !== searchInputRef.current) return;
         toast.error(
           error instanceof Error
             ? error.message
@@ -406,6 +427,16 @@ export function usePosBarcodeLookup({
     enabled: true,
     allowInInputRef: searchInputRef,
     onScan: (code) => {
+      const input = searchInputRef.current;
+      // Speed alone cannot distinguish a typed name from a scan in this field.
+      if (
+        input &&
+        input === document.activeElement &&
+        !isBarcodeLikeQuery(code)
+      ) {
+        input.form?.requestSubmit();
+        return;
+      }
       void resolveCode(code);
     },
   });
@@ -523,7 +554,11 @@ export function useCatalogPickerController(
   });
 
   const trimmedInput = searchInput.trim();
-  const debouncedSearch = useDebouncedValue(trimmedInput);
+  const debouncedSearch = useDebouncedValue(
+    GS1_PREFIX.test(trimmedInput) || trimmedInput.includes('\u001D')
+      ? ''
+      : trimmedInput
+  );
   const activeSearch =
     flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;
 

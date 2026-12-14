@@ -46,28 +46,31 @@ describe('StageGate', () => {
     expect(await screen.findByText('POS Sales Workspace')).toBeDefined();
   });
 
-  it('renders children when server stage meets or exceeds minStage', async () => {
-    server.use(
-      http.get('*/api/v1/canonical/capabilities', () =>
-        HttpResponse.json({
-          stage: 2,
-          runtime_mode: 'BranchLocal',
-          supported_reads: [],
-          supported_writes: [],
-        })
-      )
-    );
+  it.each([2, 3])(
+    'renders children for local stage %i even without canonical endpoints',
+    async (stage) => {
+      server.use(
+        http.get('*/api/v1/canonical/capabilities', () =>
+          HttpResponse.json({
+            stage,
+            runtime_mode: 'BranchLocal',
+            supported_reads: [],
+            supported_writes: [],
+          })
+        )
+      );
 
-    renderWithProviders(
-      <StageGate minStage={2}>
-        <div>POS Sales Workspace</div>
-      </StageGate>
-    );
+      renderWithProviders(
+        <StageGate minStage={2}>
+          <div>POS Sales Workspace</div>
+        </StageGate>
+      );
 
-    expect(await screen.findByText('POS Sales Workspace')).toBeDefined();
-    expect(screen.queryByTestId('stage-gate-unavailable')).toBeNull();
-    expect(screen.queryByTestId('role-gate-forbidden')).toBeNull();
-  });
+      expect(await screen.findByText('POS Sales Workspace')).toBeDefined();
+      expect(screen.queryByTestId('stage-gate-unavailable')).toBeNull();
+      expect(screen.queryByTestId('role-gate-forbidden')).toBeNull();
+    }
+  );
 
   it('renders dedicated Stage 2 unavailable screen (not 403 Forbidden) when server reports stage 1', async () => {
     server.use(

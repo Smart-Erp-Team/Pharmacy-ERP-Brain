@@ -839,7 +839,7 @@ describe('useSalesReturns hooks — RBAC, runtime gating, idempotency, validatio
         expect(error.details).toContainEqual(
           expect.objectContaining({
             field: 'invoice_id',
-            issue: expect.stringMatching(/14-day/i),
+            issue: 'Sales return window of 14 days has expired.',
           })
         );
       }

@@ -110,13 +110,13 @@ test('enforces required job_title, 12-char passwords, branch_ids editing, and se
   const monaRow = row(/ph\.mona@medcare\.test/);
   await expect(monaRow.getByText('Temporarily locked')).toBeVisible();
   await monaRow.getByRole('button', { name: 'Edit' }).click();
-  await dlg(/Edit ph\.mona/)
-    .getByRole('button', { name: /MED-ALX/ })
-    .click();
+  const home = dlg(/Edit ph\.mona/).getByRole('button', { name: /MED-ALX/ });
+  await expect(home).toBeDisabled();
+  await expect(home).toHaveAttribute('aria-pressed', 'true');
   await dlg(/Edit ph\.mona/)
     .getByRole('button', { name: 'Save changes' })
     .click();
-  await expect(monaRow.getByText('MED-DT, MED-ALX')).toBeVisible();
+  await expect(monaRow.getByText('MED-ALX, MED-DT')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add user' }).click();
   const userDlg = dlg('Create user account');

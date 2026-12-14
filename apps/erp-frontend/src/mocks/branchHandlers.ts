@@ -16,27 +16,10 @@ import type {
 
 const ORGANIZATION_ID = currentUserContext.organization_id;
 
-export const MOCK_ORG_TIME_ZONE = 'Africa/Cairo';
-/**
- * Formats an instant into YYYY-MM-DD in the organization IANA timezone (`Africa/Cairo`).
- */
-export function toOrgBusinessDate(
-  date: Date | string,
-  timeZone = MOCK_ORG_TIME_ZONE
-): string {
-  const parsed = typeof date === 'string' ? new Date(date) : date;
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(parsed);
-
-  const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
-  const month = parts.find((part) => part.type === 'month')?.value ?? '01';
-  const day = parts.find((part) => part.type === 'day')?.value ?? '01';
-  return `${year}-${month}-${day}`;
-}
+export {
+  DEFAULT_ORG_TIME_ZONE as MOCK_ORG_TIME_ZONE,
+  toOrgBusinessDate,
+} from '../lib/api/salesDateRange';
 
 export const MOCK_BRANCH_IDS = {
   DOWNTOWN: '11111111-2222-4111-8111-000000000001',

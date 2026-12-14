@@ -68,6 +68,7 @@ export type UserRoleFilter = 'all' | UserRole;
 export type UserStatusFilter = 'active' | 'all';
 
 export interface EmployeeDisplay {
+  homeBranchId?: string;
   primary: string;
   secondary?: string;
   isUnavailable: boolean;
@@ -242,6 +243,7 @@ export function useUsersPageState() {
     }
     return {
       primary: employee.full_name,
+      homeBranchId: employee.branch_id,
       secondary: employee.employee_no,
       isUnavailable: false,
     };
