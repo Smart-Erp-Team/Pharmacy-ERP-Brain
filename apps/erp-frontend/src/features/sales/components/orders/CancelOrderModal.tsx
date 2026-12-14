@@ -78,6 +78,7 @@ export function CancelOrderModal({
 
   return (
     <Modal
+      size="sm"
       open={open}
       onClose={handleDismiss}
       eyebrow="Cancel Draft Order"

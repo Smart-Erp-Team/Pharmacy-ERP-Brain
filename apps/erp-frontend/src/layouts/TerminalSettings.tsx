@@ -52,6 +52,7 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
   }
   return (
     <Modal
+      size="lg"
       open
       title="Local Node & Sync Settings"
       closeDisabled={busy}

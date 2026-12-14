@@ -24,12 +24,12 @@ export function Topbar() {
     'Workspace';
 
   return (
-    <header className="border-border bg-surface flex h-[66px] items-center justify-between border-b px-8">
+    <header className="border-border bg-surface flex h-[66px] items-center justify-between border-b px-8 select-none">
       <span className="text-title text-text">{currentLabel}</span>
 
       <div className="flex items-center gap-3">
         <BranchContextControl />
-        <span className="text-body-sm text-text-secondary">
+        <span className="text-body-sm text-text-secondary select-text">
           {organizationCode ?? 'Organization unavailable'}
         </span>
         <NodeRuntimeControl />

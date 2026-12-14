@@ -38,6 +38,7 @@ function CreateProductModalContent({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={handleClose}
       eyebrow="Product catalog"

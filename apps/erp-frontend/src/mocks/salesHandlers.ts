@@ -3128,7 +3128,14 @@ export const salesHandlers = [
     const details: NormalizedApiErrorDetail[] = [];
 
     const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
-    const invoiceId = url.searchParams.get('invoice_id')?.trim() ?? '';
+    const invoiceId =
+      url.searchParams.get('invoice_id')?.trim().toLowerCase() ?? '';
+    if (invoiceId && !isValidUuid(invoiceId)) {
+      details.push({
+        field: 'invoice_id',
+        issue: 'InvoiceId must be a non-empty GUID when provided.',
+      });
+    }
     const rawFromDate = url.searchParams.get('from_date')?.trim() ?? '';
     const rawToDate = url.searchParams.get('to_date')?.trim() ?? '';
 
@@ -3154,6 +3161,12 @@ export const salesHandlers = [
       }
     }
 
+    if (fromMs !== null && toMs !== null && fromMs > toMs) {
+      details.push({
+        field: 'to_date',
+        issue: 'ToDate must be greater than or equal to FromDate.',
+      });
+    }
     const { page, pageSize } = validatePagination(url, details);
 
     if (details.length > 0) {

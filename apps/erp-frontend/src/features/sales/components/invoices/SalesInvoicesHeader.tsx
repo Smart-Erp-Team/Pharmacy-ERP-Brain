@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
@@ -27,7 +28,7 @@ export function SalesInvoicesHeader({
       actions={
         <Link
           to={returnsPath}
-          className="border-border-strong bg-surface text-body text-text hover:bg-background inline-flex min-h-9 items-center justify-center rounded-sm border px-3.5 font-semibold"
+          className={buttonVariants({ variant: 'secondary' })}
         >
           Sales returns
         </Link>

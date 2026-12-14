@@ -24,32 +24,23 @@ export interface UserTableRowProps {
   onToggleActive: (user: User, nextActive: boolean) => void;
 }
 
-function isLockoutActive(
-  lockoutEnd: User['lockout_end'],
-  referenceNowMs: number
-): boolean {
-  if (!lockoutEnd) {
-    return false;
-  }
-  const lockoutMs = new Date(lockoutEnd).getTime();
-  return Number.isFinite(lockoutMs) && lockoutMs > referenceNowMs;
-}
+export function UserTableRow(props: UserTableRowProps) {
+  const { user, employeeDisplay, branchAccessDisplay, referenceNowMs } = props;
+  const { isSelf, canWrite, canManage, isToggling } = props;
+  const { onEdit, onResetPassword, onRevokeSessions, onToggleActive } = props;
+  const isLocked =
+    user.lockout_end && Date.parse(user.lockout_end) > referenceNowMs;
+  const actions = [
+    { label: 'Edit', Icon: Pencil, onClick: onEdit },
+    { label: 'Reset password', Icon: KeyRound, onClick: onResetPassword },
+    {
+      label: 'Revoke sessions',
+      Icon: LogOut,
+      onClick: onRevokeSessions,
+      className: 'text-danger! hover:bg-danger-soft! hover:text-danger!',
+    },
+  ];
 
-export function UserTableRow({
-  user,
-  employeeDisplay,
-  branchAccessDisplay,
-  referenceNowMs,
-  isSelf,
-  canWrite,
-  canManage,
-  isToggling,
-  onEdit,
-  onResetPassword,
-  onRevokeSessions,
-  onToggleActive,
-}: UserTableRowProps) {
-  const isLocked = isLockoutActive(user.lockout_end, referenceNowMs);
   const useMonoBranchLabel =
     user.branch_scope === 'ASSIGNED' && !branchAccessDisplay.isMuted;
   const restrictedTitle = canManage
@@ -108,6 +99,8 @@ export function UserTableRow({
             </Badge>
             {canWrite ? (
               <Toggle
+                hideLabel
+                size="sm"
                 label={`Toggle status for ${user.username}`}
                 checked={user.is_active}
                 disabled={isToggling || isSelf || !canManage}
@@ -127,34 +120,27 @@ export function UserTableRow({
       </TableCell>
       {canWrite ? (
         <TableCell>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              disabled={!canManage}
-              title={restrictedTitle}
-              onClick={() => onEdit(user)}
-              leadingIcon={<Pencil className="h-3.5 w-3.5" />}
-            >
-              Edit
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!canManage}
-              title={restrictedTitle}
-              onClick={() => onResetPassword(user)}
-              leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
-            >
-              Reset password
-            </Button>
-            <Button
-              variant="secondary"
-              disabled={!canManage}
-              title={restrictedTitle}
-              onClick={() => onRevokeSessions(user)}
-              leadingIcon={<LogOut className="h-3.5 w-3.5" />}
-            >
-              Revoke sessions
-            </Button>
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+            {actions.map(({ label, Icon, onClick, className }) => (
+              <Button
+                key={label}
+                variant="ghost"
+                size="xs"
+                disabled={!canManage}
+                title={restrictedTitle}
+                className={className}
+                onClick={() => onClick(user)}
+                leadingIcon={
+                  <Icon
+                    className="hidden xl:block"
+                    aria-hidden="true"
+                    size={14}
+                  />
+                }
+              >
+                {label}
+              </Button>
+            ))}
           </div>
         </TableCell>
       ) : null}

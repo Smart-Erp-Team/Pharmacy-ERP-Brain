@@ -68,6 +68,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Security action"

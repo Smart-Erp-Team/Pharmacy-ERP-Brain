@@ -1,3 +1,4 @@
+import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
 import { NavLink } from 'react-router-dom';
 import { KeyRound, LogOut } from 'lucide-react';
 import { Badge } from '../components/ui/Badge';
@@ -42,17 +43,9 @@ export function Sidebar() {
         : describeBranchScope(branchScope);
 
   return (
-    <aside className="bg-sidebar fixed top-0 left-0 z-20 flex h-screen w-[248px] flex-col overflow-y-auto px-3.5 pt-6 pb-4">
-      <div className="flex items-center gap-2.5 px-2">
-        <span className="bg-primary text-body flex h-8 w-8 items-center justify-center rounded-md font-bold text-white">
-          F
-        </span>
-        <div className="flex flex-col">
-          <span className="text-title text-white">ForgeERP</span>
-          <span className="text-caption text-sidebar-muted">
-            Pharmacy operations
-          </span>
-        </div>
+    <aside className="bg-sidebar fixed top-0 left-0 z-20 flex h-screen w-[248px] flex-col overflow-y-auto px-3.5 pt-6 pb-4 select-none">
+      <div className="self-start px-2">
+        <ForgeErpLogo inverse />
       </div>
 
       <div className="mt-5 flex flex-col gap-2 px-2">
@@ -88,7 +81,7 @@ export function Sidebar() {
       </nav>
 
       <div className="mt-5 flex flex-col gap-2 rounded-md bg-white/5 px-3 py-3">
-        <span className="text-body-sm font-semibold text-white">
+        <span className="text-body-sm font-semibold text-white select-text">
           {username}
         </span>
         <span className="text-caption text-sidebar-muted">{roleLabel}</span>
@@ -106,7 +99,7 @@ export function Sidebar() {
         <button
           type="button"
           onClick={() => void logout()}
-          className="text-sidebar-muted text-caption inline-flex items-center gap-1.5 font-semibold transition-colors hover:text-white"
+          className="text-sidebar-muted text-caption inline-flex cursor-pointer items-center gap-1.5 font-semibold transition-colors hover:text-white"
         >
           <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
           Logout

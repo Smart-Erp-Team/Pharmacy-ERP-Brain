@@ -57,6 +57,7 @@ export function RevokeSessionsModal({
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Security action"

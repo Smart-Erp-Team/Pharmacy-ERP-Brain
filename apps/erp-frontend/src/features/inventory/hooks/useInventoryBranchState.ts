@@ -1,3 +1,4 @@
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { useProductQuery } from '../../products';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 import { useMemo, useRef, useState } from 'react';
@@ -128,12 +129,6 @@ export const BATCH_QUALITY_BADGE_VARIANT: Record<
   RECALLED: 'danger',
 };
 
-const LOCAL_BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-});
-
 export function parseSellableFilter(value: string): SellableFilter {
   if (value === 'SELLABLE' || value === 'NON_SELLABLE') return value;
   return 'ALL';
@@ -147,7 +142,7 @@ export function isNonLotBatchNumber(
 
 export function localDateOffset(days = 0): string {
   const now = new Date();
-  return LOCAL_BUSINESS_DATE_FORMATTER.format(
+  return getTodayLocalIsoDate(
     new Date(now.getFullYear(), now.getMonth(), now.getDate() + days)
   );
 }

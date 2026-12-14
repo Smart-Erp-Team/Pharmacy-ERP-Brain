@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { returnInvoiceFilterSchema } from '../schemas/salesReturnSchema';
 import { useSalesHistoryPage } from './useSalesInvoicesFilters';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
@@ -26,10 +27,14 @@ export function useSalesReturnsHistoryFilters() {
   const [activeDatePreset, setActiveDatePreset] =
     useState<SalesDatePresetId>('ALL_TIME');
 
+  const rawId = invoiceIdFilter.trim().toLowerCase();
+  const invalidInvoiceId =
+    rawId.length > 0 && !returnInvoiceFilterSchema.safeParse(rawId).success;
+  const invoiceId = invalidInvoiceId ? undefined : rawId || undefined;
   const scopedBranchId = resolveBranch(branchFilter);
   const { page, setPage } = useSalesHistoryPage([
     scopedBranchId,
-    invoiceIdFilter.trim(),
+    invoiceId,
     fromDate.trim(),
     toDate.trim(),
   ]);
@@ -90,6 +95,7 @@ export function useSalesReturnsHistoryFilters() {
     all,
     setBranchFilter,
     invoiceIdFilter,
+    invalidInvoiceId,
     setInvoiceIdFilter,
     fromDate,
     setFromDate: handleFromDateChange,
@@ -108,7 +114,7 @@ export function useSalesReturnsHistoryFilters() {
     summaryParams,
     queryParams: {
       branch_id: scopedBranchId || undefined,
-      invoice_id: invoiceIdFilter.trim() || undefined,
+      invoice_id: invoiceId,
       from_date: fromDate.trim() || undefined,
       to_date: toDate.trim() || undefined,
       page,

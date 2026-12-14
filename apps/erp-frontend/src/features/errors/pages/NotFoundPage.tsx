@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 export interface NotFoundPageProps {
   homePath?: string;
 }
@@ -19,7 +20,10 @@ export function NotFoundPage({ homePath }: NotFoundPageProps) {
         {homePath ? (
           <a
             href={homePath}
-            className="bg-primary text-body mt-5 inline-flex min-h-9 items-center justify-center rounded-sm px-3.5 font-semibold text-white"
+            className={buttonVariants({
+              variant: 'primary',
+              className: 'mt-5',
+            })}
           >
             Back to overview
           </a>

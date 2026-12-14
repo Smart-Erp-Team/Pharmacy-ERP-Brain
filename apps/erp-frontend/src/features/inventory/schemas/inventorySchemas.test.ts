@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useForm, type UseFormSetError } from 'react-hook-form';
@@ -281,6 +282,24 @@ describe('inventoryAdjustmentFormSchema and toCreateInventoryAdjustmentPayload',
     unit_cost_entered: ' 100.80 ',
   };
 
+  it('allows today and future expiry but rejects a future manufacturing date', () => {
+    const parse = (manufactured_on: string) =>
+      inventoryAdjustmentFormSchema.safeParse({
+        ...DEFAULT_ADJUSTMENT_FORM_VALUES,
+        transaction_type: 'OPENING_BALANCE',
+        reason_code: 'INITIAL_COUNT',
+        lines: [{ ...sampleLine, manufactured_on, expires_on: '2099-12-31' }],
+      });
+    expect(parse(getTodayLocalIsoDate()).success).toBe(true);
+    const invalid = parse('2099-01-01');
+    expect(invalid.success).toBe(false);
+    if (!invalid.success)
+      expect(invalid.error.issues[0]?.path).toEqual([
+        'lines',
+        0,
+        'manufactured_on',
+      ]);
+  });
   it('exposes the exact 4 Stage 1 adjustment transaction types', () => {
     expect(ADJUSTMENTS_TXN_TYPES).toEqual([
       'OPENING_BALANCE',

@@ -1,3 +1,4 @@
+import { utcDayBoundary } from '../dateUtils';
 import { z } from 'zod';
 
 const calendarDay = z.string().date();
@@ -17,8 +18,7 @@ export function salesDateRange(from?: string, to?: string) {
     const value = raw?.trim();
     if (!value) return undefined;
     if (calendarDay.safeParse(value).success) {
-      // The backend uses inclusive bounds and PostgreSQL timestamps retain microseconds.
-      return value + (end ? 'T23:59:59.999999Z' : 'T00:00:00Z');
+      return utcDayBoundary(value, end);
     }
     if (isSalesTimestamp(value)) return value;
     throw new Error('Choose a valid UTC date or a timestamp with a time zone.');

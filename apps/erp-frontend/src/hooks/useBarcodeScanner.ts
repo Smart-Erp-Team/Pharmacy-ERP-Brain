@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-const DEFAULT_MAX_INTERVAL_MS = 50;
+export const DEFAULT_MAX_INTERVAL_MS = 50;
 const DEFAULT_MIN_LENGTH = 8;
 const GS1_FNC1_CHAR = '\u001D';
 
@@ -21,7 +21,7 @@ export interface UseBarcodeScannerOptions {
   readonly allowInInputRef?: RefObject<HTMLInputElement | null>;
 }
 
-function isEditableElement(target: EventTarget | null): boolean {
+export function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof Element)) {
     return false;
   }
@@ -125,6 +125,10 @@ export function useBarcodeScanner({
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === '/' && event.defaultPrevented) {
+        clearBuffer();
+        return;
+      }
       const target = event.target;
       if (
         isEditableElement(target) &&

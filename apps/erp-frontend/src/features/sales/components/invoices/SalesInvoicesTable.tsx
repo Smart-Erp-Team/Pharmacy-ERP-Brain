@@ -49,7 +49,11 @@ const HEADERS = (
   <TableHeader>
     <TableRow>
       {COLUMNS.map((col) => (
-        <TableHead key={col.label} numeric={col.numeric}>
+        <TableHead
+          alignRight={col.label === 'Actions'}
+          key={col.label}
+          numeric={col.numeric}
+        >
           {col.label}
         </TableHead>
       ))}

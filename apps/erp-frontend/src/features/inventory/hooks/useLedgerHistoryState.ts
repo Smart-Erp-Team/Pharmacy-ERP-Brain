@@ -1,3 +1,4 @@
+import { historyDateFields, utcDayBoundary } from '../../../lib/dateUtils';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
@@ -54,20 +55,6 @@ export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: 'SCRAP_OUT', label: 'Scrap out' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
-
-function normalizeDateBoundary(
-  raw: string,
-  isEnd: boolean
-): string | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return isEnd ? `${trimmed}T23:59:59.999Z` : `${trimmed}T00:00:00.000Z`;
-  }
-  return trimmed;
-}
 
 export function formatInventoryApiError(
   error: unknown,
@@ -266,8 +253,10 @@ export function useLedgerHistoryState({
     setSelectedTxn(null);
   }
 
-  const normalizedFromDate = normalizeDateBoundary(fromDate, false);
-  const normalizedToDate = normalizeDateBoundary(toDate, true);
+  const normalizedFromDate = fromDate
+    ? utcDayBoundary(fromDate, false)
+    : undefined;
+  const normalizedToDate = toDate ? utcDayBoundary(toDate, true) : undefined;
 
   const transactionsQuery = useInventoryTransactionsQuery(
     {
@@ -446,19 +435,15 @@ export function useLedgerHistoryState({
     },
   ];
 
+  const dates = historyDateFields(
+    fromDate,
+    toDate,
+    handleFromDateChange,
+    handleToDateChange
+  );
   const filterDates = [
-    {
-      label: 'From date',
-      value: fromDate,
-      onChange: (e: ChangeEvent<HTMLInputElement>) =>
-        handleFromDateChange(e.target.value),
-    },
-    {
-      label: 'To date',
-      value: toDate,
-      onChange: (e: ChangeEvent<HTMLInputElement>) =>
-        handleToDateChange(e.target.value),
-    },
+    { label: 'From date', ...dates.from },
+    { label: 'To date', ...dates.to },
   ];
 
   const detailModalProps = {

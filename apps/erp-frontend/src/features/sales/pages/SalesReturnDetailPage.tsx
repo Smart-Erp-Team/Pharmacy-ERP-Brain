@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -57,6 +58,7 @@ export function SalesReturnDetailPage({
       <PageHeading
         eyebrow="Operations · Sales Returns"
         title={detail ? detail.return_no : 'Sales Return Detail'}
+        copyLabel={detail ? 'return number' : undefined}
         description={
           canRead && normalizedId
             ? 'Posted return lines in base units, inventory ledger movements, and cash refund records.'
@@ -72,7 +74,7 @@ export function SalesReturnDetailPage({
         actions={
           <Link
             to={returnsPath}
-            className="border-border-strong bg-surface text-text hover:bg-background text-body inline-flex min-h-9 items-center gap-2 rounded-sm border px-3.5 font-semibold transition-colors"
+            className={buttonVariants({ variant: 'secondary' })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to returns

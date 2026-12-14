@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
@@ -243,7 +244,15 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
 
     const fromDateInput = screen.getByLabelText(/from date/i);
     const toDateInput = screen.getByLabelText(/to date/i);
+    expect(fromDateInput).toHaveProperty('max', getTodayLocalIsoDate());
+    expect(toDateInput).toHaveProperty('max', getTodayLocalIsoDate());
     await user.type(fromDateInput, formatUtcDaysAgo(10));
+    expect(toDateInput).toHaveProperty('min', formatUtcDaysAgo(10));
+    await user.type(toDateInput, formatUtcDaysAgo(11));
+    expect(toDateInput).toHaveProperty('value', '');
+    await user.type(toDateInput, formatUtcDaysAgo(2));
+    expect(fromDateInput).toHaveProperty('max', formatUtcDaysAgo(2));
+    await user.clear(toDateInput);
     await user.type(toDateInput, formatUtcDaysAgo(0));
 
     await waitFor(() => {

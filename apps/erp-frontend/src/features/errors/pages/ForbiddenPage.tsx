@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 export interface ForbiddenPageProps {
   homePath?: string;
   reason?: string;
@@ -24,7 +25,10 @@ export function ForbiddenPage({ homePath, reason }: ForbiddenPageProps) {
         {homePath ? (
           <a
             href={homePath}
-            className="bg-primary text-body mt-5 inline-flex min-h-9 items-center justify-center rounded-sm px-3.5 font-semibold text-white"
+            className={buttonVariants({
+              variant: 'primary',
+              className: 'mt-5',
+            })}
           >
             Back to overview
           </a>

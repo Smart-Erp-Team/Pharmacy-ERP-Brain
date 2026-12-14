@@ -42,6 +42,7 @@ export function CategoryTreePanel({
           canWriteCatalog ? (
             <Button
               variant="secondary"
+              size="sm"
               leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={onAddCategory}
             >
@@ -84,7 +85,7 @@ export function CategoryTreePanel({
           }
           action={
             canWriteCatalog ? (
-              <Button variant="primary" onClick={onAddCategory}>
+              <Button variant="secondary" size="sm" onClick={onAddCategory}>
                 Add category
               </Button>
             ) : undefined

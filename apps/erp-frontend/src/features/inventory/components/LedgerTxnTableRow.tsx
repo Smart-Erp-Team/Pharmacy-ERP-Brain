@@ -41,9 +41,11 @@ export function LedgerTxnTableRow({
       <TableCell>{createdByLabel}</TableCell>
       <TableCell numeric>{txn.lines.length}</TableCell>
       <TableCell>
-        <Button variant="secondary" onClick={() => onViewDetails(txn)}>
-          View details
-        </Button>
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <Button variant="ghost" size="xs" onClick={() => onViewDetails(txn)}>
+            View details
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );

@@ -1,3 +1,4 @@
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { z } from 'zod';
 import { ADJUSTMENTS_TXN_TYPES } from '../../../lib/api/catalogInventoryNormalizers';
 import type {
@@ -272,6 +273,12 @@ export function createInventoryAdjustmentFormSchema(
             code: z.ZodIssueCode.custom,
             path: ['lines', index, 'manufactured_on'],
             message: 'Manufactured date must be a valid YYYY-MM-DD date',
+          });
+        } else if (manufacturedOn > getTodayLocalIsoDate()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['lines', index, 'manufactured_on'],
+            message: 'Manufactured date cannot be in the future',
           });
         }
 

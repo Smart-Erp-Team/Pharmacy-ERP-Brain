@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -300,8 +301,14 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       });
       expect(screen.getByText('POS-MED-DT-0003')).toBeTruthy();
 
-      // Filter by future date range -> EmptyState + Clear filters
-      await user.type(screen.getByLabelText(/From date/i), '2099-01-01');
+      // Future dates cannot be used to generate an empty history request.
+      const from = screen.getByLabelText(/From date/i);
+      expect(from).toHaveProperty('max', getTodayLocalIsoDate());
+      await user.type(from, '2099-01-01');
+      expect(from).toHaveProperty('value', '');
+      expect(screen.getByText('POS-MED-DT-0003')).toBeTruthy();
+      // A valid historical end date still reaches the empty state.
+      await user.type(screen.getByLabelText(/To date/i), '2000-01-01');
       expect(await screen.findByText(/No sales orders found/i)).toBeTruthy();
       const clearButtons = screen.getAllByRole('button', {
         name: /Clear filters/i,
@@ -1144,6 +1151,9 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Inline x Clear button appears when typing and refocuses input on click
     await user.type(searchInput, 'Augmentin');
+    expect(
+      screen.getAllByRole('button', { name: 'Clear search' })
+    ).toHaveLength(1);
     const clearSearchBtn = screen.getByRole('button', {
       name: /Clear search/i,
     });

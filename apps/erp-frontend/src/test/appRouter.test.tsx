@@ -621,21 +621,13 @@ describe('Application router', () => {
     'opens all 6 local sales routes with sales:read on stage %i',
     async (stage) => {
       setMockCapabilities({ stage, runtime_mode: 'BranchLocal' });
+      setMockLocalNodeState({ is_enrolled: true });
+      tokenStorage.setActiveNode('branchLocal');
+      syncApiClientBaseUrl('branchLocal');
+      const currentUser = await loginMockSalesUser('cashier');
       useAuthStore.setState({
-        currentUser: buildUser({
-          username: 'cashier@medcare.test',
-          role: 'Cashier',
-          branch_scope: 'ASSIGNED',
-          branch_ids: [BRANCH_DT_ID],
-          scopes: [
-            'inventory:read',
-            'sales:read',
-            'sales:write',
-            'return:read',
-            'return:write',
-          ],
-          runtime_mode: 'BranchLocal',
-        }),
+        currentUser,
+        activeNode: 'branchLocal',
         organizationCode: 'MEDCARE',
         activeBranchId: BRANCH_DT_ID,
         isAuthenticated: true,
@@ -643,6 +635,9 @@ describe('Application router', () => {
       });
 
       renderRouter(PATHS.SALES_ORDERS);
+      await waitFor(() =>
+        expect(document.title).toBe('Sales Orders · ForgeERP')
+      );
       expect(
         await screen.findByRole('heading', { name: 'Sales Orders' })
       ).toBeDefined();
@@ -660,9 +655,16 @@ describe('Application router', () => {
         await screen.findByRole('link', { name: /Back to Sales Orders/i })
       ).toBeDefined();
       expect(within(getTopbar()).getByText('Sales Orders')).toBeDefined();
+      expect(document.title).toBe('Sales Order Details · ForgeERP');
+      expect(
+        await screen.findByRole('button', { name: 'Copy order number' })
+      ).toBeDefined();
       cleanup();
 
       renderRouter(PATHS.SALES_INVOICES);
+      await waitFor(() =>
+        expect(document.title).toBe('Sales Invoices · ForgeERP')
+      );
       expect(
         await screen.findByRole('heading', { name: 'Sales Invoices' })
       ).toBeDefined();
@@ -675,9 +677,16 @@ describe('Application router', () => {
         await screen.findByRole('link', { name: /Back to invoices/i })
       ).toBeDefined();
       expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
+      expect(document.title).toBe('Sales Invoice Details · ForgeERP');
+      expect(
+        await screen.findByRole('button', { name: 'Copy invoice number' })
+      ).toBeDefined();
       cleanup();
 
       renderRouter(PATHS.SALES_RETURNS);
+      await waitFor(() =>
+        expect(document.title).toBe('Sales Returns · ForgeERP')
+      );
       expect(
         await screen.findByRole('heading', { name: 'Sales Returns' })
       ).toBeDefined();
@@ -690,6 +699,10 @@ describe('Application router', () => {
         await screen.findByRole('link', { name: /Back to returns/i })
       ).toBeDefined();
       expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
+      expect(document.title).toBe('Sales Return Details · ForgeERP');
+      expect(
+        await screen.findByRole('button', { name: 'Copy return number' })
+      ).toBeDefined();
     }
   );
 

@@ -37,6 +37,7 @@ export function ProductUomFormBody({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={closeIfIdle}
       eyebrow="Units of Measure"

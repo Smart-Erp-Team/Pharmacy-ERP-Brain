@@ -66,7 +66,9 @@ export function EmployeesTable({
     <TableHeader>
       <TableRow>
         {visibleColumns.map((col) => (
-          <TableHead key={col.label}>{col.label}</TableHead>
+          <TableHead alignRight={col.label === 'Actions'} key={col.label}>
+            {col.label}
+          </TableHead>
         ))}
       </TableRow>
     </TableHeader>

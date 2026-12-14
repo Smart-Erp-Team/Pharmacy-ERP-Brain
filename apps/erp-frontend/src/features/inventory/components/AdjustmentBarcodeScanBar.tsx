@@ -51,6 +51,10 @@ export function AdjustmentBarcodeScanBar({
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="flex-1">
           <Input
+            clearable
+            data-primary-search="true"
+            onClear={() => onCodeChange('')}
+            clearLabel="Clear barcode"
             ref={inputRef}
             label="Barcode / GS1 DataMatrix"
             name="adjustment_barcode_input"

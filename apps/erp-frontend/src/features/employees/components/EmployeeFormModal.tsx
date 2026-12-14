@@ -6,7 +6,6 @@ import type { Employee } from '../../../types/api';
 import { useEmployeeForm } from '../hooks/useEmployeeForm';
 import { EmployeeDeactivateConfirmModal } from './EmployeeDeactivateConfirmModal';
 import { EmployeeFormFields } from './EmployeeFormFields';
-
 export interface EmployeeFormModalProps {
   open: boolean;
   employee: Employee | null;
@@ -53,6 +52,7 @@ function EmployeeFormModalContent({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={form.handleClose}
       eyebrow={form.isEdit ? 'Employee register' : 'New employee'}

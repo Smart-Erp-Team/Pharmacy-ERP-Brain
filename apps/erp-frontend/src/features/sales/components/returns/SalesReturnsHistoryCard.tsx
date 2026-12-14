@@ -38,11 +38,15 @@ export function SalesReturnsHistoryCard({
   const filters = useSalesReturnsHistoryFilters();
 
   const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
-  const returnsQuery = useSalesReturnsQuery(filters.queryParams);
+  const returnsQuery = useSalesReturnsQuery(filters.queryParams, {
+    enabled: !filters.invalidInvoiceId,
+  });
   const showSkeleton = useDelayedLoading(returnsQuery.isPending);
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
 
-  const items = returnsQuery.data?.items ?? [];
+  const items = filters.invalidInvoiceId
+    ? []
+    : (returnsQuery.data?.items ?? []);
   const labels = useHistoryBranchLabels(
     filters.branchLabelsById,
     filters.directoryReady,
@@ -61,6 +65,7 @@ export function SalesReturnsHistoryCard({
   const pageData = returnsQuery.data;
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
+    !filters.invalidInvoiceId &&
     !returnsQuery.isPending &&
     !returnsQuery.isError &&
     pageData !== undefined &&
@@ -81,6 +86,7 @@ export function SalesReturnsHistoryCard({
           branchesLoading={filters.branchesLoading}
           branchId={filters.branchFilter}
           invoiceId={filters.invoiceIdFilter}
+          invalidInvoiceId={filters.invalidInvoiceId}
           fromDate={filters.fromDate}
           toDate={filters.toDate}
           activeDatePreset={filters.activeDatePreset}
@@ -92,29 +98,31 @@ export function SalesReturnsHistoryCard({
           onDatePresetSelect={filters.applyDatePreset}
           onClearFilters={filters.handleClearFilters}
         />
-        <SalesReturnsTable
-          items={items}
-          branchLabelsById={labels}
-          isPending={returnsQuery.isPending}
-          showSkeleton={showSkeleton}
-          isUpdating={isUpdating}
-          errorMessage={
-            returnsQuery.isError
-              ? formatSalesReturnQueryError(
-                  returnsQuery.error,
-                  'Unable to load sales returns.'
-                )
-              : null
-          }
-          hasActiveFilters={filters.hasActiveFilters}
-          canSettleRefund={canSettleRefund}
-          isBranchLocal={isBranchLocal}
-          onSettleRefund={(item) => setSettlingId(item.return_id)}
-          buildReturnDetailPath={buildReturnDetailPath}
-          buildInvoiceDetailPath={buildInvoiceDetailPath}
-          onRetry={() => void returnsQuery.refetch()}
-          onClearFilters={filters.handleClearFilters}
-        />
+        {!filters.invalidInvoiceId && (
+          <SalesReturnsTable
+            items={items}
+            branchLabelsById={labels}
+            isPending={returnsQuery.isPending}
+            showSkeleton={showSkeleton}
+            isUpdating={isUpdating}
+            errorMessage={
+              returnsQuery.isError
+                ? formatSalesReturnQueryError(
+                    returnsQuery.error,
+                    'Unable to load sales returns.'
+                  )
+                : null
+            }
+            hasActiveFilters={filters.hasActiveFilters}
+            canSettleRefund={canSettleRefund}
+            isBranchLocal={isBranchLocal}
+            onSettleRefund={(item) => setSettlingId(item.return_id)}
+            buildReturnDetailPath={buildReturnDetailPath}
+            buildInvoiceDetailPath={buildInvoiceDetailPath}
+            onRetry={() => void returnsQuery.refetch()}
+            onClearFilters={filters.handleClearFilters}
+          />
+        )}
         {showPagination ? (
           <Pagination
             className="border-border border-t px-4 py-3"

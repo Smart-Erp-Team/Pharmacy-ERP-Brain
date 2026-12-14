@@ -38,6 +38,7 @@ export function UserFormModalShell({
 }: UserFormModalShellProps) {
   return (
     <Modal
+      size="lg"
       open
       onClose={onClose}
       eyebrow={eyebrow}

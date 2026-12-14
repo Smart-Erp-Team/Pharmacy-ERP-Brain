@@ -1,3 +1,4 @@
+import { historyDateFields } from '../../../../lib/dateUtils';
 import { RotateCcw } from 'lucide-react';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
@@ -13,6 +14,7 @@ export interface SalesReturnsFilterBarProps {
   branchesLoading: boolean;
   branchId: string;
   invoiceId: string;
+  invalidInvoiceId: boolean;
   fromDate: string;
   toDate: string;
   activeDatePreset: SalesDatePresetId;
@@ -32,6 +34,7 @@ export function SalesReturnsFilterBar({
   branchesLoading,
   branchId,
   invoiceId,
+  invalidInvoiceId,
   fromDate,
   toDate,
   activeDatePreset,
@@ -58,6 +61,12 @@ export function SalesReturnsFilterBar({
     })),
   ];
 
+  const dates = historyDateFields(
+    fromDate,
+    toDate,
+    onFromDateChange,
+    onToDateChange
+  );
   return (
     <div className="border-border flex flex-col gap-3 border-b p-4">
       <SalesDatePresetBar
@@ -77,7 +86,13 @@ export function SalesReturnsFilterBar({
         ) : null}
 
         <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onInvoiceIdChange('')}
           label="Invoice ID"
+          error={
+            invalidInvoiceId ? 'Enter a complete invoice UUID.' : undefined
+          }
           aria-label="Filter by invoice ID"
           placeholder="Filter by invoice UUID"
           value={invoiceId}
@@ -88,16 +103,14 @@ export function SalesReturnsFilterBar({
           label="From date (UTC)"
           aria-label="From date (UTC)"
           type="date"
-          value={fromDate}
-          onChange={(event) => onFromDateChange(event.target.value)}
+          {...dates.from}
         />
 
         <Input
           label="To date (UTC)"
           aria-label="To date (UTC)"
           type="date"
-          value={toDate}
-          onChange={(event) => onToDateChange(event.target.value)}
+          {...dates.to}
         />
       </div>
 

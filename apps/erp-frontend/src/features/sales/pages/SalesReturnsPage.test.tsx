@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getResponse, http, HttpResponse } from 'msw';
@@ -1016,6 +1017,35 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     }
   });
 
+  it('sends only complete invoice UUID filters and resets the list and focus on clear', async () => {
+    const user = userEvent.setup();
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
+    const ids: (string | null)[] = [];
+    server.use(
+      http.get('*/api/v1/sales-returns', ({ request }) => {
+        ids.push(new URL(request.url).searchParams.get('invoice_id'));
+        return undefined;
+      })
+    );
+    renderSalesReturnsApp(['/sales-returns']);
+    const filter = await screen.findByLabelText('Filter by invoice ID');
+    await waitFor(() => expect(ids).toContain(null));
+    const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
+    await user.type(filter, '00000000-0000-0000-0000-000000000000');
+    expect(filter.getAttribute('aria-invalid')).toBe('true');
+    await user.clear(filter);
+    await user.type(filter, id.slice(0, 5));
+    expect(ids.filter(Boolean)).toEqual([]);
+    expect(filter.getAttribute('aria-invalid')).toBe('true');
+    await user.type(filter, id.slice(5));
+    await waitFor(() => expect(ids.filter(Boolean)).toEqual([id]));
+    expect(filter.getAttribute('aria-invalid')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Clear search' }));
+    expect(document.activeElement).toBe(filter);
+    expect(filter).toHaveProperty('value', '');
+    await waitFor(() => expect(ids.at(-1)).toBeNull());
+  });
+
   it('renders SalesReturnsSummaryBar, updated heading copy, and Quick Date Presets synced with returns history & summary', async () => {
     const user = userEvent.setup();
     await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
@@ -1062,6 +1092,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     // Manual date edit switches preset indicator to Custom Date Range
     const fromInput = screen.getByLabelText(/From date \(UTC\)/i);
+    expect(screen.getByLabelText(/To date \(UTC\)/i)).toHaveProperty(
+      'max',
+      getTodayLocalIsoDate()
+    );
     await user.clear(fromInput);
     await user.type(fromInput, '2026-12-01');
     expect(

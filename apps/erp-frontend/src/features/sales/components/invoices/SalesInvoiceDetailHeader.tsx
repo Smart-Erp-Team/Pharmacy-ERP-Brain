@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
 import { ReturnWindowHint } from './ReturnWindowHint';
 import { Link } from 'react-router-dom';
@@ -18,12 +19,6 @@ export interface SalesInvoiceDetailHeaderProps {
   createReturnPath: string | null;
 }
 
-const SECONDARY_LINK_CLASS =
-  'border-border-strong bg-surface text-body text-text hover:bg-background focus-visible:ring-primary/40 inline-flex min-h-9 items-center justify-center rounded-sm border px-3.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none';
-
-const PRIMARY_LINK_CLASS =
-  'bg-primary text-body hover:bg-primary-hover focus-visible:ring-primary/40 inline-flex min-h-9 items-center justify-center rounded-sm px-3.5 font-semibold text-white transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none';
-
 export function SalesInvoiceDetailHeader({
   invoice,
   branchLabel,
@@ -36,6 +31,7 @@ export function SalesInvoiceDetailHeader({
     <PageHeading
       eyebrow="Sales Invoice"
       title={invoice.invoice_no}
+      copyLabel="invoice number"
       description={`${branchLabel} · Currency ${invoice.currency_code}`}
       status={
         <div className="flex flex-wrap items-center gap-2">
@@ -53,14 +49,23 @@ export function SalesInvoiceDetailHeader({
       }
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={invoicesPath} className={SECONDARY_LINK_CLASS}>
+          <Link
+            to={invoicesPath}
+            className={buttonVariants({ variant: 'secondary' })}
+          >
             Back to invoices
           </Link>
-          <Link to={orderDetailPath} className={SECONDARY_LINK_CLASS}>
+          <Link
+            to={orderDetailPath}
+            className={buttonVariants({ variant: 'secondary' })}
+          >
             View source order
           </Link>
           {createReturnPath ? (
-            <Link to={createReturnPath} className={PRIMARY_LINK_CLASS}>
+            <Link
+              to={createReturnPath}
+              className={buttonVariants({ variant: 'primary' })}
+            >
               Create Return
             </Link>
           ) : null}

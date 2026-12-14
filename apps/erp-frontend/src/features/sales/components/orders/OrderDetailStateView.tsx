@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { RefreshCw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
@@ -22,10 +23,7 @@ export function OrderDetailStateView({
   onRetry,
 }: OrderDetailStateViewProps) {
   const backLink = (
-    <Link
-      to={ordersPath}
-      className="border-border-strong bg-surface text-text hover:bg-background text-body inline-flex min-h-9 items-center gap-2 rounded-sm border px-3.5 font-semibold"
-    >
+    <Link to={ordersPath} className={buttonVariants({ variant: 'secondary' })}>
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
       Back to Sales Orders
     </Link>

@@ -52,7 +52,7 @@ export function Pagination({
   return (
     <nav
       aria-label="Pagination"
-      className={`flex items-center justify-between gap-3 ${className}`.trim()}
+      className={`flex items-center justify-between gap-3 tabular-nums select-none ${className}`.trim()}
     >
       <p className="text-body-sm text-text-muted">{summaryText}</p>
 
@@ -65,7 +65,7 @@ export function Pagination({
           onClick={() => onPageChange(safePage - 1)}
           disabled={isDisabled || isFirst}
           aria-label="Previous page"
-          className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-9 w-9 items-center justify-center rounded-sm border disabled:cursor-not-allowed disabled:opacity-45"
+          className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -74,7 +74,7 @@ export function Pagination({
           onClick={() => onPageChange(safePage + 1)}
           disabled={isDisabled || !hasNextPage}
           aria-label="Next page"
-          className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-9 w-9 items-center justify-center rounded-sm border disabled:cursor-not-allowed disabled:opacity-45"
+          className="border-border-strong bg-surface text-text hover:bg-background inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronRight className="h-4 w-4" aria-hidden="true" />
         </button>

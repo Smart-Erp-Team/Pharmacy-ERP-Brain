@@ -56,6 +56,9 @@ export function ReturnInvoicePicker({
     <section aria-label="Branch invoices" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-4">
         <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => setSearch('')}
           label="Invoice number"
           type="search"
           maxLength={40}

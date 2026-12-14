@@ -1,8 +1,10 @@
+import { CopyButton } from './CopyButton';
 import type { ReactNode } from 'react';
 
 export interface PageHeadingProps {
   eyebrow?: string;
   title: string;
+  copyLabel?: string;
   description?: string;
   status?: ReactNode;
   actions?: ReactNode;
@@ -15,6 +17,7 @@ export interface PageHeadingProps {
 export function PageHeading({
   eyebrow,
   title,
+  copyLabel,
   description,
   status,
   actions,
@@ -28,7 +31,10 @@ export function PageHeading({
           </span>
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-display text-text">{title}</h1>
+          <h1 className="text-display text-text [overflow-wrap:anywhere]">
+            {title}
+          </h1>
+          {copyLabel && <CopyButton value={title} label={copyLabel} />}
           {status}
         </div>
         {description ? (
@@ -38,7 +44,7 @@ export function PageHeading({
         ) : null}
       </div>
       {actions ? (
-        <div className="flex items-center gap-2">{actions}</div>
+        <div className="flex flex-wrap items-center gap-2">{actions}</div>
       ) : null}
     </div>
   );

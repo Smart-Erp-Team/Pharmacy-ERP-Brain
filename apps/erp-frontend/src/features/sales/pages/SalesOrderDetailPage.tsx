@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useSalesAccess } from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
@@ -64,12 +65,13 @@ export function SalesOrderDetailPage({
       <PageHeading
         eyebrow="Sales Orders"
         title={order.order_no}
+        copyLabel="order number"
         status={<OrderStatusBadge status={order.order_status} />}
         description={`Channel: ${order.channel} · Currency: ${order.currency_code}`}
         actions={
           <Link
             to={ordersPath}
-            className="border-border-strong bg-surface text-text hover:bg-background text-body inline-flex min-h-9 items-center gap-2 rounded-sm border px-3.5 font-semibold"
+            className={buttonVariants({ variant: 'secondary' })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to Sales Orders

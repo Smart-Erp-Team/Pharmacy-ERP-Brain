@@ -28,6 +28,7 @@ import {
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
 } from './paths';
+import { RouteTitle } from '../layouts/RouteTitle';
 import { AppShell } from '../layouts/AppShell';
 import { LoginPage } from '../features/auth/pages/LoginPage';
 import { ChangePasswordPage } from '../features/auth/pages/ChangePasswordPage';
@@ -56,7 +57,7 @@ const USER_ADMIN_SCOPE: readonly PermissionScope[] = ['user:admin'];
 const INVENTORY_READ_SCOPE: readonly PermissionScope[] = ['inventory:read'];
 const SALES_READ_SCOPE: readonly PermissionScope[] = ['sales:read'];
 
-export const routes: RouteObject[] = [
+const pages: RouteObject[] = [
   {
     path: PATHS.LOGIN,
     element: (
@@ -286,6 +287,10 @@ export const routes: RouteObject[] = [
       },
     ],
   },
+];
+
+export const routes: RouteObject[] = [
+  { element: <RouteTitle />, children: pages },
 ];
 
 export const router = createBrowserRouter(routes);

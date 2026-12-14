@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, KeyRound } from 'lucide-react';
-import { toast } from 'react-toastify';
+import { CopyButton } from '../../../components/ui/CopyButton';
+import { KeyRound } from 'lucide-react';
+
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -29,7 +30,6 @@ function formatRemainingTime(expiresAt: string, nowMs: number): string {
 }
 
 function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
-  const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -40,20 +40,6 @@ function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
 
     return () => window.clearInterval(timer);
   }, [tokenData.token]);
-
-  const handleCopy = async () => {
-    setCopyError(null);
-    try {
-      await navigator.clipboard.writeText(tokenData.token);
-      setCopied(true);
-      toast.success('Enrollment token copied to clipboard');
-    } catch {
-      const message =
-        'Clipboard access was blocked. Select and copy the token manually.';
-      setCopyError(message);
-      toast.error(message);
-    }
-  };
 
   return (
     <>
@@ -67,19 +53,12 @@ function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
         <code className="text-body text-text font-mono break-all select-all">
           {tokenData.token}
         </code>
-        <Button
-          variant="secondary"
-          onClick={handleCopy}
-          leadingIcon={
-            copied ? (
-              <Check className="h-4 w-4" />
-            ) : (
-              <Copy className="h-4 w-4" />
-            )
-          }
-        >
-          {copied ? 'Copied' : 'Copy'}
-        </Button>
+        <CopyButton
+          value={tokenData.token}
+          label="Enrollment token"
+          withText
+          onError={setCopyError}
+        />
       </div>
 
       {copyError ? <Alert variant="danger">{copyError}</Alert> : null}

@@ -1236,6 +1236,23 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
       )
     ).toBe(true);
 
+    // The API rejects incomplete and empty GUIDs and inverted date ranges.
+    for (const [query, field] of [
+      ['invoice_id=abc', 'invoice_id'],
+      ['invoice_id=00000000-0000-0000-0000-000000000000', 'invoice_id'],
+      [
+        'from_date=2026-12-04T00:00:00Z&to_date=2026-12-03T23:59:59Z',
+        'to_date',
+      ],
+    ] as const) {
+      const invalid = await apiFetch('/sales-returns?' + query, {
+        token: admin.accessToken,
+      });
+      expect(invalid.status).toBe(422);
+      const error = normalizeApiErrorEnvelope(await invalid.json())?.error;
+      expect(error?.code).toBe('VALIDATION_ERROR');
+      expect(error?.details[0]?.field).toBe(field);
+    }
     // Returns list filtered by invoice_id
     const retListRes = await apiFetch(
       `/sales-returns?invoice_id=${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`,
@@ -1249,6 +1266,15 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
     );
     expect(retList.items).toHaveLength(1);
     expect(retList.items[0]?.return_id).toBe(MOCK_SALES_IDS.RETURN_DT_RESTOCK);
+    const upper = await apiFetch(
+      '/sales-returns?invoice_id=' +
+        MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN.toUpperCase(),
+      { token: admin.accessToken }
+    );
+    expect(upper.status).toBe(200);
+    expect(await upper.json()).toMatchObject({
+      items: [{ return_id: MOCK_SALES_IDS.RETURN_DT_RESTOCK }],
+    });
   });
 
   it('enforces 14-day window, distinct approver policy, dispositions (RESTOCK/QUARANTINE/SCRAP), cent-residual refunds, and issue_cash_refund: false', async () => {

@@ -108,6 +108,8 @@ export function ProductTableRow(props: ProductTableRowProps) {
           </Badge>
           {canWriteCatalog ? (
             <Toggle
+              hideLabel
+              size="sm"
               label={`Toggle status for ${product.name}`}
               checked={product.is_active}
               disabled={isToggling}
@@ -120,9 +122,10 @@ export function ProductTableRow(props: ProductTableRowProps) {
       </TableCell>
 
       <TableCell>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           <Button
-            variant="secondary"
+            variant="ghost"
+            size="xs"
             leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => props.onView(product)}
           >
@@ -130,7 +133,8 @@ export function ProductTableRow(props: ProductTableRowProps) {
           </Button>
           {canWriteCatalog ? (
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="xs"
               leadingIcon={
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               }

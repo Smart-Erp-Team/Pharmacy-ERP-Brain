@@ -98,6 +98,23 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('resolveSalesDatePresetRange', () => {
+  it('caps quick presets at the device date across UTC week and month rollovers', () => {
+    // Monday in UTC, still Sunday on the device.
+    const now = new Date('2026-06-01T00:30:00Z');
+    vi.spyOn(now, 'getFullYear').mockReturnValue(2026);
+    vi.spyOn(now, 'getMonth').mockReturnValue(4);
+    vi.spyOn(now, 'getDate').mockReturnValue(31);
+    for (const [preset, fromDate] of [
+      ['TODAY', '2026-05-31'],
+      ['THIS_WEEK', '2026-05-25'],
+      ['THIS_MONTH', '2026-05-01'],
+    ] as const) {
+      expect(resolveSalesDatePresetRange(preset, now)).toEqual({
+        fromDate,
+        toDate: '2026-05-31',
+      });
+    }
+  });
   it('computes UTC Today, Monday-start This Week (including Sunday), This Month, and All Time', () => {
     const wednesday = new Date('2026-12-09T14:30:00.000Z');
     expect(resolveSalesDatePresetRange('TODAY', wednesday)).toEqual({

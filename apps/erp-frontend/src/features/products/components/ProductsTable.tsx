@@ -47,7 +47,7 @@ const COLUMNS = [
   { label: 'Tax', numeric: true, skeleton: 'ml-auto h-4 w-12' },
   { label: 'Base UOM', numeric: false, skeleton: 'h-4 w-20' },
   { label: 'Status', numeric: false, skeleton: 'h-5 w-24' },
-  { label: 'Actions', numeric: false, skeleton: 'h-8 w-28' },
+  { label: 'Actions', numeric: true, skeleton: 'h-8 w-28' },
 ] as const;
 
 const HEADERS = (
@@ -81,7 +81,7 @@ export function ProductsTable(p: ProductsTableProps) {
   if (p.isLoading) {
     return showInitialSkeleton ? (
       <div role="status" aria-busy="true" aria-label="Loading products">
-        <Table>
+        <Table className="min-w-[840px]">
           {HEADERS}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -111,7 +111,7 @@ export function ProductsTable(p: ProductsTableProps) {
             onAddProduct={p.onAddProduct}
           />
         ) : (
-          <Table>
+          <Table className="min-w-[840px]">
             {HEADERS}
             <TableBody>
               {p.products.map((product) => (

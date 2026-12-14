@@ -62,7 +62,9 @@ export function UsersTable(props: UsersTableProps) {
     <TableHeader>
       <TableRow>
         {visibleColumns.map((col) => (
-          <TableHead key={col.label}>{col.label}</TableHead>
+          <TableHead alignRight={col.label === 'Actions'} key={col.label}>
+            {col.label}
+          </TableHead>
         ))}
       </TableRow>
     </TableHeader>
@@ -89,7 +91,7 @@ export function UsersTable(props: UsersTableProps) {
     }
     return (
       <div role="status" aria-busy="true" aria-label="Loading user accounts">
-        <Table>
+        <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -117,7 +119,7 @@ export function UsersTable(props: UsersTableProps) {
           onAddUser={props.onAddUser}
         />
       ) : (
-        <Table>
+        <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {users.map((user) => (

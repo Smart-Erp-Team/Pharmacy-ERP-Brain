@@ -106,7 +106,7 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
                       <TableHead>Sellable</TableHead>
                       <TableHead>Status</TableHead>
                       {state.canWrite ? (
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead alignRight>Actions</TableHead>
                       ) : null}
                     </TableRow>
                   </TableHeader>

@@ -19,8 +19,8 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center justify-center gap-2 p-8 text-center">
-      <span className="bg-background text-text-muted flex h-10 w-10 items-center justify-center rounded-full">
+    <div className="flex flex-col items-center justify-center gap-2 px-6 py-12 text-center">
+      <span className="bg-background/80 text-text-muted border-border flex h-12 w-12 items-center justify-center rounded-xl border shadow-xs">
         {icon ?? <Inbox className="h-5 w-5" aria-hidden="true" />}
       </span>
       <p className="text-body text-text font-semibold">{title}</p>

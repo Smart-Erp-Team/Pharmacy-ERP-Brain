@@ -445,14 +445,14 @@ Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replac
 
 ### 5.1 — الخط المحلي والهوية والنسخ
 
-- [ ] ثبّت `@fontsource-variable/inter` واستورده قبل الأنماط في `src/main.tsx` وتحقق من توافق اسم عائلة الخط مع `--font-sans`. اختبر فتح الفرع من دون تحميل خط من CDN.
-- [ ] اضبط `public/favicon.svg` وعنوان البداية `ForgeERP — Pharmacy Operations` وعنوان `document.title` لكل مسار، بما فيه التفاصيل. حافظ على تمرير المسارات من الراوتر عند استخدام الروابط.
+- [x] ثبّت `@fontsource-variable/inter` واستورده قبل الأنماط في `src/main.tsx` وتحقق من توافق اسم عائلة الخط مع `--font-sans`. اختبر فتح الفرع من دون تحميل خط من CDN.
+- [x] اضبط `public/favicon.svg` وعنوان البداية `ForgeERP — Pharmacy Operations` وعنوان `document.title` لكل مسار، بما فيه التفاصيل. حافظ على تمرير المسارات من الراوتر عند استخدام الروابط.
 
-- [ ] عدّل قيم Body وBody Small وCaption وMicro إلى 13 و12 و11 و10.5 بكسل وRadius صغير إلى 7. أضف `--text-metric` الآن لتطبيقه على كروت Wave 8.
+- [x] عدّل قيم Body وBody Small وCaption وMicro إلى 13 و12 و11 و10.5 بكسل وRadius صغير إلى 7. أضف `--text-metric` الآن لتطبيقه على كروت Wave 8.
 
-- [ ] وحّد شعار ForgeERP في القائمة والدخول والصفحة العامة عند تنفيذ Wave 10 وأيقونة المتصفح. أصلح مرجع favicon المفقود وغيّر العنوان الافتراضي `erp-frontend` وعنوان كل مسار.
+- [x] وحّد شعار ForgeERP في القائمة والدخول والصفحة العامة عند تنفيذ Wave 10 وأيقونة المتصفح. أصلح مرجع favicon المفقود وغيّر العنوان الافتراضي `erp-frontend` وعنوان كل مسار.
 
-- [ ] أعد استخدام عناصر النسخ الحالية إن أمكن لتقديم زر نسخ مشترك للأرقام والمعرّفات مع تأكيد النجاح ومعالجة فشل النسخ.
+- [x] أعد استخدام عناصر النسخ الحالية إن أمكن لتقديم زر نسخ مشترك للأرقام والمعرّفات مع تأكيد النجاح ومعالجة فشل النسخ.
 
 <details>
 <summary>تفاصيل التنفيذ 5.1 — الخط والعناوين والشعار والنسخ (§§12.1 و12.10.3 و12.12.2 و12.15.1)</summary>
@@ -480,14 +480,14 @@ Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replac
 
 ### 5.2 — المكوّنات وأحجام النوافذ والجداول والحقول
 
-- [ ] وحّد أنماط Button والروابط التي تعمل كأزرار، مع `xs|sm|md|icon`. حسّن Card وSelect وTabs وBadge وTable وPagination وEmptyState. طبّق `tabular-nums` للأرقام، و`cursor-pointer` للتفاعل، واقصر `select-none` على عناصر التحكم حتى تظل البيانات قابلة للنسخ.
-- [ ] وسّع Modal بالأحجام `sm|md|lg|xl` مع الحفاظ على الحجم الافتراضي. استخدم الأكبر لتفاصيل Ledger والنماذج الواسعة. قدّم `data-autofocus` إذا كان الهدف متاحًا، مع الحفاظ على حصر التركيز وEscape وإعادته عند الإغلاق.
-- [ ] أضف مسحًا اختياريًا للبحث والفلاتر وإعادة التركيز، وإظهار كلمة المرور وإخفاءها. استبدل زر `Clear search` اليدوي في `CatalogProductPicker` بدل تكراره. طبّق المسح على البحث والباركود المناسبين دون حقول الكميات والأسعار. اختصار `/` يركز البحث الأساسي فقط خارج الحقول القابلة للتحرير ودون تعطيل الماسح.
-- [ ] صغّر Toggle في صفوف المنتجات والوحدات والفروع والموظفين والمستخدمين والمواقع. أخفِ النص بصريًا مع إبقاء الاسم المقروء لقارئ الشاشة. انقل مفتاح الموقع إلى خانة الحالة، ووحّد أزرار الصفوف والروابط في سطر واحد ومحاذاة عمود الإجراءات.
-- [ ] وحّد قيود التاريخ في فلاتر الطلبات والفواتير والمرتجعات والسجل بحيث `From ≤ To ≤ Today`. راجع حد تاريخ التعيين الموجود وطبّقه على التصنيع. اسمح بالتواريخ المستقبلية للصلاحية و`expiring_before` والتوريدات. استفد من أدوات التاريخ الحالية مع التفريق بين تاريخ الجهاز وتاريخ المؤسسة.
+- [x] وحّد أنماط Button والروابط التي تعمل كأزرار، مع `xs|sm|md|icon`. حسّن Card وSelect وTabs وBadge وTable وPagination وEmptyState. طبّق `tabular-nums` للأرقام، و`cursor-pointer` للتفاعل، واقصر `select-none` على عناصر التحكم حتى تظل البيانات قابلة للنسخ.
+- [x] وسّع Modal بالأحجام `sm|md|lg|xl` مع الحفاظ على الحجم الافتراضي. استخدم الأكبر لتفاصيل Ledger والنماذج الواسعة. قدّم `data-autofocus` إذا كان الهدف متاحًا، مع الحفاظ على حصر التركيز وEscape وإعادته عند الإغلاق.
+- [x] أضف مسحًا اختياريًا للبحث والفلاتر وإعادة التركيز، وإظهار كلمة المرور وإخفاءها. استبدل زر `Clear search` اليدوي في `CatalogProductPicker` بدل تكراره. طبّق المسح على البحث والباركود المناسبين دون حقول الكميات والأسعار. اختصار `/` يركز البحث الأساسي فقط خارج الحقول القابلة للتحرير ودون تعطيل الماسح.
+- [x] صغّر Toggle في صفوف المنتجات والوحدات والفروع والموظفين والمستخدمين والمواقع. أخفِ النص بصريًا مع إبقاء الاسم المقروء لقارئ الشاشة. انقل مفتاح الموقع إلى خانة الحالة، ووحّد أزرار الصفوف والروابط في سطر واحد ومحاذاة عمود الإجراءات.
+- [x] وحّد قيود التاريخ في فلاتر الطلبات والفواتير والمرتجعات والسجل بحيث `From ≤ To ≤ Today`. راجع حد تاريخ التعيين الموجود وطبّقه على التصنيع. اسمح بالتواريخ المستقبلية للصلاحية و`expiring_before` والتوريدات. استفد من أدوات التاريخ الحالية مع التفريق بين تاريخ الجهاز وتاريخ المؤسسة.
 
-- [ ] استخدم `hideLabel` و`size="sm"` في الصفوف **الستة**. حافظ على تسميات قارئ الشاشة. انقل زر الموقع إلى خانة الحالة واستخدم `buttonVariants` لروابط الإجراءات. لا تعمّم إخفاء التسميات على النماذج والفلاتر.
-- [ ] أضف إمكانية `data-autofocus` للمكوّن المشترك فقط هنا. اربطها بمبلغ الدفع في Wave 9. حدّث `Pagination` و`EmptyState` في موضعهما واحفظ `Page 1` و`Page 2`. لا تضف زرًا ثانيًا إلى `CatalogProductPicker.tsx`.
+- [x] استخدم `hideLabel` و`size="sm"` في الصفوف **الستة**. حافظ على تسميات قارئ الشاشة. انقل زر الموقع إلى خانة الحالة واستخدم `buttonVariants` لروابط الإجراءات. لا تعمّم إخفاء التسميات على النماذج والفلاتر.
+- [x] أضف إمكانية `data-autofocus` للمكوّن المشترك فقط هنا. اربطها بمبلغ الدفع في Wave 9. حدّث `Pagination` و`EmptyState` في موضعهما واحفظ `Page 1` و`Page 2`. لا تضف زرًا ثانيًا إلى `CatalogProductPicker.tsx`.
 
 <details>
 <summary>تفاصيل التنفيذ 5.2 — مقاسات الخطوط والأزرار والتفاعل والجداول (§12.14.1–2 و12.16.2)</summary>
@@ -634,8 +634,8 @@ Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replac
 
 **قبل إغلاق Wave 5**
 
-- [ ] راجع `Toggle.test.tsx` و`Input.test.tsx` و`Modal.test.tsx`. حافظ على اسم المفتاح رغم إخفاء التسمية، ومنع تكرار زر المسح. اختبر النسخ وفشله والتواريخ المسموحة ودعم لوحة المفاتيح.
-- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+- [x] راجع `Toggle.test.tsx` و`Input.test.tsx` و`Modal.test.tsx`. حافظ على اسم المفتاح رغم إخفاء التسمية، ومنع تكرار زر المسح. اختبر النسخ وفشله والتواريخ المسموحة ودعم لوحة المفاتيح.
+- [x] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
 
 ---
 
@@ -2000,6 +2000,278 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 
 **APPROVED WITH LIMITATIONS** لنطاق Wave 4 في الفرونت. اكتملت البنود محليًا مع بقاء حدود التحقق الحي وتقدير توقيت المؤسسة المذكورة أعلاه. لم يبدأ تنفيذ أي موجة تالية.
 
+### تسليم Wave 5 — الخط والهوية والمكوّنات المشتركة · 14 ديسمبر 2026
+
+**النطاق** — 14 بندًا في 5.1 و5.2 وشروط الإغلاق، بما فيها التفاصيل المطوية. بدأت من `980dfcb` على `stage3/omar_mashhour` بشجرة نظيفة. راجعت فرق المشروع المحلي عن `1db9d72` وقارنت العمليات الـ76 في YAML بالـ84 في عقد الباك إند. لا تغيير في الطلبات أو الردود أو الصلاحيات أو الكاش أو ملفات التوليد. بقي `expected_on` خارج قيود التاريخ في هذه الموجة.
+
+| الجزء | الموجود والتعديل ودليل السلوك |
+| --- | --- |
+| الخط والهوية | كان المرجع إلى الأيقونة موجودًا دون ملف، والخط يعتمد على الجهاز. أضفت Inter Variable قبل CSS، وملف SVG واحدًا للشعار والأيقونة، وعنوان البداية والعناوين الديناميكية للمسارات وللتفاصيل. غلاف الراوتر يشمل الشاشات خارج AppShell. حافظت على تمرير المسارات للصفحات. |
+| النسخ | عمّمت سلوك نسخ رمز التفعيل على SKU وأرقام الطلب والفاتورة والمرتجع. تحققنا من القيمة، وتأكيد 1.5 ثانية، وتعذّر الوصول للحافظة أو رفضها، وظهور أزرار التفاصيل بعد تسجيل دخول MSW فعلي للمستخدم التجريبي. |
+| عناصر العرض | عدّلت رموز الخطوط إلى 13 و12 و11 و10.5 بكسل ونصف القطر إلى 7. أضفت مقياس 23 و20 بكسل. حدّثت Card وSelect وTabs وBadge وTable وPagination وEmptyState في مواضعها وحافظت على Page 1 وPage 2. شاركت أحجام Button الأربعة مع الروابط في المواضع الـ13 وإجراءات جداول المبيعات. |
+| النوافذ | حافظت على md افتراضيًا، وطبّقت sm للتأكيدات وlg للنماذج الواسعة وxl للسجل. اختبرت أحجام النوافذ الأربعة وأولوية data-autofocus وتجاوز العناصر غير المتاحة وحصر Tab وShift+Tab والإغلاق بـEscape واستعادة التركيز. |
+| الحقول | أضفت كشف كلمة المرور وإخفاءها والمسح الاختياري لعشرة حقول بحث وباركود. اكتفى منتقي الكتالوج بزر مسح واحد يعيد التركيز. يراعي اختصار / الحقول القابلة للتحرير والنوافذ والدفعات السريعة للماسح بما فيها شرطة داخل رقم التشغيلة. بقيت حقول الإدخال العادية دون زر مسح. |
+| الصفوف | تم تصغير المفاتيح في صفوف المنتج والوحدة والفرع والموظف والمستخدم والموقع مع بقاء أسماء قارئ الشاشة وتسميات النماذج والفلاتر. انتقل مفتاح الموقع للحالة واتّحدت محاذاة الإجراءات في سطر واحد. بقيت التصنيفات بجوار جدول المنتجات عند 1180 و1280 بكسل، مع التفاف الفلاتر وتمرير الجدول داخل البطاقة على العرض الضيق. |
+| التواريخ | اشتركت فلاتر الطلبات والفواتير والمرتجعات والسجل في حدود البداية والنهاية واليوم المحلي ومنع إرسال القيم المخالفة. أعدت استخدام صيغة تاريخ التعيين وأضفت حد التصنيع في الحقل والتحقق. بقيت الصلاحية وفلتر قرب الانتهاء دون حد اليوم، وبقي تحويل UTC وتاريخ عمل المؤسسة كما هما. |
+
+**الملفات المتأثرة** — 101 ملف قائم بالإضافة إلى هذا السجل و12 ملفًا جديدًا. يفصل الجدول المسارات حسب المجلد. الإضافات الجديدة بعلامة +.
+
+| المجلد | الملفات |
+| --- | --- |
+| `.` | `index.html`، `package-lock.json`، `package.json` |
+| `public` | + `favicon.svg` |
+| `src/components/ui` | `Badge.tsx`، `Button.tsx`، `Card.tsx`، + `CopyButton.test.tsx`، + `CopyButton.tsx`، `EmptyState.tsx`، + `ForgeErpLogo.tsx`، + `Input.test.tsx`، `Input.tsx`، `Modal.test.tsx`، `Modal.tsx`، `PageHeading.tsx`، `Pagination.tsx`، `Select.tsx`، `Table.tsx`، `Tabs.tsx`، `Toggle.test.tsx`، `Toggle.tsx`، + `buttonStyles.ts`، + `modalFocus.ts` |
+| `src/features/auth/pages` | `LoginPage.tsx` |
+| `src/features/branches/components` | `ActivateLocalNodeEnrolledCard.tsx`، `ActivateLocalNodeSuccessCard.tsx`، `BranchFormModal.tsx`، `BranchTableRow.tsx`، `BranchesFilterBar.tsx`، `BranchesTable.tsx`، `EnrollmentTokenModal.tsx` |
+| `src/features/branches/pages` | `BranchEnrollmentPage.tsx` |
+| `src/features/employees/components` | `EmployeeDeactivateConfirmModal.tsx`، `EmployeeFormFields.tsx`، `EmployeeFormModal.tsx`، `EmployeeTableRow.tsx`، `EmployeesFilterBar.tsx`، `EmployeesTable.tsx` |
+| `src/features/employees/schemas` | `employeeSchema.ts` |
+| `src/features/errors/pages` | `ForbiddenPage.tsx`، `NotFoundPage.tsx` |
+| `src/features/inventory/components` | `AdjustmentBarcodeScanBar.tsx`، `AdjustmentLineRow.tsx`، `AdjustmentsAndLedger.test.tsx`، `LedgerHistoryTab.tsx`، `LedgerTxnDetailModal.tsx`، `LedgerTxnTableRow.tsx`، `LocationTableRow.tsx`، `StockBalancesFilterBar.tsx`، `StorageLocationsTab.tsx` |
+| `src/features/inventory/hooks` | `useInventoryBranchState.ts`، `useLedgerHistoryState.ts` |
+| `src/features/inventory/schemas` | `inventoryAdjustmentSchema.ts`، `inventorySchemas.test.ts` |
+| `src/features/products/components` | `CategoryTreeNode.tsx`، `CategoryTreePanel.tsx`، `CreateProductModal.tsx`، `EditProductModal.tsx`، `ProductDetailsHeader.tsx`، `ProductDetailsView.tsx`، `ProductTableRow.tsx`، `ProductUomFormBody.tsx`، `ProductUomTableRow.tsx`، `ProductUomsTab.tsx`، `ProductsCatalogView.tsx`، `ProductsFilterBar.tsx`، `ProductsTable.tsx` |
+| `src/features/sales/components/checkout` | `CheckoutModalFooter.tsx` |
+| `src/features/sales/components/invoices` | `InvoicesFilterBar.tsx`، `SalesInvoiceDetailHeader.tsx`، `SalesInvoiceErrorState.tsx`، `SalesInvoiceRow.tsx`، `SalesInvoicesHeader.tsx`، `SalesInvoicesTable.tsx` |
+| `src/features/sales/components/orders` | `CancelOrderModal.tsx`، `CatalogProductPicker.tsx`، `OrderDetailStateView.tsx`، `OrdersFilterBar.tsx`، `OrdersTableRow.tsx` |
+| `src/features/sales/components/returns` | `ReturnInvoicePicker.tsx`، `ReturnInvoicePickerRow.tsx`، `SalesReturnTableRow.tsx`، `SalesReturnsFilterBar.tsx` |
+| `src/features/sales/pages` | `SalesInvoicesPage.test.tsx`، `SalesOrderDetailPage.tsx`، `SalesOrdersPage.test.tsx`، `SalesReturnDetailPage.tsx`، `SalesReturnsPage.test.tsx` |
+| `src/features/users/components` | `ResetPasswordModal.tsx`، `RevokeSessionsModal.tsx`، `UserFormModalShell.tsx`، `UserTableRow.tsx`، `UsersFilterBar.tsx`، `UsersTable.tsx` |
+| `src/hooks` | `useBarcodeScanner.test.ts`، `useBarcodeScanner.ts`، + `useDocumentTitle.ts`، + `useSearchShortcut.ts` |
+| `src/layouts` | `AppShell.tsx`، + `RouteTitle.tsx`، `Sidebar.tsx`، `TerminalSettings.tsx`، `Topbar.tsx` |
+| `src/lib` | + `dateUtils.ts` |
+| `src` | `main.tsx` |
+| `src/routes` | `StageGate.tsx`، `router.tsx` |
+| `src/styles` | `main.css` |
+| `src/test` | `appRouter.test.tsx` |
+| `tests/e2e/helpers` | `formFillers.ts`، `session.ts` |
+| `tests/e2e` | + `shared-controls.spec.ts` |
+
+تجنبت تكرار الشعار والنسخ وأنماط الروابط وحساب التواريخ بفصلها في وحدات مشتركة. يفصل `modalFocus` قواعد التركيز عن عرض النافذة، ويفصل `useSearchShortcut` اختصار الصفحة عن الماسح. يستخدم `RouteTitle` وواجهة تفاصيل المنتج `useDocumentTitle` لتحديث العنوان واستعادته. غطت ملفات الاختبار الجديدة حالات الحقول والنسخ وتشغيل الخط والبحث في المتصفح.
+
+**نتائج التحقق**
+
+| الفحص | النتيجة |
+| --- | --- |
+| الاختبارات المستهدفة | 292/292 في 27 ملفًا بعد إصلاح إعداد جلستي الاختبار لمسارات المبيعات في المرحلتين 2 و3. كانت حالة المستخدم وحدها تسمح برؤية رابط الرجوع من شاشة خطأ دون تحميل المستند. بعد تعديل التخطيط أعيد تشغيل 106/106 في 15 ملفًا. |
+| `npm run build` | ناجح، تحققنا من الأيقونة والعنوان وسبعة ملفات WOFF2 محلية دون عناوين خطوط خارجية في CSS المبني. حذّر Vite من حجم حزمة JavaScript الرئيسية 1,331.95 kB قبل gzip وأظهر ملحوظة عن زمن إضافات البناء. |
+| `npm run lint` | ناجح، دون أخطاء أو تحذيرات ESLint. |
+| `npm run test` | 977/977 في 88 ملفًا خلال 81.79 ثانية، وتشمل المجموعة المستهدفة. |
+| المتصفح | نجح TypeScript الخاص بالمتصفح ونجحت 51/51 في Chromium مع MSW خلال 2.4m دون إعادة محاولة تلقائية. في التشغيل الأول نجح 49/51. أعدنا تخطيط العمودين بعد فشل اختبار موضع التصنيفات وحدّدنا رابط المنتجات بالاسم الكامل. كشف اختبار العرض ضيق مساحة الكتابة فعدّلنا عرض فلتر التصنيف. نجحت بعدها 5/5 مستهدفة قبل إعادة المجموعة الكاملة. تأكد تشغيل الخط محليًا على BranchLocal مع حظر الاتصالات الخارجية. |
+| الفحص البصري | 1180 و1250 و1600 بارتفاع 900 للدخول والمنتجات وتفاصيل المنتج والمستخدمين وتعديل الحساب والفواتير وتفاصيل حركة المخزون. بعد ضبط ضيق البحث والإجراءات لم يتجاوز عرض المستند عرض الشاشة ولم تظهر أخطاء JavaScript. المقياس 20 و20 و23 بكسل على الترتيب. ظهر خط Inter Variable من أصل التطبيق المحلي. |
+| المعمارية والتنسيق | Prettier على 112 ملفًا و`git diff --check` ناجحان. مكوّنات العرض المعدلة ضمن 150 سطرًا. ملف إعداد الراوتر السابق أطول من ذلك، وأضيف له غلاف عناوين دون إعادة تنظيم المسارات. |
+
+**القيود والمتابعة** — تعذر الاتصال بخادمي Cloud وBranchLocal المحليين على 5001 و5002 عند فحص capabilities، فاستُخدم MSW. بقي التحقق الحي معلّقًا. احتاج تثبيت Inter إلى `--legacy-peer-deps` بسبب تعارض سابق بين TypeScript وopenapi-typescript. أبلغ npm عن إزالة 136 عنصرًا محليًا من node_modules أثناء التثبيت، ونجح `npm ls --depth=0` بعده. اقتصرت تغييرات التبعيات المتتبّعة على Inter. بقي تطبيق المقياس على البطاقات وربط التركيز بمبلغ الدفع وإدراج الشعار في الصفحة العامة لموجاتها المقررة. لم تُنفّذ مشتريات أو أعمال موجة لاحقة.
+
+#### مراجعة مستقلة لتسليم Wave 5 · 14 ديسمبر 2026
+
+**A. الخلاصة** — النتيجة الأحدث هي **APPROVED WITH LIMITATIONS**. فُحصت 14 خانة مع الأمثلة والتفاصيل المطوية. عند بدء المراجعة تحقّق 7 بنود، واحتاج 6 إلى استكمال، واحتوى بند التواريخ على سلوك خاطئ. أصلحت المراجعة 9 مشكلات، وبقي 0 عيب معروف قابل للإصلاح في نطاق الواجهة. تحققت البنود الـ14 محليًا. لا تشمل هذه النتيجة تشغيل الخادمين الحقيقيين.
+
+**B. مطابقة المتطلبات**
+
+يشير «موجود ومختبر» إلى Already Implemented and Verified، و«جزئي» إلى Partially Implemented، و«خاطئ» إلى Incorrectly Implemented، و«مكتمل» إلى Fully Implemented. يحسب الجدول كل خانة مرة، وقد تمس المشكلة الواحدة أكثر من خانة. لم يظهر بند مفقود بالكامل أو متعذر التنفيذ محليًا.
+
+| المتطلب | الحالة قبل المراجعة | المشكلة المكتشفة | الإصلاح | الحالة النهائية | دليل التحقق |
+| --- | --- | --- | --- | --- | --- |
+| 1. Inter محلي قبل CSS | موجود ومختبر | — | — | موجود ومختبر | الإصدار 5.3.2 في القفل، تطابق Inter Variable مع font-sans، 7 ملفات WOFF2 في البناء وطلب الخط من نفس الأصل داخل BranchLocal مع حجب الخارج. |
+| 2. أيقونة وعناوين المسارات والتفاصيل | موجود ومختبر | — | — | موجود ومختبر | تطابق الأيقونة المبنية وعنوان ForgeERP — Pharmacy Operations. يغطي RouteTitle مع useDocumentTitle المسارات داخل الغلاف وخارجه. اختبر appRouter عناوين المبيعات، وChromium تفاصيل المنتج ثم الرجوع. |
+| 3. مقاسات النص والحواف والمقياس | موجود ومختبر | — | — | موجود ومختبر | body وbody-sm وcaption وmicro بالقيم 13 و12 و11 و10.5، وradius-sm بقيمة 7. المقياس بارتفاع سطر 1.2 ووزن 700 وتباعد ‎-0.02em، وقياسات المتصفح 20 و20 و23 بكسل. |
+| 4. هوية موحدة | موجود ومختبر | — | — | موجود ومختبر | نفس SVG وشعار ForgeERP وPharmacy Suite في القائمة والدخول، 32 و40 بكسل ودعم الصورة المنفردة عند compact. استخدام الصفحة العامة يتبع Wave 10. |
+| 5. نسخ الأرقام وSKU | جزئي | تأكيد قديم عند تغيّر القيمة أو بدء محاولة ثانية | حصر حالة كل قيمة داخل CopyAction وإهمال النتائج المتأخرة | مكتمل | زر 14 بكسل باسم واضح، تأكيد 1500ms، اختبارات تغيّر القيمة والرفض وغياب الحافظة، وفحص مواضع الفاتورة والطلب والمرتجع والمنتج ورمز التفعيل. |
+| 6. الأزرار والروابط والبطاقات والجداول وبقية العناصر | جزئي | تنقل التبويبات واتجاه استيراد الحارس | تنقل يدوي وفصل العرض | مكتمل | buttonVariants للأحجام الأربعة وmd افتراضي وللمواضع الـ13 وإجراءات جداول المبيعات. تحقق تدرج Add product وAdd category، وظلال الحقول والشارات والرؤوس والأرقام. ظل SKU قابلاً للتحديد في Chromium. |
+| 7. أحجام النوافذ وحصر التركيز | جزئي | أولوية خاطئة للهدف غير المتاح | فحص العلامة وحالة الهدف | مكتمل | 17 نافذة، منها 4 sm و5 md افتراضي و7 lg وواحدة xl، بعروض قصوى 448 و512 و672 و896. اختبارات Tab وShift+Tab وEscape والاستعادة. تحقق عرض حركة المخزون في Chromium. |
+| 8. المسح والبحث وكلمة المرور والماسح | جزئي | تعارض الشرطة مع دفعة سريعة وطلبات GUID ناقص | توقيت موحد وفحص الفلتر قبل الاستعلام | مكتمل | 10 حقول بحث وباركود، زر واحد في المنتقي، استعادة التركيز، لا مسح للسعر أو الكمية أو كلمة المرور. Input وuseBarcodeScanner وSalesReturnsPage وChromium غطت التحرير والماسح والكشف والإخفاء دون إرسال. |
+| 9. صفوف الحالة والإجراءات | موجود ومختبر | — | — | موجود ومختبر | الصفوف الستة، مفتاح الموقع بجوار الشارة، وإجراءات المستخدم الثلاثة بأسمائها. اختبارات الصفوف واللقطات ومحاذاة View وEdit بعد التمرير الأفقي داخل بطاقة المنتجات. |
+| 10. From ≤ To ≤ Today والتواريخ المسموحة | خاطئ | فترات سريعة تتخطى اليوم المحلي وفقد جزء من آخر ثانية واختلاف المحاكاة | تقييد نقطة البدء الزمنية وتوحيد الدقة والتحقق في MSW | مكتمل | historyDateFields في الطلبات والفواتير والمرتجعات والسجل. اليوم حد للتعيين والتصنيع، وبقي expires_on وexpiring_before وexpected_on دون حد اليوم. اختبر عبور الأسبوع والشهر وحدود UTC والرفض وبيانات الطلب. |
+| 11. hideLabel وsm وروابط الإجراءات | موجود ومختبر | — | — | موجود ومختبر | فحص الاستهلاك في المنتج والوحدة والفرع والموظف والمستخدم والموقع. اسم المفتاح مرتبط بـsr-only وتلميح الحالة متاح، وتظهر تسميات النماذج والفلاتر. روابط الصفوف ghost xs. |
+| 12. data-autofocus والترقيم والفراغ والمنتقي | جزئي | نفس مشكلة الهدف في البند 7 | تصحيح المساعد المشترك فقط | مكتمل | اختبار false والهدف المعطّل والبديل، بقاء Page 1 وPage 2، واختبار فراغ حقيقي بفترة ماضية ومسح الفلتر. بقي ربط مبلغ الدفع للموجة 9. |
+| 13. اختبارات الإغلاق | جزئي | لم تكشف الاختبارات القديمة الحالات الحدية السابقة | إضافة 6 حالات Vitest وحالتين للمتصفح وتعزيز اختبارات قائمة | مكتمل | فشل 6 من 82 ثم 2 من 32 في مجموعتي إعادة الإنتاج قبل الإصلاح. نجحت 359 من 359 مستهدفة بعده. |
+| 14. تشغيل الفحوص والتسجيل | موجود ومختبر | — | إعادة التشغيل على النسخة المراجعة | موجود ومختبر | فُحصت ملفات نتائج التشغيل الأول محليًا، ومنها 977 اختبارًا و51 للمتصفح. نتائج الإعادة أدناه مستقلة عنها. |
+
+**C. مراجعة الملفات**
+
+عند البدء كان HEAD عند `980dfcb`، آخر التزام للموجة الرابعة. ظهرت تعديلات غير مرحّلة على 102 ملف متتبّع (+865 و−438) و12 ملفًا جديدًا. قرأت الملفات الجديدة كاملة. لا التزام مستقل للموجة الخامسة. فصلت المقارنة عن التغييرات الأقدم منذ `1db9d72`. لم أجد فرقًا جانبيًا مستقلًا يتطلب التراجع، ولم أنسب ملكية التعديلات إلى شخص من حالة Git وحدها.
+
+بعد المراجعة يوجد **111 ملفًا معدّلًا و13 جديدًا وصفر محذوف**. شملت المراجعة نفسها 27 ملف كود واختبار وهذا السجل. أُضيف ملف عرض واحد، ودخلت تسعة ملفات متتبعة في فرق العمل للمرة الأولى. بقية الإضافات كانت موجودة قبل بدء المراجعة.
+
+<details>
+<summary>الملفات الـ124، كل مسار نسبةً إلى apps/erp-frontend</summary>
+
+| الملف | التعديل السابق | نتيجة المراجعة | الإصلاح الإضافي |
+| --- | --- | --- | --- |
+| `16_FRONTEND_STAGE2_EXECUTION_WAVES.md` | إقرار البنود وسجل التنفيذ الأول | يلزم تحديث النتيجة | إضافة هذه المراجعة وتحديث صف 5 |
+| `index.html` | عنوان ForgeERP ومرجع الأيقونة | مطابق | — |
+| `package-lock.json` | تثبيت إصدار Inter وتكامله | مطابق، بلا تغيير آخر في الحزم المتتبعة | — |
+| `package.json` | إضافة Inter Variable محليًا | مطابق | — |
+| `public/favicon.svg` | جديد · الرسم المشترك للأيقونة وشعار الدرع والصليب | مطابق | — |
+| `src/components/ui/Badge.tsx` | منع التفاف نص الشارة وتحديده | مطابق | — |
+| `src/components/ui/Button.tsx` | توحيد المقاسات والحالات عبر buttonVariants | مطابق | — |
+| `src/components/ui/Card.tsx` | ضبط تباعد الرأس ومحاذاة أزراره | مطابق | — |
+| `src/components/ui/CopyButton.test.tsx` | جديد · اختبار النجاح المؤقت والفشل وغياب الحافظة | احتاج استكمالًا | اختبار تأخر نتيجة النسخ وتغيير القيمة وتكرار المحاولة |
+| `src/components/ui/CopyButton.tsx` | جديد · زر نسخ واحد للأرقام والرموز مع التغذية الراجعة | احتاج استكمالًا | عزل كل قيمة وتجاهل الردود القديمة وإلغاء المؤقت |
+| `src/components/ui/EmptyState.tsx` | مساحة الحالة الفارغة وإطار الأيقونة | مطابق | — |
+| `src/components/ui/ForgeErpLogo.tsx` | جديد · عرض الشعار بمقاسين والاسم الاختياري | مطابق | — |
+| `src/components/ui/Input.test.tsx` | جديد · اختبار المسح والتركيز وإخفاء كلمة المرور | مطابق | — |
+| `src/components/ui/Input.tsx` | دمج المراجع والمسح الاختياري وكشف كلمة المرور | مطابق | — |
+| `src/components/ui/Modal.test.tsx` | اختبار الأحجام وحصر التركيز والعودة وEscape | احتاج استكمالًا | اختبار هدف false ومعطّل دلاليًا قبل الهدف الصحيح |
+| `src/components/ui/Modal.tsx` | عرض متجاوب وأحجام وطبقة خلفية وتركيز | مطابق | — |
+| `src/components/ui/PageHeading.tsx` | دعم نسخ العنوان والتفاف النص الطويل | احتاج استكمالًا | إزالة المفتاح المتكرر بعد نقل المسؤولية للزر |
+| `src/components/ui/Pagination.tsx` | ضبط الأزرار والأرقام مع بقاء Page N | مطابق | — |
+| `src/components/ui/Select.tsx` | تحسين حدود الحقل وظله | مطابق | — |
+| `src/components/ui/Table.tsx` | رؤوس قابلة للفرز ومحاذاة الإجراءات وأرقام ثابتة العرض | مطابق | — |
+| `src/components/ui/Tabs.test.tsx` | لم يتغير في التنفيذ | استُكمل هنا | اختبار الأسهم وHome وEnd والتفعيل اليدوي |
+| `src/components/ui/Tabs.tsx` | تنسيق شريط التبويبات والحالة النشطة | احتاج استكمالًا | نقطة Tab واحدة وأسهم دائرية وتفعيل صريح |
+| `src/components/ui/Toggle.test.tsx` | فحص الاسم المسموع وحالة المفتاح عند الإخفاء | مطابق | — |
+| `src/components/ui/Toggle.tsx` | hideLabel وsm وتلميح الحالة مع بقاء الافتراضي | مطابق | — |
+| `src/components/ui/buttonStyles.ts` | جديد · أنماط مشتركة للأزرار والروابط بأربعة أحجام | مطابق | — |
+| `src/components/ui/modalFocus.ts` | جديد · حساب عناصر التنقل والتركيز الابتدائي والدوران | احتاج استكمالًا | تجاوز false وaria-disabled عند اختيار الهدف |
+| `src/features/auth/pages/LoginPage.tsx` | إظهار الشعار في شاشة الدخول | مطابق | — |
+| `src/features/branches/components/ActivateLocalNodeEnrolledCard.tsx` | توحيد رابط بطاقة الجهاز المسجّل | مطابق | — |
+| `src/features/branches/components/ActivateLocalNodeSuccessCard.tsx` | توحيد رابط نجاح التفعيل | مطابق | — |
+| `src/features/branches/components/BranchFormModal.tsx` | نموذج فرع واسع lg | مطابق | — |
+| `src/features/branches/components/BranchTableRow.tsx` | مفتاح الفرع المصغّر وإجراءات في سطر | مطابق | — |
+| `src/features/branches/components/BranchesFilterBar.tsx` | مسح البحث عن فرع وتركيزه | مطابق | — |
+| `src/features/branches/components/BranchesTable.tsx` | محاذاة عنوان الإجراءات يمينًا | مطابق | — |
+| `src/features/branches/components/EnrollmentTokenModal.tsx` | إعادة استخدام النسخ للرمز وإبقاء الخطأ الموضعي | احتاج استكمالًا | إزالة مفتاح إعادة ضبط تكرر داخل الزر |
+| `src/features/branches/pages/BranchEnrollmentPage.tsx` | رابط إجراء تسجيل الفرع | مطابق | — |
+| `src/features/employees/components/EmployeeDeactivateConfirmModal.tsx` | تأكيد تعطيل موظف sm | مطابق | — |
+| `src/features/employees/components/EmployeeFormFields.tsx` | حد تاريخ التعيين المشترك | مطابق | — |
+| `src/features/employees/components/EmployeeFormModal.tsx` | نموذج موظف واسع lg | مطابق | — |
+| `src/features/employees/components/EmployeeTableRow.tsx` | مفتاح الموظف المصغّر وإجراءات في سطر | مطابق | — |
+| `src/features/employees/components/EmployeesFilterBar.tsx` | مسح البحث عن موظف وتركيزه | مطابق | — |
+| `src/features/employees/components/EmployeesTable.tsx` | محاذاة إجراءات الموظفين | مطابق | — |
+| `src/features/employees/schemas/employeeSchema.ts` | إعادة تصدير دالة تاريخ اليوم للحفاظ على الواجهة | مطابق | — |
+| `src/features/errors/pages/ForbiddenPage.tsx` | توحيد رابط العودة من 403 | مطابق | — |
+| `src/features/errors/pages/NotFoundPage.tsx` | توحيد رابط العودة من 404 | مطابق | — |
+| `src/features/errors/pages/StageStatusPage.tsx` | لم يتغير في التنفيذ | جديد للمراجعة | استقبال حالة الحارس وعرض التحميل والخطأ وإعادة المحاولة |
+| `src/features/inventory/components/AdjustmentBarcodeScanBar.tsx` | مسح الباركود اليدوي مع دعم الماسح | مطابق | — |
+| `src/features/inventory/components/AdjustmentLineRow.tsx` | حد اليوم للتصنيع وحده | مطابق | — |
+| `src/features/inventory/components/AdjustmentsAndLedger.test.tsx` | فحص قيود الإدخال والتاريخ في السجل والتسويات | احتاج استكمالًا | التحقق من نهاية اليوم في الطلب الفعلي |
+| `src/features/inventory/components/LedgerHistoryTab.tsx` | محاذاة إجراءات السجل | مطابق | — |
+| `src/features/inventory/components/LedgerTxnDetailModal.tsx` | تفاصيل الحركة بعرض xl | مطابق | — |
+| `src/features/inventory/components/LedgerTxnTableRow.tsx` | إجراءات الحركة بحجم xs | مطابق | — |
+| `src/features/inventory/components/LocationTableRow.tsx` | وضع المفتاح المصغّر بجوار حالة الموقع | مطابق | — |
+| `src/features/inventory/components/StockBalancesFilterBar.tsx` | مسح بحث الأرصدة وتركيزه | مطابق | — |
+| `src/features/inventory/components/StorageLocationsTab.tsx` | محاذاة عمود إجراءات المواقع | مطابق | — |
+| `src/features/inventory/hooks/useInventoryBranchState.ts` | إعادة استعمال تنسيق يوم الجهاز | مطابق | — |
+| `src/features/inventory/hooks/useLedgerHistoryState.ts` | ربط حقلي سجل الحركات بقيود الفترة | احتاج استكمالًا | إرسال حد UTC الشامل بدقة ميكروثانية |
+| `src/features/inventory/schemas/inventoryAdjustmentSchema.ts` | رفض تاريخ تصنيع مستقبلي في المخطط | مطابق | — |
+| `src/features/inventory/schemas/inventorySchemas.test.ts` | اختبار منع التصنيع المستقبلي والسماح بالصلاحية | مطابق | — |
+| `src/features/products/components/CategoryTreeNode.tsx` | زر أيقونة لتعديل التصنيف | مطابق | — |
+| `src/features/products/components/CategoryTreePanel.tsx` | إضافة التصنيف بزر ثانوي sm | مطابق | — |
+| `src/features/products/components/CreateProductModal.tsx` | إنشاء المنتج في نافذة lg | مطابق | — |
+| `src/features/products/components/EditProductModal.tsx` | تعديل المنتج في نافذة lg | مطابق | — |
+| `src/features/products/components/ProductDetailsHeader.tsx` | زر نسخ SKU | احتاج استكمالًا | الاعتماد على عزل القيمة داخل زر النسخ |
+| `src/features/products/components/ProductDetailsView.tsx` | عنوان تفاصيل المنتج واستعادة عنوان القائمة | مطابق | — |
+| `src/features/products/components/ProductTableRow.tsx` | مفتاح المنتج المصغّر وView وEdit في سطر | مطابق | — |
+| `src/features/products/components/ProductUomFormBody.tsx` | نموذج الوحدة بحجم lg | مطابق | — |
+| `src/features/products/components/ProductUomTableRow.tsx` | مفتاح الوحدة المصغّر والإجراءات | مطابق | — |
+| `src/features/products/components/ProductUomsTab.tsx` | محاذاة الإجراءات مع احترام صلاحية الكتابة | مطابق | — |
+| `src/features/products/components/ProductsCatalogView.tsx` | إبقاء الإضافة أولية وتوزيع القائمة والتصنيفات | مطابق | — |
+| `src/features/products/components/ProductsFilterBar.tsx` | مسح البحث وضبط مساحة حقل المنتج | مطابق | — |
+| `src/features/products/components/ProductsTable.tsx` | محاذاة إجراءات المنتجات | مطابق | — |
+| `src/features/sales/components/checkout/CheckoutModalFooter.tsx` | تنسيق رابط الفاتورة في تذييل الدفع | مطابق | — |
+| `src/features/sales/components/invoices/InvoicesFilterBar.tsx` | مسح رقم الفاتورة وقيود التاريخ | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoiceDetailHeader.tsx` | نسخ رقم الفاتورة وتنسيق رابط الرجوع | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoiceErrorState.tsx` | رابط الاسترداد من خطأ الفاتورة | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoiceRow.tsx` | رابط عرض الفاتورة بحجم xs | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoicesHeader.tsx` | رابط الإجراء في عنوان الفواتير | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoicesTable.tsx` | محاذاة عنوان الإجراءات فقط | مطابق | — |
+| `src/features/sales/components/invoices/salesDatePresets.ts` | لم يتغير في التنفيذ | استُكمل هنا | حساب الأسبوع والشهر من يوم UTC المقيد بيوم الجهاز |
+| `src/features/sales/components/orders/CancelOrderModal.tsx` | تأكيد إلغاء الطلب sm | مطابق | — |
+| `src/features/sales/components/orders/CatalogProductPicker.tsx` | استبدال المسح اليدوي بزر واحد يعيد التركيز | مطابق | — |
+| `src/features/sales/components/orders/OrderDetailStateView.tsx` | رابط الرجوع من حالة الطلب | مطابق | — |
+| `src/features/sales/components/orders/OrdersFilterBar.tsx` | حدود حقلي التاريخ في الطلبات | مطابق | — |
+| `src/features/sales/components/orders/OrdersTableRow.tsx` | رابط الطلب المضغوط | مطابق | — |
+| `src/features/sales/components/returns/ReturnInvoicePicker.tsx` | مسح البحث في منتقي فاتورة المرتجع | مطابق | — |
+| `src/features/sales/components/returns/ReturnInvoicePickerRow.tsx` | تصغير زر تحديد الفاتورة | مطابق | — |
+| `src/features/sales/components/returns/SalesReturnTableRow.tsx` | تنسيق التفاصيل والتسوية في سطر | مطابق | — |
+| `src/features/sales/components/returns/SalesReturnsFilterBar.tsx` | مسح فلتر الفاتورة وتقييد الفترة | احتاج استكمالًا | خطأ موضعي مرتبط بالحقل مع aria-invalid |
+| `src/features/sales/components/returns/SalesReturnsHistoryCard.tsx` | لم يتغير في التنفيذ | استُكمل هنا | تعطيل طلب القائمة وإخفاء النتائج والترقيم أثناء الخطأ |
+| `src/features/sales/components/returns/SettleRefundModal.test.tsx` | لم يتغير في التنفيذ | استُكمل هنا | فحص عبور يوم وأسبوع وشهر بين UTC والجهاز |
+| `src/features/sales/hooks/useSalesReturnsHistoryFilters.ts` | لم يتغير في التنفيذ | استُكمل هنا | فحص وتطبيع UUID قبل بناء معاملات الاستعلام |
+| `src/features/sales/pages/SalesInvoicesPage.test.tsx` | اختبار الحدود المتبادلة لفترة الفواتير | مطابق | — |
+| `src/features/sales/pages/SalesOrderDetailPage.tsx` | نسخ رقم الطلب ورابط الرجوع | مطابق | — |
+| `src/features/sales/pages/SalesOrdersPage.test.tsx` | رفض المستقبل واختبار فراغ صحيح ثم استعادة القائمة | مطابق | — |
+| `src/features/sales/pages/SalesReturnDetailPage.tsx` | نسخ رقم المرتجع ورابط الرجوع | مطابق | — |
+| `src/features/sales/pages/SalesReturnsPage.test.tsx` | فحص فلاتر التاريخ في المرتجعات | احتاج استكمالًا | عدّ الطلبات أثناء الكتابة والمسح وفحص التركيز |
+| `src/features/sales/schemas/salesReturnSchema.ts` | لم يتغير في التنفيذ | استُكمل هنا | استخدام UUID_SCHEMA مع استبعاد المعرّف الصفري للفلتر |
+| `src/features/users/components/ResetPasswordModal.tsx` | إعادة ضبط كلمة المرور في sm | مطابق | — |
+| `src/features/users/components/RevokeSessionsModal.tsx` | تأكيد إنهاء الجلسات في sm | مطابق | — |
+| `src/features/users/components/UserFormModalShell.tsx` | نموذج مستخدم واسع lg | مطابق | — |
+| `src/features/users/components/UserTableRow.tsx` | مفتاح الحالة وثلاثة إجراءات مسماة في صف | مطابق | — |
+| `src/features/users/components/UsersFilterBar.tsx` | مسح البحث عن مستخدم وتركيزه | مطابق | — |
+| `src/features/users/components/UsersTable.tsx` | محاذاة عنوان إجراءات المستخدمين | مطابق | — |
+| `src/hooks/useBarcodeScanner.test.ts` | اختبار التوافق بين البحث ودفعات الماسح | احتاج استكمالًا | تغطية Shift وFNC1 والشرطة داخل الدفعة |
+| `src/hooks/useBarcodeScanner.ts` | مشاركة حد الوقت وفحص التحرير وتجاهل الاختصار المعالَج | مطابق | — |
+| `src/hooks/useDocumentTitle.ts` | جديد · ضبط عنوان التبويب واستعادته عند المغادرة | مطابق | — |
+| `src/hooks/useSearchShortcut.ts` | جديد · تركيز البحث الأساسي خارج التحرير والنوافذ | احتاج استكمالًا | مشاركة توقيت الماسح واحتساب محارفه المعدلة |
+| `src/layouts/AppShell.tsx` | تفعيل الاختصار وتباعد الشاشات الضيقة | مطابق | — |
+| `src/layouts/RouteTitle.tsx` | جديد · تغطية عناوين المسارات داخل الغلاف وخارجه | مطابق | — |
+| `src/layouts/Sidebar.tsx` | الشعار ومنع تحديد عناصر التنقل مع إتاحة بيانات الحساب | مطابق | — |
+| `src/layouts/TerminalSettings.tsx` | توسيع نافذة إيقاف الجهاز إلى lg | مطابق | — |
+| `src/layouts/Topbar.tsx` | منع تحديد عناصر التحكم في الرأس | مطابق | — |
+| `src/lib/api/salesDateRange.ts` | لم يتغير في التنفيذ | استُكمل هنا | استخدام الدالة الموحدة مع إبقاء timestamps المرسلة كما هي |
+| `src/lib/dateUtils.ts` | جديد · تاريخ الجهاز وحدود الفلاتر المشتركة | احتاج استكمالًا | حدود بداية اليوم ونهايته المشتركة بتوقيت UTC |
+| `src/main.tsx` | استيراد الخط قبل الأنماط | مطابق | — |
+| `src/mocks/salesHandlers.test.ts` | لم يتغير في التنفيذ | استُكمل هنا | التحقق من 422 لمعرّف غير صالح ونطاق مقلوب |
+| `src/mocks/salesHandlers.ts` | لم يتغير في التنفيذ | استُكمل هنا | تطبيع المعرّف وفحصه وترتيب التاريخ قبل التصفية |
+| `src/routes/StageGate.tsx` | توحيد رابط العودة عند عدم توفر المرحلة | احتاج استكمالًا | نقل العرض لصفحة الأخطاء وإبقاء قرار السماح وrefetch هنا |
+| `src/routes/router.tsx` | تغليف شجرة المسارات بالعناوين دون تغيير الروابط | مطابق | — |
+| `src/styles/main.css` | قيم الخطوط ونصف القطر ومقياس الشاشة | مطابق | — |
+| `src/test/appRouter.test.tsx` | جلسة دخول عبر MSW لاختبار العناوين وتفاصيل النسخ | مطابق | — |
+| `tests/e2e/helpers/formFillers.ts` | مطابقة حقل كلمة المرور بالاسم الكامل | مطابق | — |
+| `tests/e2e/helpers/session.ts` | تحديد حقل الدخول بعد إضافة زر الكشف | مطابق | — |
+| `tests/e2e/shared-controls.spec.ts` | جديد · فحص مصدر الخط وأبعاد المنتجات واختصار البحث والتنقل | احتاج استكمالًا | إضافة اختبار كلمة المرور واختبار التبويبات ونافذة الحركة |
+
+</details>
+
+**D. المشكلات والإصلاحات**
+
+| الأولوية | السبب والأثر | الإصلاح ودليل إعادة الاختبار |
+| --- | --- | --- |
+| High | 1. تجاهل Shift أو FNC1 قبل الشرطة داخل باركود سريع كان يسمح بتحويل التركيز وقطع قراءة التشغيلة. | يعتمد useSearchShortcut ساعة الماسح وحده 50ms ويترك الدفعة للمستمع. يختبر useBarcodeScanner وصول النص كاملًا وبقاء التركيز والاختصار خارج التحرير. |
+| High | 2. نهاية يوم السجل عند ‎.999Z تستبعد آخر 999 ميكروثانية محتملة. يقارن InventoryTxnRepository.cs تاريخ القيد بحد شامل. | وحّدت utcDayBoundary النهاية مع المبيعات عند T23:59:59.999999Z. التقط اختبار السجل القيمة في طلب GET. هذا دليل على صياغة الطلب، ولم تُزرع حركة في قاعدة بيانات حية. |
+| Medium | 3. فلتر سجل المرتجعات أرسل خمس قيم غير مكتملة عند كتابة أول خمسة محارف من invoice_id. | يتأكد useSalesReturnsHistoryFilters من UUID غير صفري، وتعطّل البطاقة الطلب وتخفي نتائج القائمة عند الخطأ. أثبت الاختبار صفر طلبات بمعرّف ناقص، وطلبًا واحدًا بالقيمة المكتملة، ثم إزالة المعامل عند المسح. |
+| Medium | 4. استجاب MSW بنجاح لمعرّف غير صالح وفترة مقلوبة، وطابق حالة الأحرف حرفيًا. | يعيد salesHandlers خطأ 422 VALIDATION_ERROR للحقل الصحيح ويطبّع المعرّف. تحقق الاختبار من abc والمعرّف الصفري وترتيب الفترة وقراءة القائمة السليمة. |
+| Medium | 5. اختيار اليوم أو الأسبوع أو الشهر قرب منتصف الليل كان يتجاوز حد الجهاز عندما يسبق UTC اليوم المحلي. | تحتفظ الفترات بيوم التقرير UTC حتى حد الجهاز وتحسب البداية من نفس اليوم. شمل الاختبار انتقال الأحد 31 مايو إلى الاثنين 1 يونيو. |
+| Medium | 6. كل تبويب كان محطة Tab بلا تنقل بالأسهم. | التركيز يدور بالأسهم وHome وEnd، والتفعيل منفصل عبر Enter أو Space. اختُبر تنقل المخزون ثم فتح تفاصيل الحركة دون تبديل التبويب مسبقًا. |
+| Medium | 7. علامة autofocus بقيمة false أو على هدف aria-disabled كانت تتقدم على الهدف الصحيح. | استبعاد الهدف من الأفضلية مع الحفاظ على الحصر والبديل. تحقق اختبار النافذة من الهدف التالي. |
+| Low | 8. احتاج مستهلكو CopyButton إلى مفاتيح خارجية لمنع انتقال حالة النجاح، وظل النجاح مرئيًا عند إعادة المحاولة. | أدار الزر تغيير القيمة وإلغاء المؤقت والمحاولات المتأخرة داخليًا. أزيلت المفاتيح المكررة من ثلاثة مستهلكين. |
+| Low | 9. احتوى StageGate مسبقًا على عرض مباشر وأضاف التنفيذ اعتمادًا آخر من routes على UI. | ينقل StageStatusPage العرض إلى features/errors/pages. يمرّر الحارس القيم والمسار وطلب الإعادة، ويظل القرار عنده. نجحت حالات التحميل والفشل وعدم توفر المرحلة والتمييز عن 403. |
+
+لا توجد مشكلة Critical مرصودة. المشكلات التي ورثها التنفيذ في السجل والفلتر والمحاكاة واتجاه الاستيراد حُصرت في المسارات التي مستها الموجة. لا دليل على أن كل مشكلة نشأت في Wave 5.
+
+**E. نتائج إعادة التحقق**
+
+| الفحص | النتيجة | التفاصيل |
+| --- | --- | --- |
+| مستهدف | 359/359 | 32 ملفًا، 53.76 ثانية. تندرج ضمن المجموعة الكاملة. |
+| npm run build | ناجح | tsc -b وVite. تطابقت الأيقونة والعنوان والخطوط المحلية. حزمة JavaScript الرئيسية 1,333.77 kB، وبعد gzip ‏401.48 kB. تحذير الحجم فوق 500 kB وملحوظة توقيت الإضافات. |
+| npm run lint | ناجح | صفر أخطاء وصفر تحذيرات من ESLint. تحذير npm المستقل يخص إعداد http-proxy. |
+| npm run test | 983/983 | 88 ملفًا، 82.38 ثانية. لا حالات معلقة أو متخطاة أو todo. العدد السابق 977. |
+| Unit Tests ومكونات | 390/390 | 315 في 26 ملف ts و75 في 15 ملف tsx ضمن المجموعة التي لا تستخدم استيرادًا مباشرًا لخادم الاختبار. |
+| Integration Tests | 593/593 | 47 ملفًا تستخدم MSW أو خادم الاختبار مباشرة. التصنيف حسب تبعيات الملف من تقرير JSON، وقد تجمع الملفات حالات وحدة وتكامل. لا تضاف أعداد الصفين مرة أخرى للمجموع. |
+| E2E Tests | 53/53 | Chromium مع MSW محلي وعاملين ودون إعادة تلقائية، 2.4 دقيقة. نجح أيضًا tsc -p tsconfig.e2e.json --noEmit. |
+| فحص العرض | 24 قياسًا ولقطة | الدخول والمنتجات والتفاصيل والمستخدمون وتحرير الحساب والفواتير وخطأ فلتر المرتجعات وتفاصيل الحركة، عند 1180 و1250 و1600 × 900. فرق عرض المستند صفر، دون أخطاء JavaScript. التمرير الأفقي للجدول داخل البطاقة. |
+| Contract Compliance | مطابق محليًا | مراجعة YAML وJSON وتحديثات Stage 3 ومصدر قراءة السجل والمرتجعات. لم يتغير DTO أو مسار أو صلاحية. |
+| Architecture Compliance | ناجح للنطاق | لا استيراد من صفحات الميزة إلى routes. لا any أو as unknown أو تعطيل فحوص في الإضافات. 85 ملف عرض TSX ضمن 150 سطرًا. router.tsx إعداد مسارات قائم أطول من الحد، بطول 296 سطرًا بعد الغلاف. |
+| Regression Review | ناجح محليًا | غطت المجموعة التحميل والفراغ والأخطاء والإعادة والجلسة و401 و403 والتنقل المباشر وتبديل الفرع والقراءة فقط، واستئناف الدفع ومنع التكرار وStage 1–3. لم يُحذف اختبار أو يعطّل. بقي اختبار فراغ الطلبات باستخدام تاريخ ماض صالح بعد منع تاريخ المستقبل. |
+| Git Diff Review | ناجح | status وdiff وstat وcached وملفات غير متتبعة وdiff --check. لا ملفات مرحّلة ولا محذوفة. نجح Prettier على 122 ملفًا. |
+
+خلال فصل عرض حالة المرحلة كشفت ثلاثة اختبارات نقص تمرير قيمتين، ورصد TypeScript خيارًا غير مدعوم في اختبار المسح، واحتاج السطر إلى تنسيق. أُصلحت قبل النتائج أعلاه. أوقف الفحص التلقائي محاولة تشغيل رصد فيها طلب قياس خارجي إلى Azure. أُعيد التشغيل مع تعطيل القياس وحجب الاتصالات غير المحلية. لم يتطلب الأمر أي تغيير في إعدادات المشروع أو تبعياته.
+
+**مسار البيانات** — يمر فلتر المرتجعات من SalesReturnsFilterBar إلى useSalesReturnsHistoryFilters ثم SalesReturnsHistoryCard وuseSalesReturnsQuery. بقي المفتاح salesKeys.returns.list مقيدًا بمعاملات الفرع والفلتر والصفحة، وبقيت سياسة الاحتفاظ بالبيانات ضمن الفرع نفسه. يستخدم listSalesReturns عميل المشروع ثم parsePagedResult وnormalizeSalesReturnSummary قبل العرض. لا يفترض الملخص دعم invoice_id. يرسل useLedgerHistoryState حدود التاريخ مع branch_id عبر useInventoryTransactionsQuery بعد فحص الدور والصلاحية. بقيت كتابة المخزون لـBranchLocal. لم تتغير الطفرات أو مفاتيح منع التكرار أو إعادة المحاولة أو إبطال الكاش.
+
+**F. قيود ومتابعة**
+
+- **الخادم** — رفض الاتصال بالمنفذين المحليين 5001 و5002 عند طلب canonical/capabilities. لم يعمل stage2-live-smoke.mjs. لم يثبت عيب في الخادم من ذلك. يعتمد فحص الردود على المصدر المحلي ومحاكاة الشبكة.
+- **العقود** — يتضمن openapi.erp.yaml عدد 76 عملية ويضم openapi.v1.json المحلي العمليات نفسها و8 إضافية للمشتريات. هدف معاينة Stage 3 هو 107، ولا يغيّر عقد هذه الموجة. راجعت GET للسجل والطلبات والفواتير وملخصها والمرتجعات، ومعاملات التاريخ الاختيارية date-time وinvoice_id بصيغة UUID وقراءة الباركود وتواريخ التعيين والتصنيع والصلاحية. لا تعارض مانع في النطاق. لم تُعدّل العقود أو الملفات المولّدة.
+- **قيود القياس** — لم يتوفر قارئ شاشة فعلي أو ماسح مادي. جرى فحص الأسماء والتركيز ومحاكاة دفعات المفاتيح. المتصفح المعرّف للمشروع هو Chromium. لا أداة تغطية Vitest مثبّتة لقياس تغيّر نسبة الأسطر، لذلك لا يُستنتج رقم لها من زيادة عدد الاختبارات.
+- **خارج الموجة** — تحذير حجم الحزمة وإعداد npm ومتابعة نشر العقد الأوسع منفصلة. يبقى الانتقال إلى Link في صفحتي 403 و404 في الموجة 6، واستخدام المقياس في البطاقات في 8، وتركيز مبلغ الدفع في 9، وشعار الصفحة العامة في 10. لم تبدأ أي منها.
+
+**G. القرار** — **APPROVED WITH LIMITATIONS**. تحققت المتطلبات محليًا وبقي التحقق على Cloud وBranchLocal الحقيقيين وعتاد المسح وإتاحة الاستخدام الفعلية خارج ما أمكن إثباته.
+
 أكمل السجل بعد التنفيذ. استخدم «موجود ومختبر» مع دليل لما لم يحتج تعديلًا. علامة الإتمام تتطلب تغطية جميع البنود التابعة، بما فيها التفاصيل المطوية. لم يبدأ تنفيذ الكود ضمن مراجعة الخطة.
 
 | الموجة | الحالة | التعديلات أو دليل الاكتفاء بالموجود | Build | Lint | Test | المتبقي |
@@ -2008,7 +2280,7 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 | [2](#wave-2) · رد الأموال وعكس المخزون والمسودات | APPROVED WITH LIMITATIONS | 10/10 بعد المراجعة، إصلاح 9 مشكلات، Chromium 14/14 مع MSW | ناجح | ناجح | 884/884 | التحقق الحي على Cloud وBranchLocal |
 | [3](#wave-3) · المزامنة ودقة المخزون والأداء | APPROVED WITH LIMITATIONS | 11 مكتملًا وبند جزئي بعد المراجعة، أُصلحت 12 مشكلة، Chromium 15/15 مع MSW | ناجح | ناجح | 918/918 | التحقق الحي للمشتريات بعد الدمج |
 | [4](#wave-4) · المسح بالباركود والمرتجعات وصلاحيات الفروع | APPROVED WITH LIMITATIONS | 17/17 محليًا بعد إصلاح 15 مشكلة، Chromium 21/21 مع MSW | ناجح | ناجح | 963/963 | التحقق الحي وتوقيت المؤسسة وإعادة فحص الرابط في Wave 7 |
-| [5](#wave-5) · الخط والهوية والمكوّنات المشتركة | لم تبدأ | — | — | — | — | — |
+| [5](#wave-5) · الخط والهوية والمكوّنات المشتركة | APPROVED WITH LIMITATIONS | مراجعة 14/14 محليًا، 9 إصلاحات، Chromium 53/53 مع MSW و24 قياسًا | ناجح | ناجح | 983/983 | التحقق الحي على Cloud وBranchLocal |
 | [6](#wave-6) · الإشعارات والأخطاء والتعافي | لم تبدأ | — | — | — | — | — |
 | [7](#wave-7) · التنقل والصلاحيات وحالة الاتصال | لم تبدأ | — | — | — | — | — |
 | [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | لم تبدأ | — | — | — | — | — |

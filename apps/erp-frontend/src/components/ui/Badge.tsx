@@ -31,7 +31,7 @@ export function Badge({
 }: BadgeProps) {
   return (
     <span
-      className={`text-caption inline-flex min-h-[22px] items-center gap-1.5 rounded-full border px-2 font-semibold ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`text-caption inline-flex min-h-[22px] items-center gap-1.5 rounded-full border px-2 font-semibold whitespace-nowrap select-none ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     >
       {dot ? (
         <span

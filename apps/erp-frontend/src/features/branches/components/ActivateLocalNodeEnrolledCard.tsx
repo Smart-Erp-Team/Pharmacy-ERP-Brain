@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
@@ -9,9 +10,6 @@ export interface ActivateLocalNodeEnrolledCardProps {
   loginPath: string;
   homePath: string;
 }
-
-const PRIMARY_LINK_CLASS =
-  'bg-primary text-body hover:bg-primary-hover focus-visible:ring-primary/40 inline-flex min-h-9 w-full items-center justify-center rounded-sm px-3.5 font-semibold text-white transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none';
 
 function formatBootstrapTime(value: string | null): string {
   if (!value) {
@@ -69,7 +67,10 @@ export function ActivateLocalNodeEnrolledCard({
         </div>
       </dl>
 
-      <Link to={destination.to} className={PRIMARY_LINK_CLASS}>
+      <Link
+        to={destination.to}
+        className={buttonVariants({ variant: 'primary', fullWidth: true })}
+      >
         {destination.label}
       </Link>
       <p>

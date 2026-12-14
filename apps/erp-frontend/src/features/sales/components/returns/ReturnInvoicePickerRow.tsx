@@ -57,13 +57,16 @@ export function ReturnInvoicePickerRow({
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
       <TableCell numeric>
-        <Button
-          variant="secondary"
-          disabled={disabled}
-          onClick={() => onSelectInvoice(invoice.invoice_id)}
-        >
-          Select invoice
-        </Button>
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={disabled}
+            onClick={() => onSelectInvoice(invoice.invoice_id)}
+          >
+            Select invoice
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );

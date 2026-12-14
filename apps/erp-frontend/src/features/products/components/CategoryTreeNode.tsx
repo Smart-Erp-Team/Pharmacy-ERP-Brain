@@ -78,7 +78,8 @@ export function CategoryTreeNode({
               variant="ghost"
               aria-label={`Edit ${category.name}`}
               onClick={() => onEditCategory(category)}
-              className="h-9 w-9 shrink-0 px-0"
+              size="icon"
+              className="shrink-0"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>

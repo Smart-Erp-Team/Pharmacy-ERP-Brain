@@ -1,3 +1,4 @@
+import { focusModal, cycleModalFocus } from './modalFocus';
 import {
   useEffect,
   useEffectEvent,
@@ -9,6 +10,7 @@ import { X } from 'lucide-react';
 
 export interface ModalProps {
   open: boolean;
+  size?: keyof typeof widths;
   closeDisabled?: boolean;
   onClose: () => void;
   title: string;
@@ -19,18 +21,17 @@ export interface ModalProps {
   labelledBy?: string;
 }
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+const widths = {
+  sm: 'max-w-md',
+  md: 'max-w-lg',
+  lg: 'max-w-2xl',
+  xl: 'max-w-4xl',
+};
 
 /** Trap focus while open and restore it on close. */
 export function Modal({
   open,
+  size = 'md',
   closeDisabled = false,
   onClose,
   title,
@@ -51,7 +52,8 @@ export function Modal({
     if (!open) return;
     const activeElement = document.activeElement;
     const dialog = dialogRef.current;
-    (dialog?.querySelector<HTMLElement>(FOCUSABLE_SELECTOR) ?? dialog)?.focus();
+    if (!dialog) return;
+    focusModal(dialog);
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -60,26 +62,7 @@ export function Modal({
         return;
       }
 
-      if (event.key !== 'Tab') return;
-
-      const items = dialog?.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-
-      if (!items || items.length === 0) {
-        event.preventDefault();
-        return;
-      }
-
-      const first = items[0];
-      const last = items[items.length - 1];
-      const current = document.activeElement;
-
-      if (event.shiftKey && current === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && current === last) {
-        event.preventDefault();
-        first.focus();
-      }
+      if (event.key === 'Tab') cycleModalFocus(dialog, event);
     };
 
     document.addEventListener('keydown', handleKeyDown);
@@ -94,7 +77,7 @@ export function Modal({
 
   return (
     <div
-      className="bg-sidebar/40 fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="bg-sidebar/40 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (!closeDisabled && event.target === event.currentTarget) {
           onClose();
@@ -107,7 +90,7 @@ export function Modal({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="border-border bg-surface flex max-h-[92vh] w-full max-w-lg flex-col rounded-lg border shadow-lg outline-none"
+        className={`border-border bg-surface flex max-h-[92vh] w-full ${widths[size]} flex-col rounded-lg border shadow-lg outline-none`}
       >
         <header className="border-border flex items-start justify-between gap-4 border-b px-5 py-4">
           <div className="flex items-start gap-3">
@@ -130,7 +113,7 @@ export function Modal({
             disabled={closeDisabled}
             onClick={onClose}
             aria-label="Close dialog"
-            className="text-text-muted hover:text-text hover:bg-background inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-sm"
+            className="text-text-muted hover:text-text hover:bg-background inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -139,7 +122,7 @@ export function Modal({
         <div className="flex-1 overflow-y-auto px-5 py-4">{children}</div>
 
         {footer ? (
-          <footer className="border-border flex items-center justify-end gap-2 border-t px-5 py-3">
+          <footer className="bg-background/50 border-border flex items-center justify-end gap-2 rounded-b-lg border-t px-5 py-3">
             {footer}
           </footer>
         ) : null}

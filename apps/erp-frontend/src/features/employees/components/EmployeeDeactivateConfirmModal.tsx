@@ -31,6 +31,7 @@ export function EmployeeDeactivateConfirmModal({
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Confirm deactivation"

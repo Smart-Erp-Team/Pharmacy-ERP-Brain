@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
@@ -66,7 +67,7 @@ export function SalesReturnTableRow({
         {formatCurrencyAmount(item.refund_amount)}
       </TableCell>
       <TableCell numeric>
-        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           {showSettleAction ? (
             <span
               className="inline-flex"
@@ -74,11 +75,12 @@ export function SalesReturnTableRow({
             >
               <Button
                 variant="secondary"
+                size="xs"
                 disabled={!isBranchLocal}
                 aria-description={
                   isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
                 }
-                className="min-h-8 px-2.5 text-xs"
+
                 onClick={() => onSettleRefund?.(item)}
               >
                 Settle Cash Refund
@@ -87,7 +89,7 @@ export function SalesReturnTableRow({
           ) : null}
           <Link
             to={detailHref}
-            className="text-primary text-body-sm font-semibold hover:underline"
+            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
           >
             View details
           </Link>

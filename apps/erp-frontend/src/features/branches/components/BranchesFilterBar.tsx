@@ -26,6 +26,9 @@ export function BranchesFilterBar({
     <div className="border-border flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-end">
       <div className="flex-1">
         <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onSearchChange('')}
           label="Search branches"
           placeholder="Search by branch code or name"
           leadingIcon={<Search className="h-4 w-4" />}

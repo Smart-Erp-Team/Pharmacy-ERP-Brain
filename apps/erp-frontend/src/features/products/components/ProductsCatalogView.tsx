@@ -43,6 +43,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
           state.canWriteCatalog ? (
             <Button
               variant="primary"
+              size="md"
               leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={state.openCreateProductModal}
             >
@@ -52,7 +53,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(350px,1fr)]">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,30%)]">
         <Card>
           <CardHeader title="Product list" />
           <ProductsFilterBar

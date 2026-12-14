@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { useState } from 'react';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -496,6 +497,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(line2, 'Batch number'), 'MEDCARE-LOT-2801');
+    expect(getInput(line2, 'Manufactured date').max).toBe(
+      getTodayLocalIsoDate()
+    );
+    expect(getInput(line2, 'Expiry date').max).toBe('');
     await user.type(getInput(line2, 'Manufactured date'), '2026-06-01');
     await user.type(getInput(line2, 'Expiry date'), '2028-05-31');
     await user.type(getInput(line2, 'Quantity'), '2');
@@ -973,8 +978,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
   it('filters ledger history, paginates server pages, handles error/retry, and executes inline Detail -> Reverse transaction -> REVERSAL post flow', async () => {
     const user = userEvent.setup();
     let failFirstLedgerLoad = true;
+    const ledgerEnds: string[] = [];
     server.use(
-      http.get('*/api/v1/inventory/transactions', () => {
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        const end = new URL(request.url).searchParams.get('to_date');
+        if (end) ledgerEnds.push(end);
         if (failFirstLedgerLoad) {
           failFirstLedgerLoad = false;
           return HttpResponse.json(
@@ -1018,8 +1026,26 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     });
     expect(screen.getByText('TXN-2026-000001')).toBeDefined();
 
+    const to = screen.getByLabelText('To date');
+    await user.type(to, '2026-11-24');
+    await waitFor(() =>
+      expect(ledgerEnds).toContain('2026-11-24T23:59:59.999999Z')
+    );
+    expect(screen.getByLabelText('From date')).toHaveProperty(
+      'max',
+      '2026-11-24'
+    );
+    await user.clear(to);
     // Filter by date window with no matches -> empty state + Clear filters recovery
+    expect(screen.getByLabelText('From date')).toHaveProperty(
+      'max',
+      getTodayLocalIsoDate()
+    );
     await user.type(screen.getByLabelText('From date'), '2026-11-24');
+    expect(screen.getByLabelText('To date')).toHaveProperty(
+      'min',
+      '2026-11-24'
+    );
     expect(
       await screen.findByText('No matching ledger transactions')
     ).toBeDefined();
@@ -1259,6 +1285,12 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     // 3. Manual barcode input + Scan / Resolve for non-lot Vitamin D3 clears batch/expiry and appends line 3
     const barcodeInput = getInput(adjSection, 'Barcode / GS1 DataMatrix');
     expect(barcodeInput.getAttribute('data-barcode-input')).toBe('true');
+    await user.type(barcodeInput, 'ABC');
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Clear barcode' })
+    );
+    expect(document.activeElement).toBe(barcodeInput);
+    expect(barcodeInput.value).toBe('');
     await user.type(barcodeInput, '6221001000033');
     await user.click(
       within(adjSection).getByRole('button', { name: 'Scan / Resolve' })

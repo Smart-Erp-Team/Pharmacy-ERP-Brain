@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert, type AlertVariant } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
@@ -81,7 +82,7 @@ export function SalesInvoiceErrorState({
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Link
             to={invoicesPath}
-            className="border-border-strong bg-surface text-body text-text hover:bg-background focus-visible:ring-primary/40 inline-flex min-h-9 items-center justify-center rounded-sm border px-3.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            className={buttonVariants({ variant: 'secondary' })}
           >
             Back to invoices
           </Link>

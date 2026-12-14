@@ -1,3 +1,4 @@
+import { useSearchShortcut } from '../hooks/useSearchShortcut';
 import { Outlet } from 'react-router-dom';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
@@ -8,14 +9,15 @@ import { Topbar } from './Topbar';
  * 1180px minimum body width.
  */
 export function AppShell() {
+  useSearchShortcut();
   return (
     <div className="bg-background min-h-screen min-w-[1180px]">
       <Sidebar />
 
-      <div className="ml-[248px] flex min-h-screen flex-col">
+      <div className="ml-[248px] flex min-h-screen min-w-0 flex-col">
         <Topbar />
 
-        <main className="mx-auto w-full max-w-[1440px] px-8 pt-7 pb-12">
+        <main className="mx-auto w-full max-w-[1440px] px-8 pt-7 pb-12 [@media(max-width:1250px)]:px-[22px]">
           <Outlet />
         </main>
       </div>

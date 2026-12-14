@@ -22,7 +22,6 @@ import {
   NUMERIC_LINE_HEADERS,
   type LedgerLookupFormatters,
 } from '../hooks/useLedgerHistoryState';
-
 export interface LedgerTxnDetailModalProps {
   open: boolean;
   txn: InventoryTxn | null;
@@ -50,6 +49,7 @@ export function LedgerTxnDetailModal({
 
   return (
     <Modal
+      size="xl"
       open={open}
       onClose={onClose}
       eyebrow="Ledger transaction"

@@ -30,9 +30,9 @@ export interface BranchFormModalProps {
 
 function BranchFormModalContent({
   branch,
-  canToggleStatus,
+  canToggleStatus = true,
   onClose,
-}: Omit<BranchFormModalProps, 'open'> & { canToggleStatus: boolean }) {
+}: Omit<BranchFormModalProps, 'open'>) {
   const isEdit = branch !== null;
   const formId = useId();
   const createMutation = useCreateBranchMutation();
@@ -85,6 +85,7 @@ function BranchFormModalContent({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={handleClose}
       eyebrow={isEdit ? 'Branch directory' : 'New branch'}
@@ -141,22 +142,9 @@ function BranchFormModalContent({
   );
 }
 
-export function BranchFormModal({
-  open,
-  branch,
-  canToggleStatus = true,
-  onClose,
-}: BranchFormModalProps) {
-  if (!open) {
-    return null;
-  }
-
+export function BranchFormModal({ open, ...props }: BranchFormModalProps) {
+  if (!open) return null;
   return (
-    <BranchFormModalContent
-      key={branch?.branch_id ?? 'new'}
-      branch={branch}
-      canToggleStatus={canToggleStatus}
-      onClose={onClose}
-    />
+    <BranchFormModalContent key={props.branch?.branch_id ?? 'new'} {...props} />
   );
 }

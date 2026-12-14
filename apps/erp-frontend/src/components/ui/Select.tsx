@@ -32,10 +32,12 @@ export function Select({
   const describedBy = error ? errorId : hint ? hintId : undefined;
 
   const selectClasses = [
-    'h-9 w-full appearance-none rounded-sm border bg-surface pr-9 pl-3 text-body text-text',
+    'h-9 w-full shadow-[0_1px_2px_rgba(16,24,40,0.03)] cursor-pointer appearance-none rounded-sm border bg-surface pr-9 pl-3 text-body text-text',
     'transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none',
     'disabled:cursor-not-allowed disabled:bg-background disabled:text-text-muted',
-    error ? 'border-danger' : 'border-border-strong',
+    error
+      ? 'border-danger'
+      : 'border-border-strong enabled:hover:border-text-muted/70',
     className,
   ]
     .filter(Boolean)

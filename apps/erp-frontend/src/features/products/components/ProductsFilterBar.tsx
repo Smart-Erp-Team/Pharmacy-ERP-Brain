@@ -55,9 +55,12 @@ export function ProductsFilterBar({
         </Alert>
       ) : null}
 
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end">
-        <div className="flex-1">
+      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
+        <div className="flex-1 lg:min-w-56">
           <Input
+            clearable
+            data-primary-search="true"
+            onClear={() => onSearchChange('')}
             label="Search products"
             placeholder="SKU, barcode, or product name"
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
@@ -66,7 +69,7 @@ export function ProductsFilterBar({
           />
         </div>
 
-        <div className="lg:w-60">
+        <div className="lg:w-52 2xl:w-60">
           <Select
             label="Category"
             options={categoryOptions}
@@ -82,7 +85,7 @@ export function ProductsFilterBar({
             onChange={onIncludeInactiveChange}
           />
           {hasActiveFilters ? (
-            <Button variant="secondary" onClick={onResetFilters}>
+            <Button variant="secondary" size="sm" onClick={onResetFilters}>
               Clear filters
             </Button>
           ) : null}

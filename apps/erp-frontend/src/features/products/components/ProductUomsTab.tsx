@@ -112,7 +112,7 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
               <TableHead>Settings</TableHead>
               <TableHead numeric>Sale unit price</TableHead>
               <TableHead>Status</TableHead>
-              {canWrite && <TableHead>Actions</TableHead>}
+              {canWrite && <TableHead alignRight>Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>

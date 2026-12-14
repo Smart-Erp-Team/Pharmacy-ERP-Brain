@@ -6,6 +6,7 @@ import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Tabs } from '../../../components/ui/Tabs';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 import { useAuth } from '../../../hooks/useAuth';
 import { ApiClientError } from '../../../lib/api/client';
 import type { Product, ProductCategory } from '../../../types/api';
@@ -38,6 +39,7 @@ export function ProductDetailsView({
   onBack,
   onEditProduct,
 }: ProductDetailsViewProps) {
+  useDocumentTitle('Product Details');
   const { hasAnyRole, can, runtime } = useAuth();
   const canReadReorder =
     hasAnyRole(['Admin', 'Pharmacist', 'Cashier']) && can('inventory:read');

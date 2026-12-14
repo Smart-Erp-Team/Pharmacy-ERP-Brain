@@ -70,6 +70,8 @@ export function ProductUomTableRow({
             {uom.is_active ? 'Active' : 'Inactive'}
           </Badge>
           <Toggle
+            hideLabel
+            size="sm"
             label={`Toggle status for ${uom.uom_code}`}
             checked={uom.is_active}
             disabled={uom.is_base || !canWrite || isToggling}
@@ -79,13 +81,18 @@ export function ProductUomTableRow({
       </TableCell>
       {canWrite && (
         <TableCell>
-          <Button
-            variant="secondary"
-            leadingIcon={<Pencil className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => onEdit(uom)}
-          >
-            Edit
-          </Button>
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+            <Button
+              variant="ghost"
+              size="xs"
+              leadingIcon={
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              }
+              onClick={() => onEdit(uom)}
+            >
+              Edit
+            </Button>
+          </div>
         </TableCell>
       )}
     </TableRow>
