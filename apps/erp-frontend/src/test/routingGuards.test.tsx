@@ -9,13 +9,22 @@ import {
   afterEach,
   afterAll,
 } from 'vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { setupServer } from 'msw/node';
+import { renderWithProviders } from './renderWithProviders';
+import { ScopeGate } from '../routes/ScopeGate';
+import { PATHS } from '../routes/paths';
+import { StageGate } from '../routes/StageGate';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { RoleGate } from '../routes/RoleGate';
-import { handlers, resetMockAuth } from '../mocks/handlers';
+import {
+  handlers,
+  resetMockAuth,
+  resetMockCapabilities,
+  setMockCapabilities,
+} from '../mocks/handlers';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { useAuthStore } from '../stores/authStore';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
@@ -46,6 +55,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockCapabilities();
   tokenStorage.clearTokens();
   useAuthStore.setState({
     currentUser: null,
@@ -279,3 +289,50 @@ describe('RoleGate', () => {
     expect(screen.getByText('Custom Forbidden Notice')).toBeDefined();
   });
 });
+
+describe.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
+  '%s direct sales access',
+  (role) => {
+    it.each([1, 2, 3] as const)(
+      'applies the minimum stage and refreshed scopes at stage %i',
+      async (stage) => {
+        setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+        const user: CurrentUser = {
+          ...normalizedAdminFixture,
+          role,
+          runtime_mode: 'Cloud',
+          scopes: ['sales:read'],
+        };
+        useAuthStore.setState({ currentUser: user, isAuthenticated: true });
+        const { queryClient } = renderWithProviders(
+          <ProtectedRoute>
+            <StageGate minStage={2}>
+              <ScopeGate requiredScopes={['sales:read']}>
+                <h1>Sales area</h1>
+              </ScopeGate>
+            </StageGate>
+          </ProtectedRoute>,
+          { initialEntries: [PATHS.SALES_ORDERS] }
+        );
+        if (stage === 1) {
+          expect(
+            await screen.findByTestId('stage-gate-unavailable')
+          ).toBeDefined();
+          expect(screen.queryByText('Sales area')).toBeNull();
+        } else {
+          expect(await screen.findByText('Sales area')).toBeDefined();
+          act(() =>
+            useAuthStore
+              .getState()
+              .syncCurrentUser({ ...user, scopes: ['purchasing:read'] })
+          );
+          expect(
+            await screen.findByTestId('role-gate-forbidden')
+          ).toBeDefined();
+          expect(screen.queryByText('Sales area')).toBeNull();
+        }
+        queryClient.clear();
+      }
+    );
+  }
+);

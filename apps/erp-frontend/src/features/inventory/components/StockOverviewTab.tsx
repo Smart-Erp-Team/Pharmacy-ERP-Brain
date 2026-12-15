@@ -31,6 +31,9 @@ export function StockOverviewTab({
 }: StockOverviewTabProps) {
   const [params, setParams] = useSearchParams();
   const data = useStockOverviewData(branchId);
+  const legacyTitle = import.meta.env.DEV
+    ? 'Stage 1 inventory'
+    : 'Branch alerts unavailable';
 
   return (
     <div className="flex flex-col gap-4">
@@ -51,9 +54,11 @@ export function StockOverviewTab({
       )}
       {data.pagination && <Pagination {...data.pagination} />}
       {data.kpis.legacy && (
-        <Alert variant="info" title="Stage 1 inventory">
-          Showing dated and held stock on this page using the device date.
-          Branch alert totals require Stage 2.
+        <Alert variant="info" title={legacyTitle}>
+          Showing dated and held stock on this page using the device date.{' '}
+          {import.meta.env.DEV
+            ? 'Branch alert totals require Stage 2.'
+            : 'This server does not provide branch alert totals.'}
         </Alert>
       )}
       <Alert variant="ai" title="Brain Telemetry — Unavailable">

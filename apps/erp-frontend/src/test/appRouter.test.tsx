@@ -158,6 +158,7 @@ const getTopbar = (): HTMLElement => {
 beforeAll(() => server.listen());
 
 beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   resetMockCapabilities();
   resetMockLocalNode();
   resetMockSales();
@@ -175,6 +176,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.mocked(window.scrollTo).mockRestore();
   server.resetHandlers();
   resetMockCapabilities();
   resetMockLocalNode();
@@ -265,11 +267,7 @@ describe('Application router', () => {
     expect(screen.getByRole('heading', { name: 'Branches' })).toBeDefined();
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
     expect(screen.getByText('MEDCARE')).toBeDefined();
-    expect(
-      screen.getByRole('option', {
-        name: 'MED-DT — MedCare - Downtown Flagship',
-      })
-    ).toBeDefined();
+    expect(screen.queryByLabelText('Active branch')).toBeNull();
   });
 
   it('opens employees and user accounts for an Admin on the Cloud runtime', () => {
@@ -438,9 +436,8 @@ describe('Application router', () => {
     renderRouter('/products');
 
     expect(screen.getByRole('heading', { name: 'Products' })).toBeDefined();
-    expect(
-      screen.getByText('MED-DT — MedCare - Downtown Flagship')
-    ).toBeDefined();
+    expect(screen.queryByLabelText('Active branch')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
 
   it('opens the inventory screen for every role on both runtimes', () => {
@@ -462,9 +459,8 @@ describe('Application router', () => {
     renderRouter('/inventory');
 
     expect(screen.getByRole('heading', { name: 'Inventory' })).toBeDefined();
-    expect(
-      screen.getByText('MED-DT — MedCare - Downtown Flagship')
-    ).toBeDefined();
+    expect(screen.queryByLabelText('Active branch')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
 
   it('opens /branch-enrollment publicly without authentication', () => {
@@ -759,6 +755,9 @@ describe('Application router', () => {
 
         setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
         renderRouter(PATHS.CHANGE_PASSWORD);
+        expect(
+          Boolean(screen.queryByRole('link', { name: 'Change password' }))
+        ).toBe(runtimeMode === 'Cloud');
 
         expect(
           await screen.findByRole('heading', { name: 'Change Password' })

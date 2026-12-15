@@ -17,13 +17,18 @@ import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { isAllowedBranch } from '../lib/auth/permissions';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { notifySessionEnd } from '../lib/auth/sessionEvents';
-import { queryClient } from '../lib/queryClient';
+import { configureQueryNetwork, queryClient } from '../lib/queryClient';
 import type { CurrentUser, LoginRequest } from '../types/api';
 import type { ApiNodeTarget } from '../types/ui';
 import { useCartStore } from './cartStore';
 
 const DEFAULT_SESSION_INIT_ERROR =
   'Unable to reach the server to restore your session.';
+
+function configureSessionNode(node: ApiNodeTarget): void {
+  configureQueryNetwork(node);
+  syncApiClientBaseUrl(node);
+}
 
 function clearPosSessionState(options?: { preserveRefunds: boolean }): void {
   useCartStore.getState().clearCart();
@@ -183,7 +188,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     const { signal } = sessionRequest;
     const pending: Promise<void> = (async () => {
       const targetNode = tokenStorage.getActiveNode();
-      syncApiClientBaseUrl(targetNode);
+      configureSessionNode(targetNode);
       // 1. Authenticate with credentials and store tokens + organization code
       await authService.login(credentials, signal);
       if (signal.aborted) throw new axios.CanceledError();
@@ -218,7 +223,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   initialize: async () => {
     const activeNode = tokenStorage.getActiveNode();
     if (restoring && get().activeNode === activeNode) return restoring;
-    syncApiClientBaseUrl(activeNode);
+    configureSessionNode(activeNode);
     set({
       activeNode,
       isInitializing: true,
@@ -259,7 +264,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       target === get().activeNode &&
       tokenStorage.getActiveNode() === target
     ) {
-      syncApiClientBaseUrl(target);
+      configureSessionNode(target);
       return;
     }
 
@@ -268,7 +273,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     queryClient.clear();
     clearPosSessionState();
     tokenStorage.setActiveNode(target);
-    syncApiClientBaseUrl(target);
+    configureSessionNode(target);
 
     set({
       activeNode: target,

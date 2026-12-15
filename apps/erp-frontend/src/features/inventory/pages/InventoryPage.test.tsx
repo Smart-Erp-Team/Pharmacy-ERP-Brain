@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLocation } from 'react-router-dom';
 import { setupServer } from 'msw/node';
@@ -117,7 +117,36 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
-  it('Admin + Cloud + ALL: renders 5 tabs, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location, and enforces Cloud adjustment guard', async () => {
+  it.each([
+    ['Admin', 'Cloud', true, 4],
+    ['Pharmacist', 'Cloud', true, 4],
+    ['Admin', 'BranchLocal', true, 5],
+    ['Pharmacist', 'BranchLocal', true, 5],
+    ['Pharmacist', 'BranchLocal', false, 4],
+    ['Cashier', 'BranchLocal', true, 3],
+    ['Cashier', 'Cloud', false, 3],
+  ] satisfies [Role, RuntimeMode, boolean, number][])(
+    '%s on %s with inventory write %s has %i tabs',
+    (role, runtime_mode, write, count) => {
+      setAuthUser({
+        role,
+        runtime_mode,
+        scopes: write
+          ? ['inventory:read', 'inventory:write']
+          : ['inventory:read'],
+        branchScope: 'ASSIGNED',
+      });
+      renderWithProviders(<InventoryPage />);
+      expect(screen.getAllByRole('tab')).toHaveLength(count);
+      expect(
+        Boolean(screen.queryByRole('tab', { name: /Stock Adjustments/ }))
+      ).toBe(count === 5);
+      expect(
+        Boolean(screen.queryByRole('tab', { name: /Ledger History/ }))
+      ).toBe(count >= 4);
+    }
+  );
+  it('Admin + Cloud + ALL: renders 4 tabs, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location, and enforces Cloud adjustment guard', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
@@ -136,12 +165,11 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
 
     renderWithProviders(<InventoryPage />);
 
-    // 1. Verify 5 tabs rendered and defaults to Stock Balances & Batches
+    // 1. Verify 4 tabs rendered and defaults to Stock Balances & Batches
     const expectedTabs = [
       'Stock Overview',
       'Stock Balances & Batches',
       'Storage Locations',
-      'Stock Adjustments & Opening Balance',
       'Inventory Ledger History',
     ];
     for (const label of expectedTabs) {
@@ -224,22 +252,22 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       expect(screen.queryByText('DT-EXTRA-01')).toBeNull();
     });
 
-    // 7. Switch to Stock Adjustments & Opening Balance tab and verify Cloud read-only guard
+    expect(screen.getAllByRole('tab')).toHaveLength(4);
+    expect(screen.queryByRole('tab', { name: /Stock Adjustments/ })).toBeNull();
     await user.click(
-      screen.getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
+      screen.getByRole('tab', { name: 'Inventory Ledger History' })
     );
+    const row = (await screen.findByText('TXN-2026-000002')).closest('tr');
+    if (!row) throw Error('Expected ledger row');
+    await user.click(within(row).getByRole('button', { name: 'View details' }));
     expect(
-      await screen.findByText('BranchLocal runtime required')
-    ).toBeDefined();
+      within(await screen.findByRole('dialog')).queryByRole('button', {
+        name: 'Reverse transaction',
+      })
+    ).toBeNull();
     expect(
-      screen.getByText(
-        'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
-      )
-    ).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: 'Switch to BranchLocal' })
-    ).toBeDefined();
-    expect(screen.queryByLabelText('Transaction type')).toBeNull();
+      screen.queryByRole('group', { name: 'Adjustment line 1' })
+    ).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Submit adjustment' })
     ).toBeNull();
@@ -524,4 +552,33 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       server.events.removeListener('request:start', recordBalanceRequest);
     }
   });
+});
+
+it('stays on balances if adjustment access is revoked and then granted again', async () => {
+  const user = userEvent.setup();
+  setAuthUser({
+    role: 'Pharmacist',
+    runtime_mode: 'BranchLocal',
+    scopes: ['inventory:read', 'inventory:write'],
+    branchScope: 'ASSIGNED',
+  });
+  const { currentUser, syncCurrentUser } = useAuthStore.getState();
+  if (!currentUser) throw Error('Missing pharmacist');
+  renderWithProviders(<InventoryPage />);
+  const adjustments = { name: /Stock Adjustments/ };
+  await user.click(screen.getByRole('tab', adjustments));
+  expect(
+    screen.getByRole('tab', adjustments).getAttribute('aria-selected')
+  ).toBe('true');
+  act(() => syncCurrentUser({ ...currentUser, scopes: ['inventory:read'] }));
+  expect(screen.queryByRole('tab', adjustments)).toBeNull();
+  expect(
+    screen
+      .getByRole('tab', { name: /Stock Balances/ })
+      .getAttribute('aria-selected')
+  ).toBe('true');
+  act(() => syncCurrentUser(currentUser));
+  expect(
+    screen.getByRole('tab', adjustments).getAttribute('aria-selected')
+  ).toBe('false');
 });

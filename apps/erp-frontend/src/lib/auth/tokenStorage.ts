@@ -85,6 +85,28 @@ const getLocalStorage = (): StorageLike => {
   return createMemoryStorage(inMemoryLocalStore);
 };
 
+const SIDEBAR_KEY = 'erp_sidebar_collapsed';
+
+export function readSidebarPreference(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      getLocalStorage().getItem(SIDEBAR_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarPreference(collapsed: boolean): void {
+  try {
+    if (typeof window !== 'undefined')
+      getLocalStorage().setItem(SIDEBAR_KEY, String(collapsed));
+  } catch {
+    // The rail still works in memory when browser storage is blocked.
+  }
+}
+
 const readSessionValue = (key: string): string | null => {
   try {
     return getSessionStorage().getItem(key);

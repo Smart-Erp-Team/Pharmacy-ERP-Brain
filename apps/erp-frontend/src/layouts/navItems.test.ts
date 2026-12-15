@@ -55,6 +55,29 @@ const getVisibleLabels = (
   );
 
 describe('Navigation visibility', () => {
+  it('keeps domain groups ordered and unrelated grants cannot unlock sales or identity', () => {
+    expect(NAV_GROUPS.map((g) => g.title)).toEqual([
+      'Workspace',
+      'Catalog & Inventory',
+      'Sales & POS',
+      'Organization & Identity',
+    ]);
+    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(9);
+    for (const stage of [2, 3] as const) {
+      for (const runtime of ['Cloud', 'BranchLocal'] as const) {
+        for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+          expect(
+            getVisibleLabels(
+              [role],
+              ['purchasing:read', 'purchasing:write', 'purchasing:admin'],
+              runtime,
+              stage
+            )
+          ).toEqual(['Overview', 'Branches']);
+        }
+      }
+    }
+  });
   it('shows an entry whose required scopes are empty', () => {
     expect(
       isNavItemVisible(overviewItem, {
@@ -146,7 +169,7 @@ describe('Navigation visibility', () => {
 
     expect(pharmacistGroups.map((group) => group.title)).toEqual([
       'Workspace',
-      'Operations',
+      'Catalog & Inventory',
       'Organization & Identity',
     ]);
 

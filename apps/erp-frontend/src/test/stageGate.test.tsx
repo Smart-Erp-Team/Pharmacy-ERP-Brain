@@ -4,7 +4,15 @@ import userEvent from '@testing-library/user-event';
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { StageGate } from '../routes/StageGate';
 import { PATHS } from '../routes/paths';
 import { handlers } from '../mocks/handlers';
@@ -14,6 +22,7 @@ const server = setupServer(...handlers);
 
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
   cleanup();
   server.resetHandlers();
 });
@@ -162,4 +171,56 @@ describe('StageGate', () => {
     });
     expect(attempt).toBe(2);
   });
+});
+
+it('keeps the direct URL recovery notice without stage numbers in production', async () => {
+  vi.stubEnv('DEV', false);
+  server.use(
+    http.get('*/api/v1/canonical/capabilities', () =>
+      HttpResponse.json({
+        stage: 1,
+        runtime_mode: 'Cloud',
+        supported_reads: [],
+        supported_writes: [],
+      })
+    )
+  );
+  renderWithProviders(
+    <StageGate>
+      <p>Restricted sales</p>
+    </StageGate>
+  );
+  expect(await screen.findByTestId('stage-gate-unavailable')).toBeDefined();
+  expect(screen.getByText('Feature unavailable')).toBeDefined();
+  expect(screen.queryByText(/Stage [123]|Restricted sales/i)).toBeNull();
+  expect(
+    screen.getByRole('link', { name: 'Back to overview' }).getAttribute('href')
+  ).toBe(PATHS.HOME);
+});
+
+it('keeps the retry action but hides stages echoed by a server error in production', async () => {
+  vi.stubEnv('DEV', false);
+  server.use(
+    http.get('*/api/v1/canonical/capabilities', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Stage 2 unavailable at gateway',
+            details: [],
+            trace_id: 'prod-gate-503',
+          },
+        },
+        { status: 503 }
+      )
+    )
+  );
+  renderWithProviders(
+    <StageGate>
+      <p>Restricted sales</p>
+    </StageGate>
+  );
+  expect(await screen.findByTestId('stage-gate-unavailable')).toBeDefined();
+  expect(screen.queryByText(/Stage [123]|Restricted sales/i)).toBeNull();
+  expect(screen.getByRole('button', { name: /retry/i })).toBeDefined();
 });

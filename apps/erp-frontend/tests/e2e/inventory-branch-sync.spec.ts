@@ -18,14 +18,19 @@ test('branch controls agree and every balance request uses a location from its o
   const alxLoc = '11111111-9999-4111-8111-000000000006';
   const dtLoc = '11111111-9999-4111-8111-000000000003';
 
+  await expect(top).toHaveCount(0);
   await local.selectOption(BRANCH_ALX_ID);
-  await expect(top).toHaveValue(BRANCH_ALX_ID);
   await location.selectOption(alxLoc);
   await expect
     .poll(() => urls.some((u) => u.searchParams.get('location_id') === alxLoc))
     .toBe(true);
 
+  const go = async (name: string) =>
+    page.getByRole('link', { name, exact: true }).click();
+  await go('Overview');
+  await expect(top).toHaveValue(BRANCH_ALX_ID);
   await top.selectOption(BRANCH_DT_ID);
+  await go('Inventory');
   await expect(local).toHaveValue(BRANCH_DT_ID);
   await expect(location).toHaveValue('');
   await location.selectOption(dtLoc);
@@ -34,7 +39,7 @@ test('branch controls agree and every balance request uses a location from its o
     .toBe(true);
 
   await local.selectOption(BRANCH_ALX_ID);
-  await expect(top).toHaveValue(BRANCH_ALX_ID);
+  await expect(local).toHaveValue(BRANCH_ALX_ID);
   await expect(location).toHaveValue('');
   for (const url of urls) {
     const branch = url.searchParams.get('branch_id');

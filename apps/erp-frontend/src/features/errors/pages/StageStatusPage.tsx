@@ -54,7 +54,11 @@ export function StageStatusPage(props: StageStatusProps) {
     >
       <Card className="w-full max-w-lg">
         <CardHeader
-          title={`Stage ${props.minStage} unavailable`}
+          title={
+            import.meta.env.DEV
+              ? `Stage ${props.minStage} unavailable`
+              : 'Feature unavailable'
+          }
           description="This feature requires capabilities that are not currently available on the connected server."
         />
         <div className="flex flex-col gap-4 p-5">

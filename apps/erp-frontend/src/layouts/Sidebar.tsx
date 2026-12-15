@@ -1,32 +1,27 @@
-import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
-import { NavLink } from 'react-router-dom';
 import { KeyRound, LogOut } from 'lucide-react';
-import { Badge } from '../components/ui/Badge';
+import { NavLink } from 'react-router-dom';
+import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
 import { useAuth } from '../hooks/useAuth';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
-import { describeBranchScope } from '../lib/auth/permissions';
 import { PATHS } from '../routes/paths';
 import { getVisibleNavGroups, NAV_GROUPS } from './navItems';
 
-/**
- * Fixed dark navigation rail (DESIGN.md §3.1 and §3.2): 248px wide, brand first,
- * then the deployment context, the grouped navigation, and the user card.
- */
-export function Sidebar() {
-  const {
-    currentUser,
-    runtime,
-    branchScope,
-    branchIds,
-    roles,
-    scopes,
-    logout,
-  } = useAuth();
-  const capabilitiesQuery = useCapabilitiesQuery();
-  const stage = capabilitiesQuery.isError
-    ? null
-    : (capabilitiesQuery.data?.stage ?? null);
+const activeLink =
+  'relative bg-white/10 text-white font-semibold ring-1 ring-white/10 before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-[3px] before:rounded-r-full before:bg-primary';
+const inactiveLink =
+  'text-sidebar-muted hover:bg-white/6 hover:text-white font-medium';
 
+interface SidebarProps {
+  collapsed: boolean;
+  onLogout: () => Promise<void>;
+}
+
+export function Sidebar({ collapsed, onLogout }: SidebarProps) {
+  const { currentUser, runtime, roles, scopes } = useAuth();
+  const capabilities = useCapabilitiesQuery();
+  const stage = capabilities.isError
+    ? null
+    : (capabilities.data?.stage ?? null);
   const groups = getVisibleNavGroups(NAV_GROUPS, {
     roles,
     scopes,
@@ -34,75 +29,115 @@ export function Sidebar() {
     stage,
   });
   const username = currentUser?.username ?? 'Unavailable';
-  const roleLabel = roles.length > 0 ? roles.join(', ') : 'Unavailable';
-  const branchLabel =
-    branchScope === 'ASSIGNED' && branchIds.length === 1
-      ? '1 branch assigned'
-      : branchScope === 'ASSIGNED'
-        ? `${branchIds.length} branches assigned`
-        : describeBranchScope(branchScope);
+  const role = currentUser?.role ?? 'Unavailable';
+  const initials = username.slice(0, 2).toUpperCase();
+  const row = collapsed
+    ? 'mx-auto h-10 w-10 justify-center'
+    : 'gap-2.5 px-2.5 py-2';
+  const action = `flex items-center rounded-md cursor-pointer text-caption ${row}`;
 
   return (
-    <aside className="bg-sidebar fixed top-0 left-0 z-20 flex h-screen w-[248px] flex-col overflow-y-auto px-3.5 pt-6 pb-4 select-none">
-      <div className="self-start px-2">
-        <ForgeErpLogo inverse />
+    <aside
+      id="workspace-sidebar"
+      className={`bg-sidebar fixed top-0 left-0 z-20 flex h-screen flex-col overflow-x-hidden pt-6 pb-4 transition-[width] duration-200 ease-out select-none motion-reduce:transition-none ${collapsed ? 'w-[68px]' : 'w-[248px]'}`}
+    >
+      <div className={collapsed ? 'self-center' : 'self-start px-5'}>
+        <ForgeErpLogo inverse compact={collapsed} />
       </div>
-
-      <div className="mt-5 flex flex-col gap-2 px-2">
-        <Badge variant="info" dot>
-          {runtime ?? 'Runtime unavailable'}
-        </Badge>
-        <span className="text-caption text-sidebar-muted">{branchLabel}</span>
-      </div>
-
-      <nav className="mt-5 flex flex-1 flex-col gap-5">
+      <nav
+        aria-label="Workspace navigation"
+        className={`mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
+      >
         {groups.map((group) => (
-          <div key={group.title} className="flex flex-col gap-1">
-            <span className="text-caption text-sidebar-muted px-2 font-semibold tracking-wide uppercase">
-              {group.title}
-            </span>
-            {group.items.map((item) => (
+          <div key={group.title} className="flex flex-col gap-0.5">
+            {collapsed ? (
+              <div
+                aria-hidden="true"
+                className="mx-3 my-2 border-t border-white/10"
+              />
+            ) : (
+              <span className="text-sidebar-muted/70 px-2.5 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase">
+                {group.title}
+              </span>
+            )}
+            {group.items.map(({ label, path, icon: Icon }) => (
               <NavLink
-                key={item.path}
-                to={item.path}
+                key={path}
+                to={path}
+                aria-label={label}
+                title={collapsed ? label : undefined}
                 className={({ isActive }) =>
-                  `text-body rounded-sm px-2 py-1.5 font-semibold transition-colors ${
-                    isActive
-                      ? 'bg-primary text-white'
-                      : 'text-sidebar-muted hover:bg-white/5 hover:text-white'
-                  }`
+                  `group flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors ${row} ${isActive ? activeLink : inactiveLink}`
                 }
               >
-                {item.label}
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      size={17}
+                      aria-hidden="true"
+                      className={
+                        isActive
+                          ? 'text-blue-400'
+                          : 'text-sidebar-muted/80 group-hover:text-white'
+                      }
+                    />
+                    {!collapsed && label}
+                  </>
+                )}
               </NavLink>
             ))}
           </div>
         ))}
       </nav>
-
-      <div className="mt-5 flex flex-col gap-2 rounded-md bg-white/5 px-3 py-3">
-        <span className="text-body-sm font-semibold text-white select-text">
-          {username}
-        </span>
-        <span className="text-caption text-sidebar-muted">{roleLabel}</span>
-        <NavLink
-          to={PATHS.CHANGE_PASSWORD}
-          className={({ isActive }) =>
-            `text-caption inline-flex items-center gap-1.5 font-semibold transition-colors ${
-              isActive ? 'text-white' : 'text-sidebar-muted hover:text-white'
-            }`
-          }
-        >
-          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-          Change password
-        </NavLink>
+      <div
+        className={
+          collapsed
+            ? 'mt-3 flex flex-col items-center gap-1'
+            : 'mx-3.5 mt-3 rounded-md bg-white/5 p-2'
+        }
+      >
+        <div className="mb-1 flex items-center gap-2 p-1">
+          <span
+            className="bg-primary/20 text-body-sm flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-semibold text-blue-300"
+            title={username + ' · ' + role}
+            aria-hidden="true"
+          >
+            {initials}
+          </span>
+          <div className={collapsed ? 'sr-only' : 'min-w-0'}>
+            <div
+              title={username}
+              className="text-body-sm truncate font-semibold text-white select-text"
+            >
+              {username}
+            </div>
+            <span className="text-caption text-sidebar-muted rounded-full bg-white/5 px-1.5">
+              {role}
+            </span>
+          </div>
+        </div>
+        {runtime === 'Cloud' && (
+          <NavLink
+            to={PATHS.CHANGE_PASSWORD}
+            title="Change password"
+            aria-label="Change password"
+            className={({ isActive }) =>
+              action + ' ' + (isActive ? activeLink : inactiveLink)
+            }
+          >
+            <KeyRound size={16} aria-hidden="true" />
+            {!collapsed && 'Change password'}
+          </NavLink>
+        )}
         <button
           type="button"
-          onClick={() => void logout()}
-          className="text-sidebar-muted text-caption inline-flex cursor-pointer items-center gap-1.5 font-semibold transition-colors hover:text-white"
+          onClick={() => void onLogout()}
+          title="Logout"
+          aria-label="Logout"
+          className={action + ' ' + inactiveLink}
         >
-          <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          Logout
+          <LogOut size={16} aria-hidden="true" />
+          {!collapsed && 'Logout'}
         </button>
       </div>
     </aside>

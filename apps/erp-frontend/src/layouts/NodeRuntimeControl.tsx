@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeftRight, RefreshCw } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeftRight, RefreshCw, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { canAccessEnrolledBranch } from '../lib/auth/permissions';
-import { Badge } from '../components/ui/Badge';
+import { NodeStatusBadges } from './NodeStatusBadges';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
-import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   useLocalNodeStatusQuery,
@@ -17,9 +17,7 @@ import { TerminalSettings } from './TerminalSettings';
 /** Topbar node status badges, BranchLocal sync/reset actions, and node switcher. */
 export function NodeRuntimeControl() {
   const auth = useAuth();
-  const { activeNode, switchNode, runtime, hasAnyRole } = auth;
-  const capabilitiesQuery = useCapabilitiesQuery();
-  const stage = capabilitiesQuery.data?.stage ?? 0;
+  const { activeNode, switchNode, hasAnyRole } = auth;
   const isLocal = activeNode === 'branchLocal';
   const statusQuery = useLocalNodeStatusQuery({
     enabled: isLocal,
@@ -29,17 +27,23 @@ export function NodeRuntimeControl() {
   const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = useState(false);
 
-  const status = statusQuery.data;
-  const [settings, setSettings] = useState(false);
+  const status = statusQuery.isError ? undefined : statusQuery.data;
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const authorizedBranch =
     isLocal &&
     !statusQuery.isError &&
     auth.isAuthenticated &&
     canAccessEnrolledBranch(auth.currentUser, status);
-  const branchLabel =
-    status?.branch_code && status?.branch_name
-      ? `BranchLocal: ${status.branch_code} - ${status.branch_name}`
-      : 'BranchLocal';
+  // Discard the dialog if a refresh changes the session, binding or grants.
+  const terminalKey =
+    authorizedBranch && auth.hasRole('Admin') && status
+      ? [
+          auth.currentUser?.user_id,
+          status.organization_id,
+          status.branch_id,
+        ].join(':')
+      : null;
+  if (settingsFor !== null && settingsFor !== terminalKey) setSettingsFor(null);
   const nextNode = isLocal ? 'cloud' : 'branchLocal';
   const switchLabel =
     nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
@@ -55,61 +59,56 @@ export function NodeRuntimeControl() {
   };
 
   return (
-    <div className="flex items-center gap-2">
-      {isLocal ? (
-        <>
-          <Badge variant="info" dot>
-            {branchLabel}
-          </Badge>
-          {status ? (
-            <Badge
-              variant={status.pending_outbox_count > 0 ? 'warning' : 'neutral'}
-            >
-              {`Pending Sync: ${status.pending_outbox_count}`}
-            </Badge>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <Badge variant="neutral" dot>
-            {runtime === null ? 'Runtime unavailable' : 'Cloud Hub'}
-          </Badge>
-        </>
-      )}
-      {stage >= 2 && <Badge variant="info">Stage {stage}</Badge>}
+    <div className="flex min-w-0 items-center gap-1.5">
+      <NodeStatusBadges
+        status={status}
+        unavailable={statusQuery.isError}
+        authorizedBranch={authorizedBranch}
+      />
+      <span aria-hidden="true" className="bg-border mx-1 h-5 w-px shrink-0" />
       {authorizedBranch && hasAnyRole(['Admin', 'Pharmacist']) ? (
         <Button
           variant="secondary"
+          size="sm"
+          title="Sync Now"
+          aria-label="Sync Now"
           isLoading={syncMutation.isSyncing}
           leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={syncMutation.syncNow}
         >
-          Sync Now
+          <span className="hidden @[1100px]:inline">Sync Now</span>
         </Button>
       ) : null}
 
-      {authorizedBranch && auth.hasRole('Admin') && status && (
+      {terminalKey && status && (
         <>
-          <Button variant="ghost" onClick={() => setSettings(true)}>
-            Terminal Settings
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Terminal Settings"
+            aria-label="Terminal Settings"
+            leadingIcon={<Settings size={15} aria-hidden="true" />}
+            onClick={() => setSettingsFor(terminalKey)}
+          >
+            <span className="hidden @[1100px]:inline">Terminal Settings</span>
           </Button>
-          {settings && (
-            <TerminalSettings
-              key={[
-                auth.currentUser?.user_id,
-                status.branch_id,
-                status.branch_code,
-              ].join(':')}
-              status={status}
-              onClose={() => setSettings(false)}
-              onSync={syncMutation.syncNow}
-              syncing={syncMutation.isSyncing}
-            />
-          )}
+          {settingsFor === terminalKey &&
+            createPortal(
+              <TerminalSettings
+                key={status.branch_code}
+                status={status}
+                onClose={() => setSettingsFor(null)}
+                onSync={syncMutation.syncNow}
+                syncing={syncMutation.isSyncing}
+              />,
+              document.body
+            )}
         </>
       )}
       <Button
         variant="ghost"
+        size="sm"
+        title={switchLabel}
         aria-label={switchLabel}
         disabled={syncMutation.isSyncing}
         isLoading={isSwitching}
@@ -118,7 +117,7 @@ export function NodeRuntimeControl() {
         }
         onClick={() => void handleSwitchNode()}
       >
-        {switchLabel}
+        <span className="hidden @[1100px]:inline">{switchLabel}</span>
       </Button>
     </div>
   );

@@ -37,17 +37,21 @@ export function StageGate({
   }
 
   const isStageTooLow = !isError && data !== undefined && data.stage < minStage;
+  const feature = import.meta.env.DEV ? `Stage ${minStage}` : 'Feature';
   const alertTitle = isStageTooLow
-    ? `Stage ${minStage} is not active on this server`
-    : `Unable to verify Stage ${minStage} availability`;
-
+    ? `${feature} is not active on this server`
+    : `Unable to verify ${feature.toLowerCase()} availability`;
+  const recoveryMessage =
+    'Server capabilities could not be retrieved. Retry once the connection is restored.';
   const alertMessage = isStageTooLow
-    ? `The connected server currently reports Stage ${data.stage} (${data.runtime_mode} runtime). This screen requires Stage ${minStage} or higher.`
+    ? import.meta.env.DEV
+      ? `The connected server currently reports Stage ${data.stage} (${data.runtime_mode} runtime). This screen requires Stage ${minStage} or higher.`
+      : 'This screen is unavailable on the connected server.'
     : error instanceof ApiClientError
-      ? formatApiErrorMessage(error, alertTitle)
-      : error instanceof Error && error.message.trim().length > 0
+      ? formatApiErrorMessage(error, recoveryMessage)
+      : import.meta.env.DEV && error instanceof Error && error.message.trim()
         ? error.message
-        : 'Server capabilities could not be retrieved. Retry once the connection is restored.';
+        : recoveryMessage;
 
   return (
     <StageStatusPage
@@ -57,7 +61,11 @@ export function StageGate({
       homePath={homePath}
       alertTitle={alertTitle}
       supportRef={getServerSupportTraceId(error)}
-      alertMessage={alertMessage}
+      alertMessage={
+        !import.meta.env.DEV && /\bstage\s*\d+/i.test(alertMessage)
+          ? recoveryMessage
+          : alertMessage
+      }
       isFetching={isFetching}
       onRetry={() => {
         void refetch();
