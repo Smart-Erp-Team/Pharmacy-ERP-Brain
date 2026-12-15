@@ -5,3 +5,5 @@ pydantic==2.13.5
 pytest==9.1.1
 SQLAlchemy==2.1.6
 sqlmodel==0.0.48
+httpx==0.28.1
+pydantic-settings==2.16.1

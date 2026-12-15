@@ -49,6 +49,8 @@ warn_unused_configs = true
 no_implicit_optional = true
 check_untyped_defs = true
 exclude = ["brain_db/alembic/versions/", "brain_db/tools/schema_gen/"]
+mypy_path = "brain_db/python"
+explicit_package_bases = true
 
 
 [tool.ruff.format]

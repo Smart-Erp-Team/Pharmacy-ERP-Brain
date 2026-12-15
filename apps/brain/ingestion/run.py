@@ -18,18 +18,16 @@ import logging
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
-from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
+from uuid import UUID
 
 import httpx
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from sqlalchemy import text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import sessionmaker
 
-from brain.ports import BrainError, JobName, RunContext
+from brain.ports import BrainError, JobName
+from brain.worker_context import tenant_runtime
 from ingestion.canonical_http import (
     CanonicalHttpClient,
     HttpCanonicalSalesSource,
@@ -74,44 +72,7 @@ class IngestionRunSettings(BaseSettings):
         return tuple(UUID(p.strip()) for p in self.brain_erp_branch_ids.split(",") if p.strip())
 
 
-def _context(tenant: UUID, actor: str, tz: ZoneInfo, now: datetime) -> RunContext:
-    return RunContext(
-        tenant_id=tenant,
-        run_id=uuid4(),
-        trace_id=uuid4().hex,
-        now_utc=now,
-        business_today=now.astimezone(tz).date(),
-        actor_id=actor,
-    )
-
-
-def _tenant_is_active(engine: Engine, tenant: UUID) -> bool:
-    from brain.db.session import registry_scan
-
-    with registry_scan(engine) as session:
-        status = session.execute(
-            text("SELECT status FROM ingest.tenant_registry WHERE tenant_id = :t"), {"t": tenant}
-        ).scalar()
-    return status == "active"
-
-
-def _platform_params(engine: Engine, ctx: RunContext) -> dict[str, Any]:
-    from brain.db.session import unit_of_work
-
-    with unit_of_work(engine, ctx) as session:
-        params = session.execute(
-            text(
-                "SELECT params FROM intel.rule_config "
-                "WHERE tenant_id = :t AND rule_set = 'platform' AND is_active"
-            ),
-            {"t": ctx.tenant_id},
-        ).scalar()
-    if not isinstance(params, dict):
-        raise RuntimeError("platform_rule_set_missing")
-    return params
-
-
-def _token_provider(settings: IngestionRunSettings, client: httpx.Client) -> TokenProvider:
+def token_provider(settings: IngestionRunSettings, client: httpx.Client) -> TokenProvider:
     if settings.brain_erp_token is not None:
         return StaticTokenProvider(settings.brain_erp_token.get_secret_value())
     if (
@@ -143,18 +104,14 @@ def run(
     now: datetime | None = None,
 ) -> JobResult:
     """Wire the ERP source, the Postgres writer and the job, then run ``job`` once for ``tenant``."""
-    if not _tenant_is_active(engine, tenant):
-        raise RuntimeError("tenant_not_active")
-    now = now or datetime.now(UTC)
-    actor = f"system:{ACTORS[job].value}"
-    params = _platform_params(engine, _context(tenant, actor, ZoneInfo("UTC"), now))
-    tz_name = str(params.get("business_timezone") or "UTC")
-    tz = ZoneInfo(tz_name)
-    ctx = _context(tenant, actor, tz, now)
+    runtime = tenant_runtime(
+        engine, tenant, f"system:{ACTORS[job].value}", now or datetime.now(UTC)
+    )
+    ctx, params, tz_name = runtime.ctx, runtime.platform, runtime.timezone
     lookback = int(params.get("reconcile_lookback_days", 7))
 
     source = HttpCanonicalSalesSource(
-        CanonicalHttpClient(http_client, _token_provider(settings, http_client)),
+        CanonicalHttpClient(http_client, token_provider(settings, http_client)),
         business_timezone=tz_name,
         known_branch_ids=settings.branch_ids(),
         erp_page_limit=settings.brain_erp_page_limit,

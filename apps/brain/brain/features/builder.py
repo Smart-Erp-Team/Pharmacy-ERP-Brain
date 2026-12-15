@@ -185,7 +185,8 @@ class DailyFeatureBuilder:
                     if observation is None or observation.status not in ("observed", "zero_filled"):
                         return None
 
-                    return observation.y_units
+                    y_units: Decimal | None = observation.y_units
+                    return y_units
 
                 values_7 = [complete_values[d] for d in range(1, 8) if d in complete_values]
                 values_14 = [complete_values[d] for d in range(1, 15) if d in complete_values]
