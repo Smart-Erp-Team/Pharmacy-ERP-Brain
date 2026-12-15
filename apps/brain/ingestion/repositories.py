@@ -220,4 +220,5 @@ class PostgresIngestionRepositories:
                     "resolution": resolution,
                 },
             )
-            return result.rowcount or 0
+            # An UPDATE returns a CursorResult; the generic Result type does not declare rowcount.
+            return int(getattr(result, "rowcount", 0) or 0)
