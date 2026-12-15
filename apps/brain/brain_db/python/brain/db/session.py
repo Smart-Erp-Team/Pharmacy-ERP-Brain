@@ -40,9 +40,14 @@ _TRACE = re.compile(r"[0-9a-f]{32}")
 class TenantContext(Protocol):
     """What a unit of work needs from brain.ports.RunContext (structural, so this module does not import the ports)."""
 
-    tenant_id: UUID
-    actor_id: str
-    trace_id: str
+    @property
+    def tenant_id(self) -> UUID: ...
+
+    @property
+    def actor_id(self) -> str: ...
+
+    @property
+    def trace_id(self) -> str: ...
 
 
 class UnsafeLoginError(RuntimeError):
@@ -83,8 +88,9 @@ def check_login(engine: Engine, role: str) -> None:
         raise UnsafeLoginError(f"login {login} is SUPERUSER or BYPASSRLS; row-level security would not apply")
     if owned:
         raise UnsafeLoginError(f"login {login} owns {owned} Brain relations; FORCE RLS binds owners but owners can alter policies")
-    if list(held) != [role]:
-        raise UnsafeLoginError(f"login {login} must hold exactly {role}, holds {list(held) or 'no runtime role'} (D-45)")
+    held_roles = list(held) if isinstance(held, (list, tuple)) else []
+    if held_roles != [role]:
+        raise UnsafeLoginError(f"login {login} must hold exactly {role}, holds {held_roles or 'no runtime role'} (D-45)")
 
 
 def create_brain_engine(url: str, *, role: str, verify_login: bool = True, **engine_kwargs) -> Engine:
