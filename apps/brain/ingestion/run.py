@@ -72,7 +72,7 @@ class IngestionRunSettings(BaseSettings):
         return tuple(UUID(p.strip()) for p in self.brain_erp_branch_ids.split(",") if p.strip())
 
 
-def _token_provider(settings: IngestionRunSettings, client: httpx.Client) -> TokenProvider:
+def token_provider(settings: IngestionRunSettings, client: httpx.Client) -> TokenProvider:
     if settings.brain_erp_token is not None:
         return StaticTokenProvider(settings.brain_erp_token.get_secret_value())
     if (
@@ -111,7 +111,7 @@ def run(
     lookback = int(params.get("reconcile_lookback_days", 7))
 
     source = HttpCanonicalSalesSource(
-        CanonicalHttpClient(http_client, _token_provider(settings, http_client)),
+        CanonicalHttpClient(http_client, token_provider(settings, http_client)),
         business_timezone=tz_name,
         known_branch_ids=settings.branch_ids(),
         erp_page_limit=settings.brain_erp_page_limit,

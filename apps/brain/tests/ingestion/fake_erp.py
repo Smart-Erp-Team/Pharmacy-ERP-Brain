@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 from uuid import UUID, uuid4
@@ -30,6 +30,8 @@ class FakeErp:
     token: str = "good-token"
     invoices: list[dict[str, Any]] = field(default_factory=list)
     returns: list[dict[str, Any]] = field(default_factory=list)
+    inventory: list[dict[str, Any]] = field(default_factory=list)
+    inventory_down: set[str] = field(default_factory=set)  # branch ids answered with 503
     requests: list[httpx.Request] = field(default_factory=list)
     fail_next: list[int] = field(
         default_factory=list
@@ -86,6 +88,64 @@ class FakeErp:
         )
         return return_id
 
+    def add_stock(
+        self,
+        branch: UUID,
+        product: UUID,
+        available: str,
+        *,
+        location: UUID | None = None,
+        reorder_point: str | None = None,
+        updated_at: datetime | None = None,
+    ) -> None:
+        self.inventory.append(
+            {
+                "branch_id": str(branch),
+                "product_id": str(product),
+                "location_id": str(location or uuid4()),
+                "available_quantity_base": float(Decimal(available)),
+                "quantity_on_hand_base": float(Decimal(available)),
+                "reorder_point_base": None
+                if reorder_point is None
+                else float(Decimal(reorder_point)),
+                "updated_at": _iso(updated_at or datetime(2026, 12, 15, 8, 0, tzinfo=UTC)),
+                "lots": [],
+            }
+        )
+
+    def _inventory(self, request: httpx.Request) -> httpx.Response:
+        q = request.url.params
+        branch = q.get("branch_id")
+        if not branch:
+            return httpx.Response(422, json={"error": {"code": "VALIDATION_ERROR"}})
+        if branch in self.inventory_down:
+            return httpx.Response(503, json={"error": {"code": "UNAVAILABLE"}})
+        limit = int(q.get("limit", "100"))
+        rows = sorted(
+            (r for r in self.inventory if r["branch_id"] == branch),
+            key=lambda r: (r["product_id"], r["location_id"]),
+        )
+        cursor = q.get("cursor")
+        if cursor and cursor.startswith("ks:"):
+            after = tuple(cursor[3:].split("|"))
+            rows = [r for r in rows if (r["product_id"], r["location_id"]) > after]
+        elif cursor:
+            rows = []
+        page, more = rows[:limit], len(rows) > limit
+        nxt = f"ks:{page[-1]['product_id']}|{page[-1]['location_id']}" if more else "seq:42"
+        return httpx.Response(
+            200,
+            content=json.dumps(
+                {
+                    "items": page,
+                    "page": 1,
+                    "page_size": limit,
+                    "total_count": len(rows),
+                    "next_cursor": nxt,
+                }
+            ),
+        )
+
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
         if self.fail_next:
@@ -101,6 +161,8 @@ class FakeErp:
             )
         if request.headers.get("authorization") != f"Bearer {self.token}":
             return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED"}})
+        if request.url.path == "/api/v1/canonical/inventory":
+            return self._inventory(request)
         q = request.url.params
         limit = int(q.get("limit", "100"))
         frm, to, since = _dt(q.get("from_date")), _dt(q.get("to_date")), _dt(q.get("updated_since"))
