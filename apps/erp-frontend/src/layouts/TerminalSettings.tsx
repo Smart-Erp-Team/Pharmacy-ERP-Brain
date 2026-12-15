@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../lib/toast';
 import { Alert } from '../components/ui/Alert';
 import { Modal } from '../components/ui/Modal';
 import { Button } from '../components/ui/Button';
@@ -30,7 +30,8 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
     navigate(PATHS.ACTIVATE_BRANCH, { replace: true });
   });
   const error = reset.error;
-  const { title, issue, unavailable } = resetFailure(error);
+  const { title, message, supportRef, issue, unavailable } =
+    resetFailure(error);
   const busy = reset.isPending;
   const blocked =
     busy ||
@@ -107,8 +108,8 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
             onChange={(e) => setCode(e.target.value)}
           />
           {error && (
-            <Alert variant="danger" title={title}>
-              {error.message} {issue}
+            <Alert variant="danger" title={title} supportRef={supportRef}>
+              {message} {issue}
             </Alert>
           )}
           {(check.isError || !status.branch_code?.trim()) && (

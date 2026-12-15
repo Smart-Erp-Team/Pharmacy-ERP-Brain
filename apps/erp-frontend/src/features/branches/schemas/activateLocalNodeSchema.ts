@@ -1,3 +1,8 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
@@ -39,6 +44,7 @@ export function toActivateLocalNodePayload(
 
 export interface ActivateLocalNodeServerError {
   title: string;
+  supportRef?: string;
   message: string;
   isRetryable: boolean;
 }
@@ -49,11 +55,6 @@ function isActivateLocalNodeField(
   field: string | undefined
 ): field is ActivateLocalNodeField {
   return field === 'token' || field === 'cloud_base_url';
-}
-
-function formatErrorWithTrace(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
 }
 
 /**
@@ -78,7 +79,7 @@ export function applyActivateLocalNodeServerErrors(
     if (isActivateLocalNodeField(detail.field)) {
       setError(detail.field, {
         type: 'server',
-        message: detail.issue,
+        message: formatApiErrorText(detail.issue),
       });
     }
   }
@@ -86,7 +87,10 @@ export function applyActivateLocalNodeServerErrors(
   if (error.status === 422 || error.code === 'VALIDATION_ERROR') {
     return {
       title: 'Check activation details',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
       isRetryable: false,
     };
   }
@@ -103,7 +107,10 @@ export function applyActivateLocalNodeServerErrors(
   if (error.status === 403 || error.code === 'FORBIDDEN') {
     return {
       title: 'Activation not permitted',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
       isRetryable: false,
     };
   }
@@ -120,7 +127,10 @@ export function applyActivateLocalNodeServerErrors(
   if (error.status === 409 || error.code === 'CONFLICT') {
     return {
       title: 'Could not reach Cloud Hub',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
       isRetryable: true,
     };
   }
@@ -128,14 +138,21 @@ export function applyActivateLocalNodeServerErrors(
   if (error.status === 400 || error.code === 'MALFORMED_REQUEST') {
     return {
       title: 'Malformed activation request',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
       isRetryable: false,
     };
   }
 
   return {
+    supportRef: getServerSupportTraceId(error),
     title: 'Activation failed',
-    message: formatErrorWithTrace(error),
+    message: formatApiErrorMessage(
+      error,
+      'The request failed. Please try again.'
+    ),
     isRetryable: true,
   };
 }

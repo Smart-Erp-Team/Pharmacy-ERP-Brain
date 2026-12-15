@@ -158,11 +158,10 @@ describe('ProductDetailsView', () => {
     expect(onBack).toHaveBeenCalledTimes(1);
 
     resolvePending?.();
-    expect(
-      await screen.findByText(
-        /Temporary catalog outage \(Trace: trace-prod-500\)/i
-      )
-    ).toBeDefined();
+    expect(await screen.findByText(/Temporary catalog outage/i)).toBeDefined();
+    expect(screen.getByText('trace-prod-500').parentElement?.textContent).toBe(
+      'Support ref: trace-prod-500'
+    );
 
     failDetail = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
@@ -414,6 +413,42 @@ describe('ProductDetailsView', () => {
         .getAttribute('role')
     ).toBe('alert');
 
+    // A linked purchase can lock an existing UOM independently of stock.
+    const conflict = 'This unit is referenced by a purchase document.';
+    server.use(
+      http.patch(
+        '*/api/v1/products/:productId/uoms/:uomId',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'CONFLICT',
+                message: conflict,
+                trace_id: 'trace-linked-unit',
+                details: [
+                  {
+                    field: 'conversion_to_base',
+                    issue: 'Keep the original conversion factor.',
+                  },
+                ],
+              },
+            },
+            { status: 409 }
+          ),
+        { once: true }
+      )
+    );
+    await user.click(saveBtn);
+    expect(await within(editDialog).findByText(conflict)).toBeDefined();
+    expect(screen.getAllByText(conflict)).toHaveLength(1);
+    expect(
+      within(editDialog)
+        .getByText('Keep the original conversion factor.')
+        .getAttribute('role')
+    ).toBe('alert');
+    expect(editConversionInput.value).toBe('28');
+    expect(screen.queryByText(/trace-linked-unit|Support ref:/i)).toBeNull();
+
     // Restore factor to 14 and test custom 409 error on is_active, then retry save successfully
     await user.clear(editConversionInput);
     await user.type(editConversionInput, '14');
@@ -450,9 +485,10 @@ describe('ProductDetailsView', () => {
 
     expect(
       await within(editDialog).findByText(
-        /UOM update conflicted with posted stock\. \(Trace: trace-uom-409\)/i
+        /UOM update conflicted with posted stock\./i
       )
     ).toBeDefined();
+    expect(screen.queryByText(/trace-uom-409|Support ref:/i)).toBeNull();
     expect(
       within(editDialog).getByText('Cannot modify status during stock count.')
     ).toBeDefined();
@@ -817,9 +853,10 @@ describe('ProductDetailsView', () => {
     );
 
     await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
-    expect(
-      await screen.findByText(/UOM fetch error \(Trace: tr-uom-500\)/i)
-    ).toBeDefined();
+    expect(await screen.findByText(/UOM fetch error/i)).toBeDefined();
+    expect(screen.getByText('tr-uom-500').parentElement?.textContent).toBe(
+      'Support ref: tr-uom-500'
+    );
     failUoms = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     expect(await screen.findByText('Box of 24')).toBeDefined();
@@ -859,15 +896,17 @@ describe('ProductDetailsView', () => {
     await user.click(
       screen.getByRole('tab', { name: 'Branch Reorder Settings' })
     );
-    expect(
-      await screen.findByText(/Branches down \(Trace: tr-br-500\)/i)
-    ).toBeDefined();
+    expect(await screen.findByText(/Branches down/i)).toBeDefined();
+    expect(screen.getByText('tr-br-500').parentElement?.textContent).toBe(
+      'Support ref: tr-br-500'
+    );
     failBranches = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
-    expect(
-      await screen.findByText(/Reorder service busy \(Trace: tr-reo-500\)/i)
-    ).toBeDefined();
+    expect(await screen.findByText(/Reorder service busy/i)).toBeDefined();
+    expect(screen.getByText('tr-reo-500').parentElement?.textContent).toBe(
+      'Support ref: tr-reo-500'
+    );
     failReorder = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -961,9 +1000,10 @@ describe('ProductDetailsView', () => {
       screen.getByRole('heading', { name: 'Augmentin 1g Film-Coated Tablets' })
     ).toBeDefined();
     expect(await screen.findByText('Could not refresh product')).toBeDefined();
-    expect(
-      screen.getByText(/Temporary refresh failure \(Trace: trace-bg-500\)/i)
-    ).toBeDefined();
+    expect(screen.getByText(/Temporary refresh failure/i)).toBeDefined();
+    expect(screen.getByText('trace-bg-500').parentElement?.textContent).toBe(
+      'Support ref: trace-bg-500'
+    );
 
     failRefresh = false;
     await user.click(screen.getByRole('button', { name: 'Retry' }));

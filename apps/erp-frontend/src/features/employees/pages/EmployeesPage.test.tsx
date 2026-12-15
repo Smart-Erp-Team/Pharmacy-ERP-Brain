@@ -316,8 +316,8 @@ describe('EmployeesPage', () => {
       await within(dialog).findByText(/EMP-001.*already exists/i)
     ).toBeDefined();
     expect(
-      within(dialog).getByText(/Trace: mock-trace-employee-conflict/i)
-    ).toBeDefined();
+      screen.queryByText(/mock-trace-employee-conflict|Support ref:/i)
+    ).toBeNull();
     expect(
       within(dialog).getByText(
         'Employee number must be unique within the organization.'

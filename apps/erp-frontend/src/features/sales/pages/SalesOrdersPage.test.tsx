@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import {
   afterAll,
   afterEach,
@@ -285,11 +285,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await act(async () => {
         releaseFirstGate?.();
       });
+      expect(await screen.findByText(/Temporary orders outage/i)).toBeTruthy();
       expect(
-        await screen.findByText(
-          /Temporary orders outage \(Trace: trace-list-500\)/i
-        )
-      ).toBeTruthy();
+        screen.getByText('trace-list-500').parentElement?.textContent
+      ).toBe('Support ref: trace-list-500');
 
       await user.click(screen.getByRole('button', { name: /Retry/i }));
       expect(await screen.findByText('POS-MED-DT-0003')).toBeTruthy();
@@ -837,9 +836,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     expect(
       await screen.findByText(
-        /Order was already completed on another terminal\. \(Trace: trace-edit-409\)/i
+        /Order was already completed on another terminal\./i
       )
     ).toBeTruthy();
+    expect(screen.queryByText(/trace-edit-409|Support ref:/i)).toBeNull();
   });
 
   it('debounces catalog search typing, flushes immediately on Enter/Search without duplicates, and resets immediately on clear', async () => {

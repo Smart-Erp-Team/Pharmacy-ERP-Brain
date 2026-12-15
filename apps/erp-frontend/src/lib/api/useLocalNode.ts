@@ -1,3 +1,7 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from './errorFormatting';
 /**
  * Pharmacy ERP — BranchLocal Node TanStack Query Hooks
  *
@@ -13,7 +17,7 @@ import {
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
-import { toast } from 'react-toastify';
+import { toast } from '../toast';
 import { useAuthStore } from '../../stores/authStore';
 import type {
   ActivateLocalNodeRequest,
@@ -155,13 +159,14 @@ export function useSyncLocalNodeMutation() {
       if (inbound && session.isAuthenticated) {
         try {
           await session.refreshCurrentUser();
-        } catch {
+        } catch (error) {
           if (
             isCurrent() &&
             useAuthStore.getState().currentUser === session.currentUser
           )
             toast.warning(
-              'Sync finished, but permissions could not be refreshed. Refresh the page before continuing.'
+              'Sync finished, but permissions could not be refreshed. Refresh the page before continuing.',
+              { supportRef: getServerSupportTraceId(error) }
             );
         }
       }
@@ -202,7 +207,10 @@ export function useSyncLocalNodeMutation() {
       },
       onError: (error) => {
         if (isCurrent())
-          toast.error(error.message?.trim() || 'Failed to sync local node.');
+          toast.error(
+            formatApiErrorMessage(error, 'Failed to sync local node.'),
+            { supportRef: getServerSupportTraceId(error) }
+          );
       },
     });
   }

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -68,7 +68,11 @@ export function BranchEnrollmentForm({
       noValidate
     >
       {errorState ? (
-        <Alert variant="danger" title={errorState.title}>
+        <Alert
+          variant="danger"
+          title={errorState.title}
+          supportRef={errorState.supportRef}
+        >
           {errorState.message}
         </Alert>
       ) : null}

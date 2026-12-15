@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { Banknote, Clock, RotateCcw, Wallet } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
@@ -26,7 +27,11 @@ export function SalesReturnsSummaryBar({
 
   if (summaryQuery.isError) {
     return (
-      <Alert variant="danger" title="Could not load sales returns summary">
+      <Alert
+        supportRef={getServerSupportTraceId(summaryQuery.error)}
+        variant="danger"
+        title="Could not load sales returns summary"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span>
             {formatSalesReturnQueryError(

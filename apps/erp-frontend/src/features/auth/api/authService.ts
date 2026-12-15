@@ -6,6 +6,7 @@
  * code strictly through `tokenStorage`.
  */
 
+import { CanceledError } from 'axios';
 import { ApiClientError, apiClient } from '../../../lib/api/client';
 import {
   buildMutationConfig,
@@ -43,8 +44,21 @@ export const authService = {
    * Authenticate with organization code, username, and password.
    * Normalizes `LoginResponse` and persists tokens + organization code.
    */
-  async login(credentials: LoginRequest): Promise<NormalizedLoginResponse> {
-    const response = await apiClient.post<unknown>('/auth/login', credentials);
+  async login(
+    credentials: LoginRequest,
+    signal?: AbortSignal
+  ): Promise<NormalizedLoginResponse> {
+    const node = tokenStorage.getActiveNode();
+    const generation = tokenStorage.getSessionGeneration(node);
+    const response = await apiClient.post<unknown>('/auth/login', credentials, {
+      signal,
+    });
+    if (
+      signal?.aborted ||
+      node !== tokenStorage.getActiveNode() ||
+      generation !== tokenStorage.getSessionGeneration(node)
+    )
+      throw new CanceledError();
 
     let normalized: NormalizedLoginResponse;
     try {
@@ -53,8 +67,15 @@ export const authService = {
       rethrowNormalizedError(error, response.status);
     }
 
-    tokenStorage.setTokens(normalized.access_token, normalized.refresh_token);
-    tokenStorage.setOrganizationCode(credentials.organization_code.trim());
+    tokenStorage.setTokens(
+      normalized.access_token,
+      normalized.refresh_token,
+      node
+    );
+    tokenStorage.setOrganizationCode(
+      credentials.organization_code.trim(),
+      node
+    );
     return normalized;
   },
 

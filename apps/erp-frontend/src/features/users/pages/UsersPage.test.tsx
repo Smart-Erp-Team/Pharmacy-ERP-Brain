@@ -393,17 +393,14 @@ describe('UsersPage', () => {
     // Past lockout_end does not render locked badge
     expect(screen.queryByText('Temporarily locked')).toBeNull();
 
-    // Toggle status error keeps switch checked and shows error toast with trace_id
+    // Toggle status error keeps switch checked and shows error toast without a trace
     const monaSwitch = screen.getByRole('switch', {
       name: 'Toggle status for ph.mona@medcare.test',
     });
     expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
     await user.click(monaSwitch);
-    expect(
-      await screen.findByText(
-        /User status update failed \(Trace: trace-toggle-500\)/i
-      )
-    ).toBeDefined();
+    expect(await screen.findByText(/User status update failed/i)).toBeDefined();
+    expect(screen.getByText('Support ref: trace-toggle-500')).toBeDefined();
     expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -1214,10 +1211,11 @@ describe('UsersPage', () => {
 
     resolvePending?.();
     expect(
-      await within(dialog).findByText(
-        /Session revocation service unavailable \(Trace: trace-revoke-500\)/i
-      )
+      await within(dialog).findByText(/Session revocation service unavailable/i)
     ).toBeDefined();
+    expect(
+      screen.getByText('trace-revoke-500').parentElement?.textContent
+    ).toBe('Support ref: trace-revoke-500');
 
     await user.click(revokeButton);
     await waitFor(() => {

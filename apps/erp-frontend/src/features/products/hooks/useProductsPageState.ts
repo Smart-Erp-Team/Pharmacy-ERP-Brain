@@ -1,11 +1,16 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useId, useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
@@ -335,13 +340,11 @@ export function useProductsPageState(
         `${product.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error) {
-      const message =
-        error instanceof ApiClientError
-          ? error.trace_id
-            ? `${error.message} (Trace: ${error.trace_id})`
-            : error.message
-          : 'Unable to update product status.';
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to update product status.'
+      );
+      toast.error(message, { supportRef: getServerSupportTraceId(error) });
     } finally {
       togglingIdsRef.current.delete(product.product_id);
       setTogglingProductIds((prev) =>
@@ -486,7 +489,7 @@ export function useCategoryForm({
   const createMutation = useCreateCategoryMutation();
   const patchMutation = usePatchCategoryMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const schema = useMemo(
     () => createCategoryFormSchema(category?.category_id ?? null, categories),
@@ -548,8 +551,7 @@ export function useCategoryForm({
     } catch (error) {
       const formError = applyCategoryFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
@@ -573,7 +575,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
   const formId = useId();
   const createMutation = useCreateProductMutation();
   const isPending = createMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const {
     register,
@@ -681,8 +683,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
         includeStrip: values.sold_in_sub_units && values.include_strip,
       });
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
@@ -713,7 +714,7 @@ export function useEditProductForm({
   const formId = useId();
   const patchMutation = usePatchProductMutation();
   const isPending = patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const {
     register,
@@ -744,8 +745,7 @@ export function useEditProductForm({
     } catch (error) {
       const formError = applyEditProductFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });

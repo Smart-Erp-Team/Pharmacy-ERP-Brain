@@ -1,5 +1,4 @@
-import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
@@ -21,6 +20,7 @@ export interface EmployeesTableProps {
   isLoading: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   togglingEmployeeId: string | null;
   hasActiveFilters: boolean;
   canWrite: boolean;
@@ -48,6 +48,7 @@ export function EmployeesTable({
   isLoading,
   isUpdating = false,
   errorMessage,
+  supportRef,
   togglingEmployeeId,
   hasActiveFilters,
   canWrite,
@@ -77,14 +78,11 @@ export function EmployeesTable({
   if (errorMessage) {
     return (
       <div className="p-6">
-        <Alert variant="danger" title="Could not load employees">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={onRetry}>
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load employees"
+          error={{ message: errorMessage, supportRef: supportRef }}
+          onRetry={onRetry}
+        />
       </div>
     );
   }

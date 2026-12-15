@@ -15,6 +15,7 @@ type StageStatusProps =
       homePath: string;
       alertTitle: string;
       alertMessage: string;
+      supportRef?: string;
       isFetching: boolean;
       onRetry: () => void;
     };
@@ -60,6 +61,7 @@ export function StageStatusPage(props: StageStatusProps) {
           <Alert
             variant={props.isStageTooLow ? 'warning' : 'danger'}
             title={alertTitle}
+            supportRef={props.supportRef}
           >
             {alertMessage}
           </Alert>

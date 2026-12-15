@@ -1,5 +1,4 @@
-import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
@@ -25,6 +24,7 @@ export interface ProductsTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   togglingProductIds: readonly string[];
   hasActiveFilters: boolean;
   page: number;
@@ -67,14 +67,11 @@ export function ProductsTable(p: ProductsTableProps) {
   if (p.errorMessage) {
     return (
       <div className="p-6">
-        <Alert variant="danger" title="Could not load products">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{p.errorMessage}</span>
-            <Button variant="secondary" onClick={p.onRetry}>
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load products"
+          error={{ message: p.errorMessage, supportRef: p.supportRef }}
+          onRetry={p.onRetry}
+        />
       </div>
     );
   }

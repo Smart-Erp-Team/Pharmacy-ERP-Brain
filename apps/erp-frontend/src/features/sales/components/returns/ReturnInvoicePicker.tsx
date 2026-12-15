@@ -1,8 +1,8 @@
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { Input } from '../../../../components/ui/Input';
 import { Toggle } from '../../../../components/ui/Toggle';
 import { Link } from 'react-router-dom';
-import { Alert } from '../../../../components/ui/Alert';
-import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
@@ -89,22 +89,17 @@ export function ReturnInvoicePicker({
           <div aria-busy="true" className="min-h-28" />
         )
       ) : invoicesQuery.isError ? (
-        <Alert variant="danger" title="Could not load branch invoices">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {formatSalesReturnQueryError(
-                invoicesQuery.error,
-                'Unable to load invoices for the active branch.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              onClick={() => void invoicesQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load branch invoices"
+          error={{
+            message: formatSalesReturnQueryError(
+              invoicesQuery.error,
+              'Unable to load invoices for the active branch.'
+            ),
+            supportRef: getServerSupportTraceId(invoicesQuery.error),
+          }}
+          onRetry={() => void invoicesQuery.refetch()}
+        />
       ) : invoices.length === 0 && page === 1 ? (
         <EmptyState
           title="No invoices found for this branch"

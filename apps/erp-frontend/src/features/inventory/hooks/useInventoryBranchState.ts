@@ -1,3 +1,9 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { useProductQuery } from '../../products';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
@@ -5,7 +11,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { BadgeVariant } from '../../../components/ui/Badge';
 import { useAuth } from '../../../hooks/useAuth';
 import {
@@ -13,7 +19,6 @@ import {
   useDebouncedValue,
 } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE_SIZE,
@@ -70,6 +75,7 @@ export interface UseInventoryBranchStateResult {
   branchName: string;
   isBranchesLoading: boolean;
   branchesError: string | null;
+  branchesSupportRef?: string;
   onSelectBranch: (nextBranchId: string) => void;
   onRetryBranches: () => void;
   canReadBalances: boolean;
@@ -286,9 +292,7 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
   };
 
   const branchesError = branchesQuery.isError
-    ? branchesQuery.error instanceof Error
-      ? branchesQuery.error.message
-      : 'Unable to load branches.'
+    ? formatApiErrorMessage(branchesQuery.error, 'Unable to load branches.')
     : null;
 
   return {
@@ -298,6 +302,7 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
     branchName,
     isBranchesLoading: branchesQuery.isLoading,
     branchesError,
+    branchesSupportRef: getServerSupportTraceId(branchesQuery.error),
     onSelectBranch,
     onRetryBranches,
     canReadBalances: can('inventory:read'),
@@ -687,6 +692,8 @@ export function useStockBalancesState(branchId: string) {
     showInitialSkeleton,
     isUpdating,
     isError: balancesQ.isError,
+    supportRef: getServerSupportTraceId(balancesQ.error),
+    lookupSupportRef: getServerSupportTraceId(locationsQ.error),
     hasLookupError: locationsQ.isError,
     clearFilters,
     handlePageChange,
@@ -770,13 +777,11 @@ export function useStorageLocationsState(branchId: string) {
         `${location.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error: unknown) {
-      const msg =
-        error instanceof ApiClientError
-          ? error.trace_id
-            ? `${error.message} (Trace: ${error.trace_id})`
-            : error.message
-          : 'Unable to update location status.';
-      toast.error(msg);
+      const msg = formatApiErrorMessage(
+        error,
+        'Unable to update location status.'
+      );
+      toast.error(msg, { supportRef: getServerSupportTraceId(error) });
     } finally {
       togglingRef.current.delete(location.location_id);
       setTogglingIds((prev) =>
@@ -808,6 +813,7 @@ export function useStorageLocationsState(branchId: string) {
       onPageChange: handlePageChange,
     },
     isError: locationsQ.isError,
+    supportRef: getServerSupportTraceId(locationsQ.error),
     retry: () => void locationsQ.refetch(),
     modal,
     openCreateModal: () => setModal({ open: true, location: null }),
@@ -841,7 +847,7 @@ export function useLocationModalForm({
   const createMutation = useCreateInventoryLocationMutation();
   const patchMutation = usePatchInventoryLocationMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const editSchema = useMemo(
     () => createEditLocationFormSchema(location?.location_type ?? 'SELLABLE'),
@@ -899,8 +905,7 @@ export function useLocationModalForm({
         createForm.setError
       );
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
@@ -918,8 +923,7 @@ export function useLocationModalForm({
     } catch (error: unknown) {
       const formError = applyEditLocationFormApiError(error, editForm.setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });

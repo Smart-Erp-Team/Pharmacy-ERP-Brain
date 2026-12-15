@@ -1,5 +1,5 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { useId } from 'react';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import type { InventoryLocation } from '../../../types/api';
@@ -69,11 +69,7 @@ export function LocationFormModal({
         className="flex flex-col gap-4"
         noValidate
       >
-        {form.submitError ? (
-          <Alert variant="danger" title="Could not save location">
-            {form.submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not save location" error={form.submitError} />
 
         <LocationFormFields
           isEdit={form.isEdit}

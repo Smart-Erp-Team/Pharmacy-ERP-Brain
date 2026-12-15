@@ -1,4 +1,8 @@
 import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
+import {
   useCallback,
   useEffect,
   useState,
@@ -6,7 +10,7 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -394,7 +398,7 @@ export function usePosBarcodeLookup({
         });
         if (input !== searchInputRef.current) return;
         if (!resolved.product || !resolved.product.is_active) {
-          toast.warn('No active product matched scanned barcode');
+          toast.warning('No active product matched scanned barcode');
           searchInputRef.current?.focus();
           return;
         }
@@ -413,9 +417,8 @@ export function usePosBarcodeLookup({
       } catch (error: unknown) {
         if (input !== searchInputRef.current) return;
         toast.error(
-          error instanceof Error
-            ? error.message
-            : 'Unable to resolve scanned barcode.'
+          formatApiErrorMessage(error, 'Unable to resolve scanned barcode.'),
+          { supportRef: getServerSupportTraceId(error) }
         );
         searchInputRef.current?.focus();
       }

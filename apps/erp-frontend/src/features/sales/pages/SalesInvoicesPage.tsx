@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { useHistoryBranchLabels } from '../hooks/useSalesBranches';
 import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
@@ -92,6 +93,7 @@ export function SalesInvoicesPage({
           showSkeleton={showSkeleton}
           isUpdating={isUpdating}
           isPaginationDisabled={invoicesQuery.isPlaceholderData}
+          supportRef={getServerSupportTraceId(invoicesQuery.error)}
           errorMessage={formatInvoicesError(
             invoicesQuery.isError,
             invoicesQuery.error

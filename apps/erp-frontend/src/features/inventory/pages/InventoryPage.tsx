@@ -43,6 +43,7 @@ export function InventoryPage() {
         branchOptions={branchState.branchOptions}
         isLoading={branchState.isBranchesLoading}
         error={branchState.branchesError}
+        supportRef={branchState.branchesSupportRef}
         onSelectBranch={branchState.onSelectBranch}
         onRetry={branchState.onRetryBranches}
       />

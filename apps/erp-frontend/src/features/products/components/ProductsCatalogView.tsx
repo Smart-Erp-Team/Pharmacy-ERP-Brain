@@ -1,8 +1,11 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { ApiClientError } from '../../../lib/api/client';
 import type { useProductsPageState } from '../hooks/useProductsPageState';
 import { CategoryTreePanel } from './CategoryTreePanel';
 import { ProductsFilterBar } from './ProductsFilterBar';
@@ -12,22 +15,16 @@ export interface ProductsCatalogViewProps {
   state: ReturnType<typeof useProductsPageState>;
 }
 
-function formatQueryError(error: unknown, fallback: string): string {
-  if (error instanceof ApiClientError) {
-    return error.trace_id
-      ? `${error.message} (Trace: ${error.trace_id})`
-      : error.message;
-  }
-  return fallback;
-}
-
 export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
   const productsError = state.productsQuery.isError
-    ? formatQueryError(state.productsQuery.error, 'Unable to load products.')
+    ? formatApiErrorMessage(
+        state.productsQuery.error,
+        'Unable to load products.'
+      )
     : null;
 
   const categoriesError = state.categoriesQuery.isError
-    ? formatQueryError(
+    ? formatApiErrorMessage(
         state.categoriesQuery.error,
         'Unable to load categories.'
       )
@@ -77,6 +74,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
             isUpdating={state.isProductsUpdating}
             isPaginationDisabled={state.productsQuery.isPlaceholderData}
             errorMessage={productsError}
+            supportRef={getServerSupportTraceId(state.productsQuery.error)}
             togglingProductIds={state.togglingProductIds}
             hasActiveFilters={state.hasActiveFilters}
             page={state.page}
@@ -106,6 +104,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
           canWriteCatalog={state.canWriteCatalog}
           isLoading={state.categoriesQuery.isLoading}
           errorMessage={categoriesError}
+          supportRef={getServerSupportTraceId(state.categoriesQuery.error)}
           onRetry={() => {
             void state.categoriesQuery.refetch();
           }}

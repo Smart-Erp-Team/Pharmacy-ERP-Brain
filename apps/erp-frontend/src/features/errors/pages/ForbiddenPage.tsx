@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 export interface ForbiddenPageProps {
   homePath?: string;
@@ -23,15 +24,15 @@ export function ForbiddenPage({ homePath, reason }: ForbiddenPageProps) {
           <p className="text-body-sm text-text-muted mt-2">{reason}</p>
         ) : null}
         {homePath ? (
-          <a
-            href={homePath}
+          <Link
+            to={homePath}
             className={buttonVariants({
               variant: 'primary',
               className: 'mt-5',
             })}
           >
             Back to overview
-          </a>
+          </Link>
         ) : null}
       </div>
     </div>

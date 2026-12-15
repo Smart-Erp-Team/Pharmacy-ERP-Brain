@@ -241,13 +241,20 @@ describe('RoleGate', () => {
     });
 
     render(
-      <RoleGate allowedRoles={['Admin']}>
-        <div>Admin Only Area</div>
-      </RoleGate>
+      <MemoryRouter>
+        <RoleGate allowedRoles={['Admin']}>
+          <div>Admin Only Area</div>
+        </RoleGate>
+      </MemoryRouter>
     );
 
     expect(screen.queryByText('Admin Only Area')).toBeNull();
     expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+    expect(
+      screen
+        .getByRole('link', { name: 'Back to overview' })
+        .getAttribute('href')
+    ).toBe('/');
     expect(screen.getByText(/403 Forbidden/i)).toBeDefined();
   });
 

@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
@@ -105,6 +106,7 @@ export function SalesReturnsHistoryCard({
             isPending={returnsQuery.isPending}
             showSkeleton={showSkeleton}
             isUpdating={isUpdating}
+            supportRef={getServerSupportTraceId(returnsQuery.error)}
             errorMessage={
               returnsQuery.isError
                 ? formatSalesReturnQueryError(

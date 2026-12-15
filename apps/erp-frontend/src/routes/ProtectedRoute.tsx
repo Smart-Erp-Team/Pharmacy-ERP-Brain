@@ -1,3 +1,4 @@
+import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Loader } from 'lucide-react';
@@ -19,11 +20,18 @@ export function ProtectedRoute({ children }: ProtectedRouteProps) {
     return (
       <div
         data-testid="loading-spinner"
-        className="flex min-h-screen items-center justify-center bg-slate-900 text-white"
+        className="bg-background text-text flex min-h-screen items-center justify-center"
       >
         <div className="flex flex-col items-center gap-3">
-          <Loader className="h-8 w-8 animate-spin text-emerald-400" />
-          <span className="text-sm font-medium text-slate-400">
+          <ForgeErpLogo />
+          <Loader
+            aria-hidden="true"
+            className="text-primary h-8 w-8 animate-spin"
+          />
+          <span
+            role="status"
+            className="text-body text-text-secondary font-medium"
+          >
             Loading session...
           </span>
         </div>

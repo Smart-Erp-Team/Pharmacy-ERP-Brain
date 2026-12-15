@@ -1,4 +1,10 @@
 import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
+import {
   useEffect,
   useMemo,
   useRef,
@@ -14,7 +20,7 @@ import {
   useWatch,
   type FieldErrors,
 } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
@@ -49,7 +55,6 @@ import {
   useInventoryTransactionsQuery,
   useReversalEligibility,
 } from './useInventoryQueries';
-import { formatInventoryApiError } from './useLedgerHistoryState';
 
 export interface UseAdjustmentFormOptions {
   branchId: string;
@@ -58,6 +63,7 @@ export interface UseAdjustmentFormOptions {
 }
 
 export interface AdjustmentScanFeedback {
+  readonly supportRef?: string;
   readonly variant: 'success' | 'info' | 'warning' | 'danger';
   readonly message: string;
 }
@@ -367,7 +373,7 @@ export function useAdjustmentForm({
   const [prevReversalId, setPrevReversalId] = useState<string | null>(
     initialReversalTxn?.inventory_txn_id ?? null
   );
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const [scanFeedback, setScanFeedback] =
     useState<AdjustmentScanFeedback | null>(null);
   const [manualBarcode, setManualBarcode] = useState('');
@@ -649,8 +655,7 @@ export function useAdjustmentForm({
       }
       const bannerMessage = applyAdjustmentFormApiError(error, setError);
       if (bannerMessage) {
-        setSubmitError(bannerMessage);
-        toast.error(bannerMessage);
+        setSubmitError(errorFeedback(error, bannerMessage));
       }
     }
   });
@@ -679,7 +684,6 @@ export function useAdjustmentForm({
   const applyResolvedBarcode = (resolved: ResolvedBarcode) => {
     if (resolved.product === null) {
       setScanFeedback(buildScanFeedback(resolved, null));
-      toast.warn('No catalog product matched the scanned barcode.');
       return;
     }
 
@@ -763,12 +767,15 @@ export function useAdjustmentForm({
       if (scanSessionRef.current !== session) {
         return;
       }
-      const message = formatInventoryApiError(
+      const message = formatApiErrorMessage(
         error,
         'Could not resolve the scanned barcode.'
       );
-      setScanFeedback({ variant: 'danger', message });
-      toast.error(message);
+      setScanFeedback({
+        variant: 'danger',
+        message,
+        supportRef: getServerSupportTraceId(error),
+      });
     }
   };
 
@@ -821,7 +828,7 @@ export function useAdjustmentForm({
   };
 
   const lookupsErrorMessage = hasLookupsError
-    ? formatInventoryApiError(
+    ? formatApiErrorMessage(
         lookupsError,
         'Unable to load products, locations, or posted transactions.'
       )
@@ -887,6 +894,7 @@ export function useAdjustmentForm({
     isLoadingLookups,
     hasLookupsError,
     lookupsErrorMessage,
+    lookupSupportRef: getServerSupportTraceId(lookupsError),
     linesError,
     readOnlyNotice,
     showScanBar,

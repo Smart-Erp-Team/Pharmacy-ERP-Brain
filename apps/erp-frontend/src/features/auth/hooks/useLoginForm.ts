@@ -1,8 +1,13 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { isAxiosError } from 'axios';
+import { isAxiosError, isCancel } from 'axios';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useForm, useWatch, type UseFormRegister } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { ApiClientError } from '../../../lib/api/client';
 import { useAuthStore } from '../../../stores/authStore';
 import type { LoginRequest } from '../../../types/api';
@@ -84,15 +89,11 @@ export const formatLockoutCountdown = (totalSeconds: number): string => {
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 };
 
-const showDeduplicatedLoginError = (message: string): void => {
-  if (toast.isActive(LOGIN_ERROR_TOAST_ID)) {
-    toast.update(LOGIN_ERROR_TOAST_ID, {
-      render: message,
-      type: 'error',
-    });
-    return;
-  }
-  toast.error(message, { toastId: LOGIN_ERROR_TOAST_ID });
+const showDeduplicatedLoginError = (message: string, error?: unknown): void => {
+  toast.error(message, {
+    id: LOGIN_ERROR_TOAST_ID,
+    supportRef: getServerSupportTraceId(error),
+  });
 };
 
 export interface UseLoginFormOptions {
@@ -252,6 +253,7 @@ export function useLoginForm({
       return;
     }
 
+    toast.dismiss('session-expired');
     submittingRef.current = true;
     setIsLocked(true);
 
@@ -276,6 +278,12 @@ export function useLoginForm({
       submittingRef.current = false;
       setIsLocked(false);
 
+      // A failed /auth/me after a successful login is handled by SessionRecovery.
+      if (isCancel(error) || useAuthStore.getState().initError) {
+        toast.dismiss(LOGIN_ERROR_TOAST_ID);
+        return;
+      }
+
       if (error instanceof ApiClientError && error.status === 403) {
         const lockoutSeconds = extractLockoutSeconds(error);
         if (lockoutSeconds !== null) {
@@ -291,13 +299,24 @@ export function useLoginForm({
         let hasFieldError = false;
 
         for (const detail of error.details ?? []) {
-          if (isLoginField(detail.field)) {
-            setError(detail.field, { type: 'server', message: detail.issue });
+          if (
+            error.status !== undefined &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            isLoginField(detail.field)
+          ) {
+            setError(detail.field, {
+              type: 'server',
+              message: formatApiErrorText(detail.issue),
+            });
             hasFieldError = true;
           }
         }
 
-        if (hasFieldError) return;
+        if (hasFieldError) {
+          toast.dismiss(LOGIN_ERROR_TOAST_ID);
+          return;
+        }
 
         if (error.status === 401 || error.status === 403) {
           setRejectedSignature(attemptSignature);
@@ -310,9 +329,8 @@ export function useLoginForm({
         }
 
         showDeduplicatedLoginError(
-          error.trace_id
-            ? `${error.message} (Ref: ${error.trace_id})`
-            : error.message
+          formatApiErrorMessage(error, 'Unable to sign in. Please try again.'),
+          error
         );
         return;
       }

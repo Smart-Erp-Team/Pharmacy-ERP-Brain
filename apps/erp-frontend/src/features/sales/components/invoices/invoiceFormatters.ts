@@ -1,6 +1,6 @@
+import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
 import type { BadgeVariant } from '../../../../components/ui/Badge';
 import type { SelectOption } from '../../../../components/ui/Select';
-import { ApiClientError } from '../../../../lib/api/client';
 import type {
   Branch,
   PaymentMethod,
@@ -156,7 +156,5 @@ export function formatInvoicesError(
   if (!isError) {
     return null;
   }
-  return error instanceof ApiClientError
-    ? error.message
-    : 'Unable to load sales invoices.';
+  return formatApiErrorMessage(error, 'Unable to load sales invoices.');
 }

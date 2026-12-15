@@ -1,5 +1,6 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { FormEventHandler, ReactNode } from 'react';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
@@ -11,7 +12,7 @@ export interface UserFormModalShellProps {
   title: string;
   submitLabel: string;
   errorTitle: string;
-  submitError: string | null;
+  submitError: ErrorFeedback | null;
   isPending: boolean;
   isSubmitDisabled: boolean;
   employeesDirectory?: DirectoryQueryStatus;
@@ -65,11 +66,7 @@ export function UserFormModalShell({
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
-          <Alert variant="danger" title={errorTitle}>
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title={errorTitle} error={submitError} />
         <UserDirectoryAlerts
           employeesDirectory={employeesDirectory}
           branchesDirectory={branchesDirectory}

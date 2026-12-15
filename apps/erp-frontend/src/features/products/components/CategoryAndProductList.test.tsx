@@ -13,7 +13,7 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
 import productFixture from '@contracts/fixtures/product.json';
@@ -727,9 +727,8 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       )
     );
     await user.click(panadolSwitch);
-    expect(
-      await screen.findByText('Product toggle failed (Trace: tr-toggle-500)')
-    ).toBeDefined();
+    expect(await screen.findByText('Product toggle failed')).toBeDefined();
+    expect(screen.getByText('Support ref: tr-toggle-500')).toBeDefined();
   });
 
   it('shows empty catalog state and allows creating a non-sellable base UOM product with null price', async () => {
@@ -1010,6 +1009,32 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
         .getAttribute('role')
     ).toBe('alert');
 
+    // A conflict without field details must still be recoverable in the form.
+    const conflict = 'A purchase document already references this product.';
+    server.use(
+      http.patch(
+        '*/api/v1/products/:productId',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'CONFLICT',
+                message: conflict,
+                trace_id: 'trace-linked-product',
+                details: [],
+              },
+            },
+            { status: 409 }
+          ),
+        { once: true }
+      )
+    );
+    await user.click(saveBtn);
+    expect(await within(dialog).findByText(conflict)).toBeDefined();
+    expect(screen.getAllByText(conflict)).toHaveLength(1);
+    expect(baseUomInput.value).toBe('CAP');
+    expect(screen.queryByText(/trace-linked-product|Support ref:/i)).toBeNull();
+
     // Revert Base UOM, try duplicate SKU -> 409 inline + alert
     await user.clear(baseUomInput);
     await user.type(baseUomInput, 'TAB');
@@ -1038,8 +1063,10 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     await user.click(saveBtn);
     expect(
-      await within(dialog).findByText(/Temporary save error/i)
+      await within(dialog).findByText('Temporary save error')
     ).toBeDefined();
+    expect(screen.getAllByText('Temporary save error')).toHaveLength(1);
+    expect(within(dialog).getByText('trace-edit-retry')).toBeDefined();
 
     await user.click(saveBtn);
     await waitFor(() => {

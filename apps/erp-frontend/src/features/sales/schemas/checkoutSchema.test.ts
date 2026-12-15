@@ -178,7 +178,10 @@ describe('checkoutErrorMapper', () => {
     expect(mapped.lineErrors.size).toBe(2);
     expect(mapped.lineErrors.get(0)).toContain('MED-AUG-1000');
     expect(mapped.lineErrors.get(1)).toContain('MED-VIT-D3');
-    expect(mapped.bannerMessage).toContain('(Trace: trace-oos-409)');
+    expect(mapped.bannerMessage).toBe(
+      'Insufficient sellable stock to complete checkout.'
+    );
+    expect(mapped.supportRef).toBeUndefined();
   });
 
   it('maps 422 field errors (cash_tendered_amount / paid_amount), 409 INVALID_STATE_TRANSITION, 403, 404, and 5xx/network errors', () => {
@@ -222,7 +225,7 @@ describe('checkoutErrorMapper', () => {
     expect(mapped409.bannerTitle).toBe('Order state changed');
     expect(mapped409.shouldRefetchOrder).toBe(true);
     expect(mapped409.bannerMessage).toBe(
-      'Cannot complete a CANCELLED sales order. (Trace: trace-state-409)'
+      'Cannot complete a CANCELLED sales order.'
     );
 
     const forbidden403 = new ApiClientError(
@@ -260,8 +263,9 @@ describe('checkoutErrorMapper', () => {
       },
       500
     );
+    expect(mapCheckoutApiError(server500).supportRef).toBe('trace-500-xyz');
     expect(mapCheckoutApiError(server500).bannerMessage).toBe(
-      'Database timeout. (Trace: trace-500-xyz)'
+      'Database timeout.'
     );
 
     const networkErr = mapCheckoutApiError(new Error('Network Error'));

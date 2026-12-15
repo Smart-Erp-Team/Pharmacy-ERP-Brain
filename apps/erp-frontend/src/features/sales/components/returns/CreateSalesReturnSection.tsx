@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { X } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
@@ -74,7 +75,11 @@ export function CreateSalesReturnSection({
             <Skeleton className="h-24 w-full" />
           </div>
         ) : invoiceQuery.isError ? (
-          <Alert variant="danger" title="Could not load invoice">
+          <Alert
+            supportRef={getServerSupportTraceId(invoiceQuery.error)}
+            variant="danger"
+            title="Could not load invoice"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
                 {formatSalesReturnQueryError(

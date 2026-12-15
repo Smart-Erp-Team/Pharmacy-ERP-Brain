@@ -1,3 +1,8 @@
+import { ApiClientError } from '../lib/api/client';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../lib/api/errorFormatting';
 import { StageStatusPage } from '../features/errors/pages/StageStatusPage';
 import type { ReactNode } from 'react';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
@@ -38,9 +43,11 @@ export function StageGate({
 
   const alertMessage = isStageTooLow
     ? `The connected server currently reports Stage ${data.stage} (${data.runtime_mode} runtime). This screen requires Stage ${minStage} or higher.`
-    : error instanceof Error && error.message.trim().length > 0
-      ? error.message
-      : 'Server capabilities could not be retrieved. Retry once the connection is restored.';
+    : error instanceof ApiClientError
+      ? formatApiErrorMessage(error, alertTitle)
+      : error instanceof Error && error.message.trim().length > 0
+        ? error.message
+        : 'Server capabilities could not be retrieved. Retry once the connection is restored.';
 
   return (
     <StageStatusPage
@@ -49,6 +56,7 @@ export function StageGate({
       isStageTooLow={isStageTooLow}
       homePath={homePath}
       alertTitle={alertTitle}
+      supportRef={getServerSupportTraceId(error)}
       alertMessage={alertMessage}
       isFetching={isFetching}
       onRetry={() => {

@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { RefreshCw } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
@@ -94,7 +95,11 @@ export function DashboardPage({
           <div aria-busy="true" className="min-h-64" />
         )
       ) : overviewQuery.isError ? (
-        <Alert variant="danger" title="Could not load workspace overview">
+        <Alert
+          variant="danger"
+          title="Could not load workspace overview"
+          supportRef={getServerSupportTraceId(overviewQuery.error)}
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>
               {extractDashboardErrorMessage(

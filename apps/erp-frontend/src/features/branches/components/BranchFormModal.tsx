@@ -1,7 +1,12 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -38,7 +43,7 @@ function BranchFormModalContent({
   const createMutation = useCreateBranchMutation();
   const patchMutation = usePatchBranchMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const {
     register,
     control,
@@ -77,8 +82,7 @@ function BranchFormModalContent({
     } catch (error) {
       const formError = applyBranchFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   };
@@ -116,11 +120,7 @@ function BranchFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
-          <Alert variant="danger" title="Could not save branch">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not save branch" error={submitError} />
 
         {!isEdit ? (
           <Alert variant="info">

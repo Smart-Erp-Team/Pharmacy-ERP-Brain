@@ -1,3 +1,4 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -10,7 +11,6 @@ import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
-
 export interface StockAdjustmentsTabProps {
   branchId: string;
   initialReversalTxn?: InventoryTxn | null;
@@ -19,7 +19,6 @@ export interface StockAdjustmentsTabProps {
 
 export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
   const form = useAdjustmentForm(props);
-
   if (form.canAccessTab && form.runtime !== 'BranchLocal') {
     return <CloudAdjustmentsBanner />;
   }
@@ -57,7 +56,11 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
         />
         <div className="p-4">
           {form.hasLookupsError ? (
-            <Alert variant="danger" title="Could not load adjustment options">
+            <Alert
+              variant="danger"
+              supportRef={form.lookupSupportRef}
+              title="Could not load adjustment options"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{form.lookupsErrorMessage}</span>
                 <Button variant="secondary" onClick={form.retryLookups}>
@@ -86,11 +89,10 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
               className="flex flex-col gap-4"
               noValidate
             >
-              {form.submitError ? (
-                <Alert variant="danger" title="Adjustment submission failed">
-                  {form.submitError}
-                </Alert>
-              ) : null}
+              <ErrorAlert
+                title="Adjustment submission failed"
+                error={form.submitError}
+              />
               <AdjustmentFormHeader {...form.headerProps} />
               {form.transactionType !== 'REVERSAL' ? (
                 <>

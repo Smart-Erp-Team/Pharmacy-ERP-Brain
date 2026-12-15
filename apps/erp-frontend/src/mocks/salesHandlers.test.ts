@@ -149,6 +149,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   server.resetHandlers();
   resetMockCapabilities();
   resetMockAuth();
@@ -1016,6 +1017,10 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
   });
 
   it('validates cash payment, reports all short lines on 409 OUT_OF_STOCK with atomic rollback, and allocates FEFO on checkout', async () => {
+    // Keep the seeded LOT-2602 sellable while exercising the 409/422 paths.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    resetMockSales();
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     const { accessToken } = await loginAs('cashier');
 
@@ -1278,6 +1283,10 @@ describe('Stage 2 Lists, Pagination, Historical Invoices & Sales Returns', () =>
   });
 
   it('enforces 14-day window, distinct approver policy, dispositions (RESTOCK/QUARANTINE/SCRAP), cent-residual refunds, and issue_cash_refund: false', async () => {
+    // Keep the seeded LOT-2602 sellable while exercising the 409/422 paths.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    resetMockSales();
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     const cashier = await loginAs('cashier');
 

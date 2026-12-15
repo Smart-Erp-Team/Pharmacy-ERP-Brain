@@ -1,22 +1,13 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
-import { ApiClientError } from '../../../lib/api/client';
 import type { Product, ProductUom } from '../../../types/api';
 import { usePatchProductUomMutation } from './useCatalogMutations';
 import { useProductUomsQuery } from './useCatalogQueries';
-
-export function formatCatalogApiError(
-  error: unknown,
-  fallback: string
-): string {
-  if (error instanceof ApiClientError) {
-    return error.trace_id
-      ? `${error.message} (Trace: ${error.trace_id})`
-      : error.message;
-  }
-  return fallback;
-}
 
 export function useProductUomsTab(product: Product) {
   const { hasAnyRole, can, runtime } = useAuth();
@@ -52,7 +43,9 @@ export function useProductUomsTab(product: Product) {
         `UOM "${uom.uom_code}" marked ${next ? 'active' : 'inactive'}`
       );
     } catch (err) {
-      toast.error(formatCatalogApiError(err, 'Unable to update UOM status.'));
+      toast.error(formatApiErrorMessage(err, 'Unable to update UOM status.'), {
+        supportRef: getServerSupportTraceId(err),
+      });
     } finally {
       setTogglingIds((p) => p.filter((x) => x !== id));
     }

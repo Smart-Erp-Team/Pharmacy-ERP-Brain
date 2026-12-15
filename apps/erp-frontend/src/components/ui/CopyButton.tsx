@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Copy } from 'lucide-react';
-import { toast } from 'react-toastify';
+import { toast } from '../../lib/toast';
 import { Button } from './Button';
 
 interface CopyButtonProps {
   value: string;
   label: string;
+  failureMessage?: string;
   withText?: boolean;
   onError?: (message: string | null) => void;
 }
@@ -17,6 +18,7 @@ export function CopyButton(props: CopyButtonProps) {
 function CopyAction({
   value,
   label,
+  failureMessage,
   withText = false,
   onError,
 }: CopyButtonProps) {
@@ -46,11 +48,12 @@ function CopyAction({
       if (current !== attempt.current) return;
       setCopied(false);
       const message =
+        failureMessage ??
         'Clipboard access was blocked. Select and copy the ' +
-        label.toLowerCase() +
-        ' manually.';
-      onError?.(message);
-      toast.error(message);
+          label.toLowerCase() +
+          ' manually.';
+      if (onError) onError(message);
+      else toast.error(message);
     }
   };
 

@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { CategoryFormValues } from './categorySchema';
@@ -230,6 +234,7 @@ function mapReorderRuleField(
 
 function requiresTopLevelBanner(error: ApiClientError): boolean {
   return (
+    (error.status !== undefined && error.status >= 500) ||
     error.status === 400 ||
     error.status === 403 ||
     error.status === 409 ||
@@ -240,11 +245,6 @@ function requiresTopLevelBanner(error: ApiClientError): boolean {
     error.code === 'IDEMPOTENCY_MISMATCH' ||
     error.code === 'INVALID_STATE_TRANSITION'
   );
-}
-
-function formatErrorBanner(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
 }
 
 function applyMappedApiError<TFieldValues extends FieldValues>(
@@ -266,7 +266,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     error.code === 'FORBIDDEN' ||
     error.code === 'FORBIDDEN_BRANCH'
   ) {
-    return formatErrorBanner(error);
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   let mappedFieldError = false;
@@ -279,7 +279,10 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     }
     const targetPath = mapField(detail.field);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     } else {
       hasUnmappedDetail = true;
@@ -287,7 +290,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatErrorBanner(error);
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   return null;

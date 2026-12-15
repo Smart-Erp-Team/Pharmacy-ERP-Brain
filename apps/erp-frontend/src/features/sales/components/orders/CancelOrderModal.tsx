@@ -1,9 +1,13 @@
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
-import { Alert } from '../../../../components/ui/Alert';
+import { toast } from '../../../../lib/toast';
 import { Button } from '../../../../components/ui/Button';
 import { Modal } from '../../../../components/ui/Modal';
 import { Textarea } from '../../../../components/ui/Textarea';
@@ -30,7 +34,7 @@ export function CancelOrderModal({
   branchId,
   onClose,
 }: CancelOrderModalProps) {
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const cancelMutation = useCancelSalesOrderMutation();
 
   const {
@@ -72,7 +76,9 @@ export function CancelOrderModal({
       reset({ reason: '' });
       onClose();
     } catch (error: unknown) {
-      setSubmitError(applyCancelOrderApiError(error, setError));
+      setSubmitError(
+        errorFeedback(error, applyCancelOrderApiError(error, setError))
+      );
     }
   };
 
@@ -116,11 +122,7 @@ export function CancelOrderModal({
           deducted or reserved.
         </p>
 
-        {submitError ? (
-          <Alert variant="danger" title="Cancellation failed">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Cancellation failed" error={submitError} />
 
         <Textarea
           label="Cancellation reason (optional)"

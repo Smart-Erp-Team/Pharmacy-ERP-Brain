@@ -403,7 +403,7 @@ describe('salesReturnErrorMapper', () => {
     const banner2 = applySalesReturnFormApiError(expiredWindowError, setError);
     expect(setError).not.toHaveBeenCalled();
     expect(banner2).toContain('Invoice is outside the 14-day return window.');
-    expect(banner2).toContain('trace-window-14');
+    expect(banner2).not.toContain('trace-window-14');
   });
 
   it('formats query errors distinctly for FORBIDDEN_BRANCH and NOT_FOUND', () => {

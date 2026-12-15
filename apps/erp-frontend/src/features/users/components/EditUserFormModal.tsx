@@ -1,7 +1,11 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useId, useState, useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
@@ -48,7 +52,7 @@ export function EditUserFormModal({
   const { currentUser } = useAuth();
   const isSelf = currentUser?.user_id === user.user_id;
   const patchMutation = usePatchUserMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<EditUserFormValues>({
     resolver: zodResolver(createEditUserFormSchema()),
     mode: 'onTouched',
@@ -98,10 +102,7 @@ export function EditUserFormModal({
       onClose();
     } catch (error) {
       const formError = applyEditUserFormApiError(error, form.setError);
-      if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
-      }
+      setSubmitError(errorFeedback(error, formError));
     }
   });
 

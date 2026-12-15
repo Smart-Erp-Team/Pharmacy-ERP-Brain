@@ -1,8 +1,12 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormRegister } from 'react-hook-form';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
@@ -127,7 +131,7 @@ export function useEmployeeForm({
   const createMutation = useCreateEmployeeMutation();
   const updateMutation = useUpdateEmployeeMutation();
   const isPending = createMutation.isPending || updateMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const [pendingDeactivateValues, setPendingDeactivateValues] =
     useState<EmployeeFormValues | null>(null);
 
@@ -169,8 +173,7 @@ export function useEmployeeForm({
     } catch (error) {
       const formError = applyEmployeeFormApiError(error, form.setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       } else {
         setPendingDeactivateValues(null);
       }
@@ -202,8 +205,7 @@ export function useEmployeeForm({
     } catch (error) {
       const formError = applyEmployeeFormApiError(error, form.setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });

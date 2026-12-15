@@ -1,3 +1,8 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type {
@@ -64,11 +69,6 @@ function requiresTopLevelBanner(error: ApiClientError): boolean {
   );
 }
 
-function formatBannerWithTrace(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
-}
-
 function applyMappedApiError<TFieldValues extends FieldValues>(
   error: unknown,
   fallbackMessage: string,
@@ -90,7 +90,10 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
 
     const targetPath = mapField(detail.field);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     } else {
       hasUnmappedDetail = true;
@@ -98,7 +101,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatBannerWithTrace(error);
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   return null;
@@ -130,6 +133,7 @@ export function applyCancelOrderApiError(
 }
 
 export interface SalesOrderErrorPresentation {
+  readonly supportRef?: string;
   readonly title: string;
   readonly message: string;
   readonly retryable: boolean;
@@ -150,7 +154,10 @@ export function formatSalesOrderQueryError(
     };
   }
 
-  const banner = formatBannerWithTrace(error);
+  const banner = formatApiErrorMessage(
+    error,
+    'The request failed. Please try again.'
+  );
 
   if (error.code === 'FORBIDDEN_BRANCH' || error.status === 403) {
     return {
@@ -186,6 +193,7 @@ export function formatSalesOrderQueryError(
 
   return {
     title: fallbackTitle,
+    supportRef: getServerSupportTraceId(error),
     message: banner,
     retryable: true,
   };

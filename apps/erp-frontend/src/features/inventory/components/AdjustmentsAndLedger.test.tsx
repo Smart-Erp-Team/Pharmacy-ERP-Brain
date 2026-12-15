@@ -16,7 +16,7 @@ import {
   onTestFinished,
   vi,
 } from 'vitest';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import currentUserContext from '@contracts/fixtures/current-user-context.json';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { resetMockBranches } from '../../../mocks/branchHandlers';
@@ -679,8 +679,8 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       'true'
     );
     expect(
-      screen.getAllByText(/mock-trace-inventory-expiry-policy/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/mock-trace-inventory-expiry-policy|Support ref:/i)
+    ).toBeNull();
 
     // 2. Switch to ADJUSTMENT_OUT -> hides and clears Unit cost
     await user.selectOptions(
@@ -719,8 +719,8 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       'true'
     );
     expect(
-      screen.getAllByText(/mock-trace-inventory-out-of-stock/i).length
-    ).toBeGreaterThan(0);
+      screen.queryByText(/mock-trace-inventory-out-of-stock|Support ref:/i)
+    ).toBeNull();
   });
 
   it('keeps a read-only pharmacist out of reversal lookups and actions on both tabs', async () => {
@@ -1006,10 +1006,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     );
 
     expect(
-      await screen.findByText(
-        /Ledger temporarily unavailable \(Trace: trace-ledger-500\)/i
-      )
+      await screen.findByText(/Ledger temporarily unavailable/i)
     ).toBeDefined();
+    expect(
+      screen.getByText('trace-ledger-500').parentElement?.textContent
+    ).toBe('Support ref: trace-ledger-500');
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
     expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
@@ -1323,8 +1324,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     ).toBeNull();
   });
 
-  it('shows warning toast and inline GS1 feedback on unmatched barcode without mutating existing lines', async () => {
-    const warnSpy = vi.spyOn(toast, 'warn').mockImplementation(() => 'toast-1');
+  it('shows only inline GS1 feedback on unmatched barcode without mutating existing lines', async () => {
+    const warnSpy = vi
+      .spyOn(toast, 'warning')
+      .mockImplementation(() => 'toast-1');
     renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
 
     const adjSection = getAdjustmentsFormSection();
@@ -1356,9 +1359,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         'No catalog product matched the scanned barcode (parsed GS1 batch GHOST-LOT-99, expires 2027-12-31).'
       )
     ).toBeDefined();
-    expect(warnSpy).toHaveBeenCalledWith(
-      'No catalog product matched the scanned barcode.'
-    );
+    expect(warnSpy).not.toHaveBeenCalled();
     expect(
       within(adjSection).queryByRole('group', { name: 'Adjustment line 2' })
     ).toBeNull();

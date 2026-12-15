@@ -1,3 +1,4 @@
+import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
 import { historyDateFields, utcDayBoundary } from '../../../lib/dateUtils';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import {
@@ -8,7 +9,6 @@ import { useAllProductsQuery, type Product } from '../../../features/products';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { isInventoryTransactionType } from '../../../lib/api/catalogInventoryNormalizers';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE_SIZE,
@@ -55,18 +55,6 @@ export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: 'SCRAP_OUT', label: 'Scrap out' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
-
-export function formatInventoryApiError(
-  error: unknown,
-  fallback: string
-): string {
-  if (error instanceof ApiClientError) {
-    return error.trace_id
-      ? `${error.message} (Trace: ${error.trace_id})`
-      : error.message;
-  }
-  return fallback;
-}
 
 export function formatUtcTimestamp(value: string | null | undefined): string {
   if (!value || !value.trim()) {
@@ -500,7 +488,7 @@ export function useLedgerHistoryState({
     isUpdating,
     retryList: () => void transactionsQuery.refetch(),
     listErrorMessage: transactionsQuery.isError
-      ? formatInventoryApiError(
+      ? formatApiErrorMessage(
           transactionsQuery.error,
           'Unable to load inventory ledger history.'
         )

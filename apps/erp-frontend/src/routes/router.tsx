@@ -46,6 +46,7 @@ import { SalesInvoicesPage } from '../features/sales/pages/SalesInvoicesPage';
 import { SalesInvoiceDetailPage } from '../features/sales/pages/SalesInvoiceDetailPage';
 import { SalesReturnsPage } from '../features/sales/pages/SalesReturnsPage';
 import { SalesReturnDetailPage } from '../features/sales/pages/SalesReturnDetailPage';
+import { RouteErrorPage } from '../features/errors/pages/RouteErrorPage';
 import { ForbiddenPage } from '../features/errors/pages/ForbiddenPage';
 import { NotFoundPage } from '../features/errors/pages/NotFoundPage';
 import type { PermissionScope, Role, RuntimeMode } from '../types/api';
@@ -290,7 +291,11 @@ const pages: RouteObject[] = [
 ];
 
 export const routes: RouteObject[] = [
-  { element: <RouteTitle />, children: pages },
+  {
+    element: <RouteTitle />,
+    errorElement: <RouteErrorPage homePath={PATHS.HOME} />,
+    children: pages,
+  },
 ];
 
 export const router = createBrowserRouter(routes);

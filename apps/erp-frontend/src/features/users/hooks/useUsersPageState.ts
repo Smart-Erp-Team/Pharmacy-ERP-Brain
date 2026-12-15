@@ -1,5 +1,9 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useMemo, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import {
   useAllEmployeesQuery,
@@ -7,7 +11,6 @@ import {
 } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
@@ -384,13 +387,11 @@ export function useUsersPageState() {
         `${user.username} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error) {
-      const message =
-        error instanceof ApiClientError
-          ? error.trace_id
-            ? `${error.message} (Trace: ${error.trace_id})`
-            : error.message
-          : 'Unable to update user status.';
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to update user status.'
+      );
+      toast.error(message, { supportRef: getServerSupportTraceId(error) });
     } finally {
       setTogglingUserIds((prev) => prev.filter((id) => id !== user.user_id));
     }
@@ -435,9 +436,7 @@ export function useUsersPageState() {
   };
 
   const queryErrorMessage = usersQuery.isError
-    ? usersQuery.error instanceof ApiClientError
-      ? usersQuery.error.message
-      : 'Unable to load user accounts.'
+    ? formatApiErrorMessage(usersQuery.error, 'Unable to load user accounts.')
     : null;
   const hasActiveFilters =
     searchTerm.trim().length > 0 ||
@@ -461,6 +460,7 @@ export function useUsersPageState() {
     statusFilter,
     hasActiveFilters,
     queryErrorMessage,
+    querySupportRef: getServerSupportTraceId(usersQuery.error),
     page,
     pageSize,
     totalCount,

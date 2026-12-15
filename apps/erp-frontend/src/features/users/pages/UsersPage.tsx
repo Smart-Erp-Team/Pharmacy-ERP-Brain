@@ -79,6 +79,7 @@ export function UsersPage() {
           isLoading={usersQuery.isPending}
           isUpdating={state.isUpdating}
           errorMessage={state.queryErrorMessage}
+          supportRef={state.querySupportRef}
           togglingUserIds={state.togglingUserIds}
           hasActiveFilters={state.hasActiveFilters}
           onRetry={() => void usersQuery.refetch()}

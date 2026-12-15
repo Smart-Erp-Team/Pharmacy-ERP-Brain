@@ -694,6 +694,47 @@ describe('BranchesPage', () => {
     expect(seenKeys[0]).toBe(seenKeys[1]);
   });
 
+  it('does not reopen a closed enrollment dialog after a delayed server failure', async () => {
+    const user = userEvent.setup();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    server.use(
+      http.post('*/api/v1/branches/*/enrollment-tokens', async () => {
+        await held;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Delayed issue',
+              details: [],
+              trace_id: 'late-503',
+            },
+          },
+          { status: 503 }
+        );
+      })
+    );
+    const { queryClient } = renderWithProviders(<BranchesPage />);
+    const row = (
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).closest('tr');
+    if (!row) throw new Error('Missing branch');
+    await user.click(
+      within(row).getByRole('button', { name: 'Enrollment token' })
+    );
+    expect(queryClient.isMutating()).toBe(1);
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' })
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release();
+    await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByText('late-503')).toBeNull();
+  });
+
   it('supports retrying enrollment token generation and handles clipboard errors', async () => {
     const user = userEvent.setup();
     let tokenCalls = 0;
@@ -743,17 +784,23 @@ describe('BranchesPage', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(await within(dialog).findByText('Token service busy')).toBeDefined();
+    expect(screen.getAllByText('Token service busy')).toHaveLength(1);
+    expect(within(dialog).getByText('trace-token-500')).toBeDefined();
 
     await user.click(within(dialog).getByRole('button', { name: 'Retry' }));
     expect(
       await within(dialog).findByText('enr_retry_secret_99')
     ).toBeDefined();
 
+    expect(within(dialog).queryByText('trace-token-500')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Copy' }));
     expect(writeText).toHaveBeenCalledWith('enr_retry_secret_99');
     expect(
       await within(dialog).findByText(/Clipboard access was blocked/i)
     ).toBeDefined();
+    expect(screen.getAllByText(/Clipboard access was blocked/i)).toHaveLength(
+      1
+    );
   });
 
   it('restricts Admin with ASSIGNED scope on Cloud to Edit & Enrollment token for assigned branches only and hides Add branch and active toggles', async () => {

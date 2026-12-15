@@ -1,8 +1,13 @@
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { useEffect, useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -33,7 +38,7 @@ export interface SettleRefundModalProps {
 export function SettleRefundModal(props: SettleRefundModalProps) {
   const { open, target, onClose } = props;
   const formId = useId();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
   const settleMutation = useSettleSalesReturnRefundMutation();
   const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
   const form = useForm<SettleRefundFormValues>({
@@ -69,7 +74,8 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
       onClose();
     } catch (error: unknown) {
       setSavedNote(pendingRefundNote(target));
-      setServerError(applySettleRefundApiError(error, form.setError));
+      const message = applySettleRefundApiError(error, form.setError);
+      setServerError(errorFeedback(error, message));
     }
   });
   const metadata = [
@@ -106,11 +112,7 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
         className="flex flex-col gap-4"
         noValidate
       >
-        {serverError ? (
-          <Alert variant="danger" title="Could not settle cash refund">
-            {serverError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not settle cash refund" error={serverError} />
         {savedNote !== null && (
           <Alert variant="info" title="Settlement unconfirmed">
             Retry with the saved note to recover the result.
@@ -128,7 +130,6 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
             </div>
           ))}
         </dl>
-
         <div className="flex flex-col gap-1">
           <Textarea
             label="Settlement note (optional)"

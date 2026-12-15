@@ -70,10 +70,11 @@ export function ProductUomFormBody({
       >
         {submitError && (
           <Alert
+            supportRef={submitError.supportRef}
             variant="danger"
             title={isEdit ? 'Could not update UOM' : 'Could not add UOM'}
           >
-            {submitError}
+            {submitError.message}
           </Alert>
         )}
         <ProductUomFormFields

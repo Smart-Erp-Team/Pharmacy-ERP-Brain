@@ -23,7 +23,7 @@ export interface CheckoutFormBodyProps {
   order: SalesOrder;
   repricing: RepricingSummary | null;
   pendingAttempt: PosPendingAttemptRecord | null;
-  errorBanner: { title: string; message: string } | null;
+  errorBanner: { supportRef?: string; title: string; message: string } | null;
   form: UseFormReturn<CashCheckoutFormValues>;
   isBusy: boolean;
   onSubmit: FormEventHandler<HTMLFormElement>;
@@ -87,7 +87,11 @@ export function CheckoutFormBody({
       ) : null}
 
       {errorBanner ? (
-        <Alert variant="danger" title={errorBanner.title}>
+        <Alert
+          variant="danger"
+          title={errorBanner.title}
+          supportRef={errorBanner.supportRef}
+        >
           {errorBanner.message}
         </Alert>
       ) : null}

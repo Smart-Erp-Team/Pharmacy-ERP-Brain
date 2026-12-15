@@ -12,7 +12,7 @@ import { setupServer } from 'msw/node';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { handlers } from '../../../mocks/handlers';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { PublicOnlyRoute } from '../../../routes/PublicOnlyRoute';

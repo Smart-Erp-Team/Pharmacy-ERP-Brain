@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
@@ -115,6 +116,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   server.events.removeAllListeners();
   server.resetHandlers();
   posSessionStorage.clearAllPosSessionStorage();
@@ -359,6 +361,10 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
   });
 
   it('maps multi-line 409 OUT_OF_STOCK shortages onto OrderLinesEditor while preserving the draft with zero invoices and zero stock movement', async () => {
+    // Keep the seeded LOT-2602 sellable while exercising the 409/422 paths.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    resetMockSales();
     const user = userEvent.setup();
     await seedCashierSession();
 
@@ -424,6 +430,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     expect(line0Shortage.textContent).toContain('Requested 14, available 5');
     expect(line1Shortage.textContent).toContain('MED-VIT-D3');
     expect(line1Shortage.textContent).toContain('Requested 1, available 0');
+    expect(screen.queryByText(/Support ref:|\(Trace:/i)).toBeNull();
 
     // Draft remains intact; zero new invoices and zero stock deductions
     expect(screen.getAllByText('Draft').length).toBeGreaterThanOrEqual(1);

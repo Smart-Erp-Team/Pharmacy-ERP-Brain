@@ -269,6 +269,7 @@ describe('authStore (Stage 1)', () => {
     expect(state.isInitializing).toBe(false);
     expect(state.isAuthenticated).toBe(false);
     expect(state.initError).toBe('Gateway 503 outage');
+    expect(state.initSupportRef).toBe('trace-me-503');
     expect(tokenStorage.getAccessToken()).toBe('saved_access');
     expect(tokenStorage.getRefreshToken()).toBe('saved_refresh');
 
@@ -293,6 +294,7 @@ describe('authStore (Stage 1)', () => {
     expect(state.isInitializing).toBe(false);
     expect(state.isAuthenticated).toBe(false);
     expect(state.initError).toBeNull();
+    expect(state.initSupportRef).toBeUndefined();
     expect(tokenStorage.getAccessToken()).toBeNull();
     expect(tokenStorage.getRefreshToken()).toBeNull();
 
@@ -1001,4 +1003,75 @@ describe('current user after a local pull', () => {
     await useAuthStore.getState().refreshCurrentUser();
     expect(useAuthStore.getState().currentUser).toBe(next);
   });
+});
+
+it('coalesces simultaneous restoration and ignores a late /auth/me after session reset', async () => {
+  tokenStorage.setTokens('saved', 'refresh');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requested = () => {};
+  const seen = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  let calls = 0;
+  server.use(
+    http.get('*/api/v1/auth/me', async () => {
+      calls++;
+      requested();
+      await held;
+      return HttpResponse.json(currentUserContextFixture);
+    })
+  );
+  const first = useAuthStore.getState().initialize();
+  const second = useAuthStore.getState().initialize();
+  await seen;
+  useAuthStore.getState().resetSession();
+  release();
+  await Promise.all([first, second]);
+  expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  expect(useAuthStore.getState().currentUser).toBeNull();
+  expect(calls).toBe(1);
+});
+
+it('discards a pending Cloud login when the runtime changes', async () => {
+  tokenStorage.setActiveNode('cloud');
+  tokenStorage.clearTokens('cloud');
+  tokenStorage.clearTokens('branchLocal');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requested = () => {};
+  const seen = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  server.use(
+    http.post('*/api/v1/auth/login', async () => {
+      requested();
+      await held;
+      return HttpResponse.json(authTokenPairFixture);
+    })
+  );
+  const result = useAuthStore
+    .getState()
+    .login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'irrelevant',
+    })
+    .catch((error: unknown) => error);
+  await seen;
+  try {
+    await useAuthStore.getState().switchNode('branchLocal');
+    release();
+    expect(await result).toMatchObject({ code: 'ERR_CANCELED' });
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  } finally {
+    release();
+    await useAuthStore.getState().switchNode('cloud');
+  }
 });

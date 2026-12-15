@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import { Modal } from '../../../../components/ui/Modal';
 import { posSessionStorage } from '../../../../lib/api/posSessionStorage';
 import type {
@@ -57,6 +57,7 @@ export function CashCheckoutModal({
     useState<NormalizedCompleteSalesOrderResult | null>(null);
   const [errorBanner, setErrorBanner] = useState<{
     title: string;
+    supportRef?: string;
     message: string;
   } | null>(null);
 
@@ -100,6 +101,7 @@ export function CashCheckoutModal({
       if (mapped.bannerMessage) {
         setErrorBanner({
           title: mapped.bannerTitle,
+          supportRef: mapped.supportRef,
           message: mapped.bannerMessage,
         });
       }

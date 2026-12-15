@@ -6,7 +6,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
-import { toast } from 'react-toastify';
+import { toast } from '../../lib/toast';
 import { afterEach, it, expect, vi } from 'vitest';
 import { CopyButton } from './CopyButton';
 
@@ -101,4 +101,18 @@ it('ignores late clipboard failures after a newer successful copy', async () => 
   await act(async () => rejectFirst(new Error('denied')));
   expect(button.title).toBe('Copied');
   expect(failure).not.toHaveBeenCalled();
+});
+
+it('routes clipboard failures only to the inline handler when provided', async () => {
+  vi.stubGlobal('navigator', {});
+  const onError = vi.fn();
+  const toastError = vi.spyOn(toast, 'error');
+  render(<CopyButton label="token" value="token" onError={onError} />);
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Copy token' }));
+  });
+  expect(onError).toHaveBeenLastCalledWith(
+    expect.stringContaining('Clipboard access was blocked')
+  );
+  expect(toastError).not.toHaveBeenCalled();
 });

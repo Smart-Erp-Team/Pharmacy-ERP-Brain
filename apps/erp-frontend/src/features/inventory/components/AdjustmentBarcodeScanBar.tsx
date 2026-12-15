@@ -80,7 +80,7 @@ export function AdjustmentBarcodeScanBar({
       </div>
 
       {feedback ? (
-        <Alert variant={feedback.variant}>
+        <Alert supportRef={feedback.supportRef} variant={feedback.variant}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{feedback.message}</span>
             <Button

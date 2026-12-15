@@ -1,3 +1,8 @@
+import {
+  formatApiErrorMessage,
+  formatApiErrorText,
+  getServerSupportTraceId,
+} from '../lib/api/errorFormatting';
 import { ApiClientError } from '../lib/api/client';
 import type { LocalNodeResetResult } from '../types/api';
 export function resetSummary(result: LocalNodeResetResult): string {
@@ -29,7 +34,11 @@ export function resetFailure(error: Error | null) {
   if (api?.status === 409) title = 'Pending operations block reset';
   return {
     title,
-    issue,
+    message: api
+      ? formatApiErrorMessage(api, 'Unable to verify the local node.')
+      : error?.message,
+    supportRef: getServerSupportTraceId(api),
+    issue: issue ? formatApiErrorText(issue, '') : undefined,
     unavailable: api?.status === 403 || api?.status === 404,
   };
 }

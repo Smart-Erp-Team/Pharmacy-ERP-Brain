@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { AxiosError } from 'axios';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import {
   afterAll,
   afterEach,
@@ -429,7 +429,7 @@ describe('SettleRefundModal', () => {
     expect(screen.getByText('0/500')).toBeTruthy();
   });
 
-  it('displays 409 INVALID_STATE_TRANSITION with trace_id in Alert', async () => {
+  it('displays 409 INVALID_STATE_TRANSITION without a trace in Alert', async () => {
     const user = userEvent.setup();
     await signInBranchLocalPharmacist();
 
@@ -472,6 +472,6 @@ describe('SettleRefundModal', () => {
     expect(
       await screen.findByText(/only allowed for POSTED returns/i)
     ).toBeTruthy();
-    expect(screen.getByText(/trace-refund-409/i)).toBeTruthy();
+    expect(screen.queryByText(/trace-refund-409|Support ref:/i)).toBeNull();
   });
 });

@@ -649,7 +649,7 @@ Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replac
 
 ### 6.1 — تعطل العرض ومسارات الاسترداد
 
-- [ ] عالج أخطاء عرض React وأخطاء المسارات عبر Error Boundary و`errorElement` بواجهة إعادة تحميل وعودة آمنة دون تفاصيل تقنية في Production. استبدل روابط إعادة التحميل في Forbidden وNotFound بروابط SPA. وحّد شاشة الانتظار مع النظام البصري.
+- [x] عالج أخطاء عرض React وأخطاء المسارات عبر Error Boundary و`errorElement` بواجهة إعادة تحميل وعودة آمنة دون تفاصيل تقنية في Production. استبدل روابط إعادة التحميل في Forbidden وNotFound بروابط SPA. وحّد شاشة الانتظار مع النظام البصري.
 
 <details>
 <summary>تفاصيل التنفيذ 6.1 — التعافي من الأعطال ومسارات التطبيق (§12.15.2)</summary>
@@ -663,14 +663,14 @@ Immediately after `POST /api/v1/local-node/activate` succeeds on a new or replac
 
 ### 6.2 — الإشعارات ومعالجة أخطاء الطلبات
 
-- [ ] انقل الإشعارات من `react-toastify` إلى `sonner` طبقًا للتسليم، مع نقطة استدعاء موحدة ومضيف واحد أسفل اليمين. راجع استدعاءات `warn` و`isActive` و`update` ومعرّفات إشعارات الدخول وانتهاء الجلسة. احذف الاعتماد القديم وCSS بعد ترحيل التطبيق والاختبارات.
-- [ ] وحّد صياغة الأخطاء. اعرض أخطاء `4xx` المفهومة بلا Trace، واحتفظ بالمعرف داخل الخطأ. احتفظ بتصنيف الرد غير المتوقع داخليًا. لأخطاء `5xx` فقط اعرض مرجع دعم مختصرًا عند توفره مع نسخ القيمة كاملة في Alert أو Toast.
-- [ ] راجع مواضع التكرار الـ14 المفصّلة في 12.13 داخل الفروع والموظفين والمخزون والمنتجات والمستخدمين. اكتفِ برسالة داخل النموذج عند الفشل، واحتفظ بإشعارات النجاح والإجراءات التي ليس لها مكان خطأ داخل الشاشة. راجع الـ20 ملفًا التي تلحق Trace أو Ref بالنص.
-- [ ] حدّث اختبارات الرسائل والترحيل، واختبر `matchMedia` في jsdom قبل إضافة أي Polyfill. حافظ على منع تكرار إشعار انتهاء الجلسة من Wave 1.
+- [x] انقل الإشعارات من `react-toastify` إلى `sonner` طبقًا للتسليم، مع نقطة استدعاء موحدة ومضيف واحد أسفل اليمين. راجع استدعاءات `warn` و`isActive` و`update` ومعرّفات إشعارات الدخول وانتهاء الجلسة. احذف الاعتماد القديم وCSS بعد ترحيل التطبيق والاختبارات.
+- [x] وحّد صياغة الأخطاء. اعرض أخطاء `4xx` المفهومة بلا Trace، واحتفظ بالمعرف داخل الخطأ. احتفظ بتصنيف الرد غير المتوقع داخليًا. لأخطاء `5xx` فقط اعرض مرجع دعم مختصرًا عند توفره مع نسخ القيمة كاملة في Alert أو Toast.
+- [x] راجع مواضع التكرار الـ14 المفصّلة في 12.13 داخل الفروع والموظفين والمخزون والمنتجات والمستخدمين. اكتفِ برسالة داخل النموذج عند الفشل، واحتفظ بإشعارات النجاح والإجراءات التي ليس لها مكان خطأ داخل الشاشة. راجع الـ20 ملفًا التي تلحق Trace أو Ref بالنص.
+- [x] حدّث اختبارات الرسائل والترحيل، واختبر `matchMedia` في jsdom قبل إضافة أي Polyfill. حافظ على منع تكرار إشعار انتهاء الجلسة من Wave 1.
 
-- [ ] طبّق `supportRef` في `Alert.tsx` ونسخ المرجع الكامل، ووحّد إخطارات الدخول والانتهاء باستخدام `id` ثابت. حدّث الأقسام 1 و2 و5 من `STRUCTURE.md` لتوضيح مسارات `lib/toast.ts` و`lib/api/errorFormatting.ts` وحدود الاستيراد. راجع `package.json` وملف القفل.
-- [ ] التزم بقاعدة العرض النهائية في §13 عند اختلافها عن التصنيف الأوسع في §12.13.2. لا يظهر مرجع الدعم لمجرد غياب HTTP status أو وجود `INVALID_RESPONSE`. لا تغيّر `trace_id` الخام على الخطأ.
-- [ ] اختبر `409 CONFLICT` عند تعديل منتج أو وحدة مستخدمة في المشتريات. راجع `catalogErrorMapper.ts` وأعد استخدام ربط الأخطاء الموجود. اربط الرسالة بالحقل عند توفر `details[].field`، واحتفظ بالتنبيه العام داخل النموذج للـ `409` حتى عند غياب التفاصيل. حافظ على المدخلات، وتجنب تكرار Toast أو إظهار مرجع دعم أو افتراض أن السبب هو المخزون وحده. في 8.4 اختبر الحالات بالحقول الفعلية.
+- [x] طبّق `supportRef` في `Alert.tsx` ونسخ المرجع الكامل، ووحّد إخطارات الدخول والانتهاء باستخدام `id` ثابت. حدّث الأقسام 1 و2 و5 من `STRUCTURE.md` لتوضيح مسارات `lib/toast.ts` و`lib/api/errorFormatting.ts` وحدود الاستيراد. راجع `package.json` وملف القفل.
+- [x] التزم بقاعدة العرض النهائية في §13 عند اختلافها عن التصنيف الأوسع في §12.13.2. لا يظهر مرجع الدعم لمجرد غياب HTTP status أو وجود `INVALID_RESPONSE`. لا تغيّر `trace_id` الخام على الخطأ.
+- [x] اختبر `409 CONFLICT` عند تعديل منتج أو وحدة مستخدمة في المشتريات. راجع `catalogErrorMapper.ts` وأعد استخدام ربط الأخطاء الموجود. اربط الرسالة بالحقل عند توفر `details[].field`، واحتفظ بالتنبيه العام داخل النموذج للـ `409` حتى عند غياب التفاصيل. حافظ على المدخلات، وتجنب تكرار Toast أو إظهار مرجع دعم أو افتراض أن السبب هو المخزون وحده. في 8.4 اختبر الحالات بالحقول الفعلية.
 
 <details>
 <summary>تفاصيل التنفيذ 6.2 — إعدادات Sonner والترحيل والاختبارات الشرطية (§12.13.1)</summary>
@@ -757,8 +757,8 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 
 **قبل إغلاق Wave 6**
 
-- [ ] تأكد من غياب الاعتماد القديم من التطبيق والاختبارات. افحص رسالة واحدة فقط عند فشل النموذج، ونسخ مرجع الدعم الكامل عند خطأ سيرفر، والرجوع من صفحات الخطأ دون إعادة تحميل غير مقصودة.
-- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+- [x] تأكد من غياب الاعتماد القديم من التطبيق والاختبارات. افحص رسالة واحدة فقط عند فشل النموذج، ونسخ مرجع الدعم الكامل عند خطأ سيرفر، والرجوع من صفحات الخطأ دون إعادة تحميل غير مقصودة.
+- [x] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
 
 ---
 
@@ -2272,6 +2272,335 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 
 **G. القرار** — **APPROVED WITH LIMITATIONS**. تحققت المتطلبات محليًا وبقي التحقق على Cloud وBranchLocal الحقيقيين وعتاد المسح وإتاحة الاستخدام الفعلية خارج ما أمكن إثباته.
 
+### تسليم Wave 6 — الإشعارات والأخطاء والتعافي · 14 ديسمبر 2026
+
+**نطاق التنفيذ** — بدأ التنفيذ من `cb9d077` المطابق لآخر مزامنة في `MEMORY.md` بعد سجلات تسليم الموجات 1–5. تمت مراجعة وثيقتي 15 و16 وملفات البنية والتصميم والفروق المحلية عن `1db9d72`. اقتصر التعديل على `apps/erp-frontend` وسلوك واجهات المرحلتين الأولى والثانية.
+
+#### الموجود وما تغيّر
+
+| البند | التنفيذ والدليل |
+| --- | --- |
+| 6.1 · تعطل العرض والمسارات | ربط `errorElement` بجذر `router.tsx` وتغليف `RouterProvider` داخل `App.tsx`. رجوع داخلي في 403 و404 وأخطاء المسار، ورابط عادي فقط إذا تعطل الراوتر نفسه. شاشة انتظار الجلسة تستخدم شعار النظام والألوان المعتمدة مع الاحتفاظ بنص الانتظار ومعرّف الاختبار. اختُبر تعطل العرض عمدًا، وفشل التحميل، وإخفاء التفاصيل في وضع الإنتاج والعودة عبر الراوتر. |
+| 6.2 · الإشعارات | استُبدلت استيرادات `react-toastify` وCSS في التطبيق والاختبارات. حُدّث `package.json` وملف القفل. يقتصر استيراد `sonner` على `lib/toast.ts` و`ToastHost.tsx`. مضيف واحد في التطبيق أسفل اليمين، أربعة إشعارات ظاهرة، ومدد 3500 و4000 و5000 و6000 مللي ثانية للنجاح والمعلومة والتحذير والخطأ. اختُبر تحديث الإشعار بنفس المعرّف وإغلاقه. لا حاجة إلى تعديل إعدادات jsdom أو إضافة بديل لـ `matchMedia`. |
+| صياغة الأخطاء ونسخ المرجع | روجعت الملفات العشرون المحددة في 6.2 وطُبّقت قاعدة §13. يحافظ `ApiClientError` على `trace_id`. لا يُعرض في نص 4xx. لا يكفي غياب الحالة أو `INVALID_RESPONSE` لعرض مرجع. تظهر أول ثماني خانات من معرّف تتبّع W3C في 5xx فقط مع نسخ القيمة الكاملة من Alert وToast. استُخدم `INTERNAL_SERVER_ERROR` وفق عقد المشروع. |
+| إزالة التكرار | روجعت المواضع الـ14 في الفروع والموظفين والمخزون والمنتجات والمستخدمين، مع الإبقاء على رسائل الحقول والفشل داخل النموذج. يعيد `CopyButton` الخطأ إلى النموذج عند وجود معالج محلي. بقي نجاح الحفظ، وتغيير حالة الصفوف، والمزامنة، ومسح باركود نقطة البيع، وإشعارات الدخول وانتهاء الجلسة. اختُبر فشل إنشاء رمز التسجيل ونسخه وإعادة المحاولة. |
+| الجلسة | **موجود ومختبر** — التجديد الموحّد لطلبات 401 المتزامنة وحماية الزائر في `client.ts` و`apiClientRefresh.test.ts`. لم يتغير النقل أو تدوير الرموز. معرّفان ثابتان `login-error` و`session-expired`. عند فشل `/auth/me` بعد قبول بيانات الدخول تملك `SessionRecovery` الخطأ والمرجع وحدها. يعيد المستخدم المحاولة دون تكرار تسجيل الدخول ويُمسح المرجع عند التعافي. |
+| توافق تعديل المنتج والوحدة | **موجود ومختبر** — ربط الحقول عبر `catalogErrorMapper.ts` والتنبيه العام عند 409. اختُبر تعارض مرتبط بمستند شراء على مساري تعديل الكتالوج الحاليين، بتفاصيل حقل للوحدة وبدونها للمنتج. بقيت المدخلات واستمر التصحيح والحفظ، دون مرجع دعم أو إشعار مكرر. لا عمليات أو صفحات جديدة للمشتريات. |
+
+#### الملفات وأسباب الإضافات
+
+- حُدّثت الأقسام 1 و2 و5 من `STRUCTURE.md`. تركزت تعديلات العرض في `src/features/{auth,branches,dashboard,employees,errors,inventory,products,sales,users}` و`src/components/ui` و`src/layouts`. شملت تعديلات الجلسة `App.tsx` و`routes` و`stores/authStore.ts`، واستُخدم مسار المزامنة القائم في `lib/api/useLocalNode.ts`. لم تتغير مفاتيح الاستعلام أو العقود أو الملفات المولدة أو الباك إند.
+- أُضيف `lib/api/errorFormatting.ts` لفصل رسالة المستخدم عن معلومة الدعم، و`lib/toast.ts` لتوحيد سياسة الإشعارات. يجمع `components/ui/ErrorAlert.tsx` التنبيه الحالي مع رسالة الخطأ ومرجعها وإعادة المحاولة عند الحاجة. يفصل `features/errors/pages/RouteErrorPage.tsx` التعافي داخل الراوتر عن `components/ui/AppErrorBoundary.tsx` الذي يعمل عند تعطل الراوتر.
+- أُضيفت اختبارات `errorFormatting.test.ts` و`ToastHost.test.tsx` و`errorRecovery.test.tsx` لعزل قواعد الصياغة والنسخ والتعافي. استُخدم `MemoryRouter` في اختبارات الحماية بعد إدخال الرابط الداخلي. فُصل `tests/e2e/session-recovery.spec.ts` عن `auth-session.spec.ts` للحفاظ على حد الحجم وتغطية 401 والتعافي والنسخ بالمتصفح.
+- كانت ثلاثة سيناريوهات من اختبارات 409 و422 تفترض صلاحية الدفعة التجريبية `MEDCARE-LOT-2602` التي تنتهي في 15 ديسمبر 2026. ثُبّت تاريخها أثناء هذه الاختبارات فقط في `SalesOrderCheckout.test.tsx` و`salesHandlers.test.ts` ثم أعيدت الساعة. لم تتغير بيانات الدفعة أو قواعد FEFO أو التحقق من الصلاحية أو الكميات المتوقعة.
+
+#### التحقق وحدوده
+
+| الفحص | النتيجة |
+| --- | --- |
+| `npm run build` | نجح TypeScript وبناء Vite. الحزمة الرئيسية 1,338.53 kB قبل gzip و403.52 kB بعده. صدر تحذير الحجم فوق 500 kB وتنبيه عن وقت إضافات البناء. |
+| `npm run lint` | نجح بلا أخطاء. |
+| `npm run test -- --maxWorkers=4 --testTimeout=15000` | نجح 1006/1006 في 91 ملفًا. عولجت حاجة اختبارات الحماية إلى سياق الراوتر، واستُعيدت رسالة عدم اكتمال مسح البيانات. تجاوزت ست حالات مهلة 5 ثوانٍ أثناء تشغيل متزامن، فاستُخدمت مهلة 15 ثانية لهذا التشغيل فقط دون تعطيل أي اختبار أو تغيير إعدادات المشروع. في إعادة التحقق بالمهلة الأصلية نجحت خمس حالات معًا، ونجحت حالة تصفّح فواتير المرتجعات عند تشغيلها بمفردها بعد تجاوز المهلة ضمن المجموعة. |
+| Chromium مع MSW | نجح 54/54 في 3.1 دقائق. عُلّق إغلاق خادم Playwright المدمج في التشغيل الأول، فأُوقف بعد انتهاء الحالات. نجح التشغيل بخادم Vite محلي منفصل على 5178 وعاملين ومهلة 75 ثانية في الجولة الأخيرة. اختُبر طلب النسخ داخل المتصفح بحافظة محاكاة، دون تغيير حافظة الجهاز. |
+| المعمارية والتنسيق | نجح Prettier على 142 ملف TypeScript وTSX ونجح `git diff --check`. جميع مكوّنات العرض المعدّلة ضمن 150 سطرًا، وملفّا E2E المعدّلان دون الحد. بقي `router.tsx` ملف إعداد المسارات القائم أطول من الحد. لم يبق استيراد أو CSS أو اعتماد قديم في الكود أو الاختبارات أو ملف القفل. |
+
+تعذّر اتصال npm المباشر بالسجل أثناء التثبيت. ثُبّتت حزمة Sonner 2.0.8 الرسمية بعد مطابقة بصمتها، مع `--legacy-peer-deps` لتعارض TypeScript القائم مع أداة توليد المسارات. يشير ملف القفل إلى سجل npm الرسمي. لا مسار محلي أو تغيير لإعدادات npm في المشروع.
+
+**التحقق الحي معلّق.** لم يصل رد من `GET /api/v1/canonical/capabilities` على المنفذين المحليين 5001 و5002 ضمن المهلة. لم يُشغّل `stage2-live-smoke.mjs`. جرى التحقق من عقد الخطأ عبر OpenAPI والمصدر المحلي، واختُبر سلوك Cloud وBranchLocal باستخدام MSW. لا يثبت انتهاء المهلة وجود عيب في الخادم.
+
+#### مراجعة Wave 6 المستقلة · 15 ديسمبر 2026
+
+##### A. خلاصة المراجعة
+
+رُوجعت نقاط الإغلاق العشر في 6.1 و6.2 مع الأقسام المطوية و§13. قسّمناها إلى 52 نقطة قابلة للتحقق في الجدول B. قبل التصحيح كانت 35 مستوفاة و11 جزئية و6 غير صحيحة، ولم يكن هناك بند غائب بالكامل. عولجت 14 مشكلة مستقلة، إذ اشتركت عدة نماذج في السبب نفسه. النتيجة النهائية 52 من 52 محليًا، بلا عيب معروف متبقٍ قابل للإصلاح ضمن النطاق. لا تشمل الأعداد إثباتًا حيًا على الخادمين.
+
+بدأت المراجعة من نسخة العمل المحلية على `cb9d077` بعد Wave 5. لم توجد إيداعات خاصة بالموجة السادسة. روجع فرق HEAD وملفات العمل الجديدة بالكامل. استُخدمت `1db9d72` للمقارنة التاريخية فقط، دون نسبة تغييرات الفريق أو الموجات السابقة إلى هذه الموجة. لا يمكن استنتاج صاحب كل تعديل غير مودع من Git وحده.
+
+##### B. مطابقة المتطلبات
+
+حالة «موجود ومختبر» تعني تحقق السلوك الأصلي بالفحص أو الاختبار الموضّح. «مكتمل» تعني أن التصحيح كان لازمًا. أرقام 1 إلى 14 داخل وصف النماذج تعود إلى §12.13.3.
+
+<details>
+<summary>المتطلبات والأدلة قبل المراجعة وبعدها · 52 نقطة</summary>
+
+| المتطلب | الحالة قبل المراجعة | المشكلة المكتشفة | الإصلاح | الحالة النهائية | دليل التحقق |
+| --- | --- | --- | --- | --- | --- |
+| 1. حد أخطاء المسارات على الجذر، Card وتنبيه خطر وزر التحميل | Already Implemented and Verified | — | — | Already Implemented and Verified | استدعاء routes[0].errorElement في errorRecovery عند انهيار العرض |
+| 2. العودة إلى PATHS.HOME بعد خطأ المسار | Already Implemented and Verified | — | — | Already Implemented and Verified | نقر رابط RouteErrorPage أعاد المسار إلى / في نفس الراوتر |
+| 3. الاستثناءات التقنية للتطوير فقط | Already Implemented and Verified | — | — | Already Implemented and Verified | اختبار loader في DEV ومكوّن ينهار مع DEV=false |
+| 4. حد خارجي إذا تعذر إنشاء الراوتر | Already Implemented and Verified | — | — | Already Implemented and Verified | AppErrorBoundary يغلّف RouterProvider ورابطه العادي يعمل بلا سياق |
+| 5. عودة 403 و404 داخل التطبيق | Already Implemented and Verified | — | — | Already Implemented and Verified | errorRecovery وثلاثة اختبارات للحراس تتحقق من الرابط ووجهته |
+| 6. تحميل الجلسة بالشعار وLoader والنص ومعرّف الاختبار | Already Implemented and Verified | — | — | Already Implemented and Verified | ProtectedRoute وroutingGuards يحافظان على loading-spinner |
+| 7. إزالة الحزمة القديمة وCSS وتحديث القفل | Already Implemented and Verified | — | — | Already Implemented and Verified | 42 موضع استيراد في HEAD مقابل صفر حاليًا، Sonner 2.0.8 |
+| 8. مضيف واحد وتصدير مكوّن مستقل | Already Implemented and Verified | — | — | Already Implemented and Verified | App يركب ToastHost، المضيف الإضافي معزول في renderWithProviders للاختبار |
+| 9. الموضع والألوان والحد والمهلة والإزاحة والمسافة | Already Implemented and Verified | — | — | Already Implemented and Verified | ToastHost أسفل اليمين، light وrichColors والإغلاق، 4 و4000 و20 و10، وفحص موضع DOM |
+| 10. غلاف موحّد ومدد success وinfo وwarning وerror وإخفاء | Already Implemented and Verified | — | — | Already Implemented and Verified | notify يحدد 3500 و4000 و5000 و6000 مللي ثانية، والاختبار ينفذ dismiss |
+| 11. منع الاستيراد المباشر وترحيل التطبيق والاختبارات | Already Implemented and Verified | — | — | Already Implemented and Verified | فحص src وtests، الاستيراد المباشر محصور في ToastHost وlib/toast |
+| 12. ترحيل warn وisActive وupdate وtoastId | Already Implemented and Verified | — | — | Already Implemented and Verified | بحث شامل واختبار LoginForm وPosStagingQueue، تحذير مسح المخزون داخلي |
+| 13. معرّف ثابت وتحديث الوصف وإزالة المرجع القديم | Already Implemented and Verified | — | — | Already Implemented and Verified | ToastHost.test يستبدل 500 بخطأ بيانات دون إجراء قديم |
+| 14. فشل الحافظة عند نسخ مرجع Toast | Incorrectly Implemented | اختفاء زر النسخ | منع الإغلاق التلقائي وتجميع رسالة الإذن | Fully Implemented | ToastHost.test ينفذ Enter مرتين وChromium يحتفظ بالزر |
+| 15. Alert يعرض مرجعًا مختصرًا وينسخ كامل القيمة | Already Implemented and Verified | — | — | Already Implemented and Verified | ToastHost.test يقارن الحافظة بالقيمة الأصلية ولا تظهر كاملة في النص |
+| 16. إرشاد المستخدم عند رفض نسخ مرجع Alert | Incorrectly Implemented | اقتراح نسخ قيمة مخفية يدويًا | تخصيص رسالة الإذن للمرجع | Fully Implemented | CopyButton يحتفظ بسلوكه العام، وفحص استدعاء Alert |
+| 17. تخطيط الهاتف ورسائل الخادم الطويلة | Partially Implemented | تجاوز 759 بكسل | التفاف النص والأزرار | Fully Implemented | session-recovery وقياس 360 من 360 في Chromium |
+| 18. حدود الوحدات في STRUCTURE §§1 و2 و5 | Partially Implemented | غياب تبعية واجهة الحراس | تسجيل الاستيراد المحدود | Fully Implemented | مطابقة ProtectedRoute وSessionRecovery وLocalNodeBootGuard |
+| 19. فحص jsdom قبل إضافة matchMedia | Already Implemented and Verified | — | — | Already Implemented and Verified | ToastHost.test يعمل بالإعداد القائم دون polyfill |
+| 20. تصنيف الخادم والرد غير المتوقع | Already Implemented and Verified | — | — | Already Implemented and Verified | isServerOrUnexpectedApiError يتبع كود العقد INTERNAL_SERVER_ERROR |
+| 21. مرجع 5xx فقط مع معرّف غير فارغ | Already Implemented and Verified | — | — | Already Implemented and Verified | getServerSupportTraceId يشترط 500–599، مع فحص إضافي لصحة العدد |
+| 22. الحفاظ على الأثر الخام والاختصار | Already Implemented and Verified | — | — | Already Implemented and Verified | errorFormatting.test يقارن الأصل ويختبر 8 خانات W3C وحد 20 لغيره |
+| 23. أخطاء 400 و401 و403 و404 و409 و422 و429 | Partially Implemented | تتبّع في وسط الرسالة أو أكثر من لاحقة | تنقية نص العرض دون تعديل الخطأ | Fully Implemented | اختبارات الحالات السبع ولقطة تسجيل الدخول |
+| 24. تنقية تفاصيل الحقول عبر محوّلات الأخطاء | Partially Implemented | تجاوز details.issue للمهيئ | توحيد التنقية ومسح التكرار | Fully Implemented | مراجعة مواضع §12.13.2 العشرين واختبار LoginForm |
+| 25. رسالة بديلة عند غياب النص المفيد | Partially Implemented | قد تتبقى قيمة فارغة بعد التنقية | نص للحقل وبديل الشاشة للرسالة | Fully Implemented | اختبار تفاصيل تشخيصية فقط |
+| 26. رفض الدخول المعتاد والقفل والإرسال المزدوج | Already Implemented and Verified | — | — | Already Implemented and Verified | LoginForm يغطي 401 و403 و422 والنقر وEnter والشبكة وفترة الانتظار |
+| 27. عدم إخفاء مرجع 503 عند تسمية حقل دخول | Incorrectly Implemented | ربط فشل الخدمة بحقل فقط | قصر الربط على 4xx | Fully Implemented | LoginForm.test يتحقق من المرجع |
+| 28. انتهاء الجلسة بعد قبول الدخول | Incorrectly Implemented | رسالتا انتهاء وبيانات دخول خاطئة | تجاهل الإلغاء بعد انتهاء الجلسة | Fully Implemented | session-recovery ينتظر 401 من me وrefresh ويتحقق من إشعار واحد |
+| 29. تجديد موحّد عند 401 متزامنة | Already Implemented and Verified | — | — | Already Implemented and Verified | apiClientRefresh، منطق client.ts لم يتغير |
+| 30. استعادة مؤقتة وإعادة المحاولة بلا إرسال كلمة المرور | Already Implemented and Verified | — | — | Already Implemented and Verified | GET me يعيد 503 ثم 200، مرة واحدة فقط POST login |
+| 31. تزامن الاستعادة وانتهاء الجلسة | Incorrectly Implemented | طلبان وردّ قديم أعاد المستخدم | مشاركة الوعد وفحص جيل الجلسة | Fully Implemented | authStore.test طلب واحد ولا مستخدم بعد reset |
+| 32. عزل Cloud وBranchLocal أثناء الدخول | Partially Implemented | إمكان كتابة ردّ قديم في البيئة الجديدة | إلغاء الطلب وربط الحفظ بالعقدة الأصلية | Fully Implemented | authStore.test يبدّل البيئة أثناء POST ولا يحفظ رموزًا |
+| 33. 1. حفظ الفرع داخل النموذج | Partially Implemented | حقل معروف أخفى تنبيه 503 | إبقاء التنبيه مع الحقل | Fully Implemented | applyBranchFormApiError وbranchSchema.test |
+| 34. 2. نسخ رمز تفعيل الفرع داخل النافذة | Already Implemented and Verified | — | — | Already Implemented and Verified | EnrollmentTokenModal وCopyButton.test يرسلان الخطأ لمعالج محلي |
+| 35. 3. إصدار الرمز والفشل بعد الإغلاق | Incorrectly Implemented | عودة النافذة بعد إغلاقها | مطابقة الطلب المفتوح وصلاحية الفرع | Fully Implemented | BranchesPage.test يؤخر الرد ثم يغلق النافذة |
+| 36. 4. إنشاء وتعديل موظف | Already Implemented and Verified | — | — | Already Implemented and Verified | useEmployeeForm وEmployeeFormModal، الأخطاء داخل النموذج |
+| 37. 5. حوار تعطيل الموظف | Already Implemented and Verified | — | — | Already Implemented and Verified | useEmployeesPageState وEmployeeDeactivateConfirmModal يفصلان الفشل عن النجاح |
+| 38. 6. تسوية المخزون ومسح الباركود | Already Implemented and Verified | — | — | Already Implemented and Verified | useAdjustmentForm وAdjustmentBarcodeScanBar يعرضان scanFeedback، وحذف شرط 500 مكرر |
+| 39. 7. إنشاء وتعديل الموقع | Already Implemented and Verified | — | — | Already Implemented and Verified | useLocationModalForm ثم LocationFormModal، وفحص inventorySchemas |
+| 40. 8. التصنيف وإنشاء وتعديل المنتج | Already Implemented and Verified | — | — | Already Implemented and Verified | useProductsPageState ونماذجه، واختبار CategoryAndProductList |
+| 41. 9. إضافة وتعديل وحدة المنتج | Already Implemented and Verified | — | — | Already Implemented and Verified | useProductUomForm وProductUomFormBody واختبار ProductDetailsView |
+| 42. 10. نموذج قاعدة إعادة الطلب | Already Implemented and Verified | — | — | Already Implemented and Verified | useReorderRuleForm وReorderRuleForm مع فصل نجاح الحفظ |
+| 43. 11. إنشاء مستخدم | Partially Implemented | ضياع تنبيه 500 مع حقل | تعديل المترجم المشترك | Fully Implemented | CreateUserFormModal وuserSchema.test |
+| 44. 12. تعديل مستخدم | Partially Implemented | نفس مسار إخفاء الخطأ | تطبيق القاعدة المشتركة | Fully Implemented | EditUserFormModal وapplyEditUserFormApiError |
+| 45. 13. إعادة ضبط كلمة المرور | Partially Implemented | نفس مسار إخفاء الخطأ | تطبيق القاعدة المشتركة | Fully Implemented | ResetPasswordModal وapplyPasswordResetFormApiError |
+| 46. 14. إلغاء جلسات مستخدم | Already Implemented and Verified | — | — | Already Implemented and Verified | RevokeSessionsModal يحتفظ بالتنبيه والنجاح دون إشعار فشل مكرر |
+| 47. الإبقاء على نجاح الحفظ وتبديل الحالة في الصفوف الستة | Already Implemented and Verified | — | — | Already Implemented and Verified | فحص hooks المنتجات والوحدات والفروع والموظفين والمستخدمين والمواقع، واختبارات التبديل |
+| 48. المزامنة من موضعيها ومسح POS | Partially Implemented | تحذير تحديث الصلاحيات فقد المرجع | إرفاق مرجع الخطأ القابل للعرض | Fully Implemented | useSyncLocalNodeMutation وusePosStagingQueue واختبارات الواجهة |
+| 49. 409 لتعديل منتج مرتبط بمستند شراء بلا تفاصيل | Already Implemented and Verified | — | — | Already Implemented and Verified | PATCH المنتج، CategoryAndProductList يحافظ على القيم والتنبيه ثم ينجح التصحيح |
+| 50. 409 لتعديل وحدة مرتبطة بمستند شراء مع حقل | Already Implemented and Verified | — | — | Already Implemented and Verified | PATCH الوحدة، ProductDetailsView يختبر conversion_to_base والتنبيه معًا بلا تتبّع |
+| 51. اختبارات 4xx و5xx والترحيل | Already Implemented and Verified | — | — | Already Implemented and Verified | مطابقة مجموعات §12.13.4 الإحدى عشرة والست وترحيل الاختبارات العشرة |
+| 52. تنفيذ فحوص الإغلاق وإثباتها | Already Implemented and Verified | — | — | Already Implemented and Verified | إعادة مستقلة للبناء والفحص والاختبارات والرجوع والنسخ والتعارض كما في القسم E |
+
+</details>
+
+##### C. مراجعة الملفات
+
+كان الفرق الأولي 137 ملفًا متتبعًا معدلًا و9 ملفات غير متتبعة، مع 1178 إضافة و839 حذف سطر في المتتبع. أصبح 138 ملفًا متتبعًا معدلًا و9 جديدة. لا ملفات محذوفة أو مجهزة للإيداع. شملت المراجعة تعديلات إضافية في 37 ملفًا من أصل 147، منها ملفا التوثيق وخدمة الدخول القائمة. لم تُنشأ ملفات مشروع إضافية في المراجعة. يصف العمود الثاني ما كان موجودًا عند استلام العمل، وتخص النتائج مسؤولية الملف في Wave 6 فقط.
+
+<details>
+<summary>كشف كامل بالمسارات النسبية إلى apps/erp-frontend · 147 ملفًا</summary>
+
+| الملف | التعديل السابق | نتيجة المراجعة | الإصلاح الإضافي |
+| --- | --- | --- | --- |
+| `16_FRONTEND_STAGE2_EXECUTION_WAVES.md` | علامات التنفيذ وسجل 14 ديسمبر | سجل تاريخي | هذا التدقيق ونتائج الإعادة في جدول التسليم |
+| `package-lock.json` | قفل إصدار Sonner وحذف تبعيات الحزمة القديمة | مطابق | — |
+| `package.json` | تبديل اعتماد الإشعارات | مطابق | — |
+| `src/App.tsx` | إحاطة الراوتر بحد خطأ وتثبيت معرّف انتهاء الجلسة | مطابق | — |
+| `src/components/ui/Alert.tsx` | تذييل التنبيه بمرجع مختصر وزر نسخ | احتاج ضبطًا | منع تجاوز العرض وزيادة وضوح المرجع وتخصيص فشل النسخ |
+| `src/components/ui/AppErrorBoundary.tsx` | جديد، احتواء تعطل الشجرة خارج الراوتر مع إعادة التحميل والرابط الآمن | مطابق | — |
+| `src/components/ui/CopyButton.test.tsx` | اختبار تسليم خطأ النسخ للمعالج المحلي دون إشعار آخر | مطابق | — |
+| `src/components/ui/CopyButton.tsx` | إرجاع فشل النسخ للنموذج إن توفر معالج | احتاج ضبطًا | رسالة اختيارية عند تعذر النسخ اليدوي للمرجع |
+| `src/components/ui/ErrorAlert.tsx` | جديد، تجميع رسالة الخطأ ومرجعها وإعادة المحاولة في Alert | مطابق | — |
+| `src/components/ui/ToastHost.test.tsx` | جديد، اختبار المضيف وإزالة المرجع عند تحديث نفس المعرّف ونسخ القيمة | احتاج ضبطًا | رفض إذن النسخ ثم المحاولة من لوحة المفاتيح |
+| `src/components/ui/ToastHost.tsx` | مضيف واحد وفق إعدادات §12.13 | احتاج ضبطًا | السماح بكسر النص الطويل |
+| `src/features/auth/api/authService.ts` | لم يكن ضمن الفرق الأصلي | استدعى الإصلاح تعديل الخدمة القائمة | إشارة إلغاء وتثبيت هوية البيئة وجيل الجلسة قبل حفظ الرموز |
+| `src/features/auth/components/ChangePasswordForm.tsx` | عرض فشل تغيير كلمة المرور والمرجع داخل النموذج | مطابق | — |
+| `src/features/auth/components/LoginForm.test.tsx` | ترحيل تنظيف إشعار الدخول واختبارات التجميع | احتاج ضبطًا | حالة 503 مع حقل وبيانات تشخيصية |
+| `src/features/auth/hooks/useLoginForm.ts` | تجميع خطأ الدخول وفصل الاستعادة عن رفض كلمة المرور | احتاج ضبطًا | إلغاء نتيجة الجلسة القديمة وتقييد أخطاء الحقول وتنظيف الإشعار السابق |
+| `src/features/auth/pages/ChangePasswordPage.test.tsx` | ترحيل تنظيف إشعارات تغيير كلمة المرور | مطابق | — |
+| `src/features/auth/pages/ChangePasswordPage.tsx` | تمرير الخطأ والمرجع للنموذج ونقل إشعار النجاح | مطابق | — |
+| `src/features/auth/pages/LoginPage.test.tsx` | تنظيف الإشعارات عبر الموزع المشترك | مطابق | — |
+| `src/features/auth/schemas/changePasswordSchema.ts` | تنسيق خطأ تغيير كلمة المرور وفصل الحقول | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/branches/components/ActivateLocalNodeForm.tsx` | حماية إرسال التفعيل وربط المرجع بتنبيه الفشل | مطابق | — |
+| `src/features/branches/components/BranchEnrollmentForm.tsx` | ربط فشل التسجيل بالرسالة والمرجع | مطابق | — |
+| `src/features/branches/components/BranchesTable.tsx` | عرض تعذر جلب الفروع مع إعادة المحاولة | مطابق | — |
+| `src/features/branches/components/BranchFormModal.tsx` | إبقاء خطأ حفظ الفرع داخل النافذة | مطابق | — |
+| `src/features/branches/components/EnrollmentTokenModal.tsx` | حصر خطأ النسخ والإصدار داخل النافذة | مطابق | — |
+| `src/features/branches/hooks/useBranchesPageState.ts` | فصل خطأ إصدار الرمز عن إشعار تبديل الحالة | احتاج ضبطًا | قبول رد إصدار الرمز للطلب المفتوح نفسه فقط |
+| `src/features/branches/pages/BranchesPage.test.tsx` | التحقق من ظهور خطأ إصدار الرمز مرة واحدة | احتاج ضبطًا | اختبار إغلاق الحوار قبل وصول خطأ الخادم |
+| `src/features/branches/pages/BranchesPage.tsx` | ربط مرجع القائمة والرمز بالعرض | احتاج ضبطًا | اشتراط بقاء منح الفرع لعرض الرمز |
+| `src/features/branches/schemas/activateLocalNodeSchema.ts` | رسالة التفعيل حسب الحالة ومرجع 5xx | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/branches/schemas/branchErrorMapper.ts` | فصل أخطاء الفرع عن التتبّع | احتاج ضبطًا | الإبقاء على رسالة 5xx مع الحقل وتنقيته |
+| `src/features/branches/schemas/branchSchema.test.ts` | التحقق من رسالة الفرع بلا Trace | احتاج ضبطًا | اختبار 503 مع حقل |
+| `src/features/dashboard/components/dashboardFormatters.ts` | تنسيق خطأ نظرة عامة | مطابق | — |
+| `src/features/dashboard/pages/DashboardPage.test.tsx` | ترحيل تنظيف إشعارات لوحة التحكم | مطابق | — |
+| `src/features/dashboard/pages/DashboardPage.tsx` | تمرير مرجع فشل تحميل الملخص | مطابق | — |
+| `src/features/employees/components/EmployeeDeactivateConfirmModal.tsx` | عرض فشل التعطيل في حوار التأكيد | مطابق | — |
+| `src/features/employees/components/EmployeeFormModal.tsx` | تمرير الخطأ المحلي في نموذج الموظف | مطابق | — |
+| `src/features/employees/components/EmployeesTable.tsx` | عرض مرجع فشل القائمة | مطابق | — |
+| `src/features/employees/hooks/useEmployeeForm.ts` | إزالة إشعار فشل الحفظ المكرر | مطابق | — |
+| `src/features/employees/hooks/useEmployeesPageState.ts` | فصل فشل التعطيل ورسائل الجدول | مطابق | — |
+| `src/features/employees/pages/EmployeesPage.test.tsx` | اختبار أخطاء الموظفين بعد الترحيل | مطابق | — |
+| `src/features/employees/pages/EmployeesPage.tsx` | توصيل مرجع القائمة وحوار التأكيد | مطابق | — |
+| `src/features/employees/schemas/employeeErrorMapper.ts` | تنسيق خطأ الموظف مع إبقاء ربط الحقل | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/employees/schemas/employeeSchema.test.ts` | تأكيد النص النظيف لأخطاء الموظف | مطابق | — |
+| `src/features/errors/pages/ForbiddenPage.tsx` | رابط داخلي للعودة من 403 | مطابق | — |
+| `src/features/errors/pages/NotFoundPage.tsx` | رابط داخلي للعودة من 404 | مطابق | — |
+| `src/features/errors/pages/RouteErrorPage.tsx` | جديد، صفحة خطأ الراوتر وإعادة التحميل وتفاصيل التطوير فقط | مطابق | — |
+| `src/features/errors/pages/StageStatusPage.tsx` | عرض مرجع فشل قراءة حالة الإتاحة | مطابق | — |
+| `src/features/inventory/components/AdjustmentBarcodeScanBar.tsx` | تغذية مسح الباركود داخل النموذج | مطابق | — |
+| `src/features/inventory/components/AdjustmentsAndLedger.test.tsx` | فحص رسائل التسويات والحركة ومرجع 500 | مطابق | — |
+| `src/features/inventory/components/InventoryBranchBar.tsx` | مرجع خطأ تحميل الفروع في المخزون | مطابق | — |
+| `src/features/inventory/components/LedgerHistoryTab.tsx` | عرض خطأ تاريخ الحركة وإعادة المحاولة | مطابق | — |
+| `src/features/inventory/components/LocationFormModal.tsx` | فشل حفظ الموقع داخل النموذج | مطابق | — |
+| `src/features/inventory/components/StockAdjustmentsTab.tsx` | تمرير أخطاء البحث وإرسال التسوية | مطابق | — |
+| `src/features/inventory/components/StockBalancesTab.tsx` | عرض فشل الأرصدة والبيانات المساعدة | مطابق | — |
+| `src/features/inventory/components/StorageLocationsTab.tsx` | عرض فشل تحميل المواقع | مطابق | — |
+| `src/features/inventory/hooks/useAdjustmentForm.ts` | توحيد خطأ المسح والإرسال مع بقاء النجاح | مطابق | — |
+| `src/features/inventory/hooks/useInventoryBranchState.ts` | فصل فشل حفظ الموقع عن تبديل الحالة | مطابق | — |
+| `src/features/inventory/hooks/useLedgerHistoryState.ts` | ربط مرجع طلب الحركة برسالته | مطابق | — |
+| `src/features/inventory/pages/InventoryPage.tsx` | توصيل مرجع بيانات الفرع بشريط المخزون | مطابق | — |
+| `src/features/inventory/schemas/inventoryErrorMapper.ts` | توحيد تنسيق أخطاء الموقع والتسوية | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض وحذف تكرار شرط 500 |
+| `src/features/inventory/schemas/inventorySchemas.test.ts` | تأكيد رسائل أخطاء المخزون بلا تشخيص | مطابق | — |
+| `src/features/products/components/BranchReorderTab.tsx` | إظهار فشل قراءة قواعد الفرع | مطابق | — |
+| `src/features/products/components/CategoryAndProductList.test.tsx` | اختبار 409 للمنتج دون حقول و5xx للقائمة | مطابق | — |
+| `src/features/products/components/CategoryFormModal.tsx` | عرض خطأ حفظ التصنيف | مطابق | — |
+| `src/features/products/components/CategoryTreePanel.tsx` | فشل تحميل شجرة التصنيفات | مطابق | — |
+| `src/features/products/components/CreateProductModal.tsx` | حصر فشل الإنشاء داخل النموذج | مطابق | — |
+| `src/features/products/components/EditProductModal.tsx` | حصر فشل التعديل داخل النموذج | مطابق | — |
+| `src/features/products/components/ProductDetailsView.test.tsx` | اختبار تعارض الوحدة وربط الحقل ومرجع الخادم | مطابق | — |
+| `src/features/products/components/ProductDetailsView.tsx` | تنسيق فشل تحميل تفاصيل المنتج | مطابق | — |
+| `src/features/products/components/ProductsCatalogView.tsx` | توحيد أخطاء الكتالوج وبيانات البحث | مطابق | — |
+| `src/features/products/components/ProductsTable.tsx` | تمرير مرجع خطأ قائمة المنتجات | مطابق | — |
+| `src/features/products/components/ProductUomFormBody.tsx` | ربط خطأ حفظ الوحدة | مطابق | — |
+| `src/features/products/components/ProductUomsTab.tsx` | إظهار خطأ قراءة الوحدات | مطابق | — |
+| `src/features/products/components/ReorderRuleForm.tsx` | خطأ نموذج إعادة الطلب | مطابق | — |
+| `src/features/products/hooks/useProductsPageState.ts` | حصر فشل حفظ التصنيف والمنتج داخل النموذج | مطابق | — |
+| `src/features/products/hooks/useProductUomForm.ts` | منع تكرار فشل حفظ الوحدة | مطابق | — |
+| `src/features/products/hooks/useProductUomsTab.ts` | الاحتفاظ بإشعارات إجراءات صف الوحدة | مطابق | — |
+| `src/features/products/hooks/useReorderRuleForm.ts` | منع تكرار خطأ حفظ قاعدة إعادة الطلب | مطابق | — |
+| `src/features/products/schemas/catalogErrorMapper.ts` | فصل المرجع عن تنبيه الكتالوج مع إبقاء ربط 409 | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/products/schemas/catalogSchemas.test.ts` | التحقق من الربط ورسائل الكتالوج | مطابق | — |
+| `src/features/sales/components/checkout/CashCheckoutModal.tsx` | تمرير مرجع فشل الدفع من المترجم | مطابق | — |
+| `src/features/sales/components/checkout/CheckoutFormBody.tsx` | إظهار مرجع الخادم مع تنبيه الدفع | مطابق | — |
+| `src/features/sales/components/invoices/invoiceFormatters.ts` | تنقية رسالة استعلام الفواتير | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoiceErrorState.tsx` | فصل الرسالة عن مرجع تعذر قراءة الفاتورة | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoicesTable.tsx` | تمرير فشل قائمة الفواتير وإعادة المحاولة | مطابق | — |
+| `src/features/sales/components/orders/CancelOrderModal.tsx` | تمرير خطأ إلغاء الطلب ومرجعه | مطابق | — |
+| `src/features/sales/components/orders/OrderDetailStateView.tsx` | عرض فشل قراءة تفاصيل الطلب | مطابق | — |
+| `src/features/sales/components/orders/OrderFormAlerts.tsx` | توحيد تنبيه إرسال الطلب | مطابق | — |
+| `src/features/sales/components/orders/OrderLinesEditor.tsx` | فصل مرجع فشل تعديل السطور عن النص | مطابق | — |
+| `src/features/sales/components/orders/OrdersHistoryStateView.tsx` | عرض مرجع الخطأ في تاريخ الطلبات | مطابق | — |
+| `src/features/sales/components/orders/PosCartFormCard.tsx` | تمرير نوع الخطأ في بطاقة العربة | مطابق | — |
+| `src/features/sales/components/orders/PosCartPanel.tsx` | ربط فشل الإرسال بالبطاقة وترحيل إشعارات النجاح | مطابق | — |
+| `src/features/sales/components/orders/PosStagingQueue.test.tsx` | نقل تنظيف إشعار طابور المسح | مطابق | — |
+| `src/features/sales/components/returns/CreateSalesReturnForm.tsx` | عرض تنبيه فشل تسجيل المرتجع | مطابق | — |
+| `src/features/sales/components/returns/CreateSalesReturnSection.tsx` | تمرير مرجع تعذر تحميل الفاتورة | مطابق | — |
+| `src/features/sales/components/returns/EligibleApproverSelect.tsx` | فشل استعلام المعتمدين في النموذج | مطابق | — |
+| `src/features/sales/components/returns/PendingSalesReturn.tsx` | عرض خطأ المرتجع المعلّق مع المرجع | مطابق | — |
+| `src/features/sales/components/returns/ReturnInvoicePicker.tsx` | رسالة فشل اختيار الفاتورة وإعادة المحاولة | مطابق | — |
+| `src/features/sales/components/returns/SalesReturnsHistoryCard.tsx` | تمرير مرجع فشل تاريخ المرتجعات | مطابق | — |
+| `src/features/sales/components/returns/SalesReturnsSummaryBar.tsx` | مرجع خطأ ملخص المرتجعات | مطابق | — |
+| `src/features/sales/components/returns/SalesReturnsTable.tsx` | عرض خطأ جدول المرتجعات | مطابق | — |
+| `src/features/sales/components/returns/SettleRefundModal.test.tsx` | إثبات إخفاء Trace في 409 للتسوية | مطابق | — |
+| `src/features/sales/components/returns/SettleRefundModal.tsx` | فصل مرجع فشل تسوية الاسترداد | مطابق | — |
+| `src/features/sales/hooks/usePosStagingQueue.ts` | تمرير التحذير والخطأ لطابور نقطة البيع | مطابق | — |
+| `src/features/sales/hooks/useSalesReturnSubmission.ts` | تخزين رسالة المرتجع والمرجع معًا | مطابق | — |
+| `src/features/sales/pages/SalesInvoicesPage.tsx` | تمرير مرجع قائمة الفواتير | مطابق | — |
+| `src/features/sales/pages/SalesOrderCheckout.test.tsx` | تثبيت ساعة اختبار مسار البيع قبل انتهاء الدفعة | مطابق | — |
+| `src/features/sales/pages/SalesOrdersPage.test.tsx` | فصل رسالة فشل الطلبات عن مرجع 500 | مطابق | — |
+| `src/features/sales/pages/SalesReturnDetailPage.tsx` | عرض فشل تفاصيل المرتجع وإعادة المحاولة | مطابق | — |
+| `src/features/sales/schemas/checkoutErrorMapper.ts` | ربط مرجع الدفع بتنبيه الخادم | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/sales/schemas/checkoutSchema.test.ts` | اختبار الفصل لحالات الدفع | مطابق | — |
+| `src/features/sales/schemas/salesOrderErrorMapper.ts` | تنقية رسائل الطلبات والإبقاء على توصيات الاستعادة | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/sales/schemas/salesOrderSchema.test.ts` | اختبار نصوص أخطاء الطلبات | مطابق | — |
+| `src/features/sales/schemas/salesReturnErrorMapper.ts` | حذف الإلحاق اليدوي من خطأ المرتجع | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/sales/schemas/salesReturnSchema.test.ts` | منع التتبّع في خطأ مهلة الإرجاع | مطابق | — |
+| `src/features/sales/schemas/settleRefundSchema.ts` | رسالة تسوية مفهومة مع بقاء أخطاء الحقول | احتاج ضبطًا | تنقية نص تفاصيل الحقل قبل العرض |
+| `src/features/users/components/CreateUserFormModal.tsx` | حصر فشل إنشاء المستخدم داخل النافذة | مطابق | — |
+| `src/features/users/components/EditUserFormModal.tsx` | حصر فشل تعديل المستخدم داخل النافذة | مطابق | — |
+| `src/features/users/components/ResetPasswordModal.tsx` | حصر فشل إعادة ضبط كلمة المرور | مطابق | — |
+| `src/features/users/components/RevokeSessionsModal.tsx` | حصر فشل إنهاء الجلسات | مطابق | — |
+| `src/features/users/components/UserFormModalShell.tsx` | تمرير المرجع لتنبيه المستخدم المشترك | مطابق | — |
+| `src/features/users/components/UsersTable.tsx` | فشل تحميل حسابات المستخدمين | مطابق | — |
+| `src/features/users/hooks/useUsersPageState.ts` | تمرير مرجع القائمة والاحتفاظ بإشعار التبديل | مطابق | — |
+| `src/features/users/pages/UsersPage.test.tsx` | اختبار رسائل الحساب والتبديل بلا Trace | مطابق | — |
+| `src/features/users/pages/UsersPage.tsx` | ربط خطأ الحسابات بالجدول | مطابق | — |
+| `src/features/users/schemas/userErrorMapper.ts` | تنسيق أخطاء المستخدم وحفظ أخطاء الحقول | احتاج ضبطًا | الإبقاء على رسالة 5xx مع الحقل وتنقيته |
+| `src/features/users/schemas/userSchema.test.ts` | اختبار 400 و403 و409 دون تتبّع | احتاج ضبطًا | اختبار 500 مع حقل |
+| `src/layouts/AppShell.test.tsx` | نقل تنظيف إشعارات الهيكل | مطابق | — |
+| `src/layouts/terminalMessages.ts` | تنسيق أخطاء الجهاز وإبقاء رسالة المسح الجزئي | احتاج ضبطًا | تنقية شرح المشكلة الوارد من الخادم |
+| `src/layouts/TerminalSettings.tsx` | إظهار مرجع فشل تصفير الجهاز | مطابق | — |
+| `src/lib/api/errorFormatting.test.ts` | جديد، اختبار الصياغة والتصنيف والمرجع | احتاج ضبطًا | اختبار الحالات السبع وتتبّع مضمّن ومتكرر وغياب نص مفيد |
+| `src/lib/api/errorFormatting.ts` | جديد، وحدة تنسيق الأخطاء وبيانات العرض | احتاج ضبطًا | تنظيف نص الرسالة والتفاصيل والتحقق من حالة HTTP صحيحة وبديل عند اختفاء النص |
+| `src/lib/api/useLocalNode.ts` | تنقية إشعارات المزامنة والتفعيل | احتاج ضبطًا | إرفاق المرجع عند فشل تجديد الصلاحيات بعد المزامنة |
+| `src/lib/toast.ts` | جديد، توحيد الأنواع والمدد والنسخ والإخفاء | احتاج ضبطًا | إبقاء إجراء النسخ عند الرفض وتجميع رسالة الإذن |
+| `src/mocks/salesHandlers.test.ts` | ضبط تاريخ الاختبار لإبقاء سيناريوهات FEFO صالحة | مطابق | — |
+| `src/routes/ProtectedRoute.tsx` | شعار وألوان وتحميل الجلسة وفق التصميم | مطابق | — |
+| `src/routes/router.tsx` | تعيين errorElement للجذر | مطابق | — |
+| `src/routes/SessionRecovery.tsx` | عرض مرجع خطأ الاستعادة وزرَي المحاولة والدخول | احتاج ضبطًا | التفاف أزرار الاستعادة |
+| `src/routes/StageGate.tsx` | عرض فشل استعلام الإتاحة دون تسريب المعرف | مطابق | — |
+| `src/stores/authStore.ts` | ربط استعادة الجلسة بمرجع الخطأ والإبقاء على الرموز عند فشل مؤقت | احتاج ضبطًا | منع تكرار الاستعادة وتجاهل ردود الجلسة أو البيئة السابقة |
+| `src/test/authStore.test.ts` | اختبار استرجاع الجلسة وإزالة المرجع | احتاج ضبطًا | اختبار إعادة الضبط والتبديل أثناء الطلب |
+| `src/test/errorRecovery.test.tsx` | جديد، اختبار حد الخطأ والعودة الداخلية والشاشة البديلة | مطابق | — |
+| `src/test/routingGuards.test.tsx` | تهيئة سياق الرابط عند رفض الدور | احتاج ضبطًا | تقييد سياق الراوتر بحالة الرفض وفحص وجهة الرابط |
+| `src/test/runtimeGate.test.tsx` | تهيئة سياق الرابط عند رفض بيئة التشغيل | احتاج ضبطًا | تقييد سياق الراوتر بحالة الرفض وفحص وجهة الرابط |
+| `src/test/scopeGate.test.tsx` | تهيئة سياق الرابط عند رفض الصلاحية | احتاج ضبطًا | تقييد سياق الراوتر بحالة الرفض وفحص وجهة الرابط |
+| `STRUCTURE.md` | تسجيل المضيف والمهيئ وقواعد الاستيراد | نقص توثيق | توضيح استخدام routes لمكوّنات الحراسة والتعافي |
+| `tests/e2e/auth-session.spec.ts` | نقل سيناريو انتهاء الجلسة إلى ملف التعافي | مطابق | — |
+| `tests/e2e/session-recovery.spec.ts` | جديد، سيناريوهات انتهاء الجلسة وإعادة المحاولة والنسخ الكامل | احتاج ضبطًا | اختبار انتهاء الاستعادة الأولى وقياس العرض عند 360 بكسل |
+
+</details>
+
+##### D. المشكلات المكتشفة وإصلاحها
+
+لم يثبت وجود مشكلة Critical. تقدير الأولوية يعكس أثر المشكلة على المستخدم. بعض المسارات أقدم من الموجة، وظهر أثرها عند اختبار التعافي والإشعارات.
+
+| رقم | الأولوية | السبب والأثر | الإصلاح والدليل |
+| --- | --- | --- | --- |
+| 1 | High | طلبا استعادة متزامنان ورد قديم يمكنه إعادة حالة دخول الواجهة بعد تصفير الجلسة. | وعد مشترك والتحقق من جيل الجلسة قبل التطبيق. اختبار مؤجل يثبت طلبًا واحدًا وبقاء المستخدم خارج الجلسة. |
+| 2 | High | حفظ رموز الدخول كان يعتمد على العقدة النشطة وقت وصول الرد، ما عرّض بيئة أخرى لنتيجة الطلب. | تثبيت العقدة وفحص الجيل وإلغاء الدخول عند تغييرها. يحاكي الاختبار الانتقال من Cloud إلى BranchLocal أثناء الطلب. |
+| 3 | Medium | تعامل نموذج الدخول مع انتهاء الجلسة أثناء الاستعادة كرفض لكلمة المرور. | تجاهل الطلب الملغى. في Chromium اختفت رسالة البيانات الخاطئة وظل إشعار انتهاء واحد. |
+| 4 | High | كان رد إصدار رمز التفعيل يستطيع إعادة فتح النافذة بعد إغلاقها. | قصر النجاح والخطأ على الطلب الذي لا يزال معروضًا وفحص صلاحية الفرع. ثبت فشل الرد المتأخر قبل التصحيح. |
+| 5 | Medium | نص عادي يحتوي تتبّع W3C أو لاحقتين كان يعرض معلومات تشخيصية. | إزالة الأنماط من نسخة العرض مع بقاء النص والمرجع الخامين للاستخدام الداخلي. |
+| 6 | Medium | تفاصيل الحقول قد تعرض التشخيص وحده أو تترك الحقل بلا نص بعد التنقية. | توحيد تنظيف issue والبديل عند غياب نص قابل للعرض. |
+| 7 | Medium | اسم حقل دخول ضمن تفاصيل 503 كان يمنع إشعار الدعم. | تخصيص ربط الحقول لأخطاء العميل وفحص النسخ. |
+| 8 | Medium | نموذج الفرع يخفي تنبيه الخدمة عند تعرفه على الحقل. | إبقاء رسالة 503 ومرجعها مع الحقل. |
+| 9 | Medium | مترجم المستخدم المشترك يخفي تنبيه 500 في نماذج الحساب. | إعادة التنبيه العام مع تفاصيل الحقل. |
+| 10 | Medium | اختفاء إجراء النسخ بعد رفض الإذن، أو اقتراح نسخ معرّف كامل غير ظاهر. | منع الإغلاق الآلي للإجراء وإرشاد واضح وتجميع فشل الإذن وتجربة المحاولة الثانية بلوحة المفاتيح. |
+| 11 | Medium | رسالة خادم طويلة فرضت عرض 759 بكسل على شاشة 360. | التفاف النص والأزرار واختبار قياس عرض المستند في المتصفح. |
+| 12 | Medium | فشل تحديث الصلاحيات عقب المزامنة لم يمرر المرجع إلى التحذير. | أخذ المرجع من خطأ التحديث عند استيفاء §13، مع إبقاء آلية تحديث البيانات على حالها. |
+| 13 | Low | جدول حدود الاستيراد لم يوضح استخدام واجهة التحميل والتعافي من الحراس. | توثيق التبعية المحدودة في القسم 5 وفحص الروابط في اختبارات الحراس. |
+| 14 | Low | تكرار شرط 500 في requiresTopLevelBanner للمخزون. | حذف التكرار وفحص اختبارات المخزون. |
+
+أُعيد إنتاج ست حالات حمراء باختبارات موجهة قبل إصلاحها، تغطي البنود 1 و4 و5 و7 و8 و9. كشفت المراجعة البصرية المستقلة البنود 3 و10 و11، وتضمنت إعادة التحقق فحص النصوص ومقارنة عرض الصفحة ونسخ المرجع. بقية البنود نتجت عن تتبّع الفروع البرمجية وفحص البنية، ولا تدّعي المراجعة أن كل عيب سبق أن وقع في الإنتاج.
+
+##### مطابقة مسارات التنفيذ والعقد
+
+- **الدخول والاستعادة.** يتولى `useLoginForm` منع التكرار. يستدعي `authStore.login` خدمة `POST /api/v1/auth/login` ثم التحقق من الاستجابة وحفظها للعقدة صاحبة الطلب، ثم `GET /api/v1/auth/me`. يظل `POST /api/v1/auth/refresh` تحت إدارة العميل المشترك. الفشل المؤقت يعرض SessionRecovery ويعيد قراءة الحساب عند Retry. الرفض النهائي ينهي الجلسة، ولا يصح لرد متأخر إعادتها. تثبت اختبارات العميل تجديدًا واحدًا وإعادة الطلبين عند النجاح، وإنهاءً واحدًا عند فشل التجديد المتزامن.
+- **الكتالوج.** يسلك EditProductModal وProductUomFormBody مسار النموذج القائم ثم useCatalogMutations ثم patchProduct أو patchProductUom في catalogApi. يطابق الطلبان `PATCH /api/v1/products/{id}` و`PATCH /api/v1/products/{id}/uoms/{uomId}` مع UpdateProductRequest وUpdateProductUomRequest. ظلّ رأس Idempotency-Key وسلوك إعادة المحاولة كما هما. يعود نجاح 200 عبر normalizeProduct أو normalizeProductUom ثم تحديث الاستعلامات القائمة. يبقى التعديل على Cloud للمخوّلين Admin وPharmacist دون منح صلاحيات جديدة.
+- **التعارض.** يرجع 409 عبر ApiClientError إلى catalogErrorMapper ويظل الحوار مفتوحًا. بقيت قيمة CAP للمنتج عند غياب التفاصيل وبقيت 28 للوحدة مع خطأ conversion_to_base. يثبت الاختباران ظهور الرسالة العامة مرة واحدة، وغياب المرجع، وإمكان التعديل ثم الحفظ. يعيد المصدر المحلي ProductService وProductUomService تعارض الاستخدام بلا تفاصيل حقل في المسارات المفحوصة، وتشمل فحوص ProductInventoryUsageChecker مراجع الشراء. سيناريو الحقل الإضافي محاكاة لاحتمال يسمح به العقد.
+- **الإشعارات والبيانات.** بقيت المراجع في طبقة العرض، ولم تتغير DTOs أو مفاتيح TanStack Query أو سياسة إبطالها أو اعتماد الفروع أو قواعد الكميات والتواريخ. لم تُعدّل المولدات أو الـ Backend أو العقود. لم تُضف هوية مستخدم أو رموز دخول إلى أي رسالة. اختُبر التوافق مع المبيعات القائمة فقط عند إعلان المرحلة الثالثة.
+- **المراجع المحلية.** تغطي نسخة `apps/erp-backend/contracts/openapi.v1.json` العمليات الـ76 في `contracts/openapi.erp.yaml` ضمن 84 عملية. تطابقت تعريفات ApiErrorEnvelopeDto وApiErrorBodyDto وApiErrorDetailDto وطلبَي التعديل. استُخدم `contracts/schemas/api-error-envelope.schema.json` لفحص message وdetails والحقول field وissue وtrace_id. المقارنة ليست شهادة بتكافؤ كل عقد أو كل خادم.
+
+##### E. نتائج التحقق
+
+| الفحص | النتيجة | التفاصيل |
+| --- | --- | --- |
+| مستهدف | ناجح | 210/210 في 16 ملفًا ثم 120/120 في 9 ملفات بعد تحسين النص البديل. المجموعتان متداخلتان ولا تضافان للعدد الكلي. |
+| Build | ناجح | `npm run build` يشمل tsc وVite. ظهر تحذير عن أجزاء تتجاوز 500 kB بعد التصغير وتنبيه توقيت الإضافات. |
+| Lint | ناجح | `npm run lint` بعد إصلاح تنسيق سطر في session-recovery. لا أخطاء أو تحذيرات ESLint. اجتاز Prettier فحص الملفات الـ143 المعدلة والجديدة من TS وTSX. |
+| Unit Tests | ناجح | 277/277 في 22 ملفًا يغلب عليها الاختبار المعزول. |
+| Integration Tests | ناجح | 738/738 في 69 ملفًا للواجهات والتكامل. إجمالي Vitest في الإعادة النهائية 1015/1015 في 91 ملفًا، بلا اختبارات متخطاة أو معلقة. |
+| E2E Tests | ناجح محليًا | 55/55 مرتين عبر Playwright وChromium وMSW. استغرقت الإعادة النهائية 3.1 دقائق على Vite محلي بمنفذ 5178 وعاملين ومهلة 75 ثانية. لم تُكتب بيانات في حافظة الجهاز. |
+| فحص بصري | ناجح ضمن العينة | فحص 404 بعرض 1280، والدخول و503 ورفض النسخ بعرض 360، وقياس عرض المستند واختبار Enter للنسخ. لم تُختبر متصفحات أو أجهزة فعلية أخرى. |
+| Contract Compliance | تحقق محلي | مقارنة OpenAPI ومخطط الخطأ ومصدر الباك إند وMSW. يوضح القسم F حدود الاختبار الحي. |
+| Architecture Compliance | ناجح للنطاق | مضيف واحد في التطبيق، استيراد Sonner في ملفين فقط، دون any أو تحويل غير آمن جديد. مكوّنات العرض المعنية ضمن 150 سطرًا، وملف استعادة المتصفح 149 سطرًا. ملف إعداد الراوتر القائم أطول من 150 سطرًا، ولم يُقسّم خارج النطاق. |
+| Regression Review | ناجح ضمن الاختبارات | تتبّع مستهلكي التنبيهات والنسخ والجلسة وأخطاء النماذج. اجتازت حالات الصلاحيات والفرع وبيئة التشغيل والتسوية والفواتير وإعادة التحميل وتوافق المبيعات. |
+| Git Diff Review | ناجح | إعادة فحص status وstat وdiff وdiff --cached وls-files --others وdiff --check. لا ملفات محذوفة أو staged ولا تغييرات خارج واجهة ERP. |
+
+استخدمت الإعادة النهائية `npm run test -- --maxWorkers=3 --testTimeout=15000 --reporter=json` مع تقرير مؤقت. التصنيف تقريبي بحسب الملف، فكل ملف يستخدم تجهيز MSW أو أدوات عرض React أو الراوتر التجريبي صُنّف ضمن الواجهات والتكامل، والباقي ضمن المعزولة. Vitest يجمع النوعين في تشغيل واحد. لم يتوفر مزوّد قياس التغطية محليًا، فلا توجد مقارنة رقمية لنسبة تغطية الأسطر. لم يُعطّل اختبار قائم أو يُخفّف تأكيد.
+
+في تشغيل متزامن مع المتصفح تعذّر على اختبار عدّاد المسودات العثور على رابط Open Draft Orders مرة واحدة. نجح ملف appRouter كاملًا بمفرده 31/31 ثم نجحت المجموعة كاملة دون تشغيل Chromium بالتوازي. لم يتغير هذا الاختبار ولم نرفع مهلة انتظاره. لا يكفي ذلك لإثبات سبب التذبذب.
+
+##### F. ملاحظات منفصلة
+
+- **Backend.** رفض المنفذان المحليان 5001 و5002 اتصال قراءة `GET /api/v1/canonical/capabilities` وقت المراجعة، لذلك لم يُشغّل `stage2-live-smoke.mjs`. لم يثبت عيب في الخدمة من تعذر الاتصال وحده.
+- **Contracts.** لم يُكتشف تضارب مانع في العقود المفحوصة. استخدمت الواجهة INTERNAL_SERVER_ERROR كما في العقد بدل الاسم التوضيحي INTERNAL_ERROR في §12.13.2. تقيّد §13 عرض المرجع بحالة HTTP من 500 إلى 599. حالة 429 اختبار عرض فقط دون إضافة كود API جديد.
+- **سابقة أو بيئية.** ضبط تاريخ ثلاثة سيناريوهات بيع قائم في فرق التنفيذ لأن الدفعة التجريبية تنتهي في 15 ديسمبر، واقتصر الضبط على ساعة الاختبار. رفضت المراجعة الآلية محاولات تشغيل بسبب اتصال Telemetry خارجي. نُفّذت الفحوص المعتمدة بعد تعطيله في عملية PowerShell، وحظر اتصالات Node الخارجية وتشغيل npm دون اتصال. ظهر تنبيه npm حول إعداد الوكيل المؤقت. لم تُحفظ إعدادات تشغيل في المشروع.
+- **المتابعة.** يقتصر المتبقي للتحقق الحي على إعادة اختبار السلوك أمام Cloud وBranchLocal عند توفرهما. يستحق تذبذب اختبار عداد المسودات المراقبة عند التشغيل المتوازي. لا تغيير في بقية الموجات أو مسؤولياتها.
+
+##### G. القرار
+
+**APPROVED WITH LIMITATIONS** — استوفت Wave 6 شروطها محليًا. يظل إثبات الاتصال الحي وقياس تغطية الأسطر خارج الأدلة المتاحة. لم يُجرَ Commit أو Push أو اتصال بـ GitHub.
+
 أكمل السجل بعد التنفيذ. استخدم «موجود ومختبر» مع دليل لما لم يحتج تعديلًا. علامة الإتمام تتطلب تغطية جميع البنود التابعة، بما فيها التفاصيل المطوية. لم يبدأ تنفيذ الكود ضمن مراجعة الخطة.
 
 | الموجة | الحالة | التعديلات أو دليل الاكتفاء بالموجود | Build | Lint | Test | المتبقي |
@@ -2281,7 +2610,7 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 | [3](#wave-3) · المزامنة ودقة المخزون والأداء | APPROVED WITH LIMITATIONS | 11 مكتملًا وبند جزئي بعد المراجعة، أُصلحت 12 مشكلة، Chromium 15/15 مع MSW | ناجح | ناجح | 918/918 | التحقق الحي للمشتريات بعد الدمج |
 | [4](#wave-4) · المسح بالباركود والمرتجعات وصلاحيات الفروع | APPROVED WITH LIMITATIONS | 17/17 محليًا بعد إصلاح 15 مشكلة، Chromium 21/21 مع MSW | ناجح | ناجح | 963/963 | التحقق الحي وتوقيت المؤسسة وإعادة فحص الرابط في Wave 7 |
 | [5](#wave-5) · الخط والهوية والمكوّنات المشتركة | APPROVED WITH LIMITATIONS | مراجعة 14/14 محليًا، 9 إصلاحات، Chromium 53/53 مع MSW و24 قياسًا | ناجح | ناجح | 983/983 | التحقق الحي على Cloud وBranchLocal |
-| [6](#wave-6) · الإشعارات والأخطاء والتعافي | لم تبدأ | — | — | — | — | — |
+| [6](#wave-6) · الإشعارات والأخطاء والتعافي | APPROVED WITH LIMITATIONS | مراجعة 15 ديسمبر 2026، 10/10 بنود و52/52 نقطة محليًا، 14 إصلاحًا، Chromium 55/55 مع MSW | ناجح | ناجح | 1015/1015 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | [7](#wave-7) · التنقل والصلاحيات وحالة الاتصال | لم تبدأ | — | — | — | — | — |
 | [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | لم تبدأ | — | — | — | — | — |
 | [9](#wave-9) · إلغاء الطلب والدفع والطباعة | لم تبدأ | — | — | — | — | — |

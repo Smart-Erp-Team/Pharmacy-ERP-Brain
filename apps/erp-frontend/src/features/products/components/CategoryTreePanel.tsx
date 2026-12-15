@@ -1,5 +1,5 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { FolderTree, Plus } from 'lucide-react';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -15,6 +15,7 @@ export interface CategoryTreePanelProps {
   canWriteCatalog: boolean;
   isLoading: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   onRetry: () => void;
   onSelectCategory: (categoryId: string) => void;
   onAddCategory: () => void;
@@ -28,6 +29,7 @@ export function CategoryTreePanel({
   canWriteCatalog,
   isLoading,
   errorMessage,
+  supportRef,
   onRetry,
   onSelectCategory,
   onAddCategory,
@@ -54,14 +56,11 @@ export function CategoryTreePanel({
 
       {errorMessage ? (
         <div className="p-4">
-          <Alert variant="danger" title="Could not load categories">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <span>{errorMessage}</span>
-              <Button variant="secondary" onClick={onRetry}>
-                Retry
-              </Button>
-            </div>
-          </Alert>
+          <ErrorAlert
+            title="Could not load categories"
+            error={{ message: errorMessage, supportRef: supportRef }}
+            onRetry={onRetry}
+          />
         </div>
       ) : isLoading ? (
         <div

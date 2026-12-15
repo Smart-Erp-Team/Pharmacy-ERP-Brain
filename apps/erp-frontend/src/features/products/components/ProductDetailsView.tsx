@@ -1,3 +1,7 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
@@ -8,7 +12,6 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import { Tabs } from '../../../components/ui/Tabs';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 import { useAuth } from '../../../hooks/useAuth';
-import { ApiClientError } from '../../../lib/api/client';
 import type { Product, ProductCategory } from '../../../types/api';
 import { useProductQuery } from '../hooks/useCatalogQueries';
 import { BranchReorderTab } from './BranchReorderTab';
@@ -24,13 +27,6 @@ export interface ProductDetailsViewProps {
   onBack: () => void;
   onEditProduct?: (product: Product) => void;
 }
-
-const formatErr = (e: unknown) =>
-  e instanceof ApiClientError
-    ? e.trace_id
-      ? `${e.message} (Trace: ${e.trace_id})`
-      : e.message
-    : 'Unable to load product details.';
 
 export function ProductDetailsView({
   productId,
@@ -65,9 +61,18 @@ export function ProductDetailsView({
     ? categories.find((c) => c.category_id === product.category_id)
     : undefined;
   const errorAlert = (variant: 'danger' | 'warning', title: string) => (
-    <Alert variant={variant} title={title}>
+    <Alert
+      variant={variant}
+      title={title}
+      supportRef={getServerSupportTraceId(query.error)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>{formatErr(query.error)}</span>
+        <span>
+          {formatApiErrorMessage(
+            query.error,
+            'Unable to load product details.'
+          )}
+        </span>
         <Button
           variant="secondary"
           isLoading={query.isFetching}

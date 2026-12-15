@@ -68,6 +68,7 @@ export function BranchesPage() {
           isLoading={branchesQuery.isLoading}
           isUpdating={state.isUpdating}
           errorMessage={state.queryErrorMessage}
+          supportRef={state.querySupportRef}
           togglingBranchId={state.togglingBranchId}
           hasActiveFilters={
             state.searchTerm.trim().length > 0 ||
@@ -115,11 +116,17 @@ export function BranchesPage() {
       />
 
       <EnrollmentTokenModal
-        open={isCloudAdmin && tokenModalState.open}
+        open={
+          isCloudAdmin &&
+          tokenModalState.open &&
+          !!tokenModalState.branch &&
+          state.canIssueEnrollmentToken(tokenModalState.branch.branch_id)
+        }
         branch={tokenModalState.branch}
         tokenData={tokenModalState.tokenData}
         isLoading={state.isGeneratingToken}
         errorMessage={tokenModalState.errorMessage}
+        supportRef={tokenModalState.supportRef}
         onRetry={() => {
           if (tokenModalState.branch) {
             void state.requestEnrollmentToken(tokenModalState.branch);

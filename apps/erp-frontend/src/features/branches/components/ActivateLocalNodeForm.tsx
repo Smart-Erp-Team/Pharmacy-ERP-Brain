@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Globe, KeyRound, RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -53,9 +53,7 @@ export function ActivateLocalNodeForm({
   const isBusy = isSubmitting || isActivating;
 
   const submitActivation = async (values: ActivateLocalNodeFormValues) => {
-    if (isActivating || submitting.current) {
-      return;
-    }
+    if (isActivating || submitting.current) return;
 
     submitting.current = true;
     setServerError(null);
@@ -87,7 +85,11 @@ export function ActivateLocalNodeForm({
       </Alert>
 
       {serverError ? (
-        <Alert variant="danger" title={serverError.title}>
+        <Alert
+          variant="danger"
+          title={serverError.title}
+          supportRef={serverError.supportRef}
+        >
           <p>{serverError.message}</p>
           {serverError.isRetryable ? (
             <div className="mt-2">

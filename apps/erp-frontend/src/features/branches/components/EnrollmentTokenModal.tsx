@@ -14,6 +14,7 @@ export interface EnrollmentTokenModalProps {
   tokenData: EnrollmentToken | null;
   isLoading: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   onRetry: () => void;
   onClose: () => void;
 }
@@ -79,6 +80,7 @@ export function EnrollmentTokenModal({
   tokenData,
   isLoading,
   errorMessage,
+  supportRef,
   onRetry,
   onClose,
 }: EnrollmentTokenModalProps) {
@@ -111,7 +113,11 @@ export function EnrollmentTokenModal({
             <Skeleton className="h-16 w-full" />
           </div>
         ) : errorMessage ? (
-          <Alert variant="danger" title="Could not generate enrollment token">
+          <Alert
+            supportRef={supportRef}
+            variant="danger"
+            title="Could not generate enrollment token"
+          >
             {errorMessage}
           </Alert>
         ) : tokenData ? (

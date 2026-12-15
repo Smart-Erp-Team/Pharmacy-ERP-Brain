@@ -1,7 +1,11 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useEffect, useId, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { Branch } from '../../../features/branches';
 import type { Employee } from '../../../features/employees';
 import { useCreateUserMutation } from '../hooks/useUsers';
@@ -41,13 +45,12 @@ export function CreateUserFormModal({
 }: CreateUserFormModalProps) {
   const formId = useId();
   const createMutation = useCreateUserMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<CreateUserFormValues>({
     resolver: zodResolver(createUserFormSchema),
     mode: 'onTouched',
     defaultValues: DEFAULT_CREATE_USER_FORM_VALUES,
   });
-
   const [employeeId, role, branchScope, branchIds] = useWatch({
     control: form.control,
     name: ['employee_id', 'role', 'branch_scope', 'branch_ids'],
@@ -89,10 +92,7 @@ export function CreateUserFormModal({
       onClose();
     } catch (error) {
       const formError = applyCreateUserFormApiError(error, form.setError);
-      if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
-      }
+      setSubmitError(errorFeedback(error, formError));
     }
   });
 

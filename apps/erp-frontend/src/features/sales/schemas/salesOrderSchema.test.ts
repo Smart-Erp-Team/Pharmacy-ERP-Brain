@@ -328,7 +328,7 @@ describe('salesOrderErrorMapper', () => {
       409
     );
     expect(applySalesOrderLinesApiError(conflictErr, setLinesError)).toContain(
-      'Cannot replace lines on a COMPLETED sales order. (Trace: trace-409)'
+      'Cannot replace lines on a COMPLETED sales order.'
     );
 
     const setCancelError = vi.fn<UseFormSetError<CancelSalesOrderFormValues>>();
@@ -360,7 +360,7 @@ describe('salesOrderErrorMapper', () => {
     );
     expect(forbidden).toEqual({
       title: 'Branch access restricted',
-      message: 'Not allowed for branch. (Trace: trace-403)',
+      message: 'Not allowed for branch.',
       retryable: false,
     });
 
@@ -376,7 +376,7 @@ describe('salesOrderErrorMapper', () => {
     );
     expect(notFound).toEqual({
       title: 'Sales order not found',
-      message: 'Sales order was not found. (Trace: trace-404)',
+      message: 'Sales order was not found.',
       retryable: false,
     });
   });

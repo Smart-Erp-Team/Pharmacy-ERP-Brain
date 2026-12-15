@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
@@ -102,8 +106,7 @@ export function canShowSettleRefundAction(
 
 /**
  * Maps backend `422` field errors (`field: 'note'`) onto RHF via `setError`,
- * and formats `409 INVALID_STATE_TRANSITION` or unexpected errors (including
- * `trace_id`) for the top-level modal Alert.
+ * and formats `409 INVALID_STATE_TRANSITION` or unexpected errors for the top-level modal Alert.
  */
 export function applySettleRefundApiError(
   error: unknown,
@@ -119,7 +122,7 @@ export function applySettleRefundApiError(
 
   for (const detail of error.details) {
     const trimmedField = detail.field?.trim() ?? '';
-    const trimmedIssue = detail.issue.trim();
+    const trimmedIssue = formatApiErrorText(detail.issue);
     if (trimmedField === 'note') {
       setError('note', { type: 'server', message: trimmedIssue });
       mappedFieldError = true;
@@ -141,13 +144,16 @@ export function applySettleRefundApiError(
     return null;
   }
 
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
+  const message = formatApiErrorMessage(
+    error,
+    'The request failed. Please try again.'
+  );
   if (unmappedIssues.length > 0) {
     const joined = unmappedIssues.join(' ');
-    if (error.message && !joined.includes(error.message)) {
-      return `${error.message} ${joined}${traceSuffix}`;
+    if (!joined.includes(message)) {
+      return `${message} ${joined}`;
     }
-    return `${joined}${traceSuffix}`;
+    return joined;
   }
-  return `${error.message}${traceSuffix}`;
+  return message;
 }

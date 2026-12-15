@@ -1,3 +1,5 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
@@ -5,7 +7,6 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { getReturnStatusBadgeVariant } from '../components/returns/returnDisplay';
@@ -101,22 +102,17 @@ export function SalesReturnDetailPage({
           <Skeleton className="h-32 w-full" />
         </div>
       ) : returnQuery.isError || !detail ? (
-        <Alert variant="danger" title="Could not load sales return">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {formatSalesReturnQueryError(
-                returnQuery.error,
-                'Unable to load sales return details.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              onClick={() => void returnQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load sales return"
+          error={{
+            message: formatSalesReturnQueryError(
+              returnQuery.error,
+              'Unable to load sales return details.'
+            ),
+            supportRef: getServerSupportTraceId(returnQuery.error),
+          }}
+          onRetry={() => void returnQuery.refetch()}
+        />
       ) : (
         <>
           <SalesReturnHeaderCard
