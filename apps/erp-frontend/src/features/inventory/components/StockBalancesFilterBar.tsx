@@ -31,6 +31,9 @@ export function StockBalancesFilterBar({
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
       <Input
+        clearable
+        data-primary-search="true"
+        onClear={() => onSearchChange('')}
         label="Search products"
         placeholder="Name, SKU, generic, brand, barcode, or batch"
         leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}

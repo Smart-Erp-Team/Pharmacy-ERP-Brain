@@ -1,22 +1,29 @@
-import { useEffect, useState } from 'react';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
+import { useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban } from 'lucide-react';
-import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
-import { Alert } from '../../../../components/ui/Alert';
+import { useForm, useWatch } from 'react-hook-form';
+import { toast } from '../../../../lib/toast';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Button } from '../../../../components/ui/Button';
 import { Modal } from '../../../../components/ui/Modal';
+import { Select } from '../../../../components/ui/Select';
 import { Textarea } from '../../../../components/ui/Textarea';
 import { useCancelSalesOrderMutation } from '../../hooks/useSalesOrders';
 import { applyCancelOrderApiError } from '../../schemas/salesOrderErrorMapper';
 import {
+  CANCEL_ORDER_REASON_OPTIONS,
+  CANCEL_ORDER_REASON_OTHER,
+  CANCEL_REASON_MAX_LENGTH,
   cancelSalesOrderFormSchema,
   toCancelSalesOrderPayload,
   type CancelSalesOrderFormValues,
 } from '../../schemas/salesOrderSchema';
 
 export interface CancelOrderModalProps {
-  open: boolean;
   orderId: string;
   orderNo: string;
   branchId: string;
@@ -24,43 +31,35 @@ export interface CancelOrderModalProps {
 }
 
 export function CancelOrderModal({
-  open,
   orderId,
   orderNo,
   branchId,
   onClose,
 }: CancelOrderModalProps) {
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
+  const submitting = useRef(false);
   const cancelMutation = useCancelSalesOrderMutation();
-
   const {
     register,
     handleSubmit,
     setError,
-    reset,
+    control,
     formState: { errors, isSubmitting },
   } = useForm<CancelSalesOrderFormValues>({
     resolver: zodResolver(cancelSalesOrderFormSchema),
-    defaultValues: { reason: '' },
+    defaultValues: { reason_choice: '', custom_reason: '' },
     mode: 'onTouched',
   });
 
-  useEffect(() => {
-    if (!open) {
-      reset({ reason: '' });
-    }
-  }, [open, reset]);
-
-  const handleDismiss = () => {
-    if (isSubmitting || cancelMutation.isPending) {
-      return;
-    }
-    setSubmitError(null);
-    reset({ reason: '' });
-    onClose();
-  };
-
+  const [choice, customReason] = useWatch({
+    control,
+    name: ['reason_choice', 'custom_reason'],
+  });
+  const custom = choice === CANCEL_ORDER_REASON_OTHER;
+  const busy = isSubmitting || cancelMutation.isPending;
   const onSubmit = async (values: CancelSalesOrderFormValues) => {
+    if (submitting.current) return;
+    submitting.current = true;
     setSubmitError(null);
     try {
       await cancelMutation.mutateAsync({
@@ -69,35 +68,34 @@ export function CancelOrderModal({
         payload: toCancelSalesOrderPayload(values),
       });
       toast.success(`Draft order ${orderNo} cancelled.`);
-      reset({ reason: '' });
       onClose();
     } catch (error: unknown) {
-      setSubmitError(applyCancelOrderApiError(error, setError));
+      submitting.current = false;
+      setSubmitError(
+        errorFeedback(error, applyCancelOrderApiError(error, setError, custom))
+      );
     }
   };
 
   return (
     <Modal
-      open={open}
-      onClose={handleDismiss}
+      size="sm"
+      open
+      closeDisabled={busy}
+      onClose={onClose}
       eyebrow="Cancel Draft Order"
       title={`Cancel ${orderNo}?`}
       icon={<Ban className="text-danger h-5 w-5" aria-hidden="true" />}
       footer={
         <>
-          <Button
-            variant="secondary"
-            disabled={isSubmitting || cancelMutation.isPending}
-            onClick={handleDismiss}
-          >
+          <Button variant="secondary" disabled={busy} onClick={onClose}>
             Keep Draft
           </Button>
           <Button
             type="submit"
             form="cancel-sales-order-form"
             variant="danger"
-            isLoading={isSubmitting || cancelMutation.isPending}
-            disabled={isSubmitting || cancelMutation.isPending}
+            isLoading={busy}
           >
             Confirm Cancellation
           </Button>
@@ -106,7 +104,7 @@ export function CancelOrderModal({
     >
       <form
         id="cancel-sales-order-form"
-        onSubmit={handleSubmit(onSubmit)}
+        onSubmit={(event) => void handleSubmit(onSubmit)(event)}
         noValidate
         className="flex flex-col gap-4"
       >
@@ -115,19 +113,36 @@ export function CancelOrderModal({
           deducted or reserved.
         </p>
 
-        {submitError ? (
-          <Alert variant="danger" title="Cancellation failed">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Cancellation failed" error={submitError} />
 
-        <Textarea
+        <Select
           label="Cancellation reason (optional)"
-          placeholder="e.g. Customer changed mind or duplicate draft..."
-          hint="Maximum 500 characters."
-          error={errors.reason?.message}
-          {...register('reason')}
+          options={CANCEL_ORDER_REASON_OPTIONS}
+          disabled={busy}
+          error={errors.reason_choice?.message}
+          {...register('reason_choice', {
+            onChange: () => setSubmitError(null),
+          })}
         />
+        {custom && (
+          <div className="flex flex-col gap-1">
+            <Textarea
+              label="Specify cancellation reason"
+              placeholder="Describe why this draft order is being cancelled..."
+              maxLength={CANCEL_REASON_MAX_LENGTH}
+              required
+              disabled={busy}
+              error={errors.custom_reason?.message}
+              {...register('custom_reason')}
+            />
+            <span
+              className="text-caption text-text-muted text-right tabular-nums"
+              aria-live="polite"
+            >
+              {customReason.length}/{CANCEL_REASON_MAX_LENGTH}
+            </span>
+          </div>
+        )}
       </form>
     </Modal>
   );

@@ -1,11 +1,9 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { useSalesAccess } from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { useAuth } from '../../../hooks/useAuth';
-import {
-  canReadSales,
-  canWriteSalesOrders,
-} from '../../../lib/auth/permissions';
+import { canWriteSalesOrders } from '../../../lib/auth/permissions';
 import { useAllBranchesQuery } from '../../branches';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
@@ -24,9 +22,15 @@ export function SalesOrderDetailPage({
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes } = useAuth();
+  const {
+    currentUser,
+    runtime,
+    scopes,
+    canRead,
+    canAccessBranch,
+    initialBranch,
+  } = useSalesAccess();
 
-  const canRead = canReadSales(scopes);
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const orderQuery = useSalesOrderQuery(id, { enabled: canRead });
   const branchesQuery = useAllBranchesQuery(
@@ -34,7 +38,10 @@ export function SalesOrderDetailPage({
     { enabled: canRead }
   );
 
-  if (!canRead) {
+  if (
+    !canRead ||
+    (orderQuery.data && !canAccessBranch(orderQuery.data.branch_id))
+  ) {
     return <OrderDetailStateView mode="denied" ordersPath={ordersPath} />;
   }
   if (!id) {
@@ -62,14 +69,15 @@ export function SalesOrderDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales Orders"
+        eyebrow="Sales & POS"
         title={order.order_no}
+        copyLabel="order number"
         status={<OrderStatusBadge status={order.order_status} />}
         description={`Channel: ${order.channel} · Currency: ${order.currency_code}`}
         actions={
           <Link
             to={ordersPath}
-            className="border-border-strong bg-surface text-text hover:bg-background text-body inline-flex min-h-9 items-center gap-2 rounded-sm border px-3.5 font-semibold"
+            className={buttonVariants({ variant: 'secondary' })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to Sales Orders
@@ -78,11 +86,17 @@ export function SalesOrderDetailPage({
       />
 
       <OrderCheckoutWorkspace
-        key={order.sales_order_id}
+        key={[
+          currentUser?.user_id,
+          runtime,
+          initialBranch,
+          canWrite,
+          order.sales_order_id,
+        ].join(':')}
         order={order}
         branchLabel={branchLabel}
         runtime={runtime}
-        canWrite={canWrite}
+        canWrite={canWrite && order.branch_id === initialBranch}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onRefetchOrder={() => void orderQuery.refetch()}
       />

@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
@@ -13,14 +14,7 @@ export interface BranchEnrollmentPageProps {
   loginPath?: string;
 }
 
-const PRIMARY_LINK_CLASS =
-  'bg-primary text-body-sm hover:bg-primary-hover focus-visible:ring-primary/30 inline-flex h-10 w-full items-center justify-center rounded-md px-4 font-semibold text-white transition-colors focus-visible:ring-2 focus-visible:outline-none';
-
-/**
- * Branch device enrollment (`POST /api/v1/branch-enrollment`, Cloud runtime).
- * Usable unauthenticated or on `Cloud`; warns and disables submission when
- * an authenticated session is running on `BranchLocal`.
- */
+/** Enrollment is public on Cloud and disabled on authenticated branch terminals. */
 export function BranchEnrollmentPage({
   homePath,
   loginPath,
@@ -106,7 +100,13 @@ export function BranchEnrollmentPage({
                 </dl>
                 <div className="flex flex-col gap-2">
                   {navLink ? (
-                    <Link to={navLink.to} className={PRIMARY_LINK_CLASS}>
+                    <Link
+                      to={navLink.to}
+                      className={buttonVariants({
+                        variant: 'primary',
+                        fullWidth: true,
+                      })}
+                    >
                       {'enrolledLabel' in navLink
                         ? navLink.enrolledLabel
                         : navLink.label}

@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import { isAxiosError } from 'axios';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
@@ -87,15 +91,16 @@ export function applyChangePasswordServerErrors(
       }
       const targetField = mapChangePasswordField(detail.field);
       if (targetField) {
-        setError(targetField, { type: 'server', message: detail.issue });
+        setError(targetField, {
+          type: 'server',
+          message: formatApiErrorText(detail.issue),
+        });
         mappedFieldError = true;
       }
     }
 
     if (!mappedFieldError || isTopLevelBannerError(error)) {
-      return error.trace_id
-        ? `${error.message} (Ref: ${error.trace_id})`
-        : error.message;
+      return formatApiErrorMessage(error, 'Unable to update password.');
     }
 
     return null;

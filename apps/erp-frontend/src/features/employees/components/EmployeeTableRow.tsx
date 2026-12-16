@@ -52,6 +52,8 @@ export function EmployeeTableRow({
           </Badge>
           {canWrite ? (
             <Toggle
+              hideLabel
+              size="sm"
               label={`Toggle status for ${employee.full_name}`}
               checked={employee.is_active}
               disabled={isToggling}
@@ -62,13 +64,16 @@ export function EmployeeTableRow({
       </TableCell>
       {canWrite ? (
         <TableCell>
-          <Button
-            variant="secondary"
-            onClick={() => onEdit(employee)}
-            leadingIcon={<Pencil className="h-3.5 w-3.5" />}
-          >
-            Edit
-          </Button>
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => onEdit(employee)}
+              leadingIcon={<Pencil className="h-3.5 w-3.5" />}
+            >
+              Edit
+            </Button>
+          </div>
         </TableCell>
       ) : null}
     </TableRow>

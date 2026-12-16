@@ -80,6 +80,10 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
           Update your credentials before trying again.
         </p>
       ) : null}
+      <p className="text-caption text-text-muted text-center leading-relaxed">
+        Forgot your password? Contact your pharmacy administrator to reset your
+        account.
+      </p>
     </form>
   );
 }

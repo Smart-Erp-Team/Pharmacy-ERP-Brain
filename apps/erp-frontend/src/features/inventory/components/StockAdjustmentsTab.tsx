@@ -1,3 +1,4 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -10,28 +11,18 @@ import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
-
 export interface StockAdjustmentsTabProps {
   branchId: string;
   initialReversalTxn?: InventoryTxn | null;
   onClearReversal?: () => void;
 }
 
-export function StockAdjustmentsTab({
-  branchId,
-  initialReversalTxn = null,
-  onClearReversal,
-}: StockAdjustmentsTabProps) {
-  const form = useAdjustmentForm({
-    branchId,
-    initialReversalTxn,
-    onClearReversal,
-  });
-
+export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
+  const form = useAdjustmentForm(props);
   if (form.canAccessTab && form.runtime !== 'BranchLocal') {
     return <CloudAdjustmentsBanner />;
   }
-  if (!form.canAccessTab || !branchId.trim()) {
+  if (!form.canAccessTab || !props.branchId.trim()) {
     return (
       <Card>
         <CardHeader title="Stock Adjustments & Opening Balance" />
@@ -61,16 +52,25 @@ export function StockAdjustmentsTab({
       <Card>
         <CardHeader
           title="Stock Adjustments & Opening Balance"
-          description="Post atomic opening balances, stock adjustments, or reversals of posted ledger transactions."
+          description="Post atomic opening balances, stock adjustments, or reversals of eligible manual entries."
         />
         <div className="p-4">
           {form.hasLookupsError ? (
-            <Alert variant="danger" title="Could not load adjustment options">
+            <Alert
+              variant="danger"
+              supportRef={form.lookupSupportRef}
+              title="Could not load adjustment options"
+            >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{form.lookupsErrorMessage}</span>
                 <Button variant="secondary" onClick={form.retryLookups}>
                   Retry
                 </Button>
+                {form.backToAdjustments && (
+                  <Button variant="secondary" onClick={form.backToAdjustments}>
+                    Back to adjustments
+                  </Button>
+                )}
               </div>
             </Alert>
           ) : form.isLoadingLookups ? (
@@ -89,11 +89,10 @@ export function StockAdjustmentsTab({
               className="flex flex-col gap-4"
               noValidate
             >
-              {form.submitError ? (
-                <Alert variant="danger" title="Adjustment submission failed">
-                  {form.submitError}
-                </Alert>
-              ) : null}
+              <ErrorAlert
+                title="Adjustment submission failed"
+                error={form.submitError}
+              />
               <AdjustmentFormHeader {...form.headerProps} />
               {form.transactionType !== 'REVERSAL' ? (
                 <>

@@ -1,11 +1,18 @@
+import { isPlainRecord } from '../../../lib/api/normalizers';
+import { useLocation, useSearchParams } from 'react-router-dom';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useId, useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
@@ -33,6 +40,7 @@ import {
   DEFAULT_CREATE_PRODUCT_FORM_VALUES,
   editProductFormSchema,
   productDtoToEditFormValues,
+  readProductLink,
   toCreateProductPayload,
   toProductPatchPayload,
   type CreateProductFormValues,
@@ -50,19 +58,6 @@ import {
 } from './useCatalogQueries';
 
 export const PRODUCTS_PAGE_SIZE = DEFAULT_PAGE_SIZE;
-
-export function formatBaseUomSalePrice(
-  price: number | null | undefined
-): string | null {
-  if (typeof price !== 'number' || !Number.isFinite(price)) {
-    return null;
-  }
-  const [whole = '0', frac = ''] = price
-    .toFixed(4)
-    .replace(/0+$/, '')
-    .split('.');
-  return `EGP ${whole}.${frac.padEnd(2, '0')}`;
-}
 
 export const EDIT_PRODUCT_TEXT_FIELDS = [
   {
@@ -136,7 +131,13 @@ export function useProductsPageState(
   options: UseProductsPageStateOptions = {}
 ) {
   const pageSize = options.pageSize ?? PRODUCTS_PAGE_SIZE;
-  const { hasAnyRole, can, runtime } = useAuth();
+  const { hasAnyRole, can, runtime, currentUser, activeNode } = useAuth();
+  const scope = JSON.stringify([
+    activeNode,
+    runtime,
+    currentUser?.organization_id,
+    currentUser?.user_id,
+  ]);
 
   const canWriteCatalog =
     hasAnyRole(['Admin', 'Pharmacist']) &&
@@ -144,19 +145,61 @@ export function useProductsPageState(
     runtime === 'Cloud';
   const isBranchLocal = runtime === 'BranchLocal';
 
-  const [selectedProductId, setSelectedProductId] = useState<string | null>(
-    null
+  const [params, setParams] = useSearchParams();
+  const selectedProductId = readProductLink(params);
+  function setSelectedProductId(id: string | null) {
+    const next = new URLSearchParams(params);
+    if (id === null) next.delete('productId');
+    else next.set('productId', id);
+    setParams(next, {
+      replace: id === null,
+      state:
+        id === null
+          ? null
+          : {
+              catalog: {
+                scope,
+                searchTerm,
+                selectedCategoryId,
+                includeInactive,
+                page: effectivePage,
+              },
+            },
+    });
+  }
+  // Restore the list after reloading a detail entry without putting search terms in shared links.
+  const entry: unknown = useLocation().state;
+  const catalog =
+    selectedProductId &&
+    currentUser &&
+    isPlainRecord(entry) &&
+    isPlainRecord(entry.catalog) &&
+    entry.catalog.scope === scope
+      ? entry.catalog
+      : undefined;
+  const [searchTerm, setSearchTerm] = useState(
+    typeof catalog?.searchTerm === 'string' ? catalog.searchTerm : ''
   );
-  const [searchTerm, setSearchTerm] = useState('');
-  const [selectedCategoryId, setSelectedCategoryId] = useState('');
-  const [includeInactive, setIncludeInactive] = useState(false);
+  const [selectedCategoryId, setSelectedCategoryId] = useState(
+    typeof catalog?.selectedCategoryId === 'string'
+      ? catalog.selectedCategoryId
+      : ''
+  );
+  const [includeInactive, setIncludeInactive] = useState(
+    catalog?.includeInactive === true
+  );
 
   const normalizedSearch = searchTerm.trim();
   const debouncedSearch = useDebouncedValue(normalizedSearch);
   const scopeKey = `${debouncedSearch}|${selectedCategoryId}|${String(includeInactive)}`;
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: scopeKey,
-    page: DEFAULT_PAGE,
+    page:
+      typeof catalog?.page === 'number' &&
+      Number.isSafeInteger(catalog.page) &&
+      catalog.page > 0
+        ? catalog.page
+        : DEFAULT_PAGE,
   });
   const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
 
@@ -177,17 +220,35 @@ export function useProductsPageState(
   const [togglingProductIds, setTogglingProductIds] = useState<string[]>([]);
   const togglingIdsRef = useRef<Set<string>>(new Set());
 
-  const categoriesQuery = useAllProductCategoriesQuery({
-    include_inactive: true,
-  });
+  // Browser navigation can change the active product without unmounting this page.
+  const modalScope = JSON.stringify([
+    scope,
+    selectedProductId,
+    canWriteCatalog,
+  ]);
+  const [lastModalScope, setLastModalScope] = useState(modalScope);
+  if (lastModalScope !== modalScope) {
+    setLastModalScope(modalScope);
+    if (productModalState.mode)
+      setProductModalState({ mode: null, product: null });
+    if (categoryModalState.open)
+      setCategoryModalState({ open: false, category: null });
+  }
+  const categoriesQuery = useAllProductCategoriesQuery(
+    { include_inactive: true },
+    { enabled: selectedProductId !== '' }
+  );
 
-  const productsQuery = useProductsQuery({
-    page: effectivePage,
-    page_size: pageSize,
-    search: debouncedSearch || undefined,
-    category_id: selectedCategoryId || undefined,
-    include_inactive: includeInactive,
-  });
+  const productsQuery = useProductsQuery(
+    {
+      page: effectivePage,
+      page_size: pageSize,
+      search: debouncedSearch || undefined,
+      category_id: selectedCategoryId || undefined,
+      include_inactive: includeInactive,
+    },
+    { enabled: selectedProductId === null }
+  );
   const isProductsUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
 
   const patchProductMutation = usePatchProductMutation();
@@ -335,13 +396,11 @@ export function useProductsPageState(
         `${product.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error) {
-      const message =
-        error instanceof ApiClientError
-          ? error.trace_id
-            ? `${error.message} (Trace: ${error.trace_id})`
-            : error.message
-          : 'Unable to update product status.';
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to update product status.'
+      );
+      toast.error(message, { supportRef: getServerSupportTraceId(error) });
     } finally {
       togglingIdsRef.current.delete(product.product_id);
       setTogglingProductIds((prev) =>
@@ -486,7 +545,7 @@ export function useCategoryForm({
   const createMutation = useCreateCategoryMutation();
   const patchMutation = usePatchCategoryMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const schema = useMemo(
     () => createCategoryFormSchema(category?.category_id ?? null, categories),
@@ -548,8 +607,7 @@ export function useCategoryForm({
     } catch (error) {
       const formError = applyCategoryFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
@@ -573,7 +631,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
   const formId = useId();
   const createMutation = useCreateProductMutation();
   const isPending = createMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const {
     register,
@@ -681,8 +739,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
         includeStrip: values.sold_in_sub_units && values.include_strip,
       });
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
@@ -713,7 +770,7 @@ export function useEditProductForm({
   const formId = useId();
   const patchMutation = usePatchProductMutation();
   const isPending = patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   const {
     register,
@@ -744,8 +801,7 @@ export function useEditProductForm({
     } catch (error) {
       const formError = applyEditProductFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });

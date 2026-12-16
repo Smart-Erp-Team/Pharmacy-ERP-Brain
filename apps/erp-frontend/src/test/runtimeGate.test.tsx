@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { cleanup, render, screen } from '@testing-library/react';
 import { RuntimeGate } from '../routes/RuntimeGate';
 import { useAuthStore } from '../stores/authStore';
@@ -71,12 +72,19 @@ describe('RuntimeGate', () => {
     });
 
     render(
-      <RuntimeGate allowedRuntimes={['Cloud']}>
-        <div>Cloud Only Area</div>
-      </RuntimeGate>
+      <MemoryRouter>
+        <RuntimeGate allowedRuntimes={['Cloud']}>
+          <div>Cloud Only Area</div>
+        </RuntimeGate>
+      </MemoryRouter>
     );
 
     expect(screen.queryByText('Cloud Only Area')).toBeNull();
     expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+    expect(
+      screen
+        .getByRole('link', { name: 'Back to overview' })
+        .getAttribute('href')
+    ).toBe('/');
   });
 });

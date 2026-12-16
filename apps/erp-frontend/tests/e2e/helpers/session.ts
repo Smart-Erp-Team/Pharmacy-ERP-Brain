@@ -56,7 +56,7 @@ export async function submitLoginForm(
   const creds = getMockCredentials(overrides);
   await page.getByLabel('Organization code').fill(creds.organizationCode);
   await page.getByLabel('Username').fill(creds.username);
-  await page.getByLabel('Password').fill(creds.password);
+  await page.getByLabel('Password', { exact: true }).fill(creds.password);
   await page.getByRole('button', { name: /sign in/i }).click();
 }
 

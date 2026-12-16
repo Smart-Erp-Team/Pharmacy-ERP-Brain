@@ -19,7 +19,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { handlers, resetMockAuth } from '../../../mocks/handlers';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { useAuthStore } from '../../../stores/authStore';
@@ -130,6 +130,33 @@ describe('LoginForm', () => {
     expect(onSuccess).not.toHaveBeenCalled();
   });
 
+  it('shows a copyable server error even if the response names a login field', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Login temporarily unavailable.',
+              details: [{ field: 'username', issue: 'Lookup failed.' }],
+              trace_id: 'login-503',
+            },
+          },
+          { status: 503 }
+        )
+      )
+    );
+    renderWithProviders(<LoginForm onSuccess={vi.fn()} />);
+    await fillCredentials(user);
+    await user.click(getFormControls().submitButton);
+    expect(
+      await screen.findByText('Login temporarily unavailable.')
+    ).toBeDefined();
+    expect(screen.getByText('Support ref: login-503')).toBeDefined();
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+  });
+
   it('maps server field errors onto the matching inputs', async () => {
     const user = userEvent.setup();
     server.use(
@@ -139,7 +166,12 @@ describe('LoginForm', () => {
             error: {
               code: 'VALIDATION_ERROR',
               message: 'Validation failed',
-              details: [{ field: 'username', issue: 'Unknown username' }],
+              details: [
+                {
+                  field: 'username',
+                  issue: 'Unknown username (Ref: trace-login-validation-001)',
+                },
+              ],
               trace_id: 'trace-login-validation-001',
             },
           },

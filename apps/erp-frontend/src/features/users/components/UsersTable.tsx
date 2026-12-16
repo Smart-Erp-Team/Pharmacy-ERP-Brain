@@ -1,5 +1,4 @@
-import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
@@ -30,6 +29,7 @@ export interface UsersTableProps {
   isLoading: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   togglingUserIds: readonly string[];
   hasActiveFilters: boolean;
   onRetry: () => void;
@@ -62,7 +62,9 @@ export function UsersTable(props: UsersTableProps) {
     <TableHeader>
       <TableRow>
         {visibleColumns.map((col) => (
-          <TableHead key={col.label}>{col.label}</TableHead>
+          <TableHead alignRight={col.label === 'Actions'} key={col.label}>
+            {col.label}
+          </TableHead>
         ))}
       </TableRow>
     </TableHeader>
@@ -71,14 +73,11 @@ export function UsersTable(props: UsersTableProps) {
   if (errorMessage) {
     return (
       <div className="p-6">
-        <Alert variant="danger" title="Could not load user accounts">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={props.onRetry}>
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load user accounts"
+          error={{ message: errorMessage, supportRef: props.supportRef }}
+          onRetry={props.onRetry}
+        />
       </div>
     );
   }
@@ -89,7 +88,7 @@ export function UsersTable(props: UsersTableProps) {
     }
     return (
       <div role="status" aria-busy="true" aria-label="Loading user accounts">
-        <Table>
+        <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -117,7 +116,7 @@ export function UsersTable(props: UsersTableProps) {
           onAddUser={props.onAddUser}
         />
       ) : (
-        <Table>
+        <Table className="max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {users.map((user) => (

@@ -1,3 +1,4 @@
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import type { FormEventHandler } from 'react';
 import type {
   FieldArrayWithId,
@@ -19,7 +20,7 @@ export interface PosCartFormCardProps {
   watchedLines: readonly SalesOrderLineFormValues[];
   errors: FieldErrors<SalesOrderLinesFormValues>;
   register: UseFormRegister<SalesOrderLinesFormValues>;
-  submitError: string | null;
+  submitError: ErrorFeedback | null;
   lineCount: number;
   estimatedSubtotal: number | null;
   pending: boolean;

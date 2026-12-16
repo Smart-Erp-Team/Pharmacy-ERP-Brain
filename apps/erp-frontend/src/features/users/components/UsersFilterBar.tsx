@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
@@ -19,6 +20,8 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export interface UsersFilterBarProps {
+  hasActiveFilters: boolean;
+  onResetFilters: () => void;
   searchTerm: string;
   branchFilter: string;
   roleFilter: UserRoleFilter;
@@ -34,6 +37,8 @@ export interface UsersFilterBarProps {
 }
 
 export function UsersFilterBar({
+  hasActiveFilters,
+  onResetFilters,
   searchTerm,
   branchFilter,
   roleFilter,
@@ -68,9 +73,12 @@ export function UsersFilterBar({
       });
 
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4 lg:flex-row lg:items-end">
-      <div className="flex-1">
+    <div className="border-border flex flex-col gap-4 border-b p-4 lg:flex-row lg:flex-wrap lg:items-end">
+      <div className="flex-1 lg:min-w-56">
         <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onSearchChange('')}
           label="Search users"
           placeholder="Search by username, employee name, or employee no"
           leadingIcon={<Search className="h-4 w-4" />}
@@ -78,7 +86,7 @@ export function UsersFilterBar({
           onChange={(event) => onSearchChange(event.target.value)}
         />
       </div>
-      <div className="lg:w-60">
+      <div className="lg:w-52 xl:w-60">
         <Select
           label="Branch filter"
           options={branchOptions}
@@ -87,7 +95,7 @@ export function UsersFilterBar({
           onChange={(event) => onBranchChange(event.target.value)}
         />
       </div>
-      <div className="lg:w-44">
+      <div className="lg:w-36 xl:w-44">
         <Select
           label="Role filter"
           options={ROLE_OPTIONS}
@@ -95,7 +103,7 @@ export function UsersFilterBar({
           onChange={(event) => onRoleChange(event.target.value)}
         />
       </div>
-      <div className="lg:w-60">
+      <div className="lg:w-48 xl:w-60">
         <Select
           label="Status filter"
           options={STATUS_OPTIONS}
@@ -103,6 +111,7 @@ export function UsersFilterBar({
           onChange={(event) => onStatusChange(event.target.value)}
         />
       </div>
+      {hasActiveFilters && <ClearFiltersButton onClick={onResetFilters} />}
     </div>
   );
 }

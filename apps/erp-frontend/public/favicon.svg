@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="forge" x2="0" y2="1">
+      <stop stop-color="#2563eb"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#forge)"/>
+  <path d="M16 5 6.5 9v6c0 5.2 3.6 9 9.5 12 5.9-3 9.5-6.8 9.5-12V12M16 5l4 1.7" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M14 10h4v4h4v4h-4v4h-4v-4h-4v-4h4z" fill="white"/>
+  <circle cx="25" cy="7" r="2.4" fill="#99f6e4"/>
+</svg>

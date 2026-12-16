@@ -6,6 +6,7 @@ import { Input } from '../../../../components/ui/Input';
 import type { PosPendingAttemptRecord } from '../../../../lib/api/posSessionStorage';
 import type { SalesOrder } from '../../../../types/api';
 import {
+  quickCashAmounts,
   parsePendingCheckoutSignature,
   parseValidTwoDecimalCash,
   type CashCheckoutFormValues,
@@ -18,14 +19,20 @@ import { CheckoutChangePreviewBox } from './CheckoutChangePreviewBox';
 import { CheckoutPendingAttemptBanner } from './CheckoutPendingAttemptBanner';
 import { CheckoutTotalsSummary } from './CheckoutTotalsSummary';
 
+export interface CheckoutBanner {
+  title: string;
+  supportRef?: string;
+  message: string;
+}
 export interface CheckoutFormBodyProps {
   formId: string;
   order: SalesOrder;
   repricing: RepricingSummary | null;
   pendingAttempt: PosPendingAttemptRecord | null;
-  errorBanner: { title: string; message: string } | null;
+  errorBanner: CheckoutBanner | null;
   form: UseFormReturn<CashCheckoutFormValues>;
   isBusy: boolean;
+  onRestore: () => void;
   onSubmit: FormEventHandler<HTMLFormElement>;
 }
 
@@ -38,25 +45,21 @@ export function CheckoutFormBody({
   form,
   isBusy,
   onSubmit,
+  onRestore,
 }: CheckoutFormBodyProps) {
-  const {
+  const { control, register, setValue, formState } = form;
+  const [watchedPaidAmount, note] = useWatch({
     control,
-    register,
-    setValue,
-    formState: { errors },
-  } = form;
-  const watchedPaidAmount = useWatch({ control, name: 'paid_amount' }) ?? '';
+    name: ['paid_amount', 'note'],
+  });
   const grandTotal = order.estimated_grand_total;
-  const parsedPaid = parseValidTwoDecimalCash(watchedPaidAmount);
-  const pendingPayload = pendingAttempt
-    ? parsePendingCheckoutSignature(pendingAttempt.signature)
-    : null;
+  const pendingPayload =
+    pendingAttempt && parsePendingCheckoutSignature(pendingAttempt.signature);
   const canRestorePending =
-    pendingPayload !== null &&
-    (parsedPaid === null ||
-      Math.round(parsedPaid * 100) !==
-        Math.round(pendingPayload.cash_tendered_amount * 100));
-
+    pendingPayload &&
+    (note.trim() !== (pendingPayload.note ?? '') ||
+      parseValidTwoDecimalCash(watchedPaidAmount) !==
+        pendingPayload.cash_tendered_amount);
   const fillAmount = (amount: number) =>
     setValue('paid_amount', amount.toFixed(2), {
       shouldValidate: true,
@@ -76,34 +79,37 @@ export function CheckoutFormBody({
         <CheckoutPendingAttemptBanner
           attempt={pendingAttempt}
           currencyCode={order.currency_code}
-          actionLabel={canRestorePending ? 'Restore Pending Amount' : undefined}
-          disabled={isBusy}
-          onAction={
-            canRestorePending && pendingPayload
-              ? () => fillAmount(pendingPayload.cash_tendered_amount)
-              : undefined
+          actionLabel={
+            canRestorePending ? 'Restore Pending Amount & Note' : undefined
           }
+          disabled={isBusy}
+          onAction={onRestore}
         />
       ) : null}
 
       {errorBanner ? (
-        <Alert variant="danger" title={errorBanner.title}>
+        <Alert
+          variant="danger"
+          title={errorBanner.title}
+          supportRef={errorBanner.supportRef}
+        >
           {errorBanner.message}
         </Alert>
       ) : null}
 
       <div className="flex flex-col gap-2">
         <Input
+          data-autofocus
           label="Cash Tendered (Paid Amount)"
           type="number"
           step="0.01"
           min="0.01"
           placeholder={grandTotal.toFixed(2)}
           disabled={isBusy}
-          error={errors.paid_amount?.message}
+          error={formState.errors.paid_amount?.message}
           {...register('paid_amount')}
         />
-        <div>
+        <div className="flex flex-wrap items-center gap-2 tabular-nums">
           <Button
             variant="secondary"
             disabled={isBusy}
@@ -112,6 +118,17 @@ export function CheckoutFormBody({
             Exact Amount (
             {formatCurrencyAmount(grandTotal, order.currency_code)})
           </Button>
+          {quickCashAmounts(grandTotal, order.currency_code).map((amount) => (
+            <Button
+              key={amount}
+              variant="secondary"
+              size="xs"
+              disabled={isBusy}
+              onClick={() => fillAmount(amount)}
+            >
+              {formatCurrencyAmount(amount, order.currency_code)}
+            </Button>
+          ))}
         </div>
       </div>
 
@@ -125,7 +142,7 @@ export function CheckoutFormBody({
         label="Payment Note (optional)"
         placeholder="Optional cashier remark..."
         disabled={isBusy}
-        error={errors.note?.message}
+        error={formState.errors.note?.message}
         {...register('note')}
       />
     </form>

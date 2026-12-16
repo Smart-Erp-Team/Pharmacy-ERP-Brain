@@ -1,3 +1,8 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type {
@@ -34,11 +39,6 @@ function isBranchFieldPath(
   return typeof field === 'string' && BRANCH_FORM_FIELDS.has(field);
 }
 
-function formatErrorWithTrace(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
-}
-
 export function applyBranchFormApiError(
   error: unknown,
   setError: UseFormSetError<BranchFormValues>
@@ -50,7 +50,10 @@ export function applyBranchFormApiError(
   let mappedFieldError = false;
   for (const detail of error.details) {
     if (isBranchFieldPath(detail.field)) {
-      setError(detail.field, { type: 'server', message: detail.issue });
+      setError(detail.field, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     }
   }
@@ -62,8 +65,16 @@ export function applyBranchFormApiError(
   const isMalformed =
     error.status === 400 || error.code === 'MALFORMED_REQUEST';
 
-  if (isConflict || isMalformed || !mappedFieldError) {
-    return formatErrorWithTrace(error);
+  if (
+    isConflict ||
+    isMalformed ||
+    !mappedFieldError ||
+    (error.status !== undefined && error.status >= 500)
+  ) {
+    return formatApiErrorMessage(
+      error,
+      'The request failed. Please try again.'
+    );
   }
 
   return null;
@@ -71,6 +82,7 @@ export function applyBranchFormApiError(
 
 export interface BranchEnrollmentErrorState {
   title: string;
+  supportRef?: string;
   message: string;
 }
 
@@ -100,20 +112,30 @@ export function mapBranchEnrollmentApiError(
   if (error.status === 422 || error.code === 'VALIDATION_ERROR') {
     return {
       title: 'Invalid enrollment request',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
     };
   }
 
   if (error.status === 400 || error.code === 'MALFORMED_REQUEST') {
     return {
       title: 'Malformed enrollment request',
-      message: formatErrorWithTrace(error),
+      message: formatApiErrorMessage(
+        error,
+        'The request failed. Please try again.'
+      ),
     };
   }
 
   return {
+    supportRef: getServerSupportTraceId(error),
     title: 'Enrollment failed',
-    message: formatErrorWithTrace(error),
+    message: formatApiErrorMessage(
+      error,
+      'The request failed. Please try again.'
+    ),
   };
 }
 
@@ -124,7 +146,10 @@ export function applyBranchEnrollmentApiError(
   if (error instanceof ApiClientError) {
     for (const detail of error.details) {
       if (detail.field === 'token') {
-        setError('token', { type: 'server', message: detail.issue });
+        setError('token', {
+          type: 'server',
+          message: formatApiErrorText(detail.issue),
+        });
       }
     }
   }

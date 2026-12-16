@@ -1,3 +1,4 @@
+import { isAllowedBranch } from '../lib/auth/permissions';
 import { http, HttpResponse } from 'msw';
 import { isPlainRecord } from '../lib/api/normalizers';
 import type {
@@ -14,9 +15,12 @@ import {
   MOCK_BRANCH_IDS,
   ORGANIZATION_ID,
   readMockAuthSession,
+  resolveMockUserForCapabilities,
+  clearMockAuthSession,
 } from './salesSeed';
 
 export interface MockLocalNodeState {
+  staticEnrollment?: boolean;
   is_enrolled: boolean;
   organization_id: string;
   organization_code: string;
@@ -264,6 +268,14 @@ export const localNodeHandlers = [
       product_uoms_synced: 210,
       locations_synced: 5,
       reorder_rules_synced: 40,
+      inventory_batches_synced: 42,
+      stock_balances_synced: 48,
+      sales_orders_synced: 20,
+      sales_invoices_synced: 13,
+      sales_payments_synced: 13,
+      sales_returns_synced: 5,
+      sales_refunds_synced: 4,
+      inventory_txns_synced: 56,
     };
 
     return HttpResponse.json(response, { status: 200 });
@@ -313,6 +325,22 @@ export const localNodeHandlers = [
       );
     }
 
+    if (
+      session.baseUser.organization_id !== localNodeState.organization_id ||
+      !isAllowedBranch(
+        resolveMockUserForCapabilities(session.baseUser),
+        localNodeState.branch_id
+      )
+    ) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN_BRANCH',
+          'Branch access denied.',
+          'mock-sync-branch'
+        ),
+        { status: 403 }
+      );
+    }
     const hadFailureOrConflict =
       localNodeState.conflict_halted || localNodeState.had_transient_failure;
     const syncedOperationsCount = hadFailureOrConflict
@@ -340,26 +368,92 @@ export const localNodeHandlers = [
     return HttpResponse.json(response, { status: 200 });
   }),
 
-  // POST /api/v1/local-node/reset ([AllowAnonymous], Dev-only)
+  // POST /api/v1/local-node/reset (Admin, enrolled branch)
   http.post('*/api/v1/local-node/reset', ({ request }) => {
     if (!isBranchLocalRequest(request)) {
       return branchLocalOnlyNotFound('/api/v1/local-node/reset');
     }
 
+    const session = readMockAuthSession();
+    if (
+      !session ||
+      request.headers.get('Authorization') !== 'Bearer ' + session.access_token
+    )
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'UNAUTHORIZED',
+          'Sign in required.',
+          'mock-reset-auth'
+        ),
+        { status: 401 }
+      );
+    if (
+      session.baseUser.role !== 'Admin' ||
+      session.baseUser.organization_id !== localNodeState.organization_id
+    )
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN',
+          'Admin required.',
+          'mock-reset-role'
+        ),
+        { status: 403 }
+      );
+    if (
+      !localNodeState.is_enrolled ||
+      !isAllowedBranch(
+        resolveMockUserForCapabilities(session.baseUser),
+        localNodeState.branch_id
+      )
+    )
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN_BRANCH',
+          'No access to enrolled branch.',
+          'mock-reset-branch'
+        ),
+        { status: 403 }
+      );
+    const count = localNodeState.pending_outbox_count;
+    if (
+      count > 0 &&
+      (localNodeState.conflict_halted || localNodeState.had_transient_failure)
+    )
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'CONFLICT',
+          localNodeState.conflict_halted
+            ? 'Sync conflict prevents reset.'
+            : 'Cloud unavailable. Cannot reset.',
+          'mock-reset-conflict',
+          [
+            {
+              field: 'pending_outbox_count',
+              issue:
+                count + ' unsynced offline operation(s) remain in SYNC_OUTBOX.',
+            },
+          ]
+        ),
+        { status: 409 }
+      );
     localNodeState = {
       ...localNodeState,
-      is_enrolled: false,
+      is_enrolled: Boolean(localNodeState.staticEnrollment),
       last_bootstrap_at: null,
       pending_outbox_count: 0,
       conflict_halted: false,
       had_transient_failure: false,
     };
 
+    clearMockAuthSession();
     const response: LocalNodeResetResponse = {
       reset: true,
-      is_enrolled: false,
-      message:
-        'Local node enrollment state cleared. The node is ready for fresh activation via POST /api/v1/local-node/activate.',
+      local_data_cleared: true,
+      synced_operations_count: count,
+      is_enrolled: localNodeState.is_enrolled,
+      message: localNodeState.is_enrolled
+        ? 'Local data cleared. Static enrollment remains configured.'
+        : 'Local node enrollment state cleared. The node is ready for fresh activation via POST /api/v1/local-node/activate.',
     };
 
     return HttpResponse.json(response, { status: 200 });

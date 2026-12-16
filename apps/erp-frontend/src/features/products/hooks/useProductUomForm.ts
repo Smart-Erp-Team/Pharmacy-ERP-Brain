@@ -1,3 +1,7 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import {
   type FieldErrors,
@@ -5,7 +9,7 @@ import {
   useForm,
   useWatch,
 } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { ProductUom } from '../../../types/api';
 import {
   useCreateProductUomMutation,
@@ -84,7 +88,7 @@ export function useProductUomForm(
   const createMut = useCreateProductUomMutation();
   const patchMut = usePatchProductUomMutation();
   const isPending = createMut.isPending || patchMut.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const {
     register,
     control,
@@ -144,8 +148,7 @@ export function useProductUomForm(
         ? applyEditUomFormApiError(error, setError)
         : applyCreateUomFormApiError(error, setError);
       if (err) {
-        setSubmitError(err);
-        toast.error(err);
+        setSubmitError(errorFeedback(error, err));
       }
     }
   });

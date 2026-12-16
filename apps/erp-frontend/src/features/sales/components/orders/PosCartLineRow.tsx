@@ -92,7 +92,7 @@ export function PosCartLineRow({
         </div>
       </TableCell>
       <TableCell numeric>
-        {formatCurrencyAmount(unitPrice, currencyCode)}
+        {formatCurrencyAmount(unitPrice, currencyCode, 'unit')}
       </TableCell>
       <TableCell numeric>
         <div className="ml-auto w-28">

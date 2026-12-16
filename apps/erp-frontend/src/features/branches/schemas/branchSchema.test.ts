@@ -201,7 +201,7 @@ describe('branchErrorMapper', () => {
     });
   });
 
-  it('maps 409 CONFLICT field errors and still returns the alert banner with trace_id', () => {
+  it('maps 409 CONFLICT field errors and still returns the alert banner without a trace', () => {
     const setError = vi.fn<UseFormSetError<BranchFormValues>>();
     const error = new ApiClientError(
       {
@@ -221,9 +221,7 @@ describe('branchErrorMapper', () => {
       type: 'server',
       message: 'Branch code must be unique.',
     });
-    expect(banner).toBe(
-      'Branch code "MED-DT" already exists. (Trace: trace-conflict-409)'
-    );
+    expect(banner).toBe('Branch code "MED-DT" already exists.');
   });
 
   it('returns the error banner with trace_id for 400 MALFORMED_REQUEST and fallback for unknown errors', () => {
@@ -244,7 +242,7 @@ describe('branchErrorMapper', () => {
     );
 
     expect(applyBranchFormApiError(malformed, setError)).toBe(
-      'The idempotency key is required. (Trace: trace-bad-400)'
+      'The idempotency key is required.'
     );
     expect(setError).not.toHaveBeenCalled();
 
@@ -287,7 +285,7 @@ describe('branchErrorMapper', () => {
     });
     expect(validationState).toEqual({
       title: 'Invalid enrollment request',
-      message: 'Enrollment token is required. (Trace: trace-enr-422)',
+      message: 'Enrollment token is required.',
     });
 
     const malformed = new ApiClientError(
@@ -301,7 +299,20 @@ describe('branchErrorMapper', () => {
     );
     expect(mapBranchEnrollmentApiError(malformed)).toEqual({
       title: 'Malformed enrollment request',
-      message: 'Request body must be valid JSON. (Trace: trace-enr-400)',
+      message: 'Request body must be valid JSON.',
     });
   });
+});
+
+it('keeps the 503 banner even when a branch field matched', () => {
+  const error = new ApiClientError(
+    {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Service offline.',
+      trace_id: 'token-503',
+      details: [{ field: 'branch_code', issue: 'Try later.' }],
+    },
+    503
+  );
+  expect(applyBranchFormApiError(error, vi.fn())).toBe('Service offline.');
 });

@@ -1,9 +1,10 @@
+import { ApiClientError } from '../lib/api/client';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../lib/api/errorFormatting';
+import { StageStatusPage } from '../features/errors/pages/StageStatusPage';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { Alert } from '../components/ui/Alert';
-import { Button } from '../components/ui/Button';
-import { Card, CardHeader } from '../components/ui/Card';
-import { Skeleton } from '../components/ui/Skeleton';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import type { ErpStage } from '../types/api';
 import { PATHS } from './paths';
@@ -29,82 +30,46 @@ export function StageGate({
   const { data, isPending, isError, error, isFetching, refetch } =
     useCapabilitiesQuery();
 
-  if (isPending) {
-    return (
-      <div
-        role="status"
-        aria-live="polite"
-        data-testid="stage-gate-loading"
-        className="flex min-h-[50vh] items-center justify-center p-6"
-      >
-        <Card className="w-full max-w-lg">
-          <div className="flex flex-col gap-4 p-6">
-            <p className="text-body text-text-secondary font-medium">
-              Checking server capabilities...
-            </p>
-            <Skeleton className="h-5 w-2/3" />
-            <Skeleton className="h-16 w-full" />
-            <div className="flex justify-end gap-2">
-              <Skeleton className="h-9 w-24" />
-              <Skeleton className="h-9 w-28" />
-            </div>
-          </div>
-        </Card>
-      </div>
-    );
-  }
+  if (isPending) return <StageStatusPage pending />;
 
   if (!isError && data && data.stage >= minStage) {
     return <>{children}</>;
   }
 
   const isStageTooLow = !isError && data !== undefined && data.stage < minStage;
+  const feature = import.meta.env.DEV ? `Stage ${minStage}` : 'Feature';
   const alertTitle = isStageTooLow
-    ? `Stage ${minStage} is not active on this server`
-    : `Unable to verify Stage ${minStage} availability`;
-
+    ? `${feature} is not active on this server`
+    : `Unable to verify ${feature.toLowerCase()} availability`;
+  const recoveryMessage =
+    'Server capabilities could not be retrieved. Retry once the connection is restored.';
   const alertMessage = isStageTooLow
-    ? `The connected server currently reports Stage ${data.stage} (${data.runtime_mode} runtime). This screen requires Stage ${minStage} or higher.`
-    : error instanceof Error && error.message.trim().length > 0
-      ? error.message
-      : 'Server capabilities could not be retrieved. Retry once the connection is restored.';
+    ? import.meta.env.DEV
+      ? `The connected server currently reports Stage ${data.stage} (${data.runtime_mode} runtime). This screen requires Stage ${minStage} or higher.`
+      : 'This screen is unavailable on the connected server.'
+    : error instanceof ApiClientError
+      ? formatApiErrorMessage(error, recoveryMessage)
+      : import.meta.env.DEV && error instanceof Error && error.message.trim()
+        ? error.message
+        : recoveryMessage;
 
   return (
-    <div
-      data-testid="stage-gate-unavailable"
-      className="flex min-h-[50vh] items-center justify-center p-6"
-    >
-      <Card className="w-full max-w-lg">
-        <CardHeader
-          title={`Stage ${minStage} unavailable`}
-          description="This feature requires capabilities that are not currently available on the connected server."
-        />
-        <div className="flex flex-col gap-4 p-5">
-          <Alert
-            variant={isStageTooLow ? 'warning' : 'danger'}
-            title={alertTitle}
-          >
-            {alertMessage}
-          </Alert>
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Link
-              to={homePath}
-              className="border-border-strong bg-surface text-body text-text hover:bg-background focus-visible:ring-primary/40 inline-flex min-h-9 items-center justify-center rounded-sm border px-3.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
-            >
-              Back to overview
-            </Link>
-            <Button
-              variant="primary"
-              isLoading={isFetching}
-              onClick={() => {
-                void refetch();
-              }}
-            >
-              Retry
-            </Button>
-          </div>
-        </div>
-      </Card>
-    </div>
+    <StageStatusPage
+      pending={false}
+      minStage={minStage}
+      isStageTooLow={isStageTooLow}
+      homePath={homePath}
+      alertTitle={alertTitle}
+      supportRef={getServerSupportTraceId(error)}
+      alertMessage={
+        !import.meta.env.DEV && /\bstage\s*\d+/i.test(alertMessage)
+          ? recoveryMessage
+          : alertMessage
+      }
+      isFetching={isFetching}
+      onRetry={() => {
+        void refetch();
+      }}
+    />
   );
 }

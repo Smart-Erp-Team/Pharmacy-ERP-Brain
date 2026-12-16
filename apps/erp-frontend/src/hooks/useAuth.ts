@@ -31,6 +31,7 @@ export interface UseAuthResult {
   activeBranchId: string | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
+  initError: string | null;
   runtime: RuntimeMode | null;
   branchScope: BranchScope | null;
   branchIds: readonly string[];
@@ -53,6 +54,7 @@ export function useAuth(): UseAuthResult {
   const activeBranchId = useAuthStore((state) => state.activeBranchId);
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isInitializing = useAuthStore((state) => state.isInitializing);
+  const initError = useAuthStore((state) => state.initError);
   const logout = useAuthStore((state) => state.logout);
   const switchNode = useAuthStore((state) => state.switchNode);
   const setActiveBranch = useAuthStore((state) => state.setActiveBranch);
@@ -71,6 +73,7 @@ export function useAuth(): UseAuthResult {
       activeBranchId,
       isAuthenticated,
       isInitializing,
+      initError,
       runtime,
       branchScope,
       branchIds,
@@ -95,6 +98,7 @@ export function useAuth(): UseAuthResult {
     activeBranchId,
     isAuthenticated,
     isInitializing,
+    initError,
     logout,
     switchNode,
     setActiveBranch,

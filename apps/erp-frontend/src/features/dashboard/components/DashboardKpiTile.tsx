@@ -63,7 +63,7 @@ export function DashboardKpiTile({
   action,
 }: DashboardKpiTileProps) {
   const interactiveClasses = to
-    ? 'transition-colors group-hover:border-primary/50 group-hover:bg-background/40'
+    ? 'transition-all duration-150 group-hover:border-primary/40 group-hover:shadow-md motion-safe:group-hover:-translate-y-0.5 motion-reduce:transition-none'
     : '';
 
   const content = (
@@ -84,7 +84,7 @@ export function DashboardKpiTile({
 
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <p
-            className={`text-title font-bold tabular-nums ${VALUE_TONE_CLASSES[tone]}`}
+            className={`text-metric font-bold tracking-tight tabular-nums ${VALUE_TONE_CLASSES[tone]}`}
           >
             {value}
           </p>

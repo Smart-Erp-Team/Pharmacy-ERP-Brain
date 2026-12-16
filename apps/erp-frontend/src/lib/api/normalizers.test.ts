@@ -107,12 +107,14 @@ describe('Stage 1 enum predicates', () => {
     expect(isErrorCode(null)).toBe(false);
   });
 
-  it('validates ErpStage values (1 | 2)', () => {
-    expect(ERP_STAGES).toEqual([1, 2]);
+  it('validates ErpStage values (1 | 2 | 3)', () => {
+    expect(ERP_STAGES).toEqual([1, 2, 3]);
     expect(isErpStage(1)).toBe(true);
     expect(isErpStage(2)).toBe(true);
     expect(isErpStage(0)).toBe(false);
-    expect(isErpStage(3)).toBe(false);
+    expect(isErpStage(3)).toBe(true);
+    expect(isErpStage(4)).toBe(false);
+    expect(isErpStage('3')).toBe(false);
     expect(isErpStage(1.5)).toBe(false);
     expect(isErpStage('2')).toBe(false);
     expect(isErpStage(null)).toBe(false);
@@ -143,6 +145,54 @@ describe('normalizeCurrentUser', () => {
     expect(pharmacist.branch_ids).toHaveLength(1);
   });
 
+  it.each(['Admin', 'Pharmacist', 'Cashier'])(
+    'preserves explicit transitional Stage 2 login and refresh grants for %s',
+    (role) => {
+      const scopes = [
+        'inventory:read',
+        'sales:read',
+        'sales:write',
+        'return:read',
+        'return:write',
+        ...(role === 'Admin'
+          ? ['user:admin', 'sync:retry', 'purchasing:admin']
+          : []),
+        ...(role === 'Cashier'
+          ? []
+          : ['inventory:write', 'purchasing:read', 'purchasing:write']),
+      ];
+      const user = {
+        ...currentUserContextFixture,
+        role,
+        scopes,
+        branch_scope: role === 'Admin' ? 'ALL' : 'ASSIGNED',
+        branch_ids: role === 'Admin' ? [] : [branchFixture.branch_id],
+        runtime_mode: 'Cloud',
+      };
+      const caps = normalizeCanonicalCapabilities({
+        stage: 2,
+        runtime_mode: 'Cloud',
+        supported_reads: [
+          'products',
+          'inventory',
+          'sales',
+          'orders',
+          'returns',
+        ],
+        supported_writes: [
+          'configuration.products',
+          'configuration.reorder-rules',
+        ],
+      });
+      for (const endpoint of ['/auth/login', '/auth/refresh']) {
+        expect(
+          normalizeLoginResponse({ ...authTokenPairFixture, user }, endpoint)
+            .user.scopes
+        ).toEqual(scopes);
+        expect(caps.stage).toBe(2);
+      }
+    }
+  );
   it('accepts valid Stage 2 CurrentUserDto and LoginResponse sessions with return and sync scopes', () => {
     const stage2CloudAdmin = normalizeCurrentUser(
       {
@@ -533,6 +583,21 @@ describe('normalizeAddress', () => {
 });
 
 describe('normalizeCanonicalCapabilities', () => {
+  it('accepts numeric stage 3 with open capability names, rejecting invalid stage types', () => {
+    const response = {
+      stage: 3,
+      runtime_mode: 'Cloud',
+      supported_reads: ['products', 'future.reader'],
+      supported_writes: ['configuration.reorder-rules'],
+    };
+    expect(normalizeCanonicalCapabilities(response)).toEqual(response);
+    expect(() =>
+      normalizeCanonicalCapabilities({ ...response, stage: 4 })
+    ).toThrow('must be 1, 2, or 3');
+    expect(() =>
+      normalizeCanonicalCapabilities({ ...response, stage: '3' })
+    ).toThrow();
+  });
   it('accepts Stage 1 and Stage 2 capabilities across Cloud and BranchLocal', () => {
     const stage1Cloud = normalizeCanonicalCapabilities(
       {
@@ -620,7 +685,7 @@ describe('normalizeCanonicalCapabilities', () => {
       () =>
         normalizeCanonicalCapabilities(
           {
-            stage: 3,
+            stage: 4,
             runtime_mode: 'Cloud',
             supported_reads: [],
             supported_writes: [],

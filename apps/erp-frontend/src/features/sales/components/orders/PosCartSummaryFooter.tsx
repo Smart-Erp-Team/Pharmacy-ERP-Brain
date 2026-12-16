@@ -20,7 +20,7 @@ export function PosCartSummaryFooter({
         <span className="text-caption text-text-muted uppercase">
           Estimated Subtotal ({lineCount} lines)
         </span>
-        <span className="text-title text-text">
+        <span className="text-title text-text tabular-nums">
           {formatCurrencyAmount(estimatedSubtotal)}
         </span>
       </div>

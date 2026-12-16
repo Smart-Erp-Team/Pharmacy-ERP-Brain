@@ -12,6 +12,8 @@ import { ReturnInvoicePickerRow } from './ReturnInvoicePickerRow';
 export interface ReturnInvoicePickerTableProps {
   invoices: readonly NormalizedSalesInvoiceSummary[];
   isUpdating: boolean;
+  fromDate: string;
+  disabled: boolean;
   buildInvoiceDetailPath: (id: string) => string;
   onSelectInvoice: (invoiceId: string) => void;
 }
@@ -19,6 +21,8 @@ export interface ReturnInvoicePickerTableProps {
 export function ReturnInvoicePickerTable({
   invoices,
   isUpdating,
+  fromDate,
+  disabled,
   buildInvoiceDetailPath,
   onSelectInvoice,
 }: ReturnInvoicePickerTableProps) {
@@ -40,6 +44,8 @@ export function ReturnInvoicePickerTable({
             <ReturnInvoicePickerRow
               key={invoice.invoice_id}
               invoice={invoice}
+              fromDate={fromDate}
+              disabled={disabled}
               buildInvoiceDetailPath={buildInvoiceDetailPath}
               onSelectInvoice={onSelectInvoice}
             />

@@ -207,9 +207,10 @@ export function useCreateSalesOrderMutation(): UseMutationResult<
         salesKeys.orders.detail(order.sales_order_id),
         order
       );
-      await queryClient.invalidateQueries({
-        queryKey: salesKeys.orders.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: salesKeys.orders.lists() }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
     },
   });
 }
@@ -347,9 +348,10 @@ export function useCancelSalesOrderMutation(): UseMutationResult<
           order
         );
       }
-      await queryClient.invalidateQueries({
-        queryKey: salesKeys.orders.lists(),
-      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: salesKeys.orders.lists() }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
     },
   });
 }

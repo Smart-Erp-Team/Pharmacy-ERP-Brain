@@ -2,13 +2,19 @@ import { expect, test } from '@playwright/test';
 import { BRANCH_DT_ID } from './helpers/authContext.ts';
 import { loginWithUserContext } from './helpers/session.ts';
 
-test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locations, sees Cloud adjustments banner, and views ledger modal', async ({
+test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locations, hides adjustments, and views ledger modal', async ({
   page,
 }) => {
+  await page.clock.setFixedTime(new Date('2026-12-01T12:00:00Z'));
   const errors = await loginWithUserContext(page, {
     role: 'Admin',
     runtime_mode: 'Cloud',
     branch_scope: 'ALL',
+  });
+  const details: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (/\/api\/v1\/products\/[a-f0-9-]{36}$/i.test(path)) details.push(path);
   });
   const row = (name: RegExp) => page.getByRole('row', { name });
   const cell = (name: string) => page.getByRole('cell', { name, exact: true });
@@ -22,6 +28,7 @@ test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locat
   const augRow = row(/MED-AUG-1000/);
   await expect(augRow.getByText('400')).toBeVisible();
   await expect(augRow.getByText('350')).toBeVisible();
+  expect(details).toHaveLength(0);
   await page
     .getByRole('button', {
       name: 'Toggle batch breakdown for Augmentin 1g Film-Coated Tablets',
@@ -34,6 +41,7 @@ test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locat
   await expect(page.getByText('MEDCARE-LOT-2602')).toBeVisible();
   await expect(page.getByText('MEDCARE-LOT-2601')).toBeVisible();
 
+  await expect.poll(() => details.length).toBe(1);
   const statusFilter = page.getByLabel('Stock Status');
   await statusFilter.selectOption('EXPIRED');
   await expect(row(/MED-AUG-1000/)).toBeVisible();
@@ -51,6 +59,8 @@ test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locat
   await tab('Stock Overview').click();
   await expect(page.getByText('Brain Telemetry — Unavailable')).toBeVisible();
 
+  await expect(page.getByText('MEDCARE-LOT-EXP')).toBeVisible();
+  expect(details).toHaveLength(1);
   await tab('Storage Locations').click();
   for (const code of ['MAIN-SELLABLE', 'QUAR-01', 'DMG-01']) {
     await expect(cell(code)).toBeVisible();
@@ -77,19 +87,8 @@ test('Admin on Cloud inspects MEDCARE FEFO batches, filters Stock Status & locat
   await page.getByRole('switch', { name: 'Toggle DMG-E2E-02 active' }).click();
   await expect(cell('DMG-E2E-02')).toBeHidden();
 
-  await tab('Stock Adjustments & Opening Balance').click();
-  await expect(page.getByText('BranchLocal runtime required')).toBeVisible();
-  await expect(
-    page.getByText(
-      'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
-    )
-  ).toBeVisible();
-  await expect(
-    page
-      .getByRole('main')
-      .getByRole('button', { name: 'Switch to BranchLocal' })
-  ).toBeVisible();
-
+  await expect(tab('Stock Adjustments & Opening Balance')).toHaveCount(0);
+  await expect(page.getByRole('tab')).toHaveCount(4);
   await tab('Inventory Ledger History').click();
   await row(/TXN-2026-000001/)
     .getByRole('button', { name: 'View details' })

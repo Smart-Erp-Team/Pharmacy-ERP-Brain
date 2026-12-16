@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Globe, KeyRound, RefreshCw } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -24,14 +24,12 @@ export interface ActivateLocalNodeFormProps {
   onActivate: (
     payload: ActivateLocalNodeRequest
   ) => Promise<ActivateLocalNodeResult>;
-  onActivated: (result: ActivateLocalNodeResult) => void;
 }
 
 export function ActivateLocalNodeForm({
   defaultCloudBaseUrl = '',
   isActivating,
   onActivate,
-  onActivated,
 }: ActivateLocalNodeFormProps) {
   const [serverError, setServerError] =
     useState<ActivateLocalNodeServerError | null>(null);
@@ -51,38 +49,47 @@ export function ActivateLocalNodeForm({
     },
   });
 
+  const submitting = useRef(false);
   const isBusy = isSubmitting || isActivating;
 
   const submitActivation = async (values: ActivateLocalNodeFormValues) => {
-    if (isActivating) {
-      return;
-    }
+    if (isActivating || submitting.current) return;
 
+    submitting.current = true;
     setServerError(null);
     try {
       const result = await onActivate(toActivateLocalNodePayload(values));
       reset({ token: '', cloud_base_url: result.cloud_base_url });
-      toast.success(`Branch ${result.branch_code} activated and synced.`);
-      onActivated(result);
+      if (result.bootstrap_applied)
+        toast.success(
+          'Branch ' + result.branch_code + ' activated and synced.'
+        );
+      else toast.warning('Branch activated. Snapshot not applied.');
     } catch (error: unknown) {
       setServerError(applyActivateLocalNodeServerErrors(error, setError));
+    } finally {
+      submitting.current = false;
     }
   };
 
   return (
     <form
-      onSubmit={handleSubmit(submitActivation)}
+      onSubmit={(event) => void handleSubmit(submitActivation)(event)}
       className="flex flex-col gap-4"
       noValidate
     >
       <Alert variant="warning" title="One-time enrollment token">
         Paste the single-use token generated in Cloud Hub (valid for 15
         minutes). Activating binds this terminal to its branch and runs the
-        initial catalog &amp; staff bootstrap.
+        catalog, staff, inventory and sales history sync.
       </Alert>
 
       {serverError ? (
-        <Alert variant="danger" title={serverError.title}>
+        <Alert
+          variant="danger"
+          title={serverError.title}
+          supportRef={serverError.supportRef}
+        >
           <p>{serverError.message}</p>
           {serverError.isRetryable ? (
             <div className="mt-2">
@@ -102,8 +109,8 @@ export function ActivateLocalNodeForm({
 
       {isBusy ? (
         <Alert variant="info" title="Activating branch node">
-          Redeeming enrollment token with Cloud Hub and downloading initial
-          branch bootstrap data...
+          Redeeming enrollment token with Cloud Hub and downloading inventory
+          and sales history...
         </Alert>
       ) : null}
 

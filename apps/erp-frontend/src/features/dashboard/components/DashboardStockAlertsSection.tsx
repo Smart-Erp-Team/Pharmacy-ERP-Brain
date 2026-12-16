@@ -40,7 +40,7 @@ export function DashboardStockAlertsSection({
           icon={AlertTriangle}
           tone={overview.low_stock_count > 0 ? 'warning' : 'neutral'}
           badgeText={overview.low_stock_count > 0 ? 'Attention' : undefined}
-          helper="Items at or below reorder threshold"
+          helper="Positive balance rows at or below the reorder point"
           to={
             canReadInventory
               ? buildInventoryStatusPath(inventoryPath, 'LOW_STOCK')
@@ -54,7 +54,7 @@ export function DashboardStockAlertsSection({
           icon={PackageX}
           tone={overview.out_of_stock_count > 0 ? 'danger' : 'neutral'}
           badgeText={overview.out_of_stock_count > 0 ? 'Critical' : undefined}
-          helper="Items with zero available stock"
+          helper="Balance rows with no stock on hand"
           to={
             canReadInventory
               ? buildInventoryStatusPath(inventoryPath, 'OUT_OF_STOCK')
@@ -70,7 +70,7 @@ export function DashboardStockAlertsSection({
           badgeText={
             overview.near_expiry_batches_count > 0 ? 'Expiring soon' : undefined
           }
-          helper="Batches within expiry alert window"
+          helper="Distinct lots with stock inside the alert window"
           to={
             canReadInventory
               ? buildInventoryStatusPath(inventoryPath, 'NEAR_EXPIRY')
@@ -86,7 +86,7 @@ export function DashboardStockAlertsSection({
           badgeText={
             overview.expired_batches_count > 0 ? 'Action required' : undefined
           }
-          helper="Expired lots requiring removal or quarantine"
+          helper="Distinct lots with stock expiring today or earlier"
           to={
             canReadInventory
               ? buildInventoryStatusPath(inventoryPath, 'EXPIRED')

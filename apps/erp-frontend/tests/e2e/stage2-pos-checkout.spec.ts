@@ -17,9 +17,9 @@ const COMPLETE_BTN = 'Complete Cash Checkout';
 const PENDING_MSG = 'Pending checkout attempt detected';
 const RECEIPT_PARTS = [
   /INV-MED-DT-/,
-  '276.00 EGP',
-  '300.00 EGP',
-  '24.00 EGP',
+  'EGP 276.00',
+  'EGP 300.00',
+  'EGP 24.00',
   /TXN-2026-/,
 ] as const;
 
@@ -50,7 +50,7 @@ test.describe('Stage 2 POS Checkout (Cashier on BranchLocal)', () => {
     await dlg.getByLabel(PAID_LABEL).fill('300');
     const preview = dlg.getByTestId('checkout-change-preview');
     await expect(preview).toContainText('Change Due (Preview)');
-    await expect(preview).toContainText('24.00 EGP');
+    await expect(preview).toContainText('EGP 24.00');
 
     await dlg.getByRole('button', { name: COMPLETE_BTN }).click();
     const receipt = page.getByTestId('checkout-receipt-view');
@@ -136,7 +136,7 @@ test.describe('Stage 2 POS Checkout (Cashier on BranchLocal)', () => {
     await retryDlg.getByRole('button', { name: COMPLETE_BTN }).click();
 
     const receipt = page.getByTestId('checkout-receipt-view');
-    await expect(receipt).toContainText('25.20 EGP');
+    await expect(receipt).toContainText('EGP 25.20');
     expect(seenKeys).toEqual([seenKeys[0], seenKeys[0]]);
     expect(seenKeys[0]).toBeTruthy();
 

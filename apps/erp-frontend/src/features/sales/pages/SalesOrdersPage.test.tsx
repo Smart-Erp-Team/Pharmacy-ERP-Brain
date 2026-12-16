@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { Route, Routes } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import {
   afterAll,
   afterEach,
@@ -123,6 +124,69 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('SalesOrdersPage & SalesOrderDetailPage', () => {
+  it('drops cached order data when its branch is removed from a refreshed session', async () => {
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await screen.findByRole('heading', { name: /POS-MED-DT-0003/ });
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing user');
+    act(() =>
+      useAuthStore.getState().syncCurrentUser({
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA],
+      })
+    );
+    expect(screen.queryByText(/POS-MED-DT-0003/)).toBeNull();
+    expect(
+      within(screen.getByRole('status')).getByText('Access denied')
+    ).toBeTruthy();
+  });
+  it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', MOCK_BRANCH_IDS.DOWNTOWN);
+    const current = useAuthStore.getState().currentUser;
+    if (!current) throw new Error('Missing test user');
+    useAuthStore.setState({
+      currentUser: {
+        ...current,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        scopes: current.scopes.filter((scope) => scope !== 'sync:retry'),
+      },
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+    });
+    renderSalesRoutes();
+    expect(await screen.findByText('POS-MED-DT-0003')).toBeDefined();
+    const select = screen.getByLabelText('Branch');
+    await waitFor(() => expect(select).toHaveProperty('length', 2));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    expect(screen.queryByText('POS-MED-ALX-0001')).toBeNull();
+    await user.selectOptions(select, MOCK_BRANCH_IDS.ALEXANDRIA);
+    expect(await screen.findByText('POS-MED-ALX-0001')).toBeDefined();
+    expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
+    expect(useAuthStore.getState().activeBranchId).toBe(
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+  });
+  it('restores the initial history branch when All branches is explicitly selected', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', MOCK_BRANCH_IDS.DOWNTOWN);
+    renderSalesRoutes();
+    await screen.findByText('POS-MED-DT-0003');
+    const select = screen.getByLabelText('Branch');
+    await waitFor(() =>
+      expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN)
+    );
+    await user.selectOptions(select, '');
+    await screen.findByText('POS-MED-ALX-0001');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    await waitFor(() =>
+      expect(screen.queryByText('POS-MED-ALX-0001')).toBeNull()
+    );
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
   it('enforces Cloud read-only mode, grants BranchLocal Pharmacist POS write controls, and shows read-only notice when sales:write is missing', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
@@ -239,11 +303,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await act(async () => {
         releaseFirstGate?.();
       });
+      expect(await screen.findByText(/Temporary orders outage/i)).toBeTruthy();
       expect(
-        await screen.findByText(
-          /Temporary orders outage \(Trace: trace-list-500\)/i
-        )
-      ).toBeTruthy();
+        screen.getByText('trace-list-500').parentElement?.textContent
+      ).toBe('Support ref: trace-list-500');
 
       await user.click(screen.getByRole('button', { name: /Retry/i }));
       expect(await screen.findByText('POS-MED-DT-0003')).toBeTruthy();
@@ -255,8 +318,14 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       });
       expect(screen.getByText('POS-MED-DT-0003')).toBeTruthy();
 
-      // Filter by future date range -> EmptyState + Clear filters
-      await user.type(screen.getByLabelText(/From date/i), '2099-01-01');
+      // Future dates cannot be used to generate an empty history request.
+      const from = screen.getByLabelText(/From date/i);
+      expect(from).toHaveProperty('max', getTodayLocalIsoDate());
+      await user.type(from, '2099-01-01');
+      expect(from).toHaveProperty('value', '');
+      expect(screen.getByText('POS-MED-DT-0003')).toBeTruthy();
+      // A valid historical end date still reaches the empty state.
+      await user.type(screen.getByLabelText(/To date/i), '2000-01-01');
       expect(await screen.findByText(/No sales orders found/i)).toBeTruthy();
       const clearButtons = screen.getAllByRole('button', {
         name: /Clear filters/i,
@@ -445,7 +514,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    expect(screen.queryByText(/276\.00 EGP/)).toBeNull();
+    expect(screen.queryByText(/EGP 276\.00/)).toBeNull();
     expect(screen.getAllByText('276.00').length).toBeGreaterThan(0);
 
     // Simulate browser refresh: reset in-memory Zustand state (keeping sessionStorage) and remount
@@ -494,7 +563,9 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await screen.findByRole('heading', { name: /POS-MED-DT-/i })
     ).toBeTruthy();
     expect(useCartStore.getState().items).toHaveLength(0);
-    expect(screen.getAllByText(/276\.00 EGP/).length).toBeGreaterThanOrEqual(1);
+    await user.click(screen.getByRole('button', { name: 'Copy order number' }));
+    expect(await navigator.clipboard.readText()).toMatch(/^POS-MED-DT-/);
+    expect(screen.getAllByText(/EGP 276\.00/).length).toBeGreaterThanOrEqual(1);
   });
 
   it('uses the saved draft currency for catalog previews and line prices', async () => {
@@ -516,7 +587,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     renderSalesRoutes(`/sales-orders/${orderId}`);
     await screen.findByRole('heading', { name: draft.order_no });
-    expect(screen.getAllByText('138.00 SAR').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('SAR 138.00').length).toBeGreaterThan(0);
     await user.type(screen.getByLabelText(/Search catalog/i), 'MED-AUG-1000');
     await waitFor(() => {
       const list = screen.getByRole('list', { name: /Catalog products/i });
@@ -526,7 +597,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(within(list).getByRole('button', { name: /^Select$/i }));
     const units = await screen.findByLabelText(/Sellable unit for Augmentin/i);
     expect(
-      within(units).getByRole('option', { name: /Box of 14.*138\.00 SAR/i })
+      within(units).getByRole('option', { name: /Box of 14.*SAR 138\.00/i })
     ).toBeTruthy();
     expect(screen.queryByText(/EGP/)).toBeNull();
   });
@@ -579,6 +650,84 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
   });
 
+  it('prevents duplicate cancellation requests and shows a preset 422 reason issue in the banner', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    let count = 0;
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', () => {
+        count++;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Validation failed.',
+              details: [{ field: 'reason', issue: 'Select another reason.' }],
+              trace_id: 'mock-preset',
+            },
+          },
+          { status: 422 }
+        );
+      })
+    );
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await user.click(
+      await screen.findByRole('button', { name: /Cancel Draft/i })
+    );
+    const choice = screen.getByLabelText('Cancellation reason (optional)');
+    await user.selectOptions(choice, 'Item out of stock');
+    const form = choice.closest('form');
+    if (!form) throw new Error('Missing cancellation form');
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(await screen.findByText('Cancellation failed')).toBeTruthy();
+    expect(count).toBe(1);
+    expect(screen.getByText('Select another reason.')).toBeTruthy();
+    await user.selectOptions(choice, 'OTHER');
+    expect(screen.queryByText('Cancellation failed')).toBeNull();
+  });
+
+  it('submits an empty cancellation with an idempotency header and no hidden reason after Escape', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    const bodies: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', async ({ request }) => {
+        bodies.push({
+          body: await request.clone().json(),
+          key: request.headers.get('Idempotency-Key'),
+        });
+      })
+    );
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    const cancel = await screen.findByRole('button', { name: /Cancel Draft/i });
+    await user.click(cancel);
+    await user.selectOptions(
+      screen.getByLabelText('Cancellation reason (optional)'),
+      'OTHER'
+    );
+    await user.type(
+      screen.getByLabelText('Specify cancellation reason'),
+      'Discard'
+    );
+    await user.keyboard('{Escape}');
+    await user.click(cancel);
+    await user.click(
+      screen.getByRole('button', { name: 'Confirm Cancellation' })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies).toEqual([{ body: {}, key: expect.stringMatching(/.+/) }]);
+  });
   it('edits a draft order, highlights server repricing deltas, enables Wave 4 checkout CTA when clean, and cancels via modal with Escape support', async () => {
     const user = userEvent.setup();
     await seedUserSession(
@@ -619,8 +768,8 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
 
     expect(await screen.findByText(/Server repricing detected/i)).toBeTruthy();
-    expect(screen.getByText(/138\.00 EGP/)).toBeTruthy();
-    expect(screen.getAllByText(/155\.00 EGP/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/EGP 138\.00/)).toBeTruthy();
+    expect(screen.getAllByText(/EGP 155\.00/).length).toBeGreaterThanOrEqual(1);
 
     // Open Cancel Draft modal and verify Escape dismisses it cleanly
     await user.click(screen.getByRole('button', { name: /Cancel Draft/i }));
@@ -634,10 +783,46 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Re-open Cancel Draft modal, enter reason, and confirm cancellation
     await user.click(screen.getByRole('button', { name: /Cancel Draft/i }));
-    await user.type(
-      screen.getByLabelText(/Cancellation reason/i),
-      'Customer cancelled request'
+    const choice = screen.getByLabelText('Cancellation reason (optional)');
+    expect(choice).toHaveProperty('value', '');
+    await user.selectOptions(choice, 'OTHER');
+    const reason = screen.getByLabelText('Specify cancellation reason');
+    expect(reason).toHaveProperty('maxLength', 500);
+    await user.type(reason, '   ');
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cancellation/i })
     );
+    expect(
+      await screen.findByText('Please enter a cancellation reason.')
+    ).toBeTruthy();
+    await user.type(reason, 'Customer cancelled request ');
+    expect(screen.getByText('30/500')).toBeTruthy();
+    const payloads: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', async ({ request }) => {
+        payloads.push(await request.clone().json());
+        if (payloads.length === 1)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Check input',
+                details: [{ field: 'reason', issue: 'Provide more detail.' }],
+                trace_id: 'mock-reason',
+              },
+            },
+            { status: 422 }
+          );
+      })
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cancellation/i })
+    );
+    expect(await screen.findByText('Provide more detail.')).toBeTruthy();
+    expect(reason).toHaveProperty('value', '   Customer cancelled request ');
+    expect(payloads).toEqual([{ reason: 'Customer cancelled request' }]);
+    await user.selectOptions(choice, 'Duplicate draft order');
+    expect(screen.queryByLabelText('Specify cancellation reason')).toBeNull();
     await user.click(
       screen.getByRole('button', { name: /Confirm Cancellation/i })
     );
@@ -645,6 +830,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+    expect(payloads).toEqual([
+      { reason: 'Customer cancelled request' },
+      { reason: 'Duplicate draft order' },
+    ]);
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.queryByRole('button', { name: /Save Line Changes/i })
@@ -785,9 +974,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     expect(
       await screen.findByText(
-        /Order was already completed on another terminal\. \(Trace: trace-edit-409\)/i
+        /Order was already completed on another terminal\./i
       )
     ).toBeTruthy();
+    expect(screen.queryByText(/trace-edit-409|Support ref:/i)).toBeNull();
   });
 
   it('debounces catalog search typing, flushes immediately on Enter/Search without duplicates, and resets immediately on clear', async () => {
@@ -1099,6 +1289,9 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Inline x Clear button appears when typing and refocuses input on click
     await user.type(searchInput, 'Augmentin');
+    expect(
+      screen.getAllByRole('button', { name: 'Clear search' })
+    ).toHaveLength(1);
     const clearSearchBtn = screen.getByRole('button', {
       name: /Clear search/i,
     });
@@ -1147,7 +1340,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Always-on GS1 DataMatrix burst scan (< 50ms + Enter) enqueues Panadol with GS1 badge & BOX UOM
     const panadolGs1 =
-      ']C117280200010622100100002610MEDCARE-PAN-01\u001D21SN-LEAP';
+      ']c117280200010622100100002610MEDCARE-PAN-01\u001D21SN-LEAP';
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       act(() => {
@@ -1178,7 +1371,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await screen.findByText(/GS1 · Lot MEDCARE-PAN-01 · Exp 2027-03-31/i)
     ).toBeTruthy();
     expect(resolvedQueries[0]).toEqual({
-      code: panadolGs1,
+      code: panadolGs1.replace(']c1', ']C1'),
       branchId: MOCK_BRANCH_IDS.DOWNTOWN,
     });
     expect(searchInput instanceof HTMLInputElement && searchInput.value).toBe(

@@ -73,20 +73,7 @@ export function filterSellableProductUoms(
  * Formats a currency amount for display without ever substituting unavailable
  * values with `0` (`DESIGN.md §8`).
  */
-export function formatCurrencyAmount(
-  amount: number | null | undefined,
-  currencyCode?: string
-): string {
-  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
-    return 'Unavailable';
-  }
-  const normalized = Object.is(amount, -0) ? 0 : amount;
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(normalized);
-  return currencyCode ? `${formatted} ${currencyCode}` : formatted;
-}
+export { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 
 export function formatQuantityDisplay(
   value: number | null | undefined
@@ -165,15 +152,45 @@ export type SalesOrderLinesFormValues = z.infer<
   typeof salesOrderLinesFormSchema
 >;
 
-export const cancelSalesOrderFormSchema = z.object({
-  reason: z
-    .string()
-    .trim()
-    .max(
-      CANCEL_REASON_MAX_LENGTH,
-      `Reason must be at most ${CANCEL_REASON_MAX_LENGTH} characters`
-    ),
-});
+export const CANCEL_ORDER_REASON_OTHER = 'OTHER' as const;
+export const CANCEL_ORDER_REASON_OPTIONS = [
+  { value: '', label: 'No reason specified (optional)' },
+  ...[
+    'Customer changed mind',
+    'Customer left before checkout',
+    'Duplicate draft order',
+    'Item out of stock',
+    'Price or coverage discrepancy',
+    'Wrong product or unit selected',
+  ].map((value) => ({ value, label: value })),
+  { value: CANCEL_ORDER_REASON_OTHER, label: 'Other (specify below)' },
+] as const;
+
+export const cancelSalesOrderFormSchema = z
+  .object({
+    reason_choice: z
+      .string()
+      .refine(
+        (value) =>
+          CANCEL_ORDER_REASON_OPTIONS.some((option) => option.value === value),
+        'Select a cancellation reason.'
+      ),
+    custom_reason: z
+      .string()
+      .max(
+        CANCEL_REASON_MAX_LENGTH,
+        'Cancellation reason cannot exceed 500 characters.'
+      ),
+  })
+  .superRefine(({ reason_choice, custom_reason }, ctx) => {
+    if (reason_choice === CANCEL_ORDER_REASON_OTHER && !custom_reason.trim()) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['custom_reason'],
+        message: 'Please enter a cancellation reason.',
+      });
+    }
+  });
 
 export type CancelSalesOrderFormValues = z.infer<
   typeof cancelSalesOrderFormSchema
@@ -209,9 +226,15 @@ export function toReplaceSalesOrderLinesPayload(
 
 export function toCancelSalesOrderPayload(
   values: CancelSalesOrderFormValues
-): CancelSalesOrderRequest | undefined {
-  const trimmed = values.reason.trim();
-  return trimmed.length > 0 ? { reason: trimmed } : undefined;
+): CancelSalesOrderRequest {
+  const choice = values.reason_choice;
+  if (!choice) return {};
+  return {
+    reason:
+      choice === CANCEL_ORDER_REASON_OTHER
+        ? values.custom_reason.trim()
+        : choice,
+  };
 }
 
 export function cartItemsToOrderLineValues(

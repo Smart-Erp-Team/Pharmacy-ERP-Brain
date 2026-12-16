@@ -1,10 +1,13 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { ApiClientError } from '../../../lib/api/client';
 import { EmployeeDeactivateConfirmModal } from '../components/EmployeeDeactivateConfirmModal';
 import { EmployeeFormModal } from '../components/EmployeeFormModal';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
@@ -14,9 +17,10 @@ import { useEmployeesPageState } from '../hooks/useEmployeesPageState';
 export function EmployeesPage() {
   const state = useEmployeesPageState();
   const queryErrorMessage = state.employeesQuery.isError
-    ? state.employeesQuery.error instanceof ApiClientError
-      ? state.employeesQuery.error.message
-      : 'Unable to load employees.'
+    ? formatApiErrorMessage(
+        state.employeesQuery.error,
+        'Unable to load employees.'
+      )
     : null;
   const hasActiveFilters =
     state.searchTerm.trim().length > 0 ||
@@ -62,6 +66,8 @@ export function EmployeesPage() {
 
       <Card>
         <EmployeesFilterBar
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={state.resetFilters}
           searchTerm={state.searchTerm}
           branchId={state.branchFilter}
           statusFilter={state.statusFilter}
@@ -78,6 +84,7 @@ export function EmployeesPage() {
           isLoading={state.employeesQuery.isPending}
           isUpdating={state.isUpdating}
           errorMessage={queryErrorMessage}
+          supportRef={getServerSupportTraceId(state.employeesQuery.error)}
           togglingEmployeeId={state.togglingEmployeeId}
           hasActiveFilters={hasActiveFilters}
           canWrite={state.canWrite}

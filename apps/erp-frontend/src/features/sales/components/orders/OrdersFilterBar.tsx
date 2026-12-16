@@ -1,5 +1,5 @@
-import { X } from 'lucide-react';
-import { Button } from '../../../../components/ui/Button';
+import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
+import { historyDateFields } from '../../../../lib/dateUtils';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import {
@@ -37,6 +37,12 @@ export function OrdersFilterBar({
   hasActiveFilters,
   onClearFilters,
 }: OrdersFilterBarProps) {
+  const dates = historyDateFields(
+    fromDate,
+    toDate,
+    onFromDateChange,
+    onToDateChange
+  );
   return (
     <div className="border-border flex flex-wrap items-end gap-3 border-b px-4 py-3">
       {showBranchFilter ? (
@@ -62,31 +68,15 @@ export function OrdersFilterBar({
       </div>
 
       <div className="min-w-[155px]">
-        <Input
-          type="date"
-          label="From date (UTC)"
-          value={fromDate}
-          onChange={(event) => onFromDateChange(event.target.value)}
-        />
+        <Input type="date" label="From date (UTC)" {...dates.from} />
       </div>
 
       <div className="min-w-[155px]">
-        <Input
-          type="date"
-          label="To date (UTC)"
-          value={toDate}
-          onChange={(event) => onToDateChange(event.target.value)}
-        />
+        <Input type="date" label="To date (UTC)" {...dates.to} />
       </div>
 
       {hasActiveFilters ? (
-        <Button
-          variant="ghost"
-          leadingIcon={<X className="h-4 w-4" aria-hidden="true" />}
-          onClick={onClearFilters}
-        >
-          Clear filters
-        </Button>
+        <ClearFiltersButton onClick={onClearFilters} />
       ) : null}
     </div>
   );

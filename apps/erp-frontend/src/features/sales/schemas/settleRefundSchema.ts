@@ -1,8 +1,14 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
+import { RefundStorageError } from '../../../lib/api/posSessionStorage';
 import { hasPermission } from '../../../lib/auth/permissions';
 import type {
+  NormalizedSalesReturn,
   PermissionScope,
   SalesRefundStatus,
   SalesReturnStatus,
@@ -15,6 +21,7 @@ export const SETTLE_REFUND_CLOUD_TOOLTIP =
   'Switch to BranchLocal to settle cash refund';
 
 export interface SettleRefundTarget {
+  readonly branchId: Uuid;
   readonly returnId: Uuid;
   readonly returnNo: string;
   readonly invoiceId: Uuid;
@@ -56,6 +63,7 @@ export function formatSettleAmountDisplay(
 
 export function buildSettleTargetFromDetail(
   detail: {
+    branch_id: Uuid;
     return_id: Uuid;
     return_no: string;
     invoice_id: Uuid;
@@ -64,6 +72,7 @@ export function buildSettleTargetFromDetail(
   currencyCode?: string | null
 ): SettleRefundTarget {
   return {
+    branchId: detail.branch_id,
     returnId: detail.return_id,
     returnNo: detail.return_no,
     invoiceId: detail.invoice_id,
@@ -73,15 +82,14 @@ export function buildSettleTargetFromDetail(
 }
 
 export function formatSettleSuccessMessage(
-  returnNo: string,
-  refundAmount: number,
+  result: Pick<NormalizedSalesReturn, 'return_no' | 'refund_amount'>,
   currencyCode: string | null | undefined,
   formatCurrency: (
     value: number | null | undefined,
     code?: string | null
   ) => string
 ): string {
-  return `Cash refund settled for ${returnNo} (${formatCurrency(refundAmount, currencyCode)}).`;
+  return `Cash refund settled for ${result.return_no} (${formatCurrency(result.refund_amount, currencyCode)}).`;
 }
 
 export function canShowSettleRefundAction(
@@ -98,13 +106,13 @@ export function canShowSettleRefundAction(
 
 /**
  * Maps backend `422` field errors (`field: 'note'`) onto RHF via `setError`,
- * and formats `409 INVALID_STATE_TRANSITION` or unexpected errors (including
- * `trace_id`) for the top-level modal Alert.
+ * and formats `409 INVALID_STATE_TRANSITION` or unexpected errors for the top-level modal Alert.
  */
 export function applySettleRefundApiError(
   error: unknown,
   setError: UseFormSetError<SettleRefundFormValues>
 ): string | null {
+  if (error instanceof RefundStorageError) return error.message;
   if (!(error instanceof ApiClientError)) {
     return 'Unable to settle cash refund. Check your connection and retry.';
   }
@@ -114,7 +122,7 @@ export function applySettleRefundApiError(
 
   for (const detail of error.details) {
     const trimmedField = detail.field?.trim() ?? '';
-    const trimmedIssue = detail.issue.trim();
+    const trimmedIssue = formatApiErrorText(detail.issue);
     if (trimmedField === 'note') {
       setError('note', { type: 'server', message: trimmedIssue });
       mappedFieldError = true;
@@ -136,13 +144,16 @@ export function applySettleRefundApiError(
     return null;
   }
 
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
+  const message = formatApiErrorMessage(
+    error,
+    'The request failed. Please try again.'
+  );
   if (unmappedIssues.length > 0) {
     const joined = unmappedIssues.join(' ');
-    if (error.message && !joined.includes(error.message)) {
-      return `${error.message} ${joined}${traceSuffix}`;
+    if (!joined.includes(message)) {
+      return `${message} ${joined}`;
     }
-    return `${joined}${traceSuffix}`;
+    return joined;
   }
-  return `${error.message}${traceSuffix}`;
+  return message;
 }

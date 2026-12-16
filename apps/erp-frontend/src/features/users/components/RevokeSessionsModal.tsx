@@ -1,10 +1,15 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
-import { ApiClientError } from '../../../lib/api/client';
 import type { User } from '../../../types/api';
 import { useRevokeUserSessionsMutation } from '../hooks/useUsers';
 
@@ -18,7 +23,7 @@ export function RevokeSessionsModal({
   onClose,
 }: RevokeSessionsModalProps) {
   const revokeMutation = useRevokeUserSessionsMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   if (!user) {
     return null;
@@ -44,19 +49,17 @@ export function RevokeSessionsModal({
       toast.success(`Active sessions revoked for ${user.username}`);
       onClose();
     } catch (error) {
-      const message =
-        error instanceof ApiClientError
-          ? error.trace_id
-            ? `${error.message} (Trace: ${error.trace_id})`
-            : error.message
-          : 'Unable to revoke active sessions. Please try again.';
-      setSubmitError(message);
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to revoke active sessions. Please try again.'
+      );
+      setSubmitError(errorFeedback(error, message));
     }
   };
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Security action"
@@ -85,11 +88,7 @@ export function RevokeSessionsModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {submitError ? (
-          <Alert variant="danger" title="Could not revoke sessions">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not revoke sessions" error={submitError} />
 
         <Alert variant="warning" title="Force sign-out across devices">
           Revoking active sessions immediately invalidates all refresh tokens

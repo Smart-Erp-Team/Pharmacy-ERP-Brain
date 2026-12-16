@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -83,7 +84,11 @@ export function LedgerHistoryTab({
 
       {txnsQuery.isError ? (
         <div className="p-4">
-          <Alert variant="danger" title="Could not load ledger history">
+          <Alert
+            supportRef={getServerSupportTraceId(ledger.transactionsQuery.error)}
+            variant="danger"
+            title="Could not load ledger history"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>{ledger.listErrorMessage}</span>
               <Button
@@ -118,7 +123,7 @@ export function LedgerHistoryTab({
                       <TableHead key={h}>{h}</TableHead>
                     ))}
                     <TableHead numeric>Lines</TableHead>
-                    <TableHead>Actions</TableHead>
+                    <TableHead alignRight>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

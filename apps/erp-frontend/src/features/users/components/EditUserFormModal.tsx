@@ -1,7 +1,11 @@
-import { useId, useState } from 'react';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
+import { useId, useState, useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
@@ -14,6 +18,8 @@ import {
 } from '../hooks/useUsersPageState';
 import { applyEditUserFormApiError } from '../schemas/userErrorMapper';
 import {
+  applyUserAccessPatch,
+  ensureRequiredBranchId,
   createEditUserFormSchema,
   toUserPatchPayload,
   userDtoToEditFormValues,
@@ -46,7 +52,7 @@ export function EditUserFormModal({
   const { currentUser } = useAuth();
   const isSelf = currentUser?.user_id === user.user_id;
   const patchMutation = usePatchUserMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<EditUserFormValues>({
     resolver: zodResolver(createEditUserFormSchema()),
     mode: 'onTouched',
@@ -55,54 +61,48 @@ export function EditUserFormModal({
   const watched = useWatch({ control: form.control });
   const currentValues = resolveEffectiveEditValues(watched, user, isSelf);
   const isPending = patchMutation.isPending;
-  const hasEffectiveChanges = hasEffectiveEditChanges(currentValues, user);
-
-  const handleAccessChange = (patch: UserAccessPatch) => {
-    if (!isSelf && patch.role && (isOrgAdmin || patch.role !== 'Admin')) {
-      form.setValue('role', patch.role, { shouldDirty: true });
-      void form.trigger('role');
-    }
-    if (
-      !isSelf &&
-      patch.branch_scope &&
-      (isOrgAdmin || patch.branch_scope !== 'ALL')
-    ) {
-      form.setValue('branch_scope', patch.branch_scope, { shouldDirty: true });
-      form.clearErrors('branch_scope');
-      if (patch.branch_scope === 'ALL') {
-        form.setValue('branch_ids', [...user.branch_ids], {
-          shouldDirty: false,
-        });
-        form.clearErrors('branch_ids');
-      }
-      void form.trigger('branch_scope');
-    }
-    if (patch.branch_ids) {
-      form.setValue('branch_ids', patch.branch_ids, {
+  const home = employeeDisplay.homeBranchId;
+  const assigned = currentValues.branch_scope === 'ASSIGNED';
+  const missingHome =
+    assigned &&
+    (!home ||
+      !branches.some((b) => b.branch_id === home && b.is_active) ||
+      (!isOrgAdmin && !allowedBranchIds.includes(home)));
+  useEffect(() => {
+    if (!assigned || !home || missingHome) return;
+    const ids = form.getValues('branch_ids');
+    if (!ids.includes(home)) {
+      form.setValue('branch_ids', ensureRequiredBranchId(ids, home), {
         shouldDirty: true,
-        shouldTouch: true,
       });
-      void form.trigger('branch_ids');
+      form.clearErrors('branch_ids');
     }
+  }, [assigned, home, missingHome, form]);
+  const handleAccessChange = (patch: UserAccessPatch) => {
+    if (isSelf) return;
+    applyUserAccessPatch(
+      form,
+      patch,
+      currentValues.branch_scope,
+      isOrgAdmin,
+      home ?? null
+    );
   };
-
+  const canSave = !isSelf && hasEffectiveEditChanges(currentValues, user);
+  const disabled = isPending || missingHome || !canSave;
   const onSubmit = form.handleSubmit(async (values) => {
-    if (isPending || !hasEffectiveChanges) return;
+    if (disabled) return;
     setSubmitError(null);
-    const safeValues = resolveEffectiveEditValues(values, user, isSelf);
     try {
       await patchMutation.mutateAsync({
         userId: user.user_id,
-        payload: toUserPatchPayload(safeValues, user),
+        payload: toUserPatchPayload(values, user, home),
       });
       toast.success(`User account "${user.username}" updated`);
       onClose();
     } catch (error) {
       const formError = applyEditUserFormApiError(error, form.setError);
-      if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
-      }
+      setSubmitError(errorFeedback(error, formError));
     }
   });
 
@@ -115,7 +115,7 @@ export function EditUserFormModal({
       errorTitle="Could not update user account"
       submitError={submitError}
       isPending={isPending}
-      isSubmitDisabled={isPending || !hasEffectiveChanges}
+      isSubmitDisabled={disabled}
       branchesDirectory={branchesDirectory}
       onClose={() => {
         if (!isPending) onClose();
@@ -124,6 +124,8 @@ export function EditUserFormModal({
     >
       <EditUserFormFields
         employeeDisplay={employeeDisplay}
+        lockedBranchIds={assigned && home ? [home] : undefined}
+        missingHome={missingHome}
         username={user.username}
         values={currentValues}
         isSelf={isSelf}

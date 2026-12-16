@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { getResponse, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -12,6 +12,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
@@ -30,6 +31,7 @@ import {
   setMockSalesStock,
 } from '../../../mocks/salesHandlers';
 import {
+  ADMIN_MOCK_USER,
   CASHIER_MOCK_USER,
   MOCK_BATCH_IDS,
   MOCK_BRANCH_IDS,
@@ -115,6 +117,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
   server.events.removeAllListeners();
   server.resetHandlers();
   posSessionStorage.clearAllPosSessionStorage();
@@ -144,7 +148,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     });
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    // Create a server-priced draft whose authoritative grand_total is 336.00 EGP (2 * 168.00, 0% tax)
+    // Create a server-priced draft whose authoritative grand_total is EGP 336.00 (2 * 168.00, 0% tax)
     setMockSalesProductPrice(
       MOCK_PRODUCT_IDS.AUGMENTIN_1G,
       MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
@@ -175,17 +179,24 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const dialog = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
-    expect(within(dialog).getAllByText(/336\.00 EGP/).length).toBeGreaterThan(
+    expect(within(dialog).getAllByText(/EGP 336\.00/).length).toBeGreaterThan(
       0
     );
 
     const paidInput = within(dialog).getByLabelText(
       /Cash Tendered \(Paid Amount\)/i
     );
+    expect(document.activeElement).toBe(paidInput);
+    await user.click(
+      within(dialog).getByRole('button', { name: 'EGP 340.00' })
+    );
+    expect(paidInput).toHaveProperty('valueAsNumber', 340);
+    expect(within(dialog).getByText('EGP 4.00')).toBeTruthy();
+    await user.clear(paidInput);
     await user.type(paidInput, '400');
 
     const previewBox = within(dialog).getByTestId('checkout-change-preview');
-    expect(within(previewBox).getByText('64.00 EGP')).toBeTruthy();
+    expect(within(previewBox).getByText('EGP 64.00')).toBeTruthy();
 
     await user.click(
       within(dialog).getByRole('button', { name: /Complete Cash Checkout/i })
@@ -201,12 +212,26 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       .getState()
       .hydrateFromSession(cashier.user_id, MOCK_BRANCH_IDS.DOWNTOWN);
     expect(useCartStore.getState().items).toMatchObject(draftCart);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await user.click(
+      within(receiptView).getByRole('button', { name: 'Print Receipt' })
+    );
+    expect(print).toHaveBeenCalledTimes(1);
+    expect(within(receiptView).getByText('Sales Receipt')).toBeTruthy();
+    expect(within(receiptView).getByText(/Augmentin 1g/)).toBeTruthy();
     expect(within(receiptView).getByText(/INV-MED-DT-/i)).toBeTruthy();
-    expect(within(receiptView).getByText('336.00 EGP')).toBeTruthy();
-    expect(within(receiptView).getByText('400.00 EGP')).toBeTruthy();
-    expect(within(receiptView).getByText('64.00 EGP')).toBeTruthy();
+    expect(within(receiptView).getAllByText('EGP 336.00')).toHaveLength(2);
+    expect(within(receiptView).getByText('EGP 400.00')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 64.00')).toBeTruthy();
     expect(within(receiptView).getByText(/TXN-2026-/i)).toBeTruthy();
-    expect(within(receiptView).getByText(/22222222-dddd-4111/i)).toBeTruthy();
+    const txn = within(receiptView).getByTitle(/22222222-dddd-4111/i);
+    expect(within(receiptView).queryByText(/22222222-dddd-4111/i)).toBeNull();
+    await user.click(
+      within(receiptView).getByRole('button', {
+        name: 'Copy inventory transaction number',
+      })
+    );
+    expect(await navigator.clipboard.readText()).toBe(txn.textContent);
 
     const invoiceLink = screen.getByRole('link', { name: /View Invoice/i });
     expect(invoiceLink.getAttribute('href')).toMatch(/^\/sales-invoices\//);
@@ -295,7 +320,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     ).toBe(274.8);
     expect(
       within(within(dialog).getByTestId('checkout-change-preview')).getByText(
-        '0.00 EGP'
+        'EGP 0.00'
       )
     ).toBeTruthy();
 
@@ -359,6 +384,10 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
   });
 
   it('maps multi-line 409 OUT_OF_STOCK shortages onto OrderLinesEditor while preserving the draft with zero invoices and zero stock movement', async () => {
+    // Keep the seeded LOT-2602 sellable while exercising the 409/422 paths.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    resetMockSales();
     const user = userEvent.setup();
     await seedCashierSession();
 
@@ -424,6 +453,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     expect(line0Shortage.textContent).toContain('Requested 14, available 5');
     expect(line1Shortage.textContent).toContain('MED-VIT-D3');
     expect(line1Shortage.textContent).toContain('Requested 1, available 0');
+    expect(screen.queryByText(/Support ref:|\(Trace:/i)).toBeNull();
 
     // Draft remains intact; zero new invoices and zero stock deductions
     expect(screen.getAllByText('Draft').length).toBeGreaterThanOrEqual(1);
@@ -445,6 +475,57 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       expect(screen.queryByTestId('order-line-shortage-0')).toBeNull();
       expect(screen.queryByTestId('order-line-shortage-1')).toBeNull();
     });
+  });
+
+  it('closes checkout on losing write access to the order branch and does not reopen it on return', async () => {
+    const user = userEvent.setup();
+    const admin = await seedCashierSession(ADMIN_MOCK_USER);
+    useAuthStore.setState({
+      currentUser: {
+        ...admin,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+      },
+    });
+    renderCheckoutRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await user.click(
+      await screen.findByRole('button', { name: /Proceed to Cash Checkout/i })
+    );
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    act(() =>
+      useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA })
+    );
+    expect(await screen.findByText('Draft is read-only')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() =>
+      useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN })
+    );
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('coalesces simultaneous checkout submits and moves focus to the confirmed receipt', async () => {
+    const user = userEvent.setup();
+    await seedCashierSession();
+    const requests: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/complete', async ({ request }) => {
+        requests.push(await request.clone().json());
+      })
+    );
+    renderCheckoutRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await user.click(
+      await screen.findByRole('button', { name: /Proceed to Cash Checkout/i })
+    );
+    await user.click(screen.getByRole('button', { name: 'EGP 280.00' }));
+    const form = screen.getByLabelText(/Cash Tendered/).closest('form');
+    if (!form) throw new Error('Missing checkout form');
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    const receipt = await screen.findByTestId('checkout-receipt-view');
+    expect(requests).toEqual([{ method: 'CASH', cash_tendered_amount: 280 }]);
+    expect(receipt.contains(document.activeElement)).toBe(true);
   });
 
   it('recovers a pending Idempotency-Key attempt across a network drop and simulated page Refresh without duplicating invoices or payments', async () => {
@@ -475,7 +556,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       )
     );
 
-    // Mount 1: cashier submits 300.00 EGP, network drops mid-flight
+    // Mount 1: cashier submits EGP 300.00, network drops mid-flight
     const mount1 = renderCheckoutRoutes(
       `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`
     );
@@ -539,13 +620,33 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       hydratedInput instanceof HTMLInputElement && hydratedInput.value
     ).toBe('300.00');
 
+    const note = within(modal2).getByLabelText(/Payment Note/);
+    const retry = within(modal2).getByRole('button', {
+      name: /Complete Cash Checkout/i,
+    });
+    await user.click(
+      within(modal2).getByRole('button', { name: 'EGP 280.00' })
+    );
+    await user.click(retry);
+    expect(seenCompleteKeys).toHaveLength(1);
+    await user.click(
+      within(modal2).getByRole('button', { name: /Restore Pending Amount/i })
+    );
+    expect(hydratedInput).toHaveProperty('valueAsNumber', 300);
+    await user.type(note, 'changed');
+    await user.click(retry);
+    expect(seenCompleteKeys).toHaveLength(1);
+    await user.click(
+      within(modal2).getByRole('button', { name: /Restore Pending Amount/i })
+    );
+    expect(note).toHaveProperty('value', '');
     // Retry replays the exact same Idempotency-Key
     await user.click(
       within(modal2).getByRole('button', { name: /Complete Cash Checkout/i })
     );
 
     const receiptView = await screen.findByTestId('checkout-receipt-view');
-    expect(within(receiptView).getByText('25.20 EGP')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 25.20')).toBeTruthy();
     expect(seenCompleteKeys).toHaveLength(2);
     expect(seenCompleteKeys[1]).toBe(seenCompleteKeys[0]);
 
@@ -639,6 +740,9 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       await screen.findByRole('dialog', { name: /Cash Checkout/i })
     ).toBeTruthy();
 
+    expect(document.activeElement).toBe(
+      screen.getByLabelText('Cash Tendered (Paid Amount)')
+    );
     // 4. Escape dismisses Cash Checkout cleanly
     await user.keyboard('{Escape}');
     await waitFor(() => {

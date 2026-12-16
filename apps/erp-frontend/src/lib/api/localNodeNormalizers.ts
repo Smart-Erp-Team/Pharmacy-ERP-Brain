@@ -9,6 +9,7 @@
  *  - NEVER imports `client.ts` (zero circular imports).
  */
 
+import { z } from 'zod';
 import type {
   ActivateLocalNodeResult,
   LocalNodeResetResult,
@@ -21,7 +22,6 @@ import type {
 } from '../../types/api';
 import {
   ContractValidationError,
-  isErpRuntimeMode,
   isPlainRecord,
   requireBoolean,
   requireEnum,
@@ -50,19 +50,36 @@ function formatValidationMessage(
   return `${prefix}Expected valid "${fieldPath}" (${reason}).`;
 }
 
+const timestamp = z.string().datetime({ offset: true });
+function checkedTimestamp(
+  value: string,
+  field: string,
+  endpoint?: string
+): string {
+  if (
+    !timestamp.safeParse(value).success ||
+    !Number.isFinite(Date.parse(value))
+  )
+    throw new ContractValidationError(
+      formatValidationMessage(
+        field,
+        'expected a date-time with offset',
+        endpoint
+      ),
+      endpoint
+    );
+  return value;
+}
+
 function requireNonNegativeInteger(
   record: Record<string, unknown>,
   field: string,
   endpoint?: string
 ): number {
   const value = requireInteger(record, field, endpoint);
-  if (value < 0) {
+  if (value < 0 || value > 2_147_483_647) {
     throw new ContractValidationError(
-      formatValidationMessage(
-        field,
-        'must be a non-negative integer',
-        endpoint
-      ),
+      formatValidationMessage(field, 'must be a non-negative int32', endpoint),
       endpoint
     );
   }
@@ -88,18 +105,26 @@ export function normalizeLocalNodeStatus(
   }
 
   return {
-    runtime_mode: requireEnum(raw, 'runtime_mode', isErpRuntimeMode, endpoint),
+    runtime_mode: requireEnum(
+      raw,
+      'runtime_mode',
+      (mode): mode is 'BranchLocal' => mode === 'BranchLocal',
+      endpoint
+    ),
     is_enrolled: requireBoolean(raw, 'is_enrolled', endpoint),
     organization_id: requireNullableString(raw, 'organization_id', endpoint),
     branch_id: requireNullableString(raw, 'branch_id', endpoint),
     branch_code: requireNullableString(raw, 'branch_code', endpoint),
     branch_name: requireNullableString(raw, 'branch_name', endpoint),
     cloud_base_url: requireNullableString(raw, 'cloud_base_url', endpoint),
-    last_bootstrap_at: requireNullableString(
-      raw,
-      'last_bootstrap_at',
-      endpoint
-    ),
+    last_bootstrap_at:
+      raw.last_bootstrap_at === null
+        ? null
+        : checkedTimestamp(
+            requireString(raw, 'last_bootstrap_at', endpoint),
+            'last_bootstrap_at',
+            endpoint
+          ),
     pending_outbox_count: requireNonNegativeInteger(
       raw,
       'pending_outbox_count',
@@ -134,13 +159,17 @@ export function normalizeActivateLocalNodeResponse(
     branch_code: requireString(raw, 'branch_code', endpoint),
     branch_name: requireString(raw, 'branch_name', endpoint),
     cloud_base_url: requireString(raw, 'cloud_base_url', endpoint),
-    credential_expires_at: requireString(
-      raw,
+    credential_expires_at: checkedTimestamp(
+      requireString(raw, 'credential_expires_at', endpoint),
       'credential_expires_at',
       endpoint
     ),
     bootstrap_applied: requireBoolean(raw, 'bootstrap_applied', endpoint),
-    synced_at: requireString(raw, 'synced_at', endpoint),
+    synced_at: checkedTimestamp(
+      requireString(raw, 'synced_at', endpoint),
+      'synced_at',
+      endpoint
+    ),
     employees_synced: requireNonNegativeInteger(
       raw,
       'employees_synced',
@@ -165,6 +194,46 @@ export function normalizeActivateLocalNodeResponse(
     locations_synced: requireNonNegativeInteger(
       raw,
       'locations_synced',
+      endpoint
+    ),
+    inventory_batches_synced: requireNonNegativeInteger(
+      raw,
+      'inventory_batches_synced',
+      endpoint
+    ),
+    stock_balances_synced: requireNonNegativeInteger(
+      raw,
+      'stock_balances_synced',
+      endpoint
+    ),
+    sales_orders_synced: requireNonNegativeInteger(
+      raw,
+      'sales_orders_synced',
+      endpoint
+    ),
+    sales_invoices_synced: requireNonNegativeInteger(
+      raw,
+      'sales_invoices_synced',
+      endpoint
+    ),
+    sales_payments_synced: requireNonNegativeInteger(
+      raw,
+      'sales_payments_synced',
+      endpoint
+    ),
+    sales_returns_synced: requireNonNegativeInteger(
+      raw,
+      'sales_returns_synced',
+      endpoint
+    ),
+    sales_refunds_synced: requireNonNegativeInteger(
+      raw,
+      'sales_refunds_synced',
+      endpoint
+    ),
+    inventory_txns_synced: requireNonNegativeInteger(
+      raw,
+      'inventory_txns_synced',
       endpoint
     ),
     reorder_rules_synced: requireNonNegativeInteger(
@@ -241,6 +310,12 @@ export function normalizeLocalNodeResetResponse(
   }
 
   return {
+    synced_operations_count: requireNonNegativeInteger(
+      raw,
+      'synced_operations_count',
+      endpoint
+    ),
+    local_data_cleared: requireBoolean(raw, 'local_data_cleared', endpoint),
     reset: requireBoolean(raw, 'reset', endpoint),
     is_enrolled: requireBoolean(raw, 'is_enrolled', endpoint),
     message: requireString(raw, 'message', endpoint),

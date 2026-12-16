@@ -2,6 +2,7 @@
 import { createRef } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSearchShortcut } from './useSearchShortcut';
 import { useBarcodeScanner } from './useBarcodeScanner';
 
 interface KeyEventStep {
@@ -58,6 +59,60 @@ describe('useBarcodeScanner', () => {
     vi.restoreAllMocks();
   });
 
+  it('focuses only the primary search outside editors and leaves GS1 slashes intact', () => {
+    const wrapper = document.createElement('div');
+    const search = document.createElement('input');
+    search.dataset.primarySearch = 'true';
+    search.dataset.barcodeInput = 'true';
+    const secondary = document.createElement('input');
+    const editable = document.createElement('div');
+    editable.setAttribute('contenteditable', 'true');
+    wrapper.append(secondary, search, editable);
+    document.body.append(wrapper);
+    try {
+      const onScan = vi.fn();
+      renderHook(() => {
+        useSearchShortcut();
+        useBarcodeScanner({ onScan });
+      });
+      expect(
+        dispatchKey(document.body, { key: '/', ctrlKey: true }).defaultPrevented
+      ).toBe(false);
+      expect(dispatchKey(document.body, { key: '/' }).defaultPrevented).toBe(
+        true
+      );
+      expect(document.activeElement).toBe(search);
+      secondary.focus();
+      for (const target of [
+        secondary,
+        editable,
+        document.createElement('select'),
+        document.createElement('textarea'),
+      ]) {
+        wrapper.append(target);
+        expect(dispatchKey(target, { key: '/' }).defaultPrevented).toBe(false);
+      }
+      secondary.focus();
+      const code = ']d2010622100100001910LOT/002';
+      emitBurst(document.body, code, 10);
+      expect(onScan).toHaveBeenCalledWith(code);
+      expect(document.activeElement).toBe(secondary);
+      vi.advanceTimersByTime(200);
+      for (const key of 'ABCDLOTX') {
+        dispatchKey(document.body, { key, shiftKey: true });
+        vi.advanceTimersByTime(10);
+      }
+      emitBurst(document.body, '/123', 10);
+      expect(onScan).toHaveBeenLastCalledWith('ABCDLOTX/123');
+      expect(document.activeElement).toBe(secondary);
+      wrapper.setAttribute('role', 'dialog');
+      expect(dispatchKey(document.body, { key: '/' }).defaultPrevented).toBe(
+        false
+      );
+    } finally {
+      wrapper.remove();
+    }
+  });
   it('captures rapid GS1 DataMatrix ]d2 burst (< 50ms) with FNC1 \\u001D and prevents default on Enter', () => {
     const onScan = vi.fn();
     renderHook(() => useBarcodeScanner({ onScan }));

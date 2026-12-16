@@ -192,3 +192,15 @@ describe('normalizeDashboardOverview', () => {
     }
   );
 });
+
+it.each(['2026-02-29', '12/01/2026', '2026-12-01T00:00:00Z'])(
+  'rejects an invalid business date %s',
+  (as_of_business_date) => {
+    expectInvalidResponse(() =>
+      normalizeDashboardOverview({
+        ...VALID_CLOUD_OVERVIEW,
+        as_of_business_date,
+      })
+    );
+  }
+);

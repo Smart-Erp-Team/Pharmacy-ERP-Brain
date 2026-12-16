@@ -1,7 +1,11 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SalesOrder } from '../../../../types/api';
@@ -38,7 +42,7 @@ export function OrderLinesEditor({
   onDirtyChange,
   onRepricingDetected,
 }: OrderLinesEditorProps) {
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const replaceMutation = useReplaceSalesOrderLinesMutation();
   const { control, register, handleSubmit, setError, reset, formState } =
     useForm<SalesOrderLinesFormValues>({
@@ -52,17 +56,14 @@ export function OrderLinesEditor({
   });
   const watchedLines = useWatch({ control, name: 'lines' }) ?? [];
   const { isSubmitting, isDirty, errors } = formState;
-
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
-
   const handleAddLine = (picked: PickedCatalogLineInput) => {
     setSubmitError(null);
     onClearExternalLineErrors?.();
     upsertPickedOrderLine(watchedLines, picked, update, append);
   };
-
   const onSubmit = async (values: SalesOrderLinesFormValues) => {
     setSubmitError(null);
     onClearExternalLineErrors?.();
@@ -76,10 +77,10 @@ export function OrderLinesEditor({
       reset({ lines: orderLinesToFormValues(updated.lines) });
       toast.success('Draft lines updated with server pricing.');
     } catch (error: unknown) {
-      setSubmitError(applySalesOrderLinesApiError(error, setError));
+      const message = applySalesOrderLinesApiError(error, setError);
+      setSubmitError(errorFeedback(error, message));
     }
   };
-
   const pending = isSubmitting || replaceMutation.isPending;
   const linesError =
     errors.lines && !Array.isArray(errors.lines)

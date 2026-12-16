@@ -1,3 +1,8 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../../lib/api/errorFormatting';
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert, type AlertVariant } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
@@ -25,9 +30,10 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
         testId: 'invoice-forbidden-error',
         variant: 'danger',
         title: '403 Forbidden — Branch access restricted',
-        message:
-          error.message ||
-          'You do not have access to view invoices for this branch.',
+        message: formatApiErrorMessage(
+          error,
+          'You do not have access to view invoices for this branch.'
+        ),
         showRetry: false,
       };
     }
@@ -37,9 +43,10 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
         testId: 'invoice-not-found-error',
         variant: 'warning',
         title: '404 — Sales invoice not found',
-        message:
-          error.message ||
-          'The requested sales invoice could not be found or is unavailable in this environment.',
+        message: formatApiErrorMessage(
+          error,
+          'The requested sales invoice could not be found or is unavailable in this environment.'
+        ),
         showRetry: false,
       };
     }
@@ -48,7 +55,10 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
       testId: 'invoice-load-error',
       variant: 'danger',
       title: 'Could not load sales invoice',
-      message: error.message,
+      message: formatApiErrorMessage(
+        error,
+        'Unable to load the sales invoice.'
+      ),
       showRetry: true,
     };
   }
@@ -75,13 +85,17 @@ export function SalesInvoiceErrorState({
   return (
     <Card className="p-6">
       <div data-testid={presentation.testId} className="flex flex-col gap-4">
-        <Alert variant={presentation.variant} title={presentation.title}>
+        <Alert
+          variant={presentation.variant}
+          title={presentation.title}
+          supportRef={getServerSupportTraceId(error)}
+        >
           {presentation.message}
         </Alert>
         <div className="flex flex-wrap items-center justify-end gap-2">
           <Link
             to={invoicesPath}
-            className="border-border-strong bg-surface text-body text-text hover:bg-background focus-visible:ring-primary/40 inline-flex min-h-9 items-center justify-center rounded-sm border px-3.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none"
+            className={buttonVariants({ variant: 'secondary' })}
           >
             Back to invoices
           </Link>

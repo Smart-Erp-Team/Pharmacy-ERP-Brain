@@ -1,9 +1,12 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import type { Branch, EnrollmentToken } from '../../../types/api';
 import type { BranchStatusFilter } from '../components/BranchesFilterBar';
@@ -48,6 +51,7 @@ export function useBranchesPageState() {
     branch: Branch | null;
     tokenData: EnrollmentToken | null;
     errorMessage: string | null;
+    supportRef?: string;
   }>({ open: false, branch: null, tokenData: null, errorMessage: null });
   const [togglingBranchId, setTogglingBranchId] = useState<string | null>(null);
 
@@ -59,9 +63,7 @@ export function useBranchesPageState() {
   });
   const isUpdating = useDelayedLoading(branchesQuery.isPlaceholderData);
   const queryErrorMessage = branchesQuery.isError
-    ? branchesQuery.error instanceof ApiClientError
-      ? branchesQuery.error.message
-      : 'Unable to load branches.'
+    ? formatApiErrorMessage(branchesQuery.error, 'Unable to load branches.')
     : null;
   const accessNotice =
     runtime !== 'Cloud'
@@ -128,9 +130,8 @@ export function useBranchesPageState() {
       );
     } catch (error: unknown) {
       toast.error(
-        error instanceof ApiClientError
-          ? error.message
-          : 'Unable to update branch status.'
+        formatApiErrorMessage(error, 'Unable to update branch status.'),
+        { supportRef: getServerSupportTraceId(error) }
       );
     } finally {
       setTogglingBranchId(null);
@@ -141,34 +142,29 @@ export function useBranchesPageState() {
     if (!canIssueEnrollmentToken(branch.branch_id)) {
       return;
     }
-    setTokenModalState({
-      open: true,
-      branch,
-      tokenData: null,
-      errorMessage: null,
-    });
+    const pending = { open: true, branch, tokenData: null, errorMessage: null };
+    setTokenModalState(pending);
     try {
       const tokenData = await enrollmentTokenMutation.mutateAsync({
         branchId: branch.branch_id,
       });
-      setTokenModalState({
-        open: true,
-        branch,
-        tokenData,
-        errorMessage: null,
-      });
+      setTokenModalState((current) =>
+        current === pending ? { ...pending, tokenData } : current
+      );
     } catch (error: unknown) {
-      const message =
-        error instanceof ApiClientError
-          ? error.message
-          : 'Unable to generate enrollment token.';
-      setTokenModalState({
-        open: true,
-        branch,
-        tokenData: null,
-        errorMessage: message,
-      });
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to generate enrollment token.'
+      );
+      setTokenModalState((current) =>
+        current === pending
+          ? {
+              ...pending,
+              errorMessage: message,
+              supportRef: getServerSupportTraceId(error),
+            }
+          : current
+      );
     }
   };
 
@@ -187,6 +183,7 @@ export function useBranchesPageState() {
     branchesQuery,
     isUpdating,
     queryErrorMessage,
+    querySupportRef: getServerSupportTraceId(branchesQuery.error),
     accessNotice,
     formModalState,
     setFormModalState,

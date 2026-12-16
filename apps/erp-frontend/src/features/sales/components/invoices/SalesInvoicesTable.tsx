@@ -1,5 +1,4 @@
-import { Alert } from '../../../../components/ui/Alert';
-import { Button } from '../../../../components/ui/Button';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
@@ -23,6 +22,7 @@ export interface SalesInvoicesTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   hasActiveFilters: boolean;
   page: number;
   pageSize: number;
@@ -49,7 +49,11 @@ const HEADERS = (
   <TableHeader>
     <TableRow>
       {COLUMNS.map((col) => (
-        <TableHead key={col.label} numeric={col.numeric}>
+        <TableHead
+          alignRight={col.label === 'Actions'}
+          key={col.label}
+          numeric={col.numeric}
+        >
           {col.label}
         </TableHead>
       ))}
@@ -71,14 +75,11 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
   if (errorMessage) {
     return (
       <div className="p-6">
-        <Alert variant="danger" title="Could not load sales invoices">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={props.onRetry}>
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load sales invoices"
+          error={{ message: errorMessage, supportRef: props.supportRef }}
+          onRetry={props.onRetry}
+        />
       </div>
     );
   }

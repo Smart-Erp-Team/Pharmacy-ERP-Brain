@@ -1,3 +1,5 @@
+import { useAuth } from '../../../../hooks/useAuth';
+import { useSalesBusinessDate } from '../../hooks/useSalesBusinessDate';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import {
@@ -24,6 +26,11 @@ export function PosStagingQueue({
   onAddLine,
   onAfterCommit,
 }: PosStagingQueueProps) {
+  const { activeBranchId, branchIds } = useAuth();
+  const businessDate = useSalesBusinessDate(
+    activeBranchId ?? branchIds[0] ?? '',
+    items.some((item) => item.scanMetadata?.expiresOn)
+  );
   if (items.length === 0) {
     return null;
   }
@@ -85,6 +92,7 @@ export function PosStagingQueue({
           <PosStagingQueueRow
             key={item.queueItemId}
             item={item}
+            businessDate={businessDate}
             currencyCode={currencyCode}
             actions={actions}
             onCommitRow={handleCommitRow}

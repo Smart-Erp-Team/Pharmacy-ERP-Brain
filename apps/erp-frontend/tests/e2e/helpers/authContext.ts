@@ -12,11 +12,9 @@ import { mockApiResponse } from './mswBridge.ts';
 export const MEDCARE_ORG_CODE = 'MEDCARE';
 export const BRANCH_DT_ID = '11111111-2222-4111-8111-000000000001';
 export const BRANCH_ALX_ID = '11111111-2222-4111-8111-000000000002';
-
 const VALID_ROLES = ['Admin', 'Pharmacist', 'Cashier'] as const;
 const VALID_BRANCH_SCOPES = ['ALL', 'ASSIGNED'] as const;
 const VALID_RUNTIMES = ['Cloud', 'BranchLocal'] as const;
-
 export const STAGE1_SCOPES = [
   'user:admin',
   'inventory:read',
@@ -43,14 +41,15 @@ function readStr(map: Map<string, unknown>, key: string): string {
   }
   return val;
 }
-
 const ALL_SCOPES: readonly PermissionScope[] = [
   ...STAGE1_SCOPES,
   'return:read',
   'return:write',
   'sync:retry',
+  'purchasing:read',
+  'purchasing:write',
+  'purchasing:admin',
 ];
-
 function isOneOf<T extends string>(list: readonly T[], val: unknown): val is T {
   return typeof val === 'string' && list.some((item) => item === val);
 }

@@ -1,81 +1,52 @@
 import { useState } from 'react';
-import { ArrowLeftRight, RefreshCw, RotateCcw } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { ArrowLeftRight, RefreshCw, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
-import { Badge } from '../components/ui/Badge';
+import { canAccessEnrolledBranch } from '../lib/auth/permissions';
+import { NodeStatusBadges } from './NodeStatusBadges';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
-import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   useLocalNodeStatusQuery,
-  useResetLocalNodeMutation,
   useSyncLocalNodeMutation,
 } from '../lib/api/useLocalNode';
 import { PATHS } from '../routes/paths';
-import type { ApiNodeTarget } from '../types/ui';
-
-const errMsg = (error: unknown, fallback: string): string =>
-  error instanceof Error && error.message.trim() ? error.message : fallback;
+import { TerminalSettings } from './TerminalSettings';
 
 /** Topbar node status badges, BranchLocal sync/reset actions, and node switcher. */
 export function NodeRuntimeControl() {
-  const { activeNode, switchNode, runtime, hasAnyRole } = useAuth();
-  const capabilitiesQuery = useCapabilitiesQuery();
-  const isLocal = activeNode === 'branchLocal' || runtime === 'BranchLocal';
+  const auth = useAuth();
+  const { activeNode, switchNode, hasAnyRole } = auth;
+  const isLocal = activeNode === 'branchLocal';
   const statusQuery = useLocalNodeStatusQuery({
     enabled: isLocal,
-    refetchInterval: activeNode === 'branchLocal' ? 15000 : false,
+    refetchInterval: isLocal ? 15000 : false,
   });
   const syncMutation = useSyncLocalNodeMutation();
-  const resetMutation = useResetLocalNodeMutation();
   const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = useState(false);
 
-  const status = statusQuery.data;
-  const branchLabel =
-    status?.branch_code && status?.branch_name
-      ? `BranchLocal: ${status.branch_code} - ${status.branch_name}`
-      : 'BranchLocal';
-  const cloudLabel =
-    runtime === null && activeNode === 'cloud'
-      ? 'Runtime unavailable'
-      : 'Cloud Hub';
-  const nextNode: ApiNodeTarget =
-    activeNode === 'branchLocal' ? 'cloud' : 'branchLocal';
+  const status = statusQuery.isError ? undefined : statusQuery.data;
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
+  const authorizedBranch =
+    isLocal &&
+    !statusQuery.isError &&
+    auth.isAuthenticated &&
+    canAccessEnrolledBranch(auth.currentUser, status);
+  // Discard the dialog if a refresh changes the session, binding or grants.
+  const terminalKey =
+    authorizedBranch && auth.hasRole('Admin') && status
+      ? [
+          auth.currentUser?.user_id,
+          status.organization_id,
+          status.branch_id,
+        ].join(':')
+      : null;
+  if (settingsFor !== null && settingsFor !== terminalKey) setSettingsFor(null);
+  const nextNode = isLocal ? 'cloud' : 'branchLocal';
   const switchLabel =
     nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
-
-  const handleSyncNow = async () => {
-    try {
-      const res = await syncMutation.mutateAsync();
-      if (res.conflict_halted) {
-        toast.warning(
-          'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
-        );
-      } else if (res.had_transient_failure) {
-        toast.warning(
-          'Cloud temporarily unreachable; pending items remain queued.'
-        );
-      } else {
-        toast.success(
-          `Synced ${res.synced_operations_count} operation(s); ${res.pending_outbox_count} pending.`
-        );
-      }
-    } catch (error: unknown) {
-      toast.error(errMsg(error, 'Failed to sync local node.'));
-    }
-  };
-
-  const handleReset = async () => {
-    try {
-      await resetMutation.mutateAsync();
-      toast.info('Local node reset to unenrolled state.');
-      navigate(PATHS.ACTIVATE_BRANCH);
-    } catch (error: unknown) {
-      toast.error(errMsg(error, 'Failed to reset local node.'));
-    }
-  };
 
   const handleSwitchNode = async () => {
     setIsSwitching(true);
@@ -88,60 +59,65 @@ export function NodeRuntimeControl() {
   };
 
   return (
-    <div className="flex items-center gap-2">
-      {isLocal ? (
-        <>
-          <Badge variant="info" dot>
-            {branchLabel}
-          </Badge>
-          {status ? (
-            <Badge
-              variant={status.pending_outbox_count > 0 ? 'warning' : 'neutral'}
-            >
-              {`Pending Sync: ${status.pending_outbox_count}`}
-            </Badge>
-          ) : null}
-        </>
-      ) : (
-        <>
-          <Badge variant="neutral" dot>
-            {cloudLabel}
-          </Badge>
-          {capabilitiesQuery.data?.stage === 2 ? (
-            <Badge variant="info">Stage 2</Badge>
-          ) : null}
-        </>
-      )}
-      {isLocal && hasAnyRole(['Admin', 'Pharmacist']) ? (
+    <div className="flex min-w-0 items-center gap-1.5">
+      <NodeStatusBadges
+        status={status}
+        unavailable={statusQuery.isError}
+        authorizedBranch={authorizedBranch}
+      />
+      <span aria-hidden="true" className="bg-border mx-1 h-5 w-px shrink-0" />
+      {authorizedBranch && hasAnyRole(['Admin', 'Pharmacist']) ? (
         <Button
           variant="secondary"
-          isLoading={syncMutation.isPending}
+          size="sm"
+          title="Sync Now"
+          aria-label="Sync Now"
+          isLoading={syncMutation.isSyncing}
           leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={() => void handleSyncNow()}
+          onClick={syncMutation.syncNow}
         >
-          Sync Now
+          <span className="hidden @[1100px]:inline">Sync Now</span>
         </Button>
       ) : null}
-      {import.meta.env.DEV && activeNode === 'branchLocal' ? (
-        <Button
-          variant="ghost"
-          isLoading={resetMutation.isPending}
-          leadingIcon={<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />}
-          onClick={() => void handleReset()}
-        >
-          Reset
-        </Button>
-      ) : null}
+
+      {terminalKey && status && (
+        <>
+          <Button
+            variant="ghost"
+            size="sm"
+            title="Terminal Settings"
+            aria-label="Terminal Settings"
+            leadingIcon={<Settings size={15} aria-hidden="true" />}
+            onClick={() => setSettingsFor(terminalKey)}
+          >
+            <span className="hidden @[1100px]:inline">Terminal Settings</span>
+          </Button>
+          {settingsFor === terminalKey &&
+            createPortal(
+              <TerminalSettings
+                key={status.branch_code}
+                status={status}
+                onClose={() => setSettingsFor(null)}
+                onSync={syncMutation.syncNow}
+                syncing={syncMutation.isSyncing}
+              />,
+              document.body
+            )}
+        </>
+      )}
       <Button
         variant="ghost"
+        size="sm"
+        title={switchLabel}
         aria-label={switchLabel}
+        disabled={syncMutation.isSyncing}
         isLoading={isSwitching}
         leadingIcon={
           <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
         }
         onClick={() => void handleSwitchNode()}
       >
-        {switchLabel}
+        <span className="hidden @[1100px]:inline">{switchLabel}</span>
       </Button>
     </div>
   );

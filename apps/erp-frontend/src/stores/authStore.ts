@@ -9,11 +9,15 @@ import axios from 'axios';
 import { create } from 'zustand';
 import { authService } from '../features/auth/api/authService';
 import { ApiClientError, syncApiClientBaseUrl } from '../lib/api/client';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../lib/api/errorFormatting';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
 import { isAllowedBranch } from '../lib/auth/permissions';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { notifySessionEnd } from '../lib/auth/sessionEvents';
-import { queryClient } from '../lib/queryClient';
+import { configureQueryNetwork, queryClient } from '../lib/queryClient';
 import type { CurrentUser, LoginRequest } from '../types/api';
 import type { ApiNodeTarget } from '../types/ui';
 import { useCartStore } from './cartStore';
@@ -21,10 +25,15 @@ import { useCartStore } from './cartStore';
 const DEFAULT_SESSION_INIT_ERROR =
   'Unable to reach the server to restore your session.';
 
-function clearPosSessionState(): void {
+function configureSessionNode(node: ApiNodeTarget): void {
+  configureQueryNetwork(node);
+  syncApiClientBaseUrl(node);
+}
+
+function clearPosSessionState(options?: { preserveRefunds: boolean }): void {
   useCartStore.getState().clearCart();
   useCartStore.getState().setScope(null, null);
-  posSessionStorage.clearAllPosSessionStorage();
+  posSessionStorage.clearAllPosSessionStorage(options);
 }
 
 function resolveInitialBranchId(userContext: CurrentUser): string | null {
@@ -69,24 +78,41 @@ export interface AuthState {
   isAuthenticated: boolean;
   isInitializing: boolean;
   initError: string | null;
+  initSupportRef?: string;
   login: (credentials: LoginRequest) => Promise<void>;
   logout: () => Promise<void>;
   initialize: () => Promise<void>;
   switchNode: (target: ApiNodeTarget) => Promise<void>;
+  refreshCurrentUser: () => Promise<void>;
   syncCurrentUser: (user: CurrentUser) => void;
   setActiveBranch: (branchId: string | null) => void;
   resetSession: () => void;
+}
+
+let inFlightLogin: Promise<void> | null = null;
+let restoring: Promise<void> | null = null;
+let sessionRequest = new AbortController();
+
+function cancelSessionRequests() {
+  sessionRequest.abort();
+  sessionRequest = new AbortController();
+  inFlightLogin = null;
+  restoring = null;
 }
 
 async function hydrateSession(
   set: (state: Partial<AuthState>) => void,
   expectedNode: ApiNodeTarget
 ) {
+  const { signal } = sessionRequest;
+  const generation = tokenStorage.getSessionGeneration(expectedNode);
+  const isStale = () =>
+    signal.aborted ||
+    tokenStorage.getActiveNode() !== expectedNode ||
+    tokenStorage.getSessionGeneration(expectedNode) !== generation;
   try {
     const user = await authService.getCurrentUser();
-    if (tokenStorage.getActiveNode() !== expectedNode) {
-      return;
-    }
+    if (isStale()) throw new axios.CanceledError();
     set({
       activeNode: expectedNode,
       currentUser: user,
@@ -94,11 +120,28 @@ async function hydrateSession(
       activeBranchId: resolveInitialBranchId(user),
       isAuthenticated: true,
       isInitializing: false,
+      initSupportRef: undefined,
       initError: null,
     });
   } catch (error) {
-    if (tokenStorage.getActiveNode() !== expectedNode) {
-      return;
+    if (isStale()) {
+      // The client can expire tokens before the session-end listener is mounted.
+      if (
+        !signal.aborted &&
+        tokenStorage.getActiveNode() === expectedNode &&
+        !tokenStorage.getAccessToken(expectedNode)
+      ) {
+        set({
+          currentUser: null,
+          organizationCode: null,
+          activeBranchId: null,
+          isAuthenticated: false,
+          isInitializing: false,
+          initError: null,
+          initSupportRef: undefined,
+        });
+      }
+      throw new axios.CanceledError();
     }
     const rejected = isDefinitiveAuthRejection(error);
     if (rejected) {
@@ -113,17 +156,18 @@ async function hydrateSession(
       activeBranchId: null,
       isAuthenticated: false,
       isInitializing: false,
+      initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
       initError: rejected
         ? null
-        : error instanceof Error && error.message.trim()
-          ? error.message
-          : DEFAULT_SESSION_INIT_ERROR,
+        : error instanceof ApiClientError
+          ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
+          : error instanceof Error && error.message.trim()
+            ? error.message
+            : DEFAULT_SESSION_INIT_ERROR,
     });
     throw error;
   }
 }
-
-let inFlightLogin: Promise<void> | null = null;
 
 export const useAuthStore = create<AuthState>()((set, get) => ({
   activeNode: tokenStorage.getActiveNode(),
@@ -132,6 +176,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   activeBranchId: null,
   isAuthenticated: false,
   isInitializing: true,
+  initSupportRef: undefined,
   initError: null,
 
   login: (credentials: LoginRequest): Promise<void> => {
@@ -139,11 +184,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return inFlightLogin;
     }
 
+    cancelSessionRequests();
+    const { signal } = sessionRequest;
     const pending: Promise<void> = (async () => {
       const targetNode = tokenStorage.getActiveNode();
-      syncApiClientBaseUrl(targetNode);
+      configureSessionNode(targetNode);
       // 1. Authenticate with credentials and store tokens + organization code
-      await authService.login(credentials);
+      await authService.login(credentials, signal);
+      if (signal.aborted) throw new axios.CanceledError();
 
       await hydrateSession(set, targetNode);
     })().finally(() => {
@@ -174,8 +222,14 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
   initialize: async () => {
     const activeNode = tokenStorage.getActiveNode();
-    syncApiClientBaseUrl(activeNode);
-    set({ activeNode, isInitializing: true, initError: null });
+    if (restoring && get().activeNode === activeNode) return restoring;
+    configureSessionNode(activeNode);
+    set({
+      activeNode,
+      isInitializing: true,
+      initSupportRef: undefined,
+      initError: null,
+    });
 
     const token = tokenStorage.getAccessToken(activeNode);
 
@@ -187,16 +241,22 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         activeBranchId: null,
         isAuthenticated: false,
         isInitializing: false,
+        initSupportRef: undefined,
         initError: null,
       });
       return;
     }
 
-    try {
-      await hydrateSession(set, activeNode);
-    } catch (error) {
-      console.warn('Failed to restore auth session from storage', error);
-    }
+    const pending = hydrateSession(set, activeNode)
+      .catch((error) => {
+        if (!axios.isCancel(error))
+          console.warn('Failed to restore auth session from storage', error);
+      })
+      .finally(() => {
+        if (restoring === pending) restoring = null;
+      });
+    restoring = pending;
+    return pending;
   },
 
   switchNode: async (target: ApiNodeTarget) => {
@@ -204,15 +264,16 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       target === get().activeNode &&
       tokenStorage.getActiveNode() === target
     ) {
-      syncApiClientBaseUrl(target);
+      configureSessionNode(target);
       return;
     }
 
+    cancelSessionRequests();
     await queryClient.cancelQueries();
     queryClient.clear();
     clearPosSessionState();
     tokenStorage.setActiveNode(target);
-    syncApiClientBaseUrl(target);
+    configureSessionNode(target);
 
     set({
       activeNode: target,
@@ -221,10 +282,44 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       activeBranchId: null,
       isAuthenticated: false,
       isInitializing: true,
+      initSupportRef: undefined,
       initError: null,
     });
 
     await get().initialize();
+  },
+
+  refreshCurrentUser: async () => {
+    const { currentUser, activeNode, isAuthenticated } = get();
+    if (
+      !isAuthenticated ||
+      !currentUser ||
+      tokenStorage.getActiveNode() !== activeNode
+    )
+      return;
+    const generation = tokenStorage.getSessionGeneration(activeNode);
+    const stillCurrent = () =>
+      get().currentUser === currentUser &&
+      get().activeNode === activeNode &&
+      tokenStorage.getActiveNode() === activeNode &&
+      tokenStorage.getSessionGeneration(activeNode) === generation;
+    let user: CurrentUser;
+    try {
+      user = await authService.getCurrentUser();
+    } catch (error) {
+      // Only a definitive rejection of this session ends it. A transport error is recoverable.
+      if (stillCurrent() && isDefinitiveAuthRejection(error))
+        get().resetSession();
+      throw error;
+    }
+    if (!stillCurrent()) return;
+    if (
+      user.user_id !== currentUser.user_id ||
+      user.organization_id !== currentUser.organization_id ||
+      user.runtime_mode !== currentUser.runtime_mode
+    )
+      throw new Error('The refreshed user does not match the current session.');
+    get().syncCurrentUser(user);
   },
 
   syncCurrentUser: (user: CurrentUser) => {
@@ -243,6 +338,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       currentUser: user,
       activeBranchId: nextActiveBranchId,
       isAuthenticated: true,
+      initSupportRef: undefined,
       initError: null,
     });
   },
@@ -254,13 +350,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
     if (branchId === null) {
       if (currentUser.branch_scope === 'ALL' && activeBranchId !== null) {
-        clearPosSessionState();
+        clearPosSessionState({ preserveRefunds: true });
         set({ activeBranchId: null });
       }
       return;
     }
     if (isAllowedBranch(currentUser, branchId) && branchId !== activeBranchId) {
-      clearPosSessionState();
+      clearPosSessionState({ preserveRefunds: true });
       set({ activeBranchId: branchId });
     }
   },
@@ -271,6 +367,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
    * Performs no API call.
    */
   resetSession: () => {
+    cancelSessionRequests();
     tokenStorage.clearTokens();
     clearPosSessionState();
     queryClient.clear();
@@ -280,6 +377,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       activeBranchId: null,
       isAuthenticated: false,
       isInitializing: false,
+      initSupportRef: undefined,
       initError: null,
     });
   },

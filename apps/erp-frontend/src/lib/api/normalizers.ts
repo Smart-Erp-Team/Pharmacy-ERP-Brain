@@ -8,6 +8,7 @@
  * Architectural invariant: NEVER imports `client.ts` (zero circular imports).
  */
 
+import { z } from 'zod';
 import type {
   AddressDto,
   BranchScope,
@@ -78,7 +79,7 @@ export const ERP_RUNTIME_MODES = [
   'BranchLocal',
 ] as const satisfies readonly ErpRuntimeMode[];
 
-export const ERP_STAGES = [1, 2] as const satisfies readonly ErpStage[];
+export const ERP_STAGES = [1, 2, 3] as const satisfies readonly ErpStage[];
 
 export const STAGE1_PERMISSION_SCOPES = [
   'user:admin',
@@ -545,7 +546,7 @@ export function normalizeCanonicalCapabilities(
   const rawStage = requireInteger(raw, 'stage', endpoint);
   if (!isErpStage(rawStage)) {
     throw new ContractValidationError(
-      formatValidationMessage('stage', 'must be 1 or 2', endpoint),
+      formatValidationMessage('stage', 'must be 1, 2, or 3', endpoint),
       endpoint
     );
   }
@@ -601,4 +602,24 @@ export function normalizeCanonicalCapabilities(
     supported_reads,
     supported_writes,
   };
+}
+
+const calendarDay = z.string().date();
+
+/** OpenAPI format: date, without implicit time zone or invalid-day rollover. */
+export function validateCalendarDay(
+  value: string,
+  field: string,
+  endpoint?: string
+): string {
+  if (!calendarDay.safeParse(value).success || value.startsWith('0000-'))
+    throw new ContractValidationError(
+      formatValidationMessage(
+        field,
+        'must be a valid calendar date (YYYY-MM-DD)',
+        endpoint
+      ),
+      endpoint
+    );
+  return value;
 }

@@ -222,6 +222,28 @@ describe('Stage 2 permissions matrix and helpers', () => {
     ]);
   });
 
+  it('keeps Stage 2 role grants intact and confines Stage 3 extras to eligible contexts', () => {
+    for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
+      for (const branchScope of ['ALL', 'ASSIGNED'] as const) {
+        for (const runtime of ['Cloud', 'BranchLocal'] as const) {
+          const ctx = { runtime, branchScope };
+          const base = getExpectedRolePermissions(role, { ...ctx, stage: 2 });
+          expect(base.some((x) => x.startsWith('purchasing:'))).toBe(false);
+          const next = getExpectedRolePermissions(role, { ...ctx, stage: 3 });
+          expect(next).toEqual([
+            ...base,
+            ...(role === 'Cashier'
+              ? []
+              : ['purchasing:read', 'purchasing:write']),
+            ...(role === 'Admin' ? ['purchasing:admin'] : []),
+          ]);
+          expect(next.includes('sync:retry')).toBe(
+            runtime === 'Cloud' && branchScope === 'ALL' && role === 'Admin'
+          );
+        }
+      }
+    }
+  });
   it('resolves expected role permissions per stage, runtime, and branch scope', () => {
     expect(getExpectedRolePermissions('Admin', { stage: 1 })).toEqual(
       ROLE_PERMISSIONS.Admin
@@ -298,6 +320,9 @@ describe('Stage 2 permissions matrix and helpers', () => {
       scopes: [...STAGE2_ROLE_PERMISSIONS.Admin],
     });
     expect(canRetrySync('Cloud', cloudOrgAdmin)).toBe(true);
+    expect(
+      canRetrySync('Cloud', { ...cloudOrgAdmin, runtime_mode: 'BranchLocal' })
+    ).toBe(false);
     expect(canRetrySync('BranchLocal', cloudOrgAdmin)).toBe(false);
     expect(canRetrySync(null, cloudOrgAdmin)).toBe(false);
     expect(canRetrySync('Cloud', null)).toBe(false);

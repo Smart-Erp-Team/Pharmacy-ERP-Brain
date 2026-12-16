@@ -55,6 +55,8 @@ export function UsersPage() {
       ) : null}
       <Card>
         <UsersFilterBar
+          hasActiveFilters={state.hasActiveFilters}
+          onResetFilters={state.resetFilters}
           searchTerm={state.searchTerm}
           branchFilter={state.branchFilter}
           roleFilter={state.roleFilter}
@@ -79,6 +81,7 @@ export function UsersPage() {
           isLoading={usersQuery.isPending}
           isUpdating={state.isUpdating}
           errorMessage={state.queryErrorMessage}
+          supportRef={state.querySupportRef}
           togglingUserIds={state.togglingUserIds}
           hasActiveFilters={state.hasActiveFilters}
           onRetry={() => void usersQuery.refetch()}

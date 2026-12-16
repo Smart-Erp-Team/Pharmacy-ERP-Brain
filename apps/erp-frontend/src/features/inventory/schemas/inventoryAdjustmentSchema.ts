@@ -1,3 +1,4 @@
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { z } from 'zod';
 import { ADJUSTMENTS_TXN_TYPES } from '../../../lib/api/catalogInventoryNormalizers';
 import type {
@@ -90,6 +91,10 @@ export function formatNumericDisplay(
     minimumFractionDigits: minDecimals,
     maximumFractionDigits: maxDecimals,
   }).format(normalized);
+}
+
+export function formatUnitCost(value: number | null | undefined): string {
+  return formatNumericDisplay(value, { minDecimals: 2, maxDecimals: 4 });
 }
 
 export const inventoryAdjustmentLineSchema = z.object({
@@ -272,6 +277,12 @@ export function createInventoryAdjustmentFormSchema(
             code: z.ZodIssueCode.custom,
             path: ['lines', index, 'manufactured_on'],
             message: 'Manufactured date must be a valid YYYY-MM-DD date',
+          });
+        } else if (manufacturedOn > getTodayLocalIsoDate()) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['lines', index, 'manufactured_on'],
+            message: 'Manufactured date cannot be in the future',
           });
         }
 

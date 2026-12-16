@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
@@ -9,9 +10,6 @@ export interface ActivateLocalNodeSuccessCardProps {
   loginPath: string;
   homePath: string;
 }
-
-const PRIMARY_LINK_CLASS =
-  'bg-primary text-body hover:bg-primary-hover focus-visible:ring-primary/40 inline-flex min-h-9 w-full items-center justify-center rounded-sm px-3.5 font-semibold text-white transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none';
 
 function formatTimestamp(iso: string): string {
   const parsed = new Date(iso);
@@ -31,6 +29,14 @@ export function ActivateLocalNodeSuccessCard({
     { label: 'Products', count: result.products_synced },
     { label: 'Product UOMs', count: result.product_uoms_synced },
     { label: 'Locations', count: result.locations_synced },
+    { label: 'Inventory batches', count: result.inventory_batches_synced },
+    { label: 'Stock balances', count: result.stock_balances_synced },
+    { label: 'Sales orders', count: result.sales_orders_synced },
+    { label: 'Sales invoices', count: result.sales_invoices_synced },
+    { label: 'Payments', count: result.sales_payments_synced },
+    { label: 'Returns', count: result.sales_returns_synced },
+    { label: 'Refunds', count: result.sales_refunds_synced },
+    { label: 'Inventory transactions', count: result.inventory_txns_synced },
     { label: 'Reorder rules', count: result.reorder_rules_synced },
   ];
 
@@ -40,12 +46,20 @@ export function ActivateLocalNodeSuccessCard({
 
   return (
     <div className="flex flex-col gap-4">
-      <Alert variant="success" title="Branch terminal activated">
+      <Alert
+        variant={result.bootstrap_applied ? 'success' : 'warning'}
+        title="Branch terminal activated"
+      >
         This BranchLocal node is bound to{' '}
         <span className="text-text font-semibold">
           {result.branch_code} — {result.branch_name}
         </span>{' '}
-        and initial bootstrap sync completed.
+        and{' '}
+        {result.bootstrap_applied
+          ? 'the inventory and sales history snapshot was applied.'
+          : 'the snapshot was not applied.'}{' '}
+        Counts describe the snapshot. Pending operations can affect local
+        totals.
       </Alert>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -86,7 +100,7 @@ export function ActivateLocalNodeSuccessCard({
 
       <div className="flex flex-col gap-2">
         <h2 className="text-body-sm text-text-secondary font-semibold">
-          Bootstrap records synced
+          Bootstrap snapshot counts
         </h2>
         <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {syncedMetrics.map((metric) => (
@@ -103,7 +117,10 @@ export function ActivateLocalNodeSuccessCard({
         </dl>
       </div>
 
-      <Link to={destination.to} className={PRIMARY_LINK_CLASS}>
+      <Link
+        to={destination.to}
+        className={buttonVariants({ variant: 'primary', fullWidth: true })}
+      >
         {destination.label}
       </Link>
     </div>

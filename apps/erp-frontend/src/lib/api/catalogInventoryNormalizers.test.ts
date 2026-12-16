@@ -578,6 +578,16 @@ describe('normalizeInventoryLocation', () => {
 });
 
 describe('normalizeInventoryBatch', () => {
+  it('rejects impossible batch expiry dates before comparison with a scan', () => {
+    expectInvalidResponse(
+      () =>
+        normalizeInventoryBatch(
+          { ...VALID_BATCH_PAYLOAD, expires_on: '2026-02-30' },
+          '/products/resolve-barcode'
+        ),
+      '/products/resolve-barcode'
+    );
+  });
   it('accepts valid InventoryBatchDto with explicit null dates and rejects missing nullable date keys', () => {
     const fullBatch = normalizeInventoryBatch(
       VALID_BATCH_PAYLOAD,

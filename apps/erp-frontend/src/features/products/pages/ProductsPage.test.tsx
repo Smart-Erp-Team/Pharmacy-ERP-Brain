@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   afterAll,
   afterEach,
@@ -104,6 +105,181 @@ describe('ProductsPage integration', () => {
     });
   });
 
+  it('preserves filters, page and unrelated query parameters on browser Back', async () => {
+    const user = userEvent.setup();
+    function HistoryControls() {
+      const navigate = useNavigate();
+      const location = useLocation();
+      return (
+        <>
+          <button onClick={() => navigate(-1)}>Browser Back</button>
+          <output data-testid="query">{location.search}</output>
+          <ProductsPage />
+        </>
+      );
+    }
+    server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const page = Number(new URL(request.url).searchParams.get('page'));
+        return HttpResponse.json({
+          items: [INITIAL_PRODUCTS[page - 1]],
+          page,
+          page_size: 25,
+          total_count: 26,
+          next_cursor: page === 1 ? '2' : null,
+        });
+      })
+    );
+    renderWithProviders(<HistoryControls />, {
+      initialEntries: ['/products?keep=yes'],
+    });
+    await screen.findByRole('button', { name: AUGMENTIN.name });
+    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole('button', { name: 'Next page' })
+          .hasAttribute('disabled')
+      ).toBe(false)
+    );
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    const product = INITIAL_PRODUCTS[1];
+    await user.click(await screen.findByRole('button', { name: product.name }));
+    await screen.findByRole('heading', { name: product.name });
+    expect(screen.getByTestId('query').textContent).toBe(
+      '?keep=yes&productId=' + product.product_id
+    );
+    await user.click(screen.getByRole('button', { name: 'Browser Back' }));
+    await screen.findByRole('button', { name: product.name });
+    expect(screen.getByTestId('query').textContent).toBe('?keep=yes');
+    expect(screen.getByText('Page 2')).toBeDefined();
+    expect(
+      screen
+        .getByRole('switch', { name: 'Include inactive' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+  });
+  it('reads uppercase product links once and never requests the hidden list', async () => {
+    const calls: string[] = [];
+    server.use(
+      http.get('*/api/v1/products/:id', ({ params }) => {
+        calls.push(String(params.id));
+        return undefined;
+      }),
+      http.get('*/api/v1/products', () => {
+        calls.push('list');
+        return undefined;
+      })
+    );
+    renderWithProviders(<ProductsPage />, {
+      initialEntries: [
+        '/products?productId=' + AUGMENTIN.product_id.toUpperCase(),
+      ],
+    });
+    await screen.findByRole('heading', { name: AUGMENTIN.name });
+    expect(calls).toEqual([AUGMENTIN.product_id]);
+  });
+  it('does not restore another account’s search from a product history entry', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ProductsPage />, {
+      initialEntries: [
+        {
+          pathname: '/products',
+          search: '?productId=' + AUGMENTIN.product_id,
+          state: {
+            catalog: {
+              scope: 'different-user',
+              searchTerm: 'private',
+              page: 7,
+              includeInactive: true,
+            },
+          },
+        },
+      ],
+    });
+    await screen.findByRole('heading', { name: AUGMENTIN.name });
+    await user.click(screen.getByRole('button', { name: /back to products/i }));
+    expect(await screen.findByLabelText('Search products')).toHaveProperty(
+      'value',
+      ''
+    );
+    expect(
+      screen
+        .getByRole('switch', { name: 'Include inactive' })
+        .getAttribute('aria-checked')
+    ).toBe('false');
+  });
+  it('closes the edit form on browser Back even when the product page stays mounted', async () => {
+    const user = userEvent.setup();
+    function History() {
+      const navigate = useNavigate();
+      return (
+        <>
+          <button data-testid="back" onClick={() => navigate(-1)}>
+            Back
+          </button>
+          <ProductsPage />
+        </>
+      );
+    }
+    renderWithProviders(<History />, {
+      initialEntries: [
+        '/products',
+        '/products?productId=' + AUGMENTIN.product_id,
+      ],
+    });
+    await user.click(
+      await screen.findByRole('button', { name: 'Edit product' })
+    );
+    expect(screen.getByRole('dialog')).toBeDefined();
+    act(() => screen.getByTestId('back').click());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await screen.findByRole('heading', { name: 'Products' });
+  });
+  it('opens an inactive product from a cold URL outside the active list and copies its SKU', async () => {
+    const user = userEvent.setup();
+    const product = INITIAL_PRODUCTS[3];
+    renderWithProviders(<ProductsPage />, {
+      initialEntries: ['/products?productId=' + product.product_id],
+    });
+    expect(
+      await screen.findByRole('heading', { name: product.name })
+    ).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Copy SKU' }));
+    expect(await navigator.clipboard.readText()).toBe(product.sku);
+    await user.click(screen.getByRole('button', { name: /Back to products/i }));
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: product.name })).toBeNull();
+  });
+  it.each([
+    '',
+    'bad-id',
+    AUGMENTIN.product_id + '&productId=' + INITIAL_PRODUCTS[1].product_id,
+    '00000000-0000-0000-0000-000000000000',
+  ])(
+    'rejects invalid product links without fetching details (%s)',
+    async (id) => {
+      const requested = vi.fn();
+      server.use(
+        http.get('*/api/v1/products/:productId', () => {
+          requested();
+          return HttpResponse.error();
+        })
+      );
+      const user = userEvent.setup();
+      renderWithProviders(<ProductsPage />, {
+        initialEntries: ['/products?productId=' + id],
+      });
+      expect(screen.getByText('Invalid product ID')).toBeDefined();
+      await user.click(
+        screen.getByRole('button', { name: /Back to products/i })
+      );
+      await screen.findByRole('button', { name: AUGMENTIN.name });
+      expect(requested).not.toHaveBeenCalled();
+    }
+  );
   it('loads the MEDCARE catalog list and tree, navigates to Product Details, edits from details, and returns to list', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ProductsPage />);

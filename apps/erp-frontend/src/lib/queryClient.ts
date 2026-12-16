@@ -10,7 +10,9 @@
  * the same `Idempotency-Key`, so the backend can replay it safely.
  */
 
-import { QueryClient } from '@tanstack/react-query';
+import { tokenStorage } from './auth/tokenStorage';
+import type { ApiNodeTarget } from '../types/ui';
+import { QueryClient, type DefaultOptions } from '@tanstack/react-query';
 import { ApiClientError } from './api/client';
 
 const CLIENT_ERROR_MIN_STATUS = 400;
@@ -47,12 +49,14 @@ export const isClientError = (error: unknown): boolean => {
   );
 };
 
-/**
- * The one QueryClient instance used by the app.
- */
-export const queryClient = new QueryClient({
-  defaultOptions: {
+// Browser connectivity does not tell us whether the branch server is reachable.
+function optionsForNode(node: ApiNodeTarget): DefaultOptions {
+  const networkMode = node === 'branchLocal' ? 'always' : 'online';
+  return {
     queries: {
+      networkMode,
+      // 'always' otherwise disables automatic recovery of stale and failed reads.
+      refetchOnReconnect: true,
       retry: (failureCount, error) => {
         if (isClientError(error)) {
           return false;
@@ -64,8 +68,12 @@ export const queryClient = new QueryClient({
       // A POS terminal is shared and its window focus events are noisy.
       refetchOnWindowFocus: false,
     },
-    mutations: {
-      retry: false,
-    },
-  },
+    mutations: { networkMode, retry: false },
+  };
+}
+export const queryClient = new QueryClient({
+  defaultOptions: optionsForNode(tokenStorage.getActiveNode()),
 });
+export function configureQueryNetwork(node: ApiNodeTarget): void {
+  queryClient.setDefaultOptions(optionsForNode(node));
+}

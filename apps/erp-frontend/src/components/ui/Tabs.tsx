@@ -1,3 +1,5 @@
+import { useState, type KeyboardEvent } from 'react';
+
 export interface TabsProps {
   labels: readonly string[];
   activeLabel: string;
@@ -15,10 +17,44 @@ export function Tabs({
   onChange,
   className = '',
 }: TabsProps) {
+  const [focused, setFocused] = useState<string | null>(null);
+  const tabStop = focused && labels.includes(focused) ? focused : activeLabel;
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    const tabs = Array.from(
+      event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+    );
+    const current = tabs.findIndex((tab) => tab === event.target);
+    if (current < 0) return;
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = (current + tabs.length - 1) % tabs.length;
+        break;
+      case 'ArrowRight':
+        next = (current + 1) % tabs.length;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = tabs.length - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    // Focus only. Enter or Space activates the tab and may replace a form.
+    tabs[next]?.focus();
+  }
   return (
     <div
       role="tablist"
-      className={`bg-background inline-flex items-center gap-1 rounded-md p-1 ${className}`.trim()}
+      onKeyDown={navigate}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
+      }}
+      className={`bg-background border-border/70 inline-flex items-center gap-1 rounded-md border p-1 select-none ${className}`.trim()}
     >
       {labels.map((label) => {
         const isActive = label === activeLabel;
@@ -28,9 +64,11 @@ export function Tabs({
             key={label}
             type="button"
             role="tab"
+            tabIndex={label === tabStop ? 0 : -1}
+            onFocus={() => setFocused(label)}
             aria-selected={isActive}
             onClick={() => onChange(label)}
-            className={`text-body rounded-sm px-3 py-1.5 font-semibold transition-colors ${
+            className={`text-body cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none ${
               isActive
                 ? 'bg-surface text-text shadow-sm'
                 : 'text-text-secondary hover:text-text'

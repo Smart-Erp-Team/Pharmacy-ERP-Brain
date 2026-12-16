@@ -1,3 +1,5 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { TriangleAlert } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -7,7 +9,7 @@ import type { Employee } from '../../../types/api';
 export interface EmployeeDeactivateConfirmModalProps {
   employee: Employee | null;
   isPending: boolean;
-  errorMessage: string | null;
+  errorMessage: ErrorFeedback | null;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -31,6 +33,7 @@ export function EmployeeDeactivateConfirmModal({
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Confirm deactivation"
@@ -57,11 +60,10 @@ export function EmployeeDeactivateConfirmModal({
       }
     >
       <div className="flex flex-col gap-4">
-        {errorMessage ? (
-          <Alert variant="danger" title="Could not deactivate employee">
-            {errorMessage}
-          </Alert>
-        ) : null}
+        <ErrorAlert
+          title="Could not deactivate employee"
+          error={errorMessage}
+        />
 
         <Alert variant="warning" title="Linked user account impact">
           Deactivating this employee will immediately disable their linked login

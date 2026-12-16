@@ -209,7 +209,11 @@ describe('EmployeesPage', () => {
       await screen.findByText('No employees match your filters')
     ).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const resetButtons = screen.getAllByRole('button', {
+      name: 'Clear filters',
+    });
+    expect(resetButtons).toHaveLength(2);
+    await user.click(resetButtons[0]);
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(screen.queryByText('Salma Nabil')).toBeNull();
   });
@@ -316,8 +320,8 @@ describe('EmployeesPage', () => {
       await within(dialog).findByText(/EMP-001.*already exists/i)
     ).toBeDefined();
     expect(
-      within(dialog).getByText(/Trace: mock-trace-employee-conflict/i)
-    ).toBeDefined();
+      screen.queryByText(/mock-trace-employee-conflict|Support ref:/i)
+    ).toBeNull();
     expect(
       within(dialog).getByText(
         'Employee number must be unique within the organization.'
