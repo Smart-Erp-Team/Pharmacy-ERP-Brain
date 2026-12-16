@@ -41,8 +41,12 @@ export function ActivateBranchPage({
 
   const status = statusQuery.data;
   const isEnrolled = status?.is_enrolled === true;
+  const rawResetFlag: unknown = import.meta.env.VITE_ENABLE_LOCAL_NODE_RESET;
+  const isResetFlagEnabled =
+    typeof rawResetFlag === 'string' &&
+    rawResetFlag.trim().toLowerCase() === 'true';
   const showDevReset =
-    import.meta.env.DEV &&
+    (import.meta.env.DEV || isResetFlagEnabled) &&
     isBranchLocal &&
     (activationResult !== null || isEnrolled);
 

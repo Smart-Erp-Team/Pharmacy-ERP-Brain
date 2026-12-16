@@ -12,7 +12,6 @@ from typing import Protocol
 from uuid import UUID
 
 from brain.ports import (
-    CanonicalSource,
     CheckpointRepository,
     DailySalesRow,
     FailureRepository,
@@ -20,6 +19,25 @@ from brain.ports import (
     RunContext,
     SalesPage,
 )
+
+
+class SalesSource(Protocol):
+    """The part of ``brain.ports.CanonicalSource`` that sales ingestion uses.
+
+    ``ingestion.canonical_http.HttpCanonicalSalesSource`` is the ERP implementation; tests pass in-memory fakes.
+    """
+
+    def get_sales_page(
+        self,
+        ctx: RunContext,
+        *,
+        date_from: date,
+        date_to: date,
+        updated_since: datetime | None,
+        cursor: str | None,
+        limit: int = 200,
+        product_id: UUID | None = None,
+    ) -> SalesPage: ...
 
 
 class SalesPageWriter(Protocol):
@@ -99,7 +117,7 @@ class SalesIngestionJobs:
 
     def __init__(
         self,
-        source: CanonicalSource,
+        source: SalesSource,
         checkpoints: CheckpointRepository,
         failures: FailureRepository,
         writer: SalesPageWriter,
@@ -220,10 +238,11 @@ class SalesIngestionJobs:
                 rows_changed += changed
                 if is_last:
                     break
-                if page.next_cursor in seen_cursors or page.next_cursor == cursor:
+                next_cursor = page.next_cursor
+                if next_cursor is None or next_cursor in seen_cursors or next_cursor == cursor:
                     raise IngestionJobError("pagination_cursor_cycle")
-                seen_cursors.add(page.next_cursor)
-                cursor = page.next_cursor
+                seen_cursors.add(next_cursor)
+                cursor = next_cursor
 
             # A malformed row is skipped by the Canonical adapter; make the run visible for operations.
             if rejected:

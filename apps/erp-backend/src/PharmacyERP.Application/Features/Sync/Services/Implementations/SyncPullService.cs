@@ -423,6 +423,205 @@ public sealed class SyncPullService : ISyncPullService
                 UpdatedAt: location.UpdatedAt))
             .ToArray();
 
+        var inventoryBatches = snapshot.InventoryBatches
+            .Select(batch => new BootstrapInventoryBatchDto(
+                BatchId: batch.BatchId,
+                OrganizationId: batch.OrganizationId,
+                ProductId: batch.ProductId,
+                BatchNumber: batch.BatchNumber,
+                ManufacturedOn: batch.ManufacturedOn,
+                ExpiresOn: batch.ExpiresOn,
+                QualityStatus: batch.QualityStatus,
+                UpdatedAt: batch.UpdatedAt))
+            .ToArray();
+
+        var stockBalances = snapshot.StockBalances
+             .Select(balance => new BootstrapStockBalanceDto(
+                 OrganizationId: balance.OrganizationId,
+                 LocationId: balance.LocationId,
+                 BatchId: balance.BatchId,
+                 OnHandQtyBase: balance.OnHandQtyBase,
+                 AverageUnitCost: balance.AverageUnitCost,
+                 RowVersion: balance.RowVersion,
+                 UpdatedAt: balance.UpdatedAt))
+             .ToArray();
+
+        var salesOrders = snapshot.SalesOrders
+            .Select(order => new BootstrapSalesOrderDto(
+                SalesOrderId: order.SalesOrderId,
+                OrganizationId: order.OrganizationId,
+                BranchId: order.BranchId,
+                CreatedByEmployeeId: order.CreatedByEmployeeId,
+                OrderNo: order.OrderNo,
+                Channel: order.Channel,
+                OrderStatus: order.OrderStatus,
+                CurrencyCode: order.CurrencyCode,
+                IdempotencyKey: order.IdempotencyKey,
+                CreatedAt: order.CreatedAt,
+                CompletedAt: order.CompletedAt,
+                Lines: order.Lines
+                    .OrderBy(line => line.CreatedAt)
+                    .ThenBy(line => line.OrderLineId)
+                    .Select(line => new BootstrapSalesOrderLineDto(
+                        OrderLineId: line.OrderLineId,
+                        OrganizationId: line.OrganizationId,
+                        SalesOrderId: line.SalesOrderId,
+                        ProductId: line.ProductId,
+                        ProductUomId: line.ProductUomId,
+                        EnteredQty: line.EnteredQty,
+                        ConversionSnapshot: line.ConversionSnapshot,
+                        QuantityBase: line.QuantityBase,
+                        UnitPriceSnapshot: line.UnitPriceSnapshot,
+                        DiscountAmount: line.DiscountAmount,
+                        TaxRateSnapshot: line.TaxRateSnapshot,
+                        TaxAmountSnapshot: line.TaxAmountSnapshot,
+                        LineTotal: line.LineTotal,
+                        CreatedAt: line.CreatedAt,
+                        UpdatedAt: line.UpdatedAt))
+                    .ToArray()))
+            .ToArray();
+
+        var salesInvoices = snapshot.SalesInvoices
+            .Select(invoice => new BootstrapSalesInvoiceDto(
+                InvoiceId: invoice.InvoiceId,
+                OrganizationId: invoice.OrganizationId,
+                BranchId: invoice.BranchId,
+                SalesOrderId: invoice.SalesOrderId,
+                InvoiceNo: invoice.InvoiceNo,
+                Status: invoice.Status,
+                CurrencyCode: invoice.CurrencyCode,
+                Subtotal: invoice.Subtotal,
+                DiscountTotal: invoice.DiscountTotal,
+                TaxTotal: invoice.TaxTotal,
+                GrandTotal: invoice.GrandTotal,
+                PaidAmount: invoice.PaidAmount,
+                RefundedAmount: invoice.RefundedAmount,
+                PaymentStatus: invoice.PaymentStatus,
+                IssuedAt: invoice.IssuedAt,
+                CreatedAt: invoice.CreatedAt,
+                UpdatedAt: invoice.UpdatedAt,
+                Lines: invoice.Lines
+                    .OrderBy(line => line.InvoiceLineId)
+                    .Select(line => new BootstrapSalesInvoiceLineDto(
+                        InvoiceLineId: line.InvoiceLineId,
+                        OrganizationId: line.OrganizationId,
+                        InvoiceId: line.InvoiceId,
+                        SourceOrderLineId: line.SourceOrderLineId,
+                        ProductId: line.ProductId,
+                        ProductUomId: line.ProductUomId,
+                        EnteredQty: line.EnteredQty,
+                        ConversionSnapshot: line.ConversionSnapshot,
+                        QuantityBase: line.QuantityBase,
+                        UnitPriceSnapshot: line.UnitPriceSnapshot,
+                        DiscountAmount: line.DiscountAmount,
+                        TaxRateSnapshot: line.TaxRateSnapshot,
+                        TaxAmount: line.TaxAmount,
+                        NetAmount: line.NetAmount,
+                        LineTotal: line.LineTotal,
+                        UnitCostSnapshot: line.UnitCostSnapshot))
+                    .ToArray()))
+            .ToArray();
+
+        var salesPayments = snapshot.SalesPayments
+            .Select(payment => new BootstrapSalesPaymentDto(
+                PaymentId: payment.PaymentId,
+                OrganizationId: payment.OrganizationId,
+                BranchId: payment.BranchId,
+                InvoiceId: payment.InvoiceId,
+                ReceivedByEmployeeId: payment.ReceivedByEmployeeId,
+                AmountDue: payment.AmountDue,
+                CashTenderedAmount: payment.CashTenderedAmount,
+                ChangeAmount: payment.ChangeAmount,
+                Method: payment.Method,
+                IdempotencyKey: payment.IdempotencyKey,
+                PaidAt: payment.PaidAt,
+                Note: payment.Note))
+            .ToArray();
+
+        var salesReturns = snapshot.SalesReturns
+            .Select(salesReturn => new BootstrapSalesReturnDto(
+                ReturnId: salesReturn.ReturnId,
+                OrganizationId: salesReturn.OrganizationId,
+                InvoiceId: salesReturn.InvoiceId,
+                BranchId: salesReturn.BranchId,
+                ReceivedByEmployeeId: salesReturn.ReceivedByEmployeeId,
+                ApprovedByEmployeeId: salesReturn.ApprovedByEmployeeId,
+                ReturnNo: salesReturn.ReturnNo,
+                Status: salesReturn.Status,
+                ReasonCode: salesReturn.ReasonCode,
+                RefundAmount: salesReturn.RefundAmount,
+                RefundStatus: salesReturn.RefundStatus,
+                IdempotencyKey: salesReturn.IdempotencyKey,
+                ReceivedAt: salesReturn.ReceivedAt,
+                Lines: salesReturn.Lines
+                    .OrderBy(line => line.ReturnLineId)
+                    .Select(line => new BootstrapSalesReturnLineDto(
+                        ReturnLineId: line.ReturnLineId,
+                        OrganizationId: line.OrganizationId,
+                        ReturnId: line.ReturnId,
+                        InvoiceId: line.InvoiceId,
+                        BranchId: line.BranchId,
+                        InvoiceLineId: line.InvoiceLineId,
+                        ProductId: line.ProductId,
+                        BatchId: line.BatchId,
+                        DestinationLocationId: line.DestinationLocationId,
+                        QuantityBase: line.QuantityBase,
+                        RefundAmount: line.RefundAmount,
+                        Disposition: line.Disposition))
+                    .ToArray()))
+            .ToArray();
+
+        var salesRefunds = snapshot.SalesRefunds
+            .Select(refund => new BootstrapSalesRefundDto(
+                RefundId: refund.RefundId,
+                OrganizationId: refund.OrganizationId,
+                BranchId: refund.BranchId,
+                SalesReturnId: refund.SalesReturnId,
+                InvoiceId: refund.InvoiceId,
+                ProcessedByEmployeeId: refund.ProcessedByEmployeeId,
+                Amount: refund.Amount,
+                Method: refund.Method,
+                IdempotencyKey: refund.IdempotencyKey,
+                RefundedAt: refund.RefundedAt))
+            .ToArray();
+
+        var inventoryTxns = snapshot.InventoryTxns
+            .Select(txn => new BootstrapInventoryTxnDto(
+                InventoryTxnId: txn.InventoryTxnId,
+                OrganizationId: txn.OrganizationId,
+                BranchId: txn.BranchId,
+                TransactionNo: txn.TransactionNo,
+                TransactionType: txn.TransactionType,
+                Status: txn.Status,
+                ReasonCode: txn.ReasonCode,
+                Note: txn.Note,
+                IdempotencyKey: txn.IdempotencyKey,
+                CreatedByEmployeeId: txn.CreatedByEmployeeId,
+                ReversesInventoryTxnId: txn.ReversesInventoryTxnId,
+                SalesOrderId: txn.SalesOrderId,
+                SalesReturnId: txn.SalesReturnId,
+                CreatedAt: txn.CreatedAt,
+                PostedAt: txn.PostedAt,
+                Lines: txn.Lines
+                    .OrderBy(line => line.InventoryTxnLineId)
+                    .Select(line => new BootstrapInventoryTxnLineDto(
+                        InventoryTxnLineId: line.InventoryTxnLineId,
+                        OrganizationId: line.OrganizationId,
+                        InventoryTxnId: line.InventoryTxnId,
+                        BranchId: line.BranchId,
+                        ProductId: line.ProductId,
+                        LocationId: line.LocationId,
+                        BatchId: line.BatchId,
+                        ProductUomId: line.ProductUomId,
+                        EnteredQty: line.EnteredQty,
+                        ConversionSnapshot: line.ConversionSnapshot,
+                        QuantityDeltaBase: line.QuantityDeltaBase,
+                        UnitCostBase: line.UnitCostBase,
+                        SalesOrderLineId: line.SalesOrderLineId,
+                        SalesReturnLineId: line.SalesReturnLineId))
+                    .ToArray()))
+            .ToArray();
+
         var cursors = new SyncBootstrapCursorDto(
             LastIssuedSequence: snapshot.BranchCursor?.LastIssuedSequence ?? 0L,
             LastAppliedSequence: snapshot.BranchCursor?.LastAppliedSequence ?? 0L,
@@ -442,7 +641,15 @@ public sealed class SyncPullService : ISyncPullService
             ProductUoms: productUoms,
             ReorderRules: reorderRules,
             Locations: locations,
-            Cursors: cursors);
+            Cursors: cursors,
+            InventoryBatches: inventoryBatches,
+            StockBalances: stockBalances,
+            SalesOrders: salesOrders,
+            SalesInvoices: salesInvoices,
+            SalesPayments: salesPayments,
+            SalesReturns: salesReturns,
+            SalesRefunds: salesRefunds,
+            InventoryTxns: inventoryTxns);
     }
 
     private static bool ShouldDeliverToBranch(OutboxEvent outboxEvent, Guid enrolledBranchId)

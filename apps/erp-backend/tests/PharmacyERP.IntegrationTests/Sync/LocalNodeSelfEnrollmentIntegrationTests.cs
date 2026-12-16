@@ -296,12 +296,16 @@ public sealed class LocalNodeSelfEnrollmentIntegrationTests
             }
 
             // 13. Development reset clears state file and transitions live back to unenrolled.
-            using (var resetResp = await branchClient.PostAsync("/api/v1/local-node/reset", new StringContent(string.Empty)))
+            // 13. Admin decommission reset clears local data + state file and transitions live back to unenrolled.
+            using (var resetReq = new HttpRequestMessage(HttpMethod.Post, "/api/v1/local-node/reset"))
             {
+                resetReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", branchAdminJwt);
+                using var resetResp = await branchClient.SendAsync(resetReq);
                 Assert.Equal(HttpStatusCode.OK, resetResp.StatusCode);
                 var reset = await SyncIntegrationTestSupport.ReadJsonAsync<LocalNodeResetResponse>(resetResp);
                 Assert.True(reset.Reset);
                 Assert.False(reset.IsEnrolled);
+                Assert.True(reset.LocalDataCleared);
                 Assert.False(File.Exists(stateFilePath));
             }
         }
@@ -389,9 +393,9 @@ public sealed class LocalNodeSelfEnrollmentIntegrationTests
 
             using (var prodResetResp = await prodBranchClient.PostAsync("/api/v1/local-node/reset", new StringContent(string.Empty)))
             {
-                Assert.Equal(HttpStatusCode.NotFound, prodResetResp.StatusCode);
+                Assert.Equal(HttpStatusCode.Unauthorized, prodResetResp.StatusCode);
                 var envelope = await SyncIntegrationTestSupport.ReadJsonAsync<ApiErrorEnvelopeDto>(prodResetResp);
-                Assert.Equal(nameof(ErrorCode.NOT_FOUND), envelope.Error.Code);
+                Assert.Equal(nameof(ErrorCode.UNAUTHORIZED), envelope.Error.Code);
             }
         }
         finally

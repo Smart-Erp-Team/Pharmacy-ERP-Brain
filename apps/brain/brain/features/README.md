@@ -101,3 +101,16 @@ uv run ruff format --check brain/features tests/unit/features brain/ports.py
 
 PostgreSQL integration tests require a scratch PostgreSQL 16 database migrated to the current `brain_db`
 head. Do not run them against a shared or production database.
+
+## Run it
+
+From `apps/brain`, with `brain_db/python` on `PYTHONPATH` and `BRAIN_WORKER_DB_URL` set (a `brain_worker` login):
+
+```bash
+python -m brain.features.run backfill    --tenant <uuid> --from 2026-01-01 --to 2026-12-14
+python -m brain.features.run incremental --tenant <uuid>     # after each sales poll
+python -m brain.features.run nightly     --tenant <uuid>     # after the end-of-day reconcile
+```
+
+Each run is one transaction for one active tenant and prints a JSON summary. `brain_db/tests/integration/test_erp_to_features.py`
+runs ERP sales -> `ingestion.run` -> `brain.features.run` against PostgreSQL 16.

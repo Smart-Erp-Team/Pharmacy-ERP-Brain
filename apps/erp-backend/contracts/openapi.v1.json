@@ -143,7 +143,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/auth/refresh": {
@@ -284,7 +284,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/auth/logout": {
@@ -1548,7 +1548,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/canonical/capabilities": {
@@ -1578,7 +1578,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/canonical/products": {
@@ -4834,7 +4834,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/local-node/activate": {
@@ -5015,7 +5015,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/local-node/sync-now": {
@@ -5153,6 +5153,46 @@
               }
             }
           },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
@@ -5172,9 +5212,28 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorEnvelopeDto"
+                }
+              }
+            }
           }
-        },
-        "security": []
+        }
       }
     },
     "/api/v1/organizations": {
@@ -9939,7 +9998,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/sync/operations/{operationId}/retry": {
@@ -10260,7 +10319,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/sync/changes": {
@@ -10428,7 +10487,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     },
     "/api/v1/users": {
@@ -11417,7 +11476,7 @@
             }
           }
         },
-        "security": []
+        "security": [ ]
       }
     }
   },
@@ -11499,6 +11558,38 @@
             "format": "int32"
           },
           "reorder_rules_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inventory_batches_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "stock_balances_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sales_orders_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sales_invoices_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sales_payments_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sales_returns_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "sales_refunds_synced": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "inventory_txns_synced": {
             "type": "integer",
             "format": "int32"
           }
@@ -11703,6 +11794,192 @@
         },
         "additionalProperties": false
       },
+      "BootstrapInventoryBatchDto": {
+        "type": "object",
+        "properties": {
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_number": {
+            "type": "string"
+          },
+          "manufactured_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "quality_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BatchQualityStatus"
+              }
+            ]
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapInventoryTxnDto": {
+        "type": "object",
+        "properties": {
+          "inventory_txn_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "transaction_no": {
+            "type": "string"
+          },
+          "transaction_type": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryTransactionType"
+              }
+            ]
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/InventoryTransactionStatus"
+              }
+            ]
+          },
+          "reason_code": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "created_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reverses_inventory_txn_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sales_order_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sales_return_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "posted_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapInventoryTxnLineDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapInventoryTxnLineDto": {
+        "type": "object",
+        "properties": {
+          "inventory_txn_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "inventory_txn_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_uom_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entered_qty": {
+            "type": "number",
+            "format": "double"
+          },
+          "conversion_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity_delta_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_cost_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "sales_order_line_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sales_return_line_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "BootstrapLocationDto": {
         "type": "object",
         "properties": {
@@ -11888,6 +12165,549 @@
           },
           "is_active": {
             "type": "boolean"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sales_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_no": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesInvoiceStatus"
+              }
+            ]
+          },
+          "currency_code": {
+            "type": "string"
+          },
+          "subtotal": {
+            "type": "number",
+            "format": "double"
+          },
+          "discount_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "grand_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "paid_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "refunded_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "payment_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesPaymentStatus"
+              }
+            ]
+          },
+          "issued_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesInvoiceLineDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesInvoiceLineDto": {
+        "type": "object",
+        "properties": {
+          "invoice_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "source_order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_uom_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entered_qty": {
+            "type": "number",
+            "format": "double"
+          },
+          "conversion_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_price_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "discount_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_rate_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "net_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "line_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_cost_snapshot": {
+            "type": "number",
+            "format": "double"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesOrderDto": {
+        "type": "object",
+        "properties": {
+          "sales_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "created_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "order_no": {
+            "type": "string"
+          },
+          "channel": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderChannel"
+              }
+            ]
+          },
+          "order_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesOrderStatus"
+              }
+            ]
+          },
+          "currency_code": {
+            "type": "string"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "completed_at": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesOrderLineDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesOrderLineDto": {
+        "type": "object",
+        "properties": {
+          "order_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sales_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_uom_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "entered_qty": {
+            "type": "number",
+            "format": "double"
+          },
+          "conversion_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "quantity_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "unit_price_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "discount_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_rate_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "tax_amount_snapshot": {
+            "type": "number",
+            "format": "double"
+          },
+          "line_total": {
+            "type": "number",
+            "format": "double"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesPaymentDto": {
+        "type": "object",
+        "properties": {
+          "payment_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount_due": {
+            "type": "number",
+            "format": "double"
+          },
+          "cash_tendered_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "change_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "paid_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesRefundDto": {
+        "type": "object",
+        "properties": {
+          "refund_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sales_return_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "processed_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "method": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethod"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "refunded_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesReturnDto": {
+        "type": "object",
+        "properties": {
+          "return_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "received_by_employee_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "approved_by_employee_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "return_no": {
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesReturnStatus"
+              }
+            ]
+          },
+          "reason_code": {
+            "type": "string"
+          },
+          "refund_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesRefundStatus"
+              }
+            ]
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "received_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesReturnLineDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapSalesReturnLineDto": {
+        "type": "object",
+        "properties": {
+          "return_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "return_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoice_line_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "product_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "destination_location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "refund_amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "disposition": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReturnDisposition"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapStockBalanceDto": {
+        "type": "object",
+        "properties": {
+          "organization_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "location_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "batch_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "on_hand_qty_base": {
+            "type": "number",
+            "format": "double"
+          },
+          "average_unit_cost": {
+            "type": "number",
+            "format": "double"
+          },
+          "row_version": {
+            "type": "integer",
+            "format": "int64"
           },
           "updated_at": {
             "type": "string",
@@ -14485,6 +15305,13 @@
           },
           "message": {
             "type": "string"
+          },
+          "synced_operations_count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "local_data_cleared": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -16640,6 +17467,54 @@
                 "$ref": "#/components/schemas/SyncBootstrapCursorDto"
               }
             ]
+          },
+          "inventory_batches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapInventoryBatchDto"
+            }
+          },
+          "stock_balances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapStockBalanceDto"
+            }
+          },
+          "sales_orders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesOrderDto"
+            }
+          },
+          "sales_invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesInvoiceDto"
+            }
+          },
+          "sales_payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesPaymentDto"
+            }
+          },
+          "sales_returns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesReturnDto"
+            }
+          },
+          "sales_refunds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapSalesRefundDto"
+            }
+          },
+          "inventory_txns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BootstrapInventoryTxnDto"
+            }
           }
         },
         "additionalProperties": false
@@ -17261,7 +18136,7 @@
   },
   "security": [
     {
-      "Bearer": []
+      "Bearer": [ ]
     }
   ],
   "tags": [
