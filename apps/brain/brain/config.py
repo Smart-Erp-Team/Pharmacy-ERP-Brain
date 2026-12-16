@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     # Intentionally optional until database roles are provisioned for local development.
     brain_db_url: SecretStr | None = Field(default=None, repr=False)
+    model_artifact_root: str | None = None
 
 
 @lru_cache(maxsize=1)

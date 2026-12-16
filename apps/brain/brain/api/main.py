@@ -6,11 +6,13 @@ when their contracts and use cases are implemented; no placeholder business resp
 
 from functools import lru_cache
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from brain.api.routers.forecasts import BrainAPIError
+from brain.api.routers.forecasts import router as forecasts_router
 from brain.config import get_settings
 
 settings = get_settings()
@@ -38,6 +40,24 @@ app = FastAPI(
     redoc_url="/redoc" if settings.app_env != "production" else None,
     openapi_url="/openapi.json" if settings.app_env != "production" else None,
 )
+
+
+@app.exception_handler(BrainAPIError)
+def _handle_brain_api_error(_request: Request, exc: BrainAPIError) -> JSONResponse:
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={
+            "error": {
+                "code": exc.code,
+                "message": exc.message,
+                "details": exc.details,
+                "trace_id": exc.trace_id,
+            }
+        },
+    )
+
+
+app.include_router(forecasts_router)
 
 
 @app.get("/health/live", tags=["health"], summary="Liveness probe")
