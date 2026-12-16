@@ -248,6 +248,22 @@ public sealed class EmployeeService : IEmployeeService
                 return IdentityResults.Failure<EmployeeDto>(ErrorCode.IDEMPOTENCY_MISMATCH, ErrorMessages.IdempotencyMismatch);
             }
 
+            var isDeactivatingEmployee = normalizedRequest.IsActive.HasValue && !normalizedRequest.IsActive.Value;
+            UserAccount? linkedUser = null;
+            if (isDeactivatingEmployee && _users is not null)
+            {
+                // Organization-wide Admins (Admin + BranchScope.ALL) can never be deactivated,
+                // directly or indirectly via their linked employee record.
+                linkedUser = await _users.GetByEmployeeIdWithAccessAsync(organizationId, employee.EmployeeId, ct);
+                if (linkedUser is not null
+                    && linkedUser.Role == UserRole.Admin
+                    && linkedUser.BranchScope == BranchScope.ALL)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return IdentityResults.Failure<EmployeeDto>(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+                }
+            }
+
             var previousBranchId = employee.BranchId;
             var branchTransferred = normalizedRequest.BranchId.HasValue
                 && normalizedRequest.BranchId.Value != previousBranchId;
@@ -312,10 +328,9 @@ public sealed class EmployeeService : IEmployeeService
             }
 
             Guid? invalidatedUserId = null;
-            var isDeactivatingEmployee = normalizedRequest.IsActive.HasValue && !normalizedRequest.IsActive.Value;
             if (_users is not null && (branchTransferred || isDeactivatingEmployee))
             {
-                var linkedUser = await _users.GetByEmployeeIdWithAccessAsync(organizationId, employee.EmployeeId, ct);
+                linkedUser ??= await _users.GetByEmployeeIdWithAccessAsync(organizationId, employee.EmployeeId, ct);
                 if (linkedUser is not null)
                 {
                     var userBranchAccessUpdated = false;

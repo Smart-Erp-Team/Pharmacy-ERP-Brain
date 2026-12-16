@@ -68,6 +68,16 @@ public sealed class UserManagementAuthorizer : IUserManagementAuthorizer
         if (!IsAdmin())
             return IdentityResults.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
 
+        // Organization-wide Admins (Admin + BranchScope.ALL) cannot be deactivated by anyone,
+        // including themselves, ASSIGNED Admins, or another ALL-branch Admin.
+        if (target.Role == UserRole.Admin
+            && target.BranchScope == BranchScope.ALL
+            && requestedIsActive.HasValue
+            && !requestedIsActive.Value)
+        {
+            return IdentityResults.Failure(ErrorCode.FORBIDDEN, ErrorMessages.Forbidden);
+        }
+
         // Rule (c): Nobody may change their own role, scope, or active state.
         if (_currentUser.UserId.HasValue && target.UserId == _currentUser.UserId.Value)
         {

@@ -22,6 +22,85 @@ public sealed class SyncSalesFactRepository : ISyncSalesFactRepository
     }
 
     /// <inheritdoc />
+    public async Task<SalesOrder?> GetSalesOrderWithLinesForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid salesOrderId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+        {
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+        }
+
+        if (branchId == Guid.Empty)
+        {
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+        }
+
+        if (salesOrderId == Guid.Empty)
+        {
+            throw new ArgumentException("SalesOrderId is required.", nameof(salesOrderId));
+        }
+
+        var localAdded = _dbContext.SalesOrders.Local.FirstOrDefault(order =>
+            order.OrganizationId == organizationId
+            && order.SalesOrderId == salesOrderId
+            && _dbContext.Entry(order).State == EntityState.Added);
+        if (localAdded is not null)
+        {
+            return localAdded;
+        }
+
+        SalesOrder? salesOrder;
+
+        if (_dbContext.Database.IsRelational())
+        {
+            // Lock by (organization_id, sales_order_id) so orders belonging to a different branch
+            // surface cleanly as FACT_PARITY_MISMATCH rather than colliding on PK_SALES_ORDER.
+            var lockedOrders = await _dbContext.SalesOrders
+                .FromSqlInterpolated(
+                    $@"SELECT * FROM sales.""SALES_ORDER""
+                       WHERE organization_id = {organizationId}
+                         AND sales_order_id = {salesOrderId}
+                       FOR UPDATE")
+                .IgnoreQueryFilters()
+                .ToListAsync(ct);
+
+            salesOrder = lockedOrders.FirstOrDefault();
+        }
+        else
+        {
+            salesOrder = await _dbContext.SalesOrders
+                .FirstOrDefaultAsync(
+                    candidate => candidate.OrganizationId == organizationId
+                        && candidate.SalesOrderId == salesOrderId,
+                    ct);
+        }
+
+        if (salesOrder is null)
+        {
+            return null;
+        }
+
+        await _dbContext.SalesOrderLines
+            .IgnoreQueryFilters()
+            .AsTracking()
+            .Where(line => line.OrganizationId == organizationId && line.SalesOrderId == salesOrderId)
+            .OrderBy(line => line.OrderLineId)
+            .ToListAsync(ct);
+
+        return salesOrder;
+    }
+
+    /// <inheritdoc />
+    public void RemoveSalesOrderLines(IEnumerable<SalesOrderLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        _dbContext.SalesOrderLines.RemoveRange(lines);
+    }
+
+    /// <inheritdoc />
     public async Task AddSalesInvoiceAsync(SalesInvoice salesInvoice, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(salesInvoice);

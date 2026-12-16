@@ -277,12 +277,82 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             }
         }
 
+        if (txnFact.TransactionType == InventoryTransactionType.REVERSAL)
+        {
+            // Lock the target transaction row FOR UPDATE before checking reversal eligibility and
+            // HasPostedReversalAsync so concurrent/bootstrapped reversals fail cleanly with
+            // INVALID_STATE_TRANSITION instead of colliding on IX_INVENTORY_TXN_org_reverses_txn (23505).
+            var originalTxn = await _inventoryTxnRepository.GetByIdForUpdateWithLinesAsync(
+                organizationId,
+                branchId,
+                txnFact.ReversesInventoryTxnId!.Value,
+                ct);
+
+            if (originalTxn is null)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "REFERENCE_NOT_FOUND",
+                    $"Referenced inventory transaction '{txnFact.ReversesInventoryTxnId.Value}' was not found in Cloud.",
+                    operationType);
+            }
+
+            if (originalTxn.Status != InventoryTransactionStatus.POSTED
+                || originalTxn.TransactionType is not (InventoryTransactionType.OPENING_BALANCE
+                    or InventoryTransactionType.ADJUSTMENT_IN
+                    or InventoryTransactionType.ADJUSTMENT_OUT)
+                || originalTxn.SalesOrderId.HasValue
+                || originalTxn.SalesReturnId.HasValue
+                || originalTxn.PurchaseOrderId.HasValue
+                || originalTxn.VendorReturnId.HasValue
+                || originalTxn.ReversesInventoryTxnId.HasValue)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_STATE_TRANSITION",
+                    $"Inventory transaction '{originalTxn.InventoryTxnId}' is not eligible for reversal.",
+                    operationType);
+            }
+
+            if (await _inventoryTxnRepository.HasPostedReversalAsync(
+                organizationId,
+                branchId,
+                txnFact.ReversesInventoryTxnId.Value,
+                ct))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_STATE_TRANSITION",
+                    $"Inventory transaction '{originalTxn.InventoryTxnId}' has already been reversed in Cloud.",
+                    operationType);
+            }
+
+            if (originalTxn.Lines.Count > 0)
+            {
+                var expectedNegatedQtyByKey = originalTxn.Lines
+                    .GroupBy(line => (line.ProductId, line.LocationId, line.BatchId))
+                    .ToDictionary(group => group.Key, group => group.Sum(line => -line.QuantityDeltaBase));
+
+                var actualReversalQtyByKey = txnFact.Lines
+                    .GroupBy(line => (line.ProductId, line.LocationId, line.BatchId))
+                    .ToDictionary(group => group.Key, group => group.Sum(line => line.QuantityDeltaBase));
+
+                if (expectedNegatedQtyByKey.Count != actualReversalQtyByKey.Count
+                    || expectedNegatedQtyByKey.Any(kvp =>
+                        !actualReversalQtyByKey.TryGetValue(kvp.Key, out var actualQty) || actualQty != kvp.Value))
+                {
+                    return SyncOperationApplyResult.Conflict(
+                        "FACT_PARITY_MISMATCH",
+                        $"REVERSAL transaction lines do not match the negated quantities of original transaction '{originalTxn.InventoryTxnId}'.",
+                        operationType);
+                }
+            }
+        }
+
         // Upsert deterministic batches (with §8.9.3 attribute conflict checks) and flush any newly staged
         // InventoryBatch rows BEFORE executing StockBalanceRepository's raw-SQL INSERT/FOR UPDATE lock.
+        // Reversals must reference batches that already exist in Cloud.
         var batchResult = await VerifyAndResolveBatchesAsync(
             organizationId,
             txnFact.Lines,
-            allowCreateMissingBatches: true,
+            allowCreateMissingBatches: txnFact.TransactionType != InventoryTransactionType.REVERSAL,
             operationType,
             ct);
         if (batchResult.ConflictResult is not null)
@@ -502,18 +572,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
                 operationType);
         }
 
-        // 1. Construct SalesOrder + SalesOrderLines and verify exact derived-field parity (never accept tampered totals).
-        var salesOrder = SalesOrder.CreateDraft(
-            organizationId: organizationId,
-            branchId: branchId,
-            createdByEmployeeId: orderFact.CreatedByEmployeeId,
-            orderNo: orderFact.OrderNo,
-            channel: orderFact.Channel,
-            currencyCode: orderFact.CurrencyCode!,
-            idempotencyKey: orderFact.IdempotencyKey,
-            createdAt: orderFact.CreatedAt,
-            salesOrderId: orderFact.SalesOrderId);
-
+        // 1. Construct and validate SalesOrderLines in memory (never accept tampered totals).
         var orderLines = new List<SalesOrderLine>(orderFact.Lines.Count);
         var orderLinesById = new Dictionary<Guid, SalesOrderLine>(orderFact.Lines.Count);
 
@@ -564,9 +623,6 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
 
             orderLines.Add(orderLine);
         }
-
-        salesOrder.ReplaceLines(orderLines);
-        salesOrder.MarkCompleted(orderFact.CompletedAt);
 
         // 2. Construct SalesInvoice + SalesInvoiceLines and verify exact header and line parity against the order.
         var invoiceLines = new List<SalesInvoiceLine>(invoiceFact.Lines.Count);
@@ -747,6 +803,37 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             return batchCheckResult.ConflictResult;
         }
 
+        // Check whether this SalesOrder already exists in Cloud (e.g., a DRAFT order downloaded to
+        // BranchLocal during bootstrap and subsequently edited/checked out offline) BEFORE locking STOCK_BALANCE.
+        var existingOrder = await _salesFactRepository.GetSalesOrderWithLinesForUpdateAsync(
+            organizationId,
+            branchId,
+            orderFact.SalesOrderId,
+            ct);
+
+        if (existingOrder is not null)
+        {
+            if (existingOrder.OrganizationId != organizationId
+                || existingOrder.BranchId != branchId
+                || !string.Equals(existingOrder.OrderNo, orderFact.OrderNo.Trim(), StringComparison.Ordinal)
+                || existingOrder.Channel != orderFact.Channel
+                || !string.Equals(existingOrder.CurrencyCode.Trim(), orderFact.CurrencyCode!.Trim(), StringComparison.OrdinalIgnoreCase))
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "FACT_PARITY_MISMATCH",
+                    $"Existing sales order '{orderFact.SalesOrderId}' in Cloud does not match synced organization_id, branch_id, order_no, channel, or currency_code.",
+                    operationType);
+            }
+
+            if (existingOrder.OrderStatus != SalesOrderStatus.DRAFT)
+            {
+                return SyncOperationApplyResult.Conflict(
+                    "INVALID_STATE_TRANSITION",
+                    $"Sales order '{existingOrder.SalesOrderId}' in status '{existingOrder.OrderStatus}' cannot be completed.",
+                    operationType);
+            }
+        }
+
         var saleIssueTxn = InventoryTxn.CreateDraft(
             organizationId: organizationId,
             branchId: branchId,
@@ -801,9 +888,32 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             stockBalance.ApplyOutgoingStock(Math.Abs(issueLine.QuantityDeltaBase), saleIssueFact.PostedAt);
         }
 
-        // Stage SalesOrder, SalesInvoice, SalesPayment, and DRAFT SALE_ISSUE txn, flush before posting
+        SalesOrder salesOrder;
+        if (existingOrder is null)
+        {
+            salesOrder = SalesOrder.CreateDraft(
+                organizationId: organizationId,
+                branchId: branchId,
+                createdByEmployeeId: orderFact.CreatedByEmployeeId,
+                orderNo: orderFact.OrderNo,
+                channel: orderFact.Channel,
+                currencyCode: orderFact.CurrencyCode!,
+                idempotencyKey: orderFact.IdempotencyKey,
+                createdAt: orderFact.CreatedAt,
+                salesOrderId: orderFact.SalesOrderId);
+
+            salesOrder.ReplaceLines(orderLines);
+            salesOrder.MarkCompleted(orderFact.CompletedAt);
+
+            await _salesFactRepository.AddSalesOrderAsync(salesOrder, ct);
+        }
+        else
+        {
+            salesOrder = await UpdateBootstrappedDraftOrderAsync(existingOrder, orderLines, orderLinesById, orderFact.CompletedAt, ct);
+        }
+
+        // Stage SalesInvoice, SalesPayment, and DRAFT SALE_ISSUE txn, flush before posting
         // so PostgreSQL's BEFORE INSERT trigger on INVENTORY_TXN_LINE validates parent status = 'DRAFT'.
-        await _salesFactRepository.AddSalesOrderAsync(salesOrder, ct);
         await _salesFactRepository.AddSalesInvoiceAsync(salesInvoice, ct);
         await _salesFactRepository.AddSalesPaymentAsync(salesPayment, ct);
         await _inventoryTxnRepository.AddAsync(saleIssueTxn, ct);
@@ -2590,6 +2700,82 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
 
         return SyncOperationApplyResult.Applied(operationType);
     }
+
+    private async Task<SalesOrder> UpdateBootstrappedDraftOrderAsync(
+        SalesOrder existingOrder,
+        IReadOnlyList<SalesOrderLine> orderLines,
+        IReadOnlyDictionary<Guid, SalesOrderLine> orderLinesById,
+        DateTimeOffset completedAt,
+        CancellationToken ct)
+    {
+        var existingLinesById = existingOrder.Lines.ToDictionary(line => line.OrderLineId);
+        var linesToRemove = new List<SalesOrderLine>();
+        var finalLines = new List<SalesOrderLine>(orderLines.Count);
+        var hasReusedModifiedLineId = false;
+
+        foreach (var existingLine in existingOrder.Lines)
+        {
+            if (!orderLinesById.TryGetValue(existingLine.OrderLineId, out var incomingLine))
+            {
+                linesToRemove.Add(existingLine);
+            }
+            else if (!AreSalesOrderLinesEqual(existingLine, incomingLine))
+            {
+                linesToRemove.Add(existingLine);
+                hasReusedModifiedLineId = true;
+            }
+        }
+
+        foreach (var incomingLine in orderLines)
+        {
+            if (existingLinesById.TryGetValue(incomingLine.OrderLineId, out var existingLine)
+                && AreSalesOrderLinesEqual(existingLine, incomingLine))
+            {
+                finalLines.Add(existingLine);
+            }
+            else
+            {
+                finalLines.Add(incomingLine);
+            }
+        }
+
+        var hasAddedLines = finalLines.Any(line => !existingLinesById.ContainsKey(line.OrderLineId) || hasReusedModifiedLineId);
+        if (linesToRemove.Count > 0)
+        {
+            _salesFactRepository.RemoveSalesOrderLines(linesToRemove);
+            if (hasReusedModifiedLineId)
+            {
+                // Flush deletion of a reused OrderLineId before attaching the replacement entity so EF Core's
+                // ChangeTracker does not hold two SalesOrderLine instances with the same primary key.
+                await _unitOfWork.SaveChangesAsync(ct);
+            }
+        }
+
+        if (linesToRemove.Count > 0 || hasAddedLines)
+        {
+            existingOrder.ReplaceLines(finalLines);
+            // Persist line replacements while SALES_ORDER.order_status remains DRAFT so any DB triggers
+            // on SALES_ORDER_LINE observe a mutable DRAFT parent before MarkCompleted transitions to COMPLETED.
+            await _unitOfWork.SaveChangesAsync(ct);
+        }
+
+        existingOrder.MarkCompleted(completedAt);
+        return existingOrder;
+    }
+
+    private static bool AreSalesOrderLinesEqual(SalesOrderLine existingLine, SalesOrderLine incomingLine)
+        => existingLine.ProductId == incomingLine.ProductId
+            && existingLine.ProductUomId == incomingLine.ProductUomId
+            && existingLine.EnteredQty == incomingLine.EnteredQty
+            && existingLine.ConversionSnapshot == incomingLine.ConversionSnapshot
+            && existingLine.QuantityBase == incomingLine.QuantityBase
+            && existingLine.UnitPriceSnapshot == incomingLine.UnitPriceSnapshot
+            && existingLine.DiscountAmount == incomingLine.DiscountAmount
+            && existingLine.TaxRateSnapshot == incomingLine.TaxRateSnapshot
+            && existingLine.TaxAmountSnapshot == incomingLine.TaxAmountSnapshot
+            && existingLine.LineTotal == incomingLine.LineTotal
+            && existingLine.CreatedAt == incomingLine.CreatedAt
+            && existingLine.UpdatedAt == incomingLine.UpdatedAt;
 
     private ISyncPurchasingFactRepository RequirePurchasingFactRepository()
         => _purchasingFactRepository

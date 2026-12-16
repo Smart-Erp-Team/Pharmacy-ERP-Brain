@@ -14,6 +14,27 @@ public interface ISyncSalesFactRepository
     Task AddSalesOrderAsync(SalesOrder salesOrder, CancellationToken ct = default);
 
     /// <summary>
+    /// Loads and row-locks (<c>SELECT ... FOR UPDATE</c> on relational providers) an existing
+    /// <see cref="SalesOrder"/> (with its <see cref="SalesOrderLine"/>s) within
+    /// (<paramref name="organizationId"/>, <paramref name="salesOrderId"/>) so bootstrapped Cloud
+    /// drafts can be validated and completed without primary-key collisions.
+    /// </summary>
+    Task<SalesOrder?> GetSalesOrderWithLinesForUpdateAsync(
+        Guid organizationId,
+        Guid branchId,
+        Guid salesOrderId,
+        CancellationToken ct = default)
+        => Task.FromResult<SalesOrder?>(null);
+
+    /// <summary>
+    /// Stages stale <see cref="SalesOrderLine"/> rows for deletion when replacing lines on an existing
+    /// <see cref="SalesOrderStatus.DRAFT"/> sales order during sync replay.
+    /// </summary>
+    void RemoveSalesOrderLines(IEnumerable<SalesOrderLine> lines)
+    {
+    }
+
+    /// <summary>
     /// Stages an issued <see cref="SalesInvoice"/> (with its <see cref="SalesInvoiceLine"/>s) for insertion.
     /// </summary>
     Task AddSalesInvoiceAsync(SalesInvoice salesInvoice, CancellationToken ct = default);

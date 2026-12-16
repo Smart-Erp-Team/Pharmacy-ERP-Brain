@@ -852,7 +852,8 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
             cursorBeforeRevocation = bootBody.Cursors.CloudHighWaterCursor;
         }
 
-        // Revoke sessions and deactivate the Branch A-homed BranchScope.ALL user via real Cloud HTTP endpoints.
+        // Revoke sessions on the Branch A-homed BranchScope.ALL Admin; deactivation MUST be forbidden,
+        // while permitted updates still emit cross-branch identity.user.updated events.
         var actingAdminJwt = SyncIntegrationTestSupport.IssueRealJwt(_factory.Services, actingAdmin.User, Array.Empty<Guid>());
 
         using (var revokeReq = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/users/{targetAllScopeUser.User.UserId}/revoke-sessions")
@@ -867,16 +868,28 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
             Assert.Equal(HttpStatusCode.NoContent, revokeResp.StatusCode);
         }
 
-        using (var deactivateReq = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users/{targetAllScopeUser.User.UserId}")
+        using (var forbiddenDeactivateReq = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users/{targetAllScopeUser.User.UserId}")
         {
             Content = new StringContent("""{"is_active":false}""", Encoding.UTF8, "application/json")
         })
         {
-            deactivateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", actingAdminJwt);
-            deactivateReq.Headers.Add("Idempotency-Key", $"deactivate-{targetAllScopeUser.User.UserId:N}");
+            forbiddenDeactivateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", actingAdminJwt);
+            forbiddenDeactivateReq.Headers.Add("Idempotency-Key", $"deactivate-{targetAllScopeUser.User.UserId:N}");
 
-            using var deactivateResp = await client.SendAsync(deactivateReq);
-            Assert.Equal(HttpStatusCode.OK, deactivateResp.StatusCode);
+            using var forbiddenDeactivateResp = await client.SendAsync(forbiddenDeactivateReq);
+            Assert.Equal(HttpStatusCode.Forbidden, forbiddenDeactivateResp.StatusCode);
+        }
+
+        using (var updateReq = new HttpRequestMessage(HttpMethod.Patch, $"/api/v1/users/{targetAllScopeUser.User.UserId}")
+        {
+            Content = new StringContent("""{"is_active":true}""", Encoding.UTF8, "application/json")
+        })
+        {
+            updateReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", actingAdminJwt);
+            updateReq.Headers.Add("Idempotency-Key", $"update-{targetAllScopeUser.User.UserId:N}");
+
+            using var updateResp = await client.SendAsync(updateReq);
+            Assert.Equal(HttpStatusCode.OK, updateResp.StatusCode);
         }
 
         // Branch B MUST receive both cross-branch identity events despite OUTBOX_EVENT.branch_id == Branch A.
@@ -897,7 +910,7 @@ public sealed class SyncPullAndRlsIntegrationTests : IClassFixture<CustomWebAppl
         var updatedEvent = Assert.Single(changesBody.Items, item => item.EventType == "identity.user.updated");
         Assert.Equal(branchA.Branch.BranchId, updatedEvent.BranchId);
         Assert.Equal(targetAllScopeUser.User.UserId, updatedEvent.Payload.GetProperty("UserId").GetGuid());
-        Assert.False(updatedEvent.Payload.GetProperty("IsActive").GetBoolean());
+        Assert.True(updatedEvent.Payload.GetProperty("IsActive").GetBoolean());
     }
 
     private static async Task EnqueueIsolatedCatalogEventAsync(
