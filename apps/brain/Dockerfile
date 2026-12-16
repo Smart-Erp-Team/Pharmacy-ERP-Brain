@@ -8,11 +8,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN addgroup --system brain && adduser --system --ingroup brain brain
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && addgroup --system brain && adduser --system --ingroup brain brain
 
 RUN pip install --no-cache-dir \
       "alembic==1.20.0" \
       "fastapi>=0.115,<1.0" \
+      "lightgbm>=4.5,<5" \
+      "numpy>=2.0,<2.4" \
       "psycopg[binary]==3.3.6" \
       "pydantic-settings>=2.7,<3.0" \
       "sqlalchemy==2.1.6" \
