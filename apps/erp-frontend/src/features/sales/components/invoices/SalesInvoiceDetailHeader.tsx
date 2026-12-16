@@ -29,7 +29,7 @@ export function SalesInvoiceDetailHeader({
   const fromDate = useReturnWindowStart(invoice.branch_id);
   return (
     <PageHeading
-      eyebrow="Sales Invoice"
+      eyebrow="Sales & POS"
       title={invoice.invoice_no}
       copyLabel="invoice number"
       description={`${branchLabel} · Currency ${invoice.currency_code}`}

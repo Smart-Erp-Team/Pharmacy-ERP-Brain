@@ -1,6 +1,6 @@
+import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
 import { historyDateFields } from '../../../../lib/dateUtils';
-import { Search, X } from 'lucide-react';
-import { Button } from '../../../../components/ui/Button';
+import { Search } from 'lucide-react';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import { PAYMENT_STATUSES } from '../../../../lib/api/salesNormalizers';
@@ -94,16 +94,11 @@ export function InvoicesFilterBar({
         <Input label="From date (UTC)" type="date" {...dates.from} />
         <Input label="To date (UTC)" type="date" {...dates.to} />
       </div>
-      <div className="flex justify-end">
-        <Button
-          variant="secondary"
-          disabled={!hasActiveFilters}
-          leadingIcon={<X className="h-4 w-4" aria-hidden="true" />}
-          onClick={onClearFilters}
-        >
-          Clear filters
-        </Button>
-      </div>
+      {hasActiveFilters && (
+        <div className="flex justify-end">
+          <ClearFiltersButton onClick={onClearFilters} />
+        </div>
+      )}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
@@ -10,6 +11,8 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export interface BranchesFilterBarProps {
+  hasActiveFilters: boolean;
+  onResetFilters: () => void;
   searchTerm: string;
   statusFilter: BranchStatusFilter;
   onSearchChange: (value: string) => void;
@@ -17,6 +20,8 @@ export interface BranchesFilterBarProps {
 }
 
 export function BranchesFilterBar({
+  hasActiveFilters,
+  onResetFilters,
   searchTerm,
   statusFilter,
   onSearchChange,
@@ -44,6 +49,7 @@ export function BranchesFilterBar({
           onChange={(event) => onStatusChange(event.target.value)}
         />
       </div>
+      {hasActiveFilters && <ClearFiltersButton onClick={onResetFilters} />}
     </div>
   );
 }

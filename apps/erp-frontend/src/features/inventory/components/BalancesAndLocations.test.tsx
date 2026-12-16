@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { formatUnitCost } from '../schemas/inventoryAdjustmentSchema';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
@@ -399,7 +400,10 @@ describe('StockOverviewTab', () => {
             name: /Toggle batch breakdown for Amoxicillin Comp 01/,
           })
         );
-        await screen.findByText(/Branch totals across/);
+        await screen.findByText('Branch Totals');
+        await screen.findByText('Total On-Hand');
+        expect(screen.getByText('Total Available')).toBeDefined();
+        expect(screen.getByText('Weighted Avg Cost')).toBeDefined();
         await waitFor(() => expect(details()).toBe(1));
         expect(summary()).toBe(1);
         expect(urls).toHaveLength(6);
@@ -685,7 +689,13 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('DMG-01')).toBeDefined();
     expect(await screen.findByText('Expiring soon')).toBeDefined();
     expect(screen.getByText('EXPIRED')).toBeDefined();
-    expect(screen.getByText('v3')).toBeDefined();
+    expect(screen.queryByText('v3')).toBeNull();
+    expect(screen.getByText('EXPIRED').closest('tr')?.className).toContain(
+      'bg-danger-soft/40'
+    );
+    expect(
+      screen.getByText('Expiring soon').closest('tr')?.className
+    ).toContain('bg-warning-soft/40');
 
     const expandVitD = screen.getByRole('button', {
       name: 'Toggle batch breakdown for Vitamin D3 5000 IU',
@@ -872,7 +882,28 @@ describe('StockBalancesTab', () => {
     const user = userEvent.setup();
     const seenUrls: string[] = [];
     const summaryCalls: URL[] = [];
+    let release = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
     server.use(
+      http.get(
+        '*/api/v1/inventory/summary',
+        async () => {
+          await pending;
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Unavailable',
+                trace_id: 'inventory-branch-500',
+              },
+            },
+            { status: 500 }
+          );
+        },
+        { once: true }
+      ),
       http.get('*/api/v1/inventory/summary', ({ request }) => {
         summaryCalls.push(new URL(request.url));
         const { organization_id, branch_id, product_id, base_uom_code } =
@@ -957,9 +988,17 @@ describe('StockBalancesTab', () => {
     await user.click(
       screen.getByRole('button', { name: /Toggle batch breakdown/ })
     );
+    await screen.findByRole('status', { name: 'Loading branch totals' });
+    release();
+    const retryTotals = await screen.findByRole('button', {
+      name: 'Retry branch totals',
+    });
+    expect(screen.getByText(/Support ref:/i)).toBeDefined();
+    await user.click(retryTotals);
+    expect(await screen.findByText('3.00')).toBeDefined();
     expect(
-      await screen.findByText(/across all locations and lots.*On-hand 20/i)
-    ).toBeDefined();
+      (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
+    ).toContain('20');
     expect(summaryCalls[0]?.searchParams.get('branch_id')).toBe(
       DOWNTOWN_BRANCH_ID
     );
@@ -975,8 +1014,8 @@ describe('StockBalancesTab', () => {
     ).toEqual(['1', '2']);
 
     expect(
-      await screen.findByText(/across all locations and lots.*On-hand 20/i)
-    ).toBeDefined();
+      (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
+    ).toContain('20');
     expect(
       screen.getByRole('columnheader', { name: 'On-hand (shown rows)' })
     ).toBeDefined();
@@ -2085,4 +2124,11 @@ describe('StorageLocationsTab', () => {
       screen.queryByRole('status', { name: 'Loading storage locations' })
     ).toBeNull();
   });
+});
+
+it('displays cost at 2–4 decimals without treating missing values as zero', () => {
+  expect(formatUnitCost(78)).toBe('78.00');
+  expect(formatUnitCost(1.2575)).toBe('1.2575');
+  expect(formatUnitCost(0)).toBe('0.00');
+  expect(formatUnitCost(null)).toBe('Unavailable');
 });

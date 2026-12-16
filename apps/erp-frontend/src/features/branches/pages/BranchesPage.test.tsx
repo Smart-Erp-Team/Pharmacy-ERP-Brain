@@ -106,7 +106,11 @@ describe('BranchesPage', () => {
       await screen.findByText('No branches match your filters')
     ).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const resetButtons = screen.getAllByRole('button', {
+      name: 'Clear filters',
+    });
+    expect(resetButtons).toHaveLength(2);
+    await user.click(resetButtons[0]);
     expect(
       await screen.findByText('MedCare - Downtown Flagship')
     ).toBeDefined();

@@ -33,7 +33,7 @@ export function InventoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Operations"
+        eyebrow="Catalog & Inventory"
         title="Inventory"
         description="Stock balances, FEFO batches, storage locations, adjustments, and ledger history for the selected branch."
       />

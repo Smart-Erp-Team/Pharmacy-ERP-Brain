@@ -153,11 +153,11 @@ export function buildStagingRowViewModel(
   return {
     uomOptions: item.sellableUoms.map((uom) => ({
       value: uom.product_uom_id,
-      label: `${uom.display_name} (${uom.uom_code}) — ${formatCurrencyAmount(uom.sale_unit_price, currencyCode)}`,
+      label: `${uom.display_name} (${uom.uom_code}) — ${formatCurrencyAmount(uom.sale_unit_price, currencyCode, 'unit')}`,
     })),
     pickedLine: toPickedCatalogLine(item),
     isQtyValid: parsedQty !== null,
-    unitPriceFormatted: formatCurrencyAmount(unitPrice, currencyCode),
+    unitPriceFormatted: formatCurrencyAmount(unitPrice, currencyCode, 'unit'),
     lineTotalFormatted: formatCurrencyAmount(lineTotal, currencyCode),
   };
 }

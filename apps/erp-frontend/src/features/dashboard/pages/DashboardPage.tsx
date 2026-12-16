@@ -75,6 +75,7 @@ export function DashboardPage({
         }
         actions={
           <Button
+            size="sm"
             variant="secondary"
             isLoading={overviewQuery.isFetching && !overviewQuery.isPending}
             disabled={overviewQuery.isPending}

@@ -215,7 +215,7 @@ describe('salesOrderSchema', () => {
 
   it('formats estimates without a guessed currency and uses the supplied order currency', () => {
     expect(formatCurrencyAmount(100)).toBe('100.00');
-    expect(formatCurrencyAmount(100, 'SAR')).toBe('100.00 SAR');
+    expect(formatCurrencyAmount(100, 'SAR')).toBe('SAR 100.00');
     expect(formatCurrencyAmount(null, 'SAR')).toBe('Unavailable');
   });
 

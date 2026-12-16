@@ -193,6 +193,36 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       MOCK_BRANCH_IDS.DOWNTOWN
     );
   });
+  it('resets custom date mode and restores the initial history branch', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await signInAs('admin@medcare.test');
+    useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN });
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        buildInvoiceDetailPath={(id) => '/sales-invoices/' + id}
+        returnsPath="/sales-returns"
+      />
+    );
+    await screen.findByText('INV-MED-DT-0002');
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Custom Date Range' }));
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(
+      screen
+        .getByRole('button', { name: 'All Time' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
+    const select = screen.getByLabelText('Branch');
+    await user.selectOptions(select, '');
+    await screen.findByText('INV-MED-ALX-0001');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    await waitFor(() =>
+      expect(screen.queryByText('INV-MED-ALX-0001')).toBeNull()
+    );
+  });
   it('supports list filters (invoice_no, branch_id, payment_status, date range), clear filters, and empty/error retry states on Cloud', async () => {
     const user = userEvent.setup();
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
@@ -419,6 +449,11 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(screen.getByText('MED-AUG-1000')).toBeTruthy();
     expect(screen.getByText('2 BOX')).toBeTruthy();
     expect(screen.getByText('Panadol Extra 500mg')).toBeTruthy();
+    await user.click(
+      screen.getByRole('button', { name: 'Copy invoice number' })
+    );
+    expect(await navigator.clipboard.readText()).toBe('INV-MED-DT-0001');
+    expect(screen.queryByText(MOCK_SALES_IDS.RETURN_DT_RESTOCK)).toBeNull();
     expect(screen.getByText('EGP 57.75')).toBeTruthy();
 
     expect(screen.getByText('EGP 195.75')).toBeTruthy();
@@ -430,7 +465,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     );
     expect(
       screen
-        .getByRole('link', { name: MOCK_SALES_IDS.RETURN_DT_RESTOCK })
+        .getByRole('link', {
+          name: `Return #${MOCK_SALES_IDS.RETURN_DT_RESTOCK.slice(0, 8).toUpperCase()}`,
+        })
         .getAttribute('href')
     ).toBe(`/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}`);
     expect(

@@ -93,6 +93,10 @@ export function formatNumericDisplay(
   }).format(normalized);
 }
 
+export function formatUnitCost(value: number | null | undefined): string {
+  return formatNumericDisplay(value, { minDecimals: 2, maxDecimals: 4 });
+}
+
 export const inventoryAdjustmentLineSchema = z.object({
   product_id: z.string().trim(),
   product_uom_id: z.string().trim(),

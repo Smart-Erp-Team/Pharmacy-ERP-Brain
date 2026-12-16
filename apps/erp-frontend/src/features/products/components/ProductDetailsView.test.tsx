@@ -25,6 +25,8 @@ import {
   ORGANIZATION_ID,
   productHandlers,
   resetMockCatalog,
+  MOCK_PRODUCT_UOM_IDS,
+  setMockCatalogReferences,
 } from '../../../mocks/productHandlers';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
@@ -254,6 +256,80 @@ describe('ProductDetailsView', () => {
     expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
   });
 
+  it.each([403, 404])(
+    'removes stale product actions on a %i detail response',
+    async (status) => {
+      server.use(
+        http.get('*/api/v1/products/:productId', () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: status === 403 ? 'FORBIDDEN' : 'NOT_FOUND',
+                message: 'Product no longer available.',
+                trace_id: 'not-for-display',
+                details: [],
+              },
+            },
+            { status }
+          )
+        )
+      );
+      renderWithProviders(
+        <ProductDetailsView
+          productId={AUGMENTIN.product_id}
+          initialProduct={AUGMENTIN}
+          categories={INITIAL_CATEGORIES}
+          onBack={() => undefined}
+          onEditProduct={vi.fn()}
+        />
+      );
+      await screen.findByText('Could not load product');
+      expect(screen.queryByText(AUGMENTIN.name)).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
+      expect(screen.queryByText(/Support ref:/)).toBeNull();
+    }
+  );
+  it('keeps a rejected conversion and saves after the supplier link is inactive', async () => {
+    const user = userEvent.setup();
+    const ref = {
+      productId: PANADOL.product_id,
+      uomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+    };
+    setMockCatalogReferences([{ ...ref, kind: 'supplier-link', active: true }]);
+    renderWithProviders(
+      <ProductDetailsView
+        productId={PANADOL.product_id}
+        initialProduct={PANADOL}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    const row = (await screen.findByText('Box of 24')).closest('tr');
+    if (!row) throw Error('Missing UOM row');
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/active supplier catalog default/i)).toBeDefined();
+    const input = requireInput(dialog.getByLabelText('Conversion factor'));
+    await user.clear(input);
+    await user.type(input, '36');
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+    await user.click(save);
+    expect(
+      await dialog.findByText(
+        /Catalog usage prevents.*sales.*purchase orders.*vendor returns.*supplier catalog links/i
+      )
+    ).toBeDefined();
+    expect(input.value).toBe('36');
+    expect(screen.queryByText('UOM "BOX" updated')).toBeNull();
+    setMockCatalogReferences([
+      { ...ref, kind: 'supplier-link', active: false },
+    ]);
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('36')).toBeDefined();
+    expect(screen.getAllByText('UOM "BOX" updated')).toHaveLength(1);
+  });
   it('manages UOMs & Pricing: include_inactive toggle, base toggle disabled, add/edit validation, 409 errors, and BranchLocal read-only gating', async () => {
     const user = userEvent.setup();
 
@@ -368,7 +444,7 @@ describe('ProductDetailsView', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(await screen.findByText('Carton of 140')).toBeDefined();
-    expect(screen.getByText('EGP 1350.00')).toBeDefined();
+    expect(screen.getByText('EGP 1,350.00')).toBeDefined();
 
     // Edit UOM: enforces !isDirty, keeps UOM code read-only, unlocks conversion_to_base for non-base UOM, and surfaces 409 errors
     const boxRow = screen.getByText('Box of 14').closest('tr');
@@ -378,7 +454,7 @@ describe('ProductDetailsView', () => {
     const editDialog = screen.getByRole('dialog');
     expect(
       within(editDialog).getByText(
-        /Conversion factor can be updated until this unit is referenced by stock or a posted document/i
+        /The server may lock this unit after inventory or sales use/i
       )
     ).toBeDefined();
     expect(within(editDialog).queryByLabelText('UOM code')).toBeNull();

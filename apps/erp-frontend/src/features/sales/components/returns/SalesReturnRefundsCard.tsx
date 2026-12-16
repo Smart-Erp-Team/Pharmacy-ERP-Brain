@@ -1,3 +1,4 @@
+import { CopyButton } from '../../../../components/ui/CopyButton';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -90,7 +91,14 @@ export function SalesReturnRefundsCard({
           <TableBody>
             {refunds.map((refund) => (
               <TableRow key={refund.refund_id}>
-                <TableCell className="font-mono">{refund.refund_id}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-1">
+                    <span className="font-mono" title={refund.refund_id}>
+                      #{refund.refund_id.slice(0, 8).toUpperCase()}
+                    </span>
+                    <CopyButton value={refund.refund_id} label="refund ID" />
+                  </div>
+                </TableCell>
                 <TableCell>
                   <Badge variant="neutral">{refund.method}</Badge>
                 </TableCell>

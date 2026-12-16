@@ -323,3 +323,25 @@ export function toCategoryPatchPayload(
 }
 
 export const toPatchCategoryPayload = toCategoryPatchPayload;
+
+export function categoryParents(
+  nodes: readonly CategoryTreeNode[],
+  selectedCategoryId: string
+) {
+  const parents = new Set<string>();
+  const ancestors = new Set<string>();
+  function visit(node: CategoryTreeNode): boolean {
+    const id = node.category.category_id;
+    if (node.children.length) parents.add(id);
+    let selected = id === selectedCategoryId;
+    for (const child of node.children) {
+      if (visit(child)) {
+        ancestors.add(id);
+        selected = true;
+      }
+    }
+    return selected;
+  }
+  nodes.forEach(visit);
+  return { parents, ancestors };
+}

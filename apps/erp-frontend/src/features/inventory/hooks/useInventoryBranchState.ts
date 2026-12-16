@@ -6,7 +6,7 @@ import {
 } from '../../../lib/api/errorFormatting';
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { useProductQuery } from '../../products';
-import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
+import { formatUnitCost } from '../schemas/inventoryAdjustmentSchema';
 import { useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -412,12 +412,12 @@ export function summarizeAverageCost(
     return 'Unavailable';
   }
   if (totalQty > 0) {
-    return formatNumericDisplay(weightedSum / totalQty, { maxDecimals: 4 });
+    return formatUnitCost(weightedSum / totalQty);
   }
-  const formattedMin = formatNumericDisplay(minCost);
+  const formattedMin = formatUnitCost(minCost);
   return minCost === maxCost
     ? formattedMin
-    : `${formattedMin} – ${formatNumericDisplay(maxCost)}`;
+    : `${formattedMin} – ${formatUnitCost(maxCost)}`;
 }
 
 const ALERT_PAGE_SIZE = 5;

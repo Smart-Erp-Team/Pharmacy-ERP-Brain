@@ -196,7 +196,7 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       within(panadolLi).getByRole('button', { name: /^Select$/i })
     );
 
-    // Smart default is BOX (138.00 SAR for Augmentin, 55.00 SAR for Panadol)
+    // Smart default is BOX (SAR 138.00 for Augmentin, SAR 55.00 for Panadol)
     const augUom = screen.getByLabelText(
       /Sellable unit for Augmentin 1g Film-Coated Tablets/i
     );
@@ -204,13 +204,13 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
     );
 
-    // Stepper + increments Augmentin from 1 -> 2 (Est: 276.00 SAR)
+    // Stepper + increments Augmentin from 1 -> 2 (Est: SAR 276.00)
     await user.click(
       screen.getByRole('button', {
         name: /Increase quantity for Augmentin 1g Film-Coated Tablets/i,
       })
     );
-    expect(screen.getByText('Est: 276.00 SAR')).toBeTruthy();
+    expect(screen.getByText('Est: SAR 276.00')).toBeTruthy();
 
     // Stepper - decrements back to 1 -> disabled at 1
     const decBtn = screen.getByRole('button', {
@@ -218,7 +218,7 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
     });
     await user.click(decBtn);
     expect(decBtn instanceof HTMLButtonElement && decBtn.disabled).toBe(true);
-    expect(screen.getByText('Est: 138.00 SAR')).toBeTruthy();
+    expect(screen.getByText('Est: SAR 138.00')).toBeTruthy();
 
     // Per-row + Add commits only Augmentin and removes it from queue
     const queueList = screen.getByRole('list', {

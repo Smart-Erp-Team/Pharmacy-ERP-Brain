@@ -116,7 +116,7 @@ export function SalesInvoicesSummaryBar({
                 </>
               ) : (
                 <>
-                  <p className="text-title text-text mt-2 font-semibold tabular-nums">
+                  <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">
                     {value}
                   </p>
                   <div className="mt-1">

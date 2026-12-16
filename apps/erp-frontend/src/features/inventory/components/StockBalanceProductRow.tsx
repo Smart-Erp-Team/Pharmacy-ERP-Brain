@@ -1,6 +1,6 @@
+import { StockBalanceBranchTotals } from './StockBalanceBranchTotals';
 import { summarizeAverageCost } from '../hooks/useInventoryBranchState';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import { useInventorySummaryQuery } from '../hooks/useInventoryQueries';
 import { Badge } from '../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
@@ -23,13 +23,6 @@ export function StockBalanceProductRow({
   onToggleExpand,
 }: StockBalanceProductRowProps) {
   const firstBalance = items[0]?.balance;
-  const summary = useInventorySummaryQuery(
-    {
-      branch_id: firstBalance?.branch_id ?? '',
-      product_id: productId,
-    },
-    { enabled: expanded }
-  );
   const productName =
     firstBalance?.product_name ?? `Product ${productId.slice(0, 8)}`;
   const productSku = firstBalance?.product_sku;
@@ -93,32 +86,18 @@ export function StockBalanceProductRow({
       {expanded ? (
         <tr className="border-border bg-background/60 border-b">
           <td colSpan={4} className="px-4 py-3">
-            <div className="mb-3" aria-label="Branch totals">
-              {summary.data && !summary.isError ? (
-                <p>
-                  Branch totals across all locations and lots. On-hand{' '}
-                  {formatNumericDisplay(summary.data.total_on_hand_qty_base)},
-                  available{' '}
-                  {formatNumericDisplay(summary.data.total_available_qty_base)},
-                  weighted average cost{' '}
-                  {formatNumericDisplay(
-                    summary.data.weighted_average_unit_cost_base
-                  )}
-                  .
-                </p>
-              ) : summary.isError ? (
-                <button type="button" onClick={() => void summary.refetch()}>
-                  Retry branch totals
-                </button>
-              ) : (
-                'Loading branch totals…'
-              )}
+            <div className="border-border bg-surface rounded-md border p-3.5 shadow-xs">
+              <StockBalanceBranchTotals
+                branchId={firstBalance?.branch_id ?? ''}
+                productId={productId}
+                baseUomCode={baseUomCode}
+              />
+              <StockBalanceBatchTable
+                items={items}
+                productId={productId}
+                branchId={firstBalance?.branch_id ?? ''}
+              />
             </div>
-            <StockBalanceBatchTable
-              items={items}
-              productId={productId}
-              branchId={firstBalance?.branch_id ?? ''}
-            />
           </td>
         </tr>
       ) : null}

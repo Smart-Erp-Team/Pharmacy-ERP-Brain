@@ -63,7 +63,7 @@ export function SalesOrderDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales Orders"
+        eyebrow="Sales & POS"
         title={order.order_no}
         copyLabel="order number"
         status={<OrderStatusBadge status={order.order_status} />}

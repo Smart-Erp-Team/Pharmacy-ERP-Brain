@@ -13,6 +13,7 @@ import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { INVENTORY_SUMMARY_KEY } from '../../../lib/inventoryCache';
 import { toast } from '../../../lib/toast';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
@@ -25,6 +26,8 @@ import {
   ORGANIZATION_ID,
   productHandlers,
   resetMockCatalog,
+  MOCK_PRODUCT_UOM_IDS,
+  setMockCatalogReferences,
 } from '../../../mocks/productHandlers';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
@@ -134,7 +137,12 @@ function CatalogWorkbenchHarness({ pageSize }: { pageSize?: number }) {
   return (
     <>
       {state.selectedProductId ? (
-        <div data-testid="selected-product-id">{state.selectedProductId}</div>
+        <>
+          <div data-testid="selected-product-id">{state.selectedProductId}</div>
+          <button onClick={() => state.setSelectedProductId(null)}>
+            Back to products
+          </button>
+        </>
       ) : null}
 
       <ProductsCatalogView state={state} />
@@ -193,6 +201,77 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('CategoryTreePanel and CategoryFormModal', () => {
+  it('keeps selected ancestors visible when folding individual categories and the tree', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<CatalogWorkbenchHarness />);
+    const fold = await screen.findByRole('button', {
+      name: 'Collapse Antibiotics',
+    });
+    await user.click(fold);
+    expect(fold.getAttribute('aria-expanded')).toBe('false');
+    expect(
+      screen.queryByRole('button', { name: 'Edit Penicillins' })
+    ).toBeNull();
+    const select = expectSelectElement(screen.getByLabelText('Category'));
+    expect(select.value).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Expand all' }));
+    await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+    await user.selectOptions(select, MOCK_CATEGORY_IDS.PENICILLINS);
+    expect(
+      screen.getByRole('button', { name: 'Edit Penicillins' })
+    ).toBeDefined();
+    expect(fold.getAttribute('aria-expanded')).toBe('true');
+  });
+  it('keeps product changes on usage conflict and saves after cancellation', async () => {
+    const user = userEvent.setup();
+    const ref = {
+      productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+      uomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+    };
+    setMockCatalogReferences([{ ...ref, kind: 'order', cancelled: false }]);
+    const { queryClient } = renderWithProviders(<CatalogWorkbenchHarness />);
+    const summaryKey = [
+      ...INVENTORY_SUMMARY_KEY,
+      { branch_id: MOCK_BRANCH_IDS.DOWNTOWN, product_id: ref.productId },
+    ];
+    const other = [
+      ...INVENTORY_SUMMARY_KEY,
+      {
+        branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+        product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      },
+    ];
+    for (const key of [summaryKey, other])
+      queryClient.setQueryData(key, { base_uom_code: 'TAB' });
+    const row = (await screen.findByText('Panadol Extra 500mg')).closest('tr');
+    if (!row) throw Error('Missing product row');
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const dialog = within(screen.getByRole('dialog'));
+    expect(dialog.getByText(/non-cancelled purchase orders/i)).toBeDefined();
+    const base = expectInputElement(dialog.getByLabelText('Base UOM'));
+    await user.clear(base);
+    await user.type(base, 'CAP');
+    const save = dialog.getByRole('button', { name: 'Save changes' });
+    await user.click(save);
+    expect(
+      await dialog.findByText(
+        /Catalog usage prevents.*sales.*purchase orders.*vendor returns.*supplier catalog links/i
+      )
+    ).toBeDefined();
+    expect(base.value).toBe('CAP');
+    expect(
+      screen.queryByText('Product "Panadol Extra 500mg" updated')
+    ).toBeNull();
+    expect(queryClient.getQueryState(summaryKey)?.isInvalidated).toBe(false);
+    setMockCatalogReferences([{ ...ref, kind: 'order', cancelled: true }]);
+    await user.click(save);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      screen.getAllByText('Product "Panadol Extra 500mg" updated')
+    ).toHaveLength(1);
+    expect(queryClient.getQueryState(summaryKey)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(other)?.isInvalidated).toBe(false);
+  });
   it('renders category hierarchy with depth indentation capped at 3, toggles filter on click, and excludes self + descendants when editing', async () => {
     const user = userEvent.setup();
     const deepCategories: ProductCategory[] = [
@@ -543,6 +622,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(screen.getByTestId('selected-product-id').textContent).toBe(
       MOCK_PRODUCT_IDS.PANADOL_EXTRA
     );
+    await user.click(screen.getByRole('button', { name: 'Back to products' }));
 
     const panadolRow = screen.getByText('Panadol Extra 500mg').closest('tr');
     if (!panadolRow) {
@@ -552,6 +632,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(screen.getByTestId('selected-product-id').textContent).toBe(
       MOCK_PRODUCT_IDS.PANADOL_EXTRA
     );
+    await user.click(screen.getByRole('button', { name: 'Back to products' }));
 
     // Search with no matches triggers filtered empty state -> Clear filters recovers
     await user.clear(searchInput);

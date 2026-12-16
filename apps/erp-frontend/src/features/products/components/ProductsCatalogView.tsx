@@ -33,7 +33,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Operations"
+        eyebrow="Catalog & Inventory"
         title="Products"
         description="Product catalog, units of measure, prices and the category tree."
         actions={

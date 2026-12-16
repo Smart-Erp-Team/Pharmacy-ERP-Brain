@@ -73,20 +73,7 @@ export function filterSellableProductUoms(
  * Formats a currency amount for display without ever substituting unavailable
  * values with `0` (`DESIGN.md §8`).
  */
-export function formatCurrencyAmount(
-  amount: number | null | undefined,
-  currencyCode?: string
-): string {
-  if (amount === null || amount === undefined || !Number.isFinite(amount)) {
-    return 'Unavailable';
-  }
-  const normalized = Object.is(amount, -0) ? 0 : amount;
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(normalized);
-  return currencyCode ? `${formatted} ${currencyCode}` : formatted;
-}
+export { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 
 export function formatQuantityDisplay(
   value: number | null | undefined

@@ -1,6 +1,5 @@
+import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
 import { historyDateFields } from '../../../../lib/dateUtils';
-import { X } from 'lucide-react';
-import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import {
@@ -77,13 +76,7 @@ export function OrdersFilterBar({
       </div>
 
       {hasActiveFilters ? (
-        <Button
-          variant="ghost"
-          leadingIcon={<X className="h-4 w-4" aria-hidden="true" />}
-          onClick={onClearFilters}
-        >
-          Clear filters
-        </Button>
+        <ClearFiltersButton onClick={onClearFilters} />
       ) : null}
     </div>
   );

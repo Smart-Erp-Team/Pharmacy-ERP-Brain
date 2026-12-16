@@ -107,7 +107,7 @@ export function StockOverviewKpiCards({
               {loading ? (
                 <Skeleton className="h-7 w-24" />
               ) : (
-                <p className="text-title text-text font-semibold tabular-nums">
+                <p className="text-metric text-text font-bold tracking-tight tabular-nums">
                   {count ?? 'Unavailable'}
                 </p>
               )}

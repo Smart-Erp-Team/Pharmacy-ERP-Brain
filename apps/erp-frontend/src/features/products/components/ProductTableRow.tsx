@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Product } from '../../../types/api';
-import { formatBaseUomSalePrice } from '../hooks/useProductsPageState';
+import { formatProductUnitPrice } from '../schemas/productSchema';
 import { taxRateDtoToPercentString } from '../schemas/productSchema';
 
 export interface ProductTableRowProps {
@@ -27,7 +27,7 @@ export function ProductTableRow(props: ProductTableRowProps) {
   const baseUom = product.uoms.find(
     (uom) => uom.is_base || uom.uom_code === product.base_uom_code
   );
-  const basePrice = formatBaseUomSalePrice(baseUom?.sale_unit_price);
+  const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
   const taxPercent = `${taxRateDtoToPercentString(product.tax_rate)}%`;
   const isUnavailableCategory = categoryName === 'Category unavailable';
 

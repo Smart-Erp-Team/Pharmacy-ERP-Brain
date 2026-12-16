@@ -84,7 +84,8 @@ export function SalesInvoiceLinesTable({
                   <TableCell numeric className="font-mono">
                     {formatCurrencyAmount(
                       line.unit_price_snapshot,
-                      currencyCode
+                      currencyCode,
+                      'unit'
                     )}
                   </TableCell>
                   <TableCell numeric className="font-mono">

@@ -47,10 +47,15 @@ export function OrderRepricingAlert({ repricing }: OrderRepricingAlertProps) {
                     — Unit price changed from{' '}
                     {formatCurrencyAmount(
                       delta.previousUnitPrice,
-                      currencyCode
+                      currencyCode,
+                      'unit'
                     )}{' '}
                     to{' '}
-                    {formatCurrencyAmount(delta.updatedUnitPrice, currencyCode)}
+                    {formatCurrencyAmount(
+                      delta.updatedUnitPrice,
+                      currencyCode,
+                      'unit'
+                    )}
                     .
                   </span>
                 )}

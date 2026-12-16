@@ -55,6 +55,8 @@ export function UsersPage() {
       ) : null}
       <Card>
         <UsersFilterBar
+          hasActiveFilters={state.hasActiveFilters}
+          onResetFilters={state.resetFilters}
           searchTerm={state.searchTerm}
           branchFilter={state.branchFilter}
           roleFilter={state.roleFilter}

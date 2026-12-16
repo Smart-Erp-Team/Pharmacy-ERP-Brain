@@ -66,6 +66,8 @@ export function EmployeesPage() {
 
       <Card>
         <EmployeesFilterBar
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={state.resetFilters}
           searchTerm={state.searchTerm}
           branchId={state.branchFilter}
           statusFilter={state.statusFilter}

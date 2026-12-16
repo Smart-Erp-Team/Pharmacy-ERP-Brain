@@ -19,6 +19,8 @@ export function BranchesPage() {
   const { branches, branchesQuery, page, formModalState, tokenModalState } =
     state;
 
+  const hasActiveFilters =
+    state.searchTerm.trim().length > 0 || state.statusFilter !== 'active';
   const pageData = branchesQuery.data;
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
@@ -31,7 +33,7 @@ export function BranchesPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Administration"
+        eyebrow="Organization & Identity"
         title="Branches"
         description="Manage pharmacy branches, status, and single-use local terminal enrollment tokens."
         actions={
@@ -57,6 +59,8 @@ export function BranchesPage() {
 
       <Card>
         <BranchesFilterBar
+          hasActiveFilters={hasActiveFilters}
+          onResetFilters={state.resetFilters}
           searchTerm={state.searchTerm}
           statusFilter={state.statusFilter}
           onSearchChange={state.handleSearchChange}
@@ -70,10 +74,7 @@ export function BranchesPage() {
           errorMessage={state.queryErrorMessage}
           supportRef={state.querySupportRef}
           togglingBranchId={state.togglingBranchId}
-          hasActiveFilters={
-            state.searchTerm.trim().length > 0 ||
-            state.statusFilter !== 'active'
-          }
+          hasActiveFilters={hasActiveFilters}
           canCreateBranch={state.canCreateBranch}
           canToggleBranchStatus={state.canToggleBranchStatus}
           canEditBranch={state.canEditBranch}

@@ -7,6 +7,8 @@ import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
+  formatReturnInvoiceLabel,
+  formatReturnBranch,
   formatCurrencyAmount,
   getRefundStatusBadgeVariant,
   getReturnStatusBadgeVariant,
@@ -46,12 +48,16 @@ export function SalesReturnTableRow({
         </Link>
       </TableCell>
       <TableCell>
-        <Link to={invoiceHref} className="text-primary hover:underline">
-          {item.invoice_no ?? item.invoice_id}
+        <Link
+          to={invoiceHref}
+          title={item.invoice_id}
+          className="text-primary hover:underline"
+        >
+          {formatReturnInvoiceLabel(item)}
         </Link>
       </TableCell>
       <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
-      <TableCell>{branchLabel ?? item.branch_id}</TableCell>
+      <TableCell>{formatReturnBranch(branchLabel, item.branch_id)}</TableCell>
       <TableCell>{item.reason_code}</TableCell>
       <TableCell>
         <Badge variant={getReturnStatusBadgeVariant(item.status)} dot>

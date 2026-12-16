@@ -889,8 +889,8 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 
 ### 8.1 — شجرة الفئات وتفاصيل المنتج
 
-- [ ] **الكتالوج** — فعّل طي الفئات وتوسيعها فرديًا وجماعيًا مع إظهار عدد الأبناء ومسارات التدرج وفتح آباء الفئة المختارة. ابدأ بالشجرة مفتوحة. حافظ على اسم زر التعديل وأولوية إضافة المنتج فوق إضافة الفئة.
-- [ ] **تفاصيل المنتج** — اربط الاختيار الحالي بـ `?productId=...` حتى يعمل الرابط المباشر وRefresh وBack. حافظ على فلاتر القائمة والصفحة عند الرجوع، واختبر منتجًا خارج الصفحة الحالية ومعرّفًا غير صالح.
+- [x] **الكتالوج** — فعّل طي الفئات وتوسيعها فرديًا وجماعيًا مع إظهار عدد الأبناء ومسارات التدرج وفتح آباء الفئة المختارة. ابدأ بالشجرة مفتوحة. حافظ على اسم زر التعديل وأولوية إضافة المنتج فوق إضافة الفئة.
+- [x] **تفاصيل المنتج** — اربط الاختيار الحالي بـ `?productId=...` حتى يعمل الرابط المباشر وRefresh وBack. حافظ على فلاتر القائمة والصفحة عند الرجوع، واختبر منتجًا خارج الصفحة الحالية ومعرّفًا غير صالح.
 
 <details>
 <summary>تفاصيل التنفيذ 8.1 — سلوك الشجرة وزر التعديل وسجل المتصفح (§§12.7 و12.14.4 و12.16.5)</summary>
@@ -933,8 +933,8 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 
 ### 8.2 — المخزون والمؤشرات والمبالغ
 
-- [ ] **الأرصدة** — اعرض ملخص الفرع الموجود في ثلاث قيم للكمية الفعلية والمتاحة ومتوسط التكلفة المرجح مع Skeleton وRetry. أخفِ `row_version` بصريًا فقط، وميّز المنتهي والقريب من الانتهاء بلون ونص. اعرض التكلفة بدقة من منزلتين إلى أربع دون تعديل القيمة المخزنة.
-- [ ] **المؤشرات والمبالغ** — طبّق Metric على Dashboard وملخصي الفواتير والمرتجعات وStock Overview. وضّح الكروت القابلة للنقر وصغّر Refresh وSync Now. وحّد عرض العملة مثل `EGP 16,154.06` مع مراجعة دقة الفواتير وقيم السالب والصفر. استفد من `Intl.NumberFormat` المستخدم بالفعل. لا تغيّر حسابات السيرفر أو دقة الكميات والتكلفة.
+- [x] **الأرصدة** — اعرض ملخص الفرع الموجود في ثلاث قيم للكمية الفعلية والمتاحة ومتوسط التكلفة المرجح مع Skeleton وRetry. أخفِ `row_version` بصريًا فقط، وميّز المنتهي والقريب من الانتهاء بلون ونص. اعرض التكلفة بدقة من منزلتين إلى أربع دون تعديل القيمة المخزنة.
+- [x] **المؤشرات والمبالغ** — طبّق Metric على Dashboard وملخصي الفواتير والمرتجعات وStock Overview. وضّح الكروت القابلة للنقر وصغّر Refresh وSync Now. وحّد عرض العملة مثل `EGP 16,154.06` مع مراجعة دقة الفواتير وقيم السالب والصفر. استفد من `Intl.NumberFormat` المستخدم بالفعل. لا تغيّر حسابات السيرفر أو دقة الكميات والتكلفة.
 
 <details>
 <summary>تفاصيل التنفيذ 8.2 — القيم المجمّعة والخطوط ودقة التكلفة (§§12.8 و12.10.2 و12.16.2)</summary>
@@ -969,12 +969,12 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 
 ### 8.3 — المعرّفات والفلاتر والنصوص
 
-- [ ] استخدم زر النسخ المشترك من Wave 5 في تفاصيل المستندات والمنتجات. ثبّت روابط المعرّفات الكاملة ونصوصها المختصرة قبل إضافة الطباعة.
+- [x] استخدم زر النسخ المشترك من Wave 5 في تفاصيل المستندات والمنتجات. ثبّت روابط المعرّفات الكاملة ونصوصها المختصرة قبل إضافة الطباعة.
 
-- [ ] **المراجع والنسخ** — اعرض اسم الفرع في المرتجع مع بديل مختصر عند تعذر القراءة. اختصر معرّفات المرتجع والـ Refund وأظهر رقم حركة المخزون المقروء في الإيصال. حافظ على المعرّفات الكاملة في الروابط والنسخ، وأتح نسخ أرقام الطلب والفاتورة والمرتجع وSKU. وضّح أن فلتر Invoice ID يتطلب UUID كاملًا.
-- [ ] **الفلاتر والنصوص** — وحّد `Clear filters` في المنتجات والطلبات والفواتير والمرتجعات والفروع والموظفين والمستخدمين، مع العودة للقيم الافتراضية. حسّن رسالة نطاق الموظفين وحالة الفواتير الفارغة. استبدل نص `"Stage 1"` القديم في التنبؤات بصياغة أمينة عن حالة ربط AI. طابق عناوين الأقسام مع القائمة الجديدة.
+- [x] **المراجع والنسخ** — اعرض اسم الفرع في المرتجع مع بديل مختصر عند تعذر القراءة. اختصر معرّفات المرتجع والـ Refund وأظهر رقم حركة المخزون المقروء في الإيصال. حافظ على المعرّفات الكاملة في الروابط والنسخ، وأتح نسخ أرقام الطلب والفاتورة والمرتجع وSKU. وضّح أن فلتر Invoice ID يتطلب UUID كاملًا.
+- [x] **الفلاتر والنصوص** — وحّد `Clear filters` في المنتجات والطلبات والفواتير والمرتجعات والفروع والموظفين والمستخدمين، مع العودة للقيم الافتراضية. حسّن رسالة نطاق الموظفين وحالة الفواتير الفارغة. استبدل نص `"Stage 1"` القديم في التنبؤات بصياغة أمينة عن حالة ربط AI. طابق عناوين الأقسام مع القائمة الجديدة.
 
-- [ ] راجع `ProductsFilterBar.tsx` و`OrdersFilterBar.tsx` و`InvoicesFilterBar.tsx` و`SalesReturnsFilterBar.tsx` و`BranchesFilterBar.tsx` و`EmployeesFilterBar.tsx` و`UsersFilterBar.tsx`. أكمل الربط بخصائص `hasActiveFilters` و`onResetFilters` حيث تنقص. اختبر النسخ والروابط بعد إخفاء المعرفات.
+- [x] راجع `ProductsFilterBar.tsx` و`OrdersFilterBar.tsx` و`InvoicesFilterBar.tsx` و`SalesReturnsFilterBar.tsx` و`BranchesFilterBar.tsx` و`EmployeesFilterBar.tsx` و`UsersFilterBar.tsx`. أكمل الربط بخصائص `hasActiveFilters` و`onResetFilters` حيث تنقص. اختبر النسخ والروابط بعد إخفاء المعرفات.
 
 <details>
 <summary>تفاصيل التنفيذ 8.3 — المواضع الخمسة للمعرّفات وقواعد اختصارها واختبارها (§12.16.3)</summary>
@@ -1023,14 +1023,14 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 | `lot_tracking_required` و`base_uom_code` في `EditProductFormFields.tsx` | ارتباط المنتج بأمر شراء أو مرتجع مورد غير ملغي، أو ربط نشط بكتالوج مورد. |
 | `conversion_to_base` في `ProductUomFormFields.tsx` | استخدام الوحدة المعنية في أمر غير ملغي، أو مرتجع غير ملغي حسب الوحدة الأساسية أو سطر الشراء المرتبط، أو تعيينها وحدة افتراضية لربط مورد نشط. |
 
-- [ ] حدّث النصوص الإرشادية التي تحصر المنع في المخزون والمستندات المرحلة. لا تقفل كل الوحدات لمجرد استخدام إحداها ولا تضف استعلام مشتريات لتخمين قرار الباك إند.
-- [ ] وسّع حالات `productHandlers.ts` و`productHandlers.test.ts` لتغطية `409 CONFLICT` مع مرجع مشتريات فقط، وحالات أمر أو مرتجع ملغي وربط مورد غير نشط مع غياب أي مانع آخر. أبقِ اختبارات المخزون والمبيعات والقيود المستقلة للوحدة الأساسية.
-- [ ] اختبر في `CategoryAndProductList.test.tsx` و`ProductDetailsView.test.tsx` نص المساعدة، وحفظ المدخلات ومعالجة الخطأ وفق Wave 6، ونجاح تعديل مسموح به دون ظهور رسالة نجاح عند رفض الطلب.
+- [x] حدّث النصوص الإرشادية التي تحصر المنع في المخزون والمستندات المرحلة. لا تقفل كل الوحدات لمجرد استخدام إحداها ولا تضف استعلام مشتريات لتخمين قرار الباك إند.
+- [x] وسّع حالات `productHandlers.ts` و`productHandlers.test.ts` لتغطية `409 CONFLICT` مع مرجع مشتريات فقط، وحالات أمر أو مرتجع ملغي وربط مورد غير نشط مع غياب أي مانع آخر. أبقِ اختبارات المخزون والمبيعات والقيود المستقلة للوحدة الأساسية.
+- [x] اختبر في `CategoryAndProductList.test.tsx` و`ProductDetailsView.test.tsx` نص المساعدة، وحفظ المدخلات ومعالجة الخطأ وفق Wave 6، ونجاح تعديل مسموح به دون ظهور رسالة نجاح عند رفض الطلب.
 
 **قبل إغلاق Wave 8**
 
-- [ ] اختبر `CategoryAndProductList.test.tsx` و`ProductsPage.test.tsx` و`BalancesAndLocations.test.tsx` و`SalesInvoicesPage.test.tsx` و`SalesReturnsPage.test.tsx` و`DashboardPage.test.tsx`. تحقق من روابط المنتجات والفلاتر، ومطابقة المبالغ قبل التنسيق وبعده وتفاصيل التشغيلات والنسخ وحالات التحميل والإعادة.
-- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+- [x] اختبر `CategoryAndProductList.test.tsx` و`ProductsPage.test.tsx` و`BalancesAndLocations.test.tsx` و`SalesInvoicesPage.test.tsx` و`SalesReturnsPage.test.tsx` و`DashboardPage.test.tsx`. تحقق من روابط المنتجات والفلاتر، ومطابقة المبالغ قبل التنسيق وبعده وتفاصيل التشغيلات والنسخ وحالات التحميل والإعادة.
+- [x] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
 
 ---
 
@@ -2680,6 +2680,206 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 
 **قرار المراجعة — APPROVED WITH LIMITATIONS.** تحققت البنود الأحد عشر محليًا، وحدود التحقق موضّحة أعلاه.
 
+### تسليم Wave 8 — الكتالوج والمخزون وعرض البيانات · 15 ديسمبر 2026
+
+**نطاق التنفيذ** — البنود الـ 13 تحت 8.1–8.4 وشروط الإغلاق. كانت شجرة العمل نظيفة عند `bceb770` بعد تسليم Wave 7. روجع عقد OpenAPI المحلي وعقد الخادم و`ProductInventoryUsageChecker` لقيود التعديل فقط. لم تتغير العقود أو ملفات التوليد أو الباك إند، ولم تُضف طلبات أو شاشات مشتريات.
+
+| البند | الموجود والتغيير ودليل التحقق |
+| --- | --- |
+| 8.1 | **موجود ومختبر** — أولوية إضافة المنتج واسم زر التعديل وجلب تفاصيل المنتج منفردًا. أضيف الطي الفردي والجماعي في `CategoryTreePanel` و`CategoryTreeNode` مع حساب الآباء في `categorySchema` وإبقاء مسار الاختيار ظاهرًا. يقرأ `useProductsPageState` و`ProductsPage` معرّف المنتج من الرابط، ويتوقف استعلام القائمة في التفاصيل. تحتفظ خانة التفاصيل في سجل المتصفح بالفلاتر ورقم الصفحة. شملت الاختبارات رابط منتج غير نشط، ومعرّفات فارغة ومشوّهة وصفرية، والرجوع إلى الصفحة الثانية وإعادة التحميل ثم الرجوع مع فلتر نشط. |
+| 8.2 | يستخدم `StockBalanceProductRow` المكوّن الجديد `StockBalanceBranchTotals` عند التوسيع فقط، لعزل التحميل والخطأ وإعادة المحاولة وإبقاء الصف ضمن حد الحجم. يعيد استخدام استعلام الملخص الحالي. عُدّل `StockBalanceBatchTable` لتمييز الصلاحية وإخفاء الإصدار بصريًا. تُنسّق تكلفة الصف والتشغيلة والملخص بدقة 2–4 منازل عبر `formatUnitCost`. اختُبرت أعداد الطلبات وظهور مرجع الدعم مع 500 وإعادة المحاولة. |
+| 8.2 | طُبّق خط المؤشرات على لوحة المتابعة وملخصَي المبيعات ونظرة المخزون، مع توضيح الكروت التفاعلية وتصغير إجراءات التحديث والمزامنة. نُقل تنسيق العملة إلى `src/lib/formatCurrencyAmount.ts` لتشترك فيه الميزات دون استيراد داخلي بينها. تختبر الحالات تجميع الآلاف والسالب والصفر والقيم المفقودة، وعملة الطلب الفعلية، ومنزلتين للمبالغ وحتى أربع لأسعار الوحدات، دون تغيير الحسابات. |
+| 8.3 | **موجود ومختبر** — نسخ أرقام الطلب والفاتورة والمرتجع وSKU عبر `CopyButton` وقراءة الفروع حسب الصلاحية عبر `useSalesBranches` و`useHistoryBranchLabels`. عُدّلت بطاقات المرتجعات والاسترداد والإيصال لاختصار المراجع، مع التحقق من الرابط الكامل ونسخ رقم الحركة ومعرّف الاسترداد الكامل وبديل الفرع عند فشل الدليل. أُضيف تلميح UUID في فلتر الفاتورة. |
+| 8.3 | أضيف `ClearFiltersButton` لتوحيد أشرطة المنتجات والطلبات والفواتير والمرتجعات والفروع والموظفين والمستخدمين مع إعادة استخدام معالجات التصفير. بقي إجراء الحالة الفارغة متاحًا. حُدّثت عناوين الأقسام ونصوص نطاق الموظفين واختيار الفاتورة والتنبؤات، مع الإبقاء على مجموعات التنقل الحالية. |
+| 8.4 | حُدّثت المساعدة في `EditProductFormFields` و`ProductUomFormFields`. يحاكي `productHandlers` مراجع الاستخدام لكل منتج ووحدة. تغطي `productHandlers.test.ts` رفض 409 لكل نوع مرجع بمفرده، والسماح عند الإلغاء أو تعطيل الربط، وعدم قفل وحدة أخرى، وثبات قيد الوحدة الأساسية. يختبر `CategoryAndProductList` و`ProductDetailsView` بقاء المدخلات بعد الرفض ونجاح الحفظ المسموح. |
+
+**التحقق المحلي** — نجح `npm run build` و`npm run lint` و`npm run test -- --maxWorkers=4 --testTimeout=20000` مع **1062/1062** في 92 ملفًا. نجحت الاختبارات المستهدفة في 14 ملفًا (198/198)، ثم 51/51 في إعادة فحص المخزون وأسعار الطلبات. نجح Chromium مع MSW في 58/58، وأُعيدت اختبارات الكتالوج والمخزون بعد آخر تعديل بنجاح 5/5. هذه الإعادات جزء من الفحوص وليست اختبارات إضافية مستقلة.
+
+**ما ظهر أثناء الفحص** — صُحّحت توقعات الواجهة القديمة للأزرار والصياغة المالية بما فيها SAR، وسيناريو الرجوع في اختبار الكتالوج، ومحاكاة 500 إلى `INTERNAL_SERVER_ERROR` المعتمد كي يُختبر مرجع الدعم. نجح فحص الطي بالكيبورد عبر Enter وSpace. لم يظهر تجاوز أفقي في الشجرة أو ملخص التشغيلات عند 1180 و1280 بكسل. يبقى الحد الأدنى لمساحة العمل 1180 بكسل وفق `DESIGN.md`، ويظهر تمرير أفقي عند 390 بكسل.
+
+**حدود التحقق — APPROVED WITH LIMITATIONS.** تعذّر التحقق الحي من Cloud وBranchLocal بسبب `ECONNREFUSED` على المنفذين 5001 و5002، فاختُبر التكامل محليًا عبر MSW. لا توجد اختبارات مُعطلة في التشغيل النهائي. حذّر Vite من حجم حزمة الإنتاج الرئيسية (1,355.10 kB قبل gzip) وأصدر npm تحذير إعداد `http-proxy`. لم تُغيّر إعدادات التشغيل أو تقسيم الحزم ضمن هذه الموجة.
+
+#### مراجعة Wave 8 المستقلة — 16 ديسمبر 2026
+
+**A. الخلاصة**
+
+المرجع هو الكود المحلي مقابل `bceb770` وعقدا OpenAPI وملف 15 والبنود الثلاثة عشر في 8.1–8.4 مع الأقسام المطوية الأربعة وشروط الإغلاق. حُسب كل مربع مرة واحدة. كان 4 من 13 مستوفيًا، و8 جزئية، وواحد غير صحيح. عولجت 15 مشكلة بما فيها عيوب الاختبارات. تداخل الفلاتر والنسخ بين أكثر من بند لا يضاعف عدد المشكلات. النتيجة المحلية 13 من 13، وصفر عيوب معروفة باقية ضمن نطاق الفرونت. القيود في القسم F.
+
+**B. المطابقة قبل المراجعة وبعدها**
+
+| المتطلب | الحالة قبل المراجعة | المشكلة المكتشفة | الإصلاح | الحالة النهائية | دليل التحقق |
+| --- | --- | --- | --- | --- | --- |
+| 1 · شجرة الفئات | Fully Implemented | لا عيب مثبت | تثبيت السلوك الحالي | Already Implemented and Verified | يبدأ CategoryTreePanel مفتوحًا ويحمي categoryParents مسار الاختيار. طي فردي وجماعي بلا تغيير الفلتر. CategoryTreeNode يعرض FolderOpen والعدد ودليل التدرج وبديل الورقة والكود والوصف المقصوص وعنوانه. أسماء Edit محفوظة وأولوية الإضافة للمنتج. CategoryAndProductList وChromium أكدّا التركيز والسهم 24×24 |
+| 2 · تفاصيل المنتج والرابط | Partially Implemented | تكرار المعرّف وحالة الأحرف والسجل عبر الحسابات والنموذج القديم ورفض القراءة | تحقق قبل الاستعلام وتقييد السجل والنافذة ومنع العرض المرفوض | Fully Implemented | ProductsPage وProductDetailsView واختبار catalog-details. رابط بارد خارج القائمة، طلب تفاصيل واحد، رفض الفارغ والمشوّه والصفري والمكرر، صفحة ثانية وفلتر وReload وBack ومعاملات أخرى و403 و404 |
+| 3 · الأرصدة والتشغيلات | Partially Implemented | ملخص قديم بعد تغيير الوحدة ومخاطرة تكرار الإعادة | إبطال مفتاح المنتج بعد النجاح وحماية Retry | Fully Implemented | BalancesAndLocations وCategoryAndProductList. التوسيع وحده يفعل الملخص حسب الفرع والمنتج. Skeleton وتحذير 500 وإعادة. 400 و350 TAB وتكلفة 7.13 في المتصفح. التكلفة 78.00 و1.2575 والصفر والمفقود. نص ولون للصلاحية وrow_version خارج النص المرئي |
+| 4 · المؤشرات والمبالغ | Fully Implemented | العرض صحيح مع تكرار دالة السعر | مشاركة formatProductUnitPrice | Fully Implemented | DashboardPage وsalesOrderSchema وPosStagingQueue وواجهات الفواتير والمرتجعات وStock Overview. text-metric وأرقام ثابتة، تمييز الروابط وحركة قابلة للتقليل وRefresh وSync Now صغيران. 16154.06 يعرض EGP 16,154.06 والسالب بإشارة واحدة والصفر بلا سالب. 1.2575 للوحدة و1.26 للمبلغ. لا تغيير للحساب أو قيمة DTO |
+| 5 · نسخ أرقام المستندات وSKU | Already Implemented and Verified | لا عيب مثبت | إعادة استخدام CopyButton | Already Implemented and Verified | اختبارات النسخ والصفحات الأربع تقرأ الحافظة. أيقونة 14 وCheck لمدة 1500ms، اسم متاح، تنظيف المؤقت وفشل الحافظة |
+| 6 · المراجع الخمسة | Partially Implemented | البديل في صف المرتجع كشف UUID عند غياب الاسم | توحيد مرجعي الفرع والفاتورة في الصف والبطاقة | Fully Implemented | SalesReturnsPage وSalesInvoicesPage وSalesOrderCheckout. دليل نشط وتاريخي مقيد بالصلاحية ثم Branch وأول 8. رابط Return # مختصر ووجهة كاملة، Refund مختصر مع title ونسخ كامل. رقم TXN للعرض والنسخ وID في title. UUID كامل فقط مع تلميح ومسح مستقل |
+| 7 · الفلاتر والنصوص | Partially Implemented | ملخص المرتجعات يوحي بتطبيق فلتر الفاتورة، والتصفير غير دقيق | توضيح نطاق الملخص وتوحيد الاستعادة | Fully Implemented | اختبار SalesReturnsPage واتصال الواجهة. بانر الموظفين وEmptyState لاختيار الفاتورة وشرط ربط AI. العناوين تطابق Workspace وCatalog & Inventory وSales & POS وOrganization & Identity مع navItems |
+| 8 · أشرطة المسح السبعة والروابط | Partially Implemented | اختيار جميع الفروع مقابل فرع افتراضي وتخصيص تاريخ فارغ | احتساب الاختلاف عن البداية وإعادة الفرع والوضع والصفحة | Fully Implemented | Products وOrders وInvoices وReturns وBranches وEmployees وUsers تستخدم زر ghost مع X. اختبارات الصفحات تتحقق من Clear filters والعودة والروابط بعد الاختصار |
+| 9 · إرشادات التعديل وحدود المسؤولية | Fully Implemented | النصان يشرحان الاستخدام على مستوى المنتج والوحدة | الإبقاء على قرار الخادم ومعالجة الرفض في البند 11 | Already Implemented and Verified | EditProductFormFields وProductUomFormFields. لا طلب مشتريات. حماية الأساسية بمعامل 1، ولا قفل محلي لباقي الوحدات |
+| 10 · محاكاة قواعد الاستخدام | Incorrectly Implemented | منع شامل في MSW وتوقع تفاصيل غير مرسلة | فصل المراجع بحسب المنتج والوحدة وتغطية البيع والمرتجع بلا ارتباط | Fully Implemented | productHandlers واختبار المتصفح. رفض 409 لكل مرجع نشط على حدة، والسماح بعد الإلغاء أو تعطيل الربط وتعديل الاسم ووحدة مختلفة. رفض BOX المستخدم ونجاح PACK28 وSTRIP وبقاء قيد 422 المستقل |
+| 11 · أخطاء النماذج ونتيجة الحفظ | Partially Implemented | الاختبار لم يطابق نص النجاح الحقيقي والخادم يرد برسالة قديمة | تفسير الحالة المحددة وتأكيد غياب النجاح ثم ظهوره مرة واحدة | Fully Implemented | CategoryAndProductList وProductDetailsView. بقيت CAP و36 عند الرفض، ثم نجح الحفظ المسموح، واحتفظت 422 بأخطاء الحقول. مرجع الدعم مخصص لـ5xx |
+| 12 · اختبارات الإغلاق | Partially Implemented | حالات حدودية ناقصة وتواريخ نسبية تعتمد على يوم التشغيل | إضافة حالات فعلية وبذر الفواتير بعد تثبيت الساعة | Fully Implemented | أُعيدت الملفات الستة المطلوبة ضمن 19 ملفًا. تأكد حد القاهرة والاستعلامات والعودة والنسخ والإعادة مع شبكة فاشلة |
+| 13 · Build وLint وTest وسجل التسليم | Partially Implemented | سجل سابق موجود، لكن نتيجة الاختبار لم تتكرر على تاريخ المراجعة | إصلاح بيئة اختبار التاريخ وإعادة الفحوص وتحديث السجل | Fully Implemented | نتائج التشغيل الحالية في E، مع فصل التحقق الحي |
+
+**C. الملفات**
+
+ملفات الفرونت من جذر `apps/erp-frontend`. قبل المراجعة 75 ملفًا متتبعًا معدّلًا وثلاثة جديدة غير متتبعة، وفرق المتتبع ‎+955 / −427. أضافت المراجعة تعديلات في 11 ملفًا متتبعًا آخر موجودًا في المشروع. لا ملفات محذوفة أو مرحّلة. لا تعديل منفصل ثبت أنه خارج الموجة. استُبعدت التغييرات الأقدم من نقطة Wave 7، ومنها تغييرات الفريق منذ `1db9d72`. تعني الشرطة أن المراجعة لم تتطلب تعديلًا آخر.
+
+<details>
+<summary>مراجعة الملفات الـ89 وأسباب التعديلات</summary>
+
+| الملف | التعديل السابق | نتيجة المراجعة | الإصلاح الإضافي |
+| --- | --- | --- | --- |
+| `16_FRONTEND_STAGE2_EXECUTION_WAVES.md` | بنود وتسليم التنفيذ الأول | سجل تاريخي | نتيجة المراجعة والأدلة والقيود |
+| `src/features/branches/components/BranchesFilterBar.tsx` | زر مسح الفلاتر المشترك | يناسب الصلاحية | — |
+| `src/features/branches/pages/BranchesPage.test.tsx` | تغطية العودة للوضع الافتراضي | نجح | — |
+| `src/features/branches/pages/BranchesPage.tsx` | ربط المسح وعنوان المجموعة | يحافظ على نطاق الفروع | — |
+| `src/features/dashboard/components/DashboardKpiTile.tsx` | خط المؤشر وتأثير الروابط | يراعي تقليل الحركة | — |
+| `src/features/dashboard/components/DashboardOperationsSection.tsx` | تصغير Sync Now | الإجراء كما هو | — |
+| `src/features/dashboard/components/dashboardFormatters.ts` | إعادة تصدير منسق العملة | عقد الاستدعاء محفوظ | — |
+| `src/features/dashboard/pages/DashboardPage.test.tsx` | قيم موجبة وسالبة وصفر وكسور | يغطي المفقود والوحدات | — |
+| `src/features/dashboard/pages/DashboardPage.tsx` | Workspace وزر Refresh صغير | سلوك التحديث محفوظ | — |
+| `src/features/employees/components/EmployeesFilterBar.tsx` | زر المسح الموحد | يمرر حدث المسح | — |
+| `src/features/employees/pages/EmployeesPage.test.tsx` | فحص إعادة الفلاتر | نجح | — |
+| `src/features/employees/pages/EmployeesPage.tsx` | قيم البداية وعنوان الهوية | يحترم صلاحية الفرع | — |
+| `src/features/inventory/components/BalancesAndLocations.test.tsx` | الملخص وخطأ الشبكة والإعادة ودقة التكلفة | يتحقق من الطلب والقيم | — |
+| `src/features/inventory/components/StockBalanceBatchTable.tsx` | نص ولون للصلاحية وإطار ودقة وإخفاء الإصدار | بيانات الخادم محفوظة | — |
+| `src/features/inventory/components/StockBalanceProductRow.tsx` | تركيب الملخص داخل التوسيع | لا طلب عند الطي | — |
+| `src/features/inventory/components/StockOverviewKpiCards.tsx` | خط وقيم رقمية ثابتة العرض | سليم | — |
+| `src/features/inventory/hooks/useInventoryBranchState.ts` | تنسيق التكلفة والنطاق | الحساب لم يتغير | — |
+| `src/features/inventory/pages/InventoryPage.tsx` | عنوان مجموعة المخزون | مطابق | — |
+| `src/features/inventory/schemas/inventoryAdjustmentSchema.ts` | دالة عرض تكلفة الوحدة | 2–4 منازل | — |
+| `src/features/products/components/CategoryAndProductList.test.tsx` | طي الشجرة ورفض تعديل المنتج | توقع النجاح غير دقيق | النص الحقيقي ومفاتيح ملخصين وفشل ثم نجاح |
+| `src/features/products/components/CategoryTreeNode.tsx` | السهم والعدد والوصف والقلم والدليل | قياس وتركيز واسم متاح | — |
+| `src/features/products/components/CategoryTreePanel.tsx` | حالة الطي وأوامر الكل | يحمي الآباء المختارين | — |
+| `src/features/products/components/EditProductFormFields.tsx` | توضيح نطاق استخدام المنتج | قرار الخادم محفوظ | — |
+| `src/features/products/components/ProductDetailsHeader.tsx` | عنوان التفاصيل | النسخ محفوظ | — |
+| `src/features/products/components/ProductDetailsView.test.tsx` | قيود التحويل والحفظ | فجوة صلاحيات ورسالة النجاح | 403 و404 مع نسخة مخزنة وتأكيد الرسالة الحقيقية |
+| `src/features/products/components/ProductDetailsView.tsx` | سلوك سابق للتفاصيل | نسخة قديمة رغم الرفض | حجب البيانات والإجراءات عند 401 و403 و404 |
+| `src/features/products/components/ProductForecastTab.tsx` | ربط ظهور المؤشرات بتوافر AI | لا وعد ببيانات حالية | — |
+| `src/features/products/components/ProductInfoTab.tsx` | توحيد سعر المنتج | غلاف مكرر | استخدام دالة سعر المنتج المشتركة |
+| `src/features/products/components/ProductTableRow.tsx` | مستهلك سابق لسعر القائمة | اعتماد على دالة في Hook | الاستيراد من مخطط المنتج |
+| `src/features/products/components/ProductUomFormFields.tsx` | توضيح ارتباط الوحدة فقط | قيد الأساسية مستقل | — |
+| `src/features/products/components/ProductUomTableRow.tsx` | توحيد سعر الوحدة | غلاف مكرر | إعادة استخدام دالة السعر |
+| `src/features/products/components/ProductsCatalogView.tsx` | عنوان مجموعة الكتالوج | إضافة المنتج تظل أساسية | — |
+| `src/features/products/components/ProductsFilterBar.tsx` | زر المسح الموحد | سليم | — |
+| `src/features/products/hooks/useCatalogMutations.ts` | إبطال سابق للقائمة والأرصدة | الملخص قديم | إبطال ملخصات المنتج بعد نجاح تعديل وحدته الأساسية |
+| `src/features/products/hooks/useProductsPageState.ts` | ربط الرابط بحالة القائمة وتعليق طلباتها | تسرب حالة ونموذج قديم | تقييد السجل والنافذة بالسياق ونقل تنسيق السعر |
+| `src/features/products/pages/ProductsPage.test.tsx` | الرابط والصفحة والعودة والنسخ | حالات ناقصة | معرّف كبير الأحرف وتكرار وحساب مختلف وBack أثناء التعديل |
+| `src/features/products/pages/ProductsPage.tsx` | شاشة المعرّف غير الصالح | التحقق متأخر | استهلاك نتيجة التحقق المشتركة |
+| `src/features/products/schemas/catalogErrorMapper.ts` | معالجة عامة سابقة | رسالة قديمة محدودة | تفسير الرفض المعروف فقط دون المساس بتفاصيل الحقول |
+| `src/features/products/schemas/categorySchema.ts` | استخراج الآباء والمسار | اختبارات الفروع والدورات | — |
+| `src/features/products/schemas/productSchema.ts` | مخطط المنتج القائم | حاجة لتحقق مبكر وتنسيق موحد | readProductLink وformatProductUnitPrice |
+| `src/features/sales/components/checkout/CheckoutReceiptView.tsx` | رقم الحركة للعرض والنسخ والمعرّف في title | الإيصال مقروء | — |
+| `src/features/sales/components/invoices/InvoicesFilterBar.tsx` | زر المسح الموحد | اتصال صحيح | — |
+| `src/features/sales/components/invoices/SalesInvoiceDetailHeader.tsx` | عنوان المبيعات | النسخ محفوظ | — |
+| `src/features/sales/components/invoices/SalesInvoiceLinesTable.tsx` | دقة سعر الوحدة | الإجماليات منزلتان | — |
+| `src/features/sales/components/invoices/SalesInvoiceRefundsCard.tsx` | رابط مرتجع مختصر | الوجهة كاملة | — |
+| `src/features/sales/components/invoices/SalesInvoicesHeader.tsx` | مجموعة المبيعات | مطابق | — |
+| `src/features/sales/components/invoices/SalesInvoicesSummaryBar.tsx` | خط المؤشرات | ست قيم ظاهرة | — |
+| `src/features/sales/components/invoices/invoiceFilters.ts` | مقارنة فلاتر سابقة | فرع البداية غير محسوب | مقارنة بالفرع الفعلي |
+| `src/features/sales/components/invoices/invoiceFormatters.ts` | تصدير منسق المبالغ | سليم | — |
+| `src/features/sales/components/orders/CatalogUomSelector.tsx` | أسعار وحدات الخيارات | دقة حتى أربع | — |
+| `src/features/sales/components/orders/OrderLinesReadOnlyTable.tsx` | دقة السعر المحفوظ | الحساب محفوظ | — |
+| `src/features/sales/components/orders/OrderRepricingAlert.tsx` | عرض السعر قبل وبعد | دقة موحدة | — |
+| `src/features/sales/components/orders/OrdersFilterBar.tsx` | زر المسح الموحد | اتصال صحيح | — |
+| `src/features/sales/components/orders/OrdersHistoryPanel.tsx` | تصفير سابق للطلبات | جميع الفروع بدل الافتراضي | إعادة الفرع الأصلي |
+| `src/features/sales/components/orders/PosCartLineRow.tsx` | دقة سعر السلة | المبالغ محفوظة | — |
+| `src/features/sales/components/orders/PosStagingQueue.test.tsx` | توقع SAR من البيانات | يثبت العملة الفعلية | — |
+| `src/features/sales/components/returns/ReturnInvoicePicker.tsx` | EmptyState مع إرشاد للصفحة السابقة | الترقيم محفوظ | — |
+| `src/features/sales/components/returns/SalesReturnHeaderCard.tsx` | بديل الفاتورة المختصر | اختلاف مع القائمة | مشاركة صياغة الفرع والفاتورة |
+| `src/features/sales/components/returns/SalesReturnRefundsCard.tsx` | اختصار ونسخ Refund | القيمة المنسوخة كاملة | — |
+| `src/features/sales/components/returns/SalesReturnTableRow.tsx` | صف موجود للقائمة | ظهور UUID عند فقد الاسم | نفس بديل التفاصيل والوجهة الكاملة |
+| `src/features/sales/components/returns/SalesReturnsFilterBar.tsx` | تلميح UUID والمسح المنفرد والعام | سليم | — |
+| `src/features/sales/components/returns/SalesReturnsHistoryCard.tsx` | ملخص متاح في الأب | اشتراك إضافي في الابن | تمرير نتيجة الاستعلام وحالة الفلتر |
+| `src/features/sales/components/returns/SalesReturnsSummaryBar.tsx` | خط المؤشرات | دلالة الإجمالي غير واضحة | توضيح نطاقه وإعادة استخدام نتيجة الأب |
+| `src/features/sales/components/returns/SettleRefundModal.test.tsx` | توقعات مبالغ التسوية | توافق مع العملة | — |
+| `src/features/sales/components/returns/returnDisplay.ts` | تصدير العملة المشتركة | نقص بدائل موحدة | دالتا مرجع الفرع والفاتورة |
+| `src/features/sales/hooks/usePosStagingQueue.ts` | سعر الخيار والوحدة | دون تغيير التجميع | — |
+| `src/features/sales/hooks/useSalesInvoicesFilters.ts` | تصفير سابق للفواتير | الفرع والتاريخ المخصص | توحيد معيار التغيير والتصفير |
+| `src/features/sales/hooks/useSalesReturnsHistoryFilters.ts` | حالة تاريخ سابقة | تخصيص بلا تواريخ | احتساب وضع المدى نفسه |
+| `src/features/sales/pages/SalesInvoicesPage.test.tsx` | النسخ والرابط الكامل | فلاتر لم تختبر | اختيار جميع الفروع والتاريخ المخصص |
+| `src/features/sales/pages/SalesOrderCheckout.test.tsx` | نسخ رقم الحركة وتنسيق الباقي | سليم | — |
+| `src/features/sales/pages/SalesOrderDetailPage.tsx` | عنوان المجموعة | نسخ الطلب محفوظ | — |
+| `src/features/sales/pages/SalesOrdersPage.test.tsx` | النسخ والعملة | ينقص فرع البداية | اختبار الرجوع إليه |
+| `src/features/sales/pages/SalesOrdersPage.tsx` | عنوان المبيعات في الحالتين | مطابق | — |
+| `src/features/sales/pages/SalesReturnDetailPage.tsx` | عنوان المبيعات | دليل الفروع الموجود كاف | — |
+| `src/features/sales/pages/SalesReturnsPage.test.tsx` | النسخ وبديل الفرع | تاريخ غير ثابت وتغطية ناقصة | إعادة بذر التواريخ وفحص القائمة والتخصيص ونطاق الملخص |
+| `src/features/sales/pages/SalesReturnsPage.tsx` | عنوان المجموعة | مطابق | — |
+| `src/features/sales/schemas/salesOrderSchema.test.ts` | توقع العملة الفعلية | سليم | — |
+| `src/features/sales/schemas/salesOrderSchema.ts` | تصدير منسق واحد | لا مساس بالحساب | — |
+| `src/features/users/components/CreateUserFormModal.tsx` | تنسيق نطاق الموظفين | قفل الإغلاق أثناء الحفظ محفوظ | — |
+| `src/features/users/components/UsersFilterBar.tsx` | زر المسح الموحد | سليم | — |
+| `src/features/users/pages/UsersPage.test.tsx` | اختبار المسح | نجح | — |
+| `src/features/users/pages/UsersPage.tsx` | الربط والعنوان | الفرع المسموح محفوظ | — |
+| `src/mocks/productHandlers.test.ts` | مراجع مستقلة وملغاة | توقع حقول غير واقعية | بيع ووحدة مستقلة ومرتجع بلا وحدة و409 مطابق |
+| `src/mocks/productHandlers.ts` | مراجع محلية لموانع التعديل | قفل شامل ورسالة زائدة | مطابقة الوحدة المحددة واستجابة الخادم |
+| `tests/e2e/catalog-details.spec.ts` | الرجوع وإعادة التحميل | توقع رفض PACK28 الجديد | إثبات نجاحه ورفض BOX المستخدم وبقاء قيمته |
+| `tests/e2e/stage2-pos-checkout.spec.ts` | تنسيق مبالغ الإيصال | التحقق من الإجماليات محفوظ | — |
+| `src/components/ui/ClearFiltersButton.tsx` | جديد قبل المراجعة للواجهات السبع | زر ghost وأيقونة X | — |
+| `src/features/inventory/components/StockBalanceBranchTotals.tsx` | جديد قبل المراجعة لملخص الفرع | إعادة المحاولة تحتاج حماية | تعطيل النقر المتكرر أثناء الطلب |
+| `src/lib/formatCurrencyAmount.ts` | جديد قبل المراجعة لتنسيق مشترك | Intl مع دقتين دون تغيير القيم | — |
+
+</details>
+
+**D. المشكلات والإصلاحات**
+
+| الأولوية | سبب الخلل وأثره | ما عولج |
+| --- | --- | --- |
+| Critical · 0 | لم تُثبت مشكلة حرجة ضمن النطاق | — |
+| High · 1 | بعد 403 أو 404 كانت نسخة القائمة أو الذاكرة تظل قابلة للعرض مع إجراءاتها | حجب المنتج عند 401 و403 و404، واشتراط نجاح قراءة التفاصيل للتعديل مع بقاء إعادة المحاولة |
+| High · 2 | سجل التفاصيل كان يستعيد بحثًا وفئة وصفحة لحساب سابق في نفس المتصفح | ربط الاستعادة بالعقدة ونمط التشغيل والمؤسسة والمستخدم، مع اختبار سجل حساب آخر |
+| Medium · 3 | رفض أو طلب خاطئ عند اختلاف حالة أحرف UUID وقبول أكثر من productId | تطبيع المعرف والتحقق قبل تفعيل الاستعلامات، مع الحفاظ على معاملات الرابط الأخرى |
+| Medium · 4 | بقاء نافذة تحرير المنتج بعد Back لأن الصفحة بقيت مركبة | إعادة ضبط النافذة عند تغير المنتج أو سياق الصلاحية |
+| Medium · 5 | مفتاح ملخص الفرع لا يبطل عند نجاح تغيير الوحدة الأساسية | إبطال مطابق للمنتج عبر فروعه بعد النجاح فقط. بقي ملخص المنتج الآخر صالحًا |
+| Medium · 6 | اختيار جميع الفروع في الطلبات والفواتير كان غير مميز عن البداية، وقد يوسّع التصفير النتائج | مقارنة الاختيار بالفرع الابتدائي وإعادته مع احترام نطاق القراءة |
+| Medium · 7 | تخصيص تاريخ فارغ كان يخفي زر المسح في الفواتير والمرتجعات | اعتبار وضع CUSTOM نفسه تغييرًا وإعادة ALL_TIME عند المسح |
+| Medium · 8 | ملخص المرتجعات يوحي بأن إجمالي المبالغ مُرشّح بمعرّف الفاتورة مع اشتراكين في نفس الاستعلام | بيان أن المعرف يخص الجدول فقط وتمرير نتيجة الأب. الاشتراكان لا يثبتان وحدهما تكرار طلب HTTP |
+| Medium · 9 | غياب رقم الفاتورة أو اسم الفرع كشف معرّفات كاملة في الجدول | استخدام بدائل مختصرة مشتركة والإبقاء على الرابط الكامل واختبار فشل الدليل |
+| Medium · 10 | محاكاة تاريخ المنتج منعت تغيير أي وحدة، واختبار المتصفح كرّس رفض وحدة جديدة | تحديد الوحدات المستخدمة وحالات البيع والمرتجع دون وحدة. اختبار مستقل للسماح والمنع |
+| Medium · 11 | المحاكاة أضافت حقولًا لرفض الاستخدام بينما الخادم يعيد رسالة عامة تحصر السبب في المخزون | محاكاة الرسالة الفعلية بلا تفاصيل، وتفسير هذا الرد المحدد فقط للمستخدم. تبقى الردود المفصلة قابلة للعرض |
+| Medium · 12 | التحقق من غياب رسالتي نجاح لا تطابقان النص الفعلي كان قد ينجح خطأ | مطابقة نص النجاح باسم المنتج أو الوحدة، والتحقق من عدم ظهوره بعد الرفض ثم ظهوره مرة واحدة |
+| Medium · 13 | بذر الفواتير قبل تثبيت الساعة غيّر نتيجة حد 14 يومًا حسب يوم التشغيل | بذر جديد بعد ضبط وقت القاهرة مع إبقاء توقيت الطلب وتوقعات الفواتير كما هي |
+| Low · 14 | تكرار منطق سعر المنتج بين القائمة والتفاصيل والوحدة | دالة مشتركة في الميزة تعتمد على منسق العملة العام |
+| Low · 15 | زر الإعادة لم يكن يحمي من النقر أثناء طلب تحديث جارٍ مع خطأ سابق | ربط حالة الزر بـisFetching لمنع تكرار الإجراء |
+
+**E. نتائج التشغيل بعد الإصلاح**
+
+| الفحص | النتيجة | التفاصيل |
+| --- | --- | --- |
+| مستهدف | 264/264 في 19 ملفًا | منها 107 في الملفات الستة الإلزامية. فشلت أولًا 10 من 11 حالة منتقاة ثم نجحت الـ11. فشلت 5 من 7 حالات محاكاة منتقاة قبل تصحيحها. ظهر خلل الساعة عند 263/264، ونجحت الإعادة الكاملة |
+| Build | ناجح | `npm run build` عبر TypeScript وVite، 2369 وحدة. الحزمة الرئيسية 1,356.09 kB، وبعد gzip ‏410.21 kB. تحذير تجاوز 500 kB بعد التصغير |
+| Lint | ناجح | `npm run lint`، لا أخطاء أو تحذيرات ESLint. تحذير npm عن إعداد http-proxy منفصل |
+| Vitest | 1073/1073 في 92 ملفًا | `npm run test -- --maxWorkers=4 --testTimeout=20000` مع تقريري default وjson. المدة 198.01 ثانية، صفر فشل أو تخطٍ أو TODO. الأرقام التالية تقسيم حسب مسارات الملفات لأن Vitest لا يضع وسمًا موحدًا لنوع كل حالة |
+| Unit Tests | 299/299 في 22 ملفًا | ملفات test.ts للمخططات والمكتبات والمسارات والمتاجر |
+| Integration Tests | 295/295 في 21 ملفًا | ملفات الصفحات وAppShell وappRouter وMSW |
+| اختبارات مختلطة | 479/479 في 49 ملفًا | المكوّنات والـHooks والجلسات والبنية المشتركة. لا تُجمع الإعادات أو العينة المستهدفة مع الإجمالي |
+| E2E Tests | 58/58 في Chromium | Playwright محلي مع MSW، عاملان وبدون إعادة تلقائية، 3.6 دقيقة. شمل التوافق القائم للمبيعات والصلاحيات في نمطي التشغيل |
+| التحقق البصري | ناجح على الشاشات المفحوصة | عند 1180 و1440 بكسل فُحصت المنتجات والأرصدة والفواتير والمرتجعات واللوحة. لم يتجاوز عرض الصفحة النافذة. أُعيد التقاط المرتجعات بعد انتظار محتواها بدلًا من عنصر انتقالي. Enter وSpace أبقيا التركيز على سهم الفئة. الحد الأدنى الموثق 1180 |
+| Contract Compliance | مطابق محليًا مع حدود F | GET للمنتج والتصنيفات وملخص المخزون والمرتجعات والفواتير والفروع، وPATCH للمنتج والوحدة. مراجعة المعاملات وحقول الاستجابة والتطبيع والأخطاء ومفتاح Idempotency-Key |
+| Architecture Compliance | ناجح | مسار الـUI إلى الـHooks عبر عميل API وTanStack Query القائمين. لا تعديل للمولد أو إضافة Store أو عميل. حد 150 سطرًا مستوفى لملفات واجهة TSX المعدلة خارج الاختبارات وملفي E2E، ولا any أو إسكات لفحص جديد |
+| Regression Review | ناجح ضمن التغطية المحلية | مستهلكو العملة والنسخ وسعر الوحدة وملخص الفرع والروابط والفلاتر. شملت الجلسة و401 و403 و422 و409 و5xx وفشل الشبكة واستعادة الدفع ومنع التكرار والفرع وCloud وBranchLocal. لا ادعاء بتجربة كل توليفة يدويًا |
+| Git Diff Review | ناجح | status وdiff وstat وcached وملفات untracked وdiff --check. شجرة العمل تضم 86 ملفًا معدّلًا و3 جديدة، ولا حذف أو staging أو commit أو push |
+
+**مسارات التحقق التعاقدي**
+
+- يقرأ `useProductsPageState` الرابط ويوقف طلب القائمة في التفاصيل. يجلب `useProductQuery` المنتج عبر `GET /products/{id}`. صلاحية القراءة inventory:read، والكتابة مقيدة بسياق Cloud وصلاحية inventory:write لدوري Admin وPharmacist. يظل التعديل عبر `PATCH /products/{id}` أو `PATCH /products/{id}/uoms/{uomId}` بمفتاح المحاولة القائم. يعيد الخطأ المستخدم إلى النموذج نفسه قبل إعادة المحاولة المسموح بها.
+- يستدعي توسيع الصف `useInventorySummaryQuery` لقراءة `GET /inventory/summary` بمفتاح يضم branch_id وproduct_id. تظهر حقول total_on_hand_qty_base وtotal_available_qty_base وweighted_average_unit_cost_base بعد التطبيع. فصل عرض التكلفة والكمية يمنع تغيير الحسابات.
+- يحترم `useSalesBranches` و`useHistoryBranchLabels` نطاق الفروع تحت sales:read. يرسل `GET /sales-returns` معامل invoice_id الكامل عند صلاحيته. لا يقبله `GET /sales-invoices/summary` لذلك يُحسب الملخص المعروض للمرتجعات بحسب الفرع والتاريخ. لا استنتاج لفاتورة محددة من ذلك الإجمالي.
+
+**F. قيود وملاحظات منفصلة**
+
+- **الخادم** — أعاد المنفذان المحليان 5001 و5002 رفض الاتصال ECONNREFUSED عند فحص `GET /api/v1/canonical/capabilities`. لا يوجد إثبات حي على Cloud أو BranchLocal. يستخدم ProductService وProductUomService رسالة HistoricalUomModificationForbidden نفسها عند رفض ProductInventoryUsageChecker. النص القديم لا يذكر جميع أسباب الرفض ولا يحدد الحقل، لذلك يذكر الفرونت الأسباب المحتملة دون الجزم بمرجع معين.
+- **العقد** — يضيف `apps/erp-backend/contracts/openapi.v1.json` استجابة 403 لقراءة الفروع، بينما يسرد `contracts/openapi.erp.yaml` الحالات 200 و401 و422 لهذه العملية. لا اختلاف مؤثر على شكل النجاح الذي تعتمد عليه الموجة. لا تدعم عملية ملخص الفواتير invoice_id. لم تتغير العقود.
+- **الاختبارات والبيئة** — يحاكي MSW مراجع مستقلة للكتالوج، ولا يمثل قاعدة بيانات موحدة مع بيانات المبيعات. لا يتوفر مزود تغطية Vitest محليًا لقياس نسبة الأسطر، ولا تعني زيادة الاختبارات إثبات تغير تلك النسبة. تحذيرا حجم الحزمة وإعداد npm سابقان. لم تُغيّر إعدادات البيئة أو تقسيم الحزم أو MEMORY أو PROGRESS-OMAR.
+- **المتابعة** — عند توافر الخادمين يُعاد التحقق من الصلاحيات والملخصات وردود رفض تعديل المنتج والوحدات على بيئة اختبار. لا عمل إضافيًا للمراحل الأخرى في هذا التسليم.
+
+**G. القرار — APPROVED WITH LIMITATIONS**
+
+اكتملت متطلبات Wave 8 في التحقق المحلي. يظل إثبات التكامل مع خادمين فعليين وقياس نسبة تغطية الأسطر خارج نتائج هذا التشغيل.
+
 أكمل السجل بعد التنفيذ. استخدم «موجود ومختبر» مع دليل لما لم يحتج تعديلًا. علامة الإتمام تتطلب تغطية جميع البنود التابعة، بما فيها التفاصيل المطوية. لم يبدأ تنفيذ الكود ضمن مراجعة الخطة.
 
 | الموجة | الحالة | التعديلات أو دليل الاكتفاء بالموجود | Build | Lint | Test | المتبقي |
@@ -2691,7 +2891,7 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 | [5](#wave-5) · الخط والهوية والمكوّنات المشتركة | APPROVED WITH LIMITATIONS | مراجعة 14/14 محليًا، 9 إصلاحات، Chromium 53/53 مع MSW و24 قياسًا | ناجح | ناجح | 983/983 | التحقق الحي على Cloud وBranchLocal |
 | [6](#wave-6) · الإشعارات والأخطاء والتعافي | APPROVED WITH LIMITATIONS | مراجعة 15 ديسمبر 2026، 10/10 بنود و52/52 نقطة محليًا، 14 إصلاحًا، Chromium 55/55 مع MSW | ناجح | ناجح | 1015/1015 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | [7](#wave-7) · التنقل والصلاحيات وحالة الاتصال | APPROVED WITH LIMITATIONS | مراجعة 15 ديسمبر 2026، 11/11 بندًا محليًا، 11 إصلاحًا، Chromium 58/58 وفحص نسخة الإنتاج | ناجح | ناجح | 1048/1048 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
-| [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | لم تبدأ | — | — | — | — | — |
+| [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | APPROVED WITH LIMITATIONS | مراجعة 16 ديسمبر 2026، 13/13 محليًا، إصلاح 15 مشكلة، Chromium مع MSW ‏58/58 | ناجح | ناجح | 1073/1073 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | [9](#wave-9) · إلغاء الطلب والدفع والطباعة | لم تبدأ | — | — | — | — | — |
 | [10](#wave-10) · الصفحة العامة ومسار الدخول | لم تبدأ | — | — | — | — | — |
 | فحص التكامل | لم يبدأ | — | — | — | — | — |

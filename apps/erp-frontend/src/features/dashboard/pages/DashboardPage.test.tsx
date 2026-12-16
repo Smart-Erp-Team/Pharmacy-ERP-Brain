@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
@@ -503,4 +504,13 @@ it('warns when sync did not run even if the HTTP result was 200', async () => {
     .click(await screen.findByRole('button', { name: 'Sync Now' }));
   await screen.findByText('Sync did not run. 2 pending.');
   expect(screen.getByText('Queued')).toBeDefined();
+});
+
+it('groups money, respects the sign, and keeps unit-price precision independent of totals', () => {
+  expect(formatCurrencyAmount(16154.06, 'EGP')).toBe('EGP 16,154.06');
+  expect(formatCurrencyAmount(-16154.06, 'EGP')).toBe('-EGP 16,154.06');
+  expect(formatCurrencyAmount(-0, 'EGP')).toBe('EGP 0.00');
+  expect(formatCurrencyAmount(1.2575, 'EGP')).toBe('EGP 1.26');
+  expect(formatCurrencyAmount(1.2575, 'EGP', 'unit')).toBe('EGP 1.2575');
+  expect(formatCurrencyAmount(null, 'EGP')).toBe('Unavailable');
 });

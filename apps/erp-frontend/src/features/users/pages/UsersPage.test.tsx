@@ -245,7 +245,11 @@ describe('UsersPage', () => {
     expect(
       await screen.findByText('No user accounts match your filters')
     ).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const resetButtons = screen.getAllByRole('button', {
+      name: 'Clear filters',
+    });
+    expect(resetButtons).toHaveLength(2);
+    await user.click(resetButtons[0]);
     expect(await screen.findByText('ph.mona@medcare.test')).toBeDefined();
     expect(screen.queryByText('cashier.salma@medcare.test')).toBeNull();
 

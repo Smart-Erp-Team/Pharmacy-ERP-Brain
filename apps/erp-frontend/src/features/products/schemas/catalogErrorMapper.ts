@@ -257,6 +257,18 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     return fallbackMessage;
   }
 
+  // The legacy usage conflict also covers sales and purchasing references.
+  // Preserve field issues and all other server conflict messages.
+  if (
+    error.status === 409 &&
+    error.code === 'CONFLICT' &&
+    !error.details.length &&
+    error.message ===
+      'Cannot modify base UOM or tracking policy for a product that has existing stock balances or posted transaction history.'
+  ) {
+    return 'Catalog usage prevents this change. Check inventory, sales, non-cancelled purchase orders or vendor returns, and active supplier catalog links.';
+  }
+
   // 400 MALFORMED_REQUEST and 403 FORBIDDEN / FORBIDDEN_BRANCH are request or
   // authorization-level failures — surface directly as a top-level banner.
   if (

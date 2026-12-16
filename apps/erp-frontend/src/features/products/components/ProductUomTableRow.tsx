@@ -1,3 +1,4 @@
+import { formatProductUnitPrice } from '../schemas/productSchema';
 import { Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -16,15 +17,6 @@ export interface ProductUomTableRowProps {
 const fmtFactor = (value: number): string =>
   Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '—';
 
-const fmtPrice = (value: number | null | undefined): string | null => {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return null;
-  }
-  const clean = String(Number(value.toPrecision(12)));
-  const [intPart = '0', fracPart = ''] = clean.split('.');
-  return `EGP ${intPart}.${fracPart.length <= 2 ? fracPart.padEnd(2, '0') : fracPart}`;
-};
-
 export function ProductUomTableRow({
   uom,
   canWrite,
@@ -32,7 +24,7 @@ export function ProductUomTableRow({
   onToggleActive,
   onEdit,
 }: ProductUomTableRowProps) {
-  const price = fmtPrice(uom.sale_unit_price);
+  const price = formatProductUnitPrice(uom.sale_unit_price);
 
   return (
     <TableRow>

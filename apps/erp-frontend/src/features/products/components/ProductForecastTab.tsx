@@ -60,8 +60,8 @@ export function ProductForecastTab({ product }: ProductForecastTabProps) {
           </p>
           <p className="text-body-sm text-text-muted max-w-md">
             Actual demand history, predicted demand bounds, and seasonal
-            indicators (flu / Ramadan) are not populated
-            {import.meta.env.DEV ? ' in Stage 1' : ''}.
+            indicators (flu / Ramadan) will appear automatically once AI Brain
+            telemetry is connected.
           </p>
         </section>
       </div>

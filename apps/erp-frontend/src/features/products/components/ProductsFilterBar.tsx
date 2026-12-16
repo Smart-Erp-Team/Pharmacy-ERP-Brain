@@ -1,7 +1,7 @@
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { useMemo } from 'react';
 import { Search } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
@@ -85,9 +85,7 @@ export function ProductsFilterBar({
             onChange={onIncludeInactiveChange}
           />
           {hasActiveFilters ? (
-            <Button variant="secondary" size="sm" onClick={onResetFilters}>
-              Clear filters
-            </Button>
+            <ClearFiltersButton onClick={onResetFilters} />
           ) : null}
         </div>
       </div>

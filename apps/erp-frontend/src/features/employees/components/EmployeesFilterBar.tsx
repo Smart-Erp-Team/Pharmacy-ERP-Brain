@@ -1,3 +1,4 @@
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Search } from 'lucide-react';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
@@ -11,6 +12,8 @@ const STATUS_OPTIONS = [
 ] as const;
 
 export interface EmployeesFilterBarProps {
+  hasActiveFilters: boolean;
+  onResetFilters: () => void;
   searchTerm: string;
   branchId: string;
   statusFilter: EmployeeStatusFilter;
@@ -22,6 +25,8 @@ export interface EmployeesFilterBarProps {
 }
 
 export function EmployeesFilterBar({
+  hasActiveFilters,
+  onResetFilters,
   searchTerm,
   branchId,
   statusFilter,
@@ -70,6 +75,7 @@ export function EmployeesFilterBar({
           onChange={(event) => onStatusChange(event.target.value)}
         />
       </div>
+      {hasActiveFilters && <ClearFiltersButton onClick={onResetFilters} />}
     </div>
   );
 }

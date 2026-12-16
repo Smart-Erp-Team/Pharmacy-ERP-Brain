@@ -37,14 +37,12 @@ export function SalesReturnsHistoryCard({
   const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
   const filters = useSalesReturnsHistoryFilters();
-
   const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
   const returnsQuery = useSalesReturnsQuery(filters.queryParams, {
     enabled: !filters.invalidInvoiceId,
   });
   const showSkeleton = useDelayedLoading(returnsQuery.isPending);
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
-
   const items = filters.invalidInvoiceId
     ? []
     : (returnsQuery.data?.items ?? []);
@@ -71,10 +69,12 @@ export function SalesReturnsHistoryCard({
     !returnsQuery.isError &&
     pageData !== undefined &&
     (items.length > 0 || filters.page > 1 || hasNextPage);
-
   return (
     <div className="flex flex-col gap-6">
-      <SalesReturnsSummaryBar params={filters.summaryParams} />
+      <SalesReturnsSummaryBar
+        summaryQuery={summaryQuery}
+        invoiceFilter={!!filters.invoiceIdFilter.trim()}
+      />
       <Card>
         <CardHeader
           title="Returns history"

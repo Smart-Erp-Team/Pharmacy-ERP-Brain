@@ -20,7 +20,7 @@ export function ProductDetailsHeader({
 }: ProductDetailsHeaderProps) {
   return (
     <PageHeading
-      eyebrow="Catalog · Product Details"
+      eyebrow="Catalog & Inventory · Product Details"
       title={product.name}
       status={
         <div className="flex flex-wrap items-center gap-2">

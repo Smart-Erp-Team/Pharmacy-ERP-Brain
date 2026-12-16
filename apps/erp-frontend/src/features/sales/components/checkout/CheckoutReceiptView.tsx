@@ -1,3 +1,4 @@
+import { CopyButton } from '../../../../components/ui/CopyButton';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import type { NormalizedCompleteSalesOrderResult } from '../../../../types/api';
@@ -57,13 +58,17 @@ export function CheckoutReceiptView({ result }: CheckoutReceiptViewProps) {
 
         <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
           <dt className="text-text-secondary">Inventory Transaction</dt>
-          <dd className="flex flex-col items-end gap-0.5">
-            <span className="text-text font-semibold">
+          <dd className="flex items-center gap-1">
+            <span
+              title={result.inventory_txn_id}
+              className="text-text font-semibold"
+            >
               {result.inventory_txn_no}
             </span>
-            <code className="text-caption text-text-muted font-mono">
-              {result.inventory_txn_id}
-            </code>
+            <CopyButton
+              value={result.inventory_txn_no}
+              label="inventory transaction number"
+            />
           </dd>
         </div>
       </dl>

@@ -123,7 +123,12 @@ export function ReturnInvoicePicker({
             buildInvoiceDetailPath={buildInvoiceDetailPath}
             onSelectInvoice={onSelectInvoice}
           />
-          {invoices.length === 0 && <p>No invoices on this page.</p>}
+          {invoices.length === 0 && (
+            <EmptyState
+              title="No invoices on this page"
+              description="Use the pagination controls to return to an earlier page."
+            />
+          )}
           {pageData && (page > 1 || hasNextPage) && (
             <Pagination
               page={page}

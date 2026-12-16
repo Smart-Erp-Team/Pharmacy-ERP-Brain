@@ -1,3 +1,4 @@
+import { ApiClientError } from '../../../lib/api/client';
 import {
   formatApiErrorMessage,
   getServerSupportTraceId,
@@ -19,7 +20,6 @@ import { ProductDetailsHeader } from './ProductDetailsHeader';
 import { ProductForecastTab } from './ProductForecastTab';
 import { ProductInfoTab } from './ProductInfoTab';
 import { ProductUomsTab } from './ProductUomsTab';
-
 export interface ProductDetailsViewProps {
   productId: string;
   initialProduct?: Product | null;
@@ -27,7 +27,6 @@ export interface ProductDetailsViewProps {
   onBack: () => void;
   onEditProduct?: (product: Product) => void;
 }
-
 export function ProductDetailsView({
   productId,
   initialProduct,
@@ -45,18 +44,19 @@ export function ProductDetailsView({
     runtime === 'Cloud';
   const query = useProductQuery(productId);
   const [activeTab, setActiveTab] = useState('Product Information');
-  const product =
-    query.data ??
-    (initialProduct?.product_id === productId ? initialProduct : null);
+  const status =
+    query.error instanceof ApiClientError ? query.error.status : undefined;
+  const unavailable = status === 401 || status === 403 || status === 404;
+  const fallback =
+    initialProduct?.product_id === productId ? initialProduct : null;
+  const product = unavailable ? null : (query.data ?? fallback);
   const tabs = [
     'Product Information',
     'UOMs & Pricing',
     ...(canReadReorder ? ['Branch Reorder Settings'] : []),
     'AI Demand Forecast',
   ];
-  const currentTab = tabs.includes(activeTab)
-    ? activeTab
-    : 'Product Information';
+  const currentTab = tabs.includes(activeTab) ? activeTab : tabs[0];
   const category = product
     ? categories.find((c) => c.category_id === product.category_id)
     : undefined;
@@ -83,7 +83,6 @@ export function ProductDetailsView({
       </div>
     </Alert>
   );
-
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -121,7 +120,7 @@ export function ProductDetailsView({
           <ProductDetailsHeader
             product={product}
             category={category}
-            canWrite={canWrite}
+            canWrite={canWrite && !!query.data && !query.isError}
             onEditProduct={onEditProduct}
           />
           {query.isError && errorAlert('warning', 'Could not refresh product')}

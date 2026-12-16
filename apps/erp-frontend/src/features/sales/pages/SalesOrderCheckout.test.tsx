@@ -146,7 +146,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     });
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    // Create a server-priced draft whose authoritative grand_total is 336.00 EGP (2 * 168.00, 0% tax)
+    // Create a server-priced draft whose authoritative grand_total is EGP 336.00 (2 * 168.00, 0% tax)
     setMockSalesProductPrice(
       MOCK_PRODUCT_IDS.AUGMENTIN_1G,
       MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
@@ -177,7 +177,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const dialog = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
-    expect(within(dialog).getAllByText(/336\.00 EGP/).length).toBeGreaterThan(
+    expect(within(dialog).getAllByText(/EGP 336\.00/).length).toBeGreaterThan(
       0
     );
 
@@ -187,7 +187,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     await user.type(paidInput, '400');
 
     const previewBox = within(dialog).getByTestId('checkout-change-preview');
-    expect(within(previewBox).getByText('64.00 EGP')).toBeTruthy();
+    expect(within(previewBox).getByText('EGP 64.00')).toBeTruthy();
 
     await user.click(
       within(dialog).getByRole('button', { name: /Complete Cash Checkout/i })
@@ -204,11 +204,18 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       .hydrateFromSession(cashier.user_id, MOCK_BRANCH_IDS.DOWNTOWN);
     expect(useCartStore.getState().items).toMatchObject(draftCart);
     expect(within(receiptView).getByText(/INV-MED-DT-/i)).toBeTruthy();
-    expect(within(receiptView).getByText('336.00 EGP')).toBeTruthy();
-    expect(within(receiptView).getByText('400.00 EGP')).toBeTruthy();
-    expect(within(receiptView).getByText('64.00 EGP')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 336.00')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 400.00')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 64.00')).toBeTruthy();
     expect(within(receiptView).getByText(/TXN-2026-/i)).toBeTruthy();
-    expect(within(receiptView).getByText(/22222222-dddd-4111/i)).toBeTruthy();
+    const txn = within(receiptView).getByTitle(/22222222-dddd-4111/i);
+    expect(within(receiptView).queryByText(/22222222-dddd-4111/i)).toBeNull();
+    await user.click(
+      within(receiptView).getByRole('button', {
+        name: 'Copy inventory transaction number',
+      })
+    );
+    expect(await navigator.clipboard.readText()).toBe(txn.textContent);
 
     const invoiceLink = screen.getByRole('link', { name: /View Invoice/i });
     expect(invoiceLink.getAttribute('href')).toMatch(/^\/sales-invoices\//);
@@ -297,7 +304,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     ).toBe(274.8);
     expect(
       within(within(dialog).getByTestId('checkout-change-preview')).getByText(
-        '0.00 EGP'
+        'EGP 0.00'
       )
     ).toBeTruthy();
 
@@ -482,7 +489,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       )
     );
 
-    // Mount 1: cashier submits 300.00 EGP, network drops mid-flight
+    // Mount 1: cashier submits EGP 300.00, network drops mid-flight
     const mount1 = renderCheckoutRoutes(
       `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`
     );
@@ -552,7 +559,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     );
 
     const receiptView = await screen.findByTestId('checkout-receipt-view');
-    expect(within(receiptView).getByText('25.20 EGP')).toBeTruthy();
+    expect(within(receiptView).getByText('EGP 25.20')).toBeTruthy();
     expect(seenCompleteKeys).toHaveLength(2);
     expect(seenCompleteKeys[1]).toBe(seenCompleteKeys[0]);
 

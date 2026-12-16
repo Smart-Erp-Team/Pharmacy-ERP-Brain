@@ -4,33 +4,11 @@ import { ApiClientError } from '../../../lib/api/client';
 export type InventoryAlertStatus =
   'LOW_STOCK' | 'OUT_OF_STOCK' | 'NEAR_EXPIRY' | 'EXPIRED';
 
-const CURRENCY_FORMATTER = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-
 const INTEGER_FORMATTER = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 });
 
-/**
- * Formats a numeric currency amount supplied by `GET /api/v1/dashboard/overview`
- * with the server-provided `currency_code`. Never substitutes invalid values with `0`.
- */
-export function formatDashboardCurrency(
-  value: number,
-  currencyCode: string
-): string {
-  if (!Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  const normalizedCode = currencyCode.trim();
-  const formatted = CURRENCY_FORMATTER.format(Math.abs(value));
-  const prefix = value < 0 ? '-' : '';
-  return normalizedCode
-    ? `${prefix}${normalizedCode} ${formatted}`
-    : `${prefix}${formatted}`;
-}
+export { formatCurrencyAmount as formatDashboardCurrency } from '../../../lib/formatCurrencyAmount';
 
 /**
  * Formats a non-negative integer count supplied by the dashboard overview API.

@@ -104,7 +104,7 @@ export function useSalesInvoicesFilters() {
   };
 
   const handleClearFilters = () => {
-    setFilters({ ...EMPTY_INVOICE_FILTERS, branchId: resolveBranch('') });
+    setFilters({ ...EMPTY_INVOICE_FILTERS, branchId: activeBranchId });
     setActiveDatePreset('ALL_TIME');
     setPage(DEFAULT_PAGE);
   };
@@ -128,10 +128,12 @@ export function useSalesInvoicesFilters() {
     setPage,
     branchNameById,
     branchOptions,
-    hasActiveFilters: hasActiveInvoiceFilters(
-      filters,
-      showBranchFilter && (all || effectiveBranchId !== activeBranchId)
-    ),
+    hasActiveFilters:
+      activeDatePreset !== 'ALL_TIME' ||
+      hasActiveInvoiceFilters(
+        filters,
+        showBranchFilter && (effectiveBranchId ?? '') !== activeBranchId
+      ),
     queryParams: buildInvoicesQueryParams(
       page,
       queryFilters,

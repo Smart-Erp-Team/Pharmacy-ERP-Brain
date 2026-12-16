@@ -15,7 +15,7 @@ export function SalesInvoicesHeader({
 }: SalesInvoicesHeaderProps) {
   return (
     <PageHeading
-      eyebrow="Operations · Sales"
+      eyebrow="Sales & POS"
       title="Sales Invoices"
       description="Read-only register of issued POS invoices, cash payments, and refund totals."
       status={

@@ -52,6 +52,12 @@ export const LOCKED_HISTORY_PRODUCT_IDS: ReadonlySet<string> = new Set([
   inventoryBalanceFixture.product_id,
 ]);
 
+// Seeded inventory uses TAB and posted sales use BOX. Other units have no history.
+const HISTORY_UOM_IDS: ReadonlySet<string> = new Set([
+  MOCK_PRODUCT_UOM_IDS.AUGMENTIN_TAB,
+  MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+]);
+
 export const INITIAL_CATEGORIES: readonly ProductCategory[] = [
   {
     category_id: MOCK_CATEGORY_IDS.ANTIBIOTICS,
@@ -651,8 +657,36 @@ function findMatchedBatchForProduct(
 
 const writes = createMockWrites();
 
+// Simulate server-side catalog usage only. No purchasing endpoints or client-side locks.
+type CatalogReference = {
+  productId: string;
+} & (
+  | { kind: 'order' | 'sales-order'; uomId: string; cancelled: boolean }
+  | { kind: 'vendor-return'; uomId?: string; cancelled: boolean }
+  | { kind: 'supplier-link'; uomId?: string; active: boolean }
+);
+
+let references: readonly CatalogReference[] = [];
+export function setMockCatalogReferences(entries: readonly CatalogReference[]) {
+  references = entries;
+}
+function hasCatalogReference(productId: string, uomId?: string) {
+  return references.some(
+    (ref) =>
+      ref.productId === productId &&
+      (!uomId || ref.uomId === uomId) &&
+      (ref.kind === 'supplier-link' ? ref.active : !ref.cancelled)
+  );
+}
+function catalogConflict() {
+  return conflictResponse(
+    'Cannot modify base UOM or tracking policy for a product that has existing stock balances or posted transaction history.'
+  );
+}
+
 export function resetMockCatalog(): void {
   writes.reset();
+  references = [];
   mockCategories = INITIAL_CATEGORIES.map(cloneCategory);
   mockProducts = INITIAL_PRODUCTS.map(cloneProduct);
   mockReorderRules = createInitialReorderMap();
@@ -1911,6 +1945,11 @@ export const productHandlers = [
       );
     }
 
+    if (hasCatalogReference(current.product_id)) {
+      if (nextLotTracking !== current.lot_tracking_required)
+        return catalogConflict();
+      if (nextBaseUomCode !== current.base_uom_code) return catalogConflict();
+    }
     if (LOCKED_HISTORY_PRODUCT_IDS.has(current.product_id)) {
       if (nextLotTracking !== current.lot_tracking_required) {
         return conflictResponse(
@@ -2289,7 +2328,12 @@ export const productHandlers = [
       }
 
       if (
-        LOCKED_HISTORY_PRODUCT_IDS.has(product.product_id) &&
+        nextConversion !== currentUom.conversion_to_base &&
+        hasCatalogReference(product.product_id, currentUom.product_uom_id)
+      )
+        return catalogConflict();
+      if (
+        HISTORY_UOM_IDS.has(currentUom.product_uom_id) &&
         nextConversion !== currentUom.conversion_to_base
       ) {
         return conflictResponse(

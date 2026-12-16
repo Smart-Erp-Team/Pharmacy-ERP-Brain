@@ -71,9 +71,10 @@ export function SalesInvoiceRefundsCard({
                   <TableCell className="font-mono">
                     <Link
                       to={returnPath}
+                      title={refund.sales_return_id}
                       className="text-primary font-semibold hover:underline"
                     >
-                      {refund.sales_return_id}
+                      Return #{refund.sales_return_id.slice(0, 8).toUpperCase()}
                     </Link>
                   </TableCell>
                   <TableCell>

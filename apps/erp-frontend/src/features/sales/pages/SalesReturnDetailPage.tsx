@@ -57,7 +57,7 @@ export function SalesReturnDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Operations · Sales Returns"
+        eyebrow="Sales & POS"
         title={detail ? detail.return_no : 'Sales Return Detail'}
         copyLabel={detail ? 'return number' : undefined}
         description={

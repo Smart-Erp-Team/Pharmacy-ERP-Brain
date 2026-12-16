@@ -169,6 +169,24 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       MOCK_BRANCH_IDS.DOWNTOWN
     );
   });
+  it('restores the initial history branch when All branches is explicitly selected', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', MOCK_BRANCH_IDS.DOWNTOWN);
+    renderSalesRoutes();
+    await screen.findByText('POS-MED-DT-0003');
+    const select = screen.getByLabelText('Branch');
+    await waitFor(() =>
+      expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN)
+    );
+    await user.selectOptions(select, '');
+    await screen.findByText('POS-MED-ALX-0001');
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(select).toHaveProperty('value', MOCK_BRANCH_IDS.DOWNTOWN);
+    await waitFor(() =>
+      expect(screen.queryByText('POS-MED-ALX-0001')).toBeNull()
+    );
+    expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
   it('enforces Cloud read-only mode, grants BranchLocal Pharmacist POS write controls, and shows read-only notice when sales:write is missing', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes();
@@ -496,7 +514,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    expect(screen.queryByText(/276\.00 EGP/)).toBeNull();
+    expect(screen.queryByText(/EGP 276\.00/)).toBeNull();
     expect(screen.getAllByText('276.00').length).toBeGreaterThan(0);
 
     // Simulate browser refresh: reset in-memory Zustand state (keeping sessionStorage) and remount
@@ -545,7 +563,9 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       await screen.findByRole('heading', { name: /POS-MED-DT-/i })
     ).toBeTruthy();
     expect(useCartStore.getState().items).toHaveLength(0);
-    expect(screen.getAllByText(/276\.00 EGP/).length).toBeGreaterThanOrEqual(1);
+    await user.click(screen.getByRole('button', { name: 'Copy order number' }));
+    expect(await navigator.clipboard.readText()).toMatch(/^POS-MED-DT-/);
+    expect(screen.getAllByText(/EGP 276\.00/).length).toBeGreaterThanOrEqual(1);
   });
 
   it('uses the saved draft currency for catalog previews and line prices', async () => {
@@ -567,7 +587,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     renderSalesRoutes(`/sales-orders/${orderId}`);
     await screen.findByRole('heading', { name: draft.order_no });
-    expect(screen.getAllByText('138.00 SAR').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('SAR 138.00').length).toBeGreaterThan(0);
     await user.type(screen.getByLabelText(/Search catalog/i), 'MED-AUG-1000');
     await waitFor(() => {
       const list = screen.getByRole('list', { name: /Catalog products/i });
@@ -577,7 +597,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(within(list).getByRole('button', { name: /^Select$/i }));
     const units = await screen.findByLabelText(/Sellable unit for Augmentin/i);
     expect(
-      within(units).getByRole('option', { name: /Box of 14.*138\.00 SAR/i })
+      within(units).getByRole('option', { name: /Box of 14.*SAR 138\.00/i })
     ).toBeTruthy();
     expect(screen.queryByText(/EGP/)).toBeNull();
   });
@@ -670,8 +690,8 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
 
     expect(await screen.findByText(/Server repricing detected/i)).toBeTruthy();
-    expect(screen.getByText(/138\.00 EGP/)).toBeTruthy();
-    expect(screen.getAllByText(/155\.00 EGP/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/EGP 138\.00/)).toBeTruthy();
+    expect(screen.getAllByText(/EGP 155\.00/).length).toBeGreaterThanOrEqual(1);
 
     // Open Cancel Draft modal and verify Escape dismisses it cleanly
     await user.click(screen.getByRole('button', { name: /Cancel Draft/i }));

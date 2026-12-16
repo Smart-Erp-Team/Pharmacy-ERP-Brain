@@ -1,3 +1,4 @@
+import { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 import { z } from 'zod';
 import type {
   CreateProductRequest,
@@ -509,3 +510,22 @@ export function toPatchProductPayload(
 
 export const toProductPatchPayload = toPatchProductPayload;
 export const toUpdateProductPayload = toPatchProductPayload;
+
+// The API accepts Guid values regardless of version. Empty means invalid, null means list.
+export function readProductLink(params: URLSearchParams): string | null {
+  const ids = params.getAll('productId');
+  if (!ids.length) return null;
+  const id = ids[0].toLowerCase();
+  return ids.length === 1 &&
+    /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/.test(id) &&
+    id !== '00000000-0000-0000-0000-000000000000'
+    ? id
+    : '';
+}
+export function formatProductUnitPrice(
+  price: number | null | undefined
+): string | null {
+  return typeof price === 'number' && Number.isFinite(price)
+    ? formatCurrencyAmount(price, 'EGP', 'unit')
+    : null;
+}

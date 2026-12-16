@@ -45,7 +45,7 @@ export function SalesOrdersPage({
     return (
       <div className="flex flex-col gap-6">
         <PageHeading
-          eyebrow="Operations"
+          eyebrow="Sales & POS"
           title="Sales Orders"
           description="Manage POS draft orders and review order history."
         />
@@ -59,7 +59,7 @@ export function SalesOrdersPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Operations"
+        eyebrow="Sales & POS"
         title="Sales Orders"
         description="Browse branch sales order history and compose POS draft orders on BranchLocal terminals."
         actions={

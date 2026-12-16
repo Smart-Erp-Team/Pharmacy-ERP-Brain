@@ -45,6 +45,7 @@ export function useSalesReturnsHistoryFilters() {
   );
 
   const hasActiveFilters = Boolean(
+    activeDatePreset !== 'ALL_TIME' ||
     (showBranchFilter && scopedBranchId !== (all ? '' : initialBranch)) ||
     invoiceIdFilter.trim() ||
     fromDate.trim() ||

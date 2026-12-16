@@ -6,25 +6,18 @@ import { Button } from '../../../../components/ui/Button';
 import { Card } from '../../../../components/ui/Card';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import type { SalesInvoicesSummaryQueryParams } from '../../../../types/api';
-import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
+import type { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { formatCurrencyAmount } from './returnDisplay';
 
 export interface SalesReturnsSummaryBarProps {
-  params: Pick<
-    SalesInvoicesSummaryQueryParams,
-    'branch_id' | 'from_date' | 'to_date'
-  >;
-  enabled?: boolean;
+  summaryQuery: ReturnType<typeof useSalesInvoicesSummaryQuery>;
+  invoiceFilter: boolean;
 }
-
 export function SalesReturnsSummaryBar({
-  params,
-  enabled = true,
+  summaryQuery,
+  invoiceFilter,
 }: SalesReturnsSummaryBarProps) {
-  const summaryQuery = useSalesInvoicesSummaryQuery(params, { enabled });
-
   if (summaryQuery.isError) {
     return (
       <Alert
@@ -59,7 +52,9 @@ export function SalesReturnsSummaryBar({
     {
       label: 'Returns Count',
       value: data ? String(data.returns_count) : '',
-      helper: 'Posted returns matching filters',
+      helper: invoiceFilter
+        ? 'Invoice ID filters the table only. Totals use branch and dates.'
+        : 'Posted returns matching filters',
       icon: RotateCcw,
       warning: false,
     },
@@ -125,7 +120,7 @@ export function SalesReturnsSummaryBar({
                 </>
               ) : (
                 <>
-                  <p className="text-title text-text mt-2 font-semibold tabular-nums">
+                  <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">
                     {item.value}
                   </p>
                   <div className="mt-1">

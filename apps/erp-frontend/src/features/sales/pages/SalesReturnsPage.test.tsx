@@ -202,6 +202,29 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.getByText('Access restricted')).toBeTruthy();
   });
 
+  it('shows a compact branch reference when the directory is unavailable without losing the invoice link', async () => {
+    await signInMockUser(ADMIN_MOCK_USER, 'Cloud');
+    server.use(http.get('*/api/v1/branches', () => HttpResponse.error()));
+    renderSalesReturnsApp([
+      '/sales-returns/' + MOCK_SALES_IDS.RETURN_DT_RESTOCK,
+    ]);
+    await screen.findByRole('heading', { name: /RET-MED-DT-/i });
+    expect(
+      screen.getByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
+    ).toBeDefined();
+    expect(screen.queryByText(MOCK_BRANCH_IDS.DOWNTOWN)).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
+    ).toBe('/sales-invoices/' + MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN);
+    cleanup();
+    renderSalesReturnsApp(['/sales-returns']);
+    const row = (await screen.findByText('RET-MED-DT-0001')).closest('tr');
+    if (!row) throw new Error('Missing sales return row');
+    expect(
+      within(row).getByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
+    ).toBeDefined();
+    expect(within(row).queryByText(MOCK_BRANCH_IDS.DOWNTOWN)).toBeNull();
+  });
   it('allows Pharmacist (with sales:write and return:write) to create a partial return in unit mode from ?invoiceId without calling /employees, then navigates to detail view', async () => {
     const user = userEvent.setup();
     const pharmacist = await signInMockUser(
@@ -306,6 +329,17 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(after.items).toEqual(committed.items);
     const detail = await getSalesReturnById(after.items[0].return_id);
     expect(detail.refunds).toHaveLength(1);
+    const id = detail.refunds[0].refund_id;
+    expect(screen.getByTitle(id).textContent).toBe(
+      '#' + id.slice(0, 8).toUpperCase()
+    );
+    expect(screen.queryByText(id)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Copy refund ID' }));
+    expect(await navigator.clipboard.readText()).toBe(id);
+    await user.click(
+      screen.getByRole('button', { name: 'Copy return number' })
+    );
+    expect(await navigator.clipboard.readText()).toBe(detail.return_no);
     expect(detail.stock_movements).toHaveLength(1);
   });
 
@@ -479,6 +513,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-13T22:00:00.000Z'));
     try {
+      // Seed relative invoice dates against the same clock as the return window.
+      resetMockSales();
       const user = userEvent.setup();
       await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
       const requests: URLSearchParams[] = [];
@@ -1029,6 +1065,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
     renderSalesReturnsApp(['/sales-returns']);
     const filter = await screen.findByLabelText('Filter by invoice ID');
+    expect(screen.getByText(/Filter by exact invoice UUID/)).toBeDefined();
     await waitFor(() => expect(ids).toContain(null));
     const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
     await user.type(filter, '00000000-0000-0000-0000-000000000000');
@@ -1040,6 +1077,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.type(filter, id.slice(5));
     await waitFor(() => expect(ids.filter(Boolean)).toEqual([id]));
     expect(filter.getAttribute('aria-invalid')).toBeNull();
+    expect(
+      screen.getByText(/Invoice ID filters the table only/i)
+    ).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(document.activeElement).toBe(filter);
     expect(filter).toHaveProperty('value', '');
@@ -1077,6 +1117,13 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.getByText('Pending Refund Returns')).toBeDefined();
     expect(screen.getByText('Pending Refund Amount')).toBeDefined();
 
+    await user.click(screen.getByRole('button', { name: 'Custom Date Range' }));
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(
+      screen
+        .getByRole('button', { name: 'All Time' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
     // Quick preset Today syncs identical from_date/to_date to both /sales-returns and /sales-invoices/summary
     summaryRequests.length = 0;
     returnsRequests.length = 0;

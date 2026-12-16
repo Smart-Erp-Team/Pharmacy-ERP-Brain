@@ -109,6 +109,7 @@ export function DashboardOperationsSection({
             action={
               authorized ? (
                 <Button
+                  size="sm"
                   variant="secondary"
                   isLoading={syncMutation.isSyncing}
                   leadingIcon={

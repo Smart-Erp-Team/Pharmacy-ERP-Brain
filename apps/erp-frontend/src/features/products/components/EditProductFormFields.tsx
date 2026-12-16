@@ -28,7 +28,7 @@ const TOGGLE_FIELDS = [
   {
     name: 'lot_tracking_required',
     label: 'Lot tracking required',
-    description: 'Locked once stock or posted ledger history exists.',
+    description: 'The same usage restrictions as the base UOM apply.',
   },
   {
     name: 'is_active',
@@ -65,7 +65,7 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           label="Base UOM"
           placeholder="TAB"
           maxLength={20}
-          hint="Can only change before inventory or transaction history exists."
+          hint="The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links."
           disabled={disabled}
           error={errors.base_uom_code?.message}
           {...register('base_uom_code')}

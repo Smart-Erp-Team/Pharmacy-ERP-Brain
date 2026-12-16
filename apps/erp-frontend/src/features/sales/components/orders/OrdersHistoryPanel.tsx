@@ -51,20 +51,13 @@ export function OrdersHistoryPanel({
   const totalCount = ordersQuery.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(ordersQuery.data);
   const hasActiveFilters =
-    (showBranchFilter && branchId !== initialBranchId && branchId !== '') ||
+    (showBranchFilter && branchId !== initialBranchId) ||
     status !== 'ALL' ||
     fromDate !== '' ||
     toDate !== '';
 
   const handleClearFilters = () => {
-    setBranchId(
-      showBranchFilter &&
-        branchOptions.some(
-          (option) => typeof option !== 'string' && !option.value
-        )
-        ? ''
-        : initialBranchId
-    );
+    setBranchId(initialBranchId);
     setStatus('ALL');
     setFromDate('');
     setToDate('');
