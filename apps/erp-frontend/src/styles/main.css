@@ -66,6 +66,16 @@
   }
 }
 
+.scrollbar-none {
+  scrollbar-width: none;
+}
+
+@supports not (scrollbar-width: none) {
+  .scrollbar-none::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 /* A checkout receipt lives inside a fixed, scrollable modal. Keep its ancestors
    in normal flow and exclude siblings without hiding document card headers. */
 @media print {

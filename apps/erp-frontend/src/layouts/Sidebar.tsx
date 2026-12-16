@@ -46,7 +46,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
       </div>
       <nav
         aria-label="Workspace navigation"
-        className={`mt-5 flex min-h-0 flex-1 flex-col overflow-y-auto py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
+        className={`mt-5 flex min-h-0 flex-1 scrollbar-none flex-col overflow-y-auto py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
       >
         {groups.map((group) => (
           <div key={group.title} className="flex flex-col gap-0.5">
