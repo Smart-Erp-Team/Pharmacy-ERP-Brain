@@ -8,6 +8,7 @@ import {
   beforeEach,
   afterEach,
   afterAll,
+  vi,
 } from 'vitest';
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -19,12 +20,17 @@ import { PATHS } from '../routes/paths';
 import { StageGate } from '../routes/StageGate';
 import { ProtectedRoute } from '../routes/ProtectedRoute';
 import { RoleGate } from '../routes/RoleGate';
+import { RootEntryRoute } from '../routes/RootEntryRoute';
 import {
   handlers,
   resetMockAuth,
   resetMockCapabilities,
+  resetMockLocalNode,
   setMockCapabilities,
+  setMockLocalNodeState,
 } from '../mocks/handlers';
+import { http, HttpResponse } from 'msw';
+import { syncApiClientBaseUrl } from '../lib/api/client';
 import { tokenStorage } from '../lib/auth/tokenStorage';
 import { useAuthStore } from '../stores/authStore';
 import { normalizeCurrentUser } from '../lib/api/normalizers';
@@ -49,25 +55,38 @@ const mockPharmacistUser: CurrentUser = {
   scopes: ['inventory:read', 'inventory:write', 'sales:read'],
 };
 
-beforeAll(() => server.listen());
+beforeAll(async () => {
+  server.listen();
+  await Promise.all([
+    import('../layouts/AppShell'),
+    import('../features/landing/pages/LandingPage'),
+  ]);
+}, 30_000);
 afterAll(() => server.close());
 
 beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   server.resetHandlers();
   resetMockAuth();
   resetMockCapabilities();
-  tokenStorage.clearTokens();
+  resetMockLocalNode();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
     isAuthenticated: false,
     isInitializing: false,
     initError: null,
+    initSupportRef: undefined,
   });
 });
 
 afterEach(() => {
+  vi.mocked(window.scrollTo).mockRestore();
   cleanup();
 });
 
@@ -336,3 +355,164 @@ describe.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
     );
   }
 );
+
+describe('RootEntryRoute', () => {
+  it('renders loading spinner while isInitializing is true', () => {
+    useAuthStore.setState({ isInitializing: true, activeNode: 'cloud' });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />}>
+          <Route index element={<div>Dashboard Index</div>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+
+    expect(screen.getByTestId('loading-spinner')).toBeDefined();
+    expect(screen.getByText('Loading session...')).toBeDefined();
+    expect(screen.queryByText('Dashboard Index')).toBeNull();
+  });
+
+  it('renders AppShell and child Dashboard index route when authenticated', async () => {
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: normalizedAdminFixture,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />}>
+          <Route index element={<h1>Dashboard Index</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dashboard Index' })
+    ).toBeDefined();
+    expect(
+      screen.getByRole('navigation', { name: 'Workspace navigation' })
+    ).toBeDefined();
+  });
+
+  it('renders SessionRecovery on initError and navigates to /login when Sign in again is clicked', async () => {
+    const user = userEvent.setup();
+    tokenStorage.setTokens('stale-access', 'stale-refresh', 'cloud');
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      isAuthenticated: false,
+      isInitializing: false,
+      initError: 'Gateway 503 unavailable',
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />}>
+          <Route index element={<div>Dashboard Index</div>} />
+        </Route>
+        <Route path="/login" element={<h1>Login Screen</h1>} />
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+
+    expect(screen.getByTestId('session-init-error')).toBeDefined();
+    expect(screen.getByText('Gateway 503 unavailable')).toBeDefined();
+
+    await user.click(screen.getByRole('button', { name: 'Sign in again' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Login Screen' })
+    ).toBeDefined();
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+  });
+
+  it('renders public LandingPage for unauthenticated Cloud visitors with zero API calls', async () => {
+    const requested: string[] = [];
+    const onRequest = ({ request }: { request: Request }) => {
+      requested.push(new URL(request.url).pathname);
+    };
+    server.events.on('request:start', onRequest);
+
+    try {
+      renderWithProviders(
+        <Routes>
+          <Route path="/" element={<RootEntryRoute />}>
+            <Route index element={<div>Dashboard Index</div>} />
+          </Route>
+        </Routes>,
+        { initialEntries: ['/'] }
+      );
+
+      expect(
+        await screen.findByRole('heading', {
+          level: 1,
+          name: 'Run every pharmacy branch smoothly — online or offline.',
+        })
+      ).toBeDefined();
+      expect(requested).toEqual([]);
+    } finally {
+      server.events.removeListener('request:start', onRequest);
+    }
+  });
+
+  it('routes unauthenticated BranchLocal visitors to /activate-branch, /login, or Wave 1 recovery', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    setMockLocalNodeState({ is_enrolled: false });
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />} />
+        <Route path="/activate-branch" element={<h1>Activate Screen</h1>} />
+        <Route path="/login" element={<h1>Login Screen</h1>} />
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Screen' })
+    ).toBeDefined();
+    cleanup();
+
+    setMockLocalNodeState({ is_enrolled: true });
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />} />
+        <Route path="/activate-branch" element={<h1>Activate Screen</h1>} />
+        <Route path="/login" element={<h1>Login Screen</h1>} />
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Login Screen' })
+    ).toBeDefined();
+    cleanup();
+
+    server.use(
+      http.get('*/api/v1/local-node/status', () => HttpResponse.error())
+    );
+    renderWithProviders(
+      <Routes>
+        <Route path="/" element={<RootEntryRoute />} />
+      </Routes>,
+      { initialEntries: ['/'] }
+    );
+    expect(
+      await screen.findByText('Cannot reach BranchLocal service')
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+    ).toBeDefined();
+  });
+});

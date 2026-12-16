@@ -1,5 +1,6 @@
-import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { matchPath, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../hooks/useAuth';
+import { useDocumentTitle } from '../hooks/useDocumentTitle';
 import { PATHS } from '../routes/paths';
 import { NAV_GROUPS } from './navItems';
 
@@ -17,9 +18,24 @@ const titles = [
 
 export function RouteTitle() {
   const { pathname } = useLocation();
-  const title =
-    titles.find(({ path }) => matchPath(path, pathname))?.label ??
-    '404 Not Found';
+  const { isAuthenticated, isInitializing, initError, activeNode } = useAuth();
+
+  let title: string;
+  if (pathname === PATHS.HOME && !isAuthenticated) {
+    if (initError) {
+      title = 'Session Recovery';
+    } else if (isInitializing) {
+      title = 'Loading';
+    } else {
+      title =
+        activeNode === 'cloud' ? 'Pharmacy Operations' : 'BranchLocal Setup';
+    }
+  } else {
+    title =
+      titles.find(({ path }) => matchPath(path, pathname))?.label ??
+      '404 Not Found';
+  }
+
   useDocumentTitle(title);
   return <Outlet />;
 }

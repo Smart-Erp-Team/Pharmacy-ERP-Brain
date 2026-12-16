@@ -89,3 +89,29 @@ it('provides recovery even when the router cannot mount', () => {
   ).toBe(PATHS.HOME);
   expect(document.body.textContent).not.toContain(detail);
 });
+
+it('recovers via RouteErrorPage errorElement on the root path for public and authenticated crashes', async () => {
+  vi.stubEnv('DEV', false);
+  vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const router = createMemoryRouter(
+    [
+      {
+        element: routes[0]?.element,
+        errorElement: routes[0]?.errorElement,
+        children: [{ path: PATHS.HOME, element: <BrokenPage /> }],
+      },
+    ],
+    { initialEntries: [PATHS.HOME] }
+  );
+  render(<RouterProvider router={router} />);
+  expect(
+    await screen.findByRole('heading', {
+      name: 'This page could not be displayed',
+    })
+  ).toBeDefined();
+  expect(screen.getByRole('button', { name: 'Reload page' })).toBeDefined();
+  expect(
+    screen.getByRole('link', { name: 'Back to overview' }).getAttribute('href')
+  ).toBe(PATHS.HOME);
+  expect(document.body.textContent).not.toContain(detail);
+});

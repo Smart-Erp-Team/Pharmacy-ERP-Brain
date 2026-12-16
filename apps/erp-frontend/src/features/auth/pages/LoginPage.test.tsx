@@ -92,9 +92,12 @@ describe('LoginPage', () => {
 
   it('toggles between Cloud Hub and BranchLocal and shows activation link on BranchLocal', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<LoginPage activateBranchPath="/activate-branch" />, {
-      initialEntries: ['/login'],
-    });
+    renderWithProviders(
+      <LoginPage activateBranchPath="/activate-branch" homePath="/" />,
+      {
+        initialEntries: ['/login'],
+      }
+    );
 
     const cloudButton = screen.getByRole('button', { name: 'Cloud Hub' });
     const localButton = screen.getByRole('button', { name: 'BranchLocal' });
@@ -102,14 +105,24 @@ describe('LoginPage', () => {
     expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
     expect(localButton.getAttribute('aria-pressed')).toBe('false');
     expect(
+      screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')
+    ).toBe('/');
+    expect(
       screen.queryByRole('link', { name: 'Activate branch device' })
     ).toBeNull();
+    expect(
+      screen.getByText(
+        'Forgot your password? Contact your pharmacy administrator to reset your account.'
+      )
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: /forgot password/i })).toBeNull();
 
     await user.click(localButton);
 
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
     expect(cloudButton.getAttribute('aria-pressed')).toBe('false');
     expect(localButton.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('link', { name: 'Back to home' })).toBeNull();
     const activateLink = screen.getByRole('link', {
       name: 'Activate branch device',
     });
@@ -119,8 +132,43 @@ describe('LoginPage', () => {
     expect(useAuthStore.getState().activeNode).toBe('cloud');
     expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
     expect(
+      screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')
+    ).toBe('/');
+    expect(
       screen.queryByRole('link', { name: 'Activate branch device' })
     ).toBeNull();
+  });
+
+  it('preserves query parameters and hash in state.from after sign in', async () => {
+    renderWithProviders(
+      <Routes>
+        <Route path="/login" element={<LoginPage homePath="/" />} />
+        <Route
+          path="/inventory"
+          element={
+            <div data-testid="inventory-target">Inventory Deep Link</div>
+          }
+        />
+      </Routes>,
+      {
+        initialEntries: [
+          {
+            pathname: '/login',
+            state: {
+              from: {
+                pathname: '/inventory',
+                search: '?stock_status=LOW_STOCK',
+                hash: '#alerts',
+              },
+            },
+          },
+        ],
+      }
+    );
+
+    await signIn();
+
+    expect(await screen.findByTestId('inventory-target')).toBeDefined();
   });
 });
 

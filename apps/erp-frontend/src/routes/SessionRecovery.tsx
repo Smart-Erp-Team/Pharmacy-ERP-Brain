@@ -3,7 +3,15 @@ import { Button } from '../components/ui/Button';
 import { Card, CardHeader } from '../components/ui/Card';
 import { useAuthStore } from '../stores/authStore';
 
-export function SessionRecovery({ initError }: { initError: string }) {
+export interface SessionRecoveryProps {
+  initError: string;
+  onSignInAgain?: () => void;
+}
+
+export function SessionRecovery({
+  initError,
+  onSignInAgain,
+}: SessionRecoveryProps) {
   const supportRef = useAuthStore((state) => state.initSupportRef);
   const initialize = useAuthStore((state) => state.initialize);
   const resetSession = useAuthStore((state) => state.resetSession);
@@ -26,7 +34,13 @@ export function SessionRecovery({ initError }: { initError: string }) {
             {initError}
           </Alert>
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button variant="secondary" onClick={() => resetSession()}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                resetSession();
+                onSignInAgain?.();
+              }}
+            >
               Sign in again
             </Button>
             <Button

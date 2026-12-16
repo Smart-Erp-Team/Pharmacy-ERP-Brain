@@ -144,7 +144,7 @@ const renderRouter = (path: string) => {
       <RouterProvider router={memoryRouter} />
     </QueryClientProvider>
   );
-  return { ...view, queryClient };
+  return { ...view, queryClient, memoryRouter };
 };
 
 const getTopbar = (): HTMLElement => {
@@ -155,7 +155,29 @@ const getTopbar = (): HTMLElement => {
   return topbar;
 };
 
-beforeAll(() => server.listen());
+beforeAll(async () => {
+  server.listen();
+  await Promise.all([
+    import('../layouts/AppShell'),
+    import('../features/landing/pages/LandingPage'),
+    import('../features/auth/pages/LoginPage'),
+    import('../features/auth/pages/ChangePasswordPage'),
+    import('../features/dashboard/pages/DashboardPage'),
+    import('../features/branches/pages/BranchesPage'),
+    import('../features/branches/pages/ActivateBranchPage'),
+    import('../features/branches/pages/BranchEnrollmentPage'),
+    import('../features/employees/pages/EmployeesPage'),
+    import('../features/users/pages/UsersPage'),
+    import('../features/products/pages/ProductsPage'),
+    import('../features/inventory/pages/InventoryPage'),
+    import('../features/sales/pages/SalesOrdersPage'),
+    import('../features/sales/pages/SalesOrderDetailPage'),
+    import('../features/sales/pages/SalesInvoicesPage'),
+    import('../features/sales/pages/SalesInvoiceDetailPage'),
+    import('../features/sales/pages/SalesReturnsPage'),
+    import('../features/sales/pages/SalesReturnDetailPage'),
+  ]);
+}, 30_000);
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
@@ -254,7 +276,7 @@ describe('Application router', () => {
     await expectDrafts('1');
   });
 
-  it('opens an organization screen for an Admin on Cloud and renders shell context', () => {
+  it('opens an organization screen for an Admin on Cloud and renders shell context', async () => {
     useAuthStore.setState({
       currentUser: buildUser({ runtime_mode: 'Cloud' }),
       organizationCode: 'MEDCARE',
@@ -264,13 +286,15 @@ describe('Application router', () => {
 
     renderRouter('/branches');
 
-    expect(screen.getByRole('heading', { name: 'Branches' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Branches' })
+    ).toBeDefined();
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
     expect(screen.getByText('MEDCARE')).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
   });
 
-  it('opens employees and user accounts for an Admin on the Cloud runtime', () => {
+  it('opens employees and user accounts for an Admin on the Cloud runtime', async () => {
     useAuthStore.setState({
       currentUser: buildUser({ runtime_mode: 'Cloud' }),
       organizationCode: 'MEDCARE',
@@ -279,16 +303,18 @@ describe('Application router', () => {
     });
 
     renderRouter('/employees');
-    expect(screen.getByRole('heading', { name: 'Employees' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Employees' })
+    ).toBeDefined();
 
     cleanup();
     renderRouter('/users');
     expect(
-      screen.getByRole('heading', { name: 'User Accounts' })
+      await screen.findByRole('heading', { name: 'User Accounts' })
     ).toBeDefined();
   });
 
-  it('opens /branches for Pharmacist and Cashier on both Cloud and BranchLocal while blocking /employees and /users with 403', () => {
+  it('opens /branches for Pharmacist and Cashier on both Cloud and BranchLocal while blocking /employees and /users with 403', async () => {
     for (const role of ['Pharmacist', 'Cashier'] as const) {
       for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
         useAuthStore.setState({
@@ -315,19 +341,23 @@ describe('Application router', () => {
         });
 
         renderRouter('/branches');
-        expect(screen.getByRole('heading', { name: 'Branches' })).toBeDefined();
+        expect(
+          await screen.findByRole('heading', { name: 'Branches' })
+        ).toBeDefined();
         cleanup();
 
         for (const adminOnlyPath of ['/employees', '/users']) {
           renderRouter(adminOnlyPath);
-          expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+          expect(
+            await screen.findByTestId('role-gate-forbidden')
+          ).toBeDefined();
           cleanup();
         }
       }
     }
   });
 
-  it('opens /branches, /employees, and /users in read-only mode for an Admin on BranchLocal', () => {
+  it('opens /branches, /employees, and /users in read-only mode for an Admin on BranchLocal', async () => {
     useAuthStore.setState({
       currentUser: buildUser({
         runtime_mode: 'BranchLocal',
@@ -341,7 +371,9 @@ describe('Application router', () => {
     });
 
     renderRouter('/branches');
-    expect(screen.getByRole('heading', { name: 'Branches' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Branches' })
+    ).toBeDefined();
     expect(
       screen.getByText(
         'Branch changes and enrollment tokens require the Cloud deployment.'
@@ -350,7 +382,9 @@ describe('Application router', () => {
     cleanup();
 
     renderRouter('/employees');
-    expect(screen.getByRole('heading', { name: 'Employees' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Employees' })
+    ).toBeDefined();
     expect(
       screen.getByText('Employee changes require the Cloud deployment.')
     ).toBeDefined();
@@ -358,14 +392,14 @@ describe('Application router', () => {
 
     renderRouter('/users');
     expect(
-      screen.getByRole('heading', { name: 'User Accounts' })
+      await screen.findByRole('heading', { name: 'User Accounts' })
     ).toBeDefined();
     expect(
       screen.getByText('User account changes require the Cloud deployment.')
     ).toBeDefined();
   });
 
-  it('allows /branches for Admin on Cloud without user:admin while gating /employees and /users on user:admin', () => {
+  it('allows /branches for Admin on Cloud without user:admin while gating /employees and /users on user:admin', async () => {
     useAuthStore.setState({
       currentUser: buildUser({
         role: 'Admin',
@@ -378,12 +412,14 @@ describe('Application router', () => {
     });
 
     renderRouter('/branches');
-    expect(screen.getByRole('heading', { name: 'Branches' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Branches' })
+    ).toBeDefined();
     cleanup();
 
     for (const path of ['/employees', '/users']) {
       renderRouter(path);
-      expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+      expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
       expect(
         screen.getByText('Required permissions: user:admin')
       ).toBeDefined();
@@ -391,7 +427,7 @@ describe('Application router', () => {
     }
   });
 
-  it('shows the 403 screen when inventory:read scope is missing on /inventory or /products', () => {
+  it('shows the 403 screen when inventory:read scope is missing on /inventory or /products', async () => {
     useAuthStore.setState({
       currentUser: buildUser({
         username: 'cashier@medcare.test',
@@ -409,7 +445,7 @@ describe('Application router', () => {
 
     for (const path of ['/inventory', '/products']) {
       renderRouter(path);
-      expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+      expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
       expect(
         screen.getByText('Required permissions: inventory:read')
       ).toBeDefined();
@@ -417,7 +453,7 @@ describe('Application router', () => {
     }
   });
 
-  it('opens /products when inventory:read scope is present for any role on either runtime', () => {
+  it('opens /products when inventory:read scope is present for any role on either runtime', async () => {
     useAuthStore.setState({
       currentUser: buildUser({
         username: 'cashier@medcare.test',
@@ -435,12 +471,14 @@ describe('Application router', () => {
 
     renderRouter('/products');
 
-    expect(screen.getByRole('heading', { name: 'Products' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Products' })
+    ).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
     expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
 
-  it('opens the inventory screen for every role on both runtimes', () => {
+  it('opens the inventory screen for every role on both runtimes', async () => {
     useAuthStore.setState({
       currentUser: buildUser({
         username: 'cashier@medcare.test',
@@ -458,24 +496,26 @@ describe('Application router', () => {
 
     renderRouter('/inventory');
 
-    expect(screen.getByRole('heading', { name: 'Inventory' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Inventory' })
+    ).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
     expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
 
-  it('opens /branch-enrollment publicly without authentication', () => {
+  it('opens /branch-enrollment publicly without authentication', async () => {
     renderRouter('/branch-enrollment');
 
     expect(
-      screen.getByRole('heading', { name: 'Branch Enrollment' })
+      await screen.findByRole('heading', { name: 'Branch Enrollment' })
     ).toBeDefined();
   });
 
-  it('opens /activate-branch publicly without authentication', () => {
+  it('opens /activate-branch publicly without authentication', async () => {
     renderRouter(PATHS.ACTIVATE_BRANCH);
 
     expect(
-      screen.getByRole('heading', { name: 'Activate Branch Terminal' })
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
     ).toBeDefined();
   });
 
@@ -500,7 +540,7 @@ describe('Application router', () => {
     ).toBeDefined();
   });
 
-  it('shows the 404 screen for an unknown route', () => {
+  it('shows the 404 screen for an unknown route', async () => {
     useAuthStore.setState({
       currentUser: buildUser(),
       organizationCode: 'MEDCARE',
@@ -510,13 +550,14 @@ describe('Application router', () => {
 
     renderRouter('/does-not-exist');
 
-    expect(screen.getByTestId('not-found')).toBeDefined();
+    expect(await screen.findByTestId('not-found')).toBeDefined();
     expect(
       screen.getByRole('heading', { name: '404 Not Found' })
     ).toBeDefined();
   });
 
-  it('sends an unauthenticated visitor to the login screen', () => {
+  it('sends an unauthenticated visitor on a protected route to login with state.from and returns after sign in', async () => {
+    const user = userEvent.setup();
     useAuthStore.setState({
       currentUser: null,
       organizationCode: null,
@@ -525,9 +566,185 @@ describe('Application router', () => {
       isInitializing: false,
     });
 
-    renderRouter('/inventory');
+    const { memoryRouter } = renderRouter(
+      '/inventory?stock_status=LOW_STOCK#alerts'
+    );
 
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeDefined();
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in' })
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('heading', {
+        name: 'Run every pharmacy branch smoothly — online or offline.',
+      })
+    ).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')
+    ).toBe('/');
+
+    await user.type(screen.getByLabelText('Organization code'), 'MEDCARE');
+    await user.type(screen.getByLabelText('Username'), 'admin@medcare.test');
+    await user.type(screen.getByLabelText('Password'), 'password123');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Inventory' })
+    ).toBeDefined();
+    expect(memoryRouter.state.location.pathname).toBe('/inventory');
+    expect(memoryRouter.state.location.search).toBe('?stock_status=LOW_STOCK');
+    expect(memoryRouter.state.location.hash).toBe('#alerts');
+  });
+
+  it('renders public LandingPage at / on Cloud without authenticated or local-node requests', async () => {
+    const requestedPaths: string[] = [];
+    const observe = ({ request }: { request: Request }) => {
+      requestedPaths.push(new URL(request.url).pathname);
+    };
+    server.events.on('request:start', observe);
+    onTestFinished(() =>
+      server.events.removeListener('request:start', observe)
+    );
+
+    renderRouter(PATHS.HOME);
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: 'Run every pharmacy branch smoothly — online or offline.',
+      })
+    ).toBeDefined();
+    expect(document.title).toBe('Pharmacy Operations · ForgeERP');
+    expect(
+      screen.queryByRole('navigation', { name: 'Workspace navigation' })
+    ).toBeNull();
+    expect(requestedPaths).toEqual([]);
+  });
+
+  it('switches from LandingPage to BranchLocal /activate-branch cleanly even when BranchLocal is already enrolled', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: true });
+
+    renderRouter(PATHS.HOME);
+
+    const activateButton = await screen.findByRole('button', {
+      name: 'Activate Terminal',
+    });
+    await user.click(activateButton);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
+    ).toBeDefined();
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+  });
+
+  it('switches from LandingPage to /activate-branch without mounting Dashboard when BranchLocal already has a stored session', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: true });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    await loginMockSalesUser('cashier');
+    tokenStorage.setActiveNode('cloud');
+    syncApiClientBaseUrl('cloud');
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: null,
+      organizationCode: null,
+      activeBranchId: null,
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    const requestedPaths: string[] = [];
+    const observe = ({ request }: { request: Request }) => {
+      requestedPaths.push(new URL(request.url).pathname);
+    };
+    server.events.on('request:start', observe);
+    onTestFinished(() =>
+      server.events.removeListener('request:start', observe)
+    );
+
+    renderRouter(PATHS.HOME);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Activate Terminal' })
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
+    ).toBeDefined();
+    expect(requestedPaths).not.toContain('/api/v1/dashboard/overview');
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('bypasses LandingPage at / on BranchLocal for unenrolled, enrolled, and unreachable terminals', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: null,
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    // Unenrolled -> /activate-branch
+    setMockLocalNodeState({ is_enrolled: false });
+    renderRouter(PATHS.HOME);
+    expect(
+      await screen.findByRole('heading', { name: 'Activate Branch Terminal' })
+    ).toBeDefined();
+    expect(
+      screen.queryByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
+    ).toBeNull();
+    cleanup();
+
+    // Enrolled -> /login (without Back to home link)
+    setMockLocalNodeState({ is_enrolled: true });
+    renderRouter(PATHS.HOME);
+    expect(
+      await screen.findByRole('heading', { name: 'Sign in' })
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Back to home' })).toBeNull();
+    expect(
+      screen.queryByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
+    ).toBeNull();
+    cleanup();
+
+    // Unreachable -> Wave 1 recovery screen
+    server.use(
+      http.get('*/api/v1/local-node/status', () => HttpResponse.error())
+    );
+    renderRouter(PATHS.HOME);
+    expect(
+      await screen.findByText('Cannot reach BranchLocal service')
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+    ).toBeDefined();
+  });
+
+  it('renders authenticated DashboardPage inside AppShell at / with Overview document title', async () => {
+    useAuthStore.setState({
+      currentUser: buildUser({ runtime_mode: 'Cloud' }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderRouter(PATHS.HOME);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Overview' })
+    ).toBeDefined();
+    expect(document.title).toBe('Overview · ForgeERP');
+    expect(
+      screen.queryByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
+    ).toBeNull();
   });
 
   it('renders StageGate unavailable screen (not 403) on direct Stage 2 routes when server reports stage 1 or capabilities fail', async () => {

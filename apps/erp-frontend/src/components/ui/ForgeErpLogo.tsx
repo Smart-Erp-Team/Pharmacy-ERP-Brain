@@ -2,12 +2,14 @@ interface ForgeErpLogoProps {
   compact?: boolean;
   size?: 32 | 40;
   inverse?: boolean;
+  subtitle?: string;
 }
 
 export function ForgeErpLogo({
   compact = false,
   size = 32,
   inverse = false,
+  subtitle = 'Pharmacy Suite',
 }: ForgeErpLogoProps) {
   const dimension = compact ? 32 : size;
   return (
@@ -36,7 +38,7 @@ export function ForgeErpLogo({
                 : 'text-caption text-text-secondary'
             }
           >
-            Pharmacy Suite
+            {subtitle}
           </span>
         </div>
       )}

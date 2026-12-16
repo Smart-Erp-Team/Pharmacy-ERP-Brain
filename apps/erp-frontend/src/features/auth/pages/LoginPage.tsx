@@ -1,14 +1,18 @@
+import { ArrowLeft } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '../../../hooks/useAuth';
+import { resolveRedirectPath } from '../../../routes/paths';
 import { LoginForm } from '../components/LoginForm';
 import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
-import { resolveRedirectPath } from '../../../routes/paths';
 
 export interface LoginPageProps {
   activateBranchPath?: string;
+  homePath?: string;
 }
 
-export function LoginPage({ activateBranchPath }: LoginPageProps) {
+export function LoginPage({ activateBranchPath, homePath }: LoginPageProps) {
+  const { activeNode } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -32,7 +36,19 @@ export function LoginPage({ activateBranchPath }: LoginPageProps) {
           <LoginNodeSwitcher activateBranchPath={activateBranchPath} />
           <LoginForm onSuccess={handleSuccess} />
         </div>
-        <p className="text-caption text-text-muted mt-4 text-center">
+        {activeNode === 'cloud' && homePath ? (
+          <div className="mt-4 text-center">
+            <Link
+              to={homePath}
+              onMouseDown={(event) => event.preventDefault()}
+              className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              Back to home
+            </Link>
+          </div>
+        ) : null}
+        <p className="text-caption text-text-muted mt-3 text-center">
           ForgeERP · Secure session access
         </p>
       </div>

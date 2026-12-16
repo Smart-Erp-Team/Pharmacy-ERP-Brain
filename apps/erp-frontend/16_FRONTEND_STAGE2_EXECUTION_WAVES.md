@@ -1146,13 +1146,13 @@ Standardize every mutation on the rule already followed by `sales` modals (`Canc
 | زائر BranchLocal | فحص الحالة ثم Activation لغير المفعّل أو Login للمفعّل |
 | زائر Cloud | Landing Page عامة |
 
-- [ ] نظّم واجهة الصفحة تحت `src/features/landing/*` واعزل قرار الدخول عند `/` عن حماية بقية المسارات. حافظ على `state.from` عند فتح `/inventory` أو رابط داخلي محمي ثم العودة إليه بعد الدخول. اعرض رابط العودة للرئيسية من Login على Cloud فقط.
-- [ ] استخدم الهوية والمكوّنات المشتركة من Wave 5 والتنقل من Wave 7 لتقديم شريط تنقل ومقدمة وست بطاقات قدرات وشرح Cloud وBranchLocal والمزامنة ونافذة تعريف بالانضمام وتذييل. اجعل الصفحة العامة متجاوبة مع الهاتف واللوحي والكمبيوتر، وميّز قدرات AI المخططة عن المتاحة فعليًا.
-- [ ] اربط تسجيل الدخول وتفعيل الجهاز بالمسارات الحالية، وانتظر تبديل العقدة قبل التوجيه. لا تُنشئ تسجيل مؤسسة عامًا أو استعادة كلمة سر بالبريد. `POST /organizations` محمي بـ `PlatformProvisioner`. لا تضع بيانات اعتماده في الواجهة أو `VITE_*`.
-- [ ] تجنب تحميل مكتبات ثقيلة للزائر. لا تطلب `auth/me` أو Dashboard أو الفروع أو حالة الجهاز لمجرد فتح الرئيسية العامة على Cloud بلا جلسة.
+- [x] نظّم واجهة الصفحة تحت `src/features/landing/*` واعزل قرار الدخول عند `/` عن حماية بقية المسارات. حافظ على `state.from` عند فتح `/inventory` أو رابط داخلي محمي ثم العودة إليه بعد الدخول. اعرض رابط العودة للرئيسية من Login على Cloud فقط.
+- [x] استخدم الهوية والمكوّنات المشتركة من Wave 5 والتنقل من Wave 7 لتقديم شريط تنقل ومقدمة وست بطاقات قدرات وشرح Cloud وBranchLocal والمزامنة ونافذة تعريف بالانضمام وتذييل. اجعل الصفحة العامة متجاوبة مع الهاتف واللوحي والكمبيوتر، وميّز قدرات AI المخططة عن المتاحة فعليًا.
+- [x] اربط تسجيل الدخول وتفعيل الجهاز بالمسارات الحالية، وانتظر تبديل العقدة قبل التوجيه. لا تُنشئ تسجيل مؤسسة عامًا أو استعادة كلمة سر بالبريد. `POST /organizations` محمي بـ `PlatformProvisioner`. لا تضع بيانات اعتماده في الواجهة أو `VITE_*`.
+- [x] تجنب تحميل مكتبات ثقيلة للزائر. لا تطلب `auth/me` أو Dashboard أو الفروع أو حالة الجهاز لمجرد فتح الرئيسية العامة على Cloud بلا جلسة.
 
-- [ ] طبّق حالات `RootEntryRoute.tsx` داخل بنية التوجيه الحالية مع `homePath` و`loginPath` و`activateBranchPath`. حافظ على الحماية والعودة للمسار المطلوب. اربط `Back to home` بصفحة الدخول على Cloud فقط.
-- [ ] طبّق الأقسام الستة بأسمائها ونصوصها وتخطيطها في 11.3، وتحقق من عمل روابط الأقسام والأزرار. تجنّب الأرقام الوهمية أو عرض قدرات مخطط لها على أنها متاحة. استخدم نفس الشعار والهوية في الصفحة وLogin وSidebar.
+- [x] طبّق حالات `RootEntryRoute.tsx` داخل بنية التوجيه الحالية مع `homePath` و`loginPath` و`activateBranchPath`. حافظ على الحماية والعودة للمسار المطلوب. اربط `Back to home` بصفحة الدخول على Cloud فقط.
+- [x] طبّق الأقسام الستة بأسمائها ونصوصها وتخطيطها في 11.3، وتحقق من عمل روابط الأقسام والأزرار. تجنّب الأرقام الوهمية أو عرض قدرات مخطط لها على أنها متاحة. استخدم نفس الشعار والهوية في الصفحة وLogin وSidebar.
 
 <details>
 <summary>تفاصيل التنفيذ 10.1 — حدود الحسابات وشجرة المسارات ومسؤوليات ملفات الصفحة (§§11.1–11.2)</summary>
@@ -1275,9 +1275,9 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 
 **قبل إغلاق Wave 10**
 
-- [ ] سجّل نتيجة `LandingPage.test.tsx` و`routingGuards.test.tsx` و`appRouter.test.tsx`، وعدد طلبات الزائر العام، ونتيجة الدخول عبر رابط محمي.
-- [ ] تحقّق من أن صفحة الفرع المتعذر الوصول إليه تحتفظ بخيارات التعافي الخاصة بـ Wave 1. تأكد من عمل `AppErrorBoundary` و`errorElement` مع مسار الجذر العام والمحمِي، ومن عدم ظهور صفحة التسويق لجهاز الفرع.
-- [ ] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
+- [x] سجّل نتيجة `LandingPage.test.tsx` و`routingGuards.test.tsx` و`appRouter.test.tsx`، وعدد طلبات الزائر العام، ونتيجة الدخول عبر رابط محمي.
+- [x] تحقّق من أن صفحة الفرع المتعذر الوصول إليه تحتفظ بخيارات التعافي الخاصة بـ Wave 1. تأكد من عمل `AppErrorBoundary` و`errorElement` مع مسار الجذر العام والمحمِي، ومن عدم ظهور صفحة التسويق لجهاز الفرع.
+- [x] شغّل `npm run build` و`npm run lint` و`npm run test`. سجّل نتائج الثلاثة وأي اختبار تعذّر تشغيله في سجل التسليم.
 
 ---
 
@@ -3007,6 +3007,76 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 
 **G. القرار** — APPROVED WITH LIMITATIONS. اكتملت بنود Wave 9 الستة محليًا مع القيود الموضحة أعلاه.
 
+#### تنفيذ Wave 10 — 16 ديسمبر 2026
+
+- **النطاق والخط الأساسي** — بدأت من `584b347` (Wave 9) على الفرع `stage3/omar_mashhour` بشجرة عمل نظيفة وبلا فرق في `contracts/` أو `apps/erp-backend/` مقارنة بـ `1db9d72`. راجعت ملف 15 §§11.1–11.4 وملف 16 Wave 10 كاملة بما فيها التفاصيل المطوية 10.1–10.3 وشروط الإغلاق، والعقود المحلية (`contracts/FRONTEND.md` و`openapi.erp.yaml` و`apps/erp-backend/contracts/openapi.v1.json`) ومتحكمات الباك إند (`OrganizationsController.cs` و`AuthController.cs` و`LocalNodeController.cs` و`BranchService.cs`).
+- **التوجيه الذكي وحدود الدخول (10.1)** — أضفت `RootEntryRoute.tsx` لتطبيق الحالات الخمس عند `/` باستخدام `useAuthStore` و`LocalNodeBootGuard` و`SessionRecovery` و`SessionLoading` المشترك دون إنشاء متجر جلسة أو مسار مصادقة موازٍ، مع الاحتفاظ بحالة انتقال `isActivatingBranch` لمنع سباق التوجيه عند التبديل إلى `branchLocal`. فصلت `/` عن `ProtectedRoute` في `router.tsx` مع إبقاء كل مسارات العمل المحمية (`/products` و`/inventory` و`/sales-*` و`/branches` و`/employees` و`/users` و`/change-password` و`/forbidden` و`*`) محمية وتحفظ `state.from` (`pathname` + `search` + `hash`). مرّرت `homePath` و`loginPath` و`activateBranchPath` من `router.tsx` التزامًا باتجاه الاستيراد في `STRUCTURE.md` §5. أضفت رابط `Back to home` في `LoginPage.tsx` لـ Cloud فقط ونص تواصل المسؤول الخافت في `LoginForm.tsx` دون أي مسار تسجيل مؤسسة عام أو Forgot Password.
+- **واجهة الصفحة العامة والمكوّنات (10.2)** — أنشأت وحدة `src/features/landing/` (`LandingPage` و`LandingNavbar` و`LandingHeroSection` و`LandingArchitecturePreviewCard` و`LandingCapabilitiesSection` و`LandingArchitectureSection` و`LandingOnboardingModal` و`LandingFooter`) باستخدام `ForgeErpLogo` (مع `subtitle` اختياري) ورموز `src/styles/main.css` ومكوّنات `Button` و`Badge` و`Card` و`Modal` و`Alert` وأيقونات `lucide-react`، بتخطيط متجاوب مستقل عن `min-w-[1180px]` لبيئة العمل. تطابق النصوص والبطاقات الست وخطوات Dual-Runtime العقود الفعلية (بما في ذلك صلاحية رمز التفعيل 15 دقيقة المؤكدة في `BranchService.cs:272`) وتفصل بوضوح بين القدرات المتاحة فعليًا وقدرات AI المخططة (`Canonical Live · AI Planned`) دون أي أرقام مبيعات أو عملاء وهمية.
+- **الأداء وتقسيم الحزمة (10.3)** — نقلت تعريفات `React.lazy` لـ `AppShell` و`LandingPage` و`LoginPage` و15 صفحة عمل إلى `src/routes/lazyPages.ts`، فانخفضت حزمة الدخول الرئيسية في `npm run build` من `1362.43 kB` (`412.58 kB` gzip) إلى `355.62 kB` (`112.20 kB` gzip) واختفى تحذير Vite لحجم الحزمة فوق 500 kB بالكامل، بينما بلغ حجم حزمة `LandingPage` `24.66 kB` (`8.02 kB` gzip) دون تحميل `AppShell` أو صفحات العمل أو `recharts` للزائر العام، ومع صفر طلبات شبكة إلى `/auth/me` أو `/dashboard/overview` أو `/branches` أو `/local-node/status`.
+
+#### مراجعة Wave 10 المستقلة — 16 ديسمبر 2026
+
+**A. ملخص المراجعة**
+
+قارنت الحالة النهائية بـ `584b347` (Wave 9) وقرأت جميع الملفات الـ13 المنشأة حديثًا وجميع فروق الملفات المعدّلة مقارنة بمتطلبات Wave 10 الستة وشروط الإغلاق الثلاثة وتفاصيل 10.1–10.3 وملف 15 §§11.1–11.4. اكتُشفت 8 مشكلات متمايزة خلال التنفيذ والمراجعة المستقلة (3 High و5 Medium، وصفر Critical) وأُصلحت جميعها وأُعيد التحقق منها. النتيجة 9/9 بنود ومربعات إغلاق مكتملة محليًا، وصفر مشكلات قابلة للإصلاح متبقية ضمن نطاق Wave 10.
+
+**B. مطابقة البنود وتفاصيلها**
+
+| المتطلب | الحالة قبل التنفيذ | التنفيذ والإصلاح | الحالة النهائية | دليل التحقق |
+| --- | --- | --- | --- | --- |
+| 1 · تنظيم `features/landing/*` وعزل `/` و`state.from` و`Back to home` | Missing | إنشاء وحدة `landing` وتمرير المسارات كـ props وحماية الروابط العميقة وإضافة `Back to home` لـ Cloud فقط مع منع إزاحة التركيز | Fully Implemented | `routingGuards.test.tsx` (22/22) و`appRouter.test.tsx` (36/36) و`LoginPage.test.tsx` (10/10) و`public-landing-auth.spec.ts` |
+| 2 · الأقسام الستة والهوية المشتركة والتجاوب وتمييز AI المخطط | Missing | إعادة استخدام `ForgeErpLogo` ورموز Wave 5 و`Button`/`Badge`/`Card`/`Modal`/`Alert` وبناء الأقسام الستة متجاوبة دون أرقام وهمية | Fully Implemented | `LandingPage.test.tsx` (6/6) وفحص Chromium البصري على 375/768/1280/1440px دون تجاوز أفقي |
+| 3 · ربط الدخول وتفعيل الجهاز وحدود الحسابات (`PlatformProvisioner` / Forgot Password) | Missing | ربط `useAuth().switchNode('branchLocal')` مع منع التكرار والتداخل، ونافذة `LandingOnboardingModal` صريحة دون أي تسجيل عام أو Forgot Password أو أسرار `VITE_*` | Fully Implemented | `LandingPage.test.tsx` و`appRouter.test.tsx` و`LoginForm.test.tsx` ومراجعة `OrganizationsController.cs` و`AuthController.cs` |
+| 4 · الأداء وعدم تحميل مكتبات ثقيلة وصفر طلبات محظورة للزائر العام | Missing | تقسيم الصفحات عبر `lazyPages.ts` وتحقيق `0` طلبات إلى `/auth/me` و`/dashboard/overview` و`/branches` و`/local-node/status` على Cloud `/` | Fully Implemented | `npm run build` (`355.62 kB` رئيسية و`24.66 kB` لـ `LandingPage` بلا `recharts`) ورصد شبكة Chromium على `vite preview` |
+| 5 · `RootEntryRoute.tsx` بالحالات الخمس وعناوين المسارات و`SessionRecovery` | Missing | تطبيق الحالات الخمس واستخراج `SessionLoading` وتحديث `SessionRecovery` (`onSignInAgain`) و`RouteTitle` (عبر `useAuth().initError`) | Fully Implemented | `routingGuards.test.tsx` و`appRouter.test.tsx` و`errorRecovery.test.tsx` (8/8) |
+| 6 · مطابقة نصوص وتخطيط 11.3 وروابط الأقسام (`#capabilities` / `#offline-pos` / `#ai-readiness`) | Missing | تنفيذ النصوص الدقيقة والبطاقات الست وخطوات Dual-Runtime وربط كل المراسي والأزرار وتأكيد إغلاق Modal وقائمة الجوال بـ Escape واستعادة التركيز | Fully Implemented | `LandingPage.test.tsx` و`public-landing-auth.spec.ts` (3/3) ولقطات الشاشة الخمس من نسخة الإنتاج |
+| 7 · إغلاق 1: تسجيل نتائج الاختبارات وطلبات الزائر والرابط المحمي | Missing | تسجيل نتائج Vitest المستهدفة والكاملة وE2E وتدقيق 0 طلبات محظورة وحفظ `/inventory?stock_status=LOW_STOCK#alerts` عبر الدخول | Fully Implemented | `LandingPage` 6/6، `routingGuards` 22/22، `appRouter` 36/36، و`public-landing-auth.spec.ts` 3/3 |
+| 8 · إغلاق 2: تعافي BranchLocal المتعذر الوصول إليه و`AppErrorBoundary`/`errorElement` | Already Implemented and Verified (ممتد لـ `/`) | التحقق من بقاء خيارات تعافي Wave 1 على BranchLocal `/` وعدم ظهور LandingPage، وإضافة اختبار `RouteErrorPage` على `PATHS.HOME` | Fully Implemented | `appRouter.test.tsx` و`errorRecovery.test.tsx` و`public-landing-auth.spec.ts` |
+| 9 · إغلاق 3: `build` و`lint` و`test` وسجل التسليم | Missing | تشغيل جميع أوامر البناء والفحص والاختبار والـ E2E وPrettier و`git diff --check` بعد آخر إصلاح وتوثيق النتائج والقيود | Fully Implemented | النتائج المفصلة في الجدول E أدناه |
+
+**C. مراجعة الملفات**
+
+شملت التغييرات 15 ملفًا معدّلًا (بما فيها هذا الملف) و13 ملفًا جديدًا، جميعها داخل `apps/erp-frontend/` فقط، بلا أي تعديل على الباك إند أو العقود أو الملفات المولّدة أو `MEMORY.md` أو `PROGRESS-OMAR.md`.
+
+- **ملفات جديدة (13):** `src/routes/SessionLoading.tsx` (شاشة انتظار جلسة مشتركة)، `src/routes/RootEntryRoute.tsx` (توجيه الجذر الذكي ذو الحالات الخمس)، `src/routes/lazyPages.ts` (تحميل كسول مركزي لصفحات العمل والصفحة العامة)، `src/features/landing/pages/LandingPage.tsx` (منسّق الصفحة وتبديل العقدة الآمن)، `src/features/landing/components/LandingNavbar.tsx`، `LandingHeroSection.tsx`، `LandingArchitecturePreviewCard.tsx` (مُستخرج في المراجعة لالتزام حد السطور)، `LandingCapabilitiesSection.tsx`، `LandingArchitectureSection.tsx`، `LandingOnboardingModal.tsx`، `LandingFooter.tsx`، `src/features/landing/pages/LandingPage.test.tsx`، `tests/e2e/public-landing-auth.spec.ts`.
+- **ملفات معدّلة (15):** `src/components/ui/ForgeErpLogo.tsx`، `src/hooks/useAuth.ts`، `src/layouts/RouteTitle.tsx`، `src/routes/ProtectedRoute.tsx`، `src/routes/SessionRecovery.tsx`، `src/routes/index.ts`، `src/routes/router.tsx`، `src/features/auth/pages/LoginPage.tsx`، `src/features/auth/components/LoginForm.tsx`، `src/features/auth/pages/LoginPage.test.tsx`، `src/test/routingGuards.test.tsx`، `src/test/appRouter.test.tsx`، `src/test/errorRecovery.test.tsx`، `tests/e2e/stage2-rbac-runtime.spec.ts`، و`16_FRONTEND_STAGE2_EXECUTION_WAVES.md`.
+
+**D. المشكلات المكتشفة والمُصلحة**
+
+| رقم | الأولوية | السبب والأثر المثبت | الإصلاح والدليل |
+| --- | --- | --- | --- |
+| 1 | High | في Chromium على `/login`، الضغط بالماوس على `Back to home` كان يزيل التركيز عن حقل `Organization code` (ذي `autoFocus` وتحقق `onTouched`) فيحقن رسالة خطأ تزيح البطاقة للأسفل قبل `mouseup` فيفشل النقر | إضافة `onMouseDown={(event) => event.preventDefault()}` على رابط `Back to home` في `LoginPage.tsx` مع الحفاظ على تنقل لوحة المفاتيح. نجح `public-landing-auth.spec.ts` 3/3 |
+| 2 | High | كان `RouteTitle` يعرض `Pharmacy Operations · ForgeERP` على Cloud `/` أثناء `isInitializing` أو `initError`، ويعرض `Overview · ForgeERP` على `branchLocal` `/` غير المصادق (بما في ذلك شاشة التعافي) | إتاحة `initError` للقراءة عبر `useAuth()` وتحديث `RouteTitle.tsx` لاختيار العنوان الدقيق لكل حالة مع الحفاظ على اتجاه `layouts → hooks` |
+| 3 | High | النقر على `Sign in` أو `Get Started` أو زر القائمة أثناء تبديل عقدة `switchNode('branchLocal')` غير المتزامن قد يسبب تنقلًا متداخلًا أو فتح نافذة أثناء التوجيه | تعطيل الإجراءات المنافسة وإغلاق النافذة (`closeDisabled={isActivatingTerminal}`) طوال فترة الانتقال مع `isActivatingBranch` في `RootEntryRoute`. مثبَت في `LandingPage.test.tsx` و`appRouter.test.tsx` |
+| 4 | Medium | إعلان مكوّنات `React.lazy` داخل `router.tsx` أثار 17 خطأ ESLint (`react-refresh/only-export-components`) | فصل تعريفات التحميل الكسول في `src/routes/lazyPages.ts`. نجح `npm run lint` بـ0 أخطاء و0 تحذيرات |
+| 5 | Medium | بلغ `LandingHeroSection.tsx` 177 سطرًا متجاوزًا حد ~150 سطرًا للمكوّن | استخراج `LandingArchitecturePreviewCard.tsx` (90 سطرًا) فانخفض `LandingHeroSection.tsx` إلى 101 سطر |
+| 6 | Medium | إغلاق قائمة الجوال في `LandingNavbar` بمفتاح `Escape` لم يُعد التركيز إلى زر فتح القائمة | إضافة `menuToggleRef.current?.focus()` عند `Escape` وتغطيتها في `LandingPage.test.tsx` |
+| 7 | Medium | التحميل الكسول لـ `SalesInvoiceDetailPage` أظهر تزامنًا في `stage2-rbac-runtime.spec.ts` حيث طابق `Create Return` المخفي قبل اكتمال تحميل صفحة الفاتورة | إضافة انتظار `await expect(lnk('Back to invoices')).toBeVisible()` في `stage2-rbac-runtime.spec.ts`؛ نجح 4/4 ثم 64/64 كاملًا |
+| 8 | Medium | غياب اختبار صريح لـ `RouteErrorPage` على `PATHS.HOME` وللحفاظ الكامل على `pathname + search + hash` في `appRouter.test.tsx` | إضافة الاختبارين في `errorRecovery.test.tsx` و`appRouter.test.tsx` ونجحا بالكامل |
+
+**E. نتائج التحقق النهائية (بعد آخر إصلاح)**
+
+| الفحص | النتيجة | التفاصيل |
+| --- | --- | --- |
+| Build | ناجح | `npm run build` (`tsc -b` + Vite لـ2381 وحدة): الحزمة الرئيسية `355.62 kB` (`112.20 kB` gzip)، حزمة `LandingPage` `24.66 kB` (`8.02 kB` gzip)، صفر تحذيرات حجم >500 kB، ولا وجود لـ `recharts` في `dist/` |
+| Lint & Prettier | ناجح | `npm run lint` (`0` أخطاء، `0` تحذيرات)؛ `prettier --check` ناجح على جميع ملفات الكود المتغيّرة والجديدة |
+| TypeScript | ناجح | `tsc -b` ضمن البناء و`npx tsc -p tsconfig.e2e.json --noEmit` (`0` أخطاء) |
+| Targeted Vitest | ناجح | `99/99` في 7 ملفات (`paths` 10، `errorRecovery` 8، `LandingPage` 6، `LoginPage` 10، `routingGuards` 22، `LoginForm` 7، `appRouter` 36) |
+| Full Vitest | ناجح | `npm run test -- --maxWorkers=4 --testTimeout=20000`: **`1097/1097`** في **93** ملفًا (`139.79s`، 0 إخفاق، 0 تخطٍ؛ زيادة +18 اختبارًا و+1 ملف عن خط الأساس 1079/92) |
+| E2E Tests | ناجح | `npm run test:e2e -- --workers=2` (Chromium + MSW): **`64/64`** (`2.8m`، 0 إخفاق، 0 تخطٍ؛ +3 اختبارات جديدة في `public-landing-auth.spec.ts`) |
+| Network & Bundle (Production Preview) | ناجح | على `vite preview` عند `/` (Cloud غير مصادق): `0` طلبات `/auth/me`، `0` `/dashboard/overview`، `0` `/branches`، `0` `/local-node/status`؛ `0` أخطاء console/page؛ تحمّلت حزم `index` و`LandingPage` و`Modal`/`Badge` فقط دون `AppShell` أو صفحات العمل أو `recharts` |
+| Responsive & Visual | ناجح | فحص Chromium ولقطات شاشة لنسخة الإنتاج عند `375px` و`768px` و`1280px` و`1440px` + نافذة الانضمام + قائمة الجوال: `scrollWidth === innerWidth` (0 تجاوز أفقي)، تنقل لوحة المفاتيح واستعادة التركيز يعملان |
+| Contract Compliance | مطابق محليًا | مطابقة `OrganizationsController.cs` (`PlatformProvisionerOnly`) و`AuthController.cs` (لا Forgot Password) و`LocalNodeController.cs` و`BranchService.cs` (انتهاء رمز التفعيل بعد 15 دقيقة) و`contracts/FRONTEND.md` |
+| Architecture & Regression & Git | ناجح | التزام `STRUCTURE.md` و`DESIGN.md`، لا `any`/`@ts-ignore`/`eslint-disable`، التعديل محصور في `apps/erp-frontend/`، و`git diff --check` نظيف دون Stage أو Commit أو Push |
+
+**F. القيود والملاحظات المنفصلة**
+
+- **Backend الحي غير متاح** — تعذّر الوصول إلى `GET /api/v1/canonical/capabilities` على المنفذين `5001` (Cloud) و`5002` (BranchLocal) (انتهاء مهلة الاتصال)، فتم التحقق محليًا عبر MSW والعقود المحلية؛ ولا يُعد MSW بديلًا عن الفحص الحي.
+- **نسبة تغطية الأسطر** — لم تُقَس لعدم توفر مزوّد التغطية محليًا، وهو قيد سابق قائم في البيئة.
+- **الخطوة المنفصلة** — لم يُنفّذ قسم «التحقق النهائي بعد الموجات العشر» ولم تُعدّل `MEMORY.md` أو `PROGRESS-OMAR.md` انتظارًا لتوجيه المطور.
+
+**G. القرار** — APPROVED WITH LIMITATIONS. اكتملت بنود Wave 10 بالكامل وأُثبتت محليًا مع القيود البيئية الموضحة أعلاه (عدم توفر خادمي Cloud وBranchLocal الحيّين وعدم قياس نسبة تغطية الأسطر).
+
 أكمل السجل بعد التنفيذ. استخدم «موجود ومختبر» مع دليل لما لم يحتج تعديلًا. علامة الإتمام تتطلب تغطية جميع البنود التابعة، بما فيها التفاصيل المطوية. لم يبدأ تنفيذ الكود ضمن مراجعة الخطة.
 
 | الموجة | الحالة | التعديلات أو دليل الاكتفاء بالموجود | Build | Lint | Test | المتبقي |
@@ -3020,6 +3090,6 @@ Must adhere strictly to `src/styles/main.css` Tailwind v4 `@theme` tokens (`--co
 | [7](#wave-7) · التنقل والصلاحيات وحالة الاتصال | APPROVED WITH LIMITATIONS | مراجعة 15 ديسمبر 2026، 11/11 بندًا محليًا، 11 إصلاحًا، Chromium 58/58 وفحص نسخة الإنتاج | ناجح | ناجح | 1048/1048 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | [8](#wave-8) · الكتالوج والمخزون وعرض البيانات | APPROVED WITH LIMITATIONS | مراجعة 16 ديسمبر 2026، 13/13 محليًا، إصلاح 15 مشكلة، Chromium مع MSW ‏58/58 | ناجح | ناجح | 1073/1073 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | [9](#wave-9) · إلغاء الطلب والدفع والطباعة | APPROVED WITH LIMITATIONS | مراجعة 16 ديسمبر 2026، 6/6 محليًا، إصلاح 10 مشكلات، Chromium مع MSW ‏61/61، 12 معاينة PDF | ناجح مع تحذير حجم | ناجح | 1079/1079 | التحقق الحي على Cloud وBranchLocal والطباعة على جهاز فعلي وقياس تغطية الأسطر |
-| [10](#wave-10) · الصفحة العامة ومسار الدخول | لم تبدأ | — | — | — | — | — |
+| [10](#wave-10) · الصفحة العامة ومسار الدخول | APPROVED WITH LIMITATIONS | مراجعة 16 ديسمبر 2026، 9/9 محليًا، إصلاح 8 مشكلات، Chromium مع MSW ‏64/64، صفر طلبات محظورة على Cloud `/` | ناجح (355.62 kB بلا تحذير حجم) | ناجح | 1097/1097 | التحقق الحي على Cloud وBranchLocal وقياس تغطية الأسطر |
 | فحص التكامل | لم يبدأ | — | — | — | — | — |
 | اختياري 7.4 | مؤجل | — | — | — | — | — |

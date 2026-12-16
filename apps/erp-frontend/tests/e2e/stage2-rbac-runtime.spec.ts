@@ -61,6 +61,7 @@ test.describe('Stage 2 Capabilities, RBAC & Runtime Matrix', () => {
     await expect(btn('Proceed to Cash Checkout')).toBeHidden();
     await lnk('Sales Invoices').click();
     await lnk(`View invoice ${SEEDED_INVOICE_DT_PAID_NO}`).click();
+    await expect(lnk('Back to invoices')).toBeVisible();
     await expect(lnk('Create Return')).toBeHidden();
     await lnk('Sales Returns').click();
     await expect(page.getByText('Read-only mode')).toBeVisible();
