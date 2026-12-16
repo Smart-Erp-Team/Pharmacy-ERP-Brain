@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { InventoryTxn } from '../../../types/api';
 import type { UseInventoryBranchStateResult } from '../hooks/useInventoryBranchState';
@@ -22,18 +23,33 @@ export function InventoryBranchWorkspace({
   const [pendingReversalTxn, setPendingReversalTxn] =
     useState<InventoryTxn | null>(null);
 
+  if (pendingReversalTxn && !branchState.canWriteAdjustments) {
+    setPendingReversalTxn(null);
+  }
+
+  const requestReversal = (txn: InventoryTxn) => {
+    setPendingReversalTxn(txn);
+    onTabChange('Stock Adjustments & Opening Balance');
+  };
+
   const visibleTabs: string[] = [
     'Stock Overview',
     'Stock Balances & Batches',
     'Storage Locations',
-    ...(branchState.canReadLedger
-      ? ['Stock Adjustments & Opening Balance', 'Inventory Ledger History']
+    ...(branchState.canWriteAdjustments
+      ? ['Stock Adjustments & Opening Balance']
       : []),
+    ...(branchState.canReadLedger ? ['Inventory Ledger History'] : []),
   ];
 
   const currentTab = visibleTabs.includes(activeTab)
     ? activeTab
     : 'Stock Balances & Batches';
+
+  // Keep the fallback selected if a refresh restores a previously hidden tab.
+  useEffect(() => {
+    if (activeTab !== currentTab) onTabChange(currentTab);
+  }, [activeTab, currentTab, onTabChange]);
 
   return (
     <>
@@ -43,17 +59,23 @@ export function InventoryBranchWorkspace({
         onChange={onTabChange}
       />
 
-      {currentTab === 'Stock Overview' ? (
+      {currentTab === 'Stock Overview' && !branchState.branchId ? (
+        <EmptyState
+          title="Choose a branch"
+          description="Select an accessible branch to view its stock."
+        />
+      ) : currentTab === 'Stock Overview' ? (
         <StockOverviewTab
           branchId={branchState.branchId}
           branchName={branchState.branchName}
+          onViewBalances={() => onTabChange('Stock Balances & Batches')}
         />
       ) : currentTab === 'Stock Balances & Batches' ? (
         <StockBalancesTab branchId={branchState.branchId} />
       ) : currentTab === 'Storage Locations' ? (
         <StorageLocationsTab branchId={branchState.branchId} />
       ) : currentTab === 'Stock Adjustments & Opening Balance' &&
-        branchState.canReadLedger ? (
+        branchState.canWriteAdjustments ? (
         <StockAdjustmentsTab
           branchId={branchState.branchId}
           initialReversalTxn={pendingReversalTxn}
@@ -63,10 +85,9 @@ export function InventoryBranchWorkspace({
         branchState.canReadLedger ? (
         <LedgerHistoryTab
           branchId={branchState.branchId}
-          onRequestReversal={(txn) => {
-            setPendingReversalTxn(txn);
-            onTabChange('Stock Adjustments & Opening Balance');
-          }}
+          {...(branchState.canWriteAdjustments
+            ? { onRequestReversal: requestReversal }
+            : {})}
         />
       ) : null}
     </>

@@ -867,6 +867,9 @@ describe('useSalesOrders hooks — queries, contract errors, durable idempotency
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: salesKeys.orders.lists(),
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DASHBOARD_OVERVIEW_QUERY_KEY,
+    });
 
     // Replace lines -> updates detail cache & invalidates lists
     invalidateSpy.mockClear();
@@ -949,6 +952,9 @@ describe('useSalesOrders hooks — queries, contract errors, durable idempotency
         salesKeys.orders.detail(MOCK_SALES_IDS.ORDER_DT_DRAFT)
       )
     ).toEqual(cancelled);
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: DASHBOARD_OVERVIEW_QUERY_KEY,
+    });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: salesKeys.orders.lists(),
     });

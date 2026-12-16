@@ -1,7 +1,11 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
@@ -67,7 +71,7 @@ export function useReorderRuleForm(
   canWrite: boolean
 ) {
   const upsertMut = useUpsertReorderRuleMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const {
     register,
     control,
@@ -106,8 +110,7 @@ export function useReorderRuleForm(
     } catch (error) {
       const msg = applyReorderRuleFormApiError(error, setError);
       if (msg) {
-        setSubmitError(msg);
-        toast.error(msg);
+        setSubmitError(errorFeedback(error, msg));
       }
     }
   });

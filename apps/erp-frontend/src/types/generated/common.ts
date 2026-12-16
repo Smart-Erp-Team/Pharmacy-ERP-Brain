@@ -50,7 +50,10 @@ export type PermissionScope =
   | 'sales:write'
   | 'return:read'
   | 'return:write'
-  | 'sync:retry';
+  | 'sync:retry'
+  | 'purchasing:read'
+  | 'purchasing:write'
+  | 'purchasing:admin';
 
 /** Stage 1 + Stage 2 ErrorCode enum values plus INTERNAL_SERVER_ERROR for HTTP 500 */
 export type ErrorCode =

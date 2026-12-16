@@ -11,7 +11,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
 import type { InventoryTxn } from '../../../types/api';
+import { useReversalEligibility } from '../hooks/useInventoryQueries';
 import {
   buildLedgerTxnMetaRows,
   formatLedgerTxnLines,
@@ -20,7 +22,6 @@ import {
   NUMERIC_LINE_HEADERS,
   type LedgerLookupFormatters,
 } from '../hooks/useLedgerHistoryState';
-
 export interface LedgerTxnDetailModalProps {
   open: boolean;
   txn: InventoryTxn | null;
@@ -38,18 +39,17 @@ export function LedgerTxnDetailModal({
   onClose,
   onReverseTransaction,
 }: LedgerTxnDetailModalProps) {
-  const canReverse =
-    txn !== null &&
-    txn.status === 'POSTED' &&
-    txn.transaction_type !== 'REVERSAL' &&
-    canWriteAdjustments;
-  const metaRows = txn
-    ? buildLedgerTxnMetaRows(txn, lookups.getEmployeeLabel)
-    : [];
-  const lineRows = txn ? formatLedgerTxnLines(txn, lookups) : [];
+  const manual =
+    txn !== null && isManuallyReversibleTxnType(txn.transaction_type);
+  const { query, canReverse, reversed } = useReversalEligibility(
+    txn?.branch_id ?? '',
+    open && canWriteAdjustments && manual && txn.status === 'POSTED'
+  );
+  const retry = () => void query.refetch();
 
   return (
     <Modal
+      size="xl"
       open={open}
       onClose={onClose}
       eyebrow="Ledger transaction"
@@ -59,7 +59,7 @@ export function LedgerTxnDetailModal({
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          {canReverse ? (
+          {txn && canReverse(txn) ? (
             <Button variant="primary" onClick={() => onReverseTransaction(txn)}>
               Reverse transaction
             </Button>
@@ -76,8 +76,14 @@ export function LedgerTxnDetailModal({
         <div className="flex flex-col gap-4">
           {txn.status === 'POSTED' ? (
             <Alert variant="info" title="Immutable posted record">
-              Posted ledger transactions are append-only. Corrections require a
-              REVERSAL transaction.
+              {reversed.has(txn.inventory_txn_id)
+                ? 'This entry has already been reversed.'
+                : manual
+                  ? 'Posted ledger transactions are append-only. Only unreversed manual entries can be reversed.'
+                  : 'This movement cannot be reversed manually. Correct sales and returns through Sales Returns.'}
+              {manual && canWriteAdjustments && query.isError && (
+                <Button onClick={retry}>Retry reversal check</Button>
+              )}
             </Alert>
           ) : null}
           <dl className="border-border bg-background grid grid-cols-2 gap-3 rounded-md border p-3">
@@ -97,14 +103,16 @@ export function LedgerTxnDetailModal({
                 </Badge>
               </dd>
             </div>
-            {metaRows.map((row) => (
-              <div key={row.label} className={row.wrapClass}>
-                <dt className="text-caption text-text-muted uppercase">
-                  {row.label}
-                </dt>
-                <dd className={row.valueClass}>{row.value}</dd>
-              </div>
-            ))}
+            {buildLedgerTxnMetaRows(txn, lookups.getEmployeeLabel).map(
+              (row) => (
+                <div key={row.label} className={row.wrapClass}>
+                  <dt className="text-caption text-text-muted uppercase">
+                    {row.label}
+                  </dt>
+                  <dd className={row.valueClass}>{row.value}</dd>
+                </div>
+              )
+            )}
           </dl>
           <Table>
             <TableHeader>
@@ -120,7 +128,7 @@ export function LedgerTxnDetailModal({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {lineRows.map((row) => (
+              {formatLedgerTxnLines(txn, lookups).map((row) => (
                 <TableRow key={row.id}>
                   <TableCell>{row.product}</TableCell>
                   <TableCell>{row.location}</TableCell>

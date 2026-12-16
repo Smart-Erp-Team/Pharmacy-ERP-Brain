@@ -20,10 +20,11 @@ function formatBranchLabel(branch: Branch): string {
  *   the user switch between All branches and any active branch.
  * - ASSIGNED scope with multiple branch IDs: switches strictly within `branch_ids`
  *   (enriching labels when branch directory data is loaded).
- * - ASSIGNED scope with a single branch ID: renders a locked branch badge.
+ * - ASSIGNED scope with a single branch ID: uses a locked badge on Cloud and the terminal badge locally.
  */
 export function BranchContextControl() {
   const {
+    activeNode,
     currentUser,
     isAuthenticated,
     branchScope,
@@ -32,9 +33,14 @@ export function BranchContextControl() {
     setActiveBranch,
   } = useAuth();
 
+  // A single local assignment is already identified by the terminal badge.
+  const fixedTerminal =
+    activeNode === 'branchLocal' &&
+    branchScope === 'ASSIGNED' &&
+    branchIds.length === 1;
   const branchesQuery = useAllBranchesQuery(
     { include_inactive: false },
-    { enabled: isAuthenticated }
+    { enabled: isAuthenticated && !fixedTerminal }
   );
 
   const loadedBranches = branchesQuery.data ?? [];
@@ -51,7 +57,7 @@ export function BranchContextControl() {
     }
   }, [activeBranchMissing, setActiveBranch]);
 
-  if (!isAuthenticated || !currentUser) {
+  if (!isAuthenticated || !currentUser || fixedTerminal) {
     return null;
   }
 
@@ -93,7 +99,7 @@ export function BranchContextControl() {
     const options = [{ value: '', label: 'All branches' }, ...branchOptions];
 
     return (
-      <div className="w-56">
+      <div className="w-40 min-w-32 @[1100px]:w-56">
         <Select
           aria-label="Active branch"
           options={options}
@@ -111,8 +117,10 @@ export function BranchContextControl() {
   if (branchIds.length === 1) {
     const branchId = branchIds[0];
     return (
-      <Badge variant="neutral" dot>
-        {formatAssignedLabel(branchId)}
+      <Badge variant="neutral" dot className="max-w-44 min-w-0">
+        <span className="truncate" title={formatAssignedLabel(branchId)}>
+          {formatAssignedLabel(branchId)}
+        </span>
       </Badge>
     );
   }
@@ -128,7 +136,7 @@ export function BranchContextControl() {
       : branchIds[0];
 
   return (
-    <div className="w-48">
+    <div className="w-40 min-w-32 @[1100px]:w-48">
       <Select
         aria-label="Active branch"
         options={assignedOptions}

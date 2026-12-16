@@ -1,3 +1,8 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type {
@@ -39,12 +44,6 @@ function mapSalesOrderLinesField(
   }
 }
 
-function mapCancelOrderField(
-  field: string
-): Path<CancelSalesOrderFormValues> | null {
-  return field === 'reason' ? 'reason' : null;
-}
-
 function requiresTopLevelBanner(error: ApiClientError): boolean {
   return (
     error.status === 400 ||
@@ -62,11 +61,6 @@ function requiresTopLevelBanner(error: ApiClientError): boolean {
     error.code === 'CONFLICT' ||
     error.code === 'INTERNAL_SERVER_ERROR'
   );
-}
-
-function formatBannerWithTrace(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
 }
 
 function applyMappedApiError<TFieldValues extends FieldValues>(
@@ -90,7 +84,10 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
 
     const targetPath = mapField(detail.field);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     } else {
       hasUnmappedDetail = true;
@@ -98,7 +95,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatBannerWithTrace(error);
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   return null;
@@ -119,17 +116,32 @@ export function applySalesOrderLinesApiError(
 
 export function applyCancelOrderApiError(
   error: unknown,
-  setError: UseFormSetError<CancelSalesOrderFormValues>
+  setError: UseFormSetError<CancelSalesOrderFormValues>,
+  custom: boolean
 ): string | null {
+  const isReason = (field?: string | null) =>
+    field === 'reason' || field === '$.reason';
+  if (
+    !custom &&
+    error instanceof ApiClientError &&
+    error.status === 422 &&
+    error.details.length === 1
+  ) {
+    const issue = error.details[0];
+    if (issue && isReason(issue.field) && issue.issue.trim()) {
+      return formatApiErrorText(issue.issue);
+    }
+  }
   return applyMappedApiError(
     error,
     'Unable to cancel this draft order. Please try again.',
     setError,
-    mapCancelOrderField
+    (field) => (custom && isReason(field) ? 'custom_reason' : null)
   );
 }
 
 export interface SalesOrderErrorPresentation {
+  readonly supportRef?: string;
   readonly title: string;
   readonly message: string;
   readonly retryable: boolean;
@@ -150,7 +162,10 @@ export function formatSalesOrderQueryError(
     };
   }
 
-  const banner = formatBannerWithTrace(error);
+  const banner = formatApiErrorMessage(
+    error,
+    'The request failed. Please try again.'
+  );
 
   if (error.code === 'FORBIDDEN_BRANCH' || error.status === 403) {
     return {
@@ -186,6 +201,7 @@ export function formatSalesOrderQueryError(
 
   return {
     title: fallbackTitle,
+    supportRef: getServerSupportTraceId(error),
     message: banner,
     retryable: true,
   };

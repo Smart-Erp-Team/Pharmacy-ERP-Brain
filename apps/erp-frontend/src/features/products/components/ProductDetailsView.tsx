@@ -1,3 +1,8 @@
+import { ApiClientError } from '../../../lib/api/client';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
@@ -6,8 +11,8 @@ import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Tabs } from '../../../components/ui/Tabs';
+import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
 import { useAuth } from '../../../hooks/useAuth';
-import { ApiClientError } from '../../../lib/api/client';
 import type { Product, ProductCategory } from '../../../types/api';
 import { useProductQuery } from '../hooks/useCatalogQueries';
 import { BranchReorderTab } from './BranchReorderTab';
@@ -15,7 +20,6 @@ import { ProductDetailsHeader } from './ProductDetailsHeader';
 import { ProductForecastTab } from './ProductForecastTab';
 import { ProductInfoTab } from './ProductInfoTab';
 import { ProductUomsTab } from './ProductUomsTab';
-
 export interface ProductDetailsViewProps {
   productId: string;
   initialProduct?: Product | null;
@@ -23,14 +27,6 @@ export interface ProductDetailsViewProps {
   onBack: () => void;
   onEditProduct?: (product: Product) => void;
 }
-
-const formatErr = (e: unknown) =>
-  e instanceof ApiClientError
-    ? e.trace_id
-      ? `${e.message} (Trace: ${e.trace_id})`
-      : e.message
-    : 'Unable to load product details.';
-
 export function ProductDetailsView({
   productId,
   initialProduct,
@@ -38,6 +34,7 @@ export function ProductDetailsView({
   onBack,
   onEditProduct,
 }: ProductDetailsViewProps) {
+  useDocumentTitle('Product Details');
   const { hasAnyRole, can, runtime } = useAuth();
   const canReadReorder =
     hasAnyRole(['Admin', 'Pharmacist', 'Cashier']) && can('inventory:read');
@@ -47,25 +44,35 @@ export function ProductDetailsView({
     runtime === 'Cloud';
   const query = useProductQuery(productId);
   const [activeTab, setActiveTab] = useState('Product Information');
-  const product =
-    query.data ??
-    (initialProduct?.product_id === productId ? initialProduct : null);
+  const status =
+    query.error instanceof ApiClientError ? query.error.status : undefined;
+  const unavailable = status === 401 || status === 403 || status === 404;
+  const fallback =
+    initialProduct?.product_id === productId ? initialProduct : null;
+  const product = unavailable ? null : (query.data ?? fallback);
   const tabs = [
     'Product Information',
     'UOMs & Pricing',
     ...(canReadReorder ? ['Branch Reorder Settings'] : []),
     'AI Demand Forecast',
   ];
-  const currentTab = tabs.includes(activeTab)
-    ? activeTab
-    : 'Product Information';
+  const currentTab = tabs.includes(activeTab) ? activeTab : tabs[0];
   const category = product
     ? categories.find((c) => c.category_id === product.category_id)
     : undefined;
   const errorAlert = (variant: 'danger' | 'warning', title: string) => (
-    <Alert variant={variant} title={title}>
+    <Alert
+      variant={variant}
+      title={title}
+      supportRef={getServerSupportTraceId(query.error)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>{formatErr(query.error)}</span>
+        <span>
+          {formatApiErrorMessage(
+            query.error,
+            'Unable to load product details.'
+          )}
+        </span>
         <Button
           variant="secondary"
           isLoading={query.isFetching}
@@ -76,7 +83,6 @@ export function ProductDetailsView({
       </div>
     </Alert>
   );
-
   return (
     <div className="flex flex-col gap-6">
       <div>
@@ -114,7 +120,7 @@ export function ProductDetailsView({
           <ProductDetailsHeader
             product={product}
             category={category}
-            canWrite={canWrite}
+            canWrite={canWrite && !!query.data && !query.isError}
             onEditProduct={onEditProduct}
           />
           {query.isError && errorAlert('warning', 'Could not refresh product')}

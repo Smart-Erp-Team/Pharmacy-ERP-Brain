@@ -56,11 +56,14 @@ public class RuntimeModeGuardMiddleware
             return false;
         }
 
-        // Stock adjustments, POS sales orders, and sales returns mutate branch-local inventory and cash ledgers,
-        // so writes are restricted strictly to BranchLocal runtimes per Blueprint §6 & §8.9.9.
+        // Stock adjustments, POS sales orders, sales returns, PO receiving/cancel-remaining, and vendor returns
+        // mutate branch-local inventory and cash ledgers, so writes are restricted strictly to BranchLocal runtimes.
         return path.StartsWith("/api/v1/inventory/adjustments", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/sales-orders", StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith("/api/v1/sales-returns", StringComparison.OrdinalIgnoreCase);
+               path.StartsWith("/api/v1/sales-returns", StringComparison.OrdinalIgnoreCase) ||
+               path.Equals("/api/v1/vendor-returns", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/vendor-returns/", StringComparison.OrdinalIgnoreCase) ||
+               IsPurchaseOrderBranchLocalMutationPath(path);
     }
 
     private static bool IsCloudOnlyEndpoint(string path, string method)
@@ -80,8 +83,9 @@ public class RuntimeModeGuardMiddleware
             return false;
         }
 
-        // Catalog & Identity administration writes (branches, enrollment tokens, users, employees),
-        // self-service password changes, and inventory location master writes are owned exclusively by Cloud per Blueprint §8.9.9.
+        // Catalog & Identity administration writes, purchasing master/order/payment writes (excluding
+        // BranchLocal receiving and cancel-remaining), self-service password changes, and location master writes
+        // are owned exclusively by Cloud.
         return path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/product-categories", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/products", StringComparison.OrdinalIgnoreCase) ||
@@ -89,8 +93,20 @@ public class RuntimeModeGuardMiddleware
                path.EndsWith("/reorder-rule", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/branches", StringComparison.OrdinalIgnoreCase) ||
                path.StartsWith("/api/v1/users", StringComparison.OrdinalIgnoreCase) ||
-               path.StartsWith("/api/v1/employees", StringComparison.OrdinalIgnoreCase);
+               path.StartsWith("/api/v1/employees", StringComparison.OrdinalIgnoreCase) ||
+               path.Equals("/api/v1/suppliers", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/suppliers/", StringComparison.OrdinalIgnoreCase) ||
+               path.Equals("/api/v1/supplier-payments", StringComparison.OrdinalIgnoreCase) ||
+               path.StartsWith("/api/v1/supplier-payments/", StringComparison.OrdinalIgnoreCase) ||
+               ((path.Equals("/api/v1/purchase-orders", StringComparison.OrdinalIgnoreCase) ||
+                 path.StartsWith("/api/v1/purchase-orders/", StringComparison.OrdinalIgnoreCase)) &&
+                !IsPurchaseOrderBranchLocalMutationPath(path));
     }
+
+    private static bool IsPurchaseOrderBranchLocalMutationPath(string path)
+        => path.StartsWith("/api/v1/purchase-orders/", StringComparison.OrdinalIgnoreCase) &&
+           (path.EndsWith("/receive", StringComparison.OrdinalIgnoreCase) ||
+            path.EndsWith("/cancel-remaining", StringComparison.OrdinalIgnoreCase));
 
     private static async Task WriteRouteNotAvailableAsync(HttpContext context, string message)
     {

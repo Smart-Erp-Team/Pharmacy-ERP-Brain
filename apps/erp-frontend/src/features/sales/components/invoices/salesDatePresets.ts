@@ -1,3 +1,5 @@
+import { getTodayLocalIsoDate } from '../../../../lib/dateUtils';
+
 export type SalesDatePresetId =
   'TODAY' | 'THIS_WEEK' | 'THIS_MONTH' | 'ALL_TIME' | 'CUSTOM';
 
@@ -33,16 +35,20 @@ export function resolveSalesDatePresetRange(
   preset: FixedSalesDatePresetId,
   now: Date = new Date()
 ): SalesDateRangeValues {
-  const year = now.getUTCFullYear();
-  const month = now.getUTCMonth();
-  const day = now.getUTCDate();
-  const today = formatUtcDateOnly(new Date(Date.UTC(year, month, day)));
+  // Keep the UTC reporting day, capped by the same local maximum as the picker.
+  const localDay = getTodayLocalIsoDate(now);
+  const utcDay = formatUtcDateOnly(now);
+  const today = utcDay > localDay ? localDay : utcDay;
+  const anchor = new Date(today + 'T00:00:00Z');
+  const year = anchor.getUTCFullYear();
+  const month = anchor.getUTCMonth();
+  const day = anchor.getUTCDate();
 
   switch (preset) {
     case 'TODAY':
       return { fromDate: today, toDate: today };
     case 'THIS_WEEK': {
-      const dayOfWeek = now.getUTCDay();
+      const dayOfWeek = anchor.getUTCDay();
       const daysSinceMonday = dayOfWeek === 0 ? 6 : dayOfWeek - 1;
       const weekStart = formatUtcDateOnly(
         new Date(Date.UTC(year, month, day - daysSinceMonday))

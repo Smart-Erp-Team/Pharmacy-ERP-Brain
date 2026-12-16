@@ -9,7 +9,7 @@ import { loginAsWorkspaceUser, trackUncaughtErrors } from './session.ts';
 export type Stage2Persona = 'Admin' | 'Pharmacist' | 'Cashier';
 
 export interface Stage2CapabilitiesConfig {
-  readonly stage: 1 | 2;
+  readonly stage: 1 | 2 | 3;
   readonly runtime_mode: 'Cloud' | 'BranchLocal';
 }
 

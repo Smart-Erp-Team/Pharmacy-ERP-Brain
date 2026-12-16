@@ -1,17 +1,25 @@
-import { useId, useState } from 'react';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
+import { useEffect, useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { Modal } from '../../../../components/ui/Modal';
 import { Textarea } from '../../../../components/ui/Textarea';
-import { useSettleSalesReturnRefundMutation } from '../../hooks/useSalesReturns';
+import {
+  pendingRefundNote,
+  useSettleSalesReturnRefundMutation,
+} from '../../hooks/useSalesReturns';
 import {
   SETTLE_REFUND_DEFAULT_VALUES,
-  SETTLE_REFUND_NOTE_MAX_LENGTH,
+  SETTLE_REFUND_NOTE_MAX_LENGTH as NOTE_MAX_LENGTH,
   applySettleRefundApiError,
   formatSettleAmountDisplay,
   formatSettleSuccessMessage,
@@ -19,7 +27,7 @@ import {
   type SettleRefundFormValues,
   type SettleRefundTarget,
 } from '../../schemas/settleRefundSchema';
-import { formatCurrencyAmount } from './returnDisplay';
+import { formatCurrencyAmount as formatMoney } from './returnDisplay';
 
 export interface SettleRefundModalProps {
   open: boolean;
@@ -27,64 +35,57 @@ export interface SettleRefundModalProps {
   onClose: () => void;
 }
 
-export function SettleRefundModal({
-  open,
-  target,
-  onClose,
-}: SettleRefundModalProps) {
+export function SettleRefundModal(props: SettleRefundModalProps) {
+  const { open, target, onClose } = props;
   const formId = useId();
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
   const settleMutation = useSettleSalesReturnRefundMutation();
+  const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
   const form = useForm<SettleRefundFormValues>({
     resolver: zodResolver(settleRefundSchema),
-    defaultValues: SETTLE_REFUND_DEFAULT_VALUES,
+    defaultValues: { note: savedNote ?? '' },
     mode: 'onTouched',
   });
-
-  const noteLen = (useWatch({ control: form.control, name: 'note' }) ?? '')
-    .length;
+  const note = useWatch({ control: form.control, name: 'note' });
   const isBusy = form.formState.isSubmitting || settleMutation.isPending;
-
+  const { setFocus } = form;
+  useEffect(() => {
+    if (!isBusy && serverError) setFocus('note');
+  }, [isBusy, serverError, setFocus]);
   const handleClose = () => {
     if (isBusy) return;
     form.reset(SETTLE_REFUND_DEFAULT_VALUES);
     setServerError(null);
     onClose();
   };
-
   const onSubmit = form.handleSubmit(async ({ note }) => {
-    if (!target || settleMutation.isPending) return;
+    if (!target || isBusy) return;
     setServerError(null);
     try {
       const res = await settleMutation.mutateAsync({
+        branchId: target.branchId,
         returnId: target.returnId,
         invoiceId: target.invoiceId,
         payload: { refund_method: 'CASH', note: note.trim() || null },
       });
       toast.success(
-        formatSettleSuccessMessage(
-          res.return_no,
-          res.refund_amount,
-          target.currencyCode,
-          formatCurrencyAmount
-        )
+        formatSettleSuccessMessage(res, target.currencyCode, formatMoney)
       );
-      form.reset(SETTLE_REFUND_DEFAULT_VALUES);
       onClose();
     } catch (error: unknown) {
-      setServerError(applySettleRefundApiError(error, form.setError));
+      setSavedNote(pendingRefundNote(target));
+      const message = applySettleRefundApiError(error, form.setError);
+      setServerError(errorFeedback(error, message));
     }
   });
-
   const metadata = [
     { label: 'Return No', node: target?.returnNo ?? 'Unavailable' },
     { label: 'Refund Method', node: <Badge variant="neutral">CASH</Badge> },
     {
       label: 'Amount to Settle',
-      node: formatSettleAmountDisplay(target, formatCurrencyAmount),
+      node: formatSettleAmountDisplay(target, formatMoney),
     },
   ];
-
   const footer = (
     <>
       <Button variant="secondary" disabled={isBusy} onClick={handleClose}>
@@ -95,10 +96,10 @@ export function SettleRefundModal({
       </Button>
     </>
   );
-
   return (
     <Modal
       open={open && Boolean(target)}
+      closeDisabled={isBusy}
       onClose={handleClose}
       eyebrow="Deferred Cash Refund"
       title="Settle Cash Refund"
@@ -108,15 +109,15 @@ export function SettleRefundModal({
       <form
         id={formId}
         onSubmit={onSubmit}
-        noValidate
         className="flex flex-col gap-4"
+        noValidate
       >
-        {serverError ? (
-          <Alert variant="danger" title="Could not settle cash refund">
-            {serverError}
+        <ErrorAlert title="Could not settle cash refund" error={serverError} />
+        {savedNote !== null && (
+          <Alert variant="info" title="Settlement unconfirmed">
+            Retry with the saved note to recover the result.
           </Alert>
-        ) : null}
-
+        )}
         <dl className="border-border bg-background grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-3">
           {metadata.map((item) => (
             <div key={item.label}>
@@ -129,18 +130,18 @@ export function SettleRefundModal({
             </div>
           ))}
         </dl>
-
         <div className="flex flex-col gap-1">
           <Textarea
             label="Settlement note (optional)"
+            readOnly={savedNote !== null}
             placeholder="Optional cashier note for this cash disbursement..."
-            maxLength={SETTLE_REFUND_NOTE_MAX_LENGTH}
+            maxLength={NOTE_MAX_LENGTH}
             disabled={isBusy}
             error={form.formState.errors.note?.message}
             {...form.register('note')}
           />
           <span className="text-caption text-text-muted self-end tabular-nums">
-            {noteLen}/{SETTLE_REFUND_NOTE_MAX_LENGTH}
+            {note.length}/{NOTE_MAX_LENGTH}
           </span>
         </div>
       </form>

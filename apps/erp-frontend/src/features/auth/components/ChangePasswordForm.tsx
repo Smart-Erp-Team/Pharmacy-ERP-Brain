@@ -1,3 +1,7 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound, Lock } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
@@ -20,7 +24,7 @@ export interface ChangePasswordFormProps {
 export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
   const changePasswordMutation = useChangePassword();
   const submittingRef = useRef(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<ErrorFeedback | null>(null);
 
   const {
     register,
@@ -54,7 +58,9 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
       onSuccess();
     } catch (error: unknown) {
       submittingRef.current = false;
-      setFormError(applyChangePasswordServerErrors(error, setError));
+      setFormError(
+        errorFeedback(error, applyChangePasswordServerErrors(error, setError))
+      );
     }
   };
 
@@ -74,8 +80,12 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
     >
       {formError ? (
         <div role="alert" aria-live="assertive">
-          <Alert variant="danger" title="Unable to update password">
-            {formError}
+          <Alert
+            supportRef={formError.supportRef}
+            variant="danger"
+            title="Unable to update password"
+          >
+            {formError.message}
           </Alert>
         </div>
       ) : null}

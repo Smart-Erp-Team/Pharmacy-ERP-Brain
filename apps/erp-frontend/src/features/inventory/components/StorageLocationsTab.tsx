@@ -78,7 +78,11 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
           />
         ) : state.isError ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Alert variant="danger" title="Could not load storage locations">
+            <Alert
+              variant="danger"
+              supportRef={state.supportRef}
+              title="Could not load storage locations"
+            >
               Unable to load storage locations for this branch.
             </Alert>
             <Button variant="secondary" onClick={state.retry}>
@@ -106,7 +110,7 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
                       <TableHead>Sellable</TableHead>
                       <TableHead>Status</TableHead>
                       {state.canWrite ? (
-                        <TableHead className="text-right">Actions</TableHead>
+                        <TableHead alignRight>Actions</TableHead>
                       ) : null}
                     </TableRow>
                   </TableHeader>

@@ -37,6 +37,7 @@ export function ProductUomFormBody({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={closeIfIdle}
       eyebrow="Units of Measure"
@@ -69,10 +70,11 @@ export function ProductUomFormBody({
       >
         {submitError && (
           <Alert
+            supportRef={submitError.supportRef}
             variant="danger"
             title={isEdit ? 'Could not update UOM' : 'Could not add UOM'}
           >
-            {submitError}
+            {submitError.message}
           </Alert>
         )}
         <ProductUomFormFields

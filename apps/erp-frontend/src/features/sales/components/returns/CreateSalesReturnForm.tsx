@@ -107,8 +107,12 @@ export function CreateSalesReturnForm({
         onChangeInvoice={onChangeInvoice}
       />
       {submitError && (
-        <Alert variant="danger" title="Could not post sales return">
-          {submitError}
+        <Alert
+          supportRef={submitError.supportRef}
+          variant="danger"
+          title="Could not post sales return"
+        >
+          {submitError.message}
         </Alert>
       )}
       <ReturnFormMetadataFields

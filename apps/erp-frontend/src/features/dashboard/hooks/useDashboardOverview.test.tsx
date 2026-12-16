@@ -178,6 +178,27 @@ describe('useDashboardOverviewQuery', () => {
     ).toEqual(branchOverview);
   });
 
+  it('keeps another branch’s overview out of the requested branch cache', async () => {
+    server.use(
+      http.get('*/api/v1/dashboard/overview', () =>
+        HttpResponse.json({
+          ...SAMPLE_OVERVIEW,
+          branch_id: '11111111-2222-4111-8111-000000000002',
+        })
+      )
+    );
+    const queryClient = createTestQueryClient();
+    const { result } = renderHook(
+      () => useDashboardOverviewQuery(BRANCH_DT_ID),
+      { wrapper: createWrapper(queryClient) }
+    );
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.error).toBeInstanceOf(ApiClientError);
+    expect(
+      queryClient.getQueryData(dashboardKeys.overview(BRANCH_DT_ID))
+    ).toBeUndefined();
+  });
+
   it('does not fetch when options.enabled is false', async () => {
     const requestSpy = vi.fn();
 

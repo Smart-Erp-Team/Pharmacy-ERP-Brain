@@ -1,3 +1,4 @@
+import { ReturnWindowHint } from '../invoices/ReturnWindowHint';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -11,26 +12,37 @@ import {
 
 export interface ReturnInvoicePickerRowProps {
   invoice: NormalizedSalesInvoiceSummary;
+  fromDate: string;
+  disabled: boolean;
   buildInvoiceDetailPath: (id: string) => string;
   onSelectInvoice: (invoiceId: string) => void;
 }
 
 export function ReturnInvoicePickerRow({
   invoice,
+  fromDate,
+  disabled,
   buildInvoiceDetailPath,
   onSelectInvoice,
 }: ReturnInvoicePickerRowProps) {
   return (
     <TableRow>
       <TableCell className="font-semibold">
-        <Link
-          to={buildInvoiceDetailPath(invoice.invoice_id)}
-          className="text-primary hover:underline"
-        >
-          {invoice.invoice_no}
-        </Link>
+        {disabled ? (
+          invoice.invoice_no
+        ) : (
+          <Link
+            to={buildInvoiceDetailPath(invoice.invoice_id)}
+            className="text-primary hover:underline"
+          >
+            {invoice.invoice_no}
+          </Link>
+        )}
       </TableCell>
-      <TableCell>{formatDateTime(invoice.issued_at)}</TableCell>
+      <TableCell>
+        {formatDateTime(invoice.issued_at)}{' '}
+        <ReturnWindowHint issuedAt={invoice.issued_at} fromDate={fromDate} />
+      </TableCell>
       <TableCell>
         <Badge
           variant={getInvoicePaymentStatusBadgeVariant(invoice.payment_status)}
@@ -45,12 +57,16 @@ export function ReturnInvoicePickerRow({
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
       <TableCell numeric>
-        <Button
-          variant="secondary"
-          onClick={() => onSelectInvoice(invoice.invoice_id)}
-        >
-          Select invoice
-        </Button>
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <Button
+            variant="secondary"
+            size="xs"
+            disabled={disabled}
+            onClick={() => onSelectInvoice(invoice.invoice_id)}
+          >
+            Select invoice
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );

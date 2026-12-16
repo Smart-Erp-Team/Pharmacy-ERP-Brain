@@ -57,7 +57,7 @@ export function SalesInvoiceLinesTable({
 
               return (
                 <TableRow key={line.invoice_line_id}>
-                  <TableCell>
+                  <TableCell printLabel="Product">
                     <div className="flex flex-col">
                       <span className="text-text font-semibold">
                         {productName}
@@ -67,7 +67,7 @@ export function SalesInvoiceLinesTable({
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell>
+                  <TableCell printLabel="Sold Qty &amp; UOM">
                     <div className="flex flex-col">
                       <span className="text-text font-medium">
                         {formatNumericQty(line.entered_qty)} {uomLabel}
@@ -78,19 +78,32 @@ export function SalesInvoiceLinesTable({
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell
+                    printLabel="Base Qty"
+                    numeric
+                    className="font-mono"
+                  >
                     {formatNumericQty(line.quantity_base)}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell
+                    printLabel="Unit Price"
+                    numeric
+                    className="font-mono"
+                  >
                     {formatCurrencyAmount(
                       line.unit_price_snapshot,
-                      currencyCode
+                      currencyCode,
+                      'unit'
                     )}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell
+                    printLabel="Discount"
+                    numeric
+                    className="font-mono"
+                  >
                     {formatCurrencyAmount(line.discount_amount, currencyCode)}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell printLabel="Tax" numeric className="font-mono">
                     <div className="flex flex-col items-end">
                       <span>
                         {formatCurrencyAmount(line.tax_amount, currencyCode)}
@@ -100,7 +113,11 @@ export function SalesInvoiceLinesTable({
                       </span>
                     </div>
                   </TableCell>
-                  <TableCell numeric className="font-mono font-semibold">
+                  <TableCell
+                    printLabel="Line Total"
+                    numeric
+                    className="font-mono font-semibold"
+                  >
                     {formatCurrencyAmount(line.line_total, currencyCode)}
                   </TableCell>
                 </TableRow>

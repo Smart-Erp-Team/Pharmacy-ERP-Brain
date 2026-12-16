@@ -1,3 +1,4 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -6,7 +7,6 @@ import type { Employee } from '../../../types/api';
 import { useEmployeeForm } from '../hooks/useEmployeeForm';
 import { EmployeeDeactivateConfirmModal } from './EmployeeDeactivateConfirmModal';
 import { EmployeeFormFields } from './EmployeeFormFields';
-
 export interface EmployeeFormModalProps {
   open: boolean;
   employee: Employee | null;
@@ -53,6 +53,7 @@ function EmployeeFormModalContent({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={form.handleClose}
       eyebrow={form.isEdit ? 'Employee register' : 'New employee'}
@@ -83,11 +84,7 @@ function EmployeeFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        {form.submitError ? (
-          <Alert variant="danger" title="Could not save employee">
-            {form.submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not save employee" error={form.submitError} />
 
         {isBranchesError ? (
           <Alert variant="warning" title="Branches unavailable">

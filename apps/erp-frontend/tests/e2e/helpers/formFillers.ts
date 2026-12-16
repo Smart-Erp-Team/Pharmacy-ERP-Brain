@@ -96,10 +96,14 @@ export async function createPharmacistUserViaDialog(
 ): Promise<void> {
   await dialog.getByLabel('Employee').selectOption(input.employeeId);
   await dialog.getByLabel('Username').fill(input.username);
-  await dialog.getByLabel('Password').fill(input.shortPassword);
+  await dialog
+    .getByLabel('Password', { exact: true })
+    .fill(input.shortPassword);
   await dialog.getByRole('button', { name: 'Create user' }).click();
   await expect(dialog.getByText(/at least 12 characters/i)).toBeVisible();
-  await dialog.getByLabel('Password').fill(input.validPassword);
+  await dialog
+    .getByLabel('Password', { exact: true })
+    .fill(input.validPassword);
   await dialog.getByLabel('Role').selectOption('Pharmacist');
   const homeBtn = dialog.getByRole('button', { name: input.branchPattern });
   await expect(homeBtn).toBeDisabled();

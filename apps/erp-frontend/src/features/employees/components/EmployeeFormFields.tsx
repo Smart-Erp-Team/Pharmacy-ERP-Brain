@@ -102,7 +102,7 @@ export function EmployeeFormFields({
             type="date"
             label="Hire date"
             required
-            max={!isEdit ? getTodayIsoDate() : undefined}
+            max={getTodayIsoDate()}
             disabled={isEdit || disabled}
             hint={
               isEdit ? 'Hire date cannot be changed after creation.' : undefined

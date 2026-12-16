@@ -483,6 +483,8 @@ $RECYCLE.BIN/
 
 _audit_docs/
 .local-state/
+docs/stage2-reports/
+docs/stage2-tasks/
 
 # Ensure shared backend AI rules, skills, and workflows are always tracked in Git
 !.agent/

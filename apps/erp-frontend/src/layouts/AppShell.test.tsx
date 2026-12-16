@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import {
   describe,
+  vi,
   it,
   expect,
   beforeEach,
@@ -10,11 +11,18 @@ import {
 } from 'vitest';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../lib/toast';
 import { ToastHost } from '../components/ui/ToastHost';
 import { branchesKeys } from '../features/branches/hooks/branchesKeys';
 import { tokenStorage } from '../lib/auth/tokenStorage';
@@ -117,6 +125,10 @@ const renderShell = ({
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={[initialPath]}>
         <Routes>
+          <Route
+            path={PATHS.ACTIVATE_BRANCH}
+            element={<div>Activation Target</div>}
+          />
           <Route path={PATHS.LOGIN} element={<div>Login Target</div>} />
           <Route element={<AppShell />}>
             <Route path={PATHS.HOME} element={<div>Overview Content</div>} />
@@ -168,6 +180,9 @@ function getBranchSelect(): HTMLSelectElement {
 
 beforeAll(() => server.listen());
 afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  window.localStorage.removeItem('erp_sidebar_collapsed');
   server.resetHandlers();
   resetMockAuth();
   resetMockCapabilities();
@@ -184,6 +199,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 beforeEach(() => {
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
   resetMockAuth();
   resetMockCapabilities();
   resetMockLocalNode();
@@ -211,7 +227,10 @@ describe('AppShell', () => {
     renderShell();
 
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
-    expect(screen.getAllByText('Cloud').length).toBeGreaterThan(0);
+    expect(screen.getByText('Cloud Hub')).toBeDefined();
+    expect(
+      within(screen.getByRole('complementary')).queryByText('Cloud')
+    ).toBeNull();
     expect(screen.getByText('MEDCARE')).toBeDefined();
   });
 
@@ -506,7 +525,10 @@ describe('AppShell', () => {
   it('shows Stage 2 sales links in Sidebar when capabilities report stage 2 and user has sales:read across Cloud and BranchLocal', async () => {
     for (const runtimeMode of ['Cloud', 'BranchLocal'] as const) {
       setMockCapabilities({ stage: 2, runtime_mode: runtimeMode });
+      const activeNode = runtimeMode === 'Cloud' ? 'cloud' : 'branchLocal';
+      tokenStorage.setActiveNode(activeNode);
       useAuthStore.setState({
+        activeNode,
         currentUser: buildUser({
           runtime_mode: runtimeMode,
           branch_scope: runtimeMode === 'Cloud' ? 'ALL' : 'ASSIGNED',
@@ -524,6 +546,7 @@ describe('AppShell', () => {
       expect(
         await screen.findByRole('link', { name: 'Sales Orders' })
       ).toBeDefined();
+      expect(await screen.findByText('Stage 2')).toBeDefined();
       expect(
         screen.getByRole('link', { name: 'Sales Invoices' })
       ).toBeDefined();
@@ -546,6 +569,7 @@ describe('AppShell', () => {
     });
 
     renderShell();
+    await screen.findByText('Stage 2');
     expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
@@ -584,22 +608,25 @@ describe('AppShell', () => {
     }
   });
 
-  it('renders Cloud Hub badge on Cloud and Stage 2 badge when capabilities report stage 2', async () => {
-    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
-    useAuthStore.setState({
-      activeNode: 'cloud',
-      currentUser: buildUser({ runtime_mode: 'Cloud' }),
-      organizationCode: 'MEDCARE',
-      isAuthenticated: true,
-      isInitializing: false,
-    });
+  it.each([2, 3] as const)(
+    'renders Cloud Hub and the actual Stage %i',
+    async (stage) => {
+      setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+      useAuthStore.setState({
+        activeNode: 'cloud',
+        currentUser: buildUser({ runtime_mode: 'Cloud' }),
+        organizationCode: 'MEDCARE',
+        isAuthenticated: true,
+        isInitializing: false,
+      });
 
-    renderShell();
+      renderShell();
 
-    const banner = screen.getByRole('banner');
-    expect(within(banner).getByText('Cloud Hub')).toBeDefined();
-    expect(await within(banner).findByText('Stage 2')).toBeDefined();
-  });
+      const banner = screen.getByRole('banner');
+      expect(within(banner).getByText('Cloud Hub')).toBeDefined();
+      expect(await within(banner).findByText('Stage ' + stage)).toBeDefined();
+    }
+  );
 
   it('renders BranchLocal branch badge + Pending Sync count and allows Sync Now for Admin and Pharmacist', async () => {
     const user = userEvent.setup();
@@ -644,6 +671,9 @@ describe('AppShell', () => {
 
     renderShell();
 
+    expect(
+      screen.queryByRole('button', { name: 'Terminal Settings' })
+    ).toBeNull();
     const pharmBanner = screen.getByRole('banner');
     await user.click(
       await within(pharmBanner).findByRole('button', { name: 'Sync Now' })
@@ -705,6 +735,9 @@ describe('AppShell', () => {
       )
     ).toBeDefined();
     expect(
+      screen.queryByRole('button', { name: 'Terminal Settings' })
+    ).toBeNull();
+    expect(
       within(banner).queryByRole('button', { name: 'Sync Now' })
     ).toBeNull();
   });
@@ -728,6 +761,8 @@ describe('AppShell', () => {
 
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
     expect(await screen.findByText('Login Target')).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(screen.queryByRole('banner')).toBeNull();
   });
 
   it('shows Change password link in Sidebar for every authenticated role and navigates to /change-password', async () => {
@@ -761,4 +796,386 @@ describe('AppShell', () => {
       cleanup();
     }
   });
+});
+
+async function openSettings() {
+  const user = userEvent.setup();
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  await useAuthStore.getState().login({
+    organization_code: 'MEDCARE',
+    username: ADMIN_MOCK_USER.username,
+    password: 'password123',
+  });
+  renderShell();
+  await user.click(
+    await screen.findByRole('button', { name: 'Terminal Settings' })
+  );
+  const confirm = screen.getByRole('button', {
+    name: 'Sync & Unlink Terminal',
+  });
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  const input = screen.getByLabelText(/Type branch code/);
+  await user.type(input, 'MED');
+  expect(confirm.hasAttribute('disabled')).toBe(true);
+  await user.type(input, '-DT');
+  return { user, confirm };
+}
+it.each([true, false])(
+  'retains data for pending purchases and retries after conflict=%s',
+  async (conflict) => {
+    setMockLocalNodeState({
+      pending_outbox_count: ['purchase-order', 'sales-invoice'].length,
+      conflict_halted: conflict,
+      had_transient_failure: !conflict,
+    });
+    const { user, confirm } = await openSettings();
+    await user.click(confirm);
+    expect(await screen.findByText(/2 unsynced offline/)).toBeDefined();
+    expect(screen.getByRole('dialog')).toBeDefined();
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeTruthy();
+    setMockLocalNodeState({
+      conflict_halted: false,
+      had_transient_failure: false,
+    });
+    await user.click(
+      screen.getByRole('button', { name: 'Retry Sync & Reset' })
+    );
+    expect(await screen.findByText('Activation Target')).toBeDefined();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(
+      await screen.findByText('Synced 2 operation(s) and unlinked terminal.')
+    ).toBeDefined();
+  }
+);
+it.each([true, false])(
+  'handles zero pending operations with static binding=%s',
+  async (staticEnrollment) => {
+    setMockLocalNodeState({ staticEnrollment, pending_outbox_count: 0 });
+    const { user, confirm } = await openSettings();
+    await user.click(confirm);
+    expect(await screen.findByText('Activation Target')).toBeDefined();
+    expect(
+      await screen.findByText(
+        staticEnrollment
+          ? /Static enrollment remains/
+          : /Local branch data cleared and terminal unlinked/
+      )
+    ).toBeDefined();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+  }
+);
+it('locks the dialog, sends one authorized empty request and checks status after a lost response', async () => {
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  let verified = false;
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', async ({ request }) => {
+      calls++;
+      verified =
+        request.headers.get('Authorization') ===
+          'Bearer ' + tokenStorage.getAccessToken('branchLocal') &&
+        (await request.text()) === '';
+      await pending;
+      return HttpResponse.error();
+    })
+  );
+  await user.dblClick(confirm);
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('dialog')).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Close dialog' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  release();
+  expect(await screen.findByText(/Outcome uncertain/)).toBeDefined();
+  expect(verified).toBe(true);
+  expect(calls).toBe(1);
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+});
+
+it('hides settings from an Admin assigned to a different branch', async () => {
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  useAuthStore.setState({
+    activeNode: 'branchLocal',
+    currentUser: buildUser({
+      role: 'Admin',
+      runtime_mode: 'BranchLocal',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_NS_ID],
+    }),
+    isAuthenticated: true,
+    isInitializing: false,
+  });
+  renderShell();
+  expect(await screen.findByText(/BranchLocal: MED-DT/)).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Terminal Settings' })
+  ).toBeNull();
+});
+
+it.each([
+  [403, 'FORBIDDEN_BRANCH', 'Branch access denied'],
+  [403, 'FORBIDDEN', 'Admin access required'],
+  [404, 'NOT_FOUND', 'Unavailable on Cloud'],
+] as const)('preserves session on %s %s', async (status, code, title) => {
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', () =>
+      HttpResponse.json(
+        { error: { code, message: 'Rejected', details: [], trace_id: 'test' } },
+        { status }
+      )
+    )
+  );
+  await user.click(confirm);
+  expect(await screen.findByText(title)).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Retry Sync & Reset' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+});
+it('verifies the bound code again when opening settings and fails closed if it disappears', async () => {
+  const user = userEvent.setup();
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  tokenStorage.setActiveNode('branchLocal');
+  await useAuthStore.getState().login({
+    organization_code: 'MEDCARE',
+    username: ADMIN_MOCK_USER.username,
+    password: 'password123',
+  });
+  renderShell();
+  const open = await screen.findByRole('button', { name: 'Terminal Settings' });
+  setMockLocalNodeState({ branch_code: '' });
+  await user.click(open);
+  expect(await screen.findByText(/Branch code unavailable/)).toBeDefined();
+  expect(
+    screen
+      .getByRole('button', { name: 'Sync & Unlink Terminal' })
+      .hasAttribute('disabled')
+  ).toBe(true);
+  await user.keyboard('{Escape}');
+  expect(document.activeElement).toBe(open);
+});
+it('does not sign out or report success for incomplete clearance', async () => {
+  const { user, confirm } = await openSettings();
+  server.use(
+    http.post('*/api/v1/local-node/reset', () =>
+      HttpResponse.json({
+        reset: true,
+        local_data_cleared: false,
+        synced_operations_count: 0,
+        is_enrolled: true,
+        message: 'Data still present',
+      })
+    )
+  );
+  await user.click(confirm);
+  expect(await screen.findByText(/Data still present/)).toBeDefined();
+  expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  expect(screen.queryByText('Activation Target')).toBeNull();
+});
+
+it('keeps accessible links, keyboard control, scroll reset and preference across remount', async () => {
+  const scroll = vi.mocked(window.scrollTo);
+  const user = userEvent.setup();
+  useAuthStore.setState({ currentUser: buildUser(), isAuthenticated: true });
+  renderShell();
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByText('AD')).toBeDefined();
+  expect(window.localStorage.getItem('erp_sidebar_collapsed')).toBeNull();
+  getBranchSelect().focus();
+  await user.keyboard('{Control>}b{/Control}');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  toggle.focus();
+  await user.keyboard('{Control>}b{/Control}');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(window.localStorage.getItem('erp_sidebar_collapsed')).toBe('true');
+  cleanup();
+  renderShell();
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeDefined();
+  const rail = screen.getByRole('complementary');
+  expect(
+    within(rail)
+      .getByRole('link', { name: 'Overview' })
+      .getAttribute('aria-current')
+  ).toBe('page');
+  expect(within(rail).getByRole('button', { name: 'Logout' }).title).toBe(
+    'Logout'
+  );
+  const link = within(rail).getByRole('link', { name: 'Change password' });
+  expect(link.title).toBe('Change password');
+  await user.click(screen.getByRole('button', { name: 'Expand sidebar' }));
+  expect(window.localStorage.getItem('erp_sidebar_collapsed')).toBe('false');
+  scroll.mockClear();
+  await user.click(link);
+  expect(screen.queryByLabelText('Active branch')).toBeNull();
+  expect(scroll).toHaveBeenCalledWith({ top: 0, behavior: 'instant' });
+});
+it('remains usable if preference storage is denied', async () => {
+  const user = userEvent.setup();
+  vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+    throw Error('blocked');
+  });
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw Error('blocked');
+  });
+  renderShell();
+  await user.click(screen.getByRole('button', { name: 'Collapse sidebar' }));
+  expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeDefined();
+});
+it.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
+  'refreshes %s navigation without mounting the branch selector on sales routes',
+  async (role) => {
+    vi.stubEnv('DEV', false);
+    tokenStorage.setActiveNode('branchLocal');
+    setMockCapabilities({ stage: 3, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ pending_outbox_count: 3 });
+    const currentUser = buildUser({
+      role,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_DT_ID],
+      runtime_mode: 'BranchLocal',
+      scopes: ['inventory:read', 'sales:read'],
+    });
+    useAuthStore.setState({
+      currentUser,
+      activeNode: 'branchLocal',
+      activeBranchId: BRANCH_DT_ID,
+      isAuthenticated: true,
+    });
+    renderShell({ initialPath: PATHS.SALES_ORDERS, seedBranches: [] });
+    expect(
+      await screen.findByRole('link', { name: 'Sales Orders' })
+    ).toBeDefined();
+    expect(await screen.findByText('Pending Sync: 3')).toBeDefined();
+    expect(screen.queryByText(/Stage [123]/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Change password' })).toBeNull();
+    expect(screen.queryByLabelText('Active branch')).toBeNull();
+    expect(Boolean(screen.queryByRole('button', { name: 'Sync Now' }))).toBe(
+      role !== 'Cashier'
+    );
+    expect(
+      Boolean(screen.queryByRole('button', { name: 'Terminal Settings' }))
+    ).toBe(role === 'Admin');
+    act(() =>
+      useAuthStore.getState().syncCurrentUser({
+        ...currentUser,
+        scopes: ['purchasing:read'],
+        branch_ids: [BRANCH_NS_ID],
+      })
+    );
+    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(
+      screen.queryByRole('link', { name: /purchas|supplier/i })
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Terminal Settings' })
+    ).toBeNull();
+  }
+);
+
+it('discards an open terminal dialog when access is revoked and then restored', async () => {
+  await openSettings();
+  const { currentUser, syncCurrentUser } = useAuthStore.getState();
+  if (!currentUser) throw Error('Expected a local session');
+  act(() => syncCurrentUser({ ...currentUser, role: 'Cashier' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  act(() => syncCurrentUser(currentUser));
+  expect(
+    screen.getByRole('button', { name: 'Terminal Settings' })
+  ).toBeDefined();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('keeps the terminal code when the status has no branch name', async () => {
+  tokenStorage.setActiveNode('branchLocal');
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  setMockLocalNodeState({ branch_name: '' });
+  useAuthStore.setState({
+    activeNode: 'branchLocal',
+    currentUser: buildUser({
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_DT_ID],
+      runtime_mode: 'BranchLocal',
+    }),
+    isAuthenticated: true,
+    activeBranchId: BRANCH_DT_ID,
+  });
+  renderShell();
+  await screen.findByText('Pending Sync: 0');
+  expect(screen.getByText('BranchLocal: MED-DT')).toBeDefined();
+});
+
+it('supports the physical Ctrl+B key on Arabic keyboards and ignores repeats and dialogs', () => {
+  useAuthStore.setState({ currentUser: buildUser(), isAuthenticated: true });
+  renderShell();
+  const key = { key: 'لا', code: 'KeyB', ctrlKey: true };
+  const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
+  fireEvent.keyDown(toggle, key);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.keyDown(toggle, { ...key, repeat: true });
+  fireEvent.keyDown(toggle, { ...key, altKey: true });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  const dialog = render(
+    <div role="dialog">
+      <button>Action</button>
+    </div>
+  );
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Action' }), {
+    key: 'b',
+    ctrlKey: true,
+  });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  dialog.unmount();
+});
+
+it('locks workspace actions while a logout request is pending', async () => {
+  const user = userEvent.setup();
+  useAuthStore.setState({ currentUser: buildUser(), isAuthenticated: true });
+  tokenStorage.setTokens('test-access', 'test-refresh');
+  const requests = vi.fn();
+  let release = () => {};
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  server.use(
+    http.post('*/api/v1/auth/logout', async () => {
+      requests();
+      await hold;
+      return new HttpResponse(null, { status: 204 });
+    })
+  );
+  renderShell();
+  const button = screen.getByRole('button', { name: 'Logout' });
+  try {
+    await user.dblClick(button);
+    await vi.waitFor(() => expect(requests).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('Signing out…')).toBeDefined();
+    expect(button.closest('[inert]')).not.toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Switch to BranchLocal' })
+        .closest('[inert]')
+    ).not.toBeNull();
+  } finally {
+    await act(async () => {
+      release();
+      await vi.waitFor(() =>
+        expect(useAuthStore.getState().isAuthenticated).toBe(false)
+      );
+    });
+  }
 });

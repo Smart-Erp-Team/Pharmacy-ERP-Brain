@@ -19,6 +19,7 @@ import {
 import type {
   BranchScope,
   CurrentUser,
+  LocalNodeStatus,
   ErpRuntimeMode,
   ErpStage,
   PermissionScope,
@@ -97,18 +98,16 @@ export function getExpectedRolePermissions(
     return ROLE_PERMISSIONS[role];
   }
 
-  const stage2Scopes = STAGE2_ROLE_PERMISSIONS[role];
-  if (role !== 'Admin') {
-    return stage2Scopes;
+  const scopes = [...STAGE2_ROLE_PERMISSIONS[role]];
+  if (stage === 3 && role !== 'Cashier') {
+    scopes.push('purchasing:read', 'purchasing:write');
+    if (role === 'Admin') scopes.push('purchasing:admin');
   }
-
-  const canReceiveSyncRetry =
-    (context.runtime === undefined || context.runtime === 'Cloud') &&
-    (context.branchScope === undefined || context.branchScope === 'ALL');
-
-  return canReceiveSyncRetry
-    ? stage2Scopes
-    : stage2Scopes.filter((scope) => scope !== 'sync:retry');
+  return role === 'Admin' &&
+    context.runtime === 'Cloud' &&
+    context.branchScope === 'ALL'
+    ? scopes
+    : scopes.filter((scope) => scope !== 'sync:retry');
 }
 
 export function isValidRole(role: string): role is UserRole {
@@ -227,6 +226,7 @@ export function canRetrySync(
   if (!currentUser) return false;
   return (
     isAllowedRuntime(runtime, ['Cloud']) &&
+    currentUser.runtime_mode === 'Cloud' &&
     currentUser.role === 'Admin' &&
     currentUser.branch_scope === 'ALL' &&
     hasPermission(currentUser.scopes, 'sync:retry')
@@ -243,4 +243,19 @@ export function describeBranchScope(
   if (branchScope === 'ALL') return 'All branches';
   if (branchScope === 'ASSIGNED') return 'Assigned branches';
   return 'Unavailable';
+}
+
+/** Both sync entry points require access to the enrolled organization and branch. */
+export function canAccessEnrolledBranch(
+  user: CurrentUser | null,
+  status: LocalNodeStatus | undefined
+) {
+  return (
+    user?.runtime_mode === 'BranchLocal' &&
+    status?.runtime_mode === 'BranchLocal' &&
+    status.is_enrolled &&
+    status.organization_id === user.organization_id &&
+    !!status.branch_id &&
+    isAllowedBranch(user, status.branch_id)
+  );
 }

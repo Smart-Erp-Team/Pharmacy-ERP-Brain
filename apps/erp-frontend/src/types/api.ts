@@ -120,7 +120,7 @@ export type Stage1ErrorCode = GeneratedErrorCode;
 
 export type ErrorCode = GeneratedErrorCode | 'SYNC_CURSOR_EXPIRED';
 
-export type ErpStage = 1 | 2;
+export type ErpStage = 1 | 2 | 3;
 
 export type CanonicalCapabilitiesDto = Required<
   Omit<GeneratedCanonicalCapabilitiesDto, 'stage' | 'runtime_mode'>

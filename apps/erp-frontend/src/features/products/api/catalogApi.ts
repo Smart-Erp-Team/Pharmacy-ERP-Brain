@@ -184,7 +184,21 @@ export async function listProducts(
 export async function getProduct(productId: string): Promise<Product> {
   const endpoint = `/products/${encodeURIComponent(productId.trim())}`;
   const { data, status } = await apiClient.get<unknown>(endpoint);
-  return normalizeContractResponse(normalizeProduct, data, endpoint, status);
+  const product = normalizeContractResponse(
+    normalizeProduct,
+    data,
+    endpoint,
+    status
+  );
+  if (product.product_id !== productId.trim())
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        'Product response does not match the requested ID.',
+        endpoint
+      ),
+      status
+    );
+  return product;
 }
 
 export async function resolveBarcode(

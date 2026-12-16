@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
@@ -6,6 +7,8 @@ import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
+  formatReturnInvoiceLabel,
+  formatReturnBranch,
   formatCurrencyAmount,
   getRefundStatusBadgeVariant,
   getReturnStatusBadgeVariant,
@@ -45,12 +48,16 @@ export function SalesReturnTableRow({
         </Link>
       </TableCell>
       <TableCell>
-        <Link to={invoiceHref} className="text-primary hover:underline">
-          {item.invoice_no ?? item.invoice_id}
+        <Link
+          to={invoiceHref}
+          title={item.invoice_id}
+          className="text-primary hover:underline"
+        >
+          {formatReturnInvoiceLabel(item)}
         </Link>
       </TableCell>
       <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
-      <TableCell>{branchLabel ?? item.branch_id}</TableCell>
+      <TableCell>{formatReturnBranch(branchLabel, item.branch_id)}</TableCell>
       <TableCell>{item.reason_code}</TableCell>
       <TableCell>
         <Badge variant={getReturnStatusBadgeVariant(item.status)} dot>
@@ -66,7 +73,7 @@ export function SalesReturnTableRow({
         {formatCurrencyAmount(item.refund_amount)}
       </TableCell>
       <TableCell numeric>
-        <div className="inline-flex flex-wrap items-center justify-end gap-2">
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           {showSettleAction ? (
             <span
               className="inline-flex"
@@ -74,11 +81,12 @@ export function SalesReturnTableRow({
             >
               <Button
                 variant="secondary"
+                size="xs"
                 disabled={!isBranchLocal}
                 aria-description={
                   isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
                 }
-                className="min-h-8 px-2.5 text-xs"
+
                 onClick={() => onSettleRefund?.(item)}
               >
                 Settle Cash Refund
@@ -87,7 +95,7 @@ export function SalesReturnTableRow({
           ) : null}
           <Link
             to={detailHref}
-            className="text-primary text-body-sm font-semibold hover:underline"
+            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
           >
             View details
           </Link>

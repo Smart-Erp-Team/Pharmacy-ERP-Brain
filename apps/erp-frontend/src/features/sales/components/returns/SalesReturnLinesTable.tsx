@@ -47,7 +47,7 @@ export function SalesReturnLinesTable({ lines }: SalesReturnLinesTableProps) {
           <TableBody>
             {lines.map((line) => (
               <TableRow key={line.return_line_id}>
-                <TableCell>
+                <TableCell printLabel="Product">
                   <div className="flex flex-col gap-0.5">
                     <span className="text-text font-semibold">
                       {line.product_name ?? 'Unavailable'}
@@ -57,12 +57,14 @@ export function SalesReturnLinesTable({ lines }: SalesReturnLinesTableProps) {
                     </span>
                   </div>
                 </TableCell>
-                <TableCell>{line.batch_number ?? line.batch_id}</TableCell>
-                <TableCell>
+                <TableCell printLabel="Batch">
+                  {line.batch_number ?? line.batch_id}
+                </TableCell>
+                <TableCell printLabel="Destination Location">
                   {line.destination_location_code ??
                     line.destination_location_id}
                 </TableCell>
-                <TableCell>
+                <TableCell printLabel="Disposition">
                   <Badge
                     variant={getDispositionBadgeVariant(line.disposition)}
                     dot
@@ -70,10 +72,18 @@ export function SalesReturnLinesTable({ lines }: SalesReturnLinesTableProps) {
                     {line.disposition}
                   </Badge>
                 </TableCell>
-                <TableCell numeric className="font-semibold tabular-nums">
+                <TableCell
+                  printLabel="Quantity (base units)"
+                  numeric
+                  className="font-semibold tabular-nums"
+                >
                   {formatQuantityValue(line.quantity_base)} base units
                 </TableCell>
-                <TableCell numeric className="font-semibold tabular-nums">
+                <TableCell
+                  printLabel="Refund Amount"
+                  numeric
+                  className="font-semibold tabular-nums"
+                >
                   {formatCurrencyAmount(line.refund_amount)}
                 </TableCell>
               </TableRow>

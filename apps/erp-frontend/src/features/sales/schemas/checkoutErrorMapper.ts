@@ -1,3 +1,8 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import type { Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { CashCheckoutFormValues } from './checkoutSchema';
@@ -36,15 +41,8 @@ export function mapCheckoutFormField(
   return null;
 }
 
-function formatMessageWithTrace(error: ApiClientError): string {
-  const traceSuffix =
-    error.trace_id && error.trace_id.trim().length > 0
-      ? ` (Trace: ${error.trace_id.trim()})`
-      : '';
-  return `${error.message}${traceSuffix}`;
-}
-
 export interface MappedCheckoutError {
+  readonly supportRef?: string;
   readonly bannerTitle: string;
   readonly bannerMessage: string | null;
   readonly lineErrors: Map<number, string>;
@@ -85,6 +83,7 @@ export function mapCheckoutApiError(
 
   for (const detail of error.details) {
     const field = detail.field.trim();
+    const issue = formatApiErrorText(detail.issue);
     if (!field) {
       hasUnmappedDetail = true;
       continue;
@@ -93,16 +92,13 @@ export function mapCheckoutApiError(
     const lineIndex = extractCheckoutLineIndex(field);
     if (lineIndex !== null) {
       const existing = lineErrors.get(lineIndex);
-      lineErrors.set(
-        lineIndex,
-        existing ? `${existing} ${detail.issue}` : detail.issue
-      );
+      lineErrors.set(lineIndex, existing ? `${existing} ${issue}` : issue);
       continue;
     }
 
     const formPath = mapCheckoutFormField(field);
     if (formPath && setError) {
-      setError(formPath, { type: 'server', message: detail.issue });
+      setError(formPath, { type: 'server', message: issue });
       mappedFormField = true;
     } else if (formPath) {
       mappedFormField = true;
@@ -111,12 +107,12 @@ export function mapCheckoutApiError(
     }
   }
 
-  const withTrace = formatMessageWithTrace(error);
+  const bannerMessage = formatApiErrorMessage(error, fallbackMessage);
 
   if (error.code === 'OUT_OF_STOCK') {
     return {
       bannerTitle: 'Insufficient sellable stock',
-      bannerMessage: withTrace,
+      bannerMessage,
       lineErrors,
       isOutOfStock: true,
       shouldRefetchOrder: true,
@@ -126,7 +122,7 @@ export function mapCheckoutApiError(
   if (error.code === 'INVALID_STATE_TRANSITION') {
     return {
       bannerTitle: 'Order state changed',
-      bannerMessage: withTrace,
+      bannerMessage,
       lineErrors,
       isOutOfStock: false,
       shouldRefetchOrder: true,
@@ -136,7 +132,7 @@ export function mapCheckoutApiError(
   if (error.code === 'IDEMPOTENCY_MISMATCH') {
     return {
       bannerTitle: 'Idempotency key conflict',
-      bannerMessage: withTrace,
+      bannerMessage,
       lineErrors,
       isOutOfStock: false,
       shouldRefetchOrder: false,
@@ -149,7 +145,7 @@ export function mapCheckoutApiError(
         error.code === 'FORBIDDEN_BRANCH'
           ? 'Branch access restricted'
           : 'Checkout not permitted',
-      bannerMessage: withTrace,
+      bannerMessage,
       lineErrors,
       isOutOfStock: false,
       shouldRefetchOrder: false,
@@ -159,7 +155,7 @@ export function mapCheckoutApiError(
   if (error.code === 'NOT_FOUND' || error.status === 404) {
     return {
       bannerTitle: 'Sales order not available for checkout',
-      bannerMessage: withTrace,
+      bannerMessage,
       lineErrors,
       isOutOfStock: false,
       shouldRefetchOrder: false,
@@ -182,8 +178,9 @@ export function mapCheckoutApiError(
   }
 
   return {
+    supportRef: getServerSupportTraceId(error),
     bannerTitle: 'Unable to complete cash checkout',
-    bannerMessage: withTrace,
+    bannerMessage,
     lineErrors,
     isOutOfStock: false,
     shouldRefetchOrder: error.status === 409,

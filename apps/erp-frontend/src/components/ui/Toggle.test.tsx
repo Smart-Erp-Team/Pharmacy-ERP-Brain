@@ -9,6 +9,27 @@ afterEach(() => {
 });
 
 describe('Toggle', () => {
+  it('keeps the compact row switch labelled without visible duplicate text', async () => {
+    const onChange = vi.fn();
+    render(
+      <Toggle
+        label="Toggle status for MED-DT"
+        checked
+        hideLabel
+        size="sm"
+        onChange={onChange}
+      />
+    );
+    const toggle = screen.getByRole('switch', {
+      name: 'Toggle status for MED-DT',
+    });
+    expect(
+      screen.getByText('Toggle status for MED-DT').classList.contains('sr-only')
+    ).toBe(true);
+    expect(toggle.title).toBe('Active — click to deactivate');
+    await userEvent.setup().click(toggle);
+    expect(onChange).toHaveBeenCalledWith(false);
+  });
   it('reports its state with aria-checked', () => {
     render(<Toggle label="Active" checked onChange={() => undefined} />);
 

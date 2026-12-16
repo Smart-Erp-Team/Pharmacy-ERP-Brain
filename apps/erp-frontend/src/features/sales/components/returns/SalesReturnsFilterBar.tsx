@@ -1,5 +1,5 @@
-import { RotateCcw } from 'lucide-react';
-import { Button } from '../../../../components/ui/Button';
+import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
+import { historyDateFields } from '../../../../lib/dateUtils';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import type { Branch } from '../../../branches';
@@ -8,10 +8,12 @@ import type { SalesDatePresetId } from '../invoices/salesDatePresets';
 
 export interface SalesReturnsFilterBarProps {
   showBranchFilter: boolean;
+  allowAll: boolean;
   branches: readonly Branch[];
   branchesLoading: boolean;
   branchId: string;
   invoiceId: string;
+  invalidInvoiceId: boolean;
   fromDate: string;
   toDate: string;
   activeDatePreset: SalesDatePresetId;
@@ -26,10 +28,12 @@ export interface SalesReturnsFilterBarProps {
 
 export function SalesReturnsFilterBar({
   showBranchFilter,
+  allowAll,
   branches,
   branchesLoading,
   branchId,
   invoiceId,
+  invalidInvoiceId,
   fromDate,
   toDate,
   activeDatePreset,
@@ -42,16 +46,26 @@ export function SalesReturnsFilterBar({
   onClearFilters,
 }: SalesReturnsFilterBarProps) {
   const branchOptions: SelectOption[] = [
-    {
-      value: '',
-      label: branchesLoading ? 'Loading branches...' : 'All branches',
-    },
+    ...(allowAll
+      ? [
+          {
+            value: '',
+            label: branchesLoading ? 'Loading branches...' : 'All branches',
+          },
+        ]
+      : []),
     ...branches.map((branch) => ({
       value: branch.branch_id,
       label: `${branch.branch_code} — ${branch.name}`,
     })),
   ];
 
+  const dates = historyDateFields(
+    fromDate,
+    toDate,
+    onFromDateChange,
+    onToDateChange
+  );
   return (
     <div className="border-border flex flex-col gap-3 border-b p-4">
       <SalesDatePresetBar
@@ -71,7 +85,14 @@ export function SalesReturnsFilterBar({
         ) : null}
 
         <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onInvoiceIdChange('')}
           label="Invoice ID"
+          hint="Filter by exact invoice UUID (or open directly from an invoice detail page)."
+          error={
+            invalidInvoiceId ? 'Enter a complete invoice UUID.' : undefined
+          }
           aria-label="Filter by invoice ID"
           placeholder="Filter by invoice UUID"
           value={invoiceId}
@@ -82,28 +103,20 @@ export function SalesReturnsFilterBar({
           label="From date (UTC)"
           aria-label="From date (UTC)"
           type="date"
-          value={fromDate}
-          onChange={(event) => onFromDateChange(event.target.value)}
+          {...dates.from}
         />
 
         <Input
           label="To date (UTC)"
           aria-label="To date (UTC)"
           type="date"
-          value={toDate}
-          onChange={(event) => onToDateChange(event.target.value)}
+          {...dates.to}
         />
       </div>
 
       {hasActiveFilters ? (
         <div className="flex justify-end">
-          <Button
-            variant="ghost"
-            leadingIcon={<RotateCcw className="h-4 w-4" aria-hidden="true" />}
-            onClick={onClearFilters}
-          >
-            Clear filters
-          </Button>
+          <ClearFiltersButton onClick={onClearFilters} />
         </div>
       ) : null}
     </div>

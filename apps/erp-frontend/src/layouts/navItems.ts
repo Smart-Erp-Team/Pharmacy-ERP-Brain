@@ -9,6 +9,18 @@
  * The model is data only, so the shell and the router gate on the same source.
  */
 
+import {
+  type LucideIcon,
+  LayoutDashboard,
+  Package,
+  Boxes,
+  ShoppingCart,
+  Receipt,
+  RotateCcw,
+  Building2,
+  Users,
+  ShieldCheck,
+} from 'lucide-react';
 import { PATHS } from '../routes/paths';
 import { hasAllPermissions, hasAnyRole } from '../lib/auth/permissions';
 import type {
@@ -22,6 +34,7 @@ const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
 
 export interface NavItem {
+  icon: LucideIcon;
   label: string;
   path: string;
   roles: readonly Role[];
@@ -41,6 +54,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       {
         label: 'Overview',
+        icon: LayoutDashboard,
         path: PATHS.HOME,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -49,10 +63,11 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Operations',
+    title: 'Catalog & Inventory',
     items: [
       {
         label: 'Products',
+        icon: Package,
         path: PATHS.PRODUCTS,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -60,13 +75,20 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         label: 'Inventory',
+        icon: Boxes,
         path: PATHS.INVENTORY,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
         scopes: ['inventory:read'],
       },
+    ],
+  },
+  {
+    title: 'Sales & POS',
+    items: [
       {
         label: 'Sales Orders',
+        icon: ShoppingCart,
         path: PATHS.SALES_ORDERS,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -75,6 +97,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         label: 'Sales Invoices',
+        icon: Receipt,
         path: PATHS.SALES_INVOICES,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -83,6 +106,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         label: 'Sales Returns',
+        icon: RotateCcw,
         path: PATHS.SALES_RETURNS,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -96,6 +120,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     items: [
       {
         label: 'Branches',
+        icon: Building2,
         path: PATHS.BRANCHES,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
@@ -103,6 +128,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         label: 'Employees',
+        icon: Users,
         path: PATHS.EMPLOYEES,
         roles: ['Admin'],
         runtimes: BOTH_RUNTIMES,
@@ -110,6 +136,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         label: 'User Accounts',
+        icon: ShieldCheck,
         path: PATHS.USERS,
         roles: ['Admin'],
         runtimes: BOTH_RUNTIMES,

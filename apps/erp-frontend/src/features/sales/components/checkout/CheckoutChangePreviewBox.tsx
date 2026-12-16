@@ -41,7 +41,7 @@ export function CheckoutChangePreviewBox({
         </span>
       </div>
       <span
-        className={`text-title ${shortfallPreview !== null ? 'text-danger' : 'text-success'}`}
+        className={`text-title tabular-nums ${shortfallPreview !== null ? 'text-danger' : 'text-success'}`}
       >
         {changePreview !== null
           ? formatCurrencyAmount(changePreview, currencyCode)

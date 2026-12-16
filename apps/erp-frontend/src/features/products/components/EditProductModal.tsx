@@ -1,3 +1,4 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -44,6 +45,7 @@ function EditProductModalContent({
 
   return (
     <Modal
+      size="lg"
       open
       onClose={handleClose}
       eyebrow="Product catalog"
@@ -74,11 +76,7 @@ function EditProductModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
-          <Alert variant="danger" title="Could not update product">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not update product" error={submitError} />
 
         {isCategoriesError ? (
           <Alert variant="warning" title="Categories unavailable">

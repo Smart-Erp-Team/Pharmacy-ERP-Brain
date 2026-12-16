@@ -1,0 +1,56 @@
+// Do not count e.g. hidden inputs, disabled fieldsets or mouse-only controls.
+function isDisplayed(node: HTMLElement): boolean {
+  if (getComputedStyle(node).visibility === 'hidden') return false;
+  for (
+    let parent: HTMLElement | null = node;
+    parent;
+    parent = parent.parentElement
+  ) {
+    if (getComputedStyle(parent).display === 'none') return false;
+  }
+  return true;
+}
+
+function tabStops(dialog: HTMLElement): HTMLElement[] {
+  return Array.from(
+    dialog.querySelectorAll<HTMLElement>(
+      'a[href],button,input,select,textarea,[tabindex],[contenteditable="true"]'
+    )
+  ).filter(
+    (node) =>
+      node.tabIndex >= 0 &&
+      !node.matches(':disabled') &&
+      !node.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      isDisplayed(node)
+  );
+}
+
+export function focusModal(dialog: HTMLElement): void {
+  const items = tabStops(dialog);
+  const preferred = items.find(
+    (item) =>
+      item.hasAttribute('data-autofocus') &&
+      item.dataset.autofocus !== 'false' &&
+      !item.closest('[aria-disabled="true"]')
+  );
+  preferred?.focus();
+  if (!preferred || document.activeElement !== preferred)
+    (items[0] ?? dialog).focus();
+}
+
+export function cycleModalFocus(
+  dialog: HTMLElement,
+  event: KeyboardEvent
+): void {
+  const items = tabStops(dialog);
+  const first = items[0] ?? dialog;
+  const last = items.at(-1) ?? dialog;
+  const current = document.activeElement;
+  if (
+    !items.some((node) => node === current) ||
+    current === (event.shiftKey ? first : last)
+  ) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  }
+}

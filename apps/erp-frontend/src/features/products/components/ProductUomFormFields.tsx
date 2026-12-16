@@ -41,7 +41,7 @@ export function ProductUomFormFields({
       type="text"
       inputMode="decimal"
       placeholder="10"
-      hint="Conversion factor to base UOM (locked after inventory history exists; base unit is fixed at 1)."
+      hint="Base unit is fixed at 1. The server may lock this unit after inventory or sales use, a non-cancelled purchase order or vendor return, or use as an active supplier catalog default."
       disabled={isPending || (isEdit ? uom.is_base : isBase)}
       error={errors.conversion_to_base?.message}
       {...register('conversion_to_base')}
@@ -89,7 +89,7 @@ export function ProductUomFormFields({
           <Alert variant="info">
             {uom.is_base
               ? 'Base unit conversion factor is fixed at 1 and cannot be deactivated.'
-              : 'UOM code and base unit status cannot be changed here. Conversion factor can be updated until this unit is referenced by stock or a posted document.'}
+              : 'UOM code and base unit status cannot be changed here.'}
           </Alert>
         </>
       ) : hasBaseUom ? (

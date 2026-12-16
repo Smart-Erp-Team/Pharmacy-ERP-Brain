@@ -39,7 +39,11 @@ export function OrdersHistoryStateView({
     );
     return (
       <div className="p-4">
-        <Alert variant="danger" title={errorView.title}>
+        <Alert
+          variant="danger"
+          title={errorView.title}
+          supportRef={errorView.supportRef}
+        >
           <div className="flex flex-col items-start gap-2">
             <p>{errorView.message}</p>
             <Button

@@ -81,5 +81,19 @@ public class InventoryTxnLineConfiguration : IEntityTypeConfiguration<InventoryT
             .HasPrincipalKey(x => new { x.OrganizationId, x.ReturnLineId, x.BranchId, x.ProductId, x.BatchId, x.DestinationLocationId })
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<PurchaseOrderLine>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.PurchaseOrderLineId, x.ProductId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.PoLineId, x.ProductId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<VendorReturnLine>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.VendorReturnLineId, x.BranchId, x.ProductId, x.BatchId, x.LocationId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.VendorReturnLineId, x.BranchId, x.ProductId, x.BatchId, x.LocationId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

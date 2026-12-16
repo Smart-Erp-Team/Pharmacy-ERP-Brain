@@ -9,7 +9,7 @@
  *  - `useSettleSalesReturnRefundMutation` (`POST /sales-returns/{id}/refund`)
  *
  * Mutation durability:
- *  - Stores one pending request per branch and invoice, including its exact body
+ *  - Stores one pending request per branch, operation and invoice or return, including its exact body
  *    and key. Changed requests cannot replace an unresolved attempt.
  *  - Clears the attempt on success or definitive rejection; a replay conflict
  *    or loss of access cannot confirm the result of an earlier request.
@@ -18,17 +18,23 @@
  *    without double-refunding or double-restocking.
  */
 
+import { useRef } from 'react';
 import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
   type UseMutationResult,
   type UseQueryResult,
 } from '@tanstack/react-query';
 import { ApiClientError } from '../../../lib/api/client';
 import { createIdempotencyKey } from '../../../lib/api/idempotency';
 import { keepPreviousDataForSameBranch } from '../../../lib/api/pagination';
-import { posSessionStorage } from '../../../lib/api/posSessionStorage';
+import {
+  SETTLE_REFUND_OPERATION,
+  posSessionStorage,
+  type PosPendingAttemptScope,
+} from '../../../lib/api/posSessionStorage';
 import { localNodeKeys } from '../../../lib/api/useLocalNode';
 import { invalidateDashboardOverviewQueries } from '../../../lib/dashboardCache';
 import { invalidateInventoryAfterSalesMutation } from '../../../lib/inventoryCache';
@@ -79,6 +85,79 @@ function isDefinitiveRejection(error: unknown, replay: boolean): boolean {
   return DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status);
 }
 
+export function pendingRefundNote(
+  target: { branchId: Uuid; returnId: Uuid } | null
+) {
+  if (!target) return null;
+  const attempt = posSessionStorage.getPendingAttempt(
+    refundAttemptScope(target.branchId, target.returnId)
+  );
+  if (!attempt) return null;
+  try {
+    const body: unknown = JSON.parse(attempt.signature);
+    if (
+      body &&
+      typeof body === 'object' &&
+      'note' in body &&
+      (typeof body.note === 'string' || body.note === null)
+    )
+      return body.note ?? '';
+  } catch {
+    /* Leave the attempt intact. Signature checks prevent replacement. */
+  }
+  return null;
+}
+
+export function refundAttemptScope(branchId: Uuid, returnId: Uuid) {
+  return {
+    branchId: branchId.trim(),
+    operation: SETTLE_REFUND_OPERATION,
+    entityId: returnId.trim(),
+  };
+}
+
+async function submitReturnAttempt(
+  scope: PosPendingAttemptScope,
+  signature: string,
+  submit: (key: string) => Promise<NormalizedSalesReturn>,
+  idempotencyKey?: string,
+  retryPendingKey?: string
+) {
+  const pending = posSessionStorage.getPendingAttempt(scope);
+
+  const explicitKey = idempotencyKey?.trim();
+  if (
+    (retryPendingKey && pending?.idempotencyKey !== retryPendingKey) ||
+    (pending &&
+      (pending.signature !== signature ||
+        (explicitKey && explicitKey !== pending.idempotencyKey)))
+  ) {
+    throw new Error('Resolve the pending sales return before posting another.');
+  }
+  const attempt =
+    pending ??
+    posSessionStorage.setPendingAttempt(
+      { ...scope, signature },
+      explicitKey || createIdempotencyKey()
+    );
+  const clearThisAttempt = () => {
+    if (
+      posSessionStorage.getPendingAttempt(scope)?.idempotencyKey ===
+      attempt.idempotencyKey
+    ) {
+      posSessionStorage.clearPendingAttempt(scope);
+    }
+  };
+  try {
+    const result = await submit(attempt.idempotencyKey);
+    clearThisAttempt();
+    return result;
+  } catch (error) {
+    if (isDefinitiveRejection(error, Boolean(pending))) clearThisAttempt();
+    throw error;
+  }
+}
+
 export interface UseSalesReturnsQueryOptions {
   enabled?: boolean;
 }
@@ -91,6 +170,7 @@ export interface CreateSalesReturnVariables {
 }
 
 export interface SettleSalesReturnRefundVariables {
+  branchId: Uuid;
   returnId: Uuid;
   invoiceId?: Uuid;
   payload?: SettleSalesReturnRefundRequest;
@@ -160,43 +240,13 @@ export function useCreateSalesReturnMutation(): UseMutationResult<
       retryPendingKey,
     }) => {
       const scope = salesReturnAttemptScope(branchId, payload.invoice_id);
-      const pending = posSessionStorage.getPendingAttempt(scope);
-      const signature = JSON.stringify(payload);
-      const explicitKey = idempotencyKey?.trim();
-      if (
-        (retryPendingKey && pending?.idempotencyKey !== retryPendingKey) ||
-        (pending &&
-          (pending.signature !== signature ||
-            (explicitKey && explicitKey !== pending.idempotencyKey)))
-      ) {
-        throw new Error(
-          'Resolve the pending sales return before posting another.'
-        );
-      }
-      const attempt =
-        pending ??
-        posSessionStorage.setPendingAttempt(
-          { ...scope, signature },
-          explicitKey || createIdempotencyKey()
-        );
-      const clearThisAttempt = () => {
-        if (
-          posSessionStorage.getPendingAttempt(scope)?.idempotencyKey ===
-          attempt.idempotencyKey
-        ) {
-          posSessionStorage.clearPendingAttempt(scope);
-        }
-      };
-      try {
-        const result = await createSalesReturn(payload, {
-          idempotencyKey: attempt.idempotencyKey,
-        });
-        clearThisAttempt();
-        return result;
-      } catch (error) {
-        if (isDefinitiveRejection(error, Boolean(pending))) clearThisAttempt();
-        throw error;
-      }
+      return submitReturnAttempt(
+        scope,
+        JSON.stringify(payload),
+        (key) => createSalesReturn(payload, { idempotencyKey: key }),
+        idempotencyKey,
+        retryPendingKey
+      );
     },
     onSuccess: async (_data, variables) => {
       await Promise.all([
@@ -222,6 +272,54 @@ export function useCreateSalesReturnMutation(): UseMutationResult<
   });
 }
 
+async function invalidateSettledRefund(
+  queryClient: QueryClient,
+  data: NormalizedSalesReturn,
+  variables: SettleSalesReturnRefundVariables
+) {
+  const normalizedReturnId = variables.returnId.trim();
+  const normalizedInvoiceId = variables.invoiceId?.trim();
+  const invalidations: Array<Promise<void>> = [
+    queryClient.invalidateQueries({
+      queryKey: salesKeys.returns.lists(),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: salesKeys.returns.detail(variables.returnId),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: salesKeys.invoices.lists(),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: salesKeys.invoices.summaries(),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: salesKeys.invoices.detail(data.invoice_id),
+    }),
+    queryClient.invalidateQueries({
+      queryKey: localNodeKeys.all,
+    }),
+    invalidateDashboardOverviewQueries(queryClient),
+  ];
+
+  if (normalizedReturnId && normalizedReturnId !== variables.returnId) {
+    invalidations.push(
+      queryClient.invalidateQueries({
+        queryKey: salesKeys.returns.detail(normalizedReturnId),
+      })
+    );
+  }
+
+  if (normalizedInvoiceId && normalizedInvoiceId !== data.invoice_id) {
+    invalidations.push(
+      queryClient.invalidateQueries({
+        queryKey: salesKeys.invoices.detail(normalizedInvoiceId),
+      })
+    );
+  }
+
+  await Promise.all(invalidations);
+}
+
 export function useSettleSalesReturnRefundMutation(): UseMutationResult<
   NormalizedSalesReturn,
   Error,
@@ -229,59 +327,60 @@ export function useSettleSalesReturnRefundMutation(): UseMutationResult<
 > {
   const queryClient = useQueryClient();
 
+  const active = useRef<{
+    identity: string;
+    result: Promise<NormalizedSalesReturn>;
+  } | null>(null);
   return useMutation({
-    mutationFn: async ({ returnId, payload, idempotencyKey }) => {
-      const resolvedKey = idempotencyKey?.trim() || createIdempotencyKey();
-      const requestPayload: SettleSalesReturnRefundRequest = {
-        ...payload,
+    retry: false,
+    mutationFn: async (variables) => {
+      const { branchId, returnId, payload, idempotencyKey } = variables;
+      const scope = refundAttemptScope(branchId, returnId);
+      if (!scope.branchId || !scope.entityId)
+        throw new Error('Branch and return are required.');
+      const bodyKey = payload?.idempotency_key?.trim();
+      if (
+        bodyKey &&
+        idempotencyKey?.trim() &&
+        bodyKey !== idempotencyKey.trim()
+      )
+        throw new Error('Conflicting idempotency keys.');
+      const request: SettleSalesReturnRefundRequest = {
         refund_method: payload?.refund_method ?? 'CASH',
+        note: payload?.note ?? null,
       };
-      return settleSalesReturnRefund(returnId, requestPayload, {
-        idempotencyKey: resolvedKey,
+      const explicitKey = bodyKey || idempotencyKey?.trim();
+      const identity = JSON.stringify([scope, request, explicitKey]);
+      if (active.current) {
+        if (active.current.identity === identity) return active.current.result;
+        throw new Error(
+          'Resolve the pending refund before submitting another.'
+        );
+      }
+      const result = submitReturnAttempt(
+        scope,
+        JSON.stringify(request),
+        async (key) => {
+          const settled = await settleSalesReturnRefund(
+            scope.entityId,
+            request,
+            { idempotencyKey: key }
+          );
+          if (settled.branch_id !== scope.branchId)
+            throw new Error('Settlement branch could not be verified.');
+          return settled;
+        },
+        explicitKey
+      ).then(async (data) => {
+        await invalidateSettledRefund(queryClient, data, variables);
+        return data;
       });
-    },
-    onSuccess: async (data, variables) => {
-      const normalizedReturnId = variables.returnId.trim();
-      const normalizedInvoiceId = variables.invoiceId?.trim();
-      const invalidations: Array<Promise<void>> = [
-        queryClient.invalidateQueries({
-          queryKey: salesKeys.returns.lists(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: salesKeys.returns.detail(variables.returnId),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: salesKeys.invoices.lists(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: salesKeys.invoices.summaries(),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: salesKeys.invoices.detail(data.invoice_id),
-        }),
-        queryClient.invalidateQueries({
-          queryKey: localNodeKeys.all,
-        }),
-        invalidateDashboardOverviewQueries(queryClient),
-      ];
-
-      if (normalizedReturnId && normalizedReturnId !== variables.returnId) {
-        invalidations.push(
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.returns.detail(normalizedReturnId),
-          })
-        );
+      active.current = { identity, result };
+      try {
+        return await result;
+      } finally {
+        if (active.current?.result === result) active.current = null;
       }
-
-      if (normalizedInvoiceId && normalizedInvoiceId !== data.invoice_id) {
-        invalidations.push(
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.invoices.detail(normalizedInvoiceId),
-          })
-        );
-      }
-
-      await Promise.all(invalidations);
     },
   });
 }

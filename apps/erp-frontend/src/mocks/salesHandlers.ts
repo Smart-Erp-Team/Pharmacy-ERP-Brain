@@ -1,3 +1,4 @@
+import { RETURN_WINDOW_DAYS } from '../lib/api/salesDateRange';
 /**
  * Pharmacy ERP — Stage 2 POS Sales Orders, Invoices & Returns MSW Handlers
  *
@@ -19,6 +20,7 @@
  */
 
 import { http, HttpResponse } from 'msw';
+import { hasAtMostTwoDecimals } from '../lib/formatCurrencyAmount';
 import { isSalesTimestamp } from '../lib/api/salesDateRange';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../lib/api/idempotency';
 import { isPlainRecord } from '../lib/api/normalizers';
@@ -106,7 +108,7 @@ import {
 
 const MAX_ORDER_LINES = 200;
 const MAX_RETURN_LINES = 200;
-const RETURN_WINDOW_DAYS = 14;
+
 const ZERO_UUID = '00000000-0000-0000-0000-000000000000';
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -130,6 +132,14 @@ let idCounter = 100;
 let orderSeqCounter = 10;
 let invoiceSeqCounter = 10;
 let returnSeqCounter = 10;
+
+export function countMockDraftOrders(branchIds: readonly string[] | null) {
+  return dataset.orders.filter(
+    (order) =>
+      order.order_status === 'DRAFT' &&
+      (!branchIds || branchIds.includes(order.branch_id))
+  ).length;
+}
 
 export function resetMockSales(): void {
   dataset = createInitialSalesDataset();
@@ -317,10 +327,6 @@ function isFiniteNumber(value: unknown): value is number {
 
 function readTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-function hasAtMostTwoDecimals(value: number): boolean {
-  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 }
 
 function parseTimestampBoundary(raw: string): number | null {
@@ -1953,7 +1959,7 @@ export const salesHandlers = [
     }
 
     if (body.reason !== undefined && body.reason !== null) {
-      if (typeof body.reason !== 'string' || body.reason.trim().length > 500) {
+      if (typeof body.reason !== 'string' || body.reason.length > 500) {
         return createErrorResponse(
           422,
           'VALIDATION_ERROR',
@@ -2485,7 +2491,7 @@ export const salesHandlers = [
     if (daysElapsed > RETURN_WINDOW_DAYS) {
       details.push({
         field: 'invoice_id',
-        issue: `Invoice is outside the ${RETURN_WINDOW_DAYS}-day return window.`,
+        issue: `Sales return window of ${RETURN_WINDOW_DAYS} days has expired.`,
       });
     }
 
@@ -3119,7 +3125,14 @@ export const salesHandlers = [
     const details: NormalizedApiErrorDetail[] = [];
 
     const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
-    const invoiceId = url.searchParams.get('invoice_id')?.trim() ?? '';
+    const invoiceId =
+      url.searchParams.get('invoice_id')?.trim().toLowerCase() ?? '';
+    if (invoiceId && !isValidUuid(invoiceId)) {
+      details.push({
+        field: 'invoice_id',
+        issue: 'InvoiceId must be a non-empty GUID when provided.',
+      });
+    }
     const rawFromDate = url.searchParams.get('from_date')?.trim() ?? '';
     const rawToDate = url.searchParams.get('to_date')?.trim() ?? '';
 
@@ -3145,6 +3158,12 @@ export const salesHandlers = [
       }
     }
 
+    if (fromMs !== null && toMs !== null && fromMs > toMs) {
+      details.push({
+        field: 'to_date',
+        issue: 'ToDate must be greater than or equal to FromDate.',
+      });
+    }
     const { page, pageSize } = validatePagination(url, details);
 
     if (details.length > 0) {

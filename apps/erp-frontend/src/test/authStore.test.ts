@@ -12,6 +12,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import authTokenPairFixture from '@contracts/fixtures/auth-token-pair.json';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
+import { registerSessionUserUpdatedHandler } from '../lib/auth/sessionEvents';
 import { authService } from '../features/auth/api/authService';
 import { handlers, resetMockAuth } from '../mocks/handlers';
 import { apiClient, syncApiClientBaseUrl } from '../lib/api/client';
@@ -268,6 +269,7 @@ describe('authStore (Stage 1)', () => {
     expect(state.isInitializing).toBe(false);
     expect(state.isAuthenticated).toBe(false);
     expect(state.initError).toBe('Gateway 503 outage');
+    expect(state.initSupportRef).toBe('trace-me-503');
     expect(tokenStorage.getAccessToken()).toBe('saved_access');
     expect(tokenStorage.getRefreshToken()).toBe('saved_refresh');
 
@@ -292,6 +294,7 @@ describe('authStore (Stage 1)', () => {
     expect(state.isInitializing).toBe(false);
     expect(state.isAuthenticated).toBe(false);
     expect(state.initError).toBeNull();
+    expect(state.initSupportRef).toBeUndefined();
     expect(tokenStorage.getAccessToken()).toBeNull();
     expect(tokenStorage.getRefreshToken()).toBeNull();
 
@@ -687,6 +690,36 @@ describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
     ).toBeNull();
   });
 
+  it('preserves a scoped unresolved refund across branch selection, then clears it at session end', () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    useAuthStore.setState({
+      currentUser: admin,
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+    });
+    const scope = {
+      branchId: BRANCH_DT,
+      operation: 'sales-returns:settle-refund',
+      entityId: 'ret-1',
+      signature: 'original',
+    };
+    const attempt = posSessionStorage.setPendingAttempt(
+      scope,
+      'original-refund-key'
+    );
+    const { setActiveBranch, resetSession } = useAuthStore.getState();
+    setActiveBranch(BRANCH_NS);
+    expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_NS);
+    expect(
+      posSessionStorage.getPendingAttempt({ ...scope, branchId: BRANCH_NS })
+    ).toBeNull();
+    setActiveBranch(null);
+    setActiveBranch(BRANCH_DT);
+    expect(posSessionStorage.getPendingAttempt(scope)).toEqual(attempt);
+    resetSession();
+    expect(posSessionStorage.getPendingAttempt(scope)).toBeNull();
+  });
+
   it('syncCurrentUser() clears cart and POS sessionStorage when reconciling to a different activeBranchId', () => {
     const pharmacist = normalizeCurrentUser(authTokenPairFixture.user);
     useAuthStore.setState({
@@ -840,4 +873,205 @@ describe('authStore (Dual-Node switching & isolation)', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(queryClient.getQueryData(['keep-me'])).toBe('cached');
   });
+});
+
+describe('Stage 2 permission compatibility', () => {
+  it.each([false, true])(
+    'uses actual scopes on login, restore and refresh (purchasing=%s)',
+    async (purchasing) => {
+      const legacy = currentUserContextFixture.scopes.filter(
+        (scope) => !scope.startsWith('purchasing:')
+      );
+      const extended = [
+        ...legacy,
+        'purchasing:read',
+        'purchasing:write',
+        'purchasing:admin',
+      ];
+      const user = {
+        ...currentUserContextFixture,
+        scopes: purchasing ? extended : legacy,
+      };
+      const rotated = { ...user, scopes: purchasing ? legacy : extended };
+      let first = true;
+      server.use(
+        http.post('*/api/v1/auth/login', () =>
+          HttpResponse.json({ ...authTokenPairFixture, user })
+        ),
+        http.get('*/api/v1/auth/me', () => HttpResponse.json(user)),
+        http.post('*/api/v1/auth/refresh', () =>
+          HttpResponse.json({ ...authTokenPairFixture, user: rotated })
+        ),
+        http.get('*/api/v1/canonical/capabilities', () => {
+          if (first) {
+            first = false;
+            return HttpResponse.json(
+              {
+                error: {
+                  code: 'UNAUTHORIZED',
+                  message: 'Expired',
+                  details: [],
+                  trace_id: 'test',
+                },
+              },
+              { status: 401 }
+            );
+          }
+          return HttpResponse.json({ stage: 2 });
+        })
+      );
+      await useAuthStore.getState().login({
+        organization_code: 'MEDCARE',
+        username: user.username,
+        password: 'password123',
+      });
+      expect(useAuthStore.getState().currentUser?.scopes).toEqual(user.scopes);
+      useAuthStore.setState({ currentUser: null, isAuthenticated: false });
+      await useAuthStore.getState().initialize();
+      expect(useAuthStore.getState().currentUser?.scopes).toEqual(user.scopes);
+      registerSessionUserUpdatedHandler(
+        useAuthStore.getState().syncCurrentUser
+      );
+      try {
+        expect(
+          (await apiClient.get<unknown>('/canonical/capabilities')).data
+        ).toEqual({ stage: 2 });
+        expect(useAuthStore.getState().currentUser?.scopes).toEqual(
+          rotated.scopes
+        );
+      } finally {
+        registerSessionUserUpdatedHandler(null);
+      }
+    }
+  );
+});
+
+describe('current user after a local pull', () => {
+  const currentUser = normalizeCurrentUser({
+    ...currentUserContextFixture,
+    runtime_mode: 'BranchLocal',
+  });
+  beforeEach(() => {
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      currentUser,
+      isAuthenticated: true,
+      isInitializing: false,
+      activeNode: 'branchLocal',
+    });
+  });
+  it('clears obsolete permissions and cached data after an explicit rejection', async () => {
+    queryClient.setQueryData(['inventory'], [1]);
+    server.use(
+      http.get('*/api/v1/auth/me', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN',
+              message: 'Access revoked',
+              details: [],
+              trace_id: 'revoked',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+    await expect(
+      useAuthStore.getState().refreshCurrentUser()
+    ).rejects.toMatchObject({ status: 403 });
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(queryClient.getQueryData(['inventory'])).toBeUndefined();
+  });
+  it('preserves the existing session on a temporary connection failure', async () => {
+    server.use(http.get('*/api/v1/auth/me', () => HttpResponse.error()));
+    await expect(
+      useAuthStore.getState().refreshCurrentUser()
+    ).rejects.toBeDefined();
+    expect(useAuthStore.getState().currentUser).toBe(currentUser);
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+  it('does not let a late user response replace another session', async () => {
+    const next = { ...currentUser, user_id: crypto.randomUUID() };
+    server.use(
+      http.get('*/api/v1/auth/me', () => {
+        useAuthStore.setState({ currentUser: next });
+        return HttpResponse.json(currentUser);
+      })
+    );
+    await useAuthStore.getState().refreshCurrentUser();
+    expect(useAuthStore.getState().currentUser).toBe(next);
+  });
+});
+
+it('coalesces simultaneous restoration and ignores a late /auth/me after session reset', async () => {
+  tokenStorage.setTokens('saved', 'refresh');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requested = () => {};
+  const seen = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  let calls = 0;
+  server.use(
+    http.get('*/api/v1/auth/me', async () => {
+      calls++;
+      requested();
+      await held;
+      return HttpResponse.json(currentUserContextFixture);
+    })
+  );
+  const first = useAuthStore.getState().initialize();
+  const second = useAuthStore.getState().initialize();
+  await seen;
+  useAuthStore.getState().resetSession();
+  release();
+  await Promise.all([first, second]);
+  expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  expect(useAuthStore.getState().currentUser).toBeNull();
+  expect(calls).toBe(1);
+});
+
+it('discards a pending Cloud login when the runtime changes', async () => {
+  tokenStorage.setActiveNode('cloud');
+  tokenStorage.clearTokens('cloud');
+  tokenStorage.clearTokens('branchLocal');
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requested = () => {};
+  const seen = new Promise<void>((resolve) => {
+    requested = resolve;
+  });
+  server.use(
+    http.post('*/api/v1/auth/login', async () => {
+      requested();
+      await held;
+      return HttpResponse.json(authTokenPairFixture);
+    })
+  );
+  const result = useAuthStore
+    .getState()
+    .login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'irrelevant',
+    })
+    .catch((error: unknown) => error);
+  await seen;
+  try {
+    await useAuthStore.getState().switchNode('branchLocal');
+    release();
+    expect(await result).toMatchObject({ code: 'ERR_CANCELED' });
+    expect(tokenStorage.getAccessToken('branchLocal')).toBeNull();
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+  } finally {
+    release();
+    await useAuthStore.getState().switchNode('cloud');
+  }
 });

@@ -14,7 +14,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { ToastHost } from '../../../components/ui/ToastHost';
 import { syncApiClientBaseUrl } from '../../../lib/api/client';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';

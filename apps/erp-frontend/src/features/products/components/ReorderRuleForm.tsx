@@ -61,8 +61,12 @@ export function ReorderRuleForm({
         </Alert>
       )}
       {submitError && (
-        <Alert variant="danger" title="Could not save reorder rule">
-          {submitError}
+        <Alert
+          supportRef={submitError.supportRef}
+          variant="danger"
+          title="Could not save reorder rule"
+        >
+          {submitError.message}
         </Alert>
       )}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

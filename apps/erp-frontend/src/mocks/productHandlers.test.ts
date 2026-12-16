@@ -26,6 +26,8 @@ import {
   MOCK_BRANCH_IDS,
   MOCK_PRODUCT_IDS,
   resetMockCatalog,
+  MOCK_PRODUCT_UOM_IDS,
+  setMockCatalogReferences,
 } from './productHandlers';
 
 const BASE_URL = 'http://localhost:5001/api/v1';
@@ -43,6 +45,8 @@ async function requestJson(
   if (options.token) {
     headers.set('Authorization', `Bearer ${options.token}`);
   }
+  if (options.method === 'PATCH')
+    headers.set('Idempotency-Key', crypto.randomUUID());
   let body: string | undefined;
   if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json');
@@ -82,7 +86,7 @@ async function readErrorEnvelope(
   return envelope;
 }
 
-describe('productHandlers (MSW GET /api/v1/products/resolve-barcode)', () => {
+describe('productHandlers (MSW catalog)', () => {
   beforeAll(() => {
     server.listen({ onUnhandledRequest: 'error' });
   });
@@ -106,6 +110,107 @@ describe('productHandlers (MSW GET /api/v1/products/resolve-barcode)', () => {
     resetMockCatalog();
     resetMockInventory();
   });
+
+  it('keeps unused conversions editable when another unit has posted history', async () => {
+    const token = await loginAs();
+    const path =
+      BASE_URL + '/products/' + MOCK_PRODUCT_IDS.AUGMENTIN_1G + '/uoms/';
+    const change = (id: string) =>
+      requestJson(path + id, {
+        token,
+        method: 'PATCH',
+        body: { conversion_to_base: 31 },
+      });
+    expect((await change(MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX)).status).toBe(409);
+    const res = await change(MOCK_PRODUCT_UOM_IDS.AUGMENTIN_STRIP);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ conversion_to_base: 31 });
+  });
+  it('blocks product policy without locking every unit for an unlinked vendor return', async () => {
+    const token = await loginAs();
+    const productId = MOCK_PRODUCT_IDS.PANADOL_EXTRA;
+    setMockCatalogReferences([
+      { kind: 'vendor-return', productId, cancelled: false },
+    ]);
+    const path = BASE_URL + '/products/' + productId;
+    expect(
+      (
+        await requestJson(path, {
+          token,
+          method: 'PATCH',
+          body: { lot_tracking_required: false },
+        })
+      ).status
+    ).toBe(409);
+    expect(
+      (
+        await requestJson(path + '/uoms/' + MOCK_PRODUCT_UOM_IDS.PANADOL_BOX, {
+          token,
+          method: 'PATCH',
+          body: { conversion_to_base: 31 },
+        })
+      ).status
+    ).toBe(200);
+  });
+  it.each(['order', 'sales-order', 'vendor-return', 'supplier-link'] as const)(
+    'applies %s usage only to the referenced product and UOM',
+    async (kind) => {
+      const token = await loginAs();
+      const productId = MOCK_PRODUCT_IDS.PANADOL_EXTRA;
+      const uomId = MOCK_PRODUCT_UOM_IDS.PANADOL_BOX;
+      const url = BASE_URL + '/products/' + productId;
+      const patch = (path: string, body: unknown) =>
+        requestJson(url + path, { token, method: 'PATCH', body });
+      const changes: [string, Record<string, number | string | boolean>][] = [
+        ['', { lot_tracking_required: false }],
+        ['', { base_uom_code: 'CAP' }],
+        ['/uoms/' + uomId, { conversion_to_base: 36 }],
+      ];
+      const reference =
+        kind === 'supplier-link'
+          ? { kind, active: true }
+          : { kind, cancelled: false };
+      setMockCatalogReferences([{ productId, uomId, ...reference }]);
+      for (const [path, body] of changes) {
+        const res = await patch(path, body);
+        expect(res.status).toBe(409);
+        expect((await readErrorEnvelope(res)).error).toMatchObject({
+          code: 'CONFLICT',
+          message: expect.stringContaining(
+            'Cannot modify base UOM or tracking policy'
+          ),
+          details: [],
+        });
+      }
+      expect(
+        (await patch('/uoms/' + uomId, { display_name: 'New box' })).status
+      ).toBe(200);
+      setMockCatalogReferences([
+        { productId, uomId: MOCK_PRODUCT_UOM_IDS.PANADOL_TAB, ...reference },
+      ]);
+      expect(
+        (await patch('/uoms/' + uomId, { conversion_to_base: 30 })).status
+      ).toBe(200);
+      setMockCatalogReferences([
+        {
+          productId,
+          uomId,
+          ...(kind === 'supplier-link'
+            ? { kind, active: false }
+            : { kind, cancelled: true }),
+        },
+      ]);
+      for (const [path, body] of changes)
+        expect((await patch(path, body)).status).toBe(200);
+      expect(
+        (
+          await patch('/uoms/' + MOCK_PRODUCT_UOM_IDS.PANADOL_TAB, {
+            conversion_to_base: 2,
+          })
+        ).status
+      ).toBe(422);
+    }
+  );
 
   it('rejects unauthenticated and invalid-token requests with 401 UNAUTHORIZED', async () => {
     const missingToken = await requestJson(

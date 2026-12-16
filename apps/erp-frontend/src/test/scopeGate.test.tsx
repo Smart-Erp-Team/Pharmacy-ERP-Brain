@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
 import { cleanup, render, screen } from '@testing-library/react';
 import { ScopeGate } from '../routes/ScopeGate';
 import { useAuthStore } from '../stores/authStore';
@@ -86,13 +87,20 @@ describe('ScopeGate', () => {
     });
 
     render(
-      <ScopeGate requiredScopes={['user:admin']}>
-        <div>Admin Scoped Area</div>
-      </ScopeGate>
+      <MemoryRouter>
+        <ScopeGate requiredScopes={['user:admin']}>
+          <div>Admin Scoped Area</div>
+        </ScopeGate>
+      </MemoryRouter>
     );
 
     expect(screen.queryByText('Admin Scoped Area')).toBeNull();
     expect(screen.getByTestId('role-gate-forbidden')).toBeDefined();
+    expect(
+      screen
+        .getByRole('link', { name: 'Back to overview' })
+        .getAttribute('href')
+    ).toBe('/');
     expect(screen.getByText('Required permissions: user:admin')).toBeDefined();
   });
 

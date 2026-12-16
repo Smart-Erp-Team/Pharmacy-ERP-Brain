@@ -33,6 +33,14 @@ function wrapContractError(error: unknown, status?: number): never {
   throw error;
 }
 
+// Operational wait budgets, not server guarantees. Each Cloud call defaults
+// to 30s. Allow multiple calls per cycle and local processing. Full history
+// and paged pulls have no overall deadline; a timeout needs reconciliation.
+const cloudCallMs = 30_000;
+const syncWaitMs = 3 * cloudCallMs;
+const activationWaitMs = 6 * cloudCallMs;
+const resetWaitMs = 10 * syncWaitMs + cloudCallMs;
+
 /**
  * Fetches live enrollment, branch binding, and outbox status from BranchLocal.
  */
@@ -55,7 +63,8 @@ export async function activateLocalNode(
 ): Promise<ActivateLocalNodeResult> {
   const response = await apiClient.post<unknown>(
     LOCAL_NODE_ACTIVATE_ENDPOINT,
-    payload
+    payload,
+    { timeout: activationWaitMs }
   );
 
   try {
@@ -72,7 +81,11 @@ export async function activateLocalNode(
  * Triggers an immediate BranchLocal push/pull synchronization cycle.
  */
 export async function syncLocalNodeNow(): Promise<LocalNodeSyncNowResult> {
-  const response = await apiClient.post<unknown>(LOCAL_NODE_SYNC_NOW_ENDPOINT);
+  const response = await apiClient.post<unknown>(
+    LOCAL_NODE_SYNC_NOW_ENDPOINT,
+    undefined,
+    { timeout: syncWaitMs }
+  );
 
   try {
     return normalizeLocalNodeSyncNowResponse(
@@ -85,10 +98,14 @@ export async function syncLocalNodeNow(): Promise<LocalNodeSyncNowResult> {
 }
 
 /**
- * Resets a BranchLocal node back to an unenrolled state.
+ * Clears local data. Static enrollment may survive decommissioning.
  */
 export async function resetLocalNode(): Promise<LocalNodeResetResult> {
-  const response = await apiClient.post<unknown>(LOCAL_NODE_RESET_ENDPOINT);
+  const response = await apiClient.post<unknown>(
+    LOCAL_NODE_RESET_ENDPOINT,
+    undefined,
+    { timeout: resetWaitMs }
+  );
 
   try {
     return normalizeLocalNodeResetResponse(

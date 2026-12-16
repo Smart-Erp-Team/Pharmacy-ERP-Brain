@@ -1,7 +1,12 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -30,15 +35,15 @@ export interface BranchFormModalProps {
 
 function BranchFormModalContent({
   branch,
-  canToggleStatus,
+  canToggleStatus = true,
   onClose,
-}: Omit<BranchFormModalProps, 'open'> & { canToggleStatus: boolean }) {
+}: Omit<BranchFormModalProps, 'open'>) {
   const isEdit = branch !== null;
   const formId = useId();
   const createMutation = useCreateBranchMutation();
   const patchMutation = usePatchBranchMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const {
     register,
     control,
@@ -77,14 +82,14 @@ function BranchFormModalContent({
     } catch (error) {
       const formError = applyBranchFormApiError(error, setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   };
 
   return (
     <Modal
+      size="lg"
       open
       onClose={handleClose}
       eyebrow={isEdit ? 'Branch directory' : 'New branch'}
@@ -115,11 +120,7 @@ function BranchFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
-          <Alert variant="danger" title="Could not save branch">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not save branch" error={submitError} />
 
         {!isEdit ? (
           <Alert variant="info">
@@ -141,22 +142,9 @@ function BranchFormModalContent({
   );
 }
 
-export function BranchFormModal({
-  open,
-  branch,
-  canToggleStatus = true,
-  onClose,
-}: BranchFormModalProps) {
-  if (!open) {
-    return null;
-  }
-
+export function BranchFormModal({ open, ...props }: BranchFormModalProps) {
+  if (!open) return null;
   return (
-    <BranchFormModalContent
-      key={branch?.branch_id ?? 'new'}
-      branch={branch}
-      canToggleStatus={canToggleStatus}
-      onClose={onClose}
-    />
+    <BranchFormModalContent key={props.branch?.branch_id ?? 'new'} {...props} />
   );
 }

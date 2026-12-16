@@ -1,6 +1,6 @@
 # PharmacyERP Backend (`apps/erp-backend`)
 
-A multi-tenant, dual-runtime Pharmacy ERP backend built with **.NET 10**, **ASP.NET Core**, **Entity Framework Core**, and **PostgreSQL**, following **Onion Architecture** and modular domain boundaries.
+A multi-tenant, dual-runtime Pharmacy ERP backend built with **.NET 10**, **ASP.NET Core**, **Entity Framework Core 10**, and **PostgreSQL**, following **Wave 0 Clean-Root Onion Architecture** and modular domain boundaries.
 
 ---
 
@@ -17,226 +17,166 @@ graph TD
     Application --> Domain
 ```
 
+### Live Codebase Snapshot (Stage 1 + Stage 2 Full-History Sync & LocalNode + Stage 3 Purchasing)
+
+| Dimension | Live Verified Count / Detail |
+| :--- | :--- |
+| **Database Schemas** | **6** (`identity`, `catalog`, `inventory`, `integration`, `sales`, `purchasing`) |
+| **Tenant-Bound Tables & FORCE RLS** | **38 / 38** tables protected by `ENABLE` + `FORCE ROW LEVEL SECURITY` and `DeleteBehavior.Restrict` |
+| **EF Core Migrations** | **9** cumulative migrations (100% synced with `PharmacyDbContextModelSnapshot`) |
+| **Controllers & Live HTTP Operations** | **26** controllers (`106` actions) + `GET /.well-known/jwks.json` = **107 live HTTP endpoints** (`48` S1 + `28` S2 + `31` S3) across `84` OpenAPI paths |
+| **OpenAPI & Wire Schemas** | OpenAPI `3.0.4`, **`225` component schemas**, `24` wire enums (`28` domain enums), `12` `ErrorCode` values (`+ INTERNAL_SERVER_ERROR`), `stage: 3` capabilities |
+| **Automated Tests** | **`2,734` test methods** (`2,417` Unit + `317` Integration) via `verify-task.ps1 -Full` |
+
 ### Solution Layout
 
 ```text
 apps/erp-backend/
-├── PharmacyERP.sln
+├── PharmacyERP.sln / PharmacyERP.slnx
+├── Dockerfile
 ├── setup-local-db.ps1                      # Automated local PostgreSQL + migrations + user-secrets setup
+├── start-dual-demo.ps1                     # Launches Cloud (:5001) + BranchLocal (:5002) demo nodes
+├── provision-demo-org.ps1                  # Dev PlatformProvisioner helper for new demo organizations
+├── contracts/
+│   ├── openapi.v1.json                     # Live OpenAPI 3.0.4 (84 paths, 107 ops, 225 schemas)
+│   ├── README.md                           # Authoritative Stage 1 + Stage 2 + Stage 3 wire contract handbook
+│   └── schemas/                            # api-error-envelope.schema.json & canonical-capabilities.schema.json (purchasing.json at ../../contracts/schemas/)
 ├── src/
-│   ├── PharmacyERP.Domain/                 # Pure domain entities, value objects, enums, invariants, exceptions
-│   │   ├── Entities/
-│   │   │   ├── Identity/                   # Organization, Branch, Employee, UserAccount, UserBranchAccess, BranchEnrollment, UserRefreshToken
-│   │   │   ├── Catalog/                    # ProductCategory, Product, ProductUom, ProductReorderRule
-│   │   │   ├── Inventory/                  # InventoryLocation, InventoryBatch, StockBalance, InventoryTxn, InventoryTxnLine
-│   │   │   └── Integration/                # OutboxEvent, OutboxEventCursor, IdempotencyRecord, AuditLog
-│   │   ├── ValueObjects/                   # Address, etc.
-│   │   └── Enums/                          # UserRole, BranchScope, ErpRuntimeMode, InventoryTransactionType, ErrorCode, etc.
-│   │
-│   ├── PharmacyERP.Application/            # Use cases, services, DTOs, FluentValidation validators, abstractions
-│   │   ├── Common/                         # Result<T>, ApiErrorEnvelopeDto, PagedResult<T>, interfaces
-│   │   └── Features/
-│   │       ├── Identity/
-│   │       ├── Catalog/
-│   │       ├── Inventory/
-│   │       └── Integration/
-│   │
-│   ├── PharmacyERP.Infrastructure/         # EF Core, PostgreSQL RLS, repositories, auth, outbox worker
-│   │   ├── Auth/                           # JwksKeyProvider, PasswordHasherService, UserSecurityStampValidator
-│   │   ├── BackgroundServices/             # OutboxPublisherWorker, LoggingOutboxEventDispatcher
+│   ├── PharmacyERP.Domain/                 # 38 entities, 28 enums, Address & DeterministicBatchIdGenerator, 8 exception files
+│   │   └── Entities/{Identity,Catalog,Inventory,Integration,Sales,Purchasing}
+│   ├── PharmacyERP.Application/            # Services, DTOs, static validators, Result<T>, CanonicalJsonHasher, interfaces
+│   │   └── Features/{Identity,Catalog,Inventory,Integration,Sales,Purchasing,Sync,Dashboard,LocalNode}
+│   ├── PharmacyERP.Infrastructure/         # EF Core, PostgreSQL RLS/triggers, repositories, auth, outbox & sync workers
+│   │   ├── Auth/                           # JwksKeyProvider, JwtTokenGenerator, PasswordHasherService, SecurityStamp, SyncAuth, CanonicalReader
+│   │   ├── BackgroundServices/             # OutboxPublisherWorker, LoggingOutboxEventDispatcher, Sync/ (BranchSyncBackgroundWorker, LocalNodeActivationService)
 │   │   ├── Persistence/
-│   │   │   ├── Configurations/             # Fluent API IEntityTypeConfiguration classes
-│   │   │   ├── Database/                   # PharmacyDbContext (partial classes per module), UnitOfWork, TenantRlsConnectionInterceptor
-│   │   │   ├── Migrations/                 # Unified Stage 1 EF Core migrations
-│   │   │   ├── Repositories/               # Module-scoped repositories
+│   │   │   ├── Configurations/             # 38 IEntityTypeConfiguration<T> classes
+│   │   │   ├── Database/                   # PharmacyDbContext.cs (Wave 0 root) + 6 partials + UnitOfWork + Interceptors
+│   │   │   ├── Migrations/                 # 9 cumulative EF Core migrations
+│   │   │   ├── Repositories/               # Module-scoped repositories (incl. Purchasing/ & SyncPurchasingFactRepository)
 │   │   │   ├── Security/                   # provision_db_roles.sql, DatabaseRoleSecuritySql, DatabaseSecurityStartupCheck
-│   │   │   └── Triggers/                   # RlsAndAuditProtectionSql, InventoryLedgerImmutabilitySql
-│   │   └── Services/                       # Context providers (TenantContext, RuntimeModeProvider, DateTimeProvider)
-│   │
-│   └── PharmacyERP.Api/                    # ASP.NET Core Web API host
-│       ├── Auth/                           # AuthorizationPoliciesExtensions, JwksEndpointExtensions
+│   │   │   ├── Seeding/                    # DevDatabaseSeeder, MedCareRichExpansion, DevDatabaseSeeder.Stage3, DevSeedConstants
+│   │   │   └── Triggers/                   # Rls, InventoryLedger, Sales, Purchasing immutability/ownership & BranchLocalNodePurgeSql
+│   │   └── Services/                       # Context/, LocalNode/ (DataProtection BranchNodeStateStore), Sync/
+│   └── PharmacyERP.Api/                    # ASP.NET Core Web API host (Program.cs Wave 0 clean root)
+│       ├── Auth/                           # 12 Authorization policies, JwksEndpointExtensions, ApiErrorAuthorizationMiddlewareResultHandler
 │       ├── Common/                         # ApiResultMapper
-│       ├── Controllers/                    # 13 Stage 1 REST controllers
+│       ├── Controllers/                    # 26 controllers (32 .cs files, 106 actions)
 │       ├── Filters/                        # AllowHeaderIdempotencyKeyAttribute
-│       └── Middleware/                     # ExceptionHandling, Traceparent, RuntimeModeGuard, TenantResolution
-│
+│       └── Middleware/                     # ExceptionHandling, Traceparent, RuntimeModeGuard, TenantResolution, DevRequestErrorLog
 └── tests/
-    ├── PharmacyERP.UnitTests/              # 552 unit tests (Domain, Application, Infrastructure, Middleware)
-    └── PharmacyERP.IntegrationTests/       # 161 integration tests (PostgreSQL RLS, concurrency, immutability, API)
+    ├── PharmacyERP.UnitTests/              # 2,417 unit test methods
+    └── PharmacyERP.IntegrationTests/       # 317 PostgreSQL + API + ContractsArtifactSyncTests methods
 ```
 
 ### Dual Runtime Mode (`Cloud` vs. `BranchLocal`)
-Configured via `ERP_RUNTIME_MODE` (defaults to `Cloud`) and optional `ENROLLED_BRANCH_ID`, enforced by `RuntimeModeGuardMiddleware` before authentication:
+Configured via `ERP_RUNTIME_MODE` (defaults to `Cloud`) and dynamic self-enrollment (`POST /api/v1/local-node/activate` via encrypted `IBranchNodeStateStore`, or static `ENROLLED_BRANCH_ID`), enforced by `RuntimeModeGuardMiddleware` before authentication:
 
 | Runtime Mode | Allowed Operations | Blocked Operations (`404 NOT_FOUND`) |
 | :--- | :--- | :--- |
-| **`Cloud`** (default) | Organization provisioning, branch/user management, catalog reads & writes, canonical feeds & AI configuration, inventory reads | Branch-local stock mutations (`POST`/`PATCH`/`PUT`/`DELETE` on `/api/v1/inventory/adjustments`, `/opening-balances`, `/transfers`) |
-| **`BranchLocal`** | Branch-scoped auth & operations, inventory adjustments/reads, catalog `GET` reads, `/api/v1/canonical/capabilities` | `/api/v1/organizations`, `/api/v1/canonical/*` (except capabilities), and catalog writes (`/api/v1/product-categories`, `/api/v1/products`, `*/reorder-rule`) |
+| **`Cloud`** (default) | Organization provisioning, branch/user/employee/location/catalog admin & writes (incl. `POST /auth/change-password`), branch enrollment issuance/redemption, canonical reads (`products`, `inventory`, `sales`, `orders`, `returns`, `suppliers`, `purchase-orders`) & AI config/draft-PO writes, sync ingestion/retry/full-history bootstrap/changes, supplier & supplier-product writes, Cloud PO lifecycle (`POST/PATCH/approve/order/cancel`), `POST /supplier-payments`, and `GET` reads across inventory/sales/purchasing/dashboard | `/api/v1/local-node/*` (all verbs) and branch-local operational mutations (`POST /inventory/adjustments`, `/api/v1/sales-orders*` writes, `/api/v1/sales-returns*` writes & `/refund`, `POST /purchase-orders/{id}/receive`, `POST /purchase-orders/{id}/cancel-remaining`, `/api/v1/vendor-returns*` writes) |
+| **`BranchLocal`** | Self-enrolling `/api/v1/local-node/*` (incl. production-enabled `AdminOnly` `POST /local-node/reset`), branch-pinned auth (`24h` JWT, `ASSIGNED` scope), `GET` reads across catalog/branches/users/employees/reorder-rules/inventory/sales/purchasing/dashboard, `/api/v1/canonical/capabilities` (`stage: 3`), `POST /inventory/adjustments`, POS `/sales-orders*` writes, `/sales-returns` & deferred `/refund`, PO receiving (`/receive`, `/cancel-remaining`), and `/vendor-returns*` writes | `/api/v1/organizations*`, `/api/v1/canonical/*` (except `/capabilities`), `/api/v1/branch-enrollment*`, `/api/v1/sync*`, writes on `/auth/change-password`, `/product-categories*`, `/products*`, `/inventory/locations*`, `*/reorder-rule`, `/branches*`, `/users*`, `/employees*`, `/suppliers*`, Cloud PO lifecycle writes, and `POST /supplier-payments` |
 
 ---
 
-## 2. Stage 1 Delivered Features & API Endpoints
+## 2. Delivered Features & API Surface (`107` Live Endpoints)
 
-### Identity & Access Management (`identity` schema)
-- Multi-tenant `Organization`, `Branch`, `BranchEnrollment`, `Employee`, `UserAccount`, `UserBranchAccess`, and `UserRefreshToken`.
-- RS256 JWT issuance and validation with public key discovery at `GET /.well-known/jwks.json`.
-- Refresh token rotation with family-wide revocation on replay detection.
-- `SecurityStamp` + active-account verification in `JwtBearerEvents.OnTokenValidated` (short-TTL cached) so password resets, role/scope changes, deactivations, and session revocations invalidate tokens promptly.
-- Branch-scope RBAC (`BranchScope.ALL` vs. `BranchScope.ASSIGNED`) and policies (`AdminOnly`, `OrgAdminOnly`, `PlatformProvisionerOnly`).
+### Identity & Access Management (`identity` schema — 7 tables)
+- Multi-tenant `Organization`, `Branch`, `BranchEnrollment` (with `runtime_credential_hash`), `Employee`, `UserAccount`, `UserBranchAccess`, and `UserRefreshToken`.
+- RS256 JWT issuance and validation (`GET /.well-known/jwks.json`), refresh token rotation with family-wide reuse revocation, `5`-attempt / `5`-minute account lockout (`Retry-After` + `error.details[]`), `SecurityStamp` validation, self-service `POST /api/v1/auth/change-password`, and 12 authorization policies (`AdminOnly`, `OrgAdminOnly`, `PlatformProvisionerOnly`, `PosCashierOrAdmin`, `SalesReadAccess`, `SalesReturnWriteAccess`, `SyncAdminOnly`, `CanonicalRead`, `PurchasingReadAccess`, `PurchasingOperationsAccess`, `PurchasingAdminAccess`, `CanonicalDraftPoWrite`).
+- **Controllers:** `JwksEndpointExtensions` (`GET /.well-known/jwks.json`), `AuthController` (`login`, `refresh`, `logout`, `change-password`, `me`), `OrganizationsController` (`POST`), `BranchesController` (`GET`, `GET {id}`, `POST`, `PATCH`, `POST {branchId}/enrollment-tokens`, `POST /api/v1/branch-enrollment`), `EmployeesController` (`GET`, `GET {id}`, `POST`, `PATCH` incl. home branch transfer & auto-deactivation), `UsersController` (`GET`, `GET {id}`, `POST`, `PATCH`, `password-reset`, `revoke-sessions`).
 
-| Controller | Base Route | Endpoints |
-| :--- | :--- | :--- |
-| `JwksEndpointExtensions` | `/.well-known/jwks.json` | `GET` (Public RS256 JWKS key set) |
-| `AuthController` | `/api/v1/auth` | `POST login`, `POST refresh`, `POST logout`, `GET me` |
-| `OrganizationsController` | `/api/v1/organizations` | `POST ""` (`PlatformProvisionerOnly`) |
-| `BranchesController` | `/api/v1` | `GET branches`, `GET branches/{id}`, `POST branches` (`OrgAdminOnly`), `PATCH branches/{id}`, `POST branches/{branchId}/enrollment-tokens`, `POST branch-enrollment` |
-| `EmployeesController` | `/api/v1/employees` | `GET ""`, `GET {id}`, `POST ""`, `PATCH {id}` |
-| `UsersController` | `/api/v1/users` | `GET ""`, `GET {id}`, `POST ""`, `PATCH {id}`, `POST {id}/password-reset`, `POST {id}/revoke-sessions` |
+### Product Catalog & GS1 Barcodes (`catalog` schema — 4 tables)
+- Hierarchical `ProductCategory` (4 levels in dev seed), `Product` master with SKU/EAN-13 barcode uniqueness & lot-tracking rules, multi-UOM (`ProductUom`) conversions locked once stock/history exists, and branch `ProductReorderRule`.
+- Egyptian GS1 DataMatrix / GTIN-14 / EAN-13 parser (`GET /api/v1/products/resolve-barcode` + automatic normalization in `GET /api/v1/products?search=`).
+- **Controllers:** `ProductCategoriesController`, `ProductsController` (`GET`, `GET resolve-barcode`, `GET {id}`, `POST`, `PATCH`, `GET/POST/PATCH {id}/uoms`), `ReorderRulesController`.
 
-### Product Catalog (`catalog` schema)
-- Hierarchical `ProductCategory` with cycle/self-parenting validation.
-- `Product` master records with SKU/barcode uniqueness per organization, barcode lookup, and lot-tracking configuration.
-- Multi-UOM (`ProductUom`) definitions with base-unit conversion factors, protected against destructive changes once stock or posted ledger history exists.
-- Branch-level `ProductReorderRule` thresholds (`ReorderPointBase`, `ReorderQuantityBase`, `MaxQuantityBase`).
+### Inventory & Immutable Ledger (`inventory` schema — 5 tables)
+- Branch `InventoryLocation` (`SELLABLE`, `QUARANTINE`, `DAMAGED`, `SCRAP`), deterministic UUIDv5 `InventoryBatch` (`NON-LOT` initializer), concurrency-safe `StockBalance` (`row_version` + ordered `(LocationId, BatchId)` `FOR UPDATE` locking), and append-only `InventoryTxn`/`InventoryTxnLine` (`OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `SALE_ISSUE`, `SALES_RETURN_IN`, `PURCHASE_RECEIPT`, `VENDOR_RETURN_OUT`, `SCRAP_OUT`, `REVERSAL`).
+- Server-side `search` & `stock_status` (`IN_STOCK`, `LOW_STOCK`, `OUT_OF_STOCK`, `NEAR_EXPIRY`, `EXPIRED`) on `/inventory/balances`, and `search` on `/inventory/batches`.
+- **Controllers:** `InventoryLocationsController`, `InventoryController` (`GET batches`, `GET balances`, `GET summary`, `GET transactions`, `POST adjustments`).
 
-| Controller | Base Route | Endpoints |
-| :--- | :--- | :--- |
-| `ProductCategoriesController` | `/api/v1/product-categories` | `GET ""`, `GET {id}`, `POST ""`, `PATCH {id}` |
-| `ProductsController` | `/api/v1/products` | `GET ""`, `GET by-barcode/{barcode}`, `GET {id}`, `POST ""`, `PATCH {id}`, `GET {id}/uoms`, `POST {id}/uoms`, `PATCH {id}/uoms/{uomId}` |
-| `ReorderRulesController` | `/api/v1/branches/{branchId}/products/{productId}/reorder-rule` | `GET ""`, `PUT ""` |
+### POS Sales, Invoices, Returns & Deferred Cash Refunds (`sales` schema — 8 tables)
+- Retail POS draft orders (`SalesOrder`, `SalesOrderLine`) accessible to `Cashier`, `Pharmacist`, and `Admin` (`PosCashierOrAdmin`).
+- Atomic checkout (`POST /api/v1/sales-orders/{id}/complete`): FEFO stock allocation (`FefoAllocationService`), `SALE_ISSUE` ledger posting, immutable `SalesInvoice` + `SalesInvoiceLine`, `CASH` `SalesPayment`, `AUDIT_LOG`, `OUTBOX_EVENT`, and `SYNC_OUTBOX`.
+- Sales returns (`POST /api/v1/sales-returns`) within `14` days (`Organization.TimeZoneId`), unit-based (`entered_uom_id` + `entered_qty`) or `quantity_base` lines, `RESTOCK` / `QUARANTINE` / `SCRAP` (`SALES_RETURN_IN` + `SCRAP_OUT`), searchable `eligible-approvers`, and deferred cash refund settlement (`POST /api/v1/sales-returns/{id}/refund` -> `SalesRefund`).
+- Financial KPIs via `GET /api/v1/sales-invoices/summary` and `GET /api/v1/dashboard/overview`.
+- **Controllers:** `SalesOrdersController` (6 actions), `SalesInvoicesController` (`GET`, `GET summary`, `GET {id}`), `SalesReturnsController` (`GET`, `GET {id}`, `GET eligible-approvers`, `POST`, `POST {id}/refund`), `DashboardController` (`GET overview`).
 
-### Inventory & Immutable Ledger (`inventory` schema)
-- Branch `InventoryLocation` management (default sellable locations are automatically seeded when an organization or branch is created).
-- `InventoryBatch` lot/expiry tracking plus deterministic non-lot batch initialization for non-lot-tracked products.
-- `StockBalance` with optimistic concurrency (`row_version` concurrency token) and PostgreSQL row-level locking (`FOR UPDATE`) to prevent negative stock under concurrent adjustments.
-- Append-only `InventoryTxn` and `InventoryTxnLine` ledger supporting `OPENING_BALANCE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `SCRAP_OUT`, and `REVERSAL` (with UOM-aware base-unit quantity and unit-cost conversion).
+### Stage 3 Purchasing, Receiving, Supplier Payments & Vendor Returns (`purchasing` schema — 7 tables)
+- **Supplier Master & Sourcing Catalog (`Cloud` writes / `Both` reads):** `Supplier` and `SupplierProduct` (`PUT`/`DELETE` supplier-product links, preferred-supplier flag, UOM cost/lead-time overrides, and reverse `GET /api/v1/products/{id}/suppliers`). `Admin` writes; `Pharmacist` reads; `Cashier` denied (`403`).
+- **7-State Purchase Orders (`DRAFT` → `APPROVED` → `ORDERED` → `PARTIALLY_RECEIVED` / `RECEIVED` / `CLOSED` / `CANCELLED`):** `Admin`/`Pharmacist` create/edit/order/cancel; **`Admin`-only** `POST /api/v1/purchase-orders/{id}/approve`. Exact line-level discount/tax math + `additional_costs` (`PurchaseOrderFinancialCalculator`).
+- **One-Step `BranchLocal` Receiving (`POST /purchase-orders/{id}/receive` & `/cancel-remaining`):** Receives against `APPROVED`/`ORDERED`/`PARTIALLY_RECEIVED` POs, enforces shelf-life (`min_remaining_shelf_days`, `422 EXPIRY_POLICY_VIOLATION` unless `Admin` override), allocates `additional_costs` proportionally with cent-residual determinism, updates 4-decimal `StockBalance` WAC, and posts `PURCHASE_RECEIPT` ledger + `SYNC_OUTBOX` (`RECEIVE_PURCHASE_ORDER` / `CANCEL_REMAINING_PURCHASE_ORDER`).
+- **Cash Supplier Payments (`Cloud`) & `BranchLocal` Vendor Returns:** Append-only `CASH` `SupplierPayment` (`Admin` writes) with `FOR UPDATE` overpayment prevention; `BranchLocal` `VendorReturn` (`DRAFT` → `POSTED` / `CANCELLED`) posting `VENDOR_RETURN_OUT` + `VENDOR_RETURN_POSTED` sync op capped at received/on-hand quantities (`Cashier` strictly `403` on all 31 Stage 3 endpoints).
+- **Controllers:** `SuppliersController` (5 actions), `SupplierProductsController` (4 actions incl. `/api/v1/products/{id}/suppliers`), `PurchaseOrdersController` (10 actions across 3 files), `SupplierPaymentsController` (3 actions), `VendorReturnsController` (6 actions), and `CanonicalPurchasingController` (3 actions).
 
-| Controller | Base Route | Endpoints |
-| :--- | :--- | :--- |
-| `InventoryLocationsController` | `/api/v1/inventory/locations` | `GET ""`, `POST ""`, `PATCH {id}` |
-| `InventoryController` | `/api/v1/inventory` | `GET batches`, `GET balances`, `GET transactions`, `POST adjustments` |
-
-### Integration, Audit & Reliability (`integration` schema)
-- **Transactional Outbox:** `OutboxEvent` and `OutboxEventCursor` written atomically in the same database transaction and published asynchronously by `OutboxPublisherWorker` (configurable via `Outbox:WorkerEnabled`).
-- **Idempotency:** `IdempotencyRecord` keyed by tenant + operation + `Idempotency-Key` header; identical replays return the stored response while mismatched payloads return `409 IDEMPOTENCY_MISMATCH`.
-- **Tamper-Proof Audit Log:** `AuditLog` (`AUDIT_LOG`) recording actor metadata, `AuditActorType` (`USER`, `SYSTEM`, `AI_ASSISTED`), before/after JSON snapshots, trace IDs, and `source_prompt_id`.
-- **Canonical Feeds & Configuration:** Keyset-paginated read feeds and audited AI-assisted configuration endpoints.
-
-| Controller | Base Route | Endpoints |
-| :--- | :--- | :--- |
-| `CanonicalCapabilitiesController` | `/api/v1/canonical/capabilities` | `GET ""` |
-| `CanonicalCatalogController` | `/api/v1/canonical` | `GET products`, `POST configuration/products`, `PUT configuration/reorder-rules` |
-| `CanonicalInventoryController` | `/api/v1/canonical/inventory` | `GET ""` |
+### Integration, Offline Sync & LocalNode (`integration` schema — 7 tables)
+- **Outbox, Idempotency & Audit:** `OutboxEventCursor` + `OutboxEvent` (`38` event types dispatched by `OutboxPublisherWorker`), `IdempotencyRecord` (`[AllowHeaderIdempotencyKey]` across `44` body-bearing + `3` header-only endpoints = `47` idempotent operations), and append-only `AuditLog`.
+- **Offline Sync Engine & Full-History Bootstrap:** `SyncOutbox` (all `7` `SyncOperationType` values `0..6`), `SyncInbox`, `SyncBranchCursor`, full-history branch bootstrap (`8` collections including Stage 1+2+3 state and closed FK dependency graph), `SyncPushService`, `SyncPullService`, `SyncRetryService`, and `BranchSyncBackgroundWorker`.
+- **Self-Enrolling Production-Safe LocalNode:** `GET /api/v1/local-node/status`, `POST /api/v1/local-node/activate`, `POST /api/v1/local-node/sync-now` (`Admin,Pharmacist`), and production-enabled `AdminOnly` `POST /api/v1/local-node/reset` (auto-drains up to 10 sync cycles, returns `409 CONFLICT` with `pending_outbox_count` if unsynced ops remain, atomically purges all 38 tables via `integration.fn_purge_branch_local_node_data`, evicts cached security stamps, and clears node state).
+- **Unified Canonical API (`stage: 3`):** `GET /api/v1/canonical/capabilities`, `7` `CanonicalOutboxCursor` Cloud reads (`products`, `inventory`, `sales`, `orders`, `returns`, `suppliers`, `purchase-orders`) supporting `Admin`, `Pharmacist`, and `CanonicalReader` service tokens, plus `3` audited Cloud AI writes (`configuration/products`, `configuration/reorder-rules`, and `POST /api/v1/canonical/purchase-orders/drafts`).
+- **Controllers:** `CanonicalCapabilitiesController`, `CanonicalCatalogController`, `CanonicalInventoryController`, `CanonicalSalesController`, `CanonicalPurchasingController`, `SyncController`, `LocalNodeController`.
 
 ---
 
-## 3. Database Security & Engineering Standards
+## 3. Database Security, Triggers & Migrations
 
-### Row-Level Security Across All 20 Tenant-Bound Tables
-Every tenant-bound table in PostgreSQL has both **`ENABLE ROW LEVEL SECURITY`** and **`FORCE ROW LEVEL SECURITY`** applied by EF Core migrations:
-
-| Schema | Tables (20 Total) |
-| :--- | :--- |
-| `identity` (7) | `ORGANIZATION`, `BRANCH`, `EMPLOYEE`, `USER_ACCOUNT`, `USER_BRANCH_ACCESS`, `BRANCH_ENROLLMENT`, `USER_REFRESH_TOKEN` |
-| `catalog` (4) | `PRODUCT_CATEGORY`, `PRODUCT`, `PRODUCT_UOM`, `PRODUCT_REORDER_RULE` |
-| `inventory` (5) | `INVENTORY_LOCATION`, `INVENTORY_BATCH`, `STOCK_BALANCE`, `INVENTORY_TXN`, `INVENTORY_TXN_LINE` |
-| `integration` (4) | `OUTBOX_EVENT_CURSOR`, `OUTBOX_EVENT`, `IDEMPOTENCY_RECORD`, `AUDIT_LOG` |
-
-- `TenantRlsConnectionInterceptor` sets `SET LOCAL app.current_organization_id = '<org-guid>'` on every active database transaction (`SET LOCAL app.system_bypass = 'on'` is restricted to short anonymous discovery transactions such as login/refresh/enrollment).
-- `PharmacyDbContext` also applies a dynamic global EF Core query filter on `OrganizationId` and enforces `DeleteBehavior.Restrict` across foreign keys.
-
-### Least-Privilege Roles & Startup Enforcement
-- **`erp_migrator`:** Owns the four schemas (`identity`, `catalog`, `inventory`, `integration`) and runs EF Core migrations (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB`).
-- **`erp_app`:** Runtime application role (`NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB`) with schema `USAGE` and table DML grants; `REVOKE ALL` + `GRANT SELECT, INSERT` on `integration."AUDIT_LOG"`.
-- **`DatabaseSecurityStartupCheck` (`IHostedService`):** Executes on API startup and fails fast if the runtime connection has `rolsuper = true` or `rolbypassrls = true`, or if any of the 20 tenant tables lacks `ENABLE` + `FORCE ROW LEVEL SECURITY`.
-
-### Immutability Triggers
-- `trg_audit_log_immutable` (`integration."AUDIT_LOG"`) — Rejects any `UPDATE` or `DELETE`.
-- `InventoryLedgerImmutabilitySql` (`inventory."INVENTORY_TXN"` & `inventory."INVENTORY_TXN_LINE"`) — Enforces append-only immutability on posted inventory ledger headers and lines.
-
-### EF Core Migrations
-All Stage 1 schema, indexes, RLS policies, triggers, and `erp_app` grants are captured in:
-1. `20261121210049_Stage1InitialSchemaAndSecurity`
-2. `20261121213818_AddUserSecurityStamp`
+- **FORCE RLS (`38/38` Tables):** Every table in `identity` (7), `catalog` (4), `inventory` (5), `integration` (7), `sales` (8), and `purchasing` (7) enforces `ENABLE` + `FORCE ROW LEVEL SECURITY` (`tenant_isolation_policy`) and `DeleteBehavior.Restrict`. `DatabaseSecurityStartupCheck` fails fast on startup if `rolsuper`/`rolbypassrls` is enabled or any tenant table lacks `FORCE RLS`.
+- **Least-Privilege Roles (`DatabaseRoleSecuritySql`):** `erp_migrator` owns all 6 schemas; runtime `erp_app` has `SELECT, INSERT` ONLY on `AUDIT_LOG`, `SALES_INVOICE_LINE`, `SALES_PAYMENT`, `SALES_REFUND`, `SALES_RETURN_LINE`, and `SUPPLIER_PAYMENT`, no `DELETE` on `SYNC_INBOX` or `SALES_INVOICE`, column-level `UPDATE (refund_status, refund_amount)` on `SALES_RETURN`, and `EXECUTE` on `SECURITY DEFINER` `integration.fn_purge_branch_local_node_data(uuid, uuid)`.
+- **21 PostgreSQL Immutability & Ownership Triggers:** `trg_audit_log_immutable`, `InventoryLedgerImmutabilitySql` (2 triggers), `SalesImmutabilityAndSourceConstraintSql` (10 triggers), and `PurchasingImmutabilityAndSourceConstraintSql` (8 triggers covering `SUPPLIER_PAYMENT` append-only, `POSTED` `VENDOR_RETURN`/`VENDOR_RETURN_LINE` immutability, `xmin` post-commit insert protection, and deferred Stage 3 source-line & header ownership checks).
+- **9 Cumulative EF Core Migrations:**
+  1. `20261121210049_Stage1InitialSchemaAndSecurity`
+  2. `20261121213818_AddUserSecurityStamp`
+  3. `20261130224645_Stage2SalesAndOfflineSync`
+  4. `20261205230937_Stage2GlobalAuditHardening`
+  5. `20261207154334_Stage2UxHardeningAndDeferredRefund`
+  6. `20261207214232_Stage3PurchasingAndSync`
+  7. `20261207233400_Stage3SupplierCatalogAndReceivingMetadata`
+  8. `20261209180759_AddBranchLocalNodePurgeFunction`
+  9. `20261213162728_AddStage3AuditSqlHardening`
 
 ---
 
-## 4. Team Onboarding & Local Database Setup After `git pull`
+## 4. Team Onboarding, Dual-Node Demo & Verification
 
 ### Prerequisites
 - **.NET 10 SDK**
-- **PostgreSQL 16+** running on `localhost:5432` with `psql` in your system `PATH`
+- **PostgreSQL 16+** (verified on `18.6`) running on `localhost:5432` with `psql` in `PATH`
 
 ### Step 1: One-Command Local Database & Security Setup
-Run this inside `apps/erp-backend/`:
-
+Run inside `apps/erp-backend/`:
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup-local-db.ps1
 ```
+Sets up `erp_db`, `erp_migrator` / `erp_app` roles (`provision_db_roles.sql`), applies all 9 EF migrations, configures `user-secrets`, and sets `ERP_IT_POSTGRES` for isolated integration tests.
 
-When prompted, enter your local PostgreSQL `postgres` superuser password. The script automatically performs all 5 setup steps:
-1. Creates the `erp_db` database if it does not already exist.
-2. Runs `src/PharmacyERP.Infrastructure/Persistence/Security/provision_db_roles.sql` to create/update `erp_migrator` and `erp_app` with least-privilege permissions.
-3. Installs the `dotnet-ef` global tool if missing, then applies all EF Core migrations, RLS policies, and immutability triggers using `erp_migrator` (`ERP_MIGRATOR_CONNECTION`).
-4. Initializes `dotnet user-secrets` on `PharmacyERP.Api` (if not already initialized) and stores the `erp_app` runtime `ConnectionStrings:DefaultConnection`.
-5. Sets the `ERP_IT_POSTGRES` user environment variable so integration tests can create and drop isolated throwaway databases (`erp_*_it_<guid>`) without touching `erp_db`.
-
-### Step 2: Run the API
+### Step 2: Run Single API or Dual-Node Demo (`Cloud` + `BranchLocal`)
 ```powershell
+# Single API (Cloud default):
 dotnet run --project src/PharmacyERP.Api/PharmacyERP.Api.csproj
-```
-By default in `Development`, Swagger UI launches at `https://localhost:7107/swagger` (or `http://localhost:5007/swagger`).
 
-### Step 3: Run the Full Test Suite (`713 / 713`)
+# Dual-node demo (Cloud :5001 + BranchLocal :5002 with separate DBs):
+powershell -ExecutionPolicy Bypass -File .\start-dual-demo.ps1
+```
+
+### Step 3: Run Full Verification Gate (`verify-task.ps1 -Full`)
+```powershell
+powershell -ExecutionPolicy Bypass -File .\.agent\skills\execute-stage-task\scripts\verify-task.ps1 -Full
+```
+Or run directly:
 ```powershell
 $env:Logging__EventLog__LogLevel__Default = "Critical"
 dotnet test PharmacyERP.sln
 ```
-- **`PharmacyERP.UnitTests`:** 552 tests
-- **`PharmacyERP.IntegrationTests`:** 161 tests (provisions isolated throwaway PostgreSQL databases with `FORCE ROW LEVEL SECURITY` and least-privilege `erp_it_app`, then drops each database on teardown)
+- **`PharmacyERP.UnitTests`:** `2,417` test methods
+- **`PharmacyERP.IntegrationTests`:** `317` test methods (including `ContractsArtifactSyncTests`, PostgreSQL `FORCE RLS`, concurrency, immutability, sales, purchasing, sync `0..6`, full-history bootstrap, and local-node suites)
 
 ---
 
-## 5. Frontend Integration Quick Reference
+## 5. Additional Documentation References
 
-### Connection & Discovery
-- **HTTPS Base URL:** `https://localhost:7107`
-- **HTTP Base URL:** `http://localhost:5007`
-- **REST API Prefix:** `/api/v1`
-- **Swagger UI (Development):** `/swagger`
-- **OpenAPI Spec (Development):** `/swagger/v1/swagger.json`
-- **JWKS Discovery:** `GET /.well-known/jwks.json`
-
-### Request & Serialization Conventions
-- **Authentication:** Send `Authorization: Bearer <access_token>` on all protected endpoints.
-- **Idempotency Header:** Supply `Idempotency-Key: <uuid-or-unique-key>` on write endpoints (`POST`, `PATCH`, `PUT`). Actions decorated with `[AllowHeaderIdempotencyKey]` accept the key via header even when omitted from the JSON body; when both are sent, the HTTP header takes precedence.
-- **String-Serialized Enums:** `JsonStringEnumConverter` is enabled globally—send and expect enum string names (e.g., `"Admin"`, `"Pharmacist"`, `"Cashier"`, `"ALL"`, `"ASSIGNED"`, `"OPENING_BALANCE"`, `"ADJUSTMENT_IN"`, `"ADJUSTMENT_OUT"`, `"REVERSAL"`).
-- **Trace Correlation:** Every HTTP response includes `X-Trace-Id` (aligned with W3C `traceparent`).
-
-### Unified Error & Validation Envelope (`ApiErrorEnvelopeDto`)
-Model-binding failures, FluentValidation errors, and domain validation errors all return **`422 Unprocessable Entity`** in the standard envelope:
-
-```json
-{
-  "error": {
-    "code": "VALIDATION_ERROR",
-    "message": "One or more validation errors occurred.",
-    "details": [
-      {
-        "field": "sku",
-        "issue": "The Sku field is required."
-      }
-    ],
-    "trace_id": "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-  }
-}
-```
-
-Common HTTP status / `error.code` mappings:
-- `400` → `MALFORMED_REQUEST`
-- `401` → `UNAUTHORIZED`
-- `403` → `FORBIDDEN`, `FORBIDDEN_BRANCH`
-- `404` → `NOT_FOUND`
-- `409` → `CONFLICT`, `IDEMPOTENCY_MISMATCH`, `OUT_OF_STOCK`, `INVALID_STATE_TRANSITION`
-- `422` → `VALIDATION_ERROR`, `EXPIRY_POLICY_VIOLATION`
-- `500` → `INTERNAL_SERVER_ERROR`
+- **Complete Arabic Engineering Guide:** [`PROJECT-COMPLETE-GUIDE.md`](./PROJECT-COMPLETE-GUIDE.md)
+- **Authoritative Wire Contract:** [`contracts/README.md`](./contracts/README.md) & [`contracts/openapi.v1.json`](./contracts/openapi.v1.json)
+- **QA & Seeded Test Data Guide:** [`FRONTEND_TEST_DATA_GUIDE.md`](./FRONTEND_TEST_DATA_GUIDE.md)
+- **Master Specification (As-Built Reconciled):** [`_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.2.md`](./_audit_docs/01_master_spec/ERP-Backend-Blueprint-v1.2.md)
+- **Stage 3 Multi-Agent Audit & Final Benchmark:** [`_audit_docs/04_audit_reports/17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md`](./_audit_docs/04_audit_reports/17_STAGE3_MULTI_AGENT_AUDIT_FINDINGS.md), [`18_STAGE3_FINAL_BENCHMARK_REPORT.md`](./_audit_docs/04_audit_reports/18_STAGE3_FINAL_BENCHMARK_REPORT.md), & [`STAGE2_FULL_HISTORY_BOOTSTRAP_AND_NODE_RESET_HANDOFF.md`](./_audit_docs/04_audit_reports/STAGE2_FULL_HISTORY_BOOTSTRAP_AND_NODE_RESET_HANDOFF.md)

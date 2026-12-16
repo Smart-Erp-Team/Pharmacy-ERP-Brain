@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Product } from '../../../types/api';
-import { formatBaseUomSalePrice } from '../hooks/useProductsPageState';
+import { formatProductUnitPrice } from '../schemas/productSchema';
 import { taxRateDtoToPercentString } from '../schemas/productSchema';
 
 export interface ProductTableRowProps {
@@ -27,7 +27,7 @@ export function ProductTableRow(props: ProductTableRowProps) {
   const baseUom = product.uoms.find(
     (uom) => uom.is_base || uom.uom_code === product.base_uom_code
   );
-  const basePrice = formatBaseUomSalePrice(baseUom?.sale_unit_price);
+  const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
   const taxPercent = `${taxRateDtoToPercentString(product.tax_rate)}%`;
   const isUnavailableCategory = categoryName === 'Category unavailable';
 
@@ -108,6 +108,8 @@ export function ProductTableRow(props: ProductTableRowProps) {
           </Badge>
           {canWriteCatalog ? (
             <Toggle
+              hideLabel
+              size="sm"
               label={`Toggle status for ${product.name}`}
               checked={product.is_active}
               disabled={isToggling}
@@ -120,9 +122,10 @@ export function ProductTableRow(props: ProductTableRowProps) {
       </TableCell>
 
       <TableCell>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           <Button
-            variant="secondary"
+            variant="ghost"
+            size="xs"
             leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
             onClick={() => props.onView(product)}
           >
@@ -130,7 +133,8 @@ export function ProductTableRow(props: ProductTableRowProps) {
           </Button>
           {canWriteCatalog ? (
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="xs"
               leadingIcon={
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               }

@@ -407,7 +407,7 @@ describe('applyEmployeeFormApiError', () => {
     });
   });
 
-  it('returns message and trace_id on 422 VALIDATION_ERROR when no fields map', () => {
+  it('returns message without a trace on 422 VALIDATION_ERROR when no fields map', () => {
     const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
     const error = new ApiClientError(
       {
@@ -424,10 +424,10 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(setError).not.toHaveBeenCalled();
-    expect(result).toBe('Validation failed. (Trace: trace-emp-422-unmapped)');
+    expect(result).toBe('Validation failed.');
   });
 
-  it('returns message and trace_id on 409 CONFLICT even when details map to employee_no', () => {
+  it('returns message without a trace on 409 CONFLICT even when details map to employee_no', () => {
     const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
     const error = new ApiClientError(
       {
@@ -450,12 +450,10 @@ describe('applyEmployeeFormApiError', () => {
       type: 'server',
       message: 'Employee number must be unique within the organization.',
     });
-    expect(result).toBe(
-      'Employee number "EMP-001" already exists. (Trace: trace-emp-409)'
-    );
+    expect(result).toBe('Employee number "EMP-001" already exists.');
   });
 
-  it('returns message and trace_id on 400 MALFORMED_REQUEST', () => {
+  it('returns message without a trace on 400 MALFORMED_REQUEST', () => {
     const setError = vi.fn<UseFormSetError<EmployeeFormValues>>();
     const error = new ApiClientError(
       {
@@ -470,9 +468,7 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(setError).not.toHaveBeenCalled();
-    expect(result).toBe(
-      'Request body must be a valid JSON object. (Trace: trace-emp-400)'
-    );
+    expect(result).toBe('Request body must be a valid JSON object.');
   });
 
   it('returns fallback message for non-ApiClientError failures', () => {

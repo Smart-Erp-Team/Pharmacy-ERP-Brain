@@ -43,3 +43,32 @@ describe('Tabs', () => {
     expect(onChange).toHaveBeenCalledWith('Stock Balances & Batches');
   });
 });
+
+it('provides one tab stop, wraps arrow navigation and waits for keyboard activation', async () => {
+  const user = userEvent.setup();
+  const change = vi.fn();
+  render(
+    <>
+      <Tabs
+        labels={['One', 'Two', 'Three']}
+        activeLabel="Two"
+        onChange={change}
+      />
+      <button>After</button>
+    </>
+  );
+  const [first, active, last] = screen.getAllByRole('tab');
+  await user.tab();
+  expect(document.activeElement).toBe(active);
+  await user.keyboard('{End}{ArrowRight}');
+  expect(document.activeElement).toBe(first);
+  await user.keyboard('{ArrowLeft}');
+  expect(document.activeElement).toBe(last);
+  await user.keyboard('{Home}');
+  expect(document.activeElement).toBe(first);
+  expect(change).not.toHaveBeenCalled();
+  await user.keyboard('{Enter}');
+  expect(change).toHaveBeenCalledExactlyOnceWith('One');
+  await user.tab();
+  expect(document.activeElement).toBe(screen.getByText('After'));
+});

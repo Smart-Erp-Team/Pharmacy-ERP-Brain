@@ -1,6 +1,6 @@
-# Background Services
+# Background Services (`PharmacyERP.Infrastructure/BackgroundServices`)
 
-Contains asynchronous background workers:
+Contains asynchronous `IHostedService` workers:
 
-- **Local/Cloud Sync Worker**: Manages offline-first edge syncing between branch pharmacy databases and central cloud instance.
-- **Outbox Publisher**: Implements the Transactional Outbox pattern to safely publish integration events to message brokers without dual-write inconsistency.
+- **`OutboxPublisherWorker`:** Polls `integration."OUTBOX_EVENT"` under `AllowSystemBypass()` using `FOR UPDATE SKIP LOCKED` (every `5s`, batch size `50`, max `10` attempts) and dispatches committed events via `IOutboxEventDispatcher` (currently `LoggingOutboxEventDispatcher`; configurable via `Outbox:WorkerEnabled` and pluggable for future external brokers).
+- **`Sync/BranchSyncBackgroundWorker` (`IBranchSyncCycleRunner`), `BranchSyncApplier`, `CloudSyncHttpClient`, & `LocalNodeActivationService`:** Run on `BranchLocal` deployments (after enrollment via `ENROLLED_BRANCH_ID` or `LocalNode` activation), pushing queued `integration."SYNC_OUTBOX"` operations across all 7 Stage 2 + Stage 3 `SyncOperationType`s to Cloud `POST /api/v1/sync/operations` in strict ascending `branch_sequence` order and pulling incremental Cloud changes + purchasing snapshots via `GET /api/v1/sync/changes` (or triggering full-history `GET /api/v1/sync/bootstrap` hydration / resnapshot on `409 SYNC_CURSOR_EXPIRED`), coordinated via `SemaphoreSlim` cycle serialization (`RunCycleNowAsync` / `ResetWorkerState`), exponential backoff, and conflict-head halt protection.

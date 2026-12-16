@@ -1,5 +1,5 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Controller } from 'react-hook-form';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
@@ -56,11 +56,7 @@ function CategoryFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        {form.submitError ? (
-          <Alert variant="danger" title="Could not save category">
-            {form.submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not save category" error={form.submitError} />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="Category code"

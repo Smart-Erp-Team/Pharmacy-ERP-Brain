@@ -10,7 +10,8 @@
  * Architectural boundaries:
  * - Auth tokens remain exclusively in `lib/auth/tokenStorage.ts`.
  * - Server data stays in TanStack Query; this module holds local draft/attempt
- *   recovery state only and is wiped on logout, session reset, or branch switch.
+ *   recovery state only. A branch selection retains scoped pending refunds.
+ *   Logout, session reset and node changes clear all POS data.
  */
 
 import type { Uuid } from '../../types/api';
@@ -21,6 +22,14 @@ import {
 
 const CART_KEY_PREFIX = 'erp_pos_cart_v1:';
 const ATTEMPT_KEY_PREFIX = 'erp_pos_idempotency_v1:';
+export const SETTLE_REFUND_OPERATION = 'sales-returns:settle-refund';
+export class RefundStorageError extends Error {
+  constructor(
+    message = 'Cannot save the refund attempt. Check browser storage before retrying.'
+  ) {
+    super(message);
+  }
+}
 const ROOT_ENTITY_SEGMENT = '_root_';
 
 export interface PosCartItemSnapshot {
@@ -330,7 +339,7 @@ export function getPendingAttempt(
   try {
     parsed = JSON.parse(raw);
   } catch {
-    removeRaw(key);
+    if (operation !== SETTLE_REFUND_OPERATION) removeRaw(key);
     return null;
   }
 
@@ -345,7 +354,7 @@ export function getPendingAttempt(
     parsed.entityId !== normalizedEntityId ||
     !isNonEmptyString(parsed.createdAt)
   ) {
-    removeRaw(key);
+    if (operation !== SETTLE_REFUND_OPERATION) removeRaw(key);
     return null;
   }
 
@@ -405,7 +414,23 @@ export function setPendingAttempt(
   };
 
   const key = buildAttemptStorageKey(branchId, operation, normalizedEntityId);
-  writeRaw(key, JSON.stringify(record));
+  if (operation === SETTLE_REFUND_OPERATION) {
+    // A volatile fallback cannot guarantee a safe replay after reload.
+    try {
+      const storage = getStorage();
+      if (storage === memoryStorage) throw new RefundStorageError();
+      if (storage.getItem(key) !== null)
+        throw new RefundStorageError(
+          'Verify the existing refund before retrying. The saved attempt could not be read.'
+        );
+      const value = JSON.stringify(record);
+      storage.setItem(key, value);
+      if (storage.getItem(key) !== value) throw new RefundStorageError();
+    } catch (error) {
+      if (error instanceof RefundStorageError) throw error;
+      throw new RefundStorageError();
+    }
+  } else writeRaw(key, JSON.stringify(record));
   return record;
 }
 
@@ -442,13 +467,23 @@ export function getOrCreatePendingAttempt(
 }
 
 /**
- * Removes every POS cart snapshot and pending `Idempotency-Key` attempt managed
+ * By default removes every POS cart snapshot and pending attempt managed
  * by this module. Never touches auth tokens or unrelated `sessionStorage` keys.
  */
-export function clearAllPosSessionStorage(): void {
+export function clearAllPosSessionStorage({
+  preserveRefunds = false,
+} = {}): void {
+  const shouldClear = (key: string) =>
+    isPosSessionKey(key) &&
+    !(
+      preserveRefunds &&
+      key.startsWith(ATTEMPT_KEY_PREFIX) &&
+      key.split(':')[2] === encodeURIComponent(SETTLE_REFUND_OPERATION)
+    );
+
   try {
     const storage = getStorage();
-    const keysToRemove = storage.listKeys().filter(isPosSessionKey);
+    const keysToRemove = storage.listKeys().filter(shouldClear);
     for (const key of keysToRemove) {
       storage.removeItem(key);
     }
@@ -456,7 +491,7 @@ export function clearAllPosSessionStorage(): void {
     console.warn('Unable to clear POS session entries from storage', error);
   } finally {
     for (const key of Array.from(inMemoryStore.keys())) {
-      if (isPosSessionKey(key)) {
+      if (shouldClear(key)) {
         inMemoryStore.delete(key);
       }
     }

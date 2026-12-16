@@ -43,9 +43,12 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
         />
 
         {state.hasLookupError ? (
-          <Alert variant="warning" title="Some lookup details are unavailable">
-            Balances are available. Barcode search, expiry alerts or location
-            choices may be incomplete.
+          <Alert
+            variant="warning"
+            supportRef={state.lookupSupportRef}
+            title="Some lookup details are unavailable"
+          >
+            Balances are available. Location choices may be incomplete.
             <Button variant="secondary" onClick={state.retry}>
               Retry lookups
             </Button>
@@ -58,7 +61,11 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
           />
         ) : state.isError ? (
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Alert variant="danger" title="Could not load stock balances">
+            <Alert
+              variant="danger"
+              supportRef={state.supportRef}
+              title="Could not load stock balances"
+            >
               Unable to retrieve balances for this branch.
             </Alert>
             <Button variant="secondary" onClick={state.retry}>
@@ -101,7 +108,6 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
                     <StockBalanceProductRow
                       key={productId}
                       productId={productId}
-                      product={group.product}
                       items={group.items}
                       expanded={state.expandedIds.includes(productId)}
                       onToggleExpand={() => state.toggleExpand(productId)}

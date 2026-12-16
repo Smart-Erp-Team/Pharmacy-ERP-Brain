@@ -1,4 +1,4 @@
-﻿using System.Net;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -22,6 +22,7 @@ using PharmacyERP.Domain.ValueObjects;
 using PharmacyERP.Infrastructure.BackgroundServices.Sync;
 using PharmacyERP.Infrastructure.Persistence.Database;
 using PharmacyERP.Infrastructure.Services.Context;
+using PharmacyERP.IntegrationTests.Api;
 using Xunit;
 
 namespace PharmacyERP.IntegrationTests.Sync;
@@ -45,14 +46,10 @@ public sealed class BranchBootstrapFullHistoryIntegrationTests
         Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) }
     };
 
-    [Fact]
+    [SkipWhenPostgresUnavailableFact]
     public async Task Bootstrap_TransfersCompleteBranchHistory_IsolatesOtherBranch_IsIdempotent_AndSupportsOfflineReturnOnHistoricalInvoice()
     {
-        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString();
-        if (string.IsNullOrWhiteSpace(rawAdminConn))
-        {
-            return;
-        }
+        var rawAdminConn = ThrowawayPostgresDatabaseProvisioner.ResolveAdminConnectionString()!;
 
         var cloudDbName = "erp_it_hist_cloud_" + Guid.NewGuid().ToString("N")[..12];
         var branchDbName = "erp_it_hist_local_" + Guid.NewGuid().ToString("N")[..12];

@@ -1,9 +1,4 @@
 services:
-  erp-frontend:
-    build:
-      args:
-        VITE_ENABLE_LOCAL_NODE_RESET: "true"
-
   erp-backend:
     environment:
       ERP_RUNTIME_MODE: Cloud

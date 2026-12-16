@@ -1,8 +1,8 @@
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
+import { useHistoryBranchLabels } from '../hooks/useSalesBranches';
 import { Alert } from '../../../components/ui/Alert';
 import { Card } from '../../../components/ui/Card';
-import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { canReadSales } from '../../../lib/auth/permissions';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
@@ -26,11 +26,11 @@ export function SalesInvoicesPage({
   buildInvoiceDetailPath,
   returnsPath,
 }: SalesInvoicesPageProps) {
-  const { runtime, scopes, branchScope, activeBranchId } = useAuth();
-  const canRead = canReadSales(scopes);
-  const showBranchFilter = branchScope === 'ALL';
   const {
+    access: { runtime, canRead },
+    directoryReady,
     filters,
+    showBranchFilter,
     activeDatePreset,
     applyDatePreset,
     page,
@@ -42,11 +42,16 @@ export function SalesInvoicesPage({
     summaryParams,
     updateFilter,
     handleClearFilters,
-  } = useSalesInvoicesFilters(canRead, showBranchFilter, activeBranchId);
+  } = useSalesInvoicesFilters();
 
   const invoicesQuery = useSalesInvoicesQuery(queryParams, {
     enabled: canRead,
   });
+  const labels = useHistoryBranchLabels(
+    branchNameById,
+    directoryReady,
+    invoicesQuery.data?.items
+  );
   const showSkeleton = useDelayedLoading(invoicesQuery.isPending);
   const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
 
@@ -83,11 +88,12 @@ export function SalesInvoicesPage({
         />
         <SalesInvoicesTable
           invoices={pageData?.items ?? []}
-          branchNameById={branchNameById}
+          branchNameById={labels}
           isLoading={invoicesQuery.isPending}
           showSkeleton={showSkeleton}
           isUpdating={isUpdating}
           isPaginationDisabled={invoicesQuery.isPlaceholderData}
+          supportRef={getServerSupportTraceId(invoicesQuery.error)}
           errorMessage={formatInvoicesError(
             invoicesQuery.isError,
             invoicesQuery.error

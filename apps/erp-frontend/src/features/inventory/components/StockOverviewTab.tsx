@@ -1,3 +1,5 @@
+import { useSearchParams } from 'react-router-dom';
+import { Pagination } from '../../../components/ui/Pagination';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -19,43 +21,44 @@ import { StockOverviewKpiCards } from './StockOverviewKpiCards';
 export interface StockOverviewTabProps {
   branchId: string;
   branchName: string;
+  onViewBalances?: () => void;
 }
 
 export function StockOverviewTab({
   branchId,
   branchName,
+  onViewBalances,
 }: StockOverviewTabProps) {
+  const [params, setParams] = useSearchParams();
   const data = useStockOverviewData(branchId);
+  const legacyTitle = import.meta.env.DEV
+    ? 'Stage 1 inventory'
+    : 'Branch alerts unavailable';
 
   return (
     <div className="flex flex-col gap-4">
       <StockOverviewKpiCards
-        balances={data.balances}
-        batches={data.batches}
-        locations={data.locations}
-        isBalancesLoading={data.isBalancesLoading}
-        isBalancesError={data.isBalancesError}
-        isBatchesLoading={data.isBatchesLoading}
-        isBatchesError={data.isBatchesError}
-        isLocationsLoading={data.isLocationsLoading}
-        isLocationsError={data.isLocationsError}
+        {...data.kpis}
+        onViewStatus={(status) => {
+          const next = new URLSearchParams(params);
+          next.set('stock_status', status);
+          setParams(next);
+          onViewBalances?.();
+        }}
       />
-
-      {data.truncationNotice ? (
-        <Alert variant="info" title="Bounded overview sample">
-          {data.truncationNotice}
+      {data.pagination && (
+        <Alert variant="info" title="Partial balance view">
+          Product and unit subtotals and held or expired lots cover only this
+          page. Use the page controls to review other locations and lots.
         </Alert>
-      ) : null}
-
-      {data.hasProductError && (
-        <Alert
-          variant="warning"
-          title="Some expiry alert rules are unavailable"
-        >
-          Nearing-expiry results may be incomplete.{' '}
-          <Button variant="secondary" onClick={data.retry}>
-            Retry product details
-          </Button>
+      )}
+      {data.pagination && <Pagination {...data.pagination} />}
+      {data.kpis.legacy && (
+        <Alert variant="info" title={legacyTitle}>
+          Showing dated and held stock on this page using the device date.{' '}
+          {import.meta.env.DEV
+            ? 'Branch alert totals require Stage 2.'
+            : 'This server does not provide branch alert totals.'}
         </Alert>
       )}
       <Alert variant="ai" title="Brain Telemetry — Unavailable">
@@ -67,7 +70,7 @@ export function StockOverviewTab({
       <Card>
         <CardHeader
           title="Attention & Flagged Stock"
-          description={`Read-only summary of quarantined, recalled, expired, or nearing-expiry lots in ${branchName}.`}
+          description={`${branchName} · Held stock on this page.${data.kpis.legacy ? '' : ' Up to ' + data.previewLimit + ' rows per expiry filter across the branch. Rows may have zero stock or share a lot.'}`}
         />
         <div className="p-4">
           {data.isPreviewLoading ? (
@@ -78,8 +81,7 @@ export function StockOverviewTab({
           ) : data.hasPreviewError ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <Alert variant="danger" title="Could not load inventory overview">
-                Unable to load branch stock balances, locations, batch status,
-                or product alert rules.
+                Some branch counts or alerts could not be retrieved.
               </Alert>
               <Button variant="secondary" onClick={data.retry}>
                 Retry
@@ -87,8 +89,8 @@ export function StockOverviewTab({
             </div>
           ) : data.flaggedRows.length === 0 ? (
             <EmptyState
-              title="No flagged stock batches"
-              description="No flagged stock was found in the loaded records."
+              title="No flags in this view"
+              description="No held or expiry alerts were found in the displayed records."
             />
           ) : (
             <Table>
@@ -104,12 +106,12 @@ export function StockOverviewTab({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {data.flaggedRows.map(({ balance, product, reason }) => (
+                {data.flaggedRows.map(({ balance, reason }) => (
                   <TableRow
                     key={`${balance.product_id}-${balance.location_id}-${balance.batch_id}`}
                   >
                     <TableCell className="font-medium">
-                      {product?.name ?? balance.product_name}
+                      {balance.product_name}
                     </TableCell>
                     <TableCell className="font-mono">
                       {balance.batch_number}
@@ -121,7 +123,9 @@ export function StockOverviewTab({
                     <TableCell>
                       <Badge
                         variant={
-                          reason === 'Expiring soon' ? 'warning' : 'danger'
+                          reason.startsWith('Expiring soon')
+                            ? 'warning'
+                            : 'danger'
                         }
                       >
                         {reason}

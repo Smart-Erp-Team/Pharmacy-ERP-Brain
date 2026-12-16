@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { Search, X } from 'lucide-react';
+import { Search } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
@@ -35,21 +35,13 @@ export function CatalogProductPicker({
             label="Search catalog"
             placeholder="Search by product name, SKU, or scan GS1 barcode..."
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            className={picker.searchInput.length > 0 ? 'pr-9' : ''}
+            clearable
+            clearLabel="Clear search"
+            data-primary-search="true"
+            onClear={picker.resetAndFocusSearch}
             value={picker.searchInput}
             onChange={(event) => picker.handleSearchChange(event.target.value)}
           />
-          {picker.searchInput.length > 0 ? (
-            <Button
-              type="button"
-              variant="ghost"
-              aria-label="Clear search"
-              onClick={picker.resetAndFocusSearch}
-              className="absolute right-1 bottom-0.5 !min-h-8 !px-2"
-            >
-              <X className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          ) : null}
         </div>
         <Button
           type="submit"

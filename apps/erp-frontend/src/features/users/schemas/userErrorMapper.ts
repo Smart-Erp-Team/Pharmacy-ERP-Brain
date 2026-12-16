@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type {
@@ -57,6 +61,7 @@ function mapPasswordResetField(
 
 function isBannerRequiredError(error: ApiClientError): boolean {
   return (
+    (error.status !== undefined && error.status >= 500) ||
     error.code === 'CONFLICT' ||
     error.code === 'IDEMPOTENCY_MISMATCH' ||
     error.status === 409 ||
@@ -85,14 +90,16 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     }
     const targetPath = mapField(detail.field);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     }
   }
 
   if (!mappedFieldError || isBannerRequiredError(error)) {
-    const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-    return `${error.message}${traceSuffix}`;
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   return null;

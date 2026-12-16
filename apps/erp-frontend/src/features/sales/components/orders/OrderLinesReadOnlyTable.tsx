@@ -70,7 +70,11 @@ export function OrderLinesReadOnlyTable({
                   {formatQuantityDisplay(line.quantity_base)}
                 </TableCell>
                 <TableCell numeric>
-                  {formatCurrencyAmount(line.unit_price_snapshot, currencyCode)}
+                  {formatCurrencyAmount(
+                    line.unit_price_snapshot,
+                    currencyCode,
+                    'unit'
+                  )}
                 </TableCell>
                 <TableCell numeric>
                   {formatCurrencyAmount(line.tax_amount_snapshot, currencyCode)}

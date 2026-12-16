@@ -12,6 +12,8 @@ import { UserFormFields, type UserAccessPatch } from './UserFormFields';
 
 export interface EditUserFormFieldsProps {
   employeeDisplay: EmployeeDisplay;
+  lockedBranchIds?: readonly string[];
+  missingHome: boolean;
   username: string;
   values: EditUserFormValues;
   isSelf: boolean;
@@ -27,6 +29,8 @@ export interface EditUserFormFieldsProps {
 
 export function EditUserFormFields({
   employeeDisplay,
+  lockedBranchIds,
+  missingHome,
   username,
   values,
   isSelf,
@@ -51,18 +55,23 @@ export function EditUserFormFields({
         username={username}
       />
       <UserFormFields
+        lockedBranchIds={lockedBranchIds}
         role={values.role}
         branchScope={values.branch_scope}
         branchIds={values.branch_ids}
         branches={branches}
         branchesDirectory={branchesDirectory}
-        disabled={disabled}
+        disabled={disabled || isSelf}
         isOrgAdmin={isOrgAdmin}
         allowedBranchIds={allowedBranchIds}
         lockRoleAndScope={isSelf}
         roleError={errors.role?.message}
         branchScopeError={errors.branch_scope?.message}
-        branchIdsError={errors.branch_ids?.message}
+        branchIdsError={
+          missingHome
+            ? 'Employee home branch must be active and within your access before saving.'
+            : errors.branch_ids?.message
+        }
         onAccessChange={onAccessChange}
       />
       <EditUserStatusField

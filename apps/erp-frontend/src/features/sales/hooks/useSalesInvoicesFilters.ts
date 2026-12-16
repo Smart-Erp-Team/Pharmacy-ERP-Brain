@@ -1,7 +1,9 @@
+import { useReturnWindowStart } from './useSalesBusinessDate';
+import { useSalesInvoicesQuery } from './useSalesInvoices';
 import { useMemo, useState } from 'react';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
-import { DEFAULT_PAGE } from '../../../lib/api/pagination';
-import { useAllBranchesQuery } from '../../branches';
+import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import { useSalesBranches } from './useSalesBranches';
 import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
 import {
   EMPTY_INVOICE_FILTERS,
@@ -18,49 +20,64 @@ import {
   type SalesDatePresetId,
 } from '../components/invoices/salesDatePresets';
 
-export function useSalesInvoicesFilters(
-  canRead: boolean,
-  showBranchFilter: boolean,
-  activeBranchId: string | null
-) {
+// Store the latest filter scope, so A → B → A cannot revive A's old page.
+export function useSalesHistoryPage(filters: readonly unknown[]) {
+  const scope = JSON.stringify(filters);
+  const [state, setState] = useState({ scope, page: DEFAULT_PAGE });
+  if (state.scope !== scope) setState({ scope, page: DEFAULT_PAGE });
+  return {
+    page: state.scope === scope ? state.page : DEFAULT_PAGE,
+    setPage: (page: number) => setState({ scope, page }),
+  };
+}
+
+export function useSalesInvoicesFilters() {
+  const {
+    showBranchFilter,
+    directoryReady,
+    access,
+    initialBranch: activeBranchId,
+    all,
+    branches,
+    resolveBranch,
+  } = useSalesBranches();
   const [lastBranchId, setLastBranchId] = useState(activeBranchId);
   const [activeDatePreset, setActiveDatePreset] =
     useState<SalesDatePresetId>('ALL_TIME');
   const [filters, setFilters] = useState<InvoiceFilterState>(() => ({
     ...EMPTY_INVOICE_FILTERS,
-    branchId: showBranchFilter ? (activeBranchId ?? '') : '',
+    branchId: showBranchFilter ? activeBranchId : '',
   }));
 
   if (activeBranchId !== lastBranchId) {
     setLastBranchId(activeBranchId);
     if (showBranchFilter) {
-      setFilters((prev) => ({ ...prev, branchId: activeBranchId ?? '' }));
+      setFilters((prev) => ({ ...prev, branchId: activeBranchId }));
     }
   }
 
   const debouncedInvoiceNo = useDebouncedValue(filters.invoiceNo.trim());
-  const effectiveBranchId = showBranchFilter
-    ? filters.branchId || undefined
-    : activeBranchId || undefined;
+  const effectiveBranchId = resolveBranch(filters.branchId) || undefined;
   const queryFilters = { ...filters, invoiceNo: debouncedInvoiceNo };
-  const scope = `${activeBranchId ?? ''}\u0000${effectiveBranchId ?? ''}\u0000${debouncedInvoiceNo}\u0000${filters.paymentStatus}\u0000${filters.fromDate}\u0000${filters.toDate}`;
-  const [pageState, setPageState] = useState({ scope, page: DEFAULT_PAGE });
-  if (pageState.scope !== scope) {
-    setPageState({ scope, page: DEFAULT_PAGE });
-  }
-  const page = pageState.scope === scope ? pageState.page : DEFAULT_PAGE;
+  const { page, setPage } = useSalesHistoryPage([
+    activeBranchId,
+    effectiveBranchId,
+    debouncedInvoiceNo,
+    filters.paymentStatus,
+    filters.fromDate,
+    filters.toDate,
+  ]);
 
-  const branchesQuery = useAllBranchesQuery(
-    { include_inactive: false },
-    { enabled: canRead && showBranchFilter }
-  );
   const branchNameById = useMemo(
-    () => buildBranchLabelMap(branchesQuery.data ?? []),
-    [branchesQuery.data]
+    () => buildBranchLabelMap(branches),
+    [branches]
   );
   const branchOptions = useMemo(
-    () => buildBranchOptions(branchesQuery.data ?? [], branchNameById),
-    [branchesQuery.data, branchNameById]
+    () =>
+      buildBranchOptions(branches, branchNameById).filter(
+        (option) => all || typeof option === 'string' || option.value
+      ),
+    [branches, branchNameById, all]
   );
 
   const updateFilter = <K extends keyof InvoiceFilterState>(
@@ -87,9 +104,9 @@ export function useSalesInvoicesFilters(
   };
 
   const handleClearFilters = () => {
-    setFilters(EMPTY_INVOICE_FILTERS);
+    setFilters({ ...EMPTY_INVOICE_FILTERS, branchId: activeBranchId });
     setActiveDatePreset('ALL_TIME');
-    setPageState({ scope, page: DEFAULT_PAGE });
+    setPage(DEFAULT_PAGE);
   };
 
   const summaryParams: SalesInvoicesSummaryQueryParams = {
@@ -101,14 +118,22 @@ export function useSalesInvoicesFilters(
   };
 
   return {
-    filters,
+    access,
+    directoryReady,
+    filters: { ...filters, branchId: effectiveBranchId ?? '' },
+    showBranchFilter,
     activeDatePreset,
     applyDatePreset,
     page,
-    setPage: (nextPage: number) => setPageState({ scope, page: nextPage }),
+    setPage,
     branchNameById,
     branchOptions,
-    hasActiveFilters: hasActiveInvoiceFilters(filters, showBranchFilter),
+    hasActiveFilters:
+      activeDatePreset !== 'ALL_TIME' ||
+      hasActiveInvoiceFilters(
+        filters,
+        showBranchFilter && (effectiveBranchId ?? '') !== activeBranchId
+      ),
     queryParams: buildInvoicesQueryParams(
       page,
       queryFilters,
@@ -117,5 +142,37 @@ export function useSalesInvoicesFilters(
     summaryParams,
     updateFilter,
     handleClearFilters,
+  };
+}
+export function useReturnInvoicePicker(branchId: string) {
+  const [search, setSearch] = useState('');
+  const [recent, setRecent] = useState(true);
+  const invoiceNo = useDebouncedValue(search.trim());
+  const fromDate = useReturnWindowStart(branchId);
+  const { page, setPage } = useSalesHistoryPage([
+    branchId,
+    invoiceNo,
+    recent ? fromDate : null,
+  ]);
+  const invoicesQuery = useSalesInvoicesQuery(
+    {
+      branch_id: branchId,
+      invoice_no: invoiceNo || undefined,
+      from_date: recent ? fromDate : undefined,
+      page,
+      page_size: DEFAULT_PAGE_SIZE,
+    },
+    { enabled: Boolean(branchId) }
+  );
+  return {
+    search,
+    setSearch,
+    recent,
+    setRecent,
+    fromDate,
+    page,
+    setPage,
+    invoicesQuery,
+    busy: invoicesQuery.isPlaceholderData || search.trim() !== invoiceNo,
   };
 }

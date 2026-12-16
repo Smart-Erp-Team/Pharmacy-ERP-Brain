@@ -108,6 +108,11 @@ public static class DependencyInjection
         services.AddSyncInfrastructureServices(configuration);
         services.AddCanonicalStage2InfrastructureServices();
 
+        // Stage 3 Modular Feature Registrations
+        services.AddPurchasingCatalogAndOrdersInfrastructureServices();
+        services.AddPurchasingReceivingAndReturnsInfrastructureServices();
+        services.AddPurchasingPaymentsCanonicalAndSyncInfrastructureServices();
+
         return services;
     }
 
