@@ -42,8 +42,8 @@ export function CheckoutPendingAttemptBanner({
             </>
           ) : null}
           ) did not receive a final response. Retrying with the same payment
-          amount safely replays the stored Idempotency-Key without creating a
-          duplicate invoice.
+          amount and note safely replays the stored Idempotency-Key without
+          creating a duplicate invoice.
         </p>
         {onAction && actionLabel ? (
           <div>

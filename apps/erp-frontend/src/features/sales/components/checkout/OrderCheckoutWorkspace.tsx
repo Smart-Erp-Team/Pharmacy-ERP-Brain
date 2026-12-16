@@ -99,9 +99,8 @@ export function OrderCheckoutWorkspace({
         />
       )}
 
-      {isDraftEditable ? (
+      {isDraftEditable && isCancelOpen ? (
         <CancelOrderModal
-          open={isCancelOpen}
           orderId={order.sales_order_id}
           orderNo={order.order_no}
           branchId={order.branch_id}

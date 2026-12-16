@@ -98,6 +98,7 @@ export function TableHead({
 }
 
 export interface TableCellProps extends TableSectionProps {
+  printLabel?: string;
   numeric?: boolean;
 }
 
@@ -105,12 +106,14 @@ export interface TableCellProps extends TableSectionProps {
  * Body cell: small body text, numeric columns right aligned (DESIGN.md §9).
  */
 export function TableCell({
+  printLabel,
   children,
   className = '',
   numeric = false,
 }: TableCellProps) {
   return (
     <td
+      data-print-label={printLabel}
       className={`text-text text-body-sm px-3.5 py-2.5 align-middle ${numeric ? 'text-right tabular-nums' : 'text-left'} ${className}`.trim()}
     >
       {children}

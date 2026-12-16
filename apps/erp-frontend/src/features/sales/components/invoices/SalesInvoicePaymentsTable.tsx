@@ -57,28 +57,41 @@ export function SalesInvoicePaymentsTable({
 
               return (
                 <TableRow key={payment.payment_id}>
-                  <TableCell className="text-text-secondary">
+                  <TableCell
+                    printLabel="Paid At"
+                    className="text-text-secondary"
+                  >
                     {formatUtcTimestamp(payment.paid_at)}
                   </TableCell>
-                  <TableCell>
+                  <TableCell printLabel="Method">
                     <Badge variant="info">
                       {getPaymentMethodLabel(payment.method)}
                     </Badge>
                   </TableCell>
-                  <TableCell>{receiverLabel}</TableCell>
-                  <TableCell className="text-text-secondary">
+                  <TableCell printLabel="Received By">
+                    {receiverLabel}
+                  </TableCell>
+                  <TableCell printLabel="Note" className="text-text-secondary">
                     {payment.note?.trim() || '—'}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell
+                    printLabel="Amount Due"
+                    numeric
+                    className="font-mono"
+                  >
                     {formatCurrencyAmount(payment.amount_due, currencyCode)}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell
+                    printLabel="Tendered"
+                    numeric
+                    className="font-mono"
+                  >
                     {formatCurrencyAmount(
                       payment.cash_tendered_amount,
                       currencyCode
                     )}
                   </TableCell>
-                  <TableCell numeric className="font-mono">
+                  <TableCell printLabel="Change" numeric className="font-mono">
                     {formatCurrencyAmount(payment.change_amount, currencyCode)}
                   </TableCell>
                 </TableRow>

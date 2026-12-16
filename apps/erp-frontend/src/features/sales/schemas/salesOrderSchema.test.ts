@@ -11,6 +11,7 @@ import {
 import {
   CANCEL_REASON_MAX_LENGTH,
   MAX_ORDER_LINES,
+  CANCEL_ORDER_REASON_OPTIONS,
   cancelSalesOrderFormSchema,
   computeRepricingDiffs,
   filterSellableProductUoms,
@@ -198,19 +199,61 @@ describe('salesOrderSchema', () => {
     expect(replacePayload.lines[1]?.entered_qty).toBe(3);
   });
 
-  it('validates optional cancellation reason up to 500 chars', () => {
-    expect(cancelSalesOrderFormSchema.safeParse({ reason: '' }).success).toBe(
-      true
-    );
-    expect(toCancelSalesOrderPayload({ reason: '   ' })).toBeUndefined();
-    expect(toCancelSalesOrderPayload({ reason: ' Customer left ' })).toEqual({
-      reason: 'Customer left',
-    });
+  it('omits an empty choice, whitelists six reasons and trims only custom input', () => {
+    const defaults = { reason_choice: '', custom_reason: '' };
+    expect(
+      toCancelSalesOrderPayload(cancelSalesOrderFormSchema.parse(defaults))
+    ).toEqual({});
+    const choices = [
+      'Customer changed mind',
+      'Customer left before checkout',
+      'Duplicate draft order',
+      'Item out of stock',
+      'Price or coverage discrepancy',
+      'Wrong product or unit selected',
+    ];
+    expect(CANCEL_ORDER_REASON_OPTIONS.map((o) => o.value)).toEqual([
+      '',
+      ...choices,
+      'OTHER',
+    ]);
+    for (const reason of choices)
+      expect(
+        toCancelSalesOrderPayload(
+          cancelSalesOrderFormSchema.parse({
+            reason_choice: reason,
+            custom_reason: 'ignored',
+          })
+        )
+      ).toEqual({ reason });
+    const custom = {
+      reason_choice: 'OTHER',
+      custom_reason: '  Customer left  ',
+    };
+    expect(
+      toCancelSalesOrderPayload(cancelSalesOrderFormSchema.parse(custom))
+    ).toEqual({ reason: 'Customer left' });
     expect(
       cancelSalesOrderFormSchema.safeParse({
-        reason: 'x'.repeat(CANCEL_REASON_MAX_LENGTH + 1),
+        ...custom,
+        reason_choice: 'INVALID',
       }).success
     ).toBe(false);
+    expect(
+      cancelSalesOrderFormSchema.safeParse({
+        ...custom,
+        custom_reason: 'x'.repeat(CANCEL_REASON_MAX_LENGTH),
+      }).success
+    ).toBe(true);
+    for (const custom_reason of [
+      '',
+      '   ',
+      'x'.repeat(CANCEL_REASON_MAX_LENGTH + 1),
+    ])
+      expect(
+        cancelSalesOrderFormSchema.safeParse({ ...custom, custom_reason })
+          .success
+      ).toBe(false);
   });
 
   it('formats estimates without a guessed currency and uses the supplied order currency', () => {
@@ -341,13 +384,17 @@ describe('salesOrderErrorMapper', () => {
       422
     );
     expect(
-      applyCancelOrderApiError(cancelValidation, setCancelError)
+      applyCancelOrderApiError(cancelValidation, setCancelError, true)
     ).toBeNull();
-    expect(setCancelError).toHaveBeenCalledWith('reason', {
+    expect(setCancelError).toHaveBeenCalledWith('custom_reason', {
       type: 'server',
       message: 'Reason too long.',
     });
 
+    expect(
+      applyCancelOrderApiError(cancelValidation, setCancelError, false)
+    ).toBe('Reason too long.');
+    expect(setCancelError).toHaveBeenCalledTimes(1);
     const forbidden = formatSalesOrderQueryError(
       new ApiClientError(
         {

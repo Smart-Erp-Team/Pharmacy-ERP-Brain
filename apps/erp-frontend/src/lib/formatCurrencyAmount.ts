@@ -22,3 +22,10 @@ export function formatCurrencyAmount(
   const sign = value < 0 && formatted !== '0.00' ? '-' : '';
   return sign + (code ? code + ' ' : '') + formatted;
 }
+
+// Comparing fractional cents against a fixed epsilon rejects valid amounts
+// at larger magnitudes. Require an exact round-trip through safe integer cents.
+export function hasAtMostTwoDecimals(value: number): boolean {
+  const cents = Math.round(value * 100);
+  return Number.isSafeInteger(cents) && cents / 100 === value;
+}

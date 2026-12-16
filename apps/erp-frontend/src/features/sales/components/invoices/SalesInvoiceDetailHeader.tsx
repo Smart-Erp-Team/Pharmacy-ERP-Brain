@@ -1,3 +1,4 @@
+import { SalesPrintButton } from '../SalesPrintButton';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
 import { ReturnWindowHint } from './ReturnWindowHint';
@@ -48,7 +49,8 @@ export function SalesInvoiceDetailHeader({
         </div>
       }
       actions={
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="no-print flex flex-wrap items-center gap-2">
+          <SalesPrintButton documentName="Invoice" />
           <Link
             to={invoicesPath}
             className={buttonVariants({ variant: 'secondary' })}

@@ -54,8 +54,9 @@ export function SalesReturnDetailPage({
     onSettleRefund: () => setSettlingId(normalizedId),
   };
 
+  const documentClass = detail && !returnQuery.isError ? 'sales-document' : '';
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 ${documentClass}`}>
       <PageHeading
         eyebrow="Sales & POS"
         title={detail ? detail.return_no : 'Sales Return Detail'}
@@ -75,7 +76,10 @@ export function SalesReturnDetailPage({
         actions={
           <Link
             to={returnsPath}
-            className={buttonVariants({ variant: 'secondary' })}
+            className={buttonVariants({
+              variant: 'secondary',
+              className: 'no-print',
+            })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to returns

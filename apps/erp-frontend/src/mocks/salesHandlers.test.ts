@@ -858,6 +858,17 @@ describe('Stage 2 POS Orders, Repricing, Idempotency & Atomic FEFO Checkout', ()
       stockBefore
     );
 
+    const tooLong = await apiFetch(
+      `/sales-orders/${created.sales_order_id}/cancel`,
+      {
+        method: 'POST',
+        token: accessToken,
+        idempotencyKey: 'cancel-raw-limit',
+        body: { reason: 'x'.repeat(500) + ' ' },
+      }
+    );
+    expect(tooLong.status).toBe(422);
+
     // Cancel draft -> CANCELLED
     const cancelRes = await apiFetch(
       `/sales-orders/${created.sales_order_id}/cancel`,

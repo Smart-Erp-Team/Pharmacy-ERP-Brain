@@ -65,3 +65,123 @@
     -webkit-font-smoothing: antialiased;
   }
 }
+
+/* A checkout receipt lives inside a fixed, scrollable modal. Keep its ancestors
+   in normal flow and exclude siblings without hiding document card headers. */
+@media print {
+  body:has(.sales-document)
+    :not(.sales-document, .sales-document *, :has(.sales-document)),
+  .sales-document :is(button, .no-print, [role='dialog'], svg) {
+    display: none !important;
+  }
+
+  html:has(.sales-document),
+  body:has(.sales-document),
+  body :has(.sales-document),
+  .sales-document {
+    display: block !important;
+    position: static !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    border: 0 !important;
+    transition: none !important;
+  }
+
+  :has(.sales-document),
+  .sales-document,
+  .sales-document * {
+    outline: none !important;
+    box-shadow: none !important;
+    background: white !important;
+    color: black !important;
+    border-color: black !important;
+    border-radius: 0 !important;
+    overflow-wrap: anywhere;
+    white-space: normal !important;
+  }
+  .sales-document :is(section, [class*='overflow-']) {
+    overflow: visible !important;
+  }
+  .sales-document span:has(> svg:only-child),
+  .sales-document span.bg-current {
+    display: none;
+  }
+  .sales-document td .whitespace-nowrap {
+    padding-inline: 1mm;
+  }
+  .sales-document section {
+    margin-top: 3mm;
+  }
+  .sales-document :is(header, h1, h2) {
+    break-after: avoid;
+  }
+  .sales-document :is(tr, li, dl, header) {
+    break-inside: avoid;
+  }
+  .sales-document section > .text-center {
+    padding-block: 2mm;
+  }
+  .sales-document :is(td, th) {
+    padding: 1.5mm;
+  }
+  .sales-document th {
+    overflow-wrap: normal;
+    letter-spacing: normal;
+  }
+  .sales-document dl {
+    gap: 2mm;
+    padding: 2mm;
+  }
+  .sales-document dl.grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+/* Narrow rolls need the column titles next to their values on every line. */
+@media print and (max-width: 120mm) {
+  .sales-document :is(header, dl.grid, table, tbody, tr) {
+    display: block;
+  }
+  .sales-document thead {
+    display: none;
+  }
+  .sales-document :is(section, header, dl, dl > div, tr, td) {
+    padding: 1mm 0;
+    border-inline: 0;
+  }
+  .sales-document :is(dl > div, td) {
+    display: grid;
+    grid-template-columns: 38% minmax(0, 1fr);
+    gap: 1mm;
+    align-items: start;
+    text-align: right;
+  }
+  .sales-document dt {
+    text-align: left;
+  }
+  .sales-document td::before {
+    content: attr(data-print-label);
+    font-family: var(--font-sans);
+    font-weight: 600;
+    text-align: left;
+  }
+  .sales-document :is(td, dd, dt, span, p, strong, a) {
+    font-size: 8pt;
+  }
+  .sales-document :is(h1, h2) {
+    font-size: 11pt;
+  }
+  .sales-document dd {
+    flex-wrap: wrap;
+    justify-content: end;
+  }
+}

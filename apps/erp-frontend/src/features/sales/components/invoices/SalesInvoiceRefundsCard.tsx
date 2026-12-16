@@ -65,10 +65,13 @@ export function SalesInvoiceRefundsCard({
 
               return (
                 <TableRow key={refund.refund_id}>
-                  <TableCell className="text-text-secondary">
+                  <TableCell
+                    printLabel="Refunded At"
+                    className="text-text-secondary"
+                  >
                     {formatUtcTimestamp(refund.refunded_at)}
                   </TableCell>
-                  <TableCell className="font-mono">
+                  <TableCell printLabel="Sales Return" className="font-mono">
                     <Link
                       to={returnPath}
                       title={refund.sales_return_id}
@@ -77,13 +80,19 @@ export function SalesInvoiceRefundsCard({
                       Return #{refund.sales_return_id.slice(0, 8).toUpperCase()}
                     </Link>
                   </TableCell>
-                  <TableCell>
+                  <TableCell printLabel="Method">
                     <Badge variant="warning">
                       {getPaymentMethodLabel(refund.method)}
                     </Badge>
                   </TableCell>
-                  <TableCell>{processorLabel}</TableCell>
-                  <TableCell numeric className="font-mono font-semibold">
+                  <TableCell printLabel="Processed By">
+                    {processorLabel}
+                  </TableCell>
+                  <TableCell
+                    printLabel="Refund Amount"
+                    numeric
+                    className="font-mono font-semibold"
+                  >
                     {formatCurrencyAmount(refund.amount, currencyCode)}
                   </TableCell>
                 </TableRow>

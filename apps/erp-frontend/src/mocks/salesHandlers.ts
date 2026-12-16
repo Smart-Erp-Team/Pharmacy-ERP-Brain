@@ -20,6 +20,7 @@ import { RETURN_WINDOW_DAYS } from '../lib/api/salesDateRange';
  */
 
 import { http, HttpResponse } from 'msw';
+import { hasAtMostTwoDecimals } from '../lib/formatCurrencyAmount';
 import { isSalesTimestamp } from '../lib/api/salesDateRange';
 import { IDEMPOTENCY_KEY_MAX_LENGTH } from '../lib/api/idempotency';
 import { isPlainRecord } from '../lib/api/normalizers';
@@ -326,10 +327,6 @@ function isFiniteNumber(value: unknown): value is number {
 
 function readTrimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
-}
-
-function hasAtMostTwoDecimals(value: number): boolean {
-  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
 }
 
 function parseTimestampBoundary(raw: string): number | null {
@@ -1962,7 +1959,7 @@ export const salesHandlers = [
     }
 
     if (body.reason !== undefined && body.reason !== null) {
-      if (typeof body.reason !== 'string' || body.reason.trim().length > 500) {
+      if (typeof body.reason !== 'string' || body.reason.length > 500) {
         return createErrorResponse(
           422,
           'VALIDATION_ERROR',

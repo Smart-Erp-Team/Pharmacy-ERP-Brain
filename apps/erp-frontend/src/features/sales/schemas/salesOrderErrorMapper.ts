@@ -44,12 +44,6 @@ function mapSalesOrderLinesField(
   }
 }
 
-function mapCancelOrderField(
-  field: string
-): Path<CancelSalesOrderFormValues> | null {
-  return field === 'reason' ? 'reason' : null;
-}
-
 function requiresTopLevelBanner(error: ApiClientError): boolean {
   return (
     error.status === 400 ||
@@ -122,13 +116,27 @@ export function applySalesOrderLinesApiError(
 
 export function applyCancelOrderApiError(
   error: unknown,
-  setError: UseFormSetError<CancelSalesOrderFormValues>
+  setError: UseFormSetError<CancelSalesOrderFormValues>,
+  custom: boolean
 ): string | null {
+  const isReason = (field?: string | null) =>
+    field === 'reason' || field === '$.reason';
+  if (
+    !custom &&
+    error instanceof ApiClientError &&
+    error.status === 422 &&
+    error.details.length === 1
+  ) {
+    const issue = error.details[0];
+    if (issue && isReason(issue.field) && issue.issue.trim()) {
+      return formatApiErrorText(issue.issue);
+    }
+  }
   return applyMappedApiError(
     error,
     'Unable to cancel this draft order. Please try again.',
     setError,
-    mapCancelOrderField
+    (field) => (custom && isReason(field) ? 'custom_reason' : null)
   );
 }
 

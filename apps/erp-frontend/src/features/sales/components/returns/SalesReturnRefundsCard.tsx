@@ -91,7 +91,7 @@ export function SalesReturnRefundsCard({
           <TableBody>
             {refunds.map((refund) => (
               <TableRow key={refund.refund_id}>
-                <TableCell>
+                <TableCell printLabel="Refund ID">
                   <div className="flex items-center gap-1">
                     <span className="font-mono" title={refund.refund_id}>
                       #{refund.refund_id.slice(0, 8).toUpperCase()}
@@ -99,15 +99,21 @@ export function SalesReturnRefundsCard({
                     <CopyButton value={refund.refund_id} label="refund ID" />
                   </div>
                 </TableCell>
-                <TableCell>
+                <TableCell printLabel="Method">
                   <Badge variant="neutral">{refund.method}</Badge>
                 </TableCell>
-                <TableCell>
+                <TableCell printLabel="Processed By">
                   {refund.processed_by_employee_name ??
                     refund.processed_by_employee_id}
                 </TableCell>
-                <TableCell>{formatDateTime(refund.refunded_at)}</TableCell>
-                <TableCell numeric className="font-semibold tabular-nums">
+                <TableCell printLabel="Refunded At">
+                  {formatDateTime(refund.refunded_at)}
+                </TableCell>
+                <TableCell
+                  printLabel="Amount"
+                  numeric
+                  className="font-semibold tabular-nums"
+                >
                   {formatCurrencyAmount(refund.amount)}
                 </TableCell>
               </TableRow>

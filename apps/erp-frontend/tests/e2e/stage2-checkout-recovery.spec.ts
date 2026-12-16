@@ -45,6 +45,7 @@ test('replays a committed cash payment after a lost receipt and a browser reload
 
   const first = await openCashCheckoutDialog(page);
   await first.getByLabel('Cash Tendered (Paid Amount)').fill('300');
+  await first.getByLabel(/Payment Note/).fill('Original note');
   await first.getByRole('button', { name: 'Complete Cash Checkout' }).click();
   await expect(
     first.getByText('Pending checkout attempt detected')
@@ -74,6 +75,16 @@ test('replays a committed cash payment after a lost receipt and a browser reload
   await expect(retry.getByLabel('Cash Tendered (Paid Amount)')).toHaveValue(
     '300.00'
   );
+  const note = retry.getByLabel(/Payment Note/);
+  await expect(note).toHaveValue('Original note');
+  await retry.getByRole('button', { name: 'EGP 280.00' }).click();
+  await note.fill('Changed');
+  await retry.getByRole('button', { name: 'Complete Cash Checkout' }).click();
+  await expect(retry.getByText('Pending payment changed')).toBeVisible();
+  expect(keys).toHaveLength(1);
+  await retry.getByRole('button', { name: /Restore Pending Amount/ }).click();
+  await expect(note).toHaveValue('Original note');
+  await expect(retry.getByLabel(/Cash Tendered/)).toHaveValue('300.00');
   await retry.getByRole('button', { name: 'Complete Cash Checkout' }).click();
   await expect(page.getByTestId('checkout-receipt-view')).toContainText(
     committed.invoice_no

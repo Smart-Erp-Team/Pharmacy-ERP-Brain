@@ -336,6 +336,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.queryByText(id)).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Copy refund ID' }));
     expect(await navigator.clipboard.readText()).toBe(id);
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await user.click(screen.getByRole('button', { name: 'Print Return' }));
+    expect(print).toHaveBeenCalledTimes(1);
     await user.click(
       screen.getByRole('button', { name: 'Copy return number' })
     );

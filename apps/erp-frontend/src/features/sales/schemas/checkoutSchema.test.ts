@@ -8,6 +8,8 @@ import {
   mapCheckoutFormField,
 } from './checkoutErrorMapper';
 import {
+  quickCashAmounts,
+  resolvePendingCheckout,
   calculateChangePreview,
   createCashCheckoutSchema,
   doesPayloadMatchPendingAttempt,
@@ -25,6 +27,8 @@ describe('checkoutSchema & cent-rounding helpers', () => {
     expect(calculateChangePreview(100, 33.33)).toBe(66.67);
     expect(calculateChangePreview(10.05, 9.95)).toBe(0.1);
     expect(calculateChangePreview(Number.NaN, 336)).toBe(0);
+    expect(parseValidTwoDecimalCash('131072.02')).toBe(131072.02);
+    expect(parseValidTwoDecimalCash('900719925474099.99')).toBeNull();
     expect(hasAtMostTwoDecimals(400.25)).toBe(true);
     expect(hasAtMostTwoDecimals(400.125)).toBe(false);
     expect(parseValidTwoDecimalCash('400.5')).toBe(400.5);
@@ -57,6 +61,9 @@ describe('checkoutSchema & cent-rounding helpers', () => {
     }
 
     // Rejects underpayment (< grandTotal)
+    expect(
+      schema.safeParse({ paid_amount: '900719925474099.99', note: '' }).success
+    ).toBe(false);
     const underpaid = schema.safeParse({ paid_amount: '335.99', note: '' });
     expect(underpaid.success).toBe(false);
     if (!underpaid.success) {
@@ -272,4 +279,45 @@ describe('checkoutErrorMapper', () => {
     expect(networkErr.bannerTitle).toBe('Network or connection error');
     expect(networkErr.bannerMessage).toBe('Network Error');
   });
+});
+
+it('keeps a semantically matching replay key and rejects an unreadable pending payment', () => {
+  const payload = {
+    method: 'CASH',
+    cash_tendered_amount: 300,
+    note: 'original',
+  } as const;
+  const pending: PosPendingAttemptRecord = {
+    branchId: 'branch',
+    operation: 'sales-orders:complete',
+    entityId: 'order',
+    createdAt: '2026-12-16T12:00:00Z',
+    idempotencyKey: 'existing',
+    signature: JSON.stringify({
+      note: 'original',
+      method: 'CASH',
+      cash_tendered_amount: 300,
+    }),
+  };
+  expect(resolvePendingCheckout(payload, pending)).toEqual({
+    explicitKey: 'existing',
+  });
+  expect(
+    resolvePendingCheckout(payload, { ...pending, signature: 'broken' })
+      .conflict?.message
+  ).toMatch(/cannot be read/);
+  expect(resolvePendingCheckout(payload, null)).toEqual({});
+});
+
+it('generates up to four unique higher EGP tender amounts, never a default 500 note', () => {
+  expect(quickCashAmounts(9.99, 'EGP')).toEqual([10, 20, 50, 100]);
+  expect(quickCashAmounts(10, 'EGP')).toEqual([20, 50, 100, 200]);
+  expect(quickCashAmounts(20, 'EGP')).toEqual([30, 50, 100, 200]);
+  expect(quickCashAmounts(49.99, 'EGP')).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(100, 'EGP')).toEqual([110, 200]);
+  expect(quickCashAmounts(200, 'EGP')).toEqual([210]);
+  expect(quickCashAmounts(336, 'EGP')).toEqual([340]);
+  expect(quickCashAmounts(20, 'SAR')).toEqual([]);
+  for (const value of [0, -1, NaN, Infinity])
+    expect(quickCashAmounts(value, 'EGP')).toEqual([]);
 });

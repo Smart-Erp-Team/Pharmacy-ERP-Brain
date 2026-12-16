@@ -650,6 +650,84 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
   });
 
+  it('prevents duplicate cancellation requests and shows a preset 422 reason issue in the banner', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    let count = 0;
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', () => {
+        count++;
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Validation failed.',
+              details: [{ field: 'reason', issue: 'Select another reason.' }],
+              trace_id: 'mock-preset',
+            },
+          },
+          { status: 422 }
+        );
+      })
+    );
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    await user.click(
+      await screen.findByRole('button', { name: /Cancel Draft/i })
+    );
+    const choice = screen.getByLabelText('Cancellation reason (optional)');
+    await user.selectOptions(choice, 'Item out of stock');
+    const form = choice.closest('form');
+    if (!form) throw new Error('Missing cancellation form');
+    await act(async () => {
+      form.requestSubmit();
+      form.requestSubmit();
+    });
+    expect(await screen.findByText('Cancellation failed')).toBeTruthy();
+    expect(count).toBe(1);
+    expect(screen.getByText('Select another reason.')).toBeTruthy();
+    await user.selectOptions(choice, 'OTHER');
+    expect(screen.queryByText('Cancellation failed')).toBeNull();
+  });
+
+  it('submits an empty cancellation with an idempotency header and no hidden reason after Escape', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    const bodies: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', async ({ request }) => {
+        bodies.push({
+          body: await request.clone().json(),
+          key: request.headers.get('Idempotency-Key'),
+        });
+      })
+    );
+    renderSalesRoutes('/sales-orders/' + MOCK_SALES_IDS.ORDER_DT_DRAFT);
+    const cancel = await screen.findByRole('button', { name: /Cancel Draft/i });
+    await user.click(cancel);
+    await user.selectOptions(
+      screen.getByLabelText('Cancellation reason (optional)'),
+      'OTHER'
+    );
+    await user.type(
+      screen.getByLabelText('Specify cancellation reason'),
+      'Discard'
+    );
+    await user.keyboard('{Escape}');
+    await user.click(cancel);
+    await user.click(
+      screen.getByRole('button', { name: 'Confirm Cancellation' })
+    );
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(bodies).toEqual([{ body: {}, key: expect.stringMatching(/.+/) }]);
+  });
   it('edits a draft order, highlights server repricing deltas, enables Wave 4 checkout CTA when clean, and cancels via modal with Escape support', async () => {
     const user = userEvent.setup();
     await seedUserSession(
@@ -705,10 +783,46 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
 
     // Re-open Cancel Draft modal, enter reason, and confirm cancellation
     await user.click(screen.getByRole('button', { name: /Cancel Draft/i }));
-    await user.type(
-      screen.getByLabelText(/Cancellation reason/i),
-      'Customer cancelled request'
+    const choice = screen.getByLabelText('Cancellation reason (optional)');
+    expect(choice).toHaveProperty('value', '');
+    await user.selectOptions(choice, 'OTHER');
+    const reason = screen.getByLabelText('Specify cancellation reason');
+    expect(reason).toHaveProperty('maxLength', 500);
+    await user.type(reason, '   ');
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cancellation/i })
     );
+    expect(
+      await screen.findByText('Please enter a cancellation reason.')
+    ).toBeTruthy();
+    await user.type(reason, 'Customer cancelled request ');
+    expect(screen.getByText('30/500')).toBeTruthy();
+    const payloads: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/cancel', async ({ request }) => {
+        payloads.push(await request.clone().json());
+        if (payloads.length === 1)
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'VALIDATION_ERROR',
+                message: 'Check input',
+                details: [{ field: 'reason', issue: 'Provide more detail.' }],
+                trace_id: 'mock-reason',
+              },
+            },
+            { status: 422 }
+          );
+      })
+    );
+    await user.click(
+      screen.getByRole('button', { name: /Confirm Cancellation/i })
+    );
+    expect(await screen.findByText('Provide more detail.')).toBeTruthy();
+    expect(reason).toHaveProperty('value', '   Customer cancelled request ');
+    expect(payloads).toEqual([{ reason: 'Customer cancelled request' }]);
+    await user.selectOptions(choice, 'Duplicate draft order');
+    expect(screen.queryByLabelText('Specify cancellation reason')).toBeNull();
     await user.click(
       screen.getByRole('button', { name: /Confirm Cancellation/i })
     );
@@ -716,6 +830,10 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
+    expect(payloads).toEqual([
+      { reason: 'Customer cancelled request' },
+      { reason: 'Duplicate draft order' },
+    ]);
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.queryByRole('button', { name: /Save Line Changes/i })

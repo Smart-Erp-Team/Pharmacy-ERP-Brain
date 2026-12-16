@@ -69,7 +69,7 @@ export function OrderDetailSummaryCard({
         </div>
       </div>
 
-      <div className="border-border bg-background/50 grid grid-cols-2 gap-4 border-t px-4 py-3 md:grid-cols-4">
+      <div className="border-border bg-background/50 grid grid-cols-2 gap-4 border-t px-4 py-3 tabular-nums md:grid-cols-4">
         <div className="flex flex-col gap-0.5">
           <span className="text-caption text-text-muted uppercase">
             Subtotal

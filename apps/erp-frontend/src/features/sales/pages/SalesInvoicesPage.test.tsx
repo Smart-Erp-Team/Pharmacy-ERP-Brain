@@ -449,6 +449,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(screen.getByText('MED-AUG-1000')).toBeTruthy();
     expect(screen.getByText('2 BOX')).toBeTruthy();
     expect(screen.getByText('Panadol Extra 500mg')).toBeTruthy();
+    const print = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await user.click(screen.getByRole('button', { name: 'Print Invoice' }));
+    expect(print).toHaveBeenCalledTimes(1);
     await user.click(
       screen.getByRole('button', { name: 'Copy invoice number' })
     );

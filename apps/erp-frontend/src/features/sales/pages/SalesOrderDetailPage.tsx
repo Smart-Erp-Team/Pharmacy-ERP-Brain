@@ -22,8 +22,14 @@ export function SalesOrderDetailPage({
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes, canRead, canAccessBranch, initialBranch } =
-    useSalesAccess();
+  const {
+    currentUser,
+    runtime,
+    scopes,
+    canRead,
+    canAccessBranch,
+    initialBranch,
+  } = useSalesAccess();
 
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const orderQuery = useSalesOrderQuery(id, { enabled: canRead });
@@ -80,7 +86,13 @@ export function SalesOrderDetailPage({
       />
 
       <OrderCheckoutWorkspace
-        key={order.sales_order_id}
+        key={[
+          currentUser?.user_id,
+          runtime,
+          initialBranch,
+          canWrite,
+          order.sales_order_id,
+        ].join(':')}
         order={order}
         branchLabel={branchLabel}
         runtime={runtime}

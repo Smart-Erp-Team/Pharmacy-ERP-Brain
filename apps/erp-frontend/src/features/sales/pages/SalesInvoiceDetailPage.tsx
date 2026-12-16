@@ -93,7 +93,7 @@ export function SalesInvoiceDetailPage({
       : null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="sales-document flex flex-col gap-6">
       <SalesInvoiceDetailHeader
         invoice={invoice}
         branchLabel={branchLabel}

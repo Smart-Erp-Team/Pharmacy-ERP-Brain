@@ -17,7 +17,7 @@ export function CheckoutTotalsSummary({
 }: CheckoutTotalsSummaryProps) {
   return (
     <>
-      <div className="border-border bg-background/60 grid grid-cols-3 gap-3 rounded-md border p-3">
+      <div className="border-border bg-background/60 grid grid-cols-3 gap-3 rounded-md border p-3 tabular-nums">
         <div className="flex flex-col gap-0.5">
           <span className="text-caption text-text-muted uppercase">
             Subtotal
