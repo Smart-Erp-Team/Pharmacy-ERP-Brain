@@ -20,6 +20,9 @@ import type {
   NormalizedCurrentUser,
   NormalizedDashboardOverview,
 } from '../types/api';
+import { getMockStockCounts } from './inventoryHandlers';
+import { countActiveMockProducts } from './productHandlers';
+import { countMockDraftOrders } from './salesHandlers';
 import { getMockLocalNodeState } from './localNodeHandlers';
 import {
   getMockCapabilities,
@@ -40,6 +43,9 @@ type DashboardMetricsBaseline = Omit<
   | 'branch_id'
   | 'currency_code'
   | 'as_of_business_date'
+  | 'open_draft_orders_count'
+  | 'active_products_count'
+  | keyof ReturnType<typeof getMockStockCounts>
   | 'pending_sync_outbox_count'
 >;
 
@@ -52,13 +58,7 @@ const DOWNTOWN_BASELINE: DashboardMetricsBaseline = {
   month_gross_sales: 94820.75,
   month_refunded: 2410.25,
   month_net_sales: 92410.5,
-  open_draft_orders_count: 2,
   pending_refund_returns_count: 1,
-  active_products_count: 91,
-  low_stock_count: 5,
-  out_of_stock_count: 2,
-  near_expiry_batches_count: 4,
-  expired_batches_count: 1,
 };
 
 const ALEXANDRIA_BASELINE: DashboardMetricsBaseline = {
@@ -70,13 +70,7 @@ const ALEXANDRIA_BASELINE: DashboardMetricsBaseline = {
   month_gross_sales: 58310.0,
   month_refunded: 1320.0,
   month_net_sales: 56990.0,
-  open_draft_orders_count: 1,
   pending_refund_returns_count: 2,
-  active_products_count: 91,
-  low_stock_count: 3,
-  out_of_stock_count: 1,
-  near_expiry_batches_count: 2,
-  expired_batches_count: 1,
 };
 
 const ALL_BRANCHES_BASELINE: DashboardMetricsBaseline = {
@@ -96,24 +90,9 @@ const ALL_BRANCHES_BASELINE: DashboardMetricsBaseline = {
     DOWNTOWN_BASELINE.month_refunded + ALEXANDRIA_BASELINE.month_refunded,
   month_net_sales:
     DOWNTOWN_BASELINE.month_net_sales + ALEXANDRIA_BASELINE.month_net_sales,
-  open_draft_orders_count:
-    DOWNTOWN_BASELINE.open_draft_orders_count +
-    ALEXANDRIA_BASELINE.open_draft_orders_count,
   pending_refund_returns_count:
     DOWNTOWN_BASELINE.pending_refund_returns_count +
     ALEXANDRIA_BASELINE.pending_refund_returns_count,
-  active_products_count: 91,
-  low_stock_count:
-    DOWNTOWN_BASELINE.low_stock_count + ALEXANDRIA_BASELINE.low_stock_count,
-  out_of_stock_count:
-    DOWNTOWN_BASELINE.out_of_stock_count +
-    ALEXANDRIA_BASELINE.out_of_stock_count,
-  near_expiry_batches_count:
-    DOWNTOWN_BASELINE.near_expiry_batches_count +
-    ALEXANDRIA_BASELINE.near_expiry_batches_count,
-  expired_batches_count:
-    DOWNTOWN_BASELINE.expired_batches_count +
-    ALEXANDRIA_BASELINE.expired_batches_count,
 };
 
 const UNKNOWN_BRANCH_BASELINE: DashboardMetricsBaseline = {
@@ -125,13 +104,7 @@ const UNKNOWN_BRANCH_BASELINE: DashboardMetricsBaseline = {
   month_gross_sales: 0,
   month_refunded: 0,
   month_net_sales: 0,
-  open_draft_orders_count: 0,
   pending_refund_returns_count: 0,
-  active_products_count: 91,
-  low_stock_count: 0,
-  out_of_stock_count: 0,
-  near_expiry_batches_count: 0,
-  expired_batches_count: 0,
 };
 
 let dashboardOverviewOverride: Partial<NormalizedDashboardOverview> | null =
@@ -266,12 +239,21 @@ export const dashboardHandlers = [
         ? localNodeState.pending_outbox_count
         : 0;
 
+    const businessDate = toOrgBusinessDate(new Date());
+    const scope = effectiveBranchId
+      ? [effectiveBranchId]
+      : actor.branch_scope === 'ALL'
+        ? null
+        : actor.branch_ids;
     const computed: NormalizedDashboardOverview = {
       runtime_mode: capabilities.runtime_mode,
       branch_id: effectiveBranchId,
       currency_code: MOCK_CURRENCY_CODE,
-      as_of_business_date: toOrgBusinessDate(new Date()),
+      as_of_business_date: businessDate,
+      active_products_count: countActiveMockProducts(),
+      ...getMockStockCounts(scope, businessDate),
       ...baseline,
+      open_draft_orders_count: countMockDraftOrders(scope),
       pending_sync_outbox_count: pendingSyncOutboxCount,
     };
 

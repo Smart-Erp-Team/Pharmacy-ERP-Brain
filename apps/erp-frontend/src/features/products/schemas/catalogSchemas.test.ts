@@ -1209,7 +1209,7 @@ describe('catalogErrorMapper', () => {
       409
     );
     expect(applyCategoryFormApiError(err409, setError)).toBe(
-      'Category code already exists. (Trace: tr-cat-409)'
+      'Category code already exists.'
     );
     expect(setError).toHaveBeenCalledWith('code', {
       type: 'server',
@@ -1232,7 +1232,7 @@ describe('catalogErrorMapper', () => {
       400
     );
     expect(applyCategoryFormApiError(err400, setError)).toBe(
-      'The idempotency key is required. (Trace: tr-cat-400)'
+      'The idempotency key is required.'
     );
     expect(setError).not.toHaveBeenCalled();
 
@@ -1246,7 +1246,7 @@ describe('catalogErrorMapper', () => {
       403
     );
     expect(applyCategoryFormApiError(err403, setError)).toBe(
-      'Cashier role cannot modify product categories. (Trace: tr-cat-403)'
+      'Cashier role cannot modify product categories.'
     );
     expect(setError).not.toHaveBeenCalled();
   });
@@ -1360,7 +1360,7 @@ describe('catalogErrorMapper', () => {
     );
     expect(
       applyCreateProductFormApiError(unmapped422, createProductSetError)
-    ).toBe('Product validation failed. (Trace: tr-unmapped-422)');
+    ).toBe('Product validation failed.');
 
     const editProductSetError = vi.fn<UseFormSetError<EditProductFormValues>>();
     const editConflict = new ApiClientError(
@@ -1387,7 +1387,7 @@ describe('catalogErrorMapper', () => {
     );
     expect(
       applyEditProductFormApiError(editConflict, editProductSetError)
-    ).toBe('Lot tracking locked by stock history. (Trace: tr-lot-409)');
+    ).toBe('Lot tracking locked by stock history.');
     expect(editProductSetError).toHaveBeenCalledWith('lot_tracking_required', {
       type: 'server',
       message: 'Cannot change while stock exists.',
@@ -1412,7 +1412,7 @@ describe('catalogErrorMapper', () => {
       409
     );
     expect(applyCreateUomFormApiError(createUomErr, createUomSetError)).toBe(
-      'Duplicate UOM code (Trace: tr-uom-409)'
+      'Duplicate UOM code'
     );
 
     const editUomSetError = vi.fn<UseFormSetError<EditUomFormValues>>();
@@ -1432,7 +1432,7 @@ describe('catalogErrorMapper', () => {
       409
     );
     expect(applyEditUomFormApiError(editUomErr, editUomSetError)).toBe(
-      'Base UOM cannot be deactivated. (Trace: tr-uom-base)'
+      'Base UOM cannot be deactivated.'
     );
     expect(editUomSetError).toHaveBeenCalledWith('conversion_to_base', {
       type: 'server',
@@ -1468,7 +1468,7 @@ describe('catalogErrorMapper', () => {
     );
     expect(
       applyReorderRuleFormApiError(forbiddenBranchErr, reorderSetError)
-    ).toBe('User is not authorized for this branch. (Trace: tr-reorder-403)');
+    ).toBe('User is not authorized for this branch.');
 
     expect(
       applyReorderRuleFormApiError(new Error('network'), reorderSetError)

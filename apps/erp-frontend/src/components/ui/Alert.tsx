@@ -1,3 +1,5 @@
+import { CopyButton } from './CopyButton';
+import { formatShortSupportRef } from '../../lib/api/errorFormatting';
 import type { ReactNode } from 'react';
 import {
   CircleAlert,
@@ -11,6 +13,7 @@ export type AlertVariant = 'info' | 'success' | 'warning' | 'danger' | 'ai';
 
 export interface AlertProps {
   title?: string;
+  supportRef?: string;
   children?: ReactNode;
   variant?: AlertVariant;
   className?: string;
@@ -38,6 +41,7 @@ const VARIANT_ICONS: Record<AlertVariant, typeof Info> = {
  */
 export function Alert({
   title,
+  supportRef,
   children,
   variant = 'info',
   className = '',
@@ -47,14 +51,26 @@ export function Alert({
   return (
     <div
       role="status"
-      className={`flex items-start gap-2.5 rounded-md border px-3 py-2.5 ${VARIANT_CLASSES[variant]} ${className}`.trim()}
+      className={`flex min-w-0 items-start gap-2.5 rounded-md border px-3 py-2.5 [overflow-wrap:anywhere] ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-      <div className="flex flex-col gap-1">
+      <div className="flex min-w-0 flex-col gap-1">
         {title ? <p className="text-body font-semibold">{title}</p> : null}
         {children ? (
           <div className="text-body-sm text-text-secondary">{children}</div>
         ) : null}
+        {supportRef?.trim() && (
+          <div className="border-border text-caption text-text-secondary mt-1 flex flex-wrap items-center gap-1 border-t pt-1">
+            <span>
+              Support ref: <code>{formatShortSupportRef(supportRef)}</code>
+            </span>
+            <CopyButton
+              value={supportRef}
+              label="support reference"
+              failureMessage="Clipboard access was blocked. Allow copying and try again."
+            />
+          </div>
+        )}
       </div>
     </div>
   );

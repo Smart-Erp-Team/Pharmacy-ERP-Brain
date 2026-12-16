@@ -1,37 +1,49 @@
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
-import { useAuth } from '../hooks/useAuth';
+import { Button } from '../components/ui/Button';
 import { PATHS } from '../routes/paths';
 import { BranchContextControl } from './BranchContextControl';
 import { NodeRuntimeControl } from './NodeRuntimeControl';
 import { NAV_GROUPS } from './navItems';
 
-/**
- * Top bar (DESIGN.md §3.1): 66px high, surface background, bottom border.
- * It carries the current workspace context, never a hardcoded identity.
- */
-export function Topbar() {
-  const location = useLocation();
-  const { organizationCode } = useAuth();
+const links = NAV_GROUPS.flatMap((group) => group.items);
 
-  const allNavItems = NAV_GROUPS.flatMap((group) => group.items);
-  const currentLabel =
-    allNavItems.find((item) => item.path === location.pathname)?.label ??
-    allNavItems.find(
+interface TopbarProps {
+  collapsed: boolean;
+  onToggle: () => void;
+}
+
+export function Topbar({ collapsed, onToggle }: TopbarProps) {
+  const { pathname } = useLocation();
+  const title =
+    links.find(
       (item) =>
-        item.path !== PATHS.HOME &&
-        location.pathname.startsWith(`${item.path}/`)
+        item.path === pathname ||
+        (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
     )?.label ??
-    'Workspace';
+    (pathname === PATHS.CHANGE_PASSWORD ? 'Change password' : 'Workspace');
+  const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
 
   return (
-    <header className="border-border bg-surface flex h-[66px] items-center justify-between border-b px-8">
-      <span className="text-title text-text">{currentLabel}</span>
-
-      <div className="flex items-center gap-3">
-        <BranchContextControl />
-        <span className="text-body-sm text-text-secondary">
-          {organizationCode ?? 'Organization unavailable'}
-        </span>
+    <header className="border-border bg-surface/95 @container sticky top-0 z-10 flex h-[64px] shrink-0 items-center justify-between gap-3 border-b px-6 backdrop-blur-sm select-none">
+      <div className="flex shrink-0 items-center gap-3">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
+          aria-controls="workspace-sidebar"
+          aria-keyshortcuts="Control+B"
+          title="Toggle sidebar (Ctrl+B)"
+          onClick={onToggle}
+        >
+          <ToggleIcon size={18} aria-hidden="true" />
+        </Button>
+        <span className="bg-border h-5 w-px" aria-hidden="true" />
+        <span className="text-title text-text">{title}</span>
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
+        {pathname === PATHS.HOME && <BranchContextControl />}
         <NodeRuntimeControl />
       </div>
     </header>

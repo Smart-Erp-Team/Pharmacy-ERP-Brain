@@ -22,6 +22,7 @@ export interface SalesReturnsTableProps {
   showSkeleton?: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   hasActiveFilters: boolean;
   canSettleRefund?: boolean;
   isBranchLocal?: boolean;
@@ -39,6 +40,7 @@ export function SalesReturnsTable({
   showSkeleton = true,
   isUpdating = false,
   errorMessage,
+  supportRef,
   hasActiveFilters,
   canSettleRefund = false,
   isBranchLocal = false,
@@ -68,7 +70,11 @@ export function SalesReturnsTable({
   if (errorMessage) {
     return (
       <div className="p-4">
-        <Alert variant="danger" title="Could not load sales returns">
+        <Alert
+          supportRef={supportRef}
+          variant="danger"
+          title="Could not load sales returns"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{errorMessage}</span>
             <Button variant="secondary" onClick={onRetry}>

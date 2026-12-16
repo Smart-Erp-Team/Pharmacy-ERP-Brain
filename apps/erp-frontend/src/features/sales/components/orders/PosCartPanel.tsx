@@ -1,8 +1,12 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { toast } from '../../../../lib/toast';
 import {
   calculateCartPreview,
   useCartStore,
@@ -37,7 +41,7 @@ export function PosCartPanel({
   buildOrderDetailPath,
 }: PosCartPanelProps) {
   const navigate = useNavigate();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const items = useCartStore((state) => state.items);
   const { addItem, updateQuantity, removeItem, hydrateFromSession, clearCart } =
     useCartStore.getState();
@@ -85,10 +89,13 @@ export function PosCartPanel({
       navigate(buildOrderDetailPath(created.sales_order_id));
     } catch (error: unknown) {
       setSubmitError(
-        applySalesOrderLinesApiError(
+        errorFeedback(
           error,
-          setError,
-          'Unable to save draft sales order. Please try again.'
+          applySalesOrderLinesApiError(
+            error,
+            setError,
+            'Unable to save draft sales order. Please try again.'
+          )
         )
       );
     }

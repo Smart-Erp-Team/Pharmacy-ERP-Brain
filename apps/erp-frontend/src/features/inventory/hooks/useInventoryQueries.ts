@@ -1,3 +1,6 @@
+import { useMemo } from 'react';
+import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
+import type { InventoryTxn } from '../../../types/api';
 import { useQuery } from '@tanstack/react-query';
 import {
   fetchAllPages,
@@ -282,4 +285,32 @@ export function useAllInventoryTransactionsQuery(
     },
     enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
   });
+}
+
+export function useReversalEligibility(branchId: string, enabled: boolean) {
+  const query = useAllInventoryTransactionsQuery(
+    { branch_id: branchId, type: 'REVERSAL' },
+    { enabled }
+  );
+  const reversed = useMemo(
+    () =>
+      new Set(
+        query.data
+          ?.filter(
+            (txn) =>
+              txn.transaction_type === 'REVERSAL' && txn.branch_id === branchId
+          )
+          .map((txn) => txn.reverses_inventory_txn_id)
+      ),
+    [branchId, query.data]
+  );
+  const canReverse = (txn: InventoryTxn) =>
+    enabled &&
+    query.isSuccess &&
+    !query.isFetching &&
+    txn.branch_id === branchId &&
+    txn.status === 'POSTED' &&
+    isManuallyReversibleTxnType(txn.transaction_type) &&
+    !reversed.has(txn.inventory_txn_id);
+  return { query, canReverse, reversed };
 }

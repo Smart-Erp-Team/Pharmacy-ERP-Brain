@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
@@ -23,7 +24,7 @@ export function CheckoutModalFooter({
         </Button>
         <Link
           to={invoiceDetailPath}
-          className="bg-primary hover:bg-primary-hover text-body inline-flex min-h-9 items-center justify-center gap-2 rounded-sm px-3.5 font-semibold text-white transition-colors"
+          className={buttonVariants({ variant: 'primary' })}
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
           View Invoice

@@ -14,6 +14,10 @@ export const REASON_CODE_MAX_LENGTH = 40;
 const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
 const UUID_SCHEMA = z.string().uuid();
+// The list query binds a Guid and rejects Guid.Empty, regardless of UUID version.
+export const returnInvoiceFilterSchema = UUID_SCHEMA.refine(
+  (id) => id !== '00000000-0000-0000-0000-000000000000'
+);
 
 export interface ReturnReasonOption {
   readonly value:

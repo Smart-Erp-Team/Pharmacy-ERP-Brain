@@ -1,3 +1,4 @@
+import { hasAtMostTwoDecimals } from '../../../lib/formatCurrencyAmount';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
 import {
@@ -19,6 +20,15 @@ import {
 export const CHECKOUT_OPERATION = 'sales-orders:complete' as const;
 export const CHECKOUT_NOTE_MAX_LENGTH = 500;
 
+export function quickCashAmounts(total: number, currency: string): number[] {
+  if (currency !== 'EGP' || !Number.isFinite(total) || total <= 0) return [];
+  // The first suggestion is a tender total, independent of the fixed banknotes.
+  const nextTen = (Math.floor(total / 10) + 1) * 10;
+  return [...new Set([nextTen, 20, 50, 100, 200])]
+    .filter((amount) => amount > total && hasAtMostTwoDecimals(amount))
+    .slice(0, 4);
+}
+
 const UNSIGNED_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 const MORE_THAN_TWO_DECIMALS_PATTERN = /\.\d{3,}$/;
 
@@ -26,15 +36,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Checks that a finite number has at most 2 decimal places (integer cents).
- */
-export function hasAtMostTwoDecimals(value: number): boolean {
-  if (!Number.isFinite(value)) {
-    return false;
-  }
-  return Math.abs(value * 100 - Math.round(value * 100)) < 1e-9;
-}
+export { hasAtMostTwoDecimals };
 
 /**
  * Parses a positive finite numeric string into a JS `number`.
@@ -64,7 +66,10 @@ export function parseValidTwoDecimalCash(raw: string): number | null {
   if (parsed === null || !hasAtMostTwoDecimals(parsed)) {
     return null;
   }
-  return Math.round(parsed * 100) / 100;
+  // Number() can round a long decimal string before we validate its cents.
+  const [whole = '', fraction = ''] = trimmed.split('.');
+  const digits = (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
+  return String(Math.round(parsed * 100)) === digits ? parsed : null;
 }
 
 /**
@@ -115,13 +120,12 @@ export function createCashCheckoutSchema(grandTotal: number) {
           return;
         }
 
-        if (
-          MORE_THAN_TWO_DECIMALS_PATTERN.test(raw) ||
-          !hasAtMostTwoDecimals(parsed)
-        ) {
+        if (parseValidTwoDecimalCash(raw) === null) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
-            message: 'Paid amount may have at most 2 decimal places',
+            message: MORE_THAN_TWO_DECIMALS_PATTERN.test(raw)
+              ? 'Paid amount may have at most 2 decimal places'
+              : 'Paid amount is too large to represent exactly in cents',
           });
           return;
         }
@@ -305,23 +309,29 @@ export function upsertPickedOrderLine(
 
 const DEFINITIVE_NON_RETRYABLE_STATUSES = new Set([400, 403, 404, 409, 422]);
 
-/**
- * Resolves an explicit Idempotency-Key override ONLY when a pending attempt
- * matches semantically (`cash_tendered_amount` + `note`) with a different JSON key order.
- */
-export function resolveExplicitPendingCheckoutKey(
-  scope: Omit<PosPendingAttemptScope, 'signature'>,
-  payload: CompleteSalesOrderRequest
-): string | undefined {
-  const current = posSessionStorage.getPendingAttempt(scope);
-  if (
-    current &&
-    doesPayloadMatchPendingAttempt(payload, current) &&
-    JSON.stringify(payload) !== current.signature
-  ) {
-    return current.idempotencyKey;
+// Changed cash or note must never overwrite a pending replay key. For matching
+// JSON the existing mutation manages the key, including cleanup on success.
+export function resolvePendingCheckout(
+  payload: CompleteSalesOrderRequest,
+  pending: PosPendingAttemptRecord | null
+) {
+  if (!pending) return {};
+  if (doesPayloadMatchPendingAttempt(payload, pending)) {
+    return {
+      explicitKey:
+        JSON.stringify(payload) === pending.signature
+          ? undefined
+          : pending.idempotencyKey,
+    };
   }
-  return undefined;
+  return {
+    conflict: {
+      title: 'Pending payment changed',
+      message: parsePendingCheckoutSignature(pending.signature)
+        ? 'Restore the original amount and note before retrying this checkout.'
+        : 'This pending payment cannot be read. Verify the invoice before attempting another payment.',
+    },
+  };
 }
 
 export function clearExplicitAttemptIfDefinitiveError(

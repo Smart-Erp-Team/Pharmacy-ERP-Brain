@@ -1,13 +1,14 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
+import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { useAuth } from '../../../hooks/useAuth';
-import { canReadSales } from '../../../lib/auth/permissions';
 import { getReturnStatusBadgeVariant } from '../components/returns/returnDisplay';
 import { SalesReturnHeaderCard } from '../components/returns/SalesReturnHeaderCard';
 import { SalesReturnLinesTable } from '../components/returns/SalesReturnLinesTable';
@@ -32,30 +33,34 @@ export function SalesReturnDetailPage({
   buildInvoiceDetailPath,
 }: SalesReturnDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes } = useAuth();
-  const [settleOpen, setSettleOpen] = useState(false);
-  const canRead = canReadSales(scopes);
+  const { runtime, scopes, canAccessBranch, canRead } = useSalesAccess();
+  const [settlingId, setSettlingId] = useState<string | null>(null);
   const normalizedId = id?.trim() ?? '';
-  const returnQuery = useSalesReturnQuery(normalizedId || undefined, {
-    enabled: canRead && Boolean(normalizedId),
-  });
-  const detail = returnQuery.data;
+  const returnQuery = useSalesReturnQuery(normalizedId, { enabled: canRead });
+  const data = returnQuery.data;
+  const detail =
+    canRead && data && canAccessBranch(data.branch_id) ? data : undefined;
+  const showSettleRefund =
+    !!detail &&
+    canShowSettleRefundAction(detail.status, detail.refund_status, scopes);
+  const local = runtime === 'BranchLocal';
+  const settleOpen = settlingId === normalizedId && local && showSettleRefund;
   const invoiceQuery = useSalesInvoiceQuery(detail?.invoice_id, {
     enabled: settleOpen && Boolean(detail?.invoice_id),
   });
   const settleProps = {
-    showSettleRefund:
-      detail !== undefined &&
-      canShowSettleRefundAction(detail.status, detail.refund_status, scopes),
-    isBranchLocal: runtime === 'BranchLocal',
-    onSettleRefund: () => setSettleOpen(true),
+    showSettleRefund,
+    isBranchLocal: local,
+    onSettleRefund: () => setSettlingId(normalizedId),
   };
 
+  const documentClass = detail && !returnQuery.isError ? 'sales-document' : '';
   return (
-    <div className="flex flex-col gap-6">
+    <div className={`flex flex-col gap-6 ${documentClass}`}>
       <PageHeading
-        eyebrow="Operations · Sales Returns"
+        eyebrow="Sales & POS"
         title={detail ? detail.return_no : 'Sales Return Detail'}
+        copyLabel={detail ? 'return number' : undefined}
         description={
           canRead && normalizedId
             ? 'Posted return lines in base units, inventory ledger movements, and cash refund records.'
@@ -71,16 +76,19 @@ export function SalesReturnDetailPage({
         actions={
           <Link
             to={returnsPath}
-            className="border-border-strong bg-surface text-text hover:bg-background text-body inline-flex min-h-9 items-center gap-2 rounded-sm border px-3.5 font-semibold transition-colors"
+            className={buttonVariants({
+              variant: 'secondary',
+              className: 'no-print',
+            })}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to returns
           </Link>
         }
       />
-      {!canRead ? (
+      {!canRead || (returnQuery.data && !detail) ? (
         <Alert variant="warning" title="Access restricted">
-          Viewing sales return details requires the sales:read permission scope.
+          You do not have permission to view this sales return.
         </Alert>
       ) : !normalizedId ? (
         <Alert variant="danger" title="Missing sales return ID">
@@ -98,22 +106,17 @@ export function SalesReturnDetailPage({
           <Skeleton className="h-32 w-full" />
         </div>
       ) : returnQuery.isError || !detail ? (
-        <Alert variant="danger" title="Could not load sales return">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {formatSalesReturnQueryError(
-                returnQuery.error,
-                'Unable to load sales return details.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              onClick={() => void returnQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load sales return"
+          error={{
+            message: formatSalesReturnQueryError(
+              returnQuery.error,
+              'Unable to load sales return details.'
+            ),
+            supportRef: getServerSupportTraceId(returnQuery.error),
+          }}
+          onRetry={() => void returnQuery.refetch()}
+        />
       ) : (
         <>
           <SalesReturnHeaderCard
@@ -128,14 +131,16 @@ export function SalesReturnDetailPage({
             refunds={detail.refunds}
             {...settleProps}
           />
-          <SettleRefundModal
-            open={settleOpen}
-            target={buildSettleTargetFromDetail(
-              detail,
-              invoiceQuery.data?.currency_code
-            )}
-            onClose={() => setSettleOpen(false)}
-          />
+          {settleOpen && (
+            <SettleRefundModal
+              open
+              target={buildSettleTargetFromDetail(
+                detail,
+                invoiceQuery.data?.currency_code
+              )}
+              onClose={() => setSettlingId(null)}
+            />
+          )}
         </>
       )}
     </div>

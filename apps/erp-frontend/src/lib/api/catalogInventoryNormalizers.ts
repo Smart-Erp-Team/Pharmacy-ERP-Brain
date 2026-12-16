@@ -38,6 +38,7 @@ import {
   requireEnum,
   requireInteger,
   requireNullableString,
+  validateCalendarDay,
   requireNumber,
   requireString,
 } from './normalizers';
@@ -93,10 +94,18 @@ export const INVENTORY_TRANSACTION_TYPES = [
   'REVERSAL',
 ] as const satisfies readonly InventoryTransactionType[];
 
-export const ADJUSTMENTS_TXN_TYPES = [
+const MANUAL_TXN_TYPES = [
   'OPENING_BALANCE',
   'ADJUSTMENT_IN',
   'ADJUSTMENT_OUT',
+] as const satisfies readonly AdjustmentsTxnType[];
+
+export function isManuallyReversibleTxnType(type: InventoryTransactionType) {
+  return MANUAL_TXN_TYPES.some((candidate) => candidate === type);
+}
+
+export const ADJUSTMENTS_TXN_TYPES = [
+  ...MANUAL_TXN_TYPES,
   'REVERSAL',
 ] as const satisfies readonly AdjustmentsTxnType[];
 
@@ -415,13 +424,17 @@ export function normalizeResolvedBarcode(
     matchedBatch = normalizeInventoryBatch(raw.matched_batch, endpoint);
   }
 
+  const expiry = requireNullableString(raw, 'expires_on', endpoint);
   return {
     raw_code: requireString(raw, 'raw_code', endpoint),
     format: requireEnum(raw, 'format', isBarcodeFormatType, endpoint),
     gtin14: requireNullableString(raw, 'gtin14', endpoint),
     ean13: requireNullableString(raw, 'ean13', endpoint),
     batch_number: requireNullableString(raw, 'batch_number', endpoint),
-    expires_on: requireNullableString(raw, 'expires_on', endpoint),
+    expires_on:
+      expiry === null
+        ? null
+        : validateCalendarDay(expiry, 'expires_on', endpoint),
     serial_number: requireNullableString(raw, 'serial_number', endpoint),
     product,
     matched_batch: matchedBatch,
@@ -483,13 +496,17 @@ export function normalizeInventoryBatch(
     );
   }
 
+  const expiry = requireNullableString(raw, 'expires_on', endpoint);
   return {
     batch_id: requireString(raw, 'batch_id', endpoint),
     organization_id: requireString(raw, 'organization_id', endpoint),
     product_id: requireString(raw, 'product_id', endpoint),
     batch_number: requireString(raw, 'batch_number', endpoint),
     manufactured_on: requireNullableString(raw, 'manufactured_on', endpoint),
-    expires_on: requireNullableString(raw, 'expires_on', endpoint),
+    expires_on:
+      expiry === null
+        ? null
+        : validateCalendarDay(expiry, 'expires_on', endpoint),
     quality_status: requireEnum(
       raw,
       'quality_status',
@@ -519,6 +536,7 @@ export function normalizeStockBalance(
     );
   }
 
+  const expiresOn = requireNullableString(raw, 'expires_on', endpoint);
   return {
     organization_id: requireString(raw, 'organization_id', endpoint),
     branch_id: requireString(raw, 'branch_id', endpoint),
@@ -533,7 +551,10 @@ export function normalizeStockBalance(
     batch_id: requireString(raw, 'batch_id', endpoint),
     batch_number: requireString(raw, 'batch_number', endpoint),
     manufactured_on: requireNullableString(raw, 'manufactured_on', endpoint),
-    expires_on: requireNullableString(raw, 'expires_on', endpoint),
+    expires_on:
+      expiresOn === null
+        ? null
+        : validateCalendarDay(expiresOn, 'expires_on', endpoint),
     quality_status: requireEnum(
       raw,
       'quality_status',

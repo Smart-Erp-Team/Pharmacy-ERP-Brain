@@ -1,3 +1,5 @@
+import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
+import { historyDateFields, utcDayBoundary } from '../../../lib/dateUtils';
 import { useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
@@ -7,7 +9,6 @@ import { useAllProductsQuery, type Product } from '../../../features/products';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { isInventoryTransactionType } from '../../../lib/api/catalogInventoryNormalizers';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE_SIZE,
@@ -54,32 +55,6 @@ export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: 'SCRAP_OUT', label: 'Scrap out' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
-
-function normalizeDateBoundary(
-  raw: string,
-  isEnd: boolean
-): string | undefined {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return undefined;
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return isEnd ? `${trimmed}T23:59:59.999Z` : `${trimmed}T00:00:00.000Z`;
-  }
-  return trimmed;
-}
-
-export function formatInventoryApiError(
-  error: unknown,
-  fallback: string
-): string {
-  if (error instanceof ApiClientError) {
-    return error.trace_id
-      ? `${error.message} (Trace: ${error.trace_id})`
-      : error.message;
-  }
-  return fallback;
-}
 
 export function formatUtcTimestamp(value: string | null | undefined): string {
   if (!value || !value.trim()) {
@@ -241,13 +216,13 @@ export function useLedgerHistoryState({
   pageSize = DEFAULT_PAGE_SIZE,
   onRequestReversal,
 }: UseLedgerHistoryStateOptions) {
-  const { hasRole, hasAnyRole, can, runtime } = useAuth();
+  const { hasRole, hasAnyRole, can, runtime, canAccessBranch } = useAuth();
   const canReadLedger =
-    hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read');
-  const canWriteAdjustments =
-    runtime === 'BranchLocal' &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
-    can('inventory:write');
+    can('inventory:read') &&
+    (!branchId || canAccessBranch(branchId));
+  const canWriteAdjustments =
+    runtime === 'BranchLocal' && canReadLedger && can('inventory:write');
   const isAdmin = canReadLedger && hasRole('Admin');
 
   const [prevBranchId, setPrevBranchId] = useState(branchId);
@@ -266,8 +241,10 @@ export function useLedgerHistoryState({
     setSelectedTxn(null);
   }
 
-  const normalizedFromDate = normalizeDateBoundary(fromDate, false);
-  const normalizedToDate = normalizeDateBoundary(toDate, true);
+  const normalizedFromDate = fromDate
+    ? utcDayBoundary(fromDate, false)
+    : undefined;
+  const normalizedToDate = toDate ? utcDayBoundary(toDate, true) : undefined;
 
   const transactionsQuery = useInventoryTransactionsQuery(
     {
@@ -446,25 +423,22 @@ export function useLedgerHistoryState({
     },
   ];
 
+  const dates = historyDateFields(
+    fromDate,
+    toDate,
+    handleFromDateChange,
+    handleToDateChange
+  );
   const filterDates = [
-    {
-      label: 'From date',
-      value: fromDate,
-      onChange: (e: ChangeEvent<HTMLInputElement>) =>
-        handleFromDateChange(e.target.value),
-    },
-    {
-      label: 'To date',
-      value: toDate,
-      onChange: (e: ChangeEvent<HTMLInputElement>) =>
-        handleToDateChange(e.target.value),
-    },
+    { label: 'From date', ...dates.from },
+    { label: 'To date', ...dates.to },
   ];
 
   const detailModalProps = {
     open: selectedTxn !== null,
     txn: selectedTxn,
-    canWriteAdjustments,
+    canWriteAdjustments:
+      canWriteAdjustments && selectedTxn?.branch_id === branchId,
     lookups,
     onClose: () => setSelectedTxn(null),
     onReverseTransaction: (txn: InventoryTxn) => {
@@ -514,7 +488,7 @@ export function useLedgerHistoryState({
     isUpdating,
     retryList: () => void transactionsQuery.refetch(),
     listErrorMessage: transactionsQuery.isError
-      ? formatInventoryApiError(
+      ? formatApiErrorMessage(
           transactionsQuery.error,
           'Unable to load inventory ledger history.'
         )

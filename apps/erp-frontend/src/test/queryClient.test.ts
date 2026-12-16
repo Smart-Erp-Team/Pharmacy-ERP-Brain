@@ -1,6 +1,18 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { setupServer } from 'msw/node';
-import { MutationObserver } from '@tanstack/react-query';
+import {
+  MutationObserver,
+  QueryObserver,
+  onlineManager,
+} from '@tanstack/react-query';
 import { handlers } from '../mocks/handlers';
 import { ApiClientError } from '../lib/api/client';
 import { isClientError, queryClient } from '../lib/queryClient';
@@ -109,4 +121,83 @@ describe('session cache cleanup', () => {
     expect(queryClient.getQueryData(['inventory', 'balances'])).toBeUndefined();
     expect(useAuthStore.getState().currentUser).toBeNull();
   });
+});
+
+it('keeps local requests live during browser offline events and restores the Cloud policy on switch', async () => {
+  const previous = onlineManager.isOnline();
+  try {
+    tokenStorage.clearAllNodes();
+    await useAuthStore.getState().switchNode('branchLocal');
+    onlineManager.setOnline(false);
+    const data = await queryClient.fetchQuery({
+      queryKey: ['offline-local'],
+      queryFn: async () => 'local',
+    });
+    expect(data).toBe('local');
+    const mutation = new MutationObserver(queryClient, {
+      mutationFn: async () => 'posted',
+    });
+    expect(await mutation.mutate()).toBe('posted');
+    await useAuthStore.getState().switchNode('cloud');
+    expect(queryClient.getDefaultOptions().queries?.networkMode).toBe('online');
+    expect(queryClient.getDefaultOptions().mutations?.networkMode).toBe(
+      'online'
+    );
+  } finally {
+    onlineManager.setOnline(previous);
+    await useAuthStore.getState().switchNode('cloud');
+  }
+});
+
+it('retries a failed local read on reconnect without replaying writes', async () => {
+  const previous = onlineManager.isOnline();
+  queryClient.mount();
+  await useAuthStore.getState().switchNode('branchLocal');
+  onlineManager.setOnline(false);
+  const read = vi
+    .fn()
+    .mockRejectedValueOnce(Error('offline'))
+    .mockResolvedValue('restored');
+  const observer = new QueryObserver(queryClient, {
+    queryKey: ['recover-local'],
+    queryFn: read,
+    retry: false,
+  });
+  const unsubscribe = observer.subscribe(() => undefined);
+  try {
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().isError).toBe(true)
+    );
+    const write = vi.fn().mockRejectedValue(Error('offline'));
+    await expect(
+      new MutationObserver(queryClient, { mutationFn: write }).mutate(undefined)
+    ).rejects.toThrow('offline');
+    onlineManager.setOnline(true);
+    await vi.waitFor(() =>
+      expect(observer.getCurrentResult().data).toBe('restored')
+    );
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(write).toHaveBeenCalledTimes(1);
+  } finally {
+    unsubscribe();
+    queryClient.unmount();
+    onlineManager.setOnline(previous);
+    await useAuthStore.getState().switchNode('cloud');
+  }
+});
+
+it('uses the persisted target when restoring a session without the topbar', async () => {
+  try {
+    tokenStorage.setActiveNode('branchLocal');
+    await useAuthStore.getState().initialize();
+    expect(queryClient.getDefaultOptions().mutations?.networkMode).toBe(
+      'always'
+    );
+    tokenStorage.setActiveNode('cloud');
+    await useAuthStore.getState().initialize();
+    expect(queryClient.getDefaultOptions().queries?.networkMode).toBe('online');
+  } finally {
+    tokenStorage.resetActiveNode();
+    await useAuthStore.getState().initialize();
+  }
 });

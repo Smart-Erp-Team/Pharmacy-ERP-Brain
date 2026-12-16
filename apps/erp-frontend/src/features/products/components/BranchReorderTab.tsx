@@ -1,3 +1,7 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -6,7 +10,6 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Product } from '../../../types/api';
-import { formatCatalogApiError } from '../hooks/useProductUomsTab';
 import { useBranchReorderTab } from '../hooks/useReorderRuleForm';
 import { ReorderRuleForm } from './ReorderRuleForm';
 
@@ -16,14 +19,19 @@ export interface BranchReorderTabProps {
 
 function renderRetryAlert(
   title: string,
-  msg: string,
+  error: unknown,
+  fallback: string,
   busy: boolean,
   onRetry: () => void
 ) {
   return (
-    <Alert variant="danger" title={title}>
+    <Alert
+      variant="danger"
+      title={title}
+      supportRef={getServerSupportTraceId(error)}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>{msg}</span>
+        <span>{formatApiErrorMessage(error, fallback)}</span>
         <Button variant="secondary" isLoading={busy} onClick={onRetry}>
           Retry
         </Button>
@@ -65,7 +73,8 @@ export function BranchReorderTab({ product }: BranchReorderTabProps) {
         ) : branchesQ.isError ? (
           renderRetryAlert(
             'Could not load branches',
-            formatCatalogApiError(branchesQ.error, 'Unable to load branches.'),
+            branchesQ.error,
+            'Unable to load branches.',
             branchesQ.isFetching,
             () => void branchesQ.refetch()
           )
@@ -87,10 +96,8 @@ export function BranchReorderTab({ product }: BranchReorderTabProps) {
             {ruleQ.isError ? (
               renderRetryAlert(
                 'Could not load reorder rule',
-                formatCatalogApiError(
-                  ruleQ.error,
-                  'Unable to load reorder rule.'
-                ),
+                ruleQ.error,
+                'Unable to load reorder rule.',
                 ruleQ.isFetching,
                 () => void ruleQ.refetch()
               )

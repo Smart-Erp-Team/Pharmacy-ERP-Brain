@@ -1,3 +1,4 @@
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { SalesOrderSummary } from '../../../../types/api';
@@ -40,12 +41,14 @@ export function OrdersTableRow({
         {formatUtcTimestamp(order.created_at)}
       </TableCell>
       <TableCell numeric>
-        <Link
-          to={detailPath}
-          className="text-primary hover:text-primary-hover text-body-sm font-semibold hover:underline"
-        >
-          {actionLabel}
-        </Link>
+        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+          <Link
+            to={detailPath}
+            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
+          >
+            {actionLabel}
+          </Link>
+        </div>
       </TableCell>
     </TableRow>
   );

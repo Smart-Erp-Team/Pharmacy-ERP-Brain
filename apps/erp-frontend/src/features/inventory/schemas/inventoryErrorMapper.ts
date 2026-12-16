@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { InventoryAdjustmentFormValues } from './inventoryAdjustmentSchema';
@@ -102,11 +106,6 @@ function requiresTopLevelBanner(error: ApiClientError): boolean {
   );
 }
 
-function formatErrorBanner(error: ApiClientError): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-  return `${error.message}${traceSuffix}`;
-}
-
 function applyMappedApiError<TFieldValues extends FieldValues>(
   error: unknown,
   fallbackMessage: string,
@@ -127,7 +126,10 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     }
     const targetPath = mapField(detail.field);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     } else {
       hasUnmappedDetail = true;
@@ -135,7 +137,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatErrorBanner(error);
+    return formatApiErrorMessage(error, fallbackMessage);
   }
 
   return null;

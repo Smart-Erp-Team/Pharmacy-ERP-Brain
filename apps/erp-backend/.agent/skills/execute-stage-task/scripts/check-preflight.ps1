@@ -1,14 +1,14 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Phase 0 deterministic preflight check and surgical task extractor for Stage 2/3 backend tasks.
+    Phase 0 deterministic preflight check and surgical task extractor for multi-stage backend tasks (Stage 2, Stage 3, Stage 4+).
 .DESCRIPTION
     Run from apps/erp-backend/:
       powershell -NoProfile -ExecutionPolicy Bypass -File .\.agent\skills\execute-stage-task\scripts\check-preflight.ps1 `
-          -TaskFile docs/stage2-tasks/el-hosseiny.md -TaskId EH-02
+          -TaskFile docs/stage<N>-tasks/<dev>.md -TaskId <TASK-ID> [-BaseBranch stage<N>-dev]
 
     Performs:
-      1. Current Git branch check (warns/fails if on 'main' or 'stage2-dev' unless -AllowBaseBranch).
+      1. Current Git branch check (blocks on 'main'; warns on stage integration branches like 'stage<N>-dev' or -BaseBranch unless -AllowBaseBranch).
       2. Scoped Git status check (git status --short -- .) so monorepo siblings are excluded.
       3. Wave 0 immutable file integrity check (Program.cs, PharmacyDbContext.cs, ERP-Backend-Blueprint-v1.1.md).
       4. Extracts ONLY the document header table + target Task section to avoid loading 100KB+ task files into context.
@@ -17,6 +17,7 @@
 param(
     [Parameter(Mandatory = $false)][string]$TaskFile,
     [Parameter(Mandatory = $false)][string]$TaskId,
+    [Parameter(Mandatory = $false)][string]$BaseBranch = '',
     [switch]$AllowBaseBranch,
     [switch]$ExtractOnly
 )
@@ -51,12 +52,29 @@ if (-not $ExtractOnly) {
     Write-Output "CurrentBranch: $branch"
 
     $isOnboardingTask = ($TaskId -match '-01$')
+    $stagePrefix = 'stage<N>'
+    if ($branch -match '^(stage\d+)(?:-dev|/|$)') {
+        $stagePrefix = $Matches[1]
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($TaskFile) -and $TaskFile -match '(stage\d+)-tasks') {
+        $stagePrefix = $Matches[1]
+    }
+    elseif (-not [string]::IsNullOrWhiteSpace($BaseBranch) -and $BaseBranch -match '^(stage\d+)') {
+        $stagePrefix = $Matches[1]
+    }
+
+    $isStageBaseBranch = (
+        $branch -match '^stage\d+-dev$' -or
+        $branch -eq 'develop' -or
+        (-not [string]::IsNullOrWhiteSpace($BaseBranch) -and $branch -eq $BaseBranch.Trim())
+    )
+
     if ($branch -eq 'main') {
-        Write-Output "[BLOCK] Current branch is 'main'. Stage 2/3 work must NEVER run on 'main'."
+        Write-Output "[BLOCK] Current branch is 'main'. Stage work must NEVER run on 'main'."
         $hasBlockingFailure = $true
     }
-    elseif ($branch -eq 'stage2-dev' -and -not $AllowBaseBranch -and -not $isOnboardingTask) {
-        Write-Output "[WARN] Current branch is 'stage2-dev'. Expected a feature branch (e.g. stage2/<dev>/<task-id>-<slug>). Create or switch to a feature branch before editing code."
+    elseif ($isStageBaseBranch -and -not $AllowBaseBranch -and -not $isOnboardingTask) {
+        Write-Output "[WARN] Current branch is '$branch'. Expected a feature branch (e.g. $stagePrefix/<dev>/<task-id>-<slug>). Create or switch to a feature branch before editing code."
     }
     else {
         Write-Output "[OK] Branch check passed."

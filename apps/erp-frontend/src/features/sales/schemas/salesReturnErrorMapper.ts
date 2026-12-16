@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { SalesReturnFormValues } from './salesReturnSchema';
@@ -92,15 +96,18 @@ function formatBannerWithIssues(
   error: ApiClientError,
   unmappedIssues: readonly string[]
 ): string {
-  const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
+  const message = formatApiErrorMessage(
+    error,
+    'The request failed. Please try again.'
+  );
   if (unmappedIssues.length > 0) {
     const joined = unmappedIssues.join(' ');
-    if (error.message && !joined.includes(error.message)) {
-      return `${error.message} ${joined}${traceSuffix}`;
+    if (!joined.includes(message)) {
+      return `${message} ${joined}`;
     }
-    return `${joined}${traceSuffix}`;
+    return joined;
   }
-  return `${error.message}${traceSuffix}`;
+  return message;
 }
 
 /**
@@ -122,20 +129,21 @@ export function applySalesReturnFormApiError(
   const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
+    const issue = formatApiErrorText(detail.issue);
     const trimmedField = detail.field?.trim() ?? '';
     if (!trimmedField) {
-      if (detail.issue.trim()) {
-        unmappedIssues.push(detail.issue.trim());
+      if (issue) {
+        unmappedIssues.push(issue);
       }
       continue;
     }
 
     const targetPath = mapSalesReturnErrorField(trimmedField, context);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: detail.issue });
+      setError(targetPath, { type: 'server', message: issue });
       mappedFieldError = true;
-    } else if (detail.issue.trim()) {
-      unmappedIssues.push(detail.issue.trim());
+    } else if (issue) {
+      unmappedIssues.push(issue);
     }
   }
 
@@ -155,14 +163,14 @@ export function formatSalesReturnQueryError(
   fallbackMessage: string
 ): string {
   if (error instanceof ApiClientError) {
-    const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
+    const message = formatApiErrorMessage(error, fallbackMessage);
     if (error.code === 'FORBIDDEN_BRANCH') {
-      return `You are not authorized to access this branch's sales return records. ${error.message}${traceSuffix}`;
+      return `You are not authorized to access this branch's sales return records. ${message}`;
     }
     if (error.status === 404 || error.code === 'NOT_FOUND') {
-      return `Record not found. ${error.message}${traceSuffix}`;
+      return `Record not found. ${message}`;
     }
-    return `${error.message}${traceSuffix}`;
+    return message;
   }
 
   return fallbackMessage;

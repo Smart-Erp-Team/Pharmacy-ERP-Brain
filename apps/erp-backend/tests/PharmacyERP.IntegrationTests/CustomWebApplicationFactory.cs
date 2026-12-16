@@ -7,7 +7,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
     public const string IntegrationTestAppRoleName = "erp_it_app";
     public const string DefaultTestAppPassword = "DevItAppPass123!";
     private const long RoleProvisionAdvisoryLockKey = 7482910421983412L;
-    private static readonly SemaphoreSlim RoleProvisionLock = new(1, 1);
+    internal static readonly SemaphoreSlim RoleProvisionLock = new(1, 1);
 
     public static string? ResolveAdminConnectionString()
     {
@@ -72,6 +72,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
                 await db.Database.ExecuteSqlRawAsync(RlsAndAuditProtectionSql.GenerateCompleteStage1SecuritySql(db.Model));
                 await db.Database.ExecuteSqlRawAsync(InventoryLedgerImmutabilitySql.CreateFunctionAndTriggerSql);
                 await db.Database.ExecuteSqlRawAsync(SalesImmutabilityAndSourceConstraintSql.CreateFunctionsAndTriggersSql);
+                await db.Database.ExecuteSqlRawAsync(PurchasingImmutabilityAndSourceConstraintSql.CreateFunctionsAndTriggersSql);
                 await db.Database.ExecuteSqlRawAsync(BranchLocalNodePurgeSql.CreateFunctionSql);
             }
 
@@ -114,6 +115,7 @@ public static class ThrowawayPostgresDatabaseProvisioner
         await using var conn = new NpgsqlConnection(maintenanceConnStr);
         await conn.OpenAsync();
         await using var cmd = conn.CreateCommand();
+        cmd.CommandTimeout = 120;
         cmd.CommandText = $"DROP DATABASE IF EXISTS \"{databaseName}\" WITH (FORCE);";
         await cmd.ExecuteNonQueryAsync();
 
@@ -170,9 +172,12 @@ GRANT CONNECT ON DATABASE ""{escapedDbName}"" TO {testAppRoleName};";
             }
             finally
             {
-                await using var unlockCmd = adminConn.CreateCommand();
-                unlockCmd.CommandText = $"SELECT pg_advisory_unlock({RoleProvisionAdvisoryLockKey});";
-                await unlockCmd.ExecuteNonQueryAsync();
+                if (adminConn.State == System.Data.ConnectionState.Open)
+                {
+                    await using var unlockCmd = adminConn.CreateCommand();
+                    unlockCmd.CommandText = $"SELECT pg_advisory_unlock({RoleProvisionAdvisoryLockKey});";
+                    await unlockCmd.ExecuteNonQueryAsync();
+                }
             }
         }
         finally

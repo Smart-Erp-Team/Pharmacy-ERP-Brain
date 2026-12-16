@@ -208,10 +208,43 @@ export async function settleSalesReturnRefund(
     buildMutationConfig(options)
   );
 
-  return normalizeContractResponse(
+  if (status !== 200)
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        'Expected HTTP 200 for a settled refund.',
+        endpoint
+      ),
+      status
+    );
+  const result = normalizeContractResponse(
     normalizeSalesReturn,
     data,
     endpoint,
     status
   );
+  const receipt = result.refund;
+  const expectedKey =
+    options?.idempotencyKey?.trim() || payload.idempotency_key?.trim();
+  if (
+    result.return_id !== normalizedReturnId ||
+    result.status !== 'POSTED' ||
+    result.refund_status !== 'REFUNDED' ||
+    !receipt ||
+    receipt.sales_return_id !== result.return_id ||
+    receipt.branch_id !== result.branch_id ||
+    receipt.invoice_id !== result.invoice_id ||
+    receipt.method !== requestBody.refund_method ||
+    receipt.amount <= 0 ||
+    receipt.amount !== result.refund_amount ||
+    (expectedKey && receipt.idempotency_key !== expectedKey)
+  ) {
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        'Cash refund receipt does not match this settlement.',
+        endpoint
+      ),
+      status
+    );
+  }
+  return result;
 }

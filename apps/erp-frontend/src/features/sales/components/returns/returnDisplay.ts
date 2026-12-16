@@ -19,23 +19,7 @@ import {
 
 const UNAVAILABLE_LABEL = 'Unavailable';
 
-export function formatCurrencyAmount(
-  value: number | null | undefined,
-  currencyCode?: string | null
-): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return UNAVAILABLE_LABEL;
-  }
-
-  const normalized = Object.is(value, -0) ? 0 : value;
-  const formatted = new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(normalized);
-
-  const code = currencyCode?.trim();
-  return code ? `${formatted} ${code}` : formatted;
-}
+export { formatCurrencyAmount } from '../../../../lib/formatCurrencyAmount';
 
 export function formatQuantityValue(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -418,4 +402,17 @@ export function computeLineReturnability(
     remaining > 0 ? [index] : []
   );
   return { remainingByIndex, returnableIndices };
+}
+
+export function formatReturnBranch(name: string | undefined, id: string) {
+  return name?.trim() || 'Branch ' + id.slice(0, 8);
+}
+export function formatReturnInvoiceLabel(item: {
+  invoice_id: string;
+  invoice_no?: string | null;
+}) {
+  return (
+    item.invoice_no?.trim() ||
+    'Invoice #' + item.invoice_id.slice(0, 8).toUpperCase()
+  );
 }

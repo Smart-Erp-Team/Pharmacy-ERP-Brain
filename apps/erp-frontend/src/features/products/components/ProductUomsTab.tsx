@@ -1,3 +1,7 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -12,10 +16,7 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import type { Product } from '../../../types/api';
-import {
-  formatCatalogApiError,
-  useProductUomsTab,
-} from '../hooks/useProductUomsTab';
+import { useProductUomsTab } from '../hooks/useProductUomsTab';
 import { ProductUomFormModal } from './ProductUomFormModal';
 import { ProductUomTableRow } from './ProductUomTableRow';
 
@@ -66,10 +67,14 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
       )}
       {uomsQuery.isError ? (
         <div className="p-4">
-          <Alert variant="danger" title="Could not load units of measure">
+          <Alert
+            variant="danger"
+            supportRef={getServerSupportTraceId(uomsQuery.error)}
+            title="Could not load units of measure"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>
-                {formatCatalogApiError(
+                {formatApiErrorMessage(
                   uomsQuery.error,
                   'Unable to load units of measure.'
                 )}
@@ -112,7 +117,7 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
               <TableHead>Settings</TableHead>
               <TableHead numeric>Sale unit price</TableHead>
               <TableHead>Status</TableHead>
-              {canWrite && <TableHead>Actions</TableHead>}
+              {canWrite && <TableHead alignRight>Actions</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>

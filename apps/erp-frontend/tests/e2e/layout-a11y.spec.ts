@@ -17,8 +17,7 @@ test('renders flat username in Sidebar, MEDCARE + Cloud Hub + MED-DT/MED-ALX in 
   page,
 }) => {
   const errors = trackUncaughtErrors(page);
-  await loginAsWorkspaceUser(page, '/products');
-  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible();
+  await loginAsWorkspaceUser(page);
 
   const sidebar = page.getByRole('complementary');
   const topbar = page.getByRole('banner');
@@ -44,6 +43,9 @@ test('renders flat username in Sidebar, MEDCARE + Cloud Hub + MED-DT/MED-ALX in 
   await branchSelect.selectOption(BRANCH_ALX_ID);
   await expect(branchSelect).toHaveValue(BRANCH_ALX_ID);
 
+  await sidebar.getByRole('link', { name: 'Products' }).click();
+  await expect(page.getByRole('heading', { name: 'Products' })).toBeVisible();
+  await expect(branchSelect).toHaveCount(0);
   const asideBox = await sidebar.boundingBox();
   const headerBox = await topbar.boundingBox();
   const mainBox = await page.getByRole('main').boundingBox();
@@ -58,7 +60,7 @@ test('renders flat username in Sidebar, MEDCARE + Cloud Hub + MED-DT/MED-ALX in 
   }
 
   expect(asideBox.width).toBeCloseTo(248, 0);
-  expect(headerBox.height).toBeCloseTo(66, 0);
+  expect(headerBox.height).toBeCloseTo(64, 0);
   expect(mainBox.x).toBeGreaterThanOrEqual(asideBox.x + asideBox.width);
   expect(mainBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
   expect(treeBox.x).toBeGreaterThan(listBox.x + 200);

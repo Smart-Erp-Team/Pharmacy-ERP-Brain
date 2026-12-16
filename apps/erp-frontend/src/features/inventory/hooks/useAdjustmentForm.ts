@@ -1,10 +1,17 @@
 import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
+import {
   useEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   useFieldArray,
@@ -13,11 +20,12 @@ import {
   useWatch,
   type FieldErrors,
 } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import { useAuth } from '../../../hooks/useAuth';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { isAdjustmentsTxnType } from '../../../lib/api/catalogInventoryNormalizers';
+import { ApiClientError } from '../../../lib/api/client';
 import { pickDefaultStockUom } from '../../../lib/uomSelection';
 import type {
   AdjustmentsTxnType,
@@ -40,12 +48,13 @@ import {
   type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
 import { applyAdjustmentFormApiError } from '../schemas/inventoryErrorMapper';
+import { inventoryKeys } from './inventoryKeys';
 import { useCreateInventoryAdjustmentMutation } from './useInventoryMutations';
 import {
   useAllInventoryLocationsQuery,
-  useAllInventoryTransactionsQuery,
+  useInventoryTransactionsQuery,
+  useReversalEligibility,
 } from './useInventoryQueries';
-import { formatInventoryApiError } from './useLedgerHistoryState';
 
 export interface UseAdjustmentFormOptions {
   branchId: string;
@@ -54,6 +63,7 @@ export interface UseAdjustmentFormOptions {
 }
 
 export interface AdjustmentScanFeedback {
+  readonly supportRef?: string;
   readonly variant: 'success' | 'info' | 'warning' | 'danger';
   readonly message: string;
 }
@@ -335,14 +345,14 @@ export function useAdjustmentForm({
   initialReversalTxn = null,
   onClearReversal,
 }: UseAdjustmentFormOptions) {
-  const { hasAnyRole, can, runtime } = useAuth();
+  const { hasAnyRole, can, runtime, canAccessBranch } = useAuth();
   const canAccessTab =
-    hasAnyRole(['Admin', 'Pharmacist']) && can('inventory:read');
+    hasAnyRole(['Admin', 'Pharmacist']) &&
+    can('inventory:read') &&
+    (!branchId || canAccessBranch(branchId));
   const isBranchLocalRuntime = runtime === 'BranchLocal';
   const canWriteAdjustments =
-    isBranchLocalRuntime &&
-    hasAnyRole(['Admin', 'Pharmacist']) &&
-    can('inventory:write');
+    isBranchLocalRuntime && canAccessTab && can('inventory:write');
   const shouldLoadLookups = canAccessTab && isBranchLocalRuntime;
 
   const productsQuery = useAllProductsQuery(
@@ -353,10 +363,7 @@ export function useAdjustmentForm({
     { branch_id: branchId, include_inactive: false },
     { enabled: shouldLoadLookups }
   );
-  const transactionsQuery = useAllInventoryTransactionsQuery(
-    { branch_id: branchId },
-    { enabled: shouldLoadLookups }
-  );
+  const queryClient = useQueryClient();
 
   const createMutation = useCreateInventoryAdjustmentMutation();
   const { resolve: resolveBarcodeLookup, isResolving: isResolvingBarcode } =
@@ -366,7 +373,7 @@ export function useAdjustmentForm({
   const [prevReversalId, setPrevReversalId] = useState<string | null>(
     initialReversalTxn?.inventory_txn_id ?? null
   );
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const [scanFeedback, setScanFeedback] =
     useState<AdjustmentScanFeedback | null>(null);
   const [manualBarcode, setManualBarcode] = useState('');
@@ -476,13 +483,25 @@ export function useAdjustmentForm({
     () => locationsQuery.data ?? [],
     [locationsQuery.data]
   );
-  const reversibleTransactions = useMemo(
-    () =>
-      (transactionsQuery.data ?? []).filter(
-        (txn) => txn.status === 'POSTED' && txn.transaction_type !== 'REVERSAL'
-      ),
-    [transactionsQuery.data]
+  const loadTargets =
+    shouldLoadLookups && canWriteAdjustments && transactionType === 'REVERSAL';
+  const transactionsQuery = useInventoryTransactionsQuery(
+    { branch_id: branchId, page: 1, page_size: 50 },
+    { enabled: loadTargets }
   );
+  const { query: reversalsQuery, canReverse } = useReversalEligibility(
+    branchId,
+    loadTargets
+  );
+  const recent = transactionsQuery.data?.items ?? [];
+  const candidates =
+    initialReversalTxn &&
+    !recent.some(
+      (txn) => txn.inventory_txn_id === initialReversalTxn.inventory_txn_id
+    )
+      ? [initialReversalTxn, ...recent]
+      : recent;
+  const reversibleTransactions = candidates.filter(canReverse);
 
   const isSubmittingForm = createMutation.isPending;
   const isFormDisabled =
@@ -598,6 +617,18 @@ export function useAdjustmentForm({
       return;
     }
     setSubmitError(null);
+    if (
+      values.transaction_type === 'REVERSAL' &&
+      !reversibleTransactions.some(
+        (txn) => txn.inventory_txn_id === values.reverses_inventory_txn_id
+      )
+    ) {
+      setError('reverses_inventory_txn_id', {
+        type: 'validate',
+        message: 'Select an eligible posted transaction.',
+      });
+      return;
+    }
     try {
       const created = await createMutation.mutateAsync({
         payload: toCreateInventoryAdjustmentPayload(values, branchId),
@@ -611,10 +642,20 @@ export function useAdjustmentForm({
         `Adjustment ${created.transaction_no} posted (${created.transaction_type})`
       );
     } catch (error: unknown) {
+      if (
+        values.transaction_type === 'REVERSAL' &&
+        error instanceof ApiClientError &&
+        error.status === 409 &&
+        error.code === 'INVALID_STATE_TRANSITION'
+      ) {
+        handleReversalTargetChange('');
+        await queryClient.invalidateQueries({
+          queryKey: inventoryKeys.transactionLists(),
+        });
+      }
       const bannerMessage = applyAdjustmentFormApiError(error, setError);
       if (bannerMessage) {
-        setSubmitError(bannerMessage);
-        toast.error(bannerMessage);
+        setSubmitError(errorFeedback(error, bannerMessage));
       }
     }
   });
@@ -622,16 +663,16 @@ export function useAdjustmentForm({
   const isLoadingLookups =
     productsQuery.isLoading ||
     locationsQuery.isLoading ||
-    (transactionType === 'REVERSAL' && transactionsQuery.isLoading);
+    (loadTargets && (transactionsQuery.isLoading || reversalsQuery.isFetching));
   const lookupsError =
     productsQuery.error ??
     locationsQuery.error ??
-    (transactionType === 'REVERSAL' ? transactionsQuery.error : null) ??
+    (loadTargets ? (transactionsQuery.error ?? reversalsQuery.error) : null) ??
     null;
   const hasLookupsError =
     productsQuery.isError ||
     locationsQuery.isError ||
-    (transactionType === 'REVERSAL' && transactionsQuery.isError);
+    (loadTargets && (transactionsQuery.isError || reversalsQuery.isError));
 
   const isScannerEnabled =
     canWriteAdjustments &&
@@ -643,7 +684,6 @@ export function useAdjustmentForm({
   const applyResolvedBarcode = (resolved: ResolvedBarcode) => {
     if (resolved.product === null) {
       setScanFeedback(buildScanFeedback(resolved, null));
-      toast.warn('No catalog product matched the scanned barcode.');
       return;
     }
 
@@ -727,12 +767,15 @@ export function useAdjustmentForm({
       if (scanSessionRef.current !== session) {
         return;
       }
-      const message = formatInventoryApiError(
+      const message = formatApiErrorMessage(
         error,
         'Could not resolve the scanned barcode.'
       );
-      setScanFeedback({ variant: 'danger', message });
-      toast.error(message);
+      setScanFeedback({
+        variant: 'danger',
+        message,
+        supportRef: getServerSupportTraceId(error),
+      });
     }
   };
 
@@ -779,11 +822,13 @@ export function useAdjustmentForm({
   const retryLookups = () => {
     if (productsQuery.isError) void productsQuery.refetch();
     if (locationsQuery.isError) void locationsQuery.refetch();
-    if (transactionsQuery.isError) void transactionsQuery.refetch();
+    if (loadTargets && reversalsQuery.isError) void reversalsQuery.refetch();
+    if (loadTargets && transactionsQuery.isError)
+      void transactionsQuery.refetch();
   };
 
   const lookupsErrorMessage = hasLookupsError
-    ? formatInventoryApiError(
+    ? formatApiErrorMessage(
         lookupsError,
         'Unable to load products, locations, or posted transactions.'
       )
@@ -849,6 +894,7 @@ export function useAdjustmentForm({
     isLoadingLookups,
     hasLookupsError,
     lookupsErrorMessage,
+    lookupSupportRef: getServerSupportTraceId(lookupsError),
     linesError,
     readOnlyNotice,
     showScanBar,
@@ -856,6 +902,10 @@ export function useAdjustmentForm({
     headerProps,
     lineRowBaseProps,
     retryLookups,
+    backToAdjustments:
+      loadTargets && (transactionsQuery.isError || reversalsQuery.isError)
+        ? () => handleTransactionTypeChange('ADJUSTMENT_IN')
+        : undefined,
     control,
     errors,
     isDirty,

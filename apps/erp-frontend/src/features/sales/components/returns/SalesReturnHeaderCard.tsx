@@ -1,3 +1,8 @@
+import { SalesPrintButton } from '../SalesPrintButton';
+import {
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../../hooks/useSalesBranches';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -5,6 +10,9 @@ import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesReturnDetail } from '../../../../types/api';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
+  buildBranchLabelsMap,
+  formatReturnInvoiceLabel,
+  formatReturnBranch,
   formatCurrencyAmount,
   formatDateTime,
   getRefundStatusBadgeVariant,
@@ -26,6 +34,13 @@ export function SalesReturnHeaderCard({
   isBranchLocal = false,
   onSettleRefund,
 }: SalesReturnHeaderCardProps) {
+  const { branches, directoryReady } = useSalesBranches();
+  const labels = useHistoryBranchLabels(
+    buildBranchLabelsMap(branches),
+    directoryReady,
+    [detail]
+  );
+  const invoiceLabel = formatReturnInvoiceLabel(detail);
   const approverDisplay =
     detail.approved_by_employee_name ??
     detail.approved_by_employee_id ??
@@ -35,7 +50,7 @@ export function SalesReturnHeaderCard({
     <Card>
       <CardHeader
         title="Return summary"
-        description={`Return ${detail.return_no} linked to original invoice ${detail.invoice_no ?? detail.invoice_id}.`}
+        description={`Return ${detail.return_no} linked to original invoice ${invoiceLabel}.`}
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={getReturnStatusBadgeVariant(detail.status)} dot>
@@ -44,6 +59,7 @@ export function SalesReturnHeaderCard({
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
               {detail.refund_status}
             </Badge>
+            <SalesPrintButton documentName="Return" />
             {showSettleRefund ? (
               <span
                 className="inline-flex"
@@ -71,14 +87,14 @@ export function SalesReturnHeaderCard({
           </dt>
           <dd className="text-body font-semibold">
             <Link
+              title={detail.invoice_id}
               to={buildInvoiceDetailPath(detail.invoice_id)}
               className="text-primary hover:underline"
             >
-              {detail.invoice_no ?? detail.invoice_id}
+              {invoiceLabel}
             </Link>
           </dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Reason Code
@@ -87,7 +103,6 @@ export function SalesReturnHeaderCard({
             {detail.reason_code}
           </dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Received At
@@ -96,7 +111,6 @@ export function SalesReturnHeaderCard({
             {formatDateTime(detail.received_at)}
           </dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Total Refund Amount
@@ -105,7 +119,6 @@ export function SalesReturnHeaderCard({
             {formatCurrencyAmount(detail.refund_amount)}
           </dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Received By
@@ -114,20 +127,18 @@ export function SalesReturnHeaderCard({
             {detail.received_by_employee_name ?? detail.received_by_employee_id}
           </dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Approved By
           </dt>
           <dd className="text-body text-text">{approverDisplay}</dd>
         </div>
-
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
-            Branch ID
+            Branch
           </dt>
           <dd className="text-body-sm text-text-secondary font-mono">
-            {detail.branch_id}
+            {formatReturnBranch(labels.get(detail.branch_id), detail.branch_id)}
           </dd>
         </div>
       </dl>

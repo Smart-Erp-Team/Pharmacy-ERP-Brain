@@ -1,5 +1,4 @@
-import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
@@ -25,6 +24,7 @@ export interface ProductsTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  supportRef?: string;
   togglingProductIds: readonly string[];
   hasActiveFilters: boolean;
   page: number;
@@ -47,7 +47,7 @@ const COLUMNS = [
   { label: 'Tax', numeric: true, skeleton: 'ml-auto h-4 w-12' },
   { label: 'Base UOM', numeric: false, skeleton: 'h-4 w-20' },
   { label: 'Status', numeric: false, skeleton: 'h-5 w-24' },
-  { label: 'Actions', numeric: false, skeleton: 'h-8 w-28' },
+  { label: 'Actions', numeric: true, skeleton: 'h-8 w-28' },
 ] as const;
 
 const HEADERS = (
@@ -67,21 +67,18 @@ export function ProductsTable(p: ProductsTableProps) {
   if (p.errorMessage) {
     return (
       <div className="p-6">
-        <Alert variant="danger" title="Could not load products">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>{p.errorMessage}</span>
-            <Button variant="secondary" onClick={p.onRetry}>
-              Retry
-            </Button>
-          </div>
-        </Alert>
+        <ErrorAlert
+          title="Could not load products"
+          error={{ message: p.errorMessage, supportRef: p.supportRef }}
+          onRetry={p.onRetry}
+        />
       </div>
     );
   }
   if (p.isLoading) {
     return showInitialSkeleton ? (
       <div role="status" aria-busy="true" aria-label="Loading products">
-        <Table>
+        <Table className="min-w-[840px]">
           {HEADERS}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -111,7 +108,7 @@ export function ProductsTable(p: ProductsTableProps) {
             onAddProduct={p.onAddProduct}
           />
         ) : (
-          <Table>
+          <Table className="min-w-[840px]">
             {HEADERS}
             <TableBody>
               {p.products.map((product) => (

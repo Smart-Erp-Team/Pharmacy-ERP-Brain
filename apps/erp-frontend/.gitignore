@@ -16,6 +16,7 @@ blob-report
 playwright/.cache
 *.local
 MEMORY.md
+/UNUSED-COMPONENTS.md
 .agents
 ERP-BACKEND-NOTES.md
 STAGE-2-FRONTEND-PLAN.md

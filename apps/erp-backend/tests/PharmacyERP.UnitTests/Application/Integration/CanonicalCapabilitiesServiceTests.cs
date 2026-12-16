@@ -29,7 +29,7 @@ public class CanonicalCapabilitiesServiceTests
     }
 
     [Fact]
-    public void GetCapabilities_AlwaysReturnsStageTwo()
+    public void GetCapabilities_AlwaysReturnsStageThree()
     {
         var runtimeModeProviderMock = new Mock<IRuntimeModeProvider>();
         runtimeModeProviderMock.Setup(x => x.CurrentMode).Returns(ErpRuntimeMode.Cloud);
@@ -37,7 +37,7 @@ public class CanonicalCapabilitiesServiceTests
 
         var result = service.GetCapabilities();
 
-        Assert.Equal(2, result.Stage);
+        Assert.Equal(3, result.Stage);
     }
 
     [Fact]
@@ -50,12 +50,14 @@ public class CanonicalCapabilitiesServiceTests
         var result = service.GetCapabilities();
 
         Assert.NotNull(result.SupportedReads);
-        Assert.Equal(5, result.SupportedReads.Count);
+        Assert.Equal(7, result.SupportedReads.Count);
         Assert.Contains("products", result.SupportedReads);
         Assert.Contains("inventory", result.SupportedReads);
         Assert.Contains("sales", result.SupportedReads);
         Assert.Contains("orders", result.SupportedReads);
         Assert.Contains("returns", result.SupportedReads);
+        Assert.Contains("suppliers", result.SupportedReads);
+        Assert.Contains("purchase-orders", result.SupportedReads);
     }
 
     [Fact]
@@ -68,8 +70,9 @@ public class CanonicalCapabilitiesServiceTests
         var result = service.GetCapabilities();
 
         Assert.NotNull(result.SupportedWrites);
-        Assert.Equal(2, result.SupportedWrites.Count);
+        Assert.Equal(3, result.SupportedWrites.Count);
         Assert.Contains("configuration.products", result.SupportedWrites);
         Assert.Contains("configuration.reorder-rules", result.SupportedWrites);
+        Assert.Contains("purchase-orders.drafts", result.SupportedWrites);
     }
 }

@@ -85,6 +85,28 @@ const getLocalStorage = (): StorageLike => {
   return createMemoryStorage(inMemoryLocalStore);
 };
 
+const SIDEBAR_KEY = 'erp_sidebar_collapsed';
+
+export function readSidebarPreference(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      getLocalStorage().getItem(SIDEBAR_KEY) === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function saveSidebarPreference(collapsed: boolean): void {
+  try {
+    if (typeof window !== 'undefined')
+      getLocalStorage().setItem(SIDEBAR_KEY, String(collapsed));
+  } catch {
+    // The rail still works in memory when browser storage is blocked.
+  }
+}
+
 const readSessionValue = (key: string): string | null => {
   try {
     return getSessionStorage().getItem(key);
@@ -107,8 +129,14 @@ const readNodeSessionValue = (
   return null;
 };
 
+// In-memory generation only. Ignore late refreshes after logout or terminal reset.
+const sessionGeneration: Record<ApiNodeTarget, number> = {
+  cloud: 0,
+  branchLocal: 0,
+};
 const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
   const keys = NODE_TOKEN_KEYS[node];
+  sessionGeneration[node]++;
   const keysToClear =
     node === 'cloud'
       ? [
@@ -136,6 +164,9 @@ const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
 };
 
 export const tokenStorage = {
+  getSessionGeneration(node: ApiNodeTarget): number {
+    return sessionGeneration[node];
+  },
   getActiveNode(): ApiNodeTarget {
     try {
       const stored = getLocalStorage().getItem(ACTIVE_NODE_KEY);

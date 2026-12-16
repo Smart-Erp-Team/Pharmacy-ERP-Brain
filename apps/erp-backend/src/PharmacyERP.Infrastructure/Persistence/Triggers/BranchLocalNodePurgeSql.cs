@@ -1,80 +1,116 @@
-﻿namespace PharmacyERP.Infrastructure.Persistence.Triggers;
+namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 
 /// <summary>
-/// PostgreSQL <c>SECURITY DEFINER</c> function owned by <c>erp_migrator</c> that atomically purges all
-/// 31 ERP tables on a <c>BranchLocal</c> node during Admin-authorized decommission (<c>POST /api/v1/local-node/reset</c>)
-/// without granting broad <c>DELETE</c> or <c>TRUNCATE</c> privileges to <c>erp_app</c>.
+/// PostgreSQL <c>SECURITY DEFINER</c> helper function owned by <c>erp_migrator</c> that atomically
+/// purges all 38 local ERP tables during an Admin-authorized <c>BranchLocal</c> decommission reset
+/// after re-verifying zero pending <c>SYNC_OUTBOX</c> operations and Cloud-hub safety guards.
 /// </summary>
 public static class BranchLocalNodePurgeSql
 {
     public const string CreateFunctionSql = @"
 CREATE OR REPLACE FUNCTION integration.fn_purge_branch_local_node_data(
     p_organization_id uuid,
-    p_branch_id uuid
-)
+    p_branch_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, public
 AS $$
+DECLARE
+    v_pending_outbox bigint;
+    v_inbox_count bigint;
+    v_enrollment_count bigint;
+    v_org_count bigint;
+    v_target_org_exists boolean;
+    v_branch_count bigint;
+    v_target_branch_exists boolean;
 BEGIN
     IF p_organization_id IS NULL OR p_organization_id = '00000000-0000-0000-0000-000000000000'::uuid THEN
-        RAISE EXCEPTION 'Valid organization_id is required to purge BranchLocal node data.'
+        RAISE EXCEPTION 'OrganizationId is required to purge BranchLocal node data.'
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Enable transaction-local RLS bypass strictly inside this SECURITY DEFINER guard block so
-    -- multi-tenant / Cloud-hub detection inspects all rows across the database.
-    PERFORM set_config('app.system_bypass', 'true', true);
-
-    -- Guard 1: Refuse purge if ANY unsynced offline SYNC_OUTBOX operation still exists.
-    IF EXISTS (
-        SELECT 1
-        FROM integration.""SYNC_OUTBOX""
-        WHERE synced_at IS NULL
-        LIMIT 1
-    ) THEN
-        PERFORM set_config('app.system_bypass', 'false', true);
-        RAISE EXCEPTION 'Cannot reset local node while pending SYNC_OUTBOX operations remain unsynced.'
+    IF p_branch_id IS NULL OR p_branch_id = '00000000-0000-0000-0000-000000000000'::uuid THEN
+        RAISE EXCEPTION 'BranchId is required to purge BranchLocal node data.'
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Guard 2: Refuse purge if SYNC_INBOX has rows (indicates a Cloud hub database).
-    IF EXISTS (
-        SELECT 1
-        FROM integration.""SYNC_INBOX""
-        LIMIT 1
-    ) THEN
-        PERFORM set_config('app.system_bypass', 'false', true);
-        RAISE EXCEPTION 'Refusing to purge database: integration.SYNC_INBOX is non-empty (Cloud hub detected).'
+    -- Guard 1: Refuse purge if any offline SYNC_OUTBOX operation has not yet synced to Cloud.
+    SELECT COUNT(*) INTO v_pending_outbox
+    FROM integration.""SYNC_OUTBOX""
+    WHERE synced_at IS NULL;
+
+    IF v_pending_outbox > 0 THEN
+        RAISE EXCEPTION 'Cannot purge BranchLocal node data while % pending SYNC_OUTBOX operation(s) remain unsynced.', v_pending_outbox
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Guard 3: Refuse purge if BRANCH_ENROLLMENT has rows (only Cloud hubs persist enrollment tokens).
-    IF EXISTS (
-        SELECT 1
-        FROM identity.""BRANCH_ENROLLMENT""
-        LIMIT 1
-    ) THEN
-        PERFORM set_config('app.system_bypass', 'false', true);
-        RAISE EXCEPTION 'Refusing to purge database: identity.BRANCH_ENROLLMENT is non-empty (Cloud hub detected).'
+    -- Guard 2: Refuse purge if SYNC_INBOX has rows (protects Cloud hub databases).
+    SELECT COUNT(*) INTO v_inbox_count
+    FROM integration.""SYNC_INBOX"";
+
+    IF v_inbox_count > 0 THEN
+        RAISE EXCEPTION 'Refusing to purge database containing SYNC_INBOX rows (Cloud hub protection).'
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Guard 4: Refuse purge if more than one organization exists (multi-tenant Cloud hub protection).
-    IF EXISTS (
-        SELECT 1
-        FROM identity.""ORGANIZATION""
-        WHERE organization_id <> p_organization_id
-        LIMIT 1
-    ) THEN
-        PERFORM set_config('app.system_bypass', 'false', true);
-        RAISE EXCEPTION 'Refusing to purge database: multiple organizations detected (Cloud hub protection).'
+    -- Guard 3: Refuse purge if BRANCH_ENROLLMENT has rows (protects Cloud hub databases).
+    SELECT COUNT(*) INTO v_enrollment_count
+    FROM identity.""BRANCH_ENROLLMENT"";
+
+    IF v_enrollment_count > 0 THEN
+        RAISE EXCEPTION 'Refusing to purge database containing BRANCH_ENROLLMENT rows (Cloud hub protection).'
             USING ERRCODE = 'P0001';
     END IF;
 
-    -- Atomically truncate all 31 ERP operational, sync, catalog, and identity tables (leaving __EFMigrationsHistory intact).
+    -- Guard 4: Refuse purge if more than one organization exists or if the tenant does not match.
+    SELECT COUNT(*) INTO v_org_count
+    FROM identity.""ORGANIZATION"";
+
+    IF v_org_count > 1 THEN
+        RAISE EXCEPTION 'Refusing to purge database containing multiple organizations (multi-tenant Cloud hub protection).'
+            USING ERRCODE = 'P0001';
+    END IF;
+
+    IF v_org_count = 1 THEN
+        SELECT EXISTS (
+            SELECT 1
+            FROM identity.""ORGANIZATION""
+            WHERE organization_id = p_organization_id
+        ) INTO v_target_org_exists;
+
+        IF NOT v_target_org_exists THEN
+            RAISE EXCEPTION 'Refusing to purge database because the stored organization does not match p_organization_id.'
+                USING ERRCODE = 'P0001';
+        END IF;
+
+        SELECT COUNT(*) INTO v_branch_count
+        FROM identity.""BRANCH""
+        WHERE organization_id = p_organization_id;
+
+        IF v_branch_count > 0 THEN
+            SELECT EXISTS (
+                SELECT 1
+                FROM identity.""BRANCH""
+                WHERE organization_id = p_organization_id
+                  AND branch_id = p_branch_id
+            ) INTO v_target_branch_exists;
+
+            IF NOT v_target_branch_exists THEN
+                RAISE EXCEPTION 'Refusing to purge database because p_branch_id does not exist in identity.BRANCH for p_organization_id.'
+                    USING ERRCODE = 'P0001';
+            END IF;
+        END IF;
+    END IF;
+
     TRUNCATE TABLE
+        purchasing.""VENDOR_RETURN_LINE"",
+        purchasing.""VENDOR_RETURN"",
+        purchasing.""SUPPLIER_PAYMENT"",
+        purchasing.""PURCHASE_ORDER_LINE"",
+        purchasing.""PURCHASE_ORDER"",
+        purchasing.""SUPPLIER_PRODUCT"",
+        purchasing.""SUPPLIER"",
         sales.""SALES_REFUND"",
         sales.""SALES_RETURN_LINE"",
         sales.""SALES_RETURN"",
@@ -105,10 +141,7 @@ BEGIN
         identity.""EMPLOYEE"",
         identity.""BRANCH_ENROLLMENT"",
         identity.""BRANCH"",
-        identity.""ORGANIZATION""
-    RESTART IDENTITY;
-
-    PERFORM set_config('app.system_bypass', 'false', true);
+        identity.""ORGANIZATION"";
 END;
 $$;
 

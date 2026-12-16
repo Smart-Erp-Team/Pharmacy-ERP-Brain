@@ -256,6 +256,7 @@ public sealed class LocalNodeSelfEnrollmentTests : IDisposable
         var cloudClientMock = new Mock<ICloudSyncHttpClient>();
         var applierMock = new Mock<IBranchSyncApplier>();
         var runnerMock = new Mock<IBranchSyncCycleRunner>();
+        ConfigureCycleRunnerPassThrough(runnerMock);
         var stateStoreMock = new Mock<IBranchNodeStateStore>();
         var runtimeMock = new Mock<IRuntimeModeProvider>();
         runtimeMock.SetupGet(r => r.CurrentMode).Returns(ErpRuntimeMode.BranchLocal);
@@ -374,6 +375,7 @@ public sealed class LocalNodeSelfEnrollmentTests : IDisposable
 
         var stateStoreMock = new Mock<IBranchNodeStateStore>();
         var runnerMock = new Mock<IBranchSyncCycleRunner>();
+        ConfigureCycleRunnerPassThrough(runnerMock);
         var stampValidatorMock = new Mock<IUserSecurityStampValidator>();
         var clockMock = new Mock<IDateTimeProvider>();
         clockMock.SetupGet(c => c.UtcNow).Returns(FixedNow);
@@ -538,5 +540,36 @@ public sealed class LocalNodeSelfEnrollmentTests : IDisposable
         public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
             => _messages.Add(formatter(state, exception) + (exception?.Message ?? string.Empty));
+    }
+
+    private static void ConfigureCycleRunnerPassThrough(Mock<IBranchSyncCycleRunner> runnerMock)
+    {
+        runnerMock
+            .Setup(r => r.ExecuteWithLifecycleLockAsync(
+                It.IsAny<Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<ActivateLocalNodeResponse>>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<ActivateLocalNodeResponse>>> op,
+                CancellationToken ct) => op(CreateHandle(runnerMock), ct));
+
+        runnerMock
+            .Setup(r => r.ExecuteWithLifecycleLockAsync(
+                It.IsAny<Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<LocalNodeResetResponse>>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((
+                Func<IBranchSyncLifecycleLockHandle, CancellationToken, Task<Result<LocalNodeResetResponse>>> op,
+                CancellationToken ct) => op(CreateHandle(runnerMock), ct));
+    }
+
+    private static IBranchSyncLifecycleLockHandle CreateHandle(Mock<IBranchSyncCycleRunner> runnerMock)
+    {
+        var handle = new Mock<IBranchSyncLifecycleLockHandle>();
+        handle.Setup(h => h.RunSyncCycleNowAsync(It.IsAny<CancellationToken>()))
+            .Returns((CancellationToken token) => runnerMock.Object.RunSyncCycleNowAsync(token));
+        handle.Setup(h => h.NotifyEnrollmentChanged())
+            .Callback(() => runnerMock.Object.NotifyEnrollmentChanged());
+        handle.Setup(h => h.ResetInMemoryState())
+            .Callback(() => runnerMock.Object.ResetInMemoryState());
+        return handle.Object;
     }
 }

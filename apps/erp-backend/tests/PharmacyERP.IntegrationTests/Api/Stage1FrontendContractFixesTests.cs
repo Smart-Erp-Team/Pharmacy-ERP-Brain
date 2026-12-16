@@ -254,9 +254,9 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal(HttpStatusCode.OK, cloudCapResp.StatusCode);
         using var cloudCapDoc = JsonDocument.Parse(await cloudCapResp.Content.ReadAsStringAsync());
         Assert.Equal("Cloud", cloudCapDoc.RootElement.GetProperty("runtime_mode").GetString());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
-        Assert.Equal(5, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
-        Assert.Equal(2, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
+        Assert.Equal(3, cloudCapDoc.RootElement.GetProperty("stage").GetInt32());
+        Assert.Equal(7, cloudCapDoc.RootElement.GetProperty("supported_reads").GetArrayLength());
+        Assert.Equal(3, cloudCapDoc.RootElement.GetProperty("supported_writes").GetArrayLength());
 
         // Start BranchLocal runtime for the same store
         var txnRepoMock = new Mock<IInventoryTxnRepository>();
@@ -886,7 +886,7 @@ public sealed class Stage1FrontendContractFixesTests : IClassFixture<WebApplicat
         Assert.Equal("Cloud", adminUserEl.GetProperty("runtime_mode").GetString());
         var adminScopes = adminUserEl.GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).ToArray();
         Assert.Equal(
-            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry" },
+            new[] { "user:admin", "inventory:read", "inventory:write", "sales:read", "sales:write", "return:read", "return:write", "sync:retry", "purchasing:read", "purchasing:write", "purchasing:admin" },
             adminScopes);
         Assert.DoesNotContain("branch:admin", adminScopes);
         Assert.DoesNotContain("employee:admin", adminScopes);

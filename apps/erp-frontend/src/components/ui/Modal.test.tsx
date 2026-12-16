@@ -78,3 +78,63 @@ describe('Modal', () => {
     expect(document.activeElement).toBe(trigger);
   });
 });
+
+it.each([
+  ['sm', 'max-w-md'],
+  ['md', 'max-w-lg'],
+  ['lg', 'max-w-2xl'],
+  ['xl', 'max-w-4xl'],
+] as const)(
+  'sizes a %s dialog, focuses an available target and wraps reverse Tab',
+  async (size, width) => {
+    const user = userEvent.setup();
+    render(
+      <Modal open size={size} title="Edit" onClose={() => undefined}>
+        <input hidden data-autofocus />
+        <div style={{ display: 'none' }}>
+          <input data-autofocus />
+        </div>
+        <fieldset disabled>
+          <input data-autofocus />
+        </fieldset>
+        <input data-autofocus disabled />
+        <input aria-label="Preferred" data-autofocus />
+        <button>Last</button>
+      </Modal>
+    );
+    expect(screen.getByRole('dialog').classList.contains(width)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText('Preferred'));
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Close dialog' })
+    );
+    await user.tab({ shift: true });
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Last' })
+    );
+  }
+);
+it('retains the default size and falls back when autofocus is disabled', () => {
+  render(
+    <Modal open title="Details" onClose={() => undefined}>
+      <input disabled data-autofocus />
+    </Modal>
+  );
+  expect(screen.getByRole('dialog').classList.contains('max-w-lg')).toBe(true);
+  expect(document.activeElement).toBe(
+    screen.getByRole('button', { name: 'Close dialog' })
+  );
+});
+
+it('skips false autofocus markers and unavailable targets', () => {
+  render(
+    <Modal open title="Select" onClose={() => undefined}>
+      <input data-autofocus={false} />
+      <button data-autofocus aria-disabled="true">
+        Pending
+      </button>
+      <input aria-label="Usable" data-autofocus />
+    </Modal>
+  );
+  expect(document.activeElement).toBe(screen.getByLabelText('Usable'));
+});

@@ -33,6 +33,7 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
         builder.Property(x => x.SalesReturnId).HasColumnName("sales_return_id");
         builder.Property(x => x.PurchaseOrderId).HasColumnName("purchase_order_id");
         builder.Property(x => x.VendorReturnId).HasColumnName("vendor_return_id");
+        builder.Property(x => x.SupplierInvoiceNo).HasColumnName("supplier_invoice_no").HasColumnType("varchar(60)").HasMaxLength(60);
 
         builder.Property(x => x.CreatedAt).HasColumnName("created_at").HasColumnType("timestamptz").IsRequired();
         builder.Property(x => x.PostedAt).HasColumnName("posted_at").HasColumnType("timestamptz");
@@ -58,6 +59,11 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
         builder.HasIndex(x => new { x.OrganizationId, x.SalesReturnId }, "IX_INVENTORY_TXN_org_sales_return_scrap_out")
             .IsUnique()
             .HasFilter("transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL");
+
+        // Enforce at-most-one VENDOR_RETURN_OUT ledger posting per vendor return; do not restrict multiple PURCHASE_RECEIPT postings per PO.
+        builder.HasIndex(x => new { x.OrganizationId, x.VendorReturnId }, "IX_INVENTORY_TXN_org_vendor_return_out")
+            .IsUnique()
+            .HasFilter("transaction_type = 'VENDOR_RETURN_OUT' AND vendor_return_id IS NOT NULL");
 
         builder.HasIndex(x => new { x.OrganizationId, x.ReversesInventoryTxnId }, "IX_INVENTORY_TXN_org_reverses_txn")
             .IsUnique()
@@ -107,6 +113,20 @@ public class InventoryTxnConfiguration : IEntityTypeConfiguration<InventoryTxn>
             .WithMany()
             .HasForeignKey(x => new { x.OrganizationId, x.BranchId, x.SalesReturnId })
             .HasPrincipalKey(x => new { x.OrganizationId, x.BranchId, x.ReturnId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<PurchaseOrder>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.BranchId, x.PurchaseOrderId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.BranchId, x.PurchaseOrderId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<VendorReturn>()
+            .WithMany()
+            .HasForeignKey(x => new { x.OrganizationId, x.BranchId, x.VendorReturnId })
+            .HasPrincipalKey(x => new { x.OrganizationId, x.BranchId, x.VendorReturnId })
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }

@@ -1,10 +1,15 @@
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+  errorFeedback,
+  type ErrorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useMemo, useState } from 'react';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { ApiClientError } from '../../../lib/api/client';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
@@ -41,7 +46,9 @@ export function useEmployeesPageState() {
   );
   const [pendingDeactivateEmployee, setPendingDeactivateEmployee] =
     useState<Employee | null>(null);
-  const [deactivateError, setDeactivateError] = useState<string | null>(null);
+  const [deactivateError, setDeactivateError] = useState<ErrorFeedback | null>(
+    null
+  );
 
   const branchesQuery = useAllBranchesQuery({
     include_inactive: true,
@@ -156,9 +163,8 @@ export function useEmployeesPageState() {
       }
     } catch (error) {
       toast.error(
-        error instanceof ApiClientError
-          ? error.message
-          : 'Unable to update employee status.'
+        formatApiErrorMessage(error, 'Unable to update employee status.'),
+        { supportRef: getServerSupportTraceId(error) }
       );
     } finally {
       setTogglingEmployeeId(null);
@@ -183,12 +189,11 @@ export function useEmployeesPageState() {
       toast.success(`${pendingDeactivateEmployee.full_name} marked inactive`);
       setPendingDeactivateEmployee(null);
     } catch (error) {
-      const message =
-        error instanceof ApiClientError
-          ? error.message
-          : 'Unable to update employee status.';
-      setDeactivateError(message);
-      toast.error(message);
+      const message = formatApiErrorMessage(
+        error,
+        'Unable to update employee status.'
+      );
+      setDeactivateError(errorFeedback(error, message));
     } finally {
       setTogglingEmployeeId(null);
     }

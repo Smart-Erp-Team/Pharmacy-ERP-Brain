@@ -67,8 +67,8 @@ src/
 │   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`
 │   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`
 │   │   └── pages/UsersPage.tsx
-│   ├── errors/                    the 403 and 404 screens
-│   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx
+│   ├── errors/                    403, 404 and route error recovery screens
+│   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
 │   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`
@@ -103,13 +103,15 @@ src/
 │
 ├── components/                    shared across features
 │   ├── ui/                        design system primitives (DESIGN.md): Button, Input, Textarea,
-│   │                              Select, Toggle, Card, Badge, Alert, Table, Tabs, Modal, Pagination,
-│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ToastHost
+│   │                              Select, Toggle, Card, Badge, Alert, ErrorAlert, Table, Tabs, Modal, Pagination,
+│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ToastHost, AppErrorBoundary
 │   └── ai/                        (planned) InsightCard, ForecastChart, AssistantChatPanel, ApprovalModal
 │
 ├── lib/
+│   ├── toast.ts                            shared notifications, stable IDs and support reference copy action
 │   ├── api/
 │   │   ├── client.ts                        the single Axios instance and interceptors
+│   │   ├── errorFormatting.ts               API message formatting and HTTP 5xx support references
 │   │   ├── idempotency.ts                   the Idempotency-Key generator, attempt-key tracking, and mutation rules
 │   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates
 │   │   ├── identityNormalizers.ts           Stage 1 identity & branch enrollment runtime contract normalizers
@@ -199,6 +201,9 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | A hook used by one feature only                                  | `features/<feature>/hooks/`                                                                                                                                                                                                        |
 | An API function                                                  | `features/<feature>/api/<feature>Api.ts`                                                                                                                                                                                           |
 | A Zod validation schema                                          | `features/<feature>/schemas/<name>Schema.ts`                                                                                                                                                                                       |
+| Application notifications                                       | `lib/toast.ts` for callers and `components/ui/ToastHost.tsx` for the single mounted host                                                                                                                                           |
+| User-facing API errors and support references                   | `lib/api/errorFormatting.ts` for messages and reference rules. Keep field mappings in feature schemas.                                                                                                                             |
+| Render and routing failures                                     | `components/ui/AppErrorBoundary.tsx` outside the router and `features/errors/pages/RouteErrorPage.tsx` on the root route                                                                                                           |
 | The Axios instance                                               | `lib/api/client.ts`                                                                                                                                                                                                                |
 | The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                                                                                                                           |
 | POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                                                                                                   |
@@ -271,9 +276,11 @@ A folder may import only from the folders listed next to it. No circular imports
 | `lib`           | `types`, `stores/authStore` (`useLocalNode.ts` active-node key & reset cleanup — documented exception)                                                                                                                                               |
 | `stores`        | `types`, `lib`, `features/auth/api` (auth session actions — documented exception)                                                                                                                                                                    |
 | `hooks`         | `lib`, `stores`, `types`. **Never** from `features` or `components`                                                                                                                                                                                  |
-| `routes`        | `features/*/pages`, `layouts`, `hooks`, `lib/auth`, `lib/api`, `stores`                                                                                                                                                                              |
-| `layouts`       | `components`, `hooks`, `lib/auth`, `lib/api`, `types`, `routes/paths` (the path constants only — never `routes/router.tsx`, which would be a cycle), and read-only `features/branches` barrel (`useBranchesQuery` + types for Topbar branch context) |
+| `routes`        | `features/*/pages`, `layouts`, `hooks`, `lib/auth`, `lib/api`, `stores`, `components/ui` (guard loading and recovery UI only)                                                                                                                       |
+| `layouts`       | `components`, `hooks`, `lib/auth`, `lib/api`, `lib/toast`, `types`, `routes/paths` (the path constants only — never `routes/router.tsx`, which would be a cycle), and read-only `features/branches` barrel (`useBranchesQuery` + types for Topbar branch context) |
 | `types`         | Nothing                                                                                                                                                                                                                                              |
+
+**Notifications and API errors.** Only `lib/toast.ts` and `components/ui/ToastHost.tsx` import `sonner`. All callers use `lib/toast.ts`. Layers that consume API errors can import `lib/api/errorFormatting.ts` directly. Use a field error or inline alert for a failed form (`ErrorAlert` pairs the message and support reference with an optional retry action) and keep toasts for success and actions without an inline message. Only HTTP 5xx errors with a trace have a copyable support reference.
 
 **Paths inside a feature page:** a page never imports `routes/paths` — that would close the cycle `features → routes → features`. The router passes the paths a page needs as props (`homePath`, `loginPath`), and the page renders them as links.
 

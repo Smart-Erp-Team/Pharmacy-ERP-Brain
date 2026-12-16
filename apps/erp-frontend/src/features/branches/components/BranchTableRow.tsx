@@ -53,6 +53,8 @@ export function BranchTableRow({
           </Badge>
           {canToggleStatus ? (
             <Toggle
+              hideLabel
+              size="sm"
               label={`Toggle status for ${branch.name}`}
               checked={branch.is_active}
               disabled={isToggling}
@@ -64,10 +66,11 @@ export function BranchTableRow({
       {showActionsColumn ? (
         <TableCell>
           {canEdit || canIssueToken ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center justify-end gap-1 whitespace-nowrap">
               {canEdit ? (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => onEdit(branch)}
                   leadingIcon={<Pencil className="h-3.5 w-3.5" />}
                 >
@@ -76,7 +79,8 @@ export function BranchTableRow({
               ) : null}
               {canIssueToken ? (
                 <Button
-                  variant="secondary"
+                  variant="ghost"
+                  size="xs"
                   onClick={() => onGenerateToken(branch)}
                   disabled={!branch.is_active}
                   title={

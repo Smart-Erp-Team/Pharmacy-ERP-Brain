@@ -245,7 +245,11 @@ describe('UsersPage', () => {
     expect(
       await screen.findByText('No user accounts match your filters')
     ).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    const resetButtons = screen.getAllByRole('button', {
+      name: 'Clear filters',
+    });
+    expect(resetButtons).toHaveLength(2);
+    await user.click(resetButtons[0]);
     expect(await screen.findByText('ph.mona@medcare.test')).toBeDefined();
     expect(screen.queryByText('cashier.salma@medcare.test')).toBeNull();
 
@@ -393,17 +397,14 @@ describe('UsersPage', () => {
     // Past lockout_end does not render locked badge
     expect(screen.queryByText('Temporarily locked')).toBeNull();
 
-    // Toggle status error keeps switch checked and shows error toast with trace_id
+    // Toggle status error keeps switch checked and shows error toast without a trace
     const monaSwitch = screen.getByRole('switch', {
       name: 'Toggle status for ph.mona@medcare.test',
     });
     expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
     await user.click(monaSwitch);
-    expect(
-      await screen.findByText(
-        /User status update failed \(Trace: trace-toggle-500\)/i
-      )
-    ).toBeDefined();
+    expect(await screen.findByText(/User status update failed/i)).toBeDefined();
+    expect(screen.getByText('Support ref: trace-toggle-500')).toBeDefined();
     expect(monaSwitch.getAttribute('aria-checked')).toBe('true');
   });
 
@@ -708,6 +709,39 @@ describe('UsersPage', () => {
     ).toBeDefined();
   });
 
+  it('prevents an ASSIGNED edit when the employee home branch is inactive', async () => {
+    const user = userEvent.setup();
+    const employees = INITIAL_EMPLOYEES.map((e) =>
+      e.full_name === 'Mona Adel'
+        ? { ...e, branch_id: MOCK_BRANCH_IDS.GIZA }
+        : e
+    );
+    server.use(
+      http.get('*/api/v1/employees', () =>
+        HttpResponse.json({
+          items: employees,
+          page: 1,
+          page_size: 100,
+          total_count: employees.length,
+          next_cursor: null,
+        })
+      )
+    );
+    renderWithProviders(<UsersPage />);
+    const row = await screen.findByRole('row', { name: /Mona Adel/i });
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const dlg = within(screen.getByRole('dialog'));
+    expect(
+      await dlg.findByRole('button', { name: /Giza Storage/i })
+    ).toHaveProperty('disabled', true);
+    await user.click(dlg.getByRole('switch', { name: 'Active account' }));
+    expect(dlg.getByRole('button', { name: 'Save changes' })).toHaveProperty(
+      'disabled',
+      true
+    );
+    expect(dlg.getByText(/home branch must be active/i)).toBeTruthy();
+  });
+
   it('pre-populates branch_ids on ph.mona@medcare.test, tracks effective changes, sends branch_ids in PATCH, maps 422 errors, and stabilizes Idempotency-Key on retry', async () => {
     const user = userEvent.setup();
     const seenKeys: Array<string | null> = [];
@@ -756,7 +790,7 @@ describe('UsersPage', () => {
         return HttpResponse.json({
           ...INITIAL_USERS[1],
           role: 'Cashier',
-          branch_ids: [MED_DT_ID, MED_ALX_ID],
+          branch_ids: [MED_ALX_ID, MED_DT_ID],
         });
       })
     );
@@ -780,38 +814,25 @@ describe('UsersPage', () => {
       within(dialog).queryByText(/Current branch grants are unavailable/i)
     ).toBeNull();
 
-    // MED-DT is pre-selected from user.branch_ids, MED-ALX is unselected
+    // Legacy grant contains Downtown but Mona's employee home is Alexandria.
     const dtChip = await within(dialog).findByRole('button', {
       name: /MED-DT/i,
     });
     const alxChip = within(dialog).getByRole('button', { name: /MED-ALX/i });
-    expect(dtChip.getAttribute('aria-pressed')).toBe('true');
-    expect(alxChip.getAttribute('aria-pressed')).toBe('false');
-
     const saveButton = within(dialog).getByRole('button', {
       name: 'Save changes',
     });
-    expect(saveButton.hasAttribute('disabled')).toBe(true);
-
-    // Toggling MED-ALX on enables Save; toggling it back off disables Save (!hasEffectiveChanges)
+    expect(dtChip.getAttribute('aria-pressed')).toBe('true');
+    expect(alxChip.getAttribute('aria-pressed')).toBe('true');
+    expect(alxChip).toHaveProperty('disabled', true);
+    expect(within(alxChip).getByText('Home Branch (Required)')).toBeDefined();
     await user.click(alxChip);
-    expect(saveButton.hasAttribute('disabled')).toBe(false);
-    await user.click(alxChip);
-    expect(saveButton.hasAttribute('disabled')).toBe(true);
-
-    // Unselecting MED-DT leaves 0 branches -> client-side validation blocks submit
     await user.click(dtChip);
-    await user.click(saveButton);
-    expect(
-      await within(dialog).findByText(
-        'Select at least one branch for ASSIGNED scope'
-      )
-    ).toBeDefined();
+    expect(dtChip.getAttribute('aria-pressed')).toBe('false');
+    expect(alxChip.getAttribute('aria-pressed')).toBe('true');
+    expect(saveButton).toHaveProperty('disabled', false);
     expect(seenBodies).toHaveLength(0);
-
-    // Select both MED-DT and MED-ALX + change role to Cashier
     await user.click(dtChip);
-    await user.click(alxChip);
     await user.selectOptions(within(dialog).getByLabelText('Role'), 'Cashier');
 
     // Attempt 1 -> 422 branch_ids[1] maps onto branch_ids field without duplicate toast
@@ -839,7 +860,7 @@ describe('UsersPage', () => {
     expect(seenBodies[0]).toEqual({
       role: 'Cashier',
       branch_scope: 'ASSIGNED',
-      branch_ids: [MED_DT_ID, MED_ALX_ID],
+      branch_ids: [MED_ALX_ID, MED_DT_ID],
       is_active: true,
     });
     expect('branch_access' in (seenBodies[0] ?? {})).toBe(false);
@@ -931,20 +952,33 @@ describe('UsersPage', () => {
       name: 'Save changes',
     });
 
-    // Switching ALL -> ASSIGNED -> clicking MED-DT -> switching back to ALL clears effective changes
+    // Switching ALL -> ASSIGNED -> locked MED-DT -> switching back to ALL clears effective changes
     await user.selectOptions(
       within(dialog).getByLabelText('Branch scope'),
       'ASSIGNED'
     );
-    await user.click(
-      await within(dialog).findByRole('button', { name: /MED-DT/i })
-    );
+    const home = await within(dialog).findByRole('button', { name: /MED-DT/i });
+    expect(home).toHaveProperty('disabled', true);
+    expect(home.getAttribute('aria-pressed')).toBe('true');
+    await user.click(home);
+    expect(home.getAttribute('aria-pressed')).toBe('true');
     await user.selectOptions(
       within(dialog).getByLabelText('Branch scope'),
       'ALL'
     );
     expect(saveButton.hasAttribute('disabled')).toBe(true);
 
+    // Interim selections should survive returning to ASSIGNED.
+    const scope = within(dialog).getByLabelText('Branch scope');
+    await user.selectOptions(scope, 'ASSIGNED');
+    const extra = () =>
+      within(dialog).getByRole('button', { name: /MED-ALX/i });
+    await user.click(extra());
+    await user.selectOptions(scope, 'ALL');
+    await user.selectOptions(scope, 'ASSIGNED');
+    expect(extra().getAttribute('aria-pressed')).toBe('true');
+    await user.click(extra());
+    await user.selectOptions(scope, 'ALL');
     // Toggle Active account off -> 422 on is_active renders inline and clears when toggled back
     const activeSwitch = within(dialog).getByRole('switch', {
       name: 'Active account',
@@ -976,7 +1010,7 @@ describe('UsersPage', () => {
           ...INITIAL_USERS[0],
           role: 'Pharmacist',
           branch_scope: 'ASSIGNED',
-          branch_ids: [MED_ALX_ID],
+          branch_ids: [MED_DT_ID, MED_ALX_ID],
         });
       })
     );
@@ -995,7 +1029,7 @@ describe('UsersPage', () => {
     expect(seenBodies[0]).toEqual({
       role: 'Pharmacist',
       branch_scope: 'ASSIGNED',
-      branch_ids: [MED_ALX_ID],
+      branch_ids: [MED_DT_ID, MED_ALX_ID],
       is_active: true,
     });
   });
@@ -1181,10 +1215,11 @@ describe('UsersPage', () => {
 
     resolvePending?.();
     expect(
-      await within(dialog).findByText(
-        /Session revocation service unavailable \(Trace: trace-revoke-500\)/i
-      )
+      await within(dialog).findByText(/Session revocation service unavailable/i)
     ).toBeDefined();
+    expect(
+      screen.getByText('trace-revoke-500').parentElement?.textContent
+    ).toBe('Support ref: trace-revoke-500');
 
     await user.click(revokeButton);
     await waitFor(() => {
@@ -1266,6 +1301,24 @@ describe('UsersPage', () => {
     });
   });
 
+  it('filters users by either assigned branch and never offers all branches', async () => {
+    const user = userEvent.setup();
+    setSignedInUser({
+      ...SELF_ADMIN_CONTEXT,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MED_DT_ID, MED_ALX_ID],
+    });
+    renderWithProviders(<UsersPage />);
+    expect(await screen.findByText('ph.mona@medcare.test')).toBeTruthy();
+    const filter = screen.getByLabelText('Branch filter');
+    expect(filter).toHaveProperty('length', 2);
+    expect(filter).toHaveProperty('value', MED_DT_ID);
+    await user.selectOptions(filter, MED_ALX_ID);
+    await waitFor(() =>
+      expect(screen.queryByText('ph.mona@medcare.test')).toBeNull()
+    );
+    expect(filter).toHaveProperty('value', MED_ALX_ID);
+  });
   it('checks later account pages across both assigned branches before offering employees', async () => {
     const user = userEvent.setup();
     setSignedInUser({

@@ -63,6 +63,14 @@ const VALID_ACTIVATE_RESPONSE = {
   product_uoms_synced: 240,
   locations_synced: 4,
   reorder_rules_synced: 45,
+  inventory_batches_synced: 42,
+  stock_balances_synced: 48,
+  sales_orders_synced: 20,
+  sales_invoices_synced: 13,
+  sales_payments_synced: 13,
+  sales_returns_synced: 5,
+  sales_refunds_synced: 4,
+  inventory_txns_synced: 56,
 };
 
 const VALID_SYNC_NOW_RESPONSE = {
@@ -77,6 +85,8 @@ const VALID_SYNC_NOW_RESPONSE = {
 
 const VALID_RESET_RESPONSE = {
   reset: true,
+  local_data_cleared: true,
+  synced_operations_count: 0,
   is_enrolled: false,
   message: 'Local node credentials and state have been reset.',
 };
@@ -293,4 +303,88 @@ describe('normalizeLocalNodeResetResponse', () => {
       endpoint
     );
   });
+});
+
+describe('full-history counters', () => {
+  it.each([
+    'inventory_batches_synced',
+    'stock_balances_synced',
+    'sales_orders_synced',
+    'sales_invoices_synced',
+    'sales_payments_synced',
+    'sales_returns_synced',
+    'sales_refunds_synced',
+    'inventory_txns_synced',
+  ])('validates %s', (field) => {
+    expect(
+      normalizeActivateLocalNodeResponse({
+        ...VALID_ACTIVATE_RESPONSE,
+        [field]: 0,
+      })
+    ).toMatchObject({ [field]: 0 });
+    for (const value of [undefined, 2147483648, -1, 1.2, '3'])
+      expectInvalidResponse(() =>
+        normalizeActivateLocalNodeResponse({
+          ...VALID_ACTIVATE_RESPONSE,
+          [field]: value,
+        })
+      );
+  });
+  it('requires a real boolean and non-negative drain count', () => {
+    for (const value of [undefined, 2147483648, -1, 0.5, '2'])
+      expectInvalidResponse(() =>
+        normalizeLocalNodeResetResponse({
+          ...VALID_RESET_RESPONSE,
+          synced_operations_count: value,
+        })
+      );
+    for (const value of [undefined, 1, 'true'])
+      expectInvalidResponse(() =>
+        normalizeLocalNodeResetResponse({
+          ...VALID_RESET_RESPONSE,
+          local_data_cleared: value,
+        })
+      );
+  });
+});
+
+it('rejects Cloud data from a BranchLocal-only endpoint', () => {
+  expectInvalidResponse(() =>
+    normalizeLocalNodeStatus({
+      ...VALID_ENROLLED_STATUS,
+      runtime_mode: 'Cloud',
+    })
+  );
+});
+it('rejects invalid or offset-free timestamps and preserves the valid int32 limit', () => {
+  for (const value of [
+    '2026-02-30T20:00:00Z',
+    'not-a-date',
+    '2026-12-10T12:00:00',
+  ]) {
+    expectInvalidResponse(() =>
+      normalizeLocalNodeStatus({
+        ...VALID_ENROLLED_STATUS,
+        last_bootstrap_at: value,
+      })
+    );
+    expectInvalidResponse(() =>
+      normalizeActivateLocalNodeResponse({
+        ...VALID_ACTIVATE_RESPONSE,
+        synced_at: value,
+      })
+    );
+    expectInvalidResponse(() =>
+      normalizeActivateLocalNodeResponse({
+        ...VALID_ACTIVATE_RESPONSE,
+        credential_expires_at: value,
+      })
+    );
+  }
+  expect(
+    normalizeLocalNodeResetResponse({
+      ...VALID_RESET_RESPONSE,
+      synced_operations_count: 2147483647,
+    }).synced_operations_count
+  ).toBe(2147483647);
 });

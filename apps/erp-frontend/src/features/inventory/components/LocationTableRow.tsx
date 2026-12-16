@@ -44,21 +44,28 @@ export function LocationTableRow({
         </Badge>
       </TableCell>
       <TableCell>
-        <Badge variant={location.is_active ? 'success' : 'neutral'} dot>
-          {location.is_active ? 'Active' : 'Inactive'}
-        </Badge>
-      </TableCell>
-      {canWrite ? (
-        <TableCell>
-          <div className="flex items-center justify-end gap-3">
+        <div className="flex items-center gap-3">
+          <Badge variant={location.is_active ? 'success' : 'neutral'} dot>
+            {location.is_active ? 'Active' : 'Inactive'}
+          </Badge>
+          {canWrite && (
             <Toggle
+              hideLabel
+              size="sm"
               label={`Toggle ${location.location_code} active`}
               checked={location.is_active}
               onChange={(checked) => onToggleActive(location, checked)}
               disabled={isToggling}
             />
+          )}
+        </div>
+      </TableCell>
+      {canWrite ? (
+        <TableCell>
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
             <Button
-              variant="secondary"
+              variant="ghost"
+              size="xs"
               leadingIcon={
                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
               }

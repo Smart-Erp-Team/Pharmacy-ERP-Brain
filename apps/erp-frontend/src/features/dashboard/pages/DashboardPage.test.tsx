@@ -1,9 +1,10 @@
 /** @vitest-environment jsdom */
+import { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import {
   afterAll,
   afterEach,
@@ -166,6 +167,13 @@ describe('DashboardPage', () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
 
+    setMockDashboardOverviewOverride({
+      active_products_count: 91,
+      low_stock_count: 8,
+      out_of_stock_count: 3,
+      near_expiry_batches_count: 6,
+      expired_batches_count: 2,
+    });
     renderDashboard();
 
     await screen.findByText('EGP 6,665.00');
@@ -198,7 +206,8 @@ describe('DashboardPage', () => {
       name: /Open Draft Orders/i,
     });
     expect(draftOrdersLink.getAttribute('href')).toBe(PATHS.SALES_ORDERS);
-    expect(within(draftOrdersLink).getByText('3')).toBeDefined();
+    // One seeded draft per branch in the sales dataset.
+    expect(within(draftOrdersLink).getByText('2')).toBeDefined();
 
     const pendingRefundsLink = screen.getByRole('link', {
       name: /Pending Refunds/i,
@@ -265,7 +274,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('BranchLocal')).toBeDefined();
     expect(screen.getByText('Queued')).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Sync Now' }));
+    await user.click(await screen.findByRole('button', { name: 'Sync Now' }));
 
     expect(syncCalls).toBe(1);
     expect(
@@ -458,4 +467,50 @@ describe('DashboardPage', () => {
       screen.queryByRole('status', { name: 'Loading workspace overview' })
     ).toBeNull();
   });
+});
+
+it('refuses to offer sync for a terminal belonging to another organization', async () => {
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  setMockLocalNodeState({
+    organization_id: '22222222-1111-4111-8111-111111111101',
+  });
+  await loginAs(ADMIN_MOCK_USER.username, 'branchLocal');
+  renderDashboard();
+  await screen.findByText(
+    'Queued local operations waiting to sync (read-only).'
+  );
+  expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+});
+it('warns when sync did not run even if the HTTP result was 200', async () => {
+  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+  setMockLocalNodeState({ pending_outbox_count: 2 });
+  await loginAs(ADMIN_MOCK_USER.username, 'branchLocal');
+  server.use(
+    http.post('*/api/v1/local-node/sync-now', () =>
+      HttpResponse.json({
+        executed: false,
+        synced_operations_count: 0,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 2,
+      })
+    )
+  );
+  renderDashboard();
+  await userEvent
+    .setup()
+    .click(await screen.findByRole('button', { name: 'Sync Now' }));
+  await screen.findByText('Sync did not run. 2 pending.');
+  expect(screen.getByText('Queued')).toBeDefined();
+});
+
+it('groups money, respects the sign, and keeps unit-price precision independent of totals', () => {
+  expect(formatCurrencyAmount(16154.06, 'EGP')).toBe('EGP 16,154.06');
+  expect(formatCurrencyAmount(-16154.06, 'EGP')).toBe('-EGP 16,154.06');
+  expect(formatCurrencyAmount(-0, 'EGP')).toBe('EGP 0.00');
+  expect(formatCurrencyAmount(1.2575, 'EGP')).toBe('EGP 1.26');
+  expect(formatCurrencyAmount(1.2575, 'EGP', 'unit')).toBe('EGP 1.2575');
+  expect(formatCurrencyAmount(null, 'EGP')).toBe('Unavailable');
 });

@@ -1,3 +1,7 @@
+import {
+  formatApiErrorText,
+  formatApiErrorMessage,
+} from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
 import type { EmployeeFormValues } from './employeeSchema';
@@ -66,7 +70,10 @@ export function applyEmployeeFormApiError(
   for (const detail of error.details) {
     const fieldPath = resolveEmployeeFieldPath(detail.field);
     if (fieldPath) {
-      setError(fieldPath, { type: 'server', message: detail.issue });
+      setError(fieldPath, {
+        type: 'server',
+        message: formatApiErrorText(detail.issue),
+      });
       mappedFieldError = true;
     }
   }
@@ -82,8 +89,10 @@ export function applyEmployeeFormApiError(
   }
 
   if (!mappedFieldError || isConflict || isMalformed || !isValidation) {
-    const traceSuffix = error.trace_id ? ` (Trace: ${error.trace_id})` : '';
-    return `${error.message}${traceSuffix}`;
+    return formatApiErrorMessage(
+      error,
+      'The request failed. Please try again.'
+    );
   }
 
   return null;

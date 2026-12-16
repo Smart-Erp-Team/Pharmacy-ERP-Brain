@@ -2,7 +2,7 @@
  * Pharmacy ERP — Canonical Capabilities API & TanStack Query Hook
  *
  * Fetches `GET /api/v1/canonical/capabilities` to determine the active backend
- * ERP stage (1 vs 2), runtime mode (`Cloud` vs `BranchLocal`), and supported
+ * ERP stage (1, 2 or 3), runtime mode (`Cloud` vs `BranchLocal`), and supported
  * canonical reads/writes.
  *
  * Server state stays exclusively in TanStack Query (never copied into Zustand).

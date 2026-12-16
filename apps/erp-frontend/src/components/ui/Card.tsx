@@ -37,7 +37,7 @@ export function CardHeader({
 }: CardHeaderProps) {
   return (
     <header
-      className={`border-border flex items-start justify-between gap-4 border-b px-4 py-3 ${className}`.trim()}
+      className={`border-border flex items-center justify-between gap-4 border-b px-5 py-3.5 ${className}`.trim()}
     >
       <div className="flex flex-col gap-1">
         <h2 className="text-card-title text-text">{title}</h2>

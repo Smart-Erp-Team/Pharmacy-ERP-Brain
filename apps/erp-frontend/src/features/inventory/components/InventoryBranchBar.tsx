@@ -11,6 +11,7 @@ export interface InventoryBranchBarProps {
   branchOptions: readonly InventoryBranchOption[];
   isLoading: boolean;
   error: string | null;
+  supportRef?: string;
   onSelectBranch: (branchId: string) => void;
   onRetry: () => void;
 }
@@ -20,6 +21,7 @@ export function InventoryBranchBar({
   branchOptions,
   isLoading,
   error,
+  supportRef,
   onSelectBranch,
   onRetry,
 }: InventoryBranchBarProps) {
@@ -63,6 +65,7 @@ export function InventoryBranchBar({
           <Alert
             variant="danger"
             title="Could not load branches"
+            supportRef={supportRef}
             className="flex-1"
           >
             {error}

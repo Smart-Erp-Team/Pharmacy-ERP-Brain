@@ -92,12 +92,26 @@ describe('ActivateBranchPage', () => {
       screen.getByText('MED-DT · MedCare - Downtown Flagship')
     ).toBeDefined();
     expect(screen.getByText('http://localhost:5001')).toBeDefined();
-    expect(screen.getByText('13')).toBeDefined();
+    for (const [name, count] of Object.entries({
+      Employees: 13,
+      Locations: 5,
+      'Inventory batches': 42,
+      'Stock balances': 48,
+      'Sales orders': 20,
+      'Sales invoices': 13,
+      Payments: 13,
+      Returns: 5,
+      Refunds: 4,
+      'Inventory transactions': 56,
+    }))
+      expect(screen.getByText(name).nextElementSibling?.textContent).toBe(
+        String(count)
+      );
     expect(screen.getByText('12')).toBeDefined();
     expect(screen.getByText('25')).toBeDefined();
     expect(screen.getByText('91')).toBeDefined();
     expect(screen.getByText('210')).toBeDefined();
-    expect(screen.getByText('5')).toBeDefined();
+
     expect(screen.getByText('40')).toBeDefined();
 
     const signInLink = screen.getByRole('link', {
@@ -193,8 +207,7 @@ describe('ActivateBranchPage', () => {
     expect(retryAttempted).toBe(true);
   });
 
-  it('shows bound branch summary when already enrolled and resets back to unenrolled form in dev mode', async () => {
-    const user = userEvent.setup();
+  it('shows bound branch summary when already enrolled without public reset controls', async () => {
     setMockLocalNodeState({
       is_enrolled: true,
       branch_code: 'MED-DT',
@@ -218,15 +231,8 @@ describe('ActivateBranchPage', () => {
         .getAttribute('href')
     ).toBe('/login');
 
-    const resetButton = screen.getByRole('button', {
-      name: 'Reset Local Node',
-    });
-    await user.click(resetButton);
-
-    expect(await screen.findByLabelText('Enrollment token')).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: 'Activate & Start Sync' })
-    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: /reset|unlink/i })).toBeNull();
+    expect(screen.getByText('Local Node & Sync Settings')).toBeDefined();
   });
 
   it('shows informational notice in Cloud mode, switches to BranchLocal, and navigates to login when switching back to Cloud Hub', async () => {
@@ -312,4 +318,49 @@ describe('ActivateBranchPage', () => {
     }
     expect(urlInput.value).toBe('http://localhost:5001');
   });
+});
+
+it('prevents switching runtime and duplicate submissions during full-history activation', async () => {
+  const user = userEvent.setup();
+  setMockLocalNodeState({ is_enrolled: false });
+  let release = () => {};
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let calls = 0;
+  server.use(
+    http.post('*/api/v1/local-node/activate', async () => {
+      calls++;
+      await pending;
+      return HttpResponse.json(
+        {
+          error: {
+            code: 'CONFLICT',
+            message: 'Retry activation',
+            details: [],
+            trace_id: 'test',
+          },
+        },
+        { status: 409 }
+      );
+    })
+  );
+  renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+  await user.type(
+    await screen.findByLabelText('Enrollment token'),
+    'msw-activation'
+  );
+  await user.dblClick(
+    screen.getByRole('button', { name: 'Activate & Start Sync' })
+  );
+  try {
+    const cloud = screen.getByRole('button', { name: 'Cloud Hub' });
+    expect(cloud.hasAttribute('disabled')).toBe(true);
+    await user.click(cloud);
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+    expect(calls).toBe(1);
+  } finally {
+    release();
+  }
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeDefined();
 });

@@ -1,3 +1,4 @@
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { Trash2 } from 'lucide-react';
 import {
   Controller,
@@ -119,6 +120,11 @@ export function AdjustmentLineRow({
                 label={item.label}
                 name={field.name}
                 type={item.type}
+                max={
+                  item.name.endsWith('.manufactured_on')
+                    ? getTodayLocalIsoDate()
+                    : undefined
+                }
                 inputMode={item.inputMode}
                 maxLength={item.maxLength}
                 placeholder={item.placeholder}

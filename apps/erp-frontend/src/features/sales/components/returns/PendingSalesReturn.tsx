@@ -1,3 +1,4 @@
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import type { PosPendingAttemptRecord } from '../../../../lib/api/posSessionStorage';
@@ -12,7 +13,7 @@ import { formatQuantityValue } from './returnDisplay';
 interface PendingSalesReturnProps {
   attempt: PosPendingAttemptRecord;
   invoice: NormalizedSalesInvoice;
-  error: string | null;
+  error: ErrorFeedback | null;
   busy: boolean;
   onRetry: (payload: CreateSalesReturnRequest, key: string) => Promise<void>;
 }
@@ -43,7 +44,11 @@ export function PendingSalesReturn({
 }: PendingSalesReturnProps) {
   const payload = parsePendingReturn(attempt.signature, invoice.invoice_id);
   return (
-    <Alert variant="warning" title="Pending sales return">
+    <Alert
+      supportRef={error?.supportRef}
+      variant="warning"
+      title="Pending sales return"
+    >
       <div className="flex flex-col items-start gap-2">
         <p>
           The previous return for invoice {invoice.invoice_no} may already have
@@ -79,7 +84,7 @@ export function PendingSalesReturn({
             this invoice before contacting support.
           </p>
         )}
-        {error && <p>{error}</p>}
+        {error && <p>{error.message}</p>}
       </div>
     </Alert>
   );

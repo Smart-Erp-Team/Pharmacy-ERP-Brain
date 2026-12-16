@@ -600,7 +600,7 @@ describe('userErrorMapper', () => {
     });
   });
 
-  it('handles 409 CONFLICT, 403 FORBIDDEN, and 400 MALFORMED_REQUEST with banner and trace_id', () => {
+  it('handles 409 CONFLICT, 403 FORBIDDEN, and 400 MALFORMED_REQUEST with banner without a trace', () => {
     const setError = vi.fn();
 
     const conflictErr = new ApiClientError(
@@ -613,7 +613,7 @@ describe('userErrorMapper', () => {
       409
     );
     expect(applyCreateUserFormApiError(conflictErr, setError)).toBe(
-      'Username "admin@medcare.test" is already taken. (Trace: trace-409)'
+      'Username "admin@medcare.test" is already taken.'
     );
     expect(setError).toHaveBeenCalledWith('username', {
       type: 'server',
@@ -630,7 +630,7 @@ describe('userErrorMapper', () => {
       403
     );
     expect(applyEditUserFormApiError(forbiddenErr, setError)).toBe(
-      'Cannot modify your own administrative role. (Trace: trace-403)'
+      'Cannot modify your own administrative role.'
     );
     expect(setError).toHaveBeenCalledWith('role', {
       type: 'server',
@@ -652,7 +652,7 @@ describe('userErrorMapper', () => {
       400
     );
     expect(applyCreateUserFormApiError(malformedErr, setError)).toBe(
-      'Missing Idempotency-Key header. (Trace: trace-400)'
+      'Missing Idempotency-Key header.'
     );
   });
 
@@ -1248,4 +1248,17 @@ describe('usersApi, usersKeys, useUsers, and userHandlers integration', () => {
     expect(revokeKeys[0]).toBe(revokeKeys[1]);
     expect(revokeKeys[2]).not.toBe(revokeKeys[1]);
   });
+});
+
+it('keeps the server message when a user field also matched', () => {
+  const error = new ApiClientError(
+    {
+      code: 'INTERNAL_SERVER_ERROR',
+      message: 'Service offline.',
+      trace_id: 'user-503',
+      details: [{ field: 'username', issue: 'Try later.' }],
+    },
+    503
+  );
+  expect(applyCreateUserFormApiError(error, vi.fn())).toBe('Service offline.');
 });

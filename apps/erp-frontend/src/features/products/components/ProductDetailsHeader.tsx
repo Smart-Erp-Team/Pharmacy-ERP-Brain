@@ -1,3 +1,4 @@
+import { CopyButton } from '../../../components/ui/CopyButton';
 import { Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -19,11 +20,12 @@ export function ProductDetailsHeader({
 }: ProductDetailsHeaderProps) {
   return (
     <PageHeading
-      eyebrow="Catalog · Product Details"
+      eyebrow="Catalog & Inventory · Product Details"
       title={product.name}
       status={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="font-mono">{product.sku}</Badge>
+          <Badge className="font-mono select-text">{product.sku}</Badge>
+          <CopyButton label="SKU" value={product.sku} />
           <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
             {product.is_active ? 'Active' : 'Inactive'}
           </Badge>

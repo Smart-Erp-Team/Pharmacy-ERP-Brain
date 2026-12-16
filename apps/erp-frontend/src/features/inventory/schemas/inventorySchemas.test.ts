@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { useForm, type UseFormSetError } from 'react-hook-form';
@@ -281,6 +282,24 @@ describe('inventoryAdjustmentFormSchema and toCreateInventoryAdjustmentPayload',
     unit_cost_entered: ' 100.80 ',
   };
 
+  it('allows today and future expiry but rejects a future manufacturing date', () => {
+    const parse = (manufactured_on: string) =>
+      inventoryAdjustmentFormSchema.safeParse({
+        ...DEFAULT_ADJUSTMENT_FORM_VALUES,
+        transaction_type: 'OPENING_BALANCE',
+        reason_code: 'INITIAL_COUNT',
+        lines: [{ ...sampleLine, manufactured_on, expires_on: '2099-12-31' }],
+      });
+    expect(parse(getTodayLocalIsoDate()).success).toBe(true);
+    const invalid = parse('2099-01-01');
+    expect(invalid.success).toBe(false);
+    if (!invalid.success)
+      expect(invalid.error.issues[0]?.path).toEqual([
+        'lines',
+        0,
+        'manufactured_on',
+      ]);
+  });
   it('exposes the exact 4 Stage 1 adjustment transaction types', () => {
     expect(ADJUSTMENTS_TXN_TYPES).toEqual([
       'OPENING_BALANCE',
@@ -682,7 +701,7 @@ describe('inventoryErrorMapper', () => {
       409
     );
     expect(applyCreateLocationFormApiError(err409, createSetError)).toBe(
-      'Location code already exists in branch. (Trace: tr-loc-409)'
+      'Location code already exists in branch.'
     );
 
     const err403Branch = new ApiClientError(
@@ -695,7 +714,7 @@ describe('inventoryErrorMapper', () => {
       403
     );
     expect(applyCreateLocationFormApiError(err403Branch, createSetError)).toBe(
-      'Branch access denied. (Trace: tr-loc-403)'
+      'Branch access denied.'
     );
 
     const err400 = new ApiClientError(
@@ -713,7 +732,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyCreateLocationFormApiError(err400, createSetError)).toBe(
-      'Missing Idempotency-Key header. (Trace: tr-loc-400)'
+      'Missing Idempotency-Key header.'
     );
 
     const editSetError = vi.fn<UseFormSetError<EditLocationFormValues>>();
@@ -758,7 +777,7 @@ describe('inventoryErrorMapper', () => {
         editSetError,
         'edit'
       )
-    ).toBe('Cannot change location_type (Trace: tr-edit-unmapped)');
+    ).toBe('Cannot change location_type');
 
     expect(
       applyLocationFormApiError(new Error('network'), createSetError)
@@ -853,7 +872,7 @@ describe('inventoryErrorMapper', () => {
     );
 
     expect(applyAdjustmentFormApiError(errOutOfStock, outOfStockSetError)).toBe(
-      'Insufficient stock on shelf. (Trace: tr-oos-409)'
+      'Insufficient stock on shelf.'
     );
     expect(outOfStockSetError).toHaveBeenCalledWith('lines.0.entered_qty', {
       type: 'server',
@@ -877,7 +896,7 @@ describe('inventoryErrorMapper', () => {
       422
     );
     expect(applyAdjustmentFormApiError(errExpiry, expirySetError)).toBe(
-      'Cannot receive expired batch into sellable location. (Trace: tr-exp-422)'
+      'Cannot receive expired batch into sellable location.'
     );
     expect(expirySetError).toHaveBeenCalledWith('lines.0.expires_on', {
       type: 'server',
@@ -894,7 +913,7 @@ describe('inventoryErrorMapper', () => {
       403
     );
     expect(applyAdjustmentFormApiError(errForbidden, setError)).toBe(
-      'Cashiers cannot post inventory adjustments. (Trace: tr-adj-403)'
+      'Cashiers cannot post inventory adjustments.'
     );
 
     const errMalformed = new ApiClientError(
@@ -907,7 +926,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyAdjustmentFormApiError(errMalformed, setError)).toBe(
-      'Invalid JSON request payload. (Trace: tr-adj-400)'
+      'Invalid JSON request payload.'
     );
 
     const unmappedErr = new ApiClientError(
@@ -920,7 +939,7 @@ describe('inventoryErrorMapper', () => {
       422
     );
     expect(applyAdjustmentFormApiError(unmappedErr, setError)).toBe(
-      'Branch check failed. (Trace: tr-branch-422)'
+      'Branch check failed.'
     );
 
     expect(applyAdjustmentFormApiError(new Error('boom'), setError)).toBe(

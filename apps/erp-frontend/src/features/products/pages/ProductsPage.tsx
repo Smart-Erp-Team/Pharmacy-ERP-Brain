@@ -1,3 +1,5 @@
+import { Alert } from '../../../components/ui/Alert';
+import { Button } from '../../../components/ui/Button';
 import { CategoryFormModal } from '../components/CategoryFormModal';
 import { CreateProductModal } from '../components/CreateProductModal';
 import { EditProductModal } from '../components/EditProductModal';
@@ -11,6 +13,19 @@ import { useProductsPageState } from '../hooks/useProductsPageState';
  */
 export function ProductsPage() {
   const state = useProductsPageState();
+  if (state.selectedProductId === '') {
+    return (
+      <Alert variant="warning" title="Invalid product ID">
+        Open a product using its full UUID.{' '}
+        <Button
+          variant="secondary"
+          onClick={() => state.setSelectedProductId(null)}
+        >
+          Back to products
+        </Button>
+      </Alert>
+    );
+  }
   const selectedProduct = state.selectedProductId
     ? (state.products.find(
         (item) => item.product_id === state.selectedProductId
@@ -21,6 +36,7 @@ export function ProductsPage() {
     <>
       {state.selectedProductId ? (
         <ProductDetailsView
+          key={state.selectedProductId}
           productId={state.selectedProductId}
           initialProduct={selectedProduct}
           categories={state.categories}

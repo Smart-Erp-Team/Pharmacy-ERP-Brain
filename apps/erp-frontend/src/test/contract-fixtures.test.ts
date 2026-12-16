@@ -132,6 +132,8 @@ describe('Stage 1 Contract Fixtures Type & Runtime Conformance', () => {
       'sales:write',
       'return:read',
       'return:write',
+      'purchasing:read',
+      'purchasing:write',
     ]);
     expect(tokenPair.user.runtime_mode).toBe('Cloud');
     expect(tokenPair.key_id).toBe('7f3b9a12c4e84d5fa6b1c2d3e4f50617');
@@ -148,6 +150,9 @@ describe('Stage 1 Contract Fixtures Type & Runtime Conformance', () => {
     expect(ctx.branch_scope).toBe('ALL');
     expect(ctx.runtime_mode).toBe('Cloud');
     expect(ctx.scopes).toContain('user:admin');
+    expect(ctx.scopes).toContain('purchasing:read');
+    expect(ctx.scopes).toContain('purchasing:write');
+    expect(ctx.scopes).toContain('purchasing:admin');
   });
 });
 

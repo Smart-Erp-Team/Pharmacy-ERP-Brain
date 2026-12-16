@@ -1,11 +1,11 @@
 ---
 name: stage-final-audit
-description: Perform an end-of-stage Security, Performance/Concurrency, and Architecture/Contracts audit for a developer's Stage 2 or Stage 3 work using parallel read-only specialist auditors, fix any defects, verify 100% passing tests via verify-task.ps1, generate a per-developer delivery report, and deliver an Arabic debrief.
+description: Perform an end-of-stage Security, Performance/Concurrency, and Architecture/Contracts audit for a developer's work in any backend stage (Stage 2, Stage 3, Stage 4+) using parallel read-only specialist auditors, fix any defects, verify 100% passing tests via verify-task.ps1, generate a per-developer delivery report, and deliver an Arabic debrief.
 ---
 
 # `/stage-final-audit` — End-of-Stage Multi-Pillar Audit & Delivery Report
 
-Use this skill for each developer's **final audit & delivery report task** (`*-FINAL`) at the end of Stage 2 (Sales) or Stage 3 (Purchasing).
+Use this skill for each developer's **final audit & delivery report task** (`*-FINAL`) at the end of any active backend stage (e.g., `stage2`, `stage3`, `stage4`, `stage5`...).
 
 Always enforce `.agent/rules/00-backend-guardrails.md`, `.agent/rules/audit-guidelines.md`, and `.agent/skills/pharmacy-stage1-baseline/SKILL.md`.
 
@@ -13,9 +13,9 @@ Always enforce `.agent/rules/00-backend-guardrails.md`, `.agent/rules/audit-guid
 
 ## Step 1 — Inventory Developer Scope & Stage Commits
 
-1. Identify the developer slug (`ahmed-hassan`, `el-hosseiny`, `yassin`, `ahmed-salah`, or specified slug) and active stage (`stage2` or `stage3`).
+1. Identify the developer slug (`ahmed-hassan`, `el-hosseiny`, `yassin`, `ahmed-salah`, or specified slug) and active stage (`<stage>`, e.g., `stage2`, `stage3`, `stage4`, resolved from branch name, task file path, or caller prompt), plus `<stage-base-branch>` (default `<stage>-dev`).
 2. Inspect all commits and files owned by that developer during the stage (scoped strictly to `apps/erp-backend/` via `-- .`):
-   - `git log --stat stage2-dev..HEAD -- .` (or stage commit range)
+   - `git log --stat <stage-base-branch>..HEAD -- .` (or stage commit range)
    - `git status --short -- .` and `git diff -- .`
    - Complete file inventory across `Domain`, `Application`, `Infrastructure` (configurations, repositories, triggers, security, migrations), `Api` (controllers, middleware, filters, auth), `contracts/`, `UnitTests`, and `IntegrationTests`.
 
@@ -35,7 +35,7 @@ Each subagent returns a structured list of findings: `(ID, Pillar, Severity P0/P
 ## Step 3 — Fix Defects & Verify Full Solution
 
 1. Consolidate all findings from the 3 auditors.
-2. Fix **every confirmed P0 and P1 defect** cleanly and minimally within the developer's owned scope (preserving Stage 1 baseline and teammates' contracts).
+2. Fix **every confirmed P0 and P1 defect** cleanly and minimally within the developer's owned scope (preserving prior-stage baselines and teammates' contracts).
 3. Add targeted Unit and/or Integration regression tests proving each fix.
 4. Run the deterministic full verification harness from `apps/erp-backend/`:
    ```powershell
@@ -48,8 +48,7 @@ Each subagent returns a structured list of findings: `(ID, Pillar, Severity P0/P
 ## Step 4 — Generate Per-Developer Stage Delivery Report
 
 Create a clean Markdown delivery report inside `apps/erp-backend/`:
-- **Stage 2 path:** `apps/erp-backend/docs/stage2-reports/<developer-name>-stage2-report.md`
-- **Stage 3 path:** `apps/erp-backend/docs/stage3-reports/<developer-name>-stage3-report.md`
+- **Target path:** `apps/erp-backend/docs/<stage>-reports/<developer-name>-<stage>-report.md` (e.g., `docs/stage3-reports/<developer-name>-stage3-report.md`).
 
 Include these exact sections:
 1. **Header Metadata Table:** Developer name, stage, date, branch/commits audited, build verdict (`0 Errors, 0 Warnings`), and automated test counts (`UnitTests` + `IntegrationTests`, `0 Failed, 0 Skipped`).
@@ -72,7 +71,7 @@ Include these exact sections:
 ## Step 5 — Mandatory Arabic Debrief in Chat
 
 Conclude with a clear summary in **Arabic** (keeping technical identifiers, routes, and file paths in English):
-1. Clickable link to the generated delivery report (`docs/stage2-reports/<developer-name>-stage2-report.md`).
+1. Clickable link to the generated delivery report (`docs/<stage>-reports/<developer-name>-<stage>-report.md`).
 2. Key Security, Performance, and Architecture findings identified and fixed.
 3. Final build, test, migration-sync, and boot-check verification proof (`0 Errors, 0 Warnings`, exact pass counts).
-4. Overall merge-readiness verdict for `stage2-dev` (or final `main` integration gate).
+4. Overall merge-readiness verdict for `<stage-base-branch>` (or final `main` integration gate).

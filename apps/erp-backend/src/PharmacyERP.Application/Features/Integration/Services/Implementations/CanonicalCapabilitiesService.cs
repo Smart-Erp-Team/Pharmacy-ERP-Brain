@@ -14,13 +14,13 @@ public class CanonicalCapabilitiesService : ICanonicalCapabilitiesService
         var isCloud = _runtimeModeProvider.CurrentMode == ErpRuntimeMode.Cloud;
 
         return new CanonicalCapabilitiesDto(
-            Stage: 2,
+            Stage: 3,
             RuntimeMode: _runtimeModeProvider.CurrentMode.ToString(),
             SupportedReads: isCloud
-                ? new[] { "products", "inventory", "sales", "orders", "returns" }
+                ? new[] { "products", "inventory", "sales", "orders", "returns", "suppliers", "purchase-orders" }
                 : Array.Empty<string>(),
             SupportedWrites: isCloud
-                ? new[] { "configuration.products", "configuration.reorder-rules" }
+                ? new[] { "configuration.products", "configuration.reorder-rules", "purchase-orders.drafts" }
                 : Array.Empty<string>()
         );
     }

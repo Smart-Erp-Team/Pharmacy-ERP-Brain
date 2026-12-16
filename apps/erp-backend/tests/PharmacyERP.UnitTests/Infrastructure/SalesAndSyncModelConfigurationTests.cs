@@ -161,7 +161,7 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SyncOutbox), 13)]
     [InlineData(typeof(SyncInbox), 10)]
     [InlineData(typeof(SyncBranchCursor), 5)]
-    [InlineData(typeof(InventoryTxn), 17)]
+    [InlineData(typeof(InventoryTxn), 18)]
     [InlineData(typeof(InventoryTxnLine), 16)]
     [InlineData(typeof(BranchEnrollment), 9)]
     public void Entity_HasExactExpectedPropertyCountAndZeroShadowProperties(Type type, int expectedCount)
@@ -572,8 +572,8 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SyncOutbox), 1)]
     [InlineData(typeof(SyncInbox), 1)]
     [InlineData(typeof(SyncBranchCursor), 1)]
-    [InlineData(typeof(InventoryTxn), 5)]
-    [InlineData(typeof(InventoryTxnLine), 6)]
+    [InlineData(typeof(InventoryTxn), 7)]
+    [InlineData(typeof(InventoryTxnLine), 8)]
     public void Entity_HasExactForeignKeyCountAndAllRestrict(Type type, int expectedCount)
     {
         var entity = Entity(BuildDesignTimeModel(), type);
@@ -832,10 +832,10 @@ public class SalesAndSyncModelConfigurationTests
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void TableRlsStatusCheckSql_IncludesSalesSchema()
+    public void TableRlsStatusCheckSql_IncludesSalesAndPurchasingSchemas()
     {
         Assert.Contains(
-            "n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales')",
+            "n.nspname IN ('identity', 'catalog', 'inventory', 'integration', 'sales', 'purchasing')",
             DatabaseRoleSecuritySql.TableRlsStatusCheckSql,
             StringComparison.Ordinal);
     }

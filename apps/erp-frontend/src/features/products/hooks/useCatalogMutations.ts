@@ -22,6 +22,11 @@ import {
   patchProductUom,
   upsertReorderRule,
 } from '../api/catalogApi';
+import { invalidateDashboardOverviewQueries } from '../../../lib/dashboardCache';
+import {
+  INVENTORY_BALANCES_KEY,
+  INVENTORY_SUMMARY_KEY,
+} from '../../../lib/inventoryCache';
 import { productsKeys } from './productsKeys';
 
 export interface CreateCategoryVariables {
@@ -108,7 +113,10 @@ export function useCreateProductMutation() {
       }),
     onSuccess: async () => {
       attemptRef.current = null;
-      await queryClient.invalidateQueries({ queryKey: productsKeys.lists() });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
     },
   });
 }
@@ -139,7 +147,26 @@ export function usePatchProductMutation() {
     onSuccess: async (_product, variables) => {
       attemptRef.current = null;
       const productId = variables.productId.trim();
+      const { payload } = variables;
+      const affectsStock = [
+        'name',
+        'sku',
+        'generic_name',
+        'barcode',
+        'brand_name',
+        'base_uom_code',
+        'expiry_alert_days',
+      ].some((field) => field in payload);
       await Promise.all([
+        payload.base_uom_code !== undefined &&
+          queryClient.invalidateQueries({
+            queryKey: [...INVENTORY_SUMMARY_KEY, { product_id: productId }],
+          }),
+        affectsStock &&
+          queryClient.invalidateQueries({ queryKey: INVENTORY_BALANCES_KEY }),
+        (payload.expiry_alert_days !== undefined ||
+          payload.is_active !== undefined) &&
+          invalidateDashboardOverviewQueries(queryClient),
         queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
         queryClient.invalidateQueries({
           queryKey: productsKeys.detail(productId),
@@ -269,12 +296,16 @@ export function useUpsertReorderRuleMutation() {
       }),
     onSuccess: async (_rule, variables) => {
       attemptRef.current = null;
-      await queryClient.invalidateQueries({
-        queryKey: productsKeys.reorderRule(
-          variables.branchId.trim(),
-          variables.productId.trim()
-        ),
-      });
+      await Promise.all([
+        invalidateDashboardOverviewQueries(queryClient),
+        queryClient.invalidateQueries({ queryKey: INVENTORY_BALANCES_KEY }),
+        queryClient.invalidateQueries({
+          queryKey: productsKeys.reorderRule(
+            variables.branchId.trim(),
+            variables.productId.trim()
+          ),
+        }),
+      ]);
     },
   });
 }

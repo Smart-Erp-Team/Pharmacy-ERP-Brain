@@ -109,7 +109,6 @@ export function OrderCheckoutSection({
 
       {isCheckoutModalOpen ? (
         <CashCheckoutModal
-          open
           order={order}
           repricing={repricing}
           buildInvoiceDetailPath={buildInvoiceDetailPath}

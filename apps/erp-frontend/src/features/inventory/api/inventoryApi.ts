@@ -124,9 +124,15 @@ export async function listInventoryLocations(
     params: queryParams,
   });
 
-  return parsePagedResult<InventoryLocation>(data, endpoint, (item) =>
-    normalizeInventoryLocation(item, endpoint)
-  );
+  return parsePagedResult<InventoryLocation>(data, endpoint, (item) => {
+    const row = normalizeInventoryLocation(item, endpoint);
+    if (row.branch_id !== branchId)
+      throw new ContractValidationError(
+        'Inventory row does not match the requested scope.',
+        endpoint
+      );
+    return row;
+  });
 }
 
 export async function createInventoryLocation(
@@ -227,9 +233,20 @@ export async function listInventoryBalances(
     params: queryParams,
   });
 
-  return parsePagedResult<StockBalance>(data, endpoint, (item) =>
-    normalizeStockBalance(item, endpoint)
-  );
+  return parsePagedResult<StockBalance>(data, endpoint, (item) => {
+    const row = normalizeStockBalance(item, endpoint);
+    if (
+      row.branch_id !== branchId ||
+      (productId && row.product_id !== productId) ||
+      (locationId && row.location_id !== locationId) ||
+      (batchId && row.batch_id !== batchId)
+    )
+      throw new ContractValidationError(
+        'Inventory row does not match the requested scope.',
+        endpoint
+      );
+    return row;
+  });
 }
 
 export async function getInventorySummary(
@@ -247,12 +264,29 @@ export async function getInventorySummary(
     params: queryParams,
   });
 
-  return normalizeContractResponse(
+  const summary = normalizeContractResponse(
     normalizeInventorySummary,
     data,
     endpoint,
     status
   );
+  const matches = (row: Pick<StockBalance, 'branch_id' | 'product_id'>) =>
+    row.branch_id === queryParams.branch_id &&
+    row.product_id === queryParams.product_id;
+  if (
+    !matches(summary) ||
+    summary.locations_and_lots.some(
+      (row) => !matches(row) || row.organization_id !== summary.organization_id
+    )
+  )
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        'Inventory summary does not match the requested branch and product.',
+        endpoint
+      ),
+      status
+    );
+  return summary;
 }
 
 export async function listInventoryTransactions(

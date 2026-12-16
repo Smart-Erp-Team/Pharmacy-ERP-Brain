@@ -1,8 +1,13 @@
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from 'react-toastify';
+import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -26,7 +31,7 @@ export interface ResetPasswordModalProps {
 export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
   const formId = useId();
   const resetMutation = useResetUserPasswordMutation();
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<PasswordResetFormValues>({
     resolver: zodResolver(passwordResetSchema),
     mode: 'onTouched',
@@ -60,14 +65,14 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
     } catch (error) {
       const formError = applyPasswordResetFormApiError(error, form.setError);
       if (formError) {
-        setSubmitError(formError);
-        toast.error(formError);
+        setSubmitError(errorFeedback(error, formError));
       }
     }
   });
 
   return (
     <Modal
+      size="sm"
       open
       onClose={handleClose}
       eyebrow="Security action"
@@ -99,11 +104,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError ? (
-          <Alert variant="danger" title="Could not reset password">
-            {submitError}
-          </Alert>
-        ) : null}
+        <ErrorAlert title="Could not reset password" error={submitError} />
 
         <Alert variant="info">
           Set a new password (at least {MIN_PASSWORD_LENGTH} characters) for{' '}

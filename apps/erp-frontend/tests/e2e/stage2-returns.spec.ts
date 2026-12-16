@@ -1,5 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { test } from './helpers/checkoutMock.ts';
+import { submitLoginForm, trackUncaughtErrors } from './helpers/session.ts';
+import { expect } from '@playwright/test';
 import {
+  STAGE2_USERS,
+  trackCompleteIdempotencyKeys,
   AUGMENTIN_BOX_UOM_ID,
   SEEDED_INVOICE_DT_PAID_NO,
   loginStage2User,
@@ -69,8 +73,11 @@ test.describe('Stage 2 Sales Returns (Pharmacist on BranchLocal)', () => {
 
   test('Pharmacist posts QUARANTINE return without refund, then settles deferred cash refund', async ({
     page,
+    checkoutMock,
   }) => {
-    const errors = await loginStage2User(page, 'Pharmacist', BRANCH_LOCAL_S2);
+    const errors = trackUncaughtErrors(page);
+    await page.goto(checkoutMock.origin + '/login');
+    await submitLoginForm(page, { username: STAGE2_USERS.Pharmacist });
 
     await page.getByRole('link', { name: 'Sales Invoices' }).click();
     await page
@@ -107,21 +114,35 @@ test.describe('Stage 2 Sales Returns (Pharmacist on BranchLocal)', () => {
     await expect(page.getByRole('row', { name: /SCRAP_OUT/ })).toHaveCount(0);
     await expect(page.getByText('No cash refund issued')).toBeVisible();
     await expect(page.getByText('NOT_REFUNDED').first()).toBeVisible();
-
-    await page
+    const open = page
       .getByRole('button', { name: 'Settle Cash Refund' })
-      .first()
-      .click();
+      .first();
+    await open.click();
     const settleDlg = page.getByRole('dialog', { name: 'Settle Cash Refund' });
-    await settleDlg
-      .getByLabel('Settlement note (optional)')
-      .fill('Settled at counter');
-    await settleDlg
-      .getByRole('button', { name: 'Confirm Cash Refund' })
-      .click();
+    const note = settleDlg.getByLabel('Settlement note (optional)');
+    await note.fill('Settled at counter');
+    const path = '/api/v1' + new URL(page.url()).pathname + '/refund';
+    const keys = trackCompleteIdempotencyKeys(page, path);
+    await page.route('**' + path, (route) => route.abort('failed'), {
+      times: 1,
+    });
+    const confirm = settleDlg.getByRole('button', {
+      name: 'Confirm Cash Refund',
+    });
+    await confirm.click();
+    await expect(settleDlg.getByText('Settlement unconfirmed')).toBeVisible();
+    await page.reload();
+    await open.click();
+    await expect(note).toHaveValue('Settled at counter');
+    await expect(note).not.toBeEditable();
+    await confirm.press('Enter');
+    expect(keys[0]).toBeTruthy();
     await expect(settleDlg).toBeHidden();
+    expect(keys).toEqual([keys[0], keys[0]]);
     await expect(page.getByText('REFUNDED').first()).toBeVisible();
-    await expect(page.getByRole('row', { name: /CASH/ })).toBeVisible();
+    const cash = page.getByRole('row', { name: /CASH/ });
+    await expect(cash).toBeVisible();
+    await expect(cash).toHaveCount(1);
     await expect(page.getByText('No cash refund issued')).toBeHidden();
     expect(errors).toEqual([]);
   });

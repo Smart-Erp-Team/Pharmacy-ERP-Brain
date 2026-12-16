@@ -25,7 +25,7 @@ export function SalesInvoiceSummaryCard({
         action={
           <Link
             to={orderDetailPath}
-            className="text-body text-primary font-semibold hover:underline"
+            className="no-print text-body text-primary font-semibold hover:underline"
           >
             Source order
           </Link>

@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useId, useMemo } from 'react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
@@ -56,7 +57,11 @@ export function EligibleApproverSelect({
           </span>
         </div>
       ) : approversQuery.isError ? (
-        <Alert variant="danger" title="Could not load eligible approvers">
+        <Alert
+          supportRef={getServerSupportTraceId(approversQuery.error)}
+          variant="danger"
+          title="Could not load eligible approvers"
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>
               {formatSalesReturnQueryError(

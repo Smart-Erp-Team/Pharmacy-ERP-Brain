@@ -1,3 +1,4 @@
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
@@ -9,67 +10,84 @@ import {
 } from '../../../../lib/api/pagination';
 import { hasPermission } from '../../../../lib/auth/permissions';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
+import { useHistoryBranchLabels } from '../../hooks/useSalesBranches';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
-import type { SettleRefundTarget } from '../../schemas/settleRefundSchema';
+import {
+  buildSettleTargetFromDetail,
+  canShowSettleRefundAction,
+} from '../../schemas/settleRefundSchema';
 import { SalesReturnsFilterBar } from './SalesReturnsFilterBar';
 import { SalesReturnsSummaryBar } from './SalesReturnsSummaryBar';
 import { SalesReturnsTable } from './SalesReturnsTable';
 import { SettleRefundModal } from './SettleRefundModal';
 
 export interface SalesReturnsHistoryCardProps {
-  showBranchFilter: boolean;
-  effectiveBranchId: string;
   buildReturnDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
 }
 
 export function SalesReturnsHistoryCard({
-  showBranchFilter,
-  effectiveBranchId,
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
-  const { runtime, scopes } = useAuth();
-  const [settleTarget, setSettleTarget] = useState<SettleRefundTarget | null>(
-    null
-  );
+  const { runtime, scopes, canAccessBranch } = useAuth();
+  const [settlingId, setSettlingId] = useState<string | null>(null);
   const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
-  const filters = useSalesReturnsHistoryFilters(
-    showBranchFilter,
-    effectiveBranchId
-  );
-
+  const filters = useSalesReturnsHistoryFilters();
   const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
-  const returnsQuery = useSalesReturnsQuery(filters.queryParams);
+  const returnsQuery = useSalesReturnsQuery(filters.queryParams, {
+    enabled: !filters.invalidInvoiceId,
+  });
   const showSkeleton = useDelayedLoading(returnsQuery.isPending);
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
-
-  const items = returnsQuery.data?.items ?? [];
+  const items = filters.invalidInvoiceId
+    ? []
+    : (returnsQuery.data?.items ?? []);
+  const labels = useHistoryBranchLabels(
+    filters.branchLabelsById,
+    filters.directoryReady,
+    items
+  );
+  const selected = settlingId
+    ? items.find((item) => item.return_id === settlingId)
+    : undefined;
+  const settleTarget =
+    selected &&
+    isBranchLocal &&
+    canAccessBranch(selected.branch_id) &&
+    canShowSettleRefundAction(selected.status, selected.refund_status, scopes)
+      ? buildSettleTargetFromDetail(selected, summaryQuery.data?.currency_code)
+      : null;
   const pageData = returnsQuery.data;
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
+    !filters.invalidInvoiceId &&
     !returnsQuery.isPending &&
     !returnsQuery.isError &&
     pageData !== undefined &&
     (items.length > 0 || filters.page > 1 || hasNextPage);
-
   return (
     <div className="flex flex-col gap-6">
-      <SalesReturnsSummaryBar params={filters.summaryParams} />
+      <SalesReturnsSummaryBar
+        summaryQuery={summaryQuery}
+        invoiceFilter={!!filters.invoiceIdFilter.trim()}
+      />
       <Card>
         <CardHeader
           title="Returns history"
           description="Posted sales returns and cash refund status across authorized branches."
         />
         <SalesReturnsFilterBar
-          showBranchFilter={showBranchFilter}
+          showBranchFilter={filters.showBranchFilter}
+          allowAll={filters.all}
           branches={filters.branches}
           branchesLoading={filters.branchesLoading}
           branchId={filters.branchFilter}
           invoiceId={filters.invoiceIdFilter}
+          invalidInvoiceId={filters.invalidInvoiceId}
           fromDate={filters.fromDate}
           toDate={filters.toDate}
           activeDatePreset={filters.activeDatePreset}
@@ -81,37 +99,32 @@ export function SalesReturnsHistoryCard({
           onDatePresetSelect={filters.applyDatePreset}
           onClearFilters={filters.handleClearFilters}
         />
-        <SalesReturnsTable
-          items={items}
-          branchLabelsById={filters.branchLabelsById}
-          isPending={returnsQuery.isPending}
-          showSkeleton={showSkeleton}
-          isUpdating={isUpdating}
-          errorMessage={
-            returnsQuery.isError
-              ? formatSalesReturnQueryError(
-                  returnsQuery.error,
-                  'Unable to load sales returns.'
-                )
-              : null
-          }
-          hasActiveFilters={filters.hasActiveFilters}
-          canSettleRefund={canSettleRefund}
-          isBranchLocal={isBranchLocal}
-          onSettleRefund={(item) =>
-            setSettleTarget({
-              returnId: item.return_id,
-              returnNo: item.return_no,
-              invoiceId: item.invoice_id,
-              refundAmount: item.refund_amount,
-              currencyCode: summaryQuery.data?.currency_code,
-            })
-          }
-          buildReturnDetailPath={buildReturnDetailPath}
-          buildInvoiceDetailPath={buildInvoiceDetailPath}
-          onRetry={() => void returnsQuery.refetch()}
-          onClearFilters={filters.handleClearFilters}
-        />
+        {!filters.invalidInvoiceId && (
+          <SalesReturnsTable
+            items={items}
+            branchLabelsById={labels}
+            isPending={returnsQuery.isPending}
+            showSkeleton={showSkeleton}
+            isUpdating={isUpdating}
+            supportRef={getServerSupportTraceId(returnsQuery.error)}
+            errorMessage={
+              returnsQuery.isError
+                ? formatSalesReturnQueryError(
+                    returnsQuery.error,
+                    'Unable to load sales returns.'
+                  )
+                : null
+            }
+            hasActiveFilters={filters.hasActiveFilters}
+            canSettleRefund={canSettleRefund}
+            isBranchLocal={isBranchLocal}
+            onSettleRefund={(item) => setSettlingId(item.return_id)}
+            buildReturnDetailPath={buildReturnDetailPath}
+            buildInvoiceDetailPath={buildInvoiceDetailPath}
+            onRetry={() => void returnsQuery.refetch()}
+            onClearFilters={filters.handleClearFilters}
+          />
+        )}
         {showPagination ? (
           <Pagination
             className="border-border border-t px-4 py-3"
@@ -125,9 +138,10 @@ export function SalesReturnsHistoryCard({
         ) : null}
       </Card>
       <SettleRefundModal
+        key={settleTarget?.returnId}
         open={settleTarget !== null}
         target={settleTarget}
-        onClose={() => setSettleTarget(null)}
+        onClose={() => setSettlingId(null)}
       />
     </div>
   );

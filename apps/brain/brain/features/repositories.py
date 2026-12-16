@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date, datetime
+from decimal import Decimal
 from uuid import UUID
 
 from brain.db.contracts_jsonb import FEATURE_SET_VERSION, FeatureNotAvailable, FeatureVector
@@ -114,9 +115,9 @@ class FeatureRepository:
                 branch_id=r.branch_id,
                 product_id=r.product_id,
                 business_date=r.business_date,
-                y_units=r.y_units
-                if r.status == "observed"
-                else (0 if r.status == "zero_filled" else None),
+                y_units=Decimal(r.y_units)
+                if r.status == "observed" and r.y_units is not None
+                else (Decimal(0) if r.status == "zero_filled" else None),
                 status=r.status,
                 returns_exceed_sales=r.returns_exceed_sales,
                 updated_at=r.updated_at,
@@ -220,12 +221,14 @@ class FeatureRepository:
                 inputs_max_updated_at = EXCLUDED.inputs_max_updated_at
             WHERE feat.feature_daily.computed_at <= EXCLUDED.computed_at
         """)
-        return self.session.execute(statement, list(rows)).rowcount or 0
+        result = self.session.execute(statement, list(rows))
+        # An executemany UPDATE returns a CursorResult; the generic Result type does not declare rowcount.
+        return int(getattr(result, "rowcount", 0) or 0)
 
     def try_feature_pipeline_lock(self, ctx: RunContext, resource: str) -> bool:
         """Acquire the tenant-scoped transaction lock shared by incremental and full recompute."""
         lock_key = f"{ctx.tenant_id}{resource}"
-        acquired = self.session.execute(
+        acquired: object = self.session.execute(
             text("SELECT pg_try_advisory_xact_lock(hashtext(:lock_key))"), {"lock_key": lock_key}
         ).scalar_one()
         return bool(acquired)

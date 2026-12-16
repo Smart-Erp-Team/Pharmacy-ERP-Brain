@@ -33,7 +33,7 @@ export function InventoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Operations"
+        eyebrow="Catalog & Inventory"
         title="Inventory"
         description="Stock balances, FEFO batches, storage locations, adjustments, and ledger history for the selected branch."
       />
@@ -43,6 +43,7 @@ export function InventoryPage() {
         branchOptions={branchState.branchOptions}
         isLoading={branchState.isBranchesLoading}
         error={branchState.branchesError}
+        supportRef={branchState.branchesSupportRef}
         onSelectBranch={branchState.onSelectBranch}
         onRetry={branchState.onRetryBranches}
       />

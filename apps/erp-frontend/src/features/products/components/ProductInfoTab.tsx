@@ -1,7 +1,10 @@
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import type { Product, ProductCategory } from '../../../types/api';
-import { taxRateDtoToPercentString } from '../schemas/productSchema';
+import {
+  formatProductUnitPrice,
+  taxRateDtoToPercentString,
+} from '../schemas/productSchema';
 
 export interface ProductInfoTabProps {
   product: Product;
@@ -20,15 +23,6 @@ function formatTimestamp(value: string | undefined): string | null {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(date);
-}
-
-function formatBasePrice(value: number | null | undefined): string | null {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return null;
-  }
-  const clean = String(Number(value.toPrecision(12)));
-  const [intPart = '0', fracPart = ''] = clean.split('.');
-  return `EGP ${intPart}.${fracPart.length <= 2 ? fracPart.padEnd(2, '0') : fracPart}`;
 }
 
 function renderOptionalText(value: string | null | undefined, mono = false) {
@@ -50,7 +44,7 @@ export function ProductInfoTab({ product, categories }: ProductInfoTabProps) {
   const baseUom =
     product.uoms.find((u) => u.is_base) ??
     product.uoms.find((u) => u.uom_code === product.base_uom_code);
-  const basePrice = formatBasePrice(baseUom?.sale_unit_price);
+  const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
   const taxPercent = taxRateDtoToPercentString(product.tax_rate);
   const createdAt = formatTimestamp(product.created_at);
   const updatedAt = formatTimestamp(product.updated_at);

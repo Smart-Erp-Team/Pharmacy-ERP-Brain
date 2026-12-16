@@ -25,11 +25,11 @@ export const EMPTY_INVOICE_FILTERS: InvoiceFilterState = {
 
 export function hasActiveInvoiceFilters(
   filters: InvoiceFilterState,
-  showBranchFilter: boolean
+  branchChanged: boolean
 ): boolean {
   return Boolean(
     filters.invoiceNo.trim() ||
-    (showBranchFilter && filters.branchId) ||
+    branchChanged ||
     filters.paymentStatus ||
     filters.fromDate ||
     filters.toDate

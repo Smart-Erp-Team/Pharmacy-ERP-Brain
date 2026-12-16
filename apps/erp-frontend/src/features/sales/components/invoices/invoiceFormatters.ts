@@ -1,6 +1,6 @@
+import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
 import type { BadgeVariant } from '../../../../components/ui/Badge';
 import type { SelectOption } from '../../../../components/ui/Select';
-import { ApiClientError } from '../../../../lib/api/client';
 import type {
   Branch,
   PaymentMethod,
@@ -28,22 +28,7 @@ export function formatUtcTimestamp(value: string | null | undefined): string {
   return `${formatted} UTC`;
 }
 
-export function formatCurrencyAmount(
-  value: number | null | undefined,
-  currencyCode: string
-): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  const clean = String(Number(value.toPrecision(12)));
-  const isNegative = clean.startsWith('-');
-  const unsigned = isNegative ? clean.slice(1) : clean;
-  const [intPart = '0', fracPart = ''] = unsigned.split('.');
-  const formattedFrac =
-    fracPart.length <= 2 ? fracPart.padEnd(2, '0') : fracPart;
-  const prefix = isNegative ? '-' : '';
-  return `${prefix}${currencyCode} ${intPart}.${formattedFrac}`;
-}
+export { formatCurrencyAmount } from '../../../../lib/formatCurrencyAmount';
 
 export function formatNumericQty(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -156,7 +141,5 @@ export function formatInvoicesError(
   if (!isError) {
     return null;
   }
-  return error instanceof ApiClientError
-    ? error.message
-    : 'Unable to load sales invoices.';
+  return formatApiErrorMessage(error, 'Unable to load sales invoices.');
 }

@@ -60,10 +60,13 @@ export function SalesReturnStockMovementsCard({
           <TableBody>
             {movements.map((movement) => (
               <TableRow key={movement.inventory_txn_id}>
-                <TableCell className="font-mono font-semibold">
+                <TableCell
+                  printLabel="Transaction No"
+                  className="font-mono font-semibold"
+                >
                   {movement.transaction_no}
                 </TableCell>
-                <TableCell>
+                <TableCell printLabel="Transaction Type">
                   <Badge
                     variant={getMovementTypeBadgeVariant(
                       movement.transaction_type
@@ -73,14 +76,16 @@ export function SalesReturnStockMovementsCard({
                     {movement.transaction_type}
                   </Badge>
                 </TableCell>
-                <TableCell>
+                <TableCell printLabel="Status">
                   <Badge
                     variant={getMovementStatusBadgeVariant(movement.status)}
                   >
                     {movement.status}
                   </Badge>
                 </TableCell>
-                <TableCell>{formatDateTime(movement.posted_at)}</TableCell>
+                <TableCell printLabel="Posted At">
+                  {formatDateTime(movement.posted_at)}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

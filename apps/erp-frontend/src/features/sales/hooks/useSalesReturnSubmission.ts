@@ -1,3 +1,7 @@
+import {
+  type ErrorFeedback,
+  errorFeedback,
+} from '../../../lib/api/errorFormatting';
 import { useEffect, useMemo, useState } from 'react';
 import { useQueries } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
@@ -108,7 +112,7 @@ export function useSalesReturnSubmission(
   const [pending, setPending] = useState(() =>
     posSessionStorage.getPendingAttempt(scope)
   );
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
   async function submit(
     payload: CreateSalesReturnRequest,
@@ -127,7 +131,10 @@ export function useSalesReturnSubmission(
       setPending(posSessionStorage.getPendingAttempt(scope));
       const resolvedContext = mappingContext ?? buildErrorContext(getValues);
       setSubmitError(
-        applySalesReturnFormApiError(error, setError, resolvedContext)
+        errorFeedback(
+          error,
+          applySalesReturnFormApiError(error, setError, resolvedContext)
+        )
       );
     }
   }
