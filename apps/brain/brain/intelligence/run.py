@@ -24,11 +24,13 @@ from uuid import UUID
 import httpx
 from sqlalchemy.engine import Engine
 
+from brain.anomaly.step import AnomalyRepository, AnomalyStep
 from brain.intelligence.step import IntelligenceRepository, RiskRecommendationStep
 from brain.ports import BrainError, JobName
 from brain.worker_context import tenant_runtime
 from ingestion.canonical_http import CanonicalHttpClient
 from ingestion.canonical_stock import HttpBranchStockSource
+from ingestion.canonical_suppliers import HttpSupplierSource
 from ingestion.run import IngestionRunSettings, token_provider
 
 log = logging.getLogger("brain.intelligence.run")
@@ -45,13 +47,16 @@ def run(
     from brain.db.session import unit_of_work
 
     ctx = tenant_runtime(engine, tenant, f"system:{JobName.INTEL_WINDOW.value}", now).ctx
-    stock = HttpBranchStockSource(
-        CanonicalHttpClient(http_client, token_provider(settings, http_client, tenant)),
-        page_limit=settings.brain_erp_page_limit,
-    )
+    erp = CanonicalHttpClient(http_client, token_provider(settings, http_client, tenant))
+    stock = HttpBranchStockSource(erp, page_limit=settings.brain_erp_page_limit)
+    suppliers = HttpSupplierSource(erp) if settings.brain_erp_supplier_lead_times else None
     with unit_of_work(engine, ctx) as session:
-        result = RiskRecommendationStep(IntelligenceRepository(session), stock).run(ctx)
-    return {"run_id": str(ctx.run_id), **result.as_dict()}
+        # Anomaly first (BB-12): the risk step reads the open findings it stores.
+        anomalies = AnomalyStep(AnomalyRepository(session)).run(ctx)
+        result = RiskRecommendationStep(
+            IntelligenceRepository(session), stock, suppliers=suppliers
+        ).run(ctx)
+    return {"run_id": str(ctx.run_id), **anomalies.as_dict(), **result.as_dict()}
 
 
 def main(argv: Sequence[str] | None = None) -> int:

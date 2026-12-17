@@ -61,4 +61,6 @@ def two_tenants(engine_for):
                            "'1.0', '{}', :h, 'static-policy@1', 'Stockout risk high', :id, now() + interval '24 hours', :tr)"),
                       {"id": pid, "t": t, "h": H, "tr": "0" * 32})
         proposals[t] = pid
+    for e in (prov, worker, app):   # setup only: free the pooled connections now, not at session end (PostgreSQL allows 100)
+        e.dispose()
     return Tenants(a=A, b=B, proposal=proposals)
