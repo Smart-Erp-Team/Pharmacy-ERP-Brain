@@ -101,6 +101,7 @@ class TrainingJob:
                 artifact_store=self._artifact_store,
                 hyperparameters=self._hyperparameters,
                 code_version=self._code_version,
+                savepoint=session.begin_nested,
             )
             return trainer.train(ctx, request)
 
@@ -136,6 +137,7 @@ class ForecastInferenceJob:
                 model_registry_repo=ModelRegistryRepository(session),
                 forecast_repo=ForecastRepository(session),
                 artifact_store=self._artifact_store,
+                savepoint=session.begin_nested,
             )
             records, failed = forecaster.forecast_series_records(
                 ctx,

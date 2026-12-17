@@ -17,7 +17,7 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -104,9 +104,7 @@ def run(
     now: datetime | None = None,
 ) -> JobResult:
     """Wire the ERP source, the Postgres writer and the job, then run ``job`` once for ``tenant``."""
-    runtime = tenant_runtime(
-        engine, tenant, f"system:{ACTORS[job].value}", now or datetime.now(UTC)
-    )
+    runtime = tenant_runtime(engine, tenant, f"system:{ACTORS[job].value}", now)
     ctx, params, tz_name = runtime.ctx, runtime.platform, runtime.timezone
     lookback = int(params.get("reconcile_lookback_days", 7))
 

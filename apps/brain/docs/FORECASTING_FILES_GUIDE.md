@@ -111,6 +111,7 @@ Monitors accuracy after deployment, flags drifted models, and binds all forecast
 | 23 | `apps/brain/brain/forecasting/evaluation.py` | **Added** | `evaluate_model_drift()` and `PostDeployEvaluator` (**BB-20 / OQ-9**): compares trailing 7-day realized `feat.feature_daily.y_units` against prior forecasts across all branches served by each validated model, inserts idempotent `post_deploy_weekly` WAPE rows into `intel.model_evaluation`, and flags `status = 'degraded'` when `wape_7d > degradation_wape_factor * backtest_wape` (`n_obs >= 5`). |
 | 24 | `apps/brain/brain/forecasting/jobs.py` | **Added** | Worker job wrappers (`TrainingJob`, `ForecastInferenceJob`, `EvaluationJob`) mapped to `JobName` and bound to `unit_of_work(engine, ctx)`, plus `run_forecasting_eod_steps()` implementing the `end_of_day` DAG (`training` → `forecast_inference` → `intel_window` hook → `evaluation`) with the upstream failure short-circuit gate. |
 | 25 | `apps/brain/brain/forecasting/__init__.py` | **Added** | Clean top-level public exports for the entire `brain.forecasting` package. |
+| 25a | `apps/brain/brain/forecasting/run.py` | **Added** | Worker command `python -m brain.forecasting.run train\|infer\|evaluate\|nightly --tenant <uuid>` (`BRAIN_WORKER_DB_URL`; LightGBM model files under `BRAIN_ARTIFACT_DIR`, baseline only when unset). Takes the database clock, like the ingestion and feature commands. |
 
 ---
 

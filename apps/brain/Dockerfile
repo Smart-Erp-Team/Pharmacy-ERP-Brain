@@ -4,14 +4,16 @@ FROM python:3.11-slim AS runtime
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1 \
-    PYTHONPATH=/app:/app/brain_db/python
+    PYTHONPATH=/app:/app/brain_db/python \
+    BRAIN_ARTIFACT_DIR=/var/lib/brain/models
 
 WORKDIR /app
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
-    && addgroup --system brain && adduser --system --ingroup brain brain
+    && addgroup --system brain && adduser --system --ingroup brain brain \
+    && mkdir -p /var/lib/brain/models && chown brain:brain /var/lib/brain/models
 
 RUN pip install --no-cache-dir \
       "alembic==1.20.0" \

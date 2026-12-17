@@ -63,10 +63,29 @@ def platform_params(engine: Engine, ctx: RunContext) -> dict[str, Any]:
     return params
 
 
-def tenant_runtime(engine: Engine, tenant: UUID, actor: str, now: datetime) -> TenantRuntime:
-    """Refuse inactive tenants, then build the run context in the tenant's business timezone."""
+def database_now(engine: Engine) -> datetime:
+    """The database clock. Row stamps (sales_fact.updated_at, coverage, calendar) come from it, and the
+    feature staleness guards compare them with computed_at, so a job must not use the worker's own clock."""
+    from brain.db.session import registry_scan
+
+    with registry_scan(engine) as session:
+        value = session.execute(text("SELECT now()")).scalar()
+    if not isinstance(value, datetime) or value.tzinfo is None:
+        raise RuntimeError("database_clock_unavailable")
+    return value
+
+
+def tenant_runtime(
+    engine: Engine, tenant: UUID, actor: str, now: datetime | None = None
+) -> TenantRuntime:
+    """Refuse inactive tenants, then build the run context in the tenant's business timezone.
+
+    ``now`` defaults to the database clock (see ``database_now``); tests pass a fixed time.
+    """
     if not tenant_is_active(engine, tenant):
         raise RuntimeError("tenant_not_active")
+    if now is None:
+        now = database_now(engine)
     params = platform_params(engine, make_context(tenant, actor, ZoneInfo("UTC"), now))
     tz_name = str(params.get("business_timezone") or "UTC")
     return TenantRuntime(make_context(tenant, actor, ZoneInfo(tz_name), now), tz_name, params)

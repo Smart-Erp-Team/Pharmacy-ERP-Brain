@@ -38,7 +38,7 @@
 | **Recommendation Engine** | `brain/recommendation/` | Yes (`tests/unit/recommendation/` + `tests/contract/`) | No |
 | **AI Output & Forecast OpenAPI Contracts** | `tests/contract/` | Yes (`tests/contract/`) | No |
 | **Brain Database Migrations (`0001`–`0009`), RLS & Least-Privilege Roles** | `brain_db/` | Yes (`alembic` + 52 tests in `brain_db/tests/`) | Yes |
-| **Forecasting Module** | `brain/forecasting/` | *Not implemented yet* (will add `tests/unit/forecasting/` & PG16 tests) | — |
+| **Forecasting Module** | `brain/forecasting/` | Yes (`tests/unit/forecasting/`, PG16 chain test `brain_db/tests/integration/test_forecasting_chain.py`, run with `python -m brain.forecasting.run nightly --tenant <uuid>`) | Unit tests no, run command and chain test yes |
 | **Worker Scheduler, JWT Auth, Business API Routers, Canonical HTTP Client** | `brain/worker.py`, `brain/jobs/`, `brain/canonical/` | *Not implemented yet* | — |
 
 ---

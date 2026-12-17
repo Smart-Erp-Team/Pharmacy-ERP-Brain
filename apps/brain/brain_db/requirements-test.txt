@@ -7,3 +7,6 @@ SQLAlchemy==2.1.6
 sqlmodel==0.0.48
 httpx==0.28.1
 pydantic-settings==2.16.1
+lightgbm==4.7.0
+numpy==2.3.5
+scipy==1.17.1
