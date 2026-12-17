@@ -37,9 +37,11 @@
 | **Risk Engine** | `brain/risk/` | Yes (`tests/unit/risk/` + `tests/contract/test_risk_reason_codes.py`) | No |
 | **Recommendation Engine** | `brain/recommendation/` | Yes (`tests/unit/recommendation/` + `tests/contract/`) | No |
 | **AI Output & Forecast OpenAPI Contracts** | `tests/contract/` | Yes (`tests/contract/`) | No |
-| **Brain Database Migrations (`0001`–`0009`), RLS & Least-Privilege Roles** | `brain_db/` | Yes (`alembic` + 52 tests in `brain_db/tests/`) | Yes |
-| **Forecasting Module** | `brain/forecasting/` | *Not implemented yet* (will add `tests/unit/forecasting/` & PG16 tests) | — |
-| **Worker Scheduler, JWT Auth, Business API Routers, Canonical HTTP Client** | `brain/worker.py`, `brain/jobs/`, `brain/canonical/` | *Not implemented yet* | — |
+| **Brain Database Migrations (`0001`–`0010`), RLS & Least-Privilege Roles** | `brain_db/` | Yes (`alembic` + 71 tests in `brain_db/tests/`) | Yes |
+| **Forecasting Module** | `brain/forecasting/` | Yes (`tests/unit/forecasting/`, PG16 chain test `brain_db/tests/integration/test_forecasting_chain.py`, run with `python -m brain.forecasting.run nightly --tenant <uuid>`) | Unit tests no, run command and chain test yes |
+| **Worker Scheduler** (`python -m brain.worker loop` / `run <job> --tenant <uuid>`) | `brain/worker.py`, `brain/jobs/` | Yes (`tests/unit/jobs/`, PG16 test `brain_db/tests/integration/test_job_runner.py`) | Unit tests no, runner yes |
+| **ERP Token Checks and Business API** (`/api/v1/brain/insights`, `/recommendations`, `/forecasts/{id}`, `/admin/jobs`, `/health`) | `brain/api/auth.py`, `brain/api/deps.py`, `brain/api/routers/` | Yes (`tests/unit/api/`, PG16 test `brain_db/tests/integration/test_brain_api.py`); set `JWT_JWKS_URL` to the ERP's `/.well-known/jwks.json` | Unit tests no, endpoints yes |
+| **Proposals and ERP Reorder-Rule Writes** (`POST /recommendations/{id}/proposal`, `GET /proposals`, `POST /proposals/{id}/decision`) | `brain/actions/`, `brain/api/routers/proposals.py` | Yes (`tests/unit/api/test_actions_hash_and_writer.py`, PG16 test `brain_db/tests/integration/test_reorder_rule_approval.py`); approval writes with the approver's token to `BRAIN_ERP_BASE_URL` | Unit tests no, endpoints yes |
 
 ---
 

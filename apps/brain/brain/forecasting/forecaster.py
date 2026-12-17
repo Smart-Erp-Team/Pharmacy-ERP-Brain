@@ -19,7 +19,8 @@ Phase 5 full inference flow:
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from contextlib import AbstractContextManager, nullcontext
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal, cast
@@ -65,11 +66,14 @@ class TenantForecaster:
         model_registry_repo: ModelRegistryRepositoryPort,
         forecast_repo: ForecastRepositoryPort,
         artifact_store: ArtifactStore | None = None,
+        savepoint: Callable[[], AbstractContextManager[object]] | None = None,
     ) -> None:
         self._data_reader = data_reader
         self._model_registry_repo = model_registry_repo
         self._forecast_repo = forecast_repo
         self._artifact_store = artifact_store
+        # One savepoint per series: a database error on one series must not abort the whole run.
+        self._savepoint = savepoint or nullcontext
 
     def forecast(
         self,
@@ -154,20 +158,21 @@ class TenantForecaster:
                 continue
 
             try:
-                stored = self._forecast_one_series(
-                    ctx=ctx,
-                    series_key=series_key,
-                    model_record=model_record,
-                    origin_date=origin_date,
-                    trigger=trigger,
-                    config=config,
-                    trailing_obs=trailing_obs.get(series_key, ()),
-                    history_days=history_days_map.get(series_key, 0),
-                    inputs_max_updated_at=max_updated_map.get(series_key),
-                    origin_features=origin_features_map.get(series_key),
-                    calendar=calendar,
-                    artifact_cache=artifact_cache,
-                )
+                with self._savepoint():
+                    stored = self._forecast_one_series(
+                        ctx=ctx,
+                        series_key=series_key,
+                        model_record=model_record,
+                        origin_date=origin_date,
+                        trigger=trigger,
+                        config=config,
+                        trailing_obs=trailing_obs.get(series_key, ()),
+                        history_days=history_days_map.get(series_key, 0),
+                        inputs_max_updated_at=max_updated_map.get(series_key),
+                        origin_features=origin_features_map.get(series_key),
+                        calendar=calendar,
+                        artifact_cache=artifact_cache,
+                    )
                 if stored is not None:
                     stored_forecasts.append(stored)
             except Exception as exc:

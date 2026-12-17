@@ -19,7 +19,7 @@ import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict
-from datetime import UTC, date, datetime
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy.engine import Engine
@@ -50,7 +50,7 @@ def run(
     if job == "backfill" and (date_from is None or date_to is None):
         raise ValueError("backfill needs --from and --to")
     actor = f"system:{JobName.FEATURE_NIGHTLY_FULL.value}"
-    ctx = tenant_runtime(engine, tenant, actor, now or datetime.now(UTC)).ctx
+    ctx = tenant_runtime(engine, tenant, actor, now).ctx
     with unit_of_work(engine, ctx) as session:
         jobs = FeatureJobs(FeatureRepository(session))
         if job == "incremental":

@@ -74,15 +74,41 @@ class TokenProvider(Protocol):
     def invalidate(self) -> None: ...
 
 
-class StaticTokenProvider:
-    """A token issued outside the Brain, e.g. a CanonicalReader service token. Cannot renew itself."""
+def token_organization(token: str) -> UUID | None:
+    """The ``organization_id`` claim of an ERP JWT, read without verifying the signature.
 
-    def __init__(self, token: str) -> None:
+    Only a guard against configuration mistakes (credentials of another tenant); the ERP still verifies the token.
+    """
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(parts[1] + "=" * (-len(parts[1]) % 4)))
+        return UUID(str(payload["organization_id"]))
+    except (ValueError, KeyError, TypeError):
+        return None
+
+
+def _check_organization(found: UUID | None, expected: UUID | None) -> None:
+    # Data read with another organization's credentials would be stored under this tenant (D-34, N-02).
+    if expected is not None and found != expected:
+        raise Unauthorized("erp_credentials_belong_to_another_organization")
+
+
+class StaticTokenProvider:
+    """A token issued outside the Brain, e.g. a CanonicalReader service token. Cannot renew itself.
+
+    With ``expected_organization_id`` the token's ``organization_id`` claim must be that tenant.
+    """
+
+    def __init__(self, token: str, *, expected_organization_id: UUID | None = None) -> None:
         if not token:
             raise ValueError("erp_token_required")
         self._token = token
+        self._expected = expected_organization_id
 
     def token(self) -> str:
+        _check_organization(token_organization(self._token), self._expected)
         return self._token
 
     def invalidate(self) -> None:  # nothing to renew; the next call fails with Unauthorized
@@ -108,8 +134,10 @@ class PasswordLoginTokenProvider:
         password: str,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         renew_before: timedelta = timedelta(seconds=60),
+        expected_organization_id: UUID | None = None,
     ) -> None:
         self._client = client
+        self._expected = expected_organization_id
         self._body = {
             "organization_code": organization_code,
             "username": username,
@@ -136,6 +164,14 @@ class PasswordLoginTokenProvider:
         token = body.get("access_token") if isinstance(body, dict) else None
         if not isinstance(token, str) or not token:
             raise ValidationFailed("erp_login_response_without_token")
+        if self._expected is not None:
+            user = body.get("user")
+            org = user.get("organization_id") if isinstance(user, dict) else None
+            try:
+                found = UUID(str(org)) if org else token_organization(token)
+            except ValueError:
+                found = None
+            _check_organization(found, self._expected)
         expires_raw = body.get("access_token_expires_at")
         expires_at = _parse_datetime(expires_raw) if isinstance(expires_raw, str) else None
         self._token = token

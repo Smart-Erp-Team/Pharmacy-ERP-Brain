@@ -18,6 +18,8 @@ Full Phase 4 pipeline (D-20, D-31, D-33, D-56, OQ-1, OQ-2B, OQ-7, OQ-8):
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from datetime import date, timedelta
 from typing import Literal
 from uuid import UUID
@@ -85,6 +87,7 @@ class TenantTrainer:
         hyperparameters: LightGBMHyperparameters | None = None,
         lookback_days: int = DEFAULT_TRAINING_LOOKBACK_DAYS,
         code_version: str | None = None,
+        savepoint: Callable[[], AbstractContextManager[object]] | None = None,
     ) -> None:
         if lookback_days < 28:
             raise ValueError("lookback_days must be >= 28")
@@ -96,6 +99,9 @@ class TenantTrainer:
         self._hyperparameters = hyperparameters or LightGBMHyperparameters()
         self._lookback_days = lookback_days
         self._code_version = code_version
+        # Each product is saved inside its own savepoint, so one product's database error cannot abort the
+        # tenant's whole training transaction (TrainingJob passes ``session.begin_nested``).
+        self._savepoint = savepoint or nullcontext
 
     def train(self, ctx: RunContext, request: TrainingRequest) -> TrainingResult:
         """Run training, backtesting, model selection, artifact persistence, and winner promotion."""
@@ -253,15 +259,16 @@ class TenantTrainer:
         )
         if needs_shared and self._artifact_store is not None:
             try:
-                shared_model_id = self._fit_and_register_shared_lightgbm(
-                    ctx=ctx,
-                    training_run_id=training_run_id,
-                    cutoff_date=request.cutoff_date,
-                    dataset=dataset,
-                    shared_results=shared_results,
-                    baseline_results=baseline_results,
-                    config=config,
-                )
+                with self._savepoint():
+                    shared_model_id = self._fit_and_register_shared_lightgbm(
+                        ctx=ctx,
+                        training_run_id=training_run_id,
+                        cutoff_date=request.cutoff_date,
+                        dataset=dataset,
+                        shared_results=shared_results,
+                        baseline_results=baseline_results,
+                        config=config,
+                    )
             except Exception:
                 # If final shared fit/artifact persistence fails, fall back affected products to baseline.
                 shared_model_id = None
@@ -289,20 +296,21 @@ class TenantTrainer:
                 continue
 
             try:
-                model_id = self._persist_product_decision(
-                    ctx=ctx,
-                    training_run_id=training_run_id,
-                    cutoff_date=request.cutoff_date,
-                    group=group,
-                    decision=decisions[product_id],
-                    baseline_result=baseline_results.get(product_id),
-                    shared_result=shared_results.get(product_id),
-                    product_lgbm_result=product_lgbm_results.get(product_id),
-                    shared_model_id=shared_model_id,
-                    folds=folds,
-                    config=config,
-                    calendar=calendar,
-                )
+                with self._savepoint():
+                    model_id = self._persist_product_decision(
+                        ctx=ctx,
+                        training_run_id=training_run_id,
+                        cutoff_date=request.cutoff_date,
+                        group=group,
+                        decision=decisions[product_id],
+                        baseline_result=baseline_results.get(product_id),
+                        shared_result=shared_results.get(product_id),
+                        product_lgbm_result=product_lgbm_results.get(product_id),
+                        shared_model_id=shared_model_id,
+                        folds=folds,
+                        config=config,
+                        calendar=calendar,
+                    )
                 validated_ids.append(model_id)
                 products_trained += 1
             except Exception as exc:
@@ -451,7 +459,7 @@ class TenantTrainer:
             winning_result = shared_result
             linked_shared_id = shared_model_id
             model_version = (
-                f"lgbm-shared-{group.product_id.hex[:8]}-"
+                f"lgbm-shared-{group.product_id.hex}-"
                 f"{cutoff_date.isoformat()}-{training_run_id.hex[:8]}"
             )
             hyperparameters: dict[str, object] = {
@@ -467,7 +475,7 @@ class TenantTrainer:
             prod_model = LightGBMForecastModel(hyperparameters=self._hyperparameters)
             prod_model.fit_vectors(prod_rows)
             filename = (
-                f"lgbm-prod-{group.product_id.hex[:8]}-"
+                f"lgbm-prod-{group.product_id.hex}-"
                 f"{cutoff_date.isoformat()}-{training_run_id.hex[:8]}.txt"
             )
             stored = prod_model.save_to_store(self._artifact_store, ctx.tenant_id, filename)
@@ -476,7 +484,7 @@ class TenantTrainer:
             artifact_sha256 = stored.sha256
             artifact_size_bytes = stored.size_bytes
             model_version = (
-                f"lgbm-prod-{group.product_id.hex[:8]}-"
+                f"lgbm-prod-{group.product_id.hex}-"
                 f"{cutoff_date.isoformat()}-{training_run_id.hex[:8]}"
             )
             hyperparameters = {
@@ -488,7 +496,7 @@ class TenantTrainer:
         else:
             winning_result = baseline_result
             model_version = (
-                f"seasonal-naive-{group.product_id.hex[:8]}-"
+                f"seasonal-naive-{group.product_id.hex}-"
                 f"{cutoff_date.isoformat()}-{training_run_id.hex[:8]}"
             )
             hyperparameters = {
@@ -538,7 +546,7 @@ class TenantTrainer:
                 shared_model_id=shared_model_id,
                 model_family="lightgbm",
                 model_version=(
-                    f"lgbm-rejected-{group.product_id.hex[:8]}-"
+                    f"lgbm-rejected-{group.product_id.hex}-"
                     f"{cutoff_date.isoformat()}-{training_run_id.hex[:8]}"
                 ),
                 training_run_id=training_run_id,

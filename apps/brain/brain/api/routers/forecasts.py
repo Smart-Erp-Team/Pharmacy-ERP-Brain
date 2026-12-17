@@ -2,9 +2,8 @@
 
 Matches `contracts/ai-output/openapi/brain.openapi.yaml` (v1.4, D-56), `forecast.schema.json`,
 and `common/error.schema.json`:
-* Tenant identity comes ONLY from the verified `RunContext` dependency (`get_request_context`,
-  fail-closed `401 UNAUTHORIZED` until BB-15 JWT/JWKS middleware is wired). Never accepts
-  `tenant_id` from path, query, or body.
+* Tenant identity comes ONLY from the verified ERP token (`get_request_context`, BB-15: scope
+  brain:read, active tenant, branch visibility). Never accepts `tenant_id` from path, query, or body.
 * Missing or malformed `branch_id` query parameter (or malformed `product_id`) returns `400`
   with `common/error.schema.json`.
 * Unknown `(tenant_id, branch_id, product_id)` or no validated forecast returns `404 NOT_FOUND`.
@@ -17,40 +16,20 @@ from __future__ import annotations
 from collections.abc import Generator
 from datetime import timedelta
 from typing import Annotated, Any, cast
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from brain.db.session import TenantContext, create_brain_engine, unit_of_work
+from brain.db.session import TenantContext, unit_of_work
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
 from sqlalchemy.engine import Engine
-from sqlalchemy.exc import SQLAlchemyError
 
-from brain.config import get_settings
+from brain.api.auth import AuthContext
+from brain.api.deps import forbid_branch, get_app_engine, require
 from brain.forecasting.queries import ForecastReadService
 from brain.forecasting.repositories import ForecastRepository
 from brain.ports import ErrorCode, RunContext
 
 router = APIRouter(prefix="/api/v1/brain", tags=["forecasts"])
-
-
-class BrainAPIError(Exception):
-    """Structured API error rendered verbatim as `common/error.schema.json`."""
-
-    def __init__(
-        self,
-        *,
-        status_code: int,
-        code: ErrorCode,
-        message: str,
-        trace_id: str,
-        details: list[dict[str, str]] | None = None,
-    ) -> None:
-        super().__init__(message)
-        self.status_code = status_code
-        self.code: ErrorCode = code
-        self.message = message
-        self.trace_id = trace_id
-        self.details = details or []
 
 
 def _error_response(
@@ -95,47 +74,24 @@ def _parse_uuid(raw: str | None, *, field_name: str, trace_id: str) -> UUID | JS
         )
 
 
-def get_request_context() -> RunContext:
-    """Verified tenant RunContext dependency (replaced by BB-15 JWT/JWKS middleware).
-
-    Fails closed with `401 UNAUTHORIZED` when unconfigured so no endpoint can run without a
-    verified tenant identity (D-34).
-    """
-    raise BrainAPIError(
-        status_code=401,
-        code="UNAUTHORIZED",
-        message="verified authentication context is required",
-        trace_id=uuid4().hex,
-    )
-
-
-def _create_app_engine() -> Engine:
-    settings = get_settings()
-    if settings.brain_db_url is None:
-        raise RuntimeError("BRAIN_DB_URL is not configured")
-    return create_brain_engine(
-        settings.brain_db_url.get_secret_value(),
-        role="brain_app",
-        pool_size=2,
-        max_overflow=2,
-        connect_args={"connect_timeout": 2},
-    )
+def get_request_context(
+    auth: Annotated[AuthContext, Depends(require("brain:read"))],
+    branch_id: Annotated[str | None, Query()] = None,
+) -> RunContext:
+    """Verified tenant RunContext (ERP JWT, BB-15). An ASSIGNED user may only read their branches (BOLA)."""
+    try:
+        requested = UUID(branch_id) if branch_id else None
+    except ValueError:
+        requested = None  # the endpoint answers 400 for a malformed id
+    forbid_branch(auth.principal, requested, auth.ctx.trace_id)
+    return auth.ctx
 
 
 def get_forecast_read_service(
     ctx: Annotated[RunContext, Depends(get_request_context)],
+    engine: Annotated[Engine, Depends(get_app_engine)],
 ) -> Generator[ForecastReadService, None, None]:
     """Yield a tenant-scoped read-only `ForecastReadService` bound to `brain_app` RLS session."""
-    try:
-        engine = _create_app_engine()
-    except (RuntimeError, ValueError, SQLAlchemyError):
-        raise BrainAPIError(
-            status_code=503,
-            code="DEPENDENCY_UNAVAILABLE",
-            message="forecast database is unavailable",
-            trace_id=ctx.trace_id,
-        ) from None
-
     with unit_of_work(engine, cast(TenantContext, ctx)) as session:
         yield ForecastReadService(ForecastRepository(session))
 

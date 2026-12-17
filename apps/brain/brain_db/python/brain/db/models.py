@@ -1026,7 +1026,7 @@ class ActionExecution(BrainBase, table=True):
         CheckConstraint("(status = 'started') = (completed_at IS NULL)", name="ck_action_execution__completion"),
         CheckConstraint("status <> 'failed' OR (outcome_certainty IS NOT NULL AND error_code IS NOT NULL)", name="ck_action_execution__failed_fields"),
         CheckConstraint("status <> 'succeeded' OR error_code IS NULL", name="ck_action_execution__success_clean"),
-        CheckConstraint("external_ref_type IS NULL OR external_ref_type IN ('purchase_order')", name="ck_action_execution__ref_type"),
+        CheckConstraint("external_ref_type IS NULL OR external_ref_type IN ('purchase_order','reorder_rule')", name="ck_action_execution__ref_type"),
         CheckConstraint("error_message IS NULL OR char_length(error_message) <= 500", name="ck_action_execution__message_len"),
         CheckConstraint("duration_ms IS NULL OR duration_ms >= 0", name="ck_action_execution__duration"),
         CheckConstraint("arguments_sha256 ~ '^[0-9a-f]{64}$'", name="ck_action_execution__arguments_sha256_format"),
@@ -1055,8 +1055,8 @@ class ActionExecution(BrainBase, table=True):
     completed_at: Optional[datetime] = Field(default=None, sa_column=Column("completed_at", DateTime(timezone=True), nullable=True, comment="Attempt end (UTC)."))
     duration_ms: Optional[int] = Field(default=None, sa_column=Column("duration_ms", Integer, nullable=True, comment="Canonical call latency."))
     canonical_http_status: Optional[int] = Field(default=None, sa_column=Column("canonical_http_status", SmallInteger, nullable=True, comment="HTTP status from the Canonical API."))
-    external_ref_type: Optional[str] = Field(default=None, sa_column=Column("external_ref_type", Text, nullable=True, comment="Kind of ERP object created (purchase_order)."))
-    external_ref_id: Optional[str] = Field(default=None, sa_column=Column("external_ref_id", Text, nullable=True, comment="ERP identifier/number of the created object (e.g. PO #1234)."))
+    external_ref_type: Optional[str] = Field(default=None, sa_column=Column("external_ref_type", Text, nullable=True, comment="Kind of ERP object written: reorder_rule (D-52) or purchase_order (ERP Stage 3)."))
+    external_ref_id: Optional[str] = Field(default=None, sa_column=Column("external_ref_id", Text, nullable=True, comment="ERP id of that object (the reorder rule id returned by the ERP, or the purchase order id)."))
     error_code: Optional[str] = Field(default=None, sa_column=Column("error_code", Text, nullable=True, comment="Canonical error envelope code."))
     error_message: Optional[str] = Field(default=None, sa_column=Column("error_message", Text, nullable=True, comment="Sanitised message (<= 500 chars)."))
     result: Optional[Dict[str, Any]] = Field(default=None, sa_column=Column("result", JSONB, nullable=True, comment="ActionResult JSON {status, reason, ...} validated against the ai-output schema."))

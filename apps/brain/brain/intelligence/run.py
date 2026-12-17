@@ -17,7 +17,7 @@ import json
 import logging
 import sys
 from collections.abc import Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
@@ -44,11 +44,9 @@ def run(
 ) -> dict[str, Any]:
     from brain.db.session import unit_of_work
 
-    ctx = tenant_runtime(
-        engine, tenant, f"system:{JobName.INTEL_WINDOW.value}", now or datetime.now(UTC)
-    ).ctx
+    ctx = tenant_runtime(engine, tenant, f"system:{JobName.INTEL_WINDOW.value}", now).ctx
     stock = HttpBranchStockSource(
-        CanonicalHttpClient(http_client, token_provider(settings, http_client)),
+        CanonicalHttpClient(http_client, token_provider(settings, http_client, tenant)),
         page_limit=settings.brain_erp_page_limit,
     )
     with unit_of_work(engine, ctx) as session:

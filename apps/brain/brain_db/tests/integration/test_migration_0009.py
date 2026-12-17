@@ -47,7 +47,7 @@ def fresh():
     """Catalogs of a database built fresh at 0008 and at 0009 (the references every case compares with)."""
     fresh_database(R8)
     c8 = catalog_snapshot()
-    fresh_database()
+    fresh_database(R9)
     c9 = catalog_snapshot()
     assert c8 != c9
     return {R8: c8, R9: c9}
@@ -57,7 +57,7 @@ def test_upgrade_with_rows_in_two_tenants_is_refused_and_row_level_security_stay
     fresh_database(R8)
     as_owner(A, sales(A), f"INSERT INTO ingest.sales_day_coverage (tenant_id, business_date) VALUES ('{A}', '2026-10-16')")
     as_owner(B, sales(B))
-    out = alembic_fails("upgrade", "head")
+    out = alembic_fails("upgrade", R9)
     assert "0009_branch_grain: tables hold rows, re-ingest after upgrading (no branch is inferred, D-56)" in out
     assert "ingest.sales_fact, ingest.sales_day_coverage" in out
     assert "CheckViolation" in out
@@ -67,16 +67,17 @@ def test_upgrade_with_rows_in_two_tenants_is_refused_and_row_level_security_stay
     assert (count(A, "ingest.sales_fact"), count(A, "ingest.sales_day_coverage"), count(B, "ingest.sales_fact")) == (1, 1, 1)
 
 
-def test_empty_upgrade_passes_alembic_check_and_equals_a_fresh_0009(fresh):
+def test_empty_upgrade_equals_a_fresh_0009_and_reaches_head_cleanly(fresh):
     fresh_database(R8)
-    alembic("upgrade", "head")
-    assert CLEAN in alembic("check")
+    alembic("upgrade", R9)
     assert revision() == R9
     assert catalog_snapshot() == fresh[R9]
+    alembic("upgrade", "head")
+    assert CLEAN in alembic("check")
 
 
 def test_downgrade_without_the_guard_is_refused(fresh):
-    fresh_database()
+    fresh_database(R9)
     out = alembic_fails("downgrade", R8)
     assert "Downgrade drops data. Set BRAIN_ALLOW_DESTRUCTIVE_DOWNGRADE=1 (dev/test databases only)." in out
     assert revision() == R9
@@ -84,7 +85,7 @@ def test_downgrade_without_the_guard_is_refused(fresh):
 
 
 def test_guarded_downgrade_with_one_key_in_two_branches_is_refused_naming_table_and_key(fresh):
-    fresh_database()
+    fresh_database(R9)
     as_owner(A, sales(A, B1), sales(A, B2))
     out = alembic_fails("downgrade", R8, env=GUARD)
     assert ("0009_branch_grain downgrade: ingest.sales_fact has rows of several branches under the 0008 key "
@@ -96,7 +97,7 @@ def test_guarded_downgrade_with_one_key_in_two_branches_is_refused_naming_table_
 
 
 def test_guarded_downgrade_with_an_upsert_reorder_rule_recommendation_is_refused_naming_the_type(fresh):
-    fresh_database()
+    fresh_database(R9)
     risk, rec = uuid4(), uuid4()
     as_owner(A,
              "INSERT INTO intel.risk_assessment (id, tenant_id, branch_id, product_id, risk_type, severity, days_of_cover, "
@@ -117,11 +118,10 @@ def test_guarded_downgrade_with_an_upsert_reorder_rule_recommendation_is_refused
 
 
 def test_empty_round_trip_matches_a_fresh_database_at_each_revision(fresh):
-    fresh_database()
+    fresh_database(R9)
     alembic("downgrade", R8, env=GUARD)
     assert revision() == R8
     assert catalog_snapshot() == fresh[R8]
-    alembic("upgrade", "head")
+    alembic("upgrade", R9)
     assert revision() == R9
     assert catalog_snapshot() == fresh[R9]
-    assert CLEAN in alembic("check")

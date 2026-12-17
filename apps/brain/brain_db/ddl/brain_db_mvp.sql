@@ -1,5 +1,5 @@
 -- brain_db: complete MVP DDL (concatenation of migrations 0001-0005, optional 0006, 0007 tenancy/RLS, 0008 least privilege,
--- 0009 branch grain).
+-- 0009 branch grain, 0010 reorder-rule writes).
 -- Generated from the same schema definition as models.py. Execute as the migration owner role.
 -- Not executed by the author; review and test in a scratch database first.
 
@@ -2089,3 +2089,12 @@ CREATE UNIQUE INDEX uq_recommendation__active ON intel.recommendation (tenant_id
 CREATE INDEX ix_recommendation__tenant_product_generated ON intel.recommendation (tenant_id, branch_id, product_id, generated_at);
 ALTER TABLE intel.recommendation ADD CONSTRAINT ck_recommendation__type CHECK (recommendation_type IN ('create_purchase_order','review_anomaly','upsert_reorder_rule'));
 COMMENT ON TABLE intel.recommendation IS 'Deterministic, structured suggestion derived from a risk for one branch and product, such as a reorder rule (`upsert_reorder_rule`, D-52). Separate from any ERP transaction: a recommendation is never an executed ERP change.';
+
+
+-- ==================== 0010_reorder_rule_writes.sql ====================
+-- 0010_reorder_rule_writes (D-52): an approved upsert_reorder_rule proposal is executed against the ERP and its
+-- execution keeps the reorder rule id the ERP returned (external_ref_type reorder_rule). Widens one check.
+ALTER TABLE agent.action_execution DROP CONSTRAINT ck_action_execution__ref_type;
+ALTER TABLE agent.action_execution ADD CONSTRAINT ck_action_execution__ref_type CHECK (external_ref_type IS NULL OR external_ref_type IN ('purchase_order','reorder_rule'));
+COMMENT ON COLUMN agent.action_execution.external_ref_type IS 'Kind of ERP object written: reorder_rule (D-52) or purchase_order (ERP Stage 3).';
+COMMENT ON COLUMN agent.action_execution.external_ref_id IS 'ERP id of that object (the reorder rule id returned by the ERP, or the purchase order id).';
