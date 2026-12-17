@@ -813,6 +813,45 @@ def reorder_writes_down_sql():
             f"ALTER TABLE {q} FORCE ROW LEVEL SECURITY;"]
     return _rw_sql(new, old, head)
 
+# ---------- branch-grain views (D-56, migration 0011) ---------------------------------
+BV_UP = """-- 0011_branch_views (D-56): the insight and alert projections carry branch_id, so a reader can keep one branch's rows
+-- apart from another's. The column is appended (CREATE OR REPLACE VIEW keeps the existing grants); no row changes.
+CREATE OR REPLACE VIEW intel.v_insight_current WITH (security_invoker = true) AS
+SELECT r.tenant_id, r.id AS insight_id, r.product_id, r.supplier_id, r.risk_type, r.severity, r.confidence,
+       r.days_of_cover, r.lead_time_days, r.demand_over_lead_time, r.demand_over_lead_time_upper,
+       r.input_available_quantity, r.inventory_as_of, r.rule_version, r.calculated_at, r.last_confirmed_at,
+       r.forecast_id, r.anomaly_event_id,
+       rec.id AS recommendation_id, rec.recommendation_type, rec.payload AS recommendation_payload,
+       rec.expires_at AS recommendation_expires_at,
+       r.branch_id
+  FROM intel.risk_assessment r
+  LEFT JOIN intel.recommendation rec
+    ON rec.tenant_id = r.tenant_id AND rec.risk_assessment_id = r.id AND rec.status = 'active'
+ WHERE r.superseded_at IS NULL;
+COMMENT ON VIEW intel.v_insight_current IS 'Insight projection per branch (D-56): current risk assessment plus its active recommendation. insight_id = risk_assessment.id (OD-06).';
+
+CREATE OR REPLACE VIEW intel.v_alert_open WITH (security_invoker = true) AS
+SELECT a.tenant_id, 'anomaly'::text AS alert_kind, a.id AS source_id, a.product_id, a.severity, a.first_detected_at AS raised_at,
+       a.branch_id
+  FROM intel.anomaly_event a WHERE a.status = 'open'
+UNION ALL
+SELECT r.tenant_id, 'risk'::text, r.id, r.product_id, r.severity, r.calculated_at, r.branch_id
+  FROM intel.risk_assessment r WHERE r.superseded_at IS NULL AND r.severity IN ('medium','high');
+COMMENT ON VIEW intel.v_alert_open IS 'Alert projection per branch (D-56): open anomaly signals plus current medium/high risks (AlertBadge).';
+"""
+
+def branch_views_down_sql():
+    """Reverse of 0011: a view cannot lose a column in place, so both are dropped and rebuilt exactly as 0003, 0005 and
+    0007 left them (definition and comment, grants, security_invoker). Views hold no rows."""
+    return "\n".join([
+        "-- 0011_branch_views downgrade: the 0003 projections without branch_id.",
+        "DROP VIEW intel.v_alert_open;",
+        "DROP VIEW intel.v_insight_current;",
+        VIEWS_INTEL.split("\n", 1)[1].rstrip("\n"),
+        "GRANT SELECT ON intel.v_insight_current, intel.v_alert_open TO brain_app, brain_readonly;",
+        "ALTER VIEW intel.v_insight_current SET (security_invoker = true);",
+        "ALTER VIEW intel.v_alert_open SET (security_invoker = true);"]) + "\n"
+
 def build_sql():
     sql = {}
     sql["0001_foundation.sql"] = FOUNDATION
@@ -835,6 +874,7 @@ def build_sql():
     sql["0008_least_privilege.sql"] = least_privilege_sql()
     sql["0009_branch_grain.sql"] = branch_grain_sql()
     sql["0010_reorder_rule_writes.sql"] = reorder_writes_sql()
+    sql["0011_branch_views.sql"] = BV_UP
     fut = ["-- OPTIONAL / FUTURE ONLY: RAG. Not part of the MVP. Requires the pgvector extension.",
            "CREATE EXTENSION IF NOT EXISTS vector;", "CREATE SCHEMA IF NOT EXISTS rag;"]
     for t in TABLES_FUTURE:
@@ -843,7 +883,7 @@ def build_sql():
     sql["optional_future_rag.sql"] = "\n".join(fut) + "\n"
     full = "\n".join([
         "-- brain_db: complete MVP DDL (concatenation of migrations 0001-0005, optional 0006, 0007 tenancy/RLS, 0008 least privilege,",
-        "-- 0009 branch grain, 0010 reorder-rule writes).",
+        "-- 0009 branch grain, 0010 reorder-rule writes, 0011 branch-grain views).",
         "-- Generated from the same schema definition as models.py. Execute as the migration owner role.",
         "-- Not executed by the author; review and test in a scratch database first.", ""] +
         [f"\n-- ==================== {k} ====================\n{v}" for k, v in sql.items() if re.match(r"00[0-9][0-9]_", k) and not k.endswith(".down.sql")])
@@ -852,6 +892,7 @@ def build_sql():
     sql["0008_least_privilege.down.sql"] = least_privilege_down_sql()
     sql["0009_branch_grain.down.sql"] = branch_grain_down_sql()
     sql["0010_reorder_rule_writes.down.sql"] = reorder_writes_down_sql()
+    sql["0011_branch_views.down.sql"] = branch_views_down_sql()
     sql["bootstrap_roles.sql"] = bootstrap_roles_sql()
     sql["handover_ownership.sql"] = handover_ownership_sql()
     for k, v in sql.items():
