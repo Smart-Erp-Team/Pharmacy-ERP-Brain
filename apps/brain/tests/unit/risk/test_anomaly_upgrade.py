@@ -67,3 +67,15 @@ def test_upgrade_never_changes_the_base_severity_in_the_trace() -> None:
 def test_high_anomaly_factor_says_raised_only_when_severity_rose(base: Severity, text: str) -> None:
     factors = [f for f in _assess(base, True, "high").factors if f["code"] == "high_anomaly"]
     assert [f["text"] for f in factors] == [text]
+
+
+def test_a_high_demand_drop_never_raises_the_stockout_risk() -> None:
+    import dataclasses
+
+    drop = dataclasses.replace(anomaly("high"), anomaly_type="demand_drop")
+    inputs = risk_inputs(
+        stock=stock(available=BASE["medium"]), worst_open_anomaly=drop, anomaly_event_id=ANOMALY
+    )
+    result = stockout(inputs, RiskRuleParams(upgrade_on_high_anomaly=True))
+    assert result is not None and result.severity == "medium"
+    assert result.calculation["anomaly_event_ids"] == []

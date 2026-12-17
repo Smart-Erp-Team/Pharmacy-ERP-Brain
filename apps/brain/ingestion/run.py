@@ -60,6 +60,8 @@ class IngestionRunSettings(BaseSettings):
     brain_erp_branch_ids: str = ""
     brain_erp_timeout_seconds: float = 30.0
     brain_erp_page_limit: int = 500
+    # ERP Stage 3: use each product's supplier lead time when the ERP serves /canonical/suppliers (D-54).
+    brain_erp_supplier_lead_times: bool = True
 
     @field_validator("brain_erp_branch_ids")
     @classmethod

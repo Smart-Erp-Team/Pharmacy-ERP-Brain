@@ -160,3 +160,50 @@ def test_a_bad_decision_body_is_a_validation_error(api):
     resp = client.post(f"{PATHS}/proposals/{proposal['id']}/decision", headers=PHARMACIST,
                        json={"decision": "maybe", "seen_arguments_sha256": proposal["arguments_sha256"]})
     assert resp.status_code == 400 and valid("common/error", resp.json())["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_proposal_expiry_closes_old_proposals_and_abandoned_attempts(api, engine_for, monkeypatch):
+    from datetime import timedelta
+    from uuid import uuid4
+
+    from brain.actions import expiry
+    from brain.actions import proposals as svc
+    from brain.api.auth import principal_from_claims
+
+    client, erp, worker = api
+    app_engine = engine_for("brain_app")
+    rec = recommendation_id(client)
+    proposal = client.post(f"{PATHS}/recommendations/{rec}/proposal", headers=PHARMACIST).json()
+    user = principal_from_claims({"sub": str(uuid4()), "organization_id": str(A), "roles": ["Pharmacist"],
+                                  "branch_scope": "ALL"})
+    with unit_of_work(app_engine, ctx(A, actor="user:test")) as s:   # the API stops right after opening the attempt
+        step = svc.begin_decision(s, ctx(A), user, UUID(proposal["id"]), decision="approved",
+                                  seen_sha256=proposal["arguments_sha256"], reason_code=None)
+        assert isinstance(step, svc.Execute)
+        old = uuid4()
+        s.execute(text("""
+            INSERT INTO agent.action_proposal (id, tenant_id, proposed_by, tool_name, tool_version, arguments,
+                   arguments_sha256, policy_version, reason, idempotency_key, created_at, expires_at, trace_id)
+            VALUES (:id, :t, 'rules', 'upsert_reorder_rule', '1.0', '{}', :sha, 'static-policy@1', 'old', :id,
+                    now() - interval '2 days', now() - interval '1 day', :trace)"""),
+                  {"id": old, "t": A, "sha": JcsHasher().sha256({}), "trace": "0" * 32})
+    with unit_of_work(worker, ctx(A, actor="system:test")) as s:
+        s.execute(text("UPDATE intel.recommendation SET expires_at = generated_at + interval '1 millisecond' WHERE id = :r"),
+                  {"r": UUID(rec)})
+    assert client.get(f"{PATHS}/proposals/{proposal['id']}", headers=PHARMACIST).json()["status"] == "executing"
+    assert decide(client, proposal, "approved").status_code == 409            # in progress: never sent twice
+
+    monkeypatch.setattr(expiry, "ABANDONED_AFTER", timedelta(0))
+    assert expiry.run(A, engine=worker) == {"proposals_expired": 1, "recommendations_expired": 1,
+                                            "attempts_abandoned": 1}
+    assert expiry.run(A, engine=worker) == {"proposals_expired": 0, "recommendations_expired": 0,
+                                            "attempts_abandoned": 0}
+    assert client.get(f"{PATHS}/proposals/{old}", headers=PHARMACIST).json()["status"] == "expired"
+    assert client.get(f"{PATHS}/proposals/{proposal['id']}", headers=PHARMACIST).json()["status"] == "failed"
+    assert client.get(f"{PATHS}/recommendations?status=expired", headers=PHARMACIST).json()["items"][0]["id"] == rec
+
+    applied = erp.writes_applied
+    again = decide(client, proposal, "approved")                                  # a person approves again
+    assert (again.json()["outcome"], again.json()["attempt_no"]) == ("succeeded", 2)
+    assert erp.writes_applied == applied + 1
+    app_engine.dispose()

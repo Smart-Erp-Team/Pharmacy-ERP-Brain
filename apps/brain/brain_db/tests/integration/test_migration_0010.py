@@ -55,7 +55,7 @@ def executed(ref_type):
 def fresh():
     fresh_database(R9)
     c9 = catalog_snapshot()
-    fresh_database()
+    fresh_database(R10)
     c10 = catalog_snapshot()
     assert c9 != c10
     return {R9: c9, R10: c10}
@@ -65,15 +65,15 @@ def test_a_reorder_rule_reference_is_refused_at_0009_and_accepted_at_0010(fresh)
     fresh_database(R9)
     with pytest.raises(Exception, match="ck_action_execution__ref_type"):
         as_owner(A, *executed("reorder_rule"))
-    alembic("upgrade", "head")
-    assert revision() == R10 and CLEAN in alembic("check")
+    alembic("upgrade", R10)
+    assert revision() == R10
     assert catalog_snapshot() == fresh[R10]
     as_owner(A, *executed("reorder_rule"))
     assert count(A, EXEC) == 1
 
 
 def test_downgrade_is_refused_while_an_execution_records_a_reorder_rule(fresh):
-    fresh_database()
+    fresh_database(R10)
     as_owner(A, *executed("reorder_rule"))
     out = alembic_fails("downgrade", R9)
     assert ("0010_reorder_rule_writes downgrade: agent.action_execution has rows with external_ref_type reorder_rule, "
@@ -85,12 +85,12 @@ def test_downgrade_is_refused_while_an_execution_records_a_reorder_rule(fresh):
 
 
 def test_round_trip_keeps_purchase_order_executions_and_matches_each_revision(fresh):
-    fresh_database()
+    fresh_database(R10)
     as_owner(A, *executed("purchase_order"))
     alembic("downgrade", R9)
     assert revision() == R9 and count(A, EXEC) == 1
     assert rls_flags([EXEC]) == {EXEC: (True, True)}
     assert catalog_snapshot() == fresh[R9]
-    alembic("upgrade", "head")
+    alembic("upgrade", R10)
     assert revision() == R10 and count(A, EXEC) == 1
     assert catalog_snapshot() == fresh[R10]

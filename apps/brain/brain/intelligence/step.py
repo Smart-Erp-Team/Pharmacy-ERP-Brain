@@ -28,13 +28,14 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 from uuid import UUID, uuid5
 
 from brain.db.contracts_jsonb import PlatformParams, RiskRuleParams
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from brain.anomaly.step import AnomalyRepository
 from brain.ports import (
     BrainError,
     BranchStock,
@@ -51,6 +52,12 @@ from brain.risk.engine import StockoutRiskEngine
 from brain.risk.reasons import no_risk_reasons, not_assessable_reasons
 
 STALE_POLL_FACTOR = 3
+
+
+class SupplierLeadTimes(Protocol):
+    """Per product: the supplier whose lead time is used (ERP Stage 3). ``lead_times`` may raise BrainError."""
+
+    def lead_times(self) -> Mapping[UUID, Any]: ...
 
 
 class BranchStockSource(Protocol):
@@ -90,6 +97,8 @@ class StepResult:
     risks_confirmed: int = 0
     recommendations_saved: int = 0
     branches_without_stock: int = 0
+    supplier_lead_times: int = 0
+    supplier_feed_unavailable: int = 0
     not_assessable: Counter[str] = field(default_factory=Counter)
     no_suggestion: Counter[str] = field(default_factory=Counter)
 
@@ -100,6 +109,8 @@ class StepResult:
             "risks_confirmed": self.risks_confirmed,
             "recommendations_saved": self.recommendations_saved,
             "branches_without_stock": self.branches_without_stock,
+            "supplier_lead_times": self.supplier_lead_times,
+            "supplier_feed_unavailable": self.supplier_feed_unavailable,
             "not_assessable": dict(self.not_assessable),
             "no_suggestion": dict(self.no_suggestion),
         }
@@ -211,7 +222,9 @@ class IntelligenceRepository:
         }
         current = self.session.execute(
             text("""
-                SELECT id, severity, forecast_id, rule_config_id, days_of_cover FROM intel.risk_assessment
+                SELECT id, severity, forecast_id, rule_config_id, days_of_cover, lead_time_days, supplier_id,
+                       anomaly_event_id
+                  FROM intel.risk_assessment
                  WHERE tenant_id = :t AND branch_id = :b AND product_id = :p AND risk_type = :type
                    AND superseded_at IS NULL
             """),
@@ -236,13 +249,14 @@ class IntelligenceRepository:
                        demand_per_day, demand_over_lead_time, demand_over_lead_time_upper, days_of_cover,
                        lead_time_days, forecast_id, anomaly_event_id, rule_version, rule_config_id, calculation,
                        calculated_at, last_confirmed_at, superseded_at, superseded_by_id, trace_id)
-                VALUES (:id, :t, :b, :p, NULL, :type, :sev, :conf, :avail, :inv_at, 'canonical_live',
+                VALUES (:id, :t, :b, :p, :sup, :type, :sev, :conf, :avail, :inv_at, 'canonical_live',
                         :dpd, :dlt, :dltu, :cover, :lt, :f, :a, :rv, :rc, CAST(:calc AS jsonb), :now, :now,
                         :now, :id, :trace)
             """),
             {
                 **key,
                 "id": risk_id,
+                "sup": inputs.supplier_id,
                 "sev": risk.severity,
                 "conf": risk.confidence,
                 "avail": stock.available if stock else None,
@@ -356,10 +370,20 @@ class IntelligenceRepository:
 
 
 def _unchanged(current: Any, risk: RiskResult, inputs: RiskInputs, rules: RuleSet) -> bool:
-    if (current.severity, current.forecast_id, current.rule_config_id) != (
+    if (
+        current.severity,
+        current.forecast_id,
+        current.rule_config_id,
+        current.lead_time_days,
+        current.supplier_id,
+        current.anomaly_event_id,
+    ) != (
         risk.severity,
         inputs.forecast_id,
         rules.id,
+        inputs.lead_time_days,
+        inputs.supplier_id,
+        inputs.anomaly_event_id,
     ):
         return False
     old, new = current.days_of_cover, risk.days_of_cover
@@ -387,9 +411,11 @@ class RiskRecommendationStep:
         stock_source: BranchStockSource,
         *,
         max_forecast_age_days: int = 2,
+        suppliers: SupplierLeadTimes | None = None,
     ) -> None:
         self.repository = repository
         self.stock_source = stock_source
+        self.suppliers = suppliers
         self.max_forecast_age_days = max_forecast_age_days
 
     def run(self, ctx: RunContext) -> StepResult:
@@ -400,13 +426,24 @@ class RiskRecommendationStep:
         ttl_hours = int(reco_rules.params.get("recommendation_ttl_hours", 24))
         risk_engine = StockoutRiskEngine()
         reco_engine = ReorderRuleEngine(reco_rules.version_label)
-        lead_time = platform.default_lead_time_days
+        configured_lead_time = platform.default_lead_time_days
         stale = repo.sales_poll_stale(ctx, platform.sales_poll_interval_seconds)
 
         forecasts = repo.latest_forecasts(
             ctx, ctx.business_today - timedelta(days=self.max_forecast_age_days)
         )
+        # Open findings of yesterday (closed day) and today (intraday), stored by the anomaly step (BB-12).
+        anomalies = AnomalyRepository(repo.session).worst_open(
+            ctx, ctx.business_today - timedelta(days=1)
+        )
         result = StepResult(series_seen=len(forecasts))
+        # ERP Stage 3: the supplier's lead time per product; the configured one otherwise (D-54).
+        supplier_by_product: Mapping[UUID, Any] = {}
+        if self.suppliers is not None:
+            try:
+                supplier_by_product = self.suppliers.lead_times()
+            except BrainError:
+                result.supplier_feed_unavailable = 1
         stock_by_branch: dict[UUID, Mapping[UUID, BranchStock] | None] = {}
         for branch in sorted({k.branch_id for k in forecasts}, key=str):
             try:
@@ -425,23 +462,29 @@ class RiskRecommendationStep:
                 stock = branch_stock.get(key.product_id) or BranchStock(
                     key.branch_id, key.product_id, Decimal(0), None, ctx.now_utc
                 )
+            supplier = supplier_by_product.get(key.product_id)
+            lead_time = supplier.lead_time_days if supplier is not None else configured_lead_time
+            lead_source: Literal["configured", "supplier"] = (
+                "supplier" if supplier is not None else "configured"
+            )
+            result.supplier_lead_times += supplier is not None
             per_day = over = upper = None
             if lead_time is not None and fc.predicted:
                 per_day, over, upper = demand_over(fc, lead_time)
             inputs = RiskInputs(
                 product_id=key.product_id,
                 branch_id=key.branch_id,
-                supplier_id=None,
+                supplier_id=supplier.supplier_id if supplier is not None else None,
                 stock=stock,
                 lead_time_days=lead_time,
-                lead_time_source="configured",
+                lead_time_source=lead_source,
                 forecast_id=fc.forecast_id,
                 forecast_confidence=fc.confidence,
                 demand_per_day=per_day,
                 demand_over_lead_time=over,
                 demand_over_lead_time_upper=upper,
-                worst_open_anomaly=None,
-                anomaly_event_id=None,
+                worst_open_anomaly=anomalies[key][0] if key in anomalies else None,
+                anomaly_event_id=anomalies[key][1] if key in anomalies else None,
                 data_stale=stale,
             )
             risks = risk_engine.assess(inputs, risk_rules.params)
@@ -472,7 +515,7 @@ class RiskRecommendationStep:
                         demand_per_day=per_day,
                         sigma_daily=repo.sigma(ctx, key, fc.origin_date + timedelta(days=1)),
                         lead_time_days=lead_time,
-                        lead_time_source="configured",
+                        lead_time_source=lead_source,
                     ),
                     reco_rules.params,
                 )

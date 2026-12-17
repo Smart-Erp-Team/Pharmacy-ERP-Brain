@@ -21,4 +21,4 @@ the ERP steps refuse a token or login of another organization.
 
 First start for a tenant: backfill history once by hand (`python -m ingestion.run backfill ...` and
 `python -m brain.features.run backfill ...`), because the nightly reconcile only re-reads the last 7 days.
-Not covered yet: anomaly detection (BB-12) and `proposal_expiry` (no proposals yet).
+`intel_window` ends with `proposal_expiry` (`brain/actions/expiry.py`): pending proposals and active recommendations past their deadline expire, and an ERP write attempt left `started` for 15 minutes is closed as failed with an unknown outcome so a person can approve it again (same Idempotency-Key, D-43).

@@ -14,7 +14,8 @@ Rules (D-22, D-52 to D-54, N-07 recommended answer):
   4. D-22: days_of_cover = available / demand_per_day (after `bound_policy`). Severity is high if
      days_of_cover < lead_time, medium if < lead_time + margin_days, otherwise low. Severity is decided
      on the exact value; the returned days of cover is rounded to 0.01 and capped at NUMERIC(8,2).
-* A high open anomaly raises the stock-out severity one level when `upgrade_on_high_anomaly` is on.
+* A high open demand SPIKE raises the stock-out severity one level when `upgrade_on_high_anomaly` is on. A drop
+  never raises it: falling demand makes a stock-out less likely (D-57, conservative default until decided).
 * Confidence comes from `confidence_by_forecast`; a missing forecast confidence counts as "low".
 * Stale sales data still gives a result, marked DATA_STALE.
 * An unusual_demand result is built from the open anomaly alone (its severity, its score as confidence,
@@ -166,7 +167,12 @@ class StockoutRiskEngine:
 
         severity = base
         anomaly = inputs.worst_open_anomaly
-        upgrade = p.upgrade_on_high_anomaly and anomaly is not None and anomaly.severity == "high"
+        upgrade = (
+            p.upgrade_on_high_anomaly
+            and anomaly is not None
+            and anomaly.severity == "high"
+            and anomaly.anomaly_type == "demand_spike"
+        )
         rules.append(
             RuleTrace(
                 rule="high_anomaly_upgrade",

@@ -37,11 +37,14 @@
 | **Risk Engine** | `brain/risk/` | Yes (`tests/unit/risk/` + `tests/contract/test_risk_reason_codes.py`) | No |
 | **Recommendation Engine** | `brain/recommendation/` | Yes (`tests/unit/recommendation/` + `tests/contract/`) | No |
 | **AI Output & Forecast OpenAPI Contracts** | `tests/contract/` | Yes (`tests/contract/`) | No |
-| **Brain Database Migrations (`0001`–`0010`), RLS & Least-Privilege Roles** | `brain_db/` | Yes (`alembic` + 71 tests in `brain_db/tests/`) | Yes |
+| **Brain Database Migrations (`0001`–`0011`), RLS & Least-Privilege Roles** | `brain_db/` | Yes (`alembic` + 79 tests in `brain_db/tests/`) | Yes |
 | **Forecasting Module** | `brain/forecasting/` | Yes (`tests/unit/forecasting/`, PG16 chain test `brain_db/tests/integration/test_forecasting_chain.py`, run with `python -m brain.forecasting.run nightly --tenant <uuid>`) | Unit tests no, run command and chain test yes |
 | **Worker Scheduler** (`python -m brain.worker loop` / `run <job> --tenant <uuid>`) | `brain/worker.py`, `brain/jobs/` | Yes (`tests/unit/jobs/`, PG16 test `brain_db/tests/integration/test_job_runner.py`) | Unit tests no, runner yes |
 | **ERP Token Checks and Business API** (`/api/v1/brain/insights`, `/recommendations`, `/forecasts/{id}`, `/admin/jobs`, `/health`) | `brain/api/auth.py`, `brain/api/deps.py`, `brain/api/routers/` | Yes (`tests/unit/api/`, PG16 test `brain_db/tests/integration/test_brain_api.py`); set `JWT_JWKS_URL` to the ERP's `/.well-known/jwks.json` | Unit tests no, endpoints yes |
 | **Proposals and ERP Reorder-Rule Writes** (`POST /recommendations/{id}/proposal`, `GET /proposals`, `POST /proposals/{id}/decision`) | `brain/actions/`, `brain/api/routers/proposals.py` | Yes (`tests/unit/api/test_actions_hash_and_writer.py`, PG16 test `brain_db/tests/integration/test_reorder_rule_approval.py`); approval writes with the approver's token to `BRAIN_ERP_BASE_URL` | Unit tests no, endpoints yes |
+| **Anomaly Detection per branch** (BB-12: z-score spikes and drops on closed days, spikes only while the day is open) | `brain/anomaly/` | Yes (`tests/unit/anomaly/`, PG16 test `brain_db/tests/integration/test_anomaly_step.py`); runs inside the intelligence window before risk | Unit tests no, step yes |
+| **Supplier Lead Times** (ERP Stage 3 `/canonical/suppliers`; falls back to the tenant's configured lead time when the ERP has no suppliers) | `ingestion/canonical_suppliers.py`, `brain/intelligence/step.py` | Yes (`tests/ingestion/test_canonical_suppliers.py`, PG16 test `brain_db/tests/integration/test_supplier_lead_time.py`); turn off with `BRAIN_ERP_SUPPLIER_LEAD_TIMES=false` | Unit tests no, step yes |
+| **Proposal Expiry** (expires old proposals and recommendations, settles ERP writes left in `executing` for 15 min as failed with unknown outcome) | `brain/actions/expiry.py` | Yes (PG16 test in `brain_db/tests/integration/test_reorder_rule_approval.py`); runs at the end of the intelligence window | Yes |
 
 ---
 

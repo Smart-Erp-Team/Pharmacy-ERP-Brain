@@ -24,7 +24,7 @@ def main():
         (ROOT / "erd" / k).write_text(v + "\n", encoding="utf-8", newline="\n")
 
     n_trg = len(re.findall(r"CREATE (?:CONSTRAINT )?TRIGGER", sql["brain_db_mvp.sql"]))
-    tabs = FINAL                                   # the schema after the last migration (0010, D-52)
+    tabs = FINAL                                   # the schema after the last migration (0011, D-56 views)
     stats = (f"{sum(1 for t in tabs if t.scope=='MVP')} mandatory tables, {sum(1 for t in tabs if t.scope=='SHOULD')} optional (SHOULD) table and "
              f"{len(TABLES_FUTURE)} future-only table, with {sum(len(t.cols) for t in tabs)} columns, {sum(len(t.fks) for t in tabs)} foreign keys, "
              f"{sum(len(auto_checks(t)) for t in tabs)} CHECK constraints, {sum(len(auto_uniques(t)) + sum(1 for i in t.idxs if i.unique) for t in tabs)} unique constraints/indexes, "

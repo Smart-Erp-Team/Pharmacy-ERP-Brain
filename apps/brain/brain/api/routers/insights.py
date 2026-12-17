@@ -210,6 +210,7 @@ def list_insights(
     branch_id: Annotated[UUID | None, Query()] = None,
 ) -> JSONResponse:
     where, params = _branch_filter(auth, branch_id)
+    # An unusual-demand insight lasts as long as its anomaly is open (retracted or reviewed -> hidden, BB-12).
     sql = """
         SELECT a.id, a.product_id, a.branch_id, a.risk_type, a.severity, a.confidence, a.days_of_cover,
                a.lead_time_days, a.input_available_quantity, a.demand_per_day, a.inventory_as_of,
@@ -218,7 +219,9 @@ def list_insights(
           FROM intel.risk_assessment a
           LEFT JOIN intel.forecast f ON f.tenant_id = a.tenant_id AND f.id = a.forecast_id
           LEFT JOIN intel.model_registry m ON m.tenant_id = f.tenant_id AND m.id = f.model_id
-         WHERE a.tenant_id = :t AND a.superseded_at IS NULL""" + where.format(a="a")
+          LEFT JOIN intel.anomaly_event ev ON ev.tenant_id = a.tenant_id AND ev.id = a.anomaly_event_id
+         WHERE a.tenant_id = :t AND a.superseded_at IS NULL
+           AND (a.risk_type <> 'unusual_demand' OR ev.status = 'open')""" + where.format(a="a")
     params["t"] = auth.ctx.tenant_id
     if entity_id is not None:
         sql += " AND a.product_id = :product"

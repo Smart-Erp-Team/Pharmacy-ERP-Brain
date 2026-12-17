@@ -59,6 +59,9 @@ class FakeErp:
     write_fail_next: list[int] = field(
         default_factory=list
     )  # 0 = apply, then time out before answering
+    suppliers: list[dict[str, Any]] | None = (
+        None  # None = a Stage 2 ERP (404 on /canonical/suppliers)
+    )
 
     def __post_init__(self) -> None:
         if not self.token:
@@ -172,6 +175,27 @@ class FakeErp:
             ),
         )
 
+    def add_supplier(
+        self, product: UUID, lead_time_days: int, *, preferred: bool = True, active: bool = True
+    ) -> UUID:
+        supplier = uuid4()
+        self.suppliers = (self.suppliers or []) + [
+            {
+                "id": str(supplier),
+                "is_active": active,
+                "default_lead_time_days": 14,
+                "products": [
+                    {
+                        "product_id": str(product),
+                        "effective_lead_time_days": lead_time_days,
+                        "is_preferred": preferred,
+                        "is_active": True,
+                    }
+                ],
+            }
+        ]
+        return supplier
+
     def _reorder_write(self, request: httpx.Request) -> httpx.Response:
         auth = request.headers.get("authorization", "")
         if not auth.startswith("Bearer "):
@@ -234,6 +258,10 @@ class FakeErp:
             return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED"}})
         if request.url.path == "/api/v1/canonical/inventory":
             return self._inventory(request)
+        if request.url.path == "/api/v1/canonical/suppliers":
+            if self.suppliers is None:
+                return httpx.Response(404, json={"error": {"code": "NOT_FOUND"}})
+            return httpx.Response(200, json={"items": self.suppliers, "next_cursor": None})
         q = request.url.params
         limit = int(q.get("limit", "100"))
         frm, to, since = _dt(q.get("from_date")), _dt(q.get("to_date")), _dt(q.get("updated_since"))

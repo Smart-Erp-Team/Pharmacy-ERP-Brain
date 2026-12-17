@@ -218,6 +218,7 @@ class JobRunner:
             return self._forecasting(tenant, job)
 
         if job is JobName.INTEL_WINDOW:
+            from brain.actions.expiry import run as run_expiry
             from brain.features.run import run as run_features
             from brain.intelligence.run import run as run_intelligence
 
@@ -226,6 +227,7 @@ class JobRunner:
                 intel = run_intelligence(
                     tenant, settings=self._settings, engine=self._engine, http_client=client
                 )
+            expiry = run_expiry(tenant, engine=self._engine)  # proposal_expiry closes every window
             return StepOutcome(
                 "succeeded",
                 _nonneg(
@@ -236,6 +238,10 @@ class JobRunner:
                         "risks_confirmed": intel["risks_confirmed"],
                         "recommendations_active": intel["recommendations_saved"],
                         "branches_without_stock": intel["branches_without_stock"],
+                        "anomalies_saved": intel["anomalies_saved"],
+                        "anomalies_confirmed": intel["anomalies_confirmed"],
+                        "anomalies_retracted": intel["anomalies_retracted"],
+                        **expiry,
                     }
                 ),
             )
