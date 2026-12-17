@@ -45,7 +45,7 @@ def validator(name):
 
 V = {name: validator(f"{name}.schema.json") for name in (
     "brain/insight_list", "brain/recommendation_list", "brain/job_status_list", "brain/health", "brain/forecast",
-    "common/error")}
+    "brain/action_proposal", "brain/proposal_list", "brain/action_result", "common/error")}
 
 
 def valid(name, body):
@@ -62,9 +62,8 @@ def bearer(org=A, roles=("Pharmacist",), scope="ALL", branches=(), key=KEY):
     return {"Authorization": "Bearer " + jwt.encode(claims, key, algorithm="RS256", headers={"kid": "k1"})}
 
 
-@pytest.fixture(scope="module")
-def api(two_tenants, engine_for):
-    worker, prov, app_engine = engine_for("brain_worker"), engine_for("brain_provisioner"), engine_for("brain_app")
+def seed(worker, prov):
+    """Risk and reorder-rule rows for tenant A (B1 high with a rule, B2 low); returns the ERP and the token key."""
     erp = FakeErp()
     erp.add_stock(B1, P1, "40", reorder_point="60")     # 40 / 24 a day: under 2 days of cover, lead time 5
     erp.add_stock(B2, P1, "400", reorder_point="18")
@@ -81,9 +80,15 @@ def api(two_tenants, engine_for):
     summary = run_step(A, settings=settings, engine=worker, http_client=erp.client())
     assert summary["risks_saved"] == 2, summary
     assert summary["recommendations_saved"] >= 1
-
     pem = KEY.public_key().public_bytes(serialization.Encoding.PEM,
                                         serialization.PublicFormat.SubjectPublicKeyInfo).decode()
+    return erp, pem
+
+
+@pytest.fixture(scope="module")
+def api(two_tenants, engine_for):
+    worker, prov, app_engine = engine_for("brain_worker"), engine_for("brain_provisioner"), engine_for("brain_app")
+    _, pem = seed(worker, prov)
     app.dependency_overrides[get_verifier] = lambda: TokenVerifier(AuthSettings(jwt_public_key=pem))
     app.dependency_overrides[get_app_engine] = lambda: app_engine
     app.dependency_overrides[get_optional_engine] = lambda: app_engine

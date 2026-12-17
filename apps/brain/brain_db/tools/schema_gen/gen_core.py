@@ -6,6 +6,7 @@ from spec_agent import TABLES_AGENT, TABLES_FUTURE
 from spec_tenancy import TABLES_TENANCY
 import spec_privileges as PRIV
 import spec_branch_grain as BG
+import spec_reorder_writes as RW
 
 ALL_BASE = TABLES_INGEST + TABLES_INTEL + TABLES_AGENT     # MVP + SHOULD, migrations 0002-0006
 ALL = ALL_BASE + TABLES_TENANCY                            # + tenant registry, migration 0007 (N-01)
@@ -37,7 +38,21 @@ def apply_branch_grain(tables):
     """The tables as they stand after 0009: the frozen definitions with the branch-grain delta applied to copies."""
     return [_with_branch(t) if t.qname in BG.TABLES else t for t in tables]
 
-FINAL = apply_branch_grain(ALL)                              # schema after 0009: models, docs and ERDs describe it
+AFTER_0009 = apply_branch_grain(ALL)                         # schema after 0009
+
+# ---------- reorder-rule writes (D-52, migration 0010) ---------------------------------
+def _with_reorder_writes(t):
+    n = copy.deepcopy(t)
+    n.checks = [(name, RW.CHECK_REWRITES.get(name, e)) for name, e in n.checks]
+    for c in n.cols:
+        if c.name in RW.COLUMN_DESC: c.desc = RW.COLUMN_DESC[c.name]
+    return n
+
+def apply_reorder_writes(tables):
+    """The tables as they stand after 0010: the 0009 schema with the reorder-rule write delta applied to a copy."""
+    return [_with_reorder_writes(t) if t.qname == RW.TABLE else t for t in tables]
+
+FINAL = apply_reorder_writes(AFTER_0009)                     # schema after 0010: models, docs and ERDs describe it
 FINAL_BY_Q = {t.qname: t for t in FINAL + TABLES_FUTURE}
 FINAL_INGEST = apply_branch_grain(TABLES_INGEST)
 FINAL_INTEL = apply_branch_grain(TABLES_INTEL)
@@ -67,8 +82,30 @@ def is_self(t, fk): return fk.ref == t.qname
 
 # ---------- validation --------------------------------------------------------------
 def validate():
-    """Both the frozen definitions (0002-0008) and the final ones (after 0009), plus the shape of the 0009 delta."""
-    return _validate(ALL, BY_Q) + [f"after 0009: {e}" for e in _validate(FINAL, FINAL_BY_Q)] + branch_grain_delta_errors()
+    """The frozen definitions (0002-0008), the final ones (after 0010), and the shape of the 0009 and 0010 deltas."""
+    return (_validate(ALL, BY_Q) + [f"after 0010: {e}" for e in _validate(FINAL, FINAL_BY_Q)]
+            + branch_grain_delta_errors() + reorder_writes_delta_errors())
+
+def reorder_writes_delta_errors():
+    """0010 may only rewrite the listed checks and column descriptions of agent.action_execution."""
+    errs = []
+    before = {t.qname: t for t in AFTER_0009}
+    for t in FINAL:
+        b = before[t.qname]
+        if t.qname != RW.TABLE:
+            if t is not b: errs.append(f"0010: {t.qname} changed but only {RW.TABLE} may")
+            continue
+        if [c.name for c in t.cols] != [c.name for c in b.cols]: errs.append("0010: columns added or removed")
+        for c, d in zip(t.cols, b.cols):
+            if dataclasses.replace(c, desc=d.desc) != d: errs.append(f"0010: column {c.name} changes beyond its description")
+            if c.desc != d.desc and c.name not in RW.COLUMN_DESC: errs.append(f"0010: column {c.name} description not listed")
+        if [n for n, _ in t.checks] != [n for n, _ in b.checks]: errs.append("0010: checks added, removed or renamed")
+        changed = {n for (n, e1), (_, e2) in zip(t.checks, b.checks) if e1 != e2}
+        if changed != set(RW.CHECK_REWRITES): errs.append(f"0010: changed checks {sorted(changed)} != {sorted(RW.CHECK_REWRITES)}")
+        for fd in dataclasses.fields(b):
+            if fd.name in {"cols", "checks"}: continue
+            if getattr(t, fd.name) != getattr(b, fd.name): errs.append(f"0010: {t.qname} changes {fd.name}")
+    return errs
 
 BG_TEXT_FIELDS = {"purpose", "access", "migration", "example"}
 
@@ -79,7 +116,7 @@ def branch_grain_delta_errors():
     for q in BG.TABLES:
         if q not in frozen: errs.append(f"0009: unknown table {q}")
     used = set()
-    for t in FINAL:
+    for t in AFTER_0009:
         f = frozen[t.qname]
         if t.qname not in BG.TABLES:
             if t is not f: errs.append(f"0009: {t.qname} changed but is not a branch-grain table")
@@ -633,7 +670,8 @@ BG_UP_ERROR = "0009_branch_grain: tables hold rows, re-ingest after upgrading (n
 
 def _bg_pairs():
     """(frozen, final) for the seven branch-grain tables, in migration order."""
-    return [(BY_Q[q], FINAL_BY_Q[q]) for q in BG.TABLES]
+    after = {t.qname: t for t in AFTER_0009}
+    return [(BY_Q[q], after[q]) for q in BG.TABLES]
 
 def _bg_changes(old, new):
     """Objects whose definition differs between two versions of a table: (kind, name, old def, new def)."""
@@ -734,6 +772,47 @@ def branch_grain_down_sql():
     L += ["", *_bg_force(True)]
     return "\n".join(L) + "\n"
 
+RW_DOWN_ERROR = ("0010_reorder_rule_writes downgrade: agent.action_execution has rows with external_ref_type "
+                 "reorder_rule, which the 0009 check ck_action_execution__ref_type rejects; executed reorder-rule writes "
+                 "are an audit record and are never removed by a migration")
+
+def _rw_pair():
+    return next(t for t in AFTER_0009 if t.qname == RW.TABLE), FINAL_BY_Q[RW.TABLE]
+
+def _rw_sql(old, new, header):
+    L = list(header)
+    for (n, e_old), (_, e_new) in zip(old.checks, new.checks):
+        if e_old == e_new: continue
+        L.append(f"ALTER TABLE {new.qname} DROP CONSTRAINT {n};")
+        L.append(f"ALTER TABLE {new.qname} ADD CONSTRAINT {n} CHECK ({e_new});")
+    for c_old, c_new in zip(old.cols, new.cols):
+        if c_old.desc != c_new.desc:
+            L.append(f"COMMENT ON COLUMN {new.qname}.{c_new.name} IS '{esc(c_new.desc)}';")
+    return "\n".join(L) + "\n"
+
+def reorder_writes_sql():
+    """0010 up (D-52): executions may record the ERP reorder rule they wrote. Widening only: no row can fail."""
+    old, new = _rw_pair()
+    return _rw_sql(old, new, [
+        "-- 0010_reorder_rule_writes (D-52): an approved upsert_reorder_rule proposal is executed against the ERP and its",
+        "-- execution keeps the reorder rule id the ERP returned (external_ref_type reorder_rule). Widens one check."])
+
+def reorder_writes_down_sql():
+    """Reverse of 0010 (run after guard_destructive_downgrade). Refuses, changing nothing, while an execution records a
+    reorder rule. FORCE row-level security is lifted only for that check, as in 0009."""
+    old, new = _rw_pair()
+    q = RW.TABLE
+    e_old = dict(old.checks)["ck_action_execution__ref_type"]
+    head = ["-- 0010_reorder_rule_writes downgrade: back to purchase_order as the only external reference type.",
+            f"ALTER TABLE {q} NO FORCE ROW LEVEL SECURITY;",
+            "DO $do$ BEGIN",
+            f"  IF EXISTS (SELECT 1 FROM {q} WHERE NOT ({e_old})) THEN",
+            f"    RAISE EXCEPTION USING ERRCODE = 'check_violation', MESSAGE = '{esc(RW_DOWN_ERROR)}';",
+            "  END IF;",
+            "END $do$;",
+            f"ALTER TABLE {q} FORCE ROW LEVEL SECURITY;"]
+    return _rw_sql(new, old, head)
+
 def build_sql():
     sql = {}
     sql["0001_foundation.sql"] = FOUNDATION
@@ -755,6 +834,7 @@ def build_sql():
     sql["0007_tenancy_rls.sql"] = tenancy_sql()
     sql["0008_least_privilege.sql"] = least_privilege_sql()
     sql["0009_branch_grain.sql"] = branch_grain_sql()
+    sql["0010_reorder_rule_writes.sql"] = reorder_writes_sql()
     fut = ["-- OPTIONAL / FUTURE ONLY: RAG. Not part of the MVP. Requires the pgvector extension.",
            "CREATE EXTENSION IF NOT EXISTS vector;", "CREATE SCHEMA IF NOT EXISTS rag;"]
     for t in TABLES_FUTURE:
@@ -763,14 +843,15 @@ def build_sql():
     sql["optional_future_rag.sql"] = "\n".join(fut) + "\n"
     full = "\n".join([
         "-- brain_db: complete MVP DDL (concatenation of migrations 0001-0005, optional 0006, 0007 tenancy/RLS, 0008 least privilege,",
-        "-- 0009 branch grain).",
+        "-- 0009 branch grain, 0010 reorder-rule writes).",
         "-- Generated from the same schema definition as models.py. Execute as the migration owner role.",
         "-- Not executed by the author; review and test in a scratch database first.", ""] +
-        [f"\n-- ==================== {k} ====================\n{v}" for k, v in sql.items() if k.startswith("000") and not k.endswith(".down.sql")])
+        [f"\n-- ==================== {k} ====================\n{v}" for k, v in sql.items() if re.match(r"00[0-9][0-9]_", k) and not k.endswith(".down.sql")])
     sql["brain_db_mvp.sql"] = full
     sql["0007_tenancy_rls.down.sql"] = tenancy_down_sql()
     sql["0008_least_privilege.down.sql"] = least_privilege_down_sql()
     sql["0009_branch_grain.down.sql"] = branch_grain_down_sql()
+    sql["0010_reorder_rule_writes.down.sql"] = reorder_writes_down_sql()
     sql["bootstrap_roles.sql"] = bootstrap_roles_sql()
     sql["handover_ownership.sql"] = handover_ownership_sql()
     for k, v in sql.items():

@@ -51,6 +51,14 @@ class FakeErp:
         default_factory=list
     )  # status codes to answer before serving normally
     logins: int = 0
+    # Reorder-rule writes (PUT /canonical/configuration/reorder-rules), replayed by Idempotency-Key like the ERP.
+    reorder_rules: dict[tuple[str, str], dict[str, Any]] = field(default_factory=dict)
+    write_replies: dict[str, tuple[dict[str, Any], dict[str, Any]]] = field(default_factory=dict)
+    write_tokens: list[str] = field(default_factory=list)  # bearer tokens seen on writes
+    writes_applied: int = 0
+    write_fail_next: list[int] = field(
+        default_factory=list
+    )  # 0 = apply, then time out before answering
 
     def __post_init__(self) -> None:
         if not self.token:
@@ -164,8 +172,52 @@ class FakeErp:
             ),
         )
 
+    def _reorder_write(self, request: httpx.Request) -> httpx.Response:
+        auth = request.headers.get("authorization", "")
+        if not auth.startswith("Bearer "):
+            return httpx.Response(401, json={"error": {"code": "UNAUTHORIZED"}})
+        self.write_tokens.append(auth[len("Bearer ") :])
+        fail = self.write_fail_next.pop(0) if self.write_fail_next else None
+        if fail:
+            return httpx.Response(
+                fail, json={"error": {"code": "UNAVAILABLE", "message": "try later"}}
+            )
+        key = request.headers.get("idempotency-key", "")
+        body = json.loads(request.content)
+        if key in self.write_replies:
+            stored_body, stored_reply = self.write_replies[key]
+            if stored_body != body:
+                return httpx.Response(409, json={"error": {"code": "IDEMPOTENCY_MISMATCH"}})
+            return httpx.Response(200, json=stored_reply)
+        rule = self.reorder_rules.setdefault(
+            (body["branch_id"], body["product_id"]), {"reorder_rule_id": str(uuid4())}
+        )
+        rule.update(
+            {
+                k: body[k]
+                for k in ("reorder_point_base", "reorder_quantity_base", "max_quantity_base")
+            }
+        )
+        self.writes_applied += 1
+        reply = {
+            "request_id": body["request_id"],
+            "status": "Succeeded",
+            "target_entity_id": rule["reorder_rule_id"],
+            "entity_type": "PRODUCT_REORDER_RULE",
+            "executed_at": "2026-12-17T10:00:00Z",
+        }
+        self.write_replies[key] = (body, reply)
+        if fail == 0:  # applied, but the answer is lost on the way back
+            raise httpx.ReadTimeout("answer lost", request=request)
+        return httpx.Response(200, json=reply)
+
     def handler(self, request: httpx.Request) -> httpx.Response:
         self.requests.append(request)
+        if (
+            request.method == "PUT"
+            and request.url.path == "/api/v1/canonical/configuration/reorder-rules"
+        ):
+            return self._reorder_write(request)
         if self.fail_next:
             return httpx.Response(self.fail_next.pop(0), json={"error": {"code": "X"}})
         if request.url.path == "/api/v1/auth/login":

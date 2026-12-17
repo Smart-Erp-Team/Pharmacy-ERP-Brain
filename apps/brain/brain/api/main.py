@@ -16,6 +16,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from brain.api.errors import BrainAPIError
 from brain.api.routers.forecasts import router as forecasts_router
 from brain.api.routers.insights import router as insights_router
+from brain.api.routers.proposals import router as proposals_router
 from brain.config import get_settings
 
 settings = get_settings()
@@ -82,6 +83,7 @@ def _handle_validation_error(_request: Request, exc: RequestValidationError) -> 
 
 app.include_router(forecasts_router)
 app.include_router(insights_router)
+app.include_router(proposals_router)
 
 
 @app.get("/health/live", tags=["health"], summary="Liveness probe")

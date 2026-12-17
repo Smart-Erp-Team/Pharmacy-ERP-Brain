@@ -96,6 +96,14 @@ def get_principal(
         raise _auth_error(exc) from None
 
 
+def get_bearer(authorization: Annotated[str | None, Header()] = None) -> str:
+    """The caller's raw ERP token, forwarded on writes so the ERP checks and audits the approver (D-52)."""
+    try:
+        return bearer_token(authorization)
+    except AuthError as exc:
+        raise _auth_error(exc) from None
+
+
 def get_auth(
     principal: Annotated[Principal, Depends(get_principal)],
     engine: Annotated[Engine, Depends(get_app_engine)],

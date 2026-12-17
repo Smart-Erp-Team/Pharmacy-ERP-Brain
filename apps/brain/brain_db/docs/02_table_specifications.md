@@ -2050,8 +2050,8 @@ stateDiagram-v2
 | `completed_at` | `TIMESTAMPTZ` | yes |  |  | Attempt end (UTC). |
 | `duration_ms` | `INTEGER` | yes |  |  | Canonical call latency. |
 | `canonical_http_status` | `SMALLINT` | yes |  |  | HTTP status from the Canonical API. |
-| `external_ref_type` | `TEXT` | yes |  |  | Kind of ERP object created (purchase_order). |
-| `external_ref_id` | `TEXT` | yes |  |  | ERP identifier/number of the created object (e.g. PO #1234). |
+| `external_ref_type` | `TEXT` | yes |  |  | Kind of ERP object written: reorder_rule (D-52) or purchase_order (ERP Stage 3). |
+| `external_ref_id` | `TEXT` | yes |  |  | ERP id of that object (the reorder rule id returned by the ERP, or the purchase order id). |
 | `error_code` | `TEXT` | yes |  |  | Canonical error envelope code. |
 | `error_message` | `TEXT` | yes |  |  | Sanitised message (<= 500 chars). |
 | `result` | `JSONB` | yes |  |  | ActionResult JSON {status, reason, ...} validated against the ai-output schema. |
@@ -2065,7 +2065,7 @@ stateDiagram-v2
 - `ck_action_execution__completion`: `(status = 'started') = (completed_at IS NULL)`
 - `ck_action_execution__failed_fields`: `status <> 'failed' OR (outcome_certainty IS NOT NULL AND error_code IS NOT NULL)`
 - `ck_action_execution__success_clean`: `status <> 'succeeded' OR error_code IS NULL`
-- `ck_action_execution__ref_type`: `external_ref_type IS NULL OR external_ref_type IN ('purchase_order')`
+- `ck_action_execution__ref_type`: `external_ref_type IS NULL OR external_ref_type IN ('purchase_order','reorder_rule')`
 - `ck_action_execution__message_len`: `error_message IS NULL OR char_length(error_message) <= 500`
 - `ck_action_execution__duration`: `duration_ms IS NULL OR duration_ms >= 0`
 - `ck_action_execution__arguments_sha256_format`: `arguments_sha256 ~ '^[0-9a-f]{64}$'`
