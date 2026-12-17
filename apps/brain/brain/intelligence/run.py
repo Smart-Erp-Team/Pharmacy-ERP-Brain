@@ -46,7 +46,7 @@ def run(
 
     ctx = tenant_runtime(engine, tenant, f"system:{JobName.INTEL_WINDOW.value}", now).ctx
     stock = HttpBranchStockSource(
-        CanonicalHttpClient(http_client, token_provider(settings, http_client)),
+        CanonicalHttpClient(http_client, token_provider(settings, http_client, tenant)),
         page_limit=settings.brain_erp_page_limit,
     )
     with unit_of_work(engine, ctx) as session:

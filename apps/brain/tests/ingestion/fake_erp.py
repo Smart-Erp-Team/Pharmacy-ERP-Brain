@@ -7,6 +7,7 @@ next_cursor is NEVER null (the last page carries a change-feed cursor). Used wit
 
 from __future__ import annotations
 
+import base64
 import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -25,9 +26,22 @@ def _iso(value: datetime) -> str:
     return value.isoformat().replace("+00:00", "Z")
 
 
+TENANT_A = UUID("00000000-0000-0000-0000-000000000001")
+
+
+def fake_jwt(organization_id: UUID) -> str:
+    """An unsigned JWT-shaped token: the Brain reads only its organization_id claim (a config guard)."""
+
+    def part(obj: dict[str, Any]) -> str:
+        return base64.urlsafe_b64encode(json.dumps(obj).encode()).rstrip(b"=").decode()
+
+    return f"{part({'alg': 'none'})}.{part({'organization_id': str(organization_id)})}.sig"
+
+
 @dataclass
 class FakeErp:
-    token: str = "good-token"
+    organization_id: UUID = TENANT_A
+    token: str = ""
     invoices: list[dict[str, Any]] = field(default_factory=list)
     returns: list[dict[str, Any]] = field(default_factory=list)
     inventory: list[dict[str, Any]] = field(default_factory=list)
@@ -37,6 +51,10 @@ class FakeErp:
         default_factory=list
     )  # status codes to answer before serving normally
     logins: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.token:
+            self.token = fake_jwt(self.organization_id)
 
     def add_invoice(
         self,
@@ -157,6 +175,7 @@ class FakeErp:
                 json={
                     "access_token": self.token,
                     "access_token_expires_at": "2099-01-01T00:00:00Z",
+                    "user": {"organization_id": str(self.organization_id)},
                 },
             )
         if request.headers.get("authorization") != f"Bearer {self.token}":

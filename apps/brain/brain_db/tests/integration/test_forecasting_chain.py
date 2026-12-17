@@ -53,7 +53,10 @@ def set_lead_time(prov, days):
 
 @pytest.fixture(scope="module")
 def engines(two_tenants, engine_for):
-    return engine_for("brain_worker"), engine_for("brain_provisioner")
+    worker, prov = engine_for("brain_worker"), engine_for("brain_provisioner")
+    yield worker, prov
+    worker.dispose()   # free the pooled connections before the next module (PostgreSQL allows 100)
+    prov.dispose()
 
 
 def test_erp_sales_become_forecasts_risks_and_reorder_rules(engines, tmp_path):
@@ -71,7 +74,7 @@ def test_erp_sales_become_forecasts_risks_and_reorder_rules(engines, tmp_path):
     erp.add_stock(B1, P2, "500")
     erp.add_stock(B2, P1, "300")
     settings = IngestionRunSettings(brain_worker_db_url="unused", brain_erp_base_url="http://erp.test",
-                                    brain_erp_token="good-token")
+                                    brain_erp_token=erp.token)
     client = erp.client()
 
     run_ingestion("backfill", A, settings=settings, engine=worker, http_client=client,

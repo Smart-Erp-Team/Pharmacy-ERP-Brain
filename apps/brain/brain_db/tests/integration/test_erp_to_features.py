@@ -39,7 +39,9 @@ def q(worker, tenant, sql, **params):
 
 @pytest.fixture(scope="module")
 def worker(two_tenants, engine_for):
-    return engine_for("brain_worker")
+    engine = engine_for("brain_worker")
+    yield engine
+    engine.dispose()   # free the pooled connections before the next module (PostgreSQL allows 100)
 
 
 def test_erp_sales_become_branch_features(worker):
@@ -52,7 +54,7 @@ def test_erp_sales_become_branch_features(worker):
         day += timedelta(days=1)
     erp.add_return(B1, at(date(2026, 12, 10), 15), [(P1, "1")])
     settings = IngestionRunSettings(brain_worker_db_url="unused", brain_erp_base_url="http://erp.test",
-                                    brain_erp_token="good-token", brain_erp_branch_ids=str(B3))
+                                    brain_erp_token=erp.token, brain_erp_branch_ids=str(B3))
     client = erp.client()
 
     run_ingestion("backfill", A, settings=settings, engine=worker, http_client=client,

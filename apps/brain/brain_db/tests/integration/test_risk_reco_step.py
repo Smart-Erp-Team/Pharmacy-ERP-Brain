@@ -66,7 +66,10 @@ def set_lead_time(prov, days):
 
 @pytest.fixture(scope="module")
 def engines(two_tenants, engine_for):
-    return engine_for("brain_worker"), engine_for("brain_provisioner")
+    worker, prov = engine_for("brain_worker"), engine_for("brain_provisioner")
+    yield worker, prov
+    worker.dispose()   # free the pooled connections before the next module (PostgreSQL allows 100)
+    prov.dispose()
 
 
 def test_risk_and_reorder_rules_are_computed_and_saved_per_branch(engines):
@@ -77,7 +80,7 @@ def test_risk_and_reorder_rules_are_computed_and_saved_per_branch(engines):
     erp.inventory_down.add(str(B3))
     f1, _, _ = add_forecast(worker, B1, "24"), add_forecast(worker, B2, "3"), add_forecast(worker, B3, "5")
     settings = IngestionRunSettings(brain_worker_db_url="unused", brain_erp_base_url="http://erp.test",
-                                    brain_erp_token="good-token")
+                                    brain_erp_token=erp.token)
 
     # Lead time not configured (D-54): nothing is guessed, every series is counted with its reason.
     before = run_step(A, settings=settings, engine=worker, http_client=erp.client(), now=NOW)

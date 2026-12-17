@@ -270,3 +270,35 @@ def test_the_real_job_backfills_then_polls_through_the_http_source():
     jobs.poll(ctx(), date_from=d1, date_to=TODAY)
     assert store.facts[(B1, P1, TODAY)] == Decimal("2")
     assert store.watermark == local(TODAY, 11, 5)
+
+
+def test_credentials_of_another_organization_are_refused():
+    tenant, other = uuid4(), uuid4()
+    erp = FakeErp(organization_id=other)
+    client = erp.client()
+    login = PasswordLoginTokenProvider(
+        client,
+        organization_code="ORG",
+        username="brain",
+        password="pw",
+        expected_organization_id=tenant,
+    )
+    with pytest.raises(Unauthorized):
+        login.token()
+    with pytest.raises(Unauthorized):
+        StaticTokenProvider(erp.token, expected_organization_id=tenant).token()
+    with pytest.raises(Unauthorized):  # not a JWT: its organization cannot be checked
+        StaticTokenProvider("opaque", expected_organization_id=tenant).token()
+
+    own = FakeErp(organization_id=tenant)
+    assert StaticTokenProvider(own.token, expected_organization_id=tenant).token() == own.token
+    assert (
+        PasswordLoginTokenProvider(
+            own.client(),
+            organization_code="ORG",
+            username="brain",
+            password="pw",
+            expected_organization_id=tenant,
+        ).token()
+        == own.token
+    )

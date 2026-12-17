@@ -72,9 +72,14 @@ class IngestionRunSettings(BaseSettings):
         return tuple(UUID(p.strip()) for p in self.brain_erp_branch_ids.split(",") if p.strip())
 
 
-def token_provider(settings: IngestionRunSettings, client: httpx.Client) -> TokenProvider:
+def token_provider(
+    settings: IngestionRunSettings, client: httpx.Client, tenant: UUID | None = None
+) -> TokenProvider:
+    """ERP credentials from the settings. With ``tenant``, they must belong to that organization."""
     if settings.brain_erp_token is not None:
-        return StaticTokenProvider(settings.brain_erp_token.get_secret_value())
+        return StaticTokenProvider(
+            settings.brain_erp_token.get_secret_value(), expected_organization_id=tenant
+        )
     if (
         settings.brain_erp_organization_code
         and settings.brain_erp_username
@@ -85,6 +90,7 @@ def token_provider(settings: IngestionRunSettings, client: httpx.Client) -> Toke
             organization_code=settings.brain_erp_organization_code,
             username=settings.brain_erp_username,
             password=settings.brain_erp_password.get_secret_value(),
+            expected_organization_id=tenant,
         )
     raise RuntimeError(
         "erp_credentials_missing: set BRAIN_ERP_TOKEN or the BRAIN_ERP_* login variables"
@@ -109,7 +115,7 @@ def run(
     lookback = int(params.get("reconcile_lookback_days", 7))
 
     source = HttpCanonicalSalesSource(
-        CanonicalHttpClient(http_client, token_provider(settings, http_client)),
+        CanonicalHttpClient(http_client, token_provider(settings, http_client, tenant)),
         business_timezone=tz_name,
         known_branch_ids=settings.branch_ids(),
         erp_page_limit=settings.brain_erp_page_limit,
