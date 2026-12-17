@@ -5,14 +5,17 @@ when their contracts and use cases are implemented; no placeholder business resp
 """
 
 from functools import lru_cache
+from uuid import uuid4
 
 from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from brain.api.routers.forecasts import BrainAPIError
+from brain.api.errors import BrainAPIError
 from brain.api.routers.forecasts import router as forecasts_router
+from brain.api.routers.insights import router as insights_router
 from brain.config import get_settings
 
 settings = get_settings()
@@ -57,7 +60,28 @@ def _handle_brain_api_error(_request: Request, exc: BrainAPIError) -> JSONRespon
     )
 
 
+@app.exception_handler(RequestValidationError)
+def _handle_validation_error(_request: Request, exc: RequestValidationError) -> JSONResponse:
+    """Bad query or path values are 400 VALIDATION_ERROR in the contract's error shape, not FastAPI's 422."""
+    details = [
+        {"field": str(err.get("loc", ("",))[-1]), "issue": str(err.get("type", "invalid"))}
+        for err in exc.errors()
+    ]
+    return JSONResponse(
+        status_code=400,
+        content={
+            "error": {
+                "code": "VALIDATION_ERROR",
+                "message": "the request has invalid parameters",
+                "details": details,
+                "trace_id": uuid4().hex,
+            }
+        },
+    )
+
+
 app.include_router(forecasts_router)
+app.include_router(insights_router)
 
 
 @app.get("/health/live", tags=["health"], summary="Liveness probe")

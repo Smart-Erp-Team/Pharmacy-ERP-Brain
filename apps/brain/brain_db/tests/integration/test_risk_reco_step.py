@@ -30,7 +30,7 @@ def q(engine, tenant, sql, **params):
         return s.execute(text(sql), params).all()
 
 
-def add_forecast(worker, branch, per_day):
+def add_forecast(worker, branch, per_day, origin=ORIGIN):
     with unit_of_work(worker, ctx(A, actor="system:forecast_inference")) as s:
         run_id, model_id, forecast_id = uuid4(), uuid4(), uuid4()
         s.execute(text("INSERT INTO intel.training_run (id, tenant_id, trigger, status, finished_at) "
@@ -42,10 +42,10 @@ def add_forecast(worker, branch, per_day):
         s.execute(text("INSERT INTO intel.forecast (id, tenant_id, branch_id, product_id, model_id, job_run_id, origin_date, "
                        "horizon_days, trigger, forecast_confidence, history_days) VALUES (:id, :t, :b, :p, :m, :run, :o, 14, "
                        "'nightly', 'high', 120)"),
-                  {"id": forecast_id, "t": A, "b": branch, "p": P1, "m": model_id, "run": uuid4(), "o": ORIGIN})
+                  {"id": forecast_id, "t": A, "b": branch, "p": P1, "m": model_id, "run": uuid4(), "o": origin})
         s.execute(text("INSERT INTO intel.forecast_point (forecast_id, tenant_id, target_date, predicted_demand, "
                        "confidence_low, confidence_high) VALUES (:f, :t, :d, :v, :lo, :hi)"),
-                  [{"f": forecast_id, "t": A, "d": ORIGIN + timedelta(days=i), "v": Decimal(per_day),
+                  [{"f": forecast_id, "t": A, "d": origin + timedelta(days=i), "v": Decimal(per_day),
                     "lo": Decimal(per_day) * Decimal("0.8"), "hi": Decimal(per_day) * Decimal("1.2")} for i in range(1, 15)])
         return forecast_id
 

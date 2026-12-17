@@ -12,6 +12,7 @@ dependencies = [
   "numpy>=2.0,<2.4",
   "psycopg[binary]==3.3.6",
   "pydantic-settings>=2.7,<3.0",
+  "pyjwt[crypto]>=2.9,<3",
   "sqlalchemy==2.1.6",
   "sqlmodel==0.0.48",
   "uvicorn[standard]>=0.34,<1.0",

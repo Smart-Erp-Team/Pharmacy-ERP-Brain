@@ -19,6 +19,7 @@ RUN pip install --no-cache-dir \
       "alembic==1.20.0" \
       "fastapi>=0.115,<1.0" \
       "httpx>=0.28,<1.0" \
+      "PyJWT[crypto]>=2.9,<3" \
       "lightgbm>=4.5,<5" \
       "numpy>=2.0,<2.4" \
       "psycopg[binary]==3.3.6" \
