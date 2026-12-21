@@ -47,7 +47,9 @@ export function LandingPage({
     try {
       await switchNode('branchLocal');
       if (!isMountedRef.current) return;
-      navigate(activateBranchPath);
+      navigate(activateBranchPath, {
+        state: { allowEnrolledStatusView: true },
+      });
     } catch (error: unknown) {
       if (!isMountedRef.current) return;
       isActivatingRef.current = false;

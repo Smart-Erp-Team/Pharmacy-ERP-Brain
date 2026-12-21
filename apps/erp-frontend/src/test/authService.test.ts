@@ -100,6 +100,28 @@ describe('authService & MSW integration (Stage 1)', () => {
     expect(tokenStorage.getOrganizationCode()).toBeNull();
   });
 
+  it('logout(targetNode) targets and clears only the explicit node even when activeNode differs', async () => {
+    let receivedBody: unknown = null;
+    server.use(
+      http.post('*/api/v1/auth/logout', async ({ request }) => {
+        receivedBody = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      })
+    );
+
+    tokenStorage.setTokens('cloud_access', 'cloud_refresh', 'cloud');
+    tokenStorage.setTokens('local_access', 'local_refresh', 'branchLocal');
+    tokenStorage.setActiveNode('branchLocal');
+
+    await authService.logout('cloud');
+
+    expect(receivedBody).toEqual({ refresh_token: 'cloud_refresh' });
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(tokenStorage.getRefreshToken('cloud')).toBeNull();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe('local_access');
+    expect(tokenStorage.getRefreshToken('branchLocal')).toBe('local_refresh');
+  });
+
   it('tokenStorage persists per-node tokens + organizationCode to sessionStorage and clears only the targeted node', () => {
     tokenStorage.setTokens('cloud_access_token', 'cloud_refresh_token');
     tokenStorage.setOrganizationCode('MEDCARE');

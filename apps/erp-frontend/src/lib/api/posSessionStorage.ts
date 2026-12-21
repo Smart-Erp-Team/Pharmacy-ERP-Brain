@@ -22,6 +22,9 @@ import {
 
 const CART_KEY_PREFIX = 'erp_pos_cart_v1:';
 const ATTEMPT_KEY_PREFIX = 'erp_pos_idempotency_v1:';
+const POS_OWNER_KEY = 'erp_pos_owner_v1';
+const UNSCOPED_OWNER_SEGMENT = '_unscoped_';
+const ATTEMPT_OPERATION_SEGMENT_INDEX = 3;
 export const SETTLE_REFUND_OPERATION = 'sales-returns:settle-refund';
 export class RefundStorageError extends Error {
   constructor(
@@ -54,6 +57,8 @@ export interface PosPendingAttemptScope {
   readonly operation: string;
   readonly entityId?: string | null;
   readonly signature?: string;
+  readonly userId?: Uuid | null;
+  readonly organizationId?: Uuid | null;
 }
 
 export interface PosPendingAttemptRecord {
@@ -62,6 +67,7 @@ export interface PosPendingAttemptRecord {
   readonly branchId: Uuid;
   readonly operation: string;
   readonly entityId: string | null;
+  readonly ownerKey?: string;
   readonly createdAt: string;
 }
 
@@ -72,7 +78,8 @@ interface StorageLike {
   listKeys: () => string[];
 }
 
-const inMemoryStore = new Map<string, string>();
+// Authoritative write-failure overlay (`null` shadows failed browser removals).
+const inMemoryStore = new Map<string, string | null>();
 
 const memoryStorage: StorageLike = {
   getItem: (key: string) => inMemoryStore.get(key) ?? null,
@@ -112,16 +119,25 @@ function getStorage(): StorageLike {
 }
 
 function readRaw(key: string): string | null {
+  if (inMemoryStore.has(key)) {
+    return inMemoryStore.get(key) ?? null;
+  }
   try {
     return getStorage().getItem(key);
   } catch {
-    return inMemoryStore.get(key) ?? null;
+    return null;
   }
 }
 
 function writeRaw(key: string, value: string): void {
+  const storage = getStorage();
+  if (storage === memoryStorage) {
+    inMemoryStore.set(key, value);
+    return;
+  }
   try {
-    getStorage().setItem(key, value);
+    storage.setItem(key, value);
+    inMemoryStore.delete(key);
   } catch (error: unknown) {
     console.warn('Unable to persist POS session entry to storage', error);
     inMemoryStore.set(key, value);
@@ -129,12 +145,17 @@ function writeRaw(key: string, value: string): void {
 }
 
 function removeRaw(key: string): void {
+  const storage = getStorage();
+  if (storage === memoryStorage) {
+    inMemoryStore.delete(key);
+    return;
+  }
   try {
-    getStorage().removeItem(key);
+    storage.removeItem(key);
+    inMemoryStore.delete(key);
   } catch (error: unknown) {
     console.warn('Unable to remove POS session entry from storage', error);
-  } finally {
-    inMemoryStore.delete(key);
+    inMemoryStore.set(key, null);
   }
 }
 
@@ -170,6 +191,44 @@ function isValidCartItem(value: unknown): value is PosCartItemSnapshot {
   );
 }
 
+function buildOwnerKey(
+  userId?: string | null,
+  organizationId?: string | null
+): string | null {
+  const trimmedUserId = userId?.trim() ?? '';
+  if (!trimmedUserId) {
+    return null;
+  }
+  const trimmedOrgId = organizationId?.trim() ?? '';
+  return trimmedOrgId ? `${trimmedOrgId}:${trimmedUserId}` : trimmedUserId;
+}
+
+export function getSessionOwner(): string | null {
+  const raw = readRaw(POS_OWNER_KEY);
+  return raw && raw.trim().length > 0 ? raw.trim() : null;
+}
+
+export function setSessionOwner(
+  userId: Uuid | null,
+  organizationId?: Uuid | null
+): void {
+  const ownerKey = buildOwnerKey(userId, organizationId);
+  if (!ownerKey) {
+    removeRaw(POS_OWNER_KEY);
+    return;
+  }
+  writeRaw(POS_OWNER_KEY, ownerKey);
+}
+
+function resolveOwnerSegment(
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
+): string {
+  const explicitOwner = buildOwnerKey(userId, organizationId);
+  const ownerKey = explicitOwner ?? getSessionOwner();
+  return ownerKey ? encodeURIComponent(ownerKey) : UNSCOPED_OWNER_SEGMENT;
+}
+
 function buildCartStorageKey(userId: Uuid, branchId: Uuid): string {
   return `${CART_KEY_PREFIX}${encodeURIComponent(userId.trim())}:${encodeURIComponent(branchId.trim())}`;
 }
@@ -177,17 +236,24 @@ function buildCartStorageKey(userId: Uuid, branchId: Uuid): string {
 function buildAttemptStorageKey(
   branchId: Uuid,
   operation: string,
-  entityId?: string | null
+  entityId?: string | null,
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
 ): string {
   const normalizedEntity =
     entityId && entityId.trim().length > 0
       ? entityId.trim()
       : ROOT_ENTITY_SEGMENT;
-  return `${ATTEMPT_KEY_PREFIX}${encodeURIComponent(branchId.trim())}:${encodeURIComponent(operation.trim())}:${encodeURIComponent(normalizedEntity)}`;
+  const ownerSegment = resolveOwnerSegment(userId, organizationId);
+  return `${ATTEMPT_KEY_PREFIX}${ownerSegment}:${encodeURIComponent(branchId.trim())}:${encodeURIComponent(operation.trim())}:${encodeURIComponent(normalizedEntity)}`;
 }
 
 function isPosSessionKey(key: string): boolean {
-  return key.startsWith(CART_KEY_PREFIX) || key.startsWith(ATTEMPT_KEY_PREFIX);
+  return (
+    key === POS_OWNER_KEY ||
+    key.startsWith(CART_KEY_PREFIX) ||
+    key.startsWith(ATTEMPT_KEY_PREFIX)
+  );
 }
 
 /**
@@ -329,7 +395,14 @@ export function getPendingAttempt(
       ? scope.entityId.trim()
       : null;
 
-  const key = buildAttemptStorageKey(branchId, operation, normalizedEntityId);
+  const ownerSegment = resolveOwnerSegment(scope.userId, scope.organizationId);
+  const key = buildAttemptStorageKey(
+    branchId,
+    operation,
+    normalizedEntityId,
+    scope.userId,
+    scope.organizationId
+  );
   const raw = readRaw(key);
   if (!raw) {
     return null;
@@ -352,6 +425,9 @@ export function getPendingAttempt(
     parsed.operation !== operation ||
     (parsed.entityId !== null && typeof parsed.entityId !== 'string') ||
     parsed.entityId !== normalizedEntityId ||
+    (parsed.ownerKey !== undefined &&
+      (typeof parsed.ownerKey !== 'string' ||
+        encodeURIComponent(parsed.ownerKey) !== ownerSegment)) ||
     !isNonEmptyString(parsed.createdAt)
   ) {
     if (operation !== SETTLE_REFUND_OPERATION) removeRaw(key);
@@ -368,6 +444,9 @@ export function getPendingAttempt(
     branchId,
     operation,
     entityId: normalizedEntityId,
+    ...(typeof parsed.ownerKey === 'string'
+      ? { ownerKey: parsed.ownerKey }
+      : {}),
     createdAt: parsed.createdAt,
   };
 }
@@ -404,28 +483,47 @@ export function setPendingAttempt(
       ? scope.entityId.trim()
       : null;
 
+  const ownerKey =
+    buildOwnerKey(scope.userId, scope.organizationId) ??
+    getSessionOwner() ??
+    UNSCOPED_OWNER_SEGMENT;
+
   const record: PosPendingAttemptRecord = {
     idempotencyKey: trimmedKey,
     signature: scope.signature ?? '',
     branchId,
     operation,
     entityId: normalizedEntityId,
+    ownerKey,
     createdAt: new Date().toISOString(),
   };
 
-  const key = buildAttemptStorageKey(branchId, operation, normalizedEntityId);
+  const key = buildAttemptStorageKey(
+    branchId,
+    operation,
+    normalizedEntityId,
+    scope.userId,
+    scope.organizationId
+  );
   if (operation === SETTLE_REFUND_OPERATION) {
     // A volatile fallback cannot guarantee a safe replay after reload.
     try {
       const storage = getStorage();
       if (storage === memoryStorage) throw new RefundStorageError();
-      if (storage.getItem(key) !== null)
+      const existingOverlay = inMemoryStore.has(key)
+        ? inMemoryStore.get(key)
+        : undefined;
+      if (
+        existingOverlay !== null &&
+        (existingOverlay !== undefined || storage.getItem(key) !== null)
+      )
         throw new RefundStorageError(
           'Verify the existing refund before retrying. The saved attempt could not be read.'
         );
       const value = JSON.stringify(record);
       storage.setItem(key, value);
       if (storage.getItem(key) !== value) throw new RefundStorageError();
+      inMemoryStore.delete(key);
     } catch (error) {
       if (error instanceof RefundStorageError) throw error;
       throw new RefundStorageError();
@@ -446,7 +544,13 @@ export function clearPendingAttempt(
     return;
   }
 
-  const key = buildAttemptStorageKey(branchId, operation, scope.entityId);
+  const key = buildAttemptStorageKey(
+    branchId,
+    operation,
+    scope.entityId,
+    scope.userId,
+    scope.organizationId
+  );
   removeRaw(key);
 }
 
@@ -475,30 +579,52 @@ export function clearAllPosSessionStorage({
 } = {}): void {
   const shouldClear = (key: string) =>
     isPosSessionKey(key) &&
+    !(preserveRefunds && key === POS_OWNER_KEY) &&
     !(
       preserveRefunds &&
       key.startsWith(ATTEMPT_KEY_PREFIX) &&
-      key.split(':')[2] === encodeURIComponent(SETTLE_REFUND_OPERATION)
+      key.split(':')[ATTEMPT_OPERATION_SEGMENT_INDEX] ===
+        encodeURIComponent(SETTLE_REFUND_OPERATION)
     );
 
+  const overlayKeysToClear = Array.from(inMemoryStore.keys()).filter(
+    shouldClear
+  );
+  const storage = getStorage();
+  if (storage === memoryStorage) {
+    for (const key of overlayKeysToClear) {
+      inMemoryStore.delete(key);
+    }
+    return;
+  }
+
   try {
-    const storage = getStorage();
-    const keysToRemove = storage.listKeys().filter(shouldClear);
+    const keysToRemove = Array.from(
+      new Set([
+        ...storage.listKeys().filter(shouldClear),
+        ...overlayKeysToClear,
+      ])
+    );
     for (const key of keysToRemove) {
-      storage.removeItem(key);
+      try {
+        storage.removeItem(key);
+        inMemoryStore.delete(key);
+      } catch (error: unknown) {
+        console.warn('Unable to clear POS session entry from storage', error);
+        inMemoryStore.set(key, null);
+      }
     }
   } catch (error: unknown) {
     console.warn('Unable to clear POS session entries from storage', error);
-  } finally {
-    for (const key of Array.from(inMemoryStore.keys())) {
-      if (shouldClear(key)) {
-        inMemoryStore.delete(key);
-      }
+    for (const key of overlayKeysToClear) {
+      inMemoryStore.set(key, null);
     }
   }
 }
 
 export const posSessionStorage = {
+  getSessionOwner,
+  setSessionOwner,
   readCartSnapshot,
   writeCartSnapshot,
   clearCartSnapshot,

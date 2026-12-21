@@ -27,15 +27,23 @@ const isLoginField = (
 ): field is keyof LoginFormValues =>
   typeof field === 'string' && Object.hasOwn(LOGIN_FIELDS, field);
 
-const buildCredentialsSignature = (values: Partial<LoginFormValues>): string =>
+const buildCredentialsSignature = (
+  activeNode: string,
+  values: Partial<LoginFormValues>
+): string =>
   JSON.stringify([
+    activeNode,
     (values.organization_code ?? '').trim(),
     (values.username ?? '').trim(),
     values.password ?? '',
   ]);
 
-const buildAccountIdentity = (values: Partial<LoginFormValues>): string =>
+const buildAccountIdentity = (
+  activeNode: string,
+  values: Partial<LoginFormValues>
+): string =>
   JSON.stringify([
+    activeNode,
     (values.organization_code ?? '').trim(),
     (values.username ?? '').trim(),
   ]);
@@ -105,6 +113,7 @@ export function useLoginForm({
   onSuccess,
   cooldownMs = LOGIN_RETRY_COOLDOWN_MS,
 }: UseLoginFormOptions) {
+  const activeNode = useAuthStore((state) => state.activeNode);
   const login = useAuthStore((state) => state.login);
   const submittingRef = useRef(false);
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -131,8 +140,8 @@ export function useLoginForm({
   });
 
   const watchedValues = useWatch({ control });
-  const currentSignature = buildCredentialsSignature(watchedValues);
-  const currentAccountKey = buildAccountIdentity(watchedValues);
+  const currentSignature = buildCredentialsSignature(activeNode, watchedValues);
+  const currentAccountKey = buildAccountIdentity(activeNode, watchedValues);
 
   const clearCooldownTimer = () => {
     if (cooldownTimerRef.current !== null) {
@@ -154,6 +163,22 @@ export function useLoginForm({
     setLockedAccountKey(null);
     setLockoutRemainingSeconds(0);
   };
+
+  const prevActiveNodeRef = useRef(activeNode);
+
+  useEffect(() => {
+    if (prevActiveNodeRef.current === activeNode) {
+      return;
+    }
+    prevActiveNodeRef.current = activeNode;
+    clearCooldownTimer();
+    clearLockoutTimer();
+    lockedAccountKeyRef.current = null;
+    setCooldownSeconds(0);
+    setLockedAccountKey(null);
+    setLockoutRemainingSeconds(0);
+    setRejectedSignature(null);
+  }, [activeNode]);
 
   useEffect(
     () => () => {
@@ -243,7 +268,7 @@ export function useLoginForm({
     isBusy || isCoolingDown || isAccountLocked || isSameRejectedCredentials;
 
   const onSubmit = async (values: LoginFormValues) => {
-    const attemptSignature = buildCredentialsSignature(values);
+    const attemptSignature = buildCredentialsSignature(activeNode, values);
     if (
       submittingRef.current ||
       cooldownSeconds > 0 ||
@@ -288,7 +313,10 @@ export function useLoginForm({
         const lockoutSeconds = extractLockoutSeconds(error);
         if (lockoutSeconds !== null) {
           toast.dismiss(LOGIN_ERROR_TOAST_ID);
-          startLockout(lockoutSeconds, buildAccountIdentity(values));
+          startLockout(
+            lockoutSeconds,
+            buildAccountIdentity(activeNode, values)
+          );
           return;
         }
       }

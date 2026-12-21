@@ -1,31 +1,66 @@
-import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { Cloud } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
+import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import type { RedeemEnrollment } from '../../../types/api';
 import { BranchEnrollmentForm } from '../components/BranchEnrollmentForm';
+import {
+  BranchEnrollmentSuccessView,
+  type BranchEnrollmentNavLink,
+} from '../components/BranchEnrollmentSuccessView';
 
 export interface BranchEnrollmentPageProps {
   homePath?: string;
   loginPath?: string;
 }
 
-/** Enrollment is public on Cloud and disabled on authenticated branch terminals. */
+/** Enrollment is public on Cloud and guarded on BranchLocal terminals. */
 export function BranchEnrollmentPage({
   homePath,
   loginPath,
 }: BranchEnrollmentPageProps) {
-  const { isAuthenticated, runtime } = useAuth();
-  const isBranchLocalRuntime = isAuthenticated && runtime === 'BranchLocal';
+  const { activeNode, isAuthenticated, runtime, switchNode } = useAuth();
+  const isBranchLocalRuntime =
+    activeNode === 'branchLocal' ||
+    (isAuthenticated && runtime === 'BranchLocal');
+  const statusQuery = useLocalNodeStatusQuery({
+    enabled: isBranchLocalRuntime && !isAuthenticated,
+  });
+  const [isSwitchingToCloud, setIsSwitchingToCloud] = useState(false);
   const [enrolledResult, setEnrolledResult] = useState<RedeemEnrollment | null>(
     null
   );
 
-  const navLink = isAuthenticated
+  if (isBranchLocalRuntime && isAuthenticated) {
+    return <Navigate to={homePath ?? loginPath ?? '/'} replace />;
+  }
+
+  if (
+    isBranchLocalRuntime &&
+    !isAuthenticated &&
+    statusQuery.data?.is_enrolled === true
+  ) {
+    return <Navigate to={loginPath ?? homePath ?? '/'} replace />;
+  }
+
+  const handleSwitchToCloud = async () => {
+    if (isSwitchingToCloud) {
+      return;
+    }
+    setIsSwitchingToCloud(true);
+    try {
+      await switchNode('cloud');
+    } finally {
+      setIsSwitchingToCloud(false);
+    }
+  };
+
+  const navLink: BranchEnrollmentNavLink | null = isAuthenticated
     ? homePath
       ? { to: homePath, label: 'Back to workspace' }
       : null
@@ -48,79 +83,31 @@ export function BranchEnrollmentPage({
         <Card className="mt-6">
           <div className="flex flex-col gap-4 p-5">
             {isBranchLocalRuntime ? (
-              <Alert variant="warning" title="Wrong deployment">
-                Device enrollment must target the Cloud ERP API. The current
-                session is connected to a BranchLocal runtime, which does not
-                expose branch enrollment.
-              </Alert>
+              <div className="flex flex-col gap-3">
+                <Alert variant="warning" title="Wrong deployment">
+                  Device enrollment must target the Cloud ERP API. The current
+                  connection targets a BranchLocal runtime, which does not
+                  expose branch enrollment.
+                </Alert>
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  leadingIcon={<Cloud className="h-4 w-4" aria-hidden="true" />}
+                  isLoading={isSwitchingToCloud}
+                  disabled={isSwitchingToCloud}
+                  onClick={() => void handleSwitchToCloud()}
+                >
+                  Switch to Cloud Hub
+                </Button>
+              </div>
             ) : null}
 
             {enrolledResult ? (
-              <div className="flex flex-col gap-4">
-                <Alert variant="success" title="Branch terminal enrolled">
-                  This device is now linked to branch{' '}
-                  <span className="font-mono font-semibold">
-                    {enrolledResult.branch_id}
-                  </span>{' '}
-                  and ready for initial sync.
-                </Alert>
-                <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-text-muted">Organization ID</dt>
-                    <dd className="text-text font-mono break-all">
-                      {enrolledResult.organization_id}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-text-muted">Branch ID</dt>
-                    <dd className="text-text font-mono break-all">
-                      {enrolledResult.branch_id}
-                    </dd>
-                  </div>
-                  <div className="flex flex-col gap-1">
-                    <dt className="text-text-muted">Runtime credential</dt>
-                    <dd className="text-text font-mono break-all select-all">
-                      {enrolledResult.runtime_credential}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-text-muted">Initial sync cursor</dt>
-                    <dd className="text-text font-mono">
-                      {enrolledResult.initial_sync_cursor}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-3">
-                    <dt className="text-text-muted">Credential expiry</dt>
-                    <dd className="text-text">
-                      {new Date(
-                        enrolledResult.credential_expiry
-                      ).toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-                <div className="flex flex-col gap-2">
-                  {navLink ? (
-                    <Link
-                      to={navLink.to}
-                      className={buttonVariants({
-                        variant: 'primary',
-                        fullWidth: true,
-                      })}
-                    >
-                      {'enrolledLabel' in navLink
-                        ? navLink.enrolledLabel
-                        : navLink.label}
-                    </Link>
-                  ) : null}
-                  <Button
-                    variant="secondary"
-                    fullWidth
-                    onClick={() => setEnrolledResult(null)}
-                  >
-                    Enroll another token
-                  </Button>
-                </div>
-              </div>
+              <BranchEnrollmentSuccessView
+                result={enrolledResult}
+                navLink={navLink}
+                onReset={() => setEnrolledResult(null)}
+              />
             ) : (
               <>
                 <Alert variant="warning" title="One-time use">

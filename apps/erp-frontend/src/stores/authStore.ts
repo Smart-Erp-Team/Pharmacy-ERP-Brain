@@ -86,7 +86,7 @@ export interface AuthState {
   refreshCurrentUser: () => Promise<void>;
   syncCurrentUser: (user: CurrentUser) => void;
   setActiveBranch: (branchId: string | null) => void;
-  resetSession: () => void;
+  resetSession: (targetNode?: ApiNodeTarget) => void;
 }
 
 let inFlightLogin: Promise<void> | null = null;
@@ -113,6 +113,14 @@ async function hydrateSession(
   try {
     const user = await authService.getCurrentUser();
     if (isStale()) throw new axios.CanceledError();
+    const nextOwner = user.organization_id
+      ? `${user.organization_id}:${user.user_id}`
+      : user.user_id;
+    const previousOwner = posSessionStorage.getSessionOwner();
+    if (previousOwner !== null && previousOwner !== nextOwner) {
+      clearPosSessionState();
+    }
+    posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
     set({
       activeNode: expectedNode,
       currentUser: user,
@@ -147,6 +155,7 @@ async function hydrateSession(
     if (rejected) {
       tokenStorage.clearTokens(expectedNode);
       clearPosSessionState();
+      void queryClient.cancelQueries();
       queryClient.clear();
     }
     set({
@@ -185,6 +194,8 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     }
 
     cancelSessionRequests();
+    clearPosSessionState();
+    void queryClient.cancelQueries();
     const { signal } = sessionRequest;
     const pending: Promise<void> = (async () => {
       const targetNode = tokenStorage.getActiveNode();
@@ -205,18 +216,21 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   logout: async () => {
+    const targetNode = tokenStorage.getActiveNode();
     try {
-      await authService.logout();
+      await authService.logout(targetNode);
     } catch (error: unknown) {
       console.warn(
         'Logout API call failed, proceeding to clear local session',
         error
       );
     } finally {
-      // Drops the tokens, the cached server data and the session flags, so the
-      // next user never sees the previous user's data.
-      get().resetSession();
-      notifySessionEnd('logout');
+      // Drops the tokens, the cached server data and the session flags for the
+      // targeted node without disturbing a tab that already switched nodes.
+      if (tokenStorage.getActiveNode() === targetNode) {
+        get().resetSession(targetNode);
+        notifySessionEnd('logout', targetNode);
+      }
     }
   },
 
@@ -309,7 +323,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     } catch (error) {
       // Only a definitive rejection of this session ends it. A transport error is recoverable.
       if (stillCurrent() && isDefinitiveAuthRejection(error))
-        get().resetSession();
+        get().resetSession(activeNode);
       throw error;
     }
     if (!stillCurrent()) return;
@@ -366,10 +380,16 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
    * empties the TanStack Query cache, and resets the session flags.
    * Performs no API call.
    */
-  resetSession: () => {
+  resetSession: (targetNode?: ApiNodeTarget) => {
+    const node = targetNode ?? tokenStorage.getActiveNode();
+    if (tokenStorage.getActiveNode() !== node) {
+      tokenStorage.clearTokens(node);
+      return;
+    }
     cancelSessionRequests();
-    tokenStorage.clearTokens();
+    tokenStorage.clearTokens(node);
     clearPosSessionState();
+    void queryClient.cancelQueries();
     queryClient.clear();
     set({
       currentUser: null,

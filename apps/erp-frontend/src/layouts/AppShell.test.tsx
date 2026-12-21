@@ -796,6 +796,29 @@ describe('AppShell', () => {
       cleanup();
     }
   });
+
+  it('renders BranchContextControl on branch-scoped sales and inventory routes', () => {
+    useAuthStore.setState({
+      currentUser: buildUser(),
+      organizationCode: 'MEDCARE',
+      activeBranchId: null,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    const paths = [
+      PATHS.HOME,
+      PATHS.SALES_ORDERS,
+      PATHS.SALES_INVOICES,
+      PATHS.SALES_RETURNS,
+    ];
+
+    for (const path of paths) {
+      renderShell({ initialPath: path });
+      expect(screen.getByLabelText('Active branch')).toBeDefined();
+      cleanup();
+    }
+  });
 });
 
 async function openSettings() {

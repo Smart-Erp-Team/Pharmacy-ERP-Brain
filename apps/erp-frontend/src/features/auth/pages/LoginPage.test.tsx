@@ -13,6 +13,7 @@ import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { toast } from '../../../lib/toast';
+import { ToastHost } from '../../../components/ui/ToastHost';
 import { handlers } from '../../../mocks/handlers';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { PublicOnlyRoute } from '../../../routes/PublicOnlyRoute';
@@ -170,6 +171,32 @@ describe('LoginPage', () => {
 
     expect(await screen.findByTestId('inventory-target')).toBeDefined();
   });
+
+  it('re-enables Sign in when switching active node after a 401 rejection', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <>
+        <LoginPage />
+        <ToastHost />
+      </>,
+      { initialEntries: ['/login'] }
+    );
+
+    await user.type(screen.getByLabelText('Organization code'), 'MEDCARE');
+    await user.type(screen.getByLabelText('Username'), 'admin@medcare.test');
+    await user.type(screen.getByLabelText('Password'), 'invalid');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      (await screen.findAllByText('Invalid organization code or credentials.'))
+        .length
+    ).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'BranchLocal' }));
+
+    const submitButton = screen.getByRole('button', { name: 'Sign in' });
+    expect(submitButton.hasAttribute('disabled')).toBe(false);
+  });
 });
 
 describe('PublicOnlyRoute', () => {
@@ -214,5 +241,26 @@ describe('PublicOnlyRoute', () => {
     );
 
     expect(screen.getByText('Inventory Target')).toBeDefined();
+  });
+
+  it('renders loading splash instead of blank screen while isInitializing is true', () => {
+    useAuthStore.setState({ isInitializing: true });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/login"
+          element={
+            <PublicOnlyRoute>
+              <div>Login Content</div>
+            </PublicOnlyRoute>
+          }
+        />
+      </Routes>,
+      { initialEntries: ['/login'] }
+    );
+
+    expect(screen.getByTestId('loading-spinner')).toBeDefined();
+    expect(screen.queryByText('Login Content')).toBeNull();
   });
 });

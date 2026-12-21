@@ -4,8 +4,9 @@ import { RouterProvider } from 'react-router-dom';
 import { toast } from './lib/toast';
 import { AppErrorBoundary } from './components/ui/AppErrorBoundary';
 import { ToastHost } from './components/ui/ToastHost';
-import { PATHS, router } from './routes';
+import { PATHS, isExcludedFromRedirect, router } from './routes';
 import { queryClient } from './lib/queryClient';
+import { tokenStorage } from './lib/auth/tokenStorage';
 import {
   registerSessionEndHandler,
   registerSessionUserUpdatedHandler,
@@ -22,13 +23,31 @@ export default function App() {
   useEffect(() => {
     // The Axios client lives outside React, so it announces the end of a session
     // or a silent refresh user update here and this shell reacts to it.
-    registerSessionEndHandler((reason) => {
-      useAuthStore.getState().resetSession();
+    registerSessionEndHandler((reason, targetNode) => {
+      if (targetNode && tokenStorage.getActiveNode() !== targetNode) {
+        return;
+      }
+
+      const currentLocation = router.state.location;
+      useAuthStore.getState().resetSession(targetNode);
 
       if (reason === 'expired') {
         toast.error('Your session has expired. Please sign in again.', {
           id: 'session-expired',
         });
+        if (!isExcludedFromRedirect(currentLocation.pathname)) {
+          void router.navigate(PATHS.LOGIN, {
+            replace: true,
+            state: {
+              from: {
+                pathname: currentLocation.pathname,
+                search: currentLocation.search,
+                hash: currentLocation.hash,
+              },
+            },
+          });
+          return;
+        }
       }
 
       void router.navigate(PATHS.LOGIN, { replace: true });

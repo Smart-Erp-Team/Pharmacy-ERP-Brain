@@ -37,7 +37,9 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
     setIsSwitchingNode(true);
     try {
       await switchNode('cloud');
-      navigate(loginPath, { replace: true });
+      if (!useAuthStore.getState().isAuthenticated) {
+        navigate(loginPath, { replace: true });
+      }
     } finally {
       setIsSwitchingNode(false);
     }

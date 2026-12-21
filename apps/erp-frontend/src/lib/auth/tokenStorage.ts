@@ -6,7 +6,9 @@
  * Follows STRUCTURE.md: lib/auth/tokenStorage.ts is the only file that touches storage.
  * - Auth tokens live in per-node `sessionStorage` namespaces (destroyed on tab close)
  *   to enforce security in shared-device POS environments and isolate Cloud vs BranchLocal sessions.
- * - Active node preference (`erp_active_node`) lives in `localStorage` with in-memory fallback,
+ * - Active node preference (`erp_active_node`) is tab-authoritative in
+ *   `sessionStorage` (seeded from `localStorage` on new tabs, writes go to both)
+ *   with an authoritative in-memory overlay on storage write failures,
  *   defaulting to `'cloud'`.
  * - Legacy un-namespaced Cloud keys (`erp_access_token`, `erp_refresh_token`, `erp_organization_code`)
  *   are read-fallback only when reading `'cloud'` and cleared on `clearTokens('cloud')`.
@@ -48,14 +50,17 @@ const LEGACY_CLOUD_KEYS: NodeTokenKeys = {
 const ACTIVE_NODE_KEY = 'erp_active_node';
 const DEFAULT_ACTIVE_NODE: ApiNodeTarget = 'cloud';
 
-// In-memory fallbacks for environments without browser storage (e.g. Node test runners)
-const inMemorySessionStore = new Map<string, string>();
-const inMemoryLocalStore = new Map<string, string>();
+// Authoritative write-failure overlays (also used in environments without browser storage).
+// `null` acts as a tombstone so failed removals still shadow stale browser entries.
+const inMemorySessionStore = new Map<string, string | null>();
+const inMemoryLocalStore = new Map<string, string | null>();
 
 const isApiNodeTarget = (value: unknown): value is ApiNodeTarget =>
   value === 'cloud' || value === 'branchLocal';
 
-const createMemoryStorage = (store: Map<string, string>): StorageLike => ({
+const createMemoryStorage = (
+  store: Map<string, string | null>
+): StorageLike => ({
   getItem: (key: string) => store.get(key) ?? null,
   setItem: (key: string, value: string) => {
     store.set(key, value);
@@ -65,21 +70,21 @@ const createMemoryStorage = (store: Map<string, string>): StorageLike => ({
   },
 });
 
+const hasBrowserSessionStorage = (): boolean =>
+  typeof window !== 'undefined' && typeof window.sessionStorage !== 'undefined';
+
+const hasBrowserLocalStorage = (): boolean =>
+  typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
+
 const getSessionStorage = (): StorageLike => {
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.sessionStorage !== 'undefined'
-  ) {
+  if (hasBrowserSessionStorage()) {
     return window.sessionStorage;
   }
   return createMemoryStorage(inMemorySessionStore);
 };
 
 const getLocalStorage = (): StorageLike => {
-  if (
-    typeof window !== 'undefined' &&
-    typeof window.localStorage !== 'undefined'
-  ) {
+  if (hasBrowserLocalStorage()) {
     return window.localStorage;
   }
   return createMemoryStorage(inMemoryLocalStore);
@@ -108,10 +113,80 @@ export function saveSidebarPreference(collapsed: boolean): void {
 }
 
 const readSessionValue = (key: string): string | null => {
+  if (inMemorySessionStore.has(key)) {
+    return inMemorySessionStore.get(key) ?? null;
+  }
   try {
     return getSessionStorage().getItem(key);
   } catch {
-    return inMemorySessionStore.get(key) ?? null;
+    return null;
+  }
+};
+
+const readLocalValue = (key: string): string | null => {
+  if (inMemoryLocalStore.has(key)) {
+    return inMemoryLocalStore.get(key) ?? null;
+  }
+  try {
+    return getLocalStorage().getItem(key);
+  } catch {
+    return null;
+  }
+};
+
+const writeSessionValue = (key: string, value: string): void => {
+  if (!hasBrowserSessionStorage()) {
+    inMemorySessionStore.set(key, value);
+    return;
+  }
+  try {
+    window.sessionStorage.setItem(key, value);
+    inMemorySessionStore.delete(key);
+  } catch (error) {
+    console.warn('Unable to persist session value to storage', error);
+    inMemorySessionStore.set(key, value);
+  }
+};
+
+const writeLocalValue = (key: string, value: string): void => {
+  if (!hasBrowserLocalStorage()) {
+    inMemoryLocalStore.set(key, value);
+    return;
+  }
+  try {
+    window.localStorage.setItem(key, value);
+    inMemoryLocalStore.delete(key);
+  } catch (error) {
+    console.warn('Unable to persist active node preference to storage', error);
+    inMemoryLocalStore.set(key, value);
+  }
+};
+
+const removeSessionValue = (key: string): void => {
+  if (!hasBrowserSessionStorage()) {
+    inMemorySessionStore.delete(key);
+    return;
+  }
+  try {
+    window.sessionStorage.removeItem(key);
+    inMemorySessionStore.delete(key);
+  } catch (error) {
+    console.warn('Unable to remove session value from storage', error);
+    inMemorySessionStore.set(key, null);
+  }
+};
+
+const removeLocalValue = (key: string): void => {
+  if (!hasBrowserLocalStorage()) {
+    inMemoryLocalStore.delete(key);
+    return;
+  }
+  try {
+    window.localStorage.removeItem(key);
+    inMemoryLocalStore.delete(key);
+  } catch (error) {
+    console.warn('Unable to reset active node preference in storage', error);
+    inMemoryLocalStore.set(key, null);
   }
 };
 
@@ -153,12 +228,12 @@ const clearNodeSessionKeys = (node: ApiNodeTarget): void => {
     const storage = getSessionStorage();
     for (const key of keysToClear) {
       storage.removeItem(key);
+      inMemorySessionStore.delete(key);
     }
   } catch (error) {
     console.warn('Unable to clear auth tokens from storage', error);
-  } finally {
     for (const key of keysToClear) {
-      inMemorySessionStore.delete(key);
+      inMemorySessionStore.set(key, null);
     }
   }
 };
@@ -168,40 +243,28 @@ export const tokenStorage = {
     return sessionGeneration[node];
   },
   getActiveNode(): ApiNodeTarget {
-    try {
-      const stored = getLocalStorage().getItem(ACTIVE_NODE_KEY);
-      if (isApiNodeTarget(stored)) {
-        return stored;
-      }
-    } catch {
-      const fallback = inMemoryLocalStore.get(ACTIVE_NODE_KEY);
-      if (isApiNodeTarget(fallback)) {
-        return fallback;
-      }
+    const sessionStored = readSessionValue(ACTIVE_NODE_KEY);
+    if (isApiNodeTarget(sessionStored)) {
+      return sessionStored;
     }
+
+    const localStored = readLocalValue(ACTIVE_NODE_KEY);
+    if (isApiNodeTarget(localStored)) {
+      writeSessionValue(ACTIVE_NODE_KEY, localStored);
+      return localStored;
+    }
+
     return DEFAULT_ACTIVE_NODE;
   },
 
   setActiveNode(node: ApiNodeTarget): void {
-    try {
-      getLocalStorage().setItem(ACTIVE_NODE_KEY, node);
-    } catch (error) {
-      console.warn(
-        'Unable to persist active node preference to storage',
-        error
-      );
-      inMemoryLocalStore.set(ACTIVE_NODE_KEY, node);
-    }
+    writeSessionValue(ACTIVE_NODE_KEY, node);
+    writeLocalValue(ACTIVE_NODE_KEY, node);
   },
 
   resetActiveNode(): void {
-    try {
-      getLocalStorage().removeItem(ACTIVE_NODE_KEY);
-    } catch (error) {
-      console.warn('Unable to reset active node preference in storage', error);
-    } finally {
-      inMemoryLocalStore.delete(ACTIVE_NODE_KEY);
-    }
+    removeSessionValue(ACTIVE_NODE_KEY);
+    removeLocalValue(ACTIVE_NODE_KEY);
   },
 
   getAccessToken(node?: ApiNodeTarget): string | null {
@@ -228,14 +291,26 @@ export const tokenStorage = {
     const targetNode = node ?? tokenStorage.getActiveNode();
     const keys = NODE_TOKEN_KEYS[targetNode];
 
-    try {
-      const storage = getSessionStorage();
-      storage.setItem(keys.accessToken, accessToken);
+    if (!hasBrowserSessionStorage()) {
+      inMemorySessionStore.set(keys.accessToken, accessToken);
       if (refreshToken) {
-        storage.setItem(keys.refreshToken, refreshToken);
+        inMemorySessionStore.set(keys.refreshToken, refreshToken);
+      }
+      return;
+    }
+
+    try {
+      window.sessionStorage.setItem(keys.accessToken, accessToken);
+      if (refreshToken) {
+        window.sessionStorage.setItem(keys.refreshToken, refreshToken);
+      }
+      inMemorySessionStore.delete(keys.accessToken);
+      if (refreshToken) {
+        inMemorySessionStore.delete(keys.refreshToken);
       }
     } catch (error) {
       console.warn('Unable to persist auth tokens to storage', error);
+      // Mirror both tokens into the authoritative overlay to prevent split-brain.
       inMemorySessionStore.set(keys.accessToken, accessToken);
       if (refreshToken) {
         inMemorySessionStore.set(keys.refreshToken, refreshToken);
@@ -248,25 +323,12 @@ export const tokenStorage = {
     const keys = NODE_TOKEN_KEYS[targetNode];
     const normalized = code?.trim() ?? '';
 
-    try {
-      const storage = getSessionStorage();
-      if (normalized.length > 0) {
-        storage.setItem(keys.organizationCode, normalized);
-      } else {
-        storage.removeItem(keys.organizationCode);
-        if (targetNode === 'cloud') {
-          storage.removeItem(LEGACY_CLOUD_KEYS.organizationCode);
-        }
-      }
-    } catch (error) {
-      console.warn('Unable to persist organization code to storage', error);
-      if (normalized.length > 0) {
-        inMemorySessionStore.set(keys.organizationCode, normalized);
-      } else {
-        inMemorySessionStore.delete(keys.organizationCode);
-        if (targetNode === 'cloud') {
-          inMemorySessionStore.delete(LEGACY_CLOUD_KEYS.organizationCode);
-        }
+    if (normalized.length > 0) {
+      writeSessionValue(keys.organizationCode, normalized);
+    } else {
+      removeSessionValue(keys.organizationCode);
+      if (targetNode === 'cloud') {
+        removeSessionValue(LEGACY_CLOUD_KEYS.organizationCode);
       }
     }
   },

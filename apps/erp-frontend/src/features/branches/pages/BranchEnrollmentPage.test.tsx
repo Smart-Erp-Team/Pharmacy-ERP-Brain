@@ -14,14 +14,21 @@ import { http, HttpResponse } from 'msw';
 import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
+import { Route, Routes } from 'react-router-dom';
+import { syncApiClientBaseUrl } from '../../../lib/api/client';
 import { normalizeCurrentUser } from '../../../lib/api/normalizers';
 import { registerSessionEndHandler } from '../../../lib/auth/sessionEvents';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import {
   MOCK_BRANCH_IDS,
   MOCK_VALID_ENROLLMENT_TOKEN,
   resetMockBranches,
 } from '../../../mocks/branchHandlers';
-import { handlers } from '../../../mocks/handlers';
+import {
+  handlers,
+  resetMockLocalNode,
+  setMockLocalNodeState,
+} from '../../../mocks/handlers';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser } from '../../../types/api';
@@ -43,7 +50,12 @@ beforeAll(() => server.listen());
 
 beforeEach(() => {
   resetMockBranches();
+  resetMockLocalNode();
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   useAuthStore.setState({
+    activeNode: 'cloud',
     currentUser: null,
     organizationCode: null,
     activeBranchId: null,
@@ -55,6 +67,9 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   registerSessionEndHandler(null);
+  tokenStorage.clearAllNodes();
+  tokenStorage.resetActiveNode();
+  syncApiClientBaseUrl('cloud');
   cleanup();
 });
 
@@ -106,8 +121,9 @@ describe('BranchEnrollmentPage', () => {
     ).toBe(false);
   });
 
-  it('shows the wrong-deployment warning and disables enrollment when authenticated on BranchLocal', () => {
+  it('redirects away when authenticated on BranchLocal', async () => {
     useAuthStore.setState({
+      activeNode: 'branchLocal',
       currentUser: buildUser({
         runtime_mode: 'BranchLocal',
         branch_scope: 'ASSIGNED',
@@ -120,21 +136,64 @@ describe('BranchEnrollmentPage', () => {
     });
 
     renderWithProviders(
-      <BranchEnrollmentPage homePath="/" loginPath="/login" />
+      <Routes>
+        <Route
+          path="/branch-enrollment"
+          element={<BranchEnrollmentPage homePath="/" loginPath="/login" />}
+        />
+        <Route path="/" element={<div>Workspace Home</div>} />
+      </Routes>,
+      { initialEntries: ['/branch-enrollment'] }
     );
 
-    expect(screen.getByText('Wrong deployment')).toBeDefined();
+    expect(await screen.findByText('Workspace Home')).toBeDefined();
+  });
+
+  it('disables form with Cloud switch action when unauthenticated on unenrolled BranchLocal and redirects when enrolled', async () => {
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    setMockLocalNodeState({ is_enrolled: false });
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/branch-enrollment"
+          element={<BranchEnrollmentPage homePath="/" loginPath="/login" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/branch-enrollment'] }
+    );
+
+    expect(await screen.findByText('Wrong deployment')).toBeDefined();
     expect(
-      screen.getByText(/Device enrollment must target the Cloud ERP API/i)
+      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
     ).toBeDefined();
     expect(
       screen
         .getByRole('button', { name: 'Activate branch terminal' })
         .hasAttribute('disabled')
     ).toBe(true);
-    expect(
-      screen.getByRole('link', { name: 'Back to workspace' })
-    ).toBeDefined();
+    cleanup();
+
+    setMockLocalNodeState({ is_enrolled: true });
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/branch-enrollment"
+          element={<BranchEnrollmentPage homePath="/" loginPath="/login" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/branch-enrollment'] }
+    );
+
+    expect(await screen.findByText('Login Screen')).toBeDefined();
   });
 
   it('validates empty input, maps 401 UNAUTHORIZED tokens, and displays Stage 1 RedeemEnrollment details on success', async () => {

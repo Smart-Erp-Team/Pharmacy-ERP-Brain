@@ -236,7 +236,7 @@ describe('401 refresh interceptor', () => {
       ApiClientError
     );
 
-    expect(sessionEndHandler).toHaveBeenCalledWith('expired');
+    expect(sessionEndHandler).toHaveBeenCalledWith('expired', 'cloud');
     expect(tokenStorage.getAccessToken()).toBeNull();
     expect(tokenStorage.getRefreshToken()).toBeNull();
   });
@@ -265,7 +265,7 @@ describe('401 refresh interceptor', () => {
       ApiClientError
     );
 
-    expect(sessionEndHandler).toHaveBeenCalledWith('expired');
+    expect(sessionEndHandler).toHaveBeenCalledWith('expired', 'cloud');
     expect(tokenStorage.getAccessToken()).toBeNull();
   });
 
@@ -288,7 +288,7 @@ describe('401 refresh interceptor', () => {
       status: 401,
     });
 
-    expect(sessionEndHandler).toHaveBeenCalledWith('expired');
+    expect(sessionEndHandler).toHaveBeenCalledWith('expired', 'cloud');
     expect(tokenStorage.getAccessToken()).toBeNull();
   });
 
@@ -303,7 +303,33 @@ describe('401 refresh interceptor', () => {
       ApiClientError
     );
 
-    expect(sessionEndHandler).toHaveBeenCalledWith('expired');
+    expect(sessionEndHandler).toHaveBeenCalledWith('expired', 'cloud');
+  });
+
+  it('never triggers token refresh or session-expired handling on 401 from POST /auth/logout', async () => {
+    let refreshCalls = 0;
+    const sessionEndHandler = vi.fn();
+    registerSessionEndHandler(sessionEndHandler);
+
+    server.use(
+      http.post('*/api/v1/auth/logout', unauthorized),
+      http.post('*/api/v1/auth/refresh', () => {
+        refreshCalls += 1;
+        return HttpResponse.json(authTokenPair);
+      })
+    );
+
+    tokenStorage.setTokens('expired_access', 'valid_refresh');
+
+    await expect(
+      apiClient.post('/auth/logout', { refresh_token: 'valid_refresh' })
+    ).rejects.toMatchObject({
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+
+    expect(refreshCalls).toBe(0);
+    expect(sessionEndHandler).not.toHaveBeenCalled();
   });
 
   it('never lets the refresh endpoint trigger a refresh loop', async () => {

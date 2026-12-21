@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
@@ -28,14 +28,33 @@ export function ActivateBranchPage({
 }: ActivateBranchPageProps) {
   const { activeNode, switchNode, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const isBranchLocal = activeNode === 'branchLocal';
   const statusQuery = useLocalNodeStatusQuery({ enabled: isBranchLocal });
   const activateMutation = useActivateLocalNodeMutation();
   const activationResult = activateMutation.data;
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
 
+  const allowEnrolledStatusView =
+    typeof location.state === 'object' &&
+    location.state !== null &&
+    'allowEnrolledStatusView' in location.state &&
+    location.state.allowEnrolledStatusView === true;
+
   const status = statusQuery.data;
   const isEnrolled = status?.is_enrolled === true;
+
+  // Direct visits to /activate-branch on an already enrolled node redirect cleanly.
+  if (
+    isBranchLocal &&
+    !statusQuery.isPending &&
+    !statusQuery.isError &&
+    isEnrolled &&
+    !activationResult &&
+    !allowEnrolledStatusView
+  ) {
+    return <Navigate to={isAuthenticated ? homePath : loginPath} replace />;
+  }
   const handleSwitchNode = async (target: ApiNodeTarget) => {
     if (isSwitchingNode || activateMutation.isPending) return;
     setIsSwitchingNode(true);
@@ -77,21 +96,18 @@ export function ActivateBranchPage({
                   void handleSwitchNode('branchLocal')
                 }
               />
-            ) : statusQuery.isPending || statusQuery.isError ? (
-              <ActivateLocalNodeStatusFallback
-                isPending={statusQuery.isPending}
-                errorMessage={statusQuery.error?.message}
-                onRetry={() => void statusQuery.refetch()}
-              />
-            ) : activationResult &&
-              isEnrolled &&
-              status?.branch_id === activationResult.branch_id &&
-              status.organization_id === activationResult.organization_id ? (
+            ) : activationResult ? (
               <ActivateLocalNodeSuccessCard
                 result={activationResult}
                 isAuthenticated={isAuthenticated}
                 loginPath={loginPath}
                 homePath={homePath}
+              />
+            ) : statusQuery.isPending || statusQuery.isError ? (
+              <ActivateLocalNodeStatusFallback
+                isPending={statusQuery.isPending}
+                errorMessage={statusQuery.error?.message}
+                onRetry={() => void statusQuery.refetch()}
               />
             ) : isEnrolled && status ? (
               <ActivateLocalNodeEnrolledCard

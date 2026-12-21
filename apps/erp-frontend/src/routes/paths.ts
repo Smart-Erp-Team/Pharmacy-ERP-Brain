@@ -1,3 +1,5 @@
+import { matchPath } from 'react-router-dom';
+
 /**
  * Pharmacy ERP — Central Route Path Constants
  */
@@ -21,6 +23,62 @@ export const PATHS = {
   SALES_RETURN_DETAIL: '/sales-returns/:id',
   FORBIDDEN: '/forbidden',
 } as const;
+
+export const ROUTE_ALIASES = [
+  { from: '/home', to: PATHS.HOME },
+  { from: '/dashboard', to: PATHS.HOME },
+  { from: '/overview', to: PATHS.HOME },
+  { from: '/signin', to: PATHS.LOGIN },
+  { from: '/sign-in', to: PATHS.LOGIN },
+  { from: '/enroll', to: PATHS.BRANCH_ENROLLMENT },
+  { from: '/enrollment', to: PATHS.BRANCH_ENROLLMENT },
+  { from: '/activate', to: PATHS.ACTIVATE_BRANCH },
+  { from: '/activate-terminal', to: PATHS.ACTIVATE_BRANCH },
+] as const;
+
+const EXCLUDED_REDIRECT_PATHS: ReadonlySet<string> = new Set([
+  PATHS.LOGIN,
+  PATHS.ACTIVATE_BRANCH,
+  PATHS.FORBIDDEN,
+  PATHS.BRANCH_ENROLLMENT,
+]);
+
+const REDIRECTABLE_ROUTE_PATTERNS: readonly string[] = [
+  PATHS.HOME,
+  PATHS.CHANGE_PASSWORD,
+  PATHS.BRANCHES,
+  PATHS.EMPLOYEES,
+  PATHS.USERS,
+  PATHS.PRODUCTS,
+  PATHS.INVENTORY,
+  PATHS.SALES_ORDERS,
+  PATHS.SALES_ORDER_DETAIL,
+  PATHS.SALES_INVOICES,
+  PATHS.SALES_INVOICE_DETAIL,
+  PATHS.SALES_RETURNS,
+  PATHS.SALES_RETURN_DETAIL,
+];
+
+export const normalizePathname = (pathname: string): string => {
+  if (pathname === '/') {
+    return '/';
+  }
+  const stripped = pathname.replace(/\/+$/, '');
+  return stripped.length > 0 ? stripped : '/';
+};
+
+export const isExcludedFromRedirect = (pathname: string): boolean =>
+  EXCLUDED_REDIRECT_PATHS.has(normalizePathname(pathname));
+
+const isKnownRedirectPath = (pathname: string): boolean =>
+  REDIRECTABLE_ROUTE_PATTERNS.some((pattern) =>
+    Boolean(matchPath({ path: pattern, end: true }, pathname))
+  );
+
+export const isKnownWorkspacePath = (pathname: string): boolean => {
+  const normalized = normalizePathname(pathname);
+  return normalized === PATHS.FORBIDDEN || isKnownRedirectPath(normalized);
+};
 
 export const buildSalesOrderDetailPath = (id: string): string =>
   `${PATHS.SALES_ORDERS}/${encodeURIComponent(id)}`;
@@ -49,9 +107,15 @@ export const resolveRedirectPath = (state: unknown): string => {
     typeof pathname !== 'string' ||
     !pathname.startsWith('/') ||
     pathname.startsWith('//') ||
-    pathname.includes('\\') ||
-    pathname === PATHS.LOGIN ||
-    pathname === PATHS.ACTIVATE_BRANCH
+    pathname.includes('\\')
+  ) {
+    return PATHS.HOME;
+  }
+
+  const normalizedPathname = normalizePathname(pathname);
+  if (
+    EXCLUDED_REDIRECT_PATHS.has(normalizedPathname) ||
+    !isKnownRedirectPath(normalizedPathname)
   ) {
     return PATHS.HOME;
   }
@@ -59,5 +123,5 @@ export const resolveRedirectPath = (state: unknown): string => {
   const safeSearch = typeof search === 'string' ? search : '';
   const safeHash = typeof hash === 'string' ? hash : '';
 
-  return `${pathname}${safeSearch}${safeHash}`;
+  return `${normalizedPathname}${safeSearch}${safeHash}`;
 };

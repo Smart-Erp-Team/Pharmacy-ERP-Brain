@@ -515,4 +515,20 @@ describe('RootEntryRoute', () => {
       screen.getByRole('button', { name: 'Switch to Cloud Hub' })
     ).toBeDefined();
   });
+
+  it('renders standalone 404 for unauthenticated wildcard route matches inside RootEntryRoute', () => {
+    renderWithProviders(
+      <Routes>
+        <Route element={<RootEntryRoute />}>
+          <Route path="*" element={<h1>Standalone 404</h1>} />
+        </Route>
+      </Routes>,
+      { initialEntries: ['/unknown-nested-path'] }
+    );
+
+    expect(screen.getByTestId('not-found')).toBeDefined();
+    expect(
+      screen.queryByRole('navigation', { name: 'Workspace navigation' })
+    ).toBeNull();
+  });
 });

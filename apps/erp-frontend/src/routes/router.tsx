@@ -18,10 +18,13 @@
  */
 
 import { Suspense, type ReactNode } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import {
+  Navigate,
+  createBrowserRouter,
+  type RouteObject,
+} from 'react-router-dom';
 import {
   ActivateBranchPage,
-  AppShell,
   BranchEnrollmentPage,
   BranchesPage,
   ChangePasswordPage,
@@ -39,7 +42,6 @@ import {
   UsersPage,
 } from './lazyPages';
 import { LocalNodeBootGuard } from './LocalNodeBootGuard';
-import { ProtectedRoute } from './ProtectedRoute';
 import { PublicOnlyRoute } from './PublicOnlyRoute';
 import { RootEntryRoute } from './RootEntryRoute';
 import { RoleGate } from './RoleGate';
@@ -49,6 +51,7 @@ import { SessionLoading } from './SessionLoading';
 import { StageGate } from './StageGate';
 import {
   PATHS,
+  ROUTE_ALIASES,
   buildSalesInvoiceDetailPath,
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
@@ -83,25 +86,13 @@ const USER_ADMIN_SCOPE: readonly PermissionScope[] = ['user:admin'];
 const INVENTORY_READ_SCOPE: readonly PermissionScope[] = ['inventory:read'];
 const SALES_READ_SCOPE: readonly PermissionScope[] = ['sales:read'];
 
+const aliasRoutes: RouteObject[] = ROUTE_ALIASES.map(({ from, to }) => ({
+  path: from,
+  element: <Navigate to={to} replace />,
+}));
+
 const pages: RouteObject[] = [
-  {
-    path: PATHS.HOME,
-    element: <RootEntryRoute />,
-    children: [
-      {
-        index: true,
-        element: withWorkspaceSuspense(
-          <DashboardPage
-            inventoryPath={PATHS.INVENTORY}
-            salesOrdersPath={PATHS.SALES_ORDERS}
-            salesReturnsPath={PATHS.SALES_RETURNS}
-            salesInvoicesPath={PATHS.SALES_INVOICES}
-            productsPath={PATHS.PRODUCTS}
-          />
-        ),
-      },
-    ],
-  },
+  ...aliasRoutes,
   {
     path: PATHS.LOGIN,
     element: (
@@ -130,12 +121,20 @@ const pages: RouteObject[] = [
     ),
   },
   {
-    element: (
-      <LocalNodeBootGuard>
-        <ProtectedRoute>{withPageSuspense(<AppShell />)}</ProtectedRoute>
-      </LocalNodeBootGuard>
-    ),
+    element: <RootEntryRoute />,
     children: [
+      {
+        path: PATHS.HOME,
+        element: withWorkspaceSuspense(
+          <DashboardPage
+            inventoryPath={PATHS.INVENTORY}
+            salesOrdersPath={PATHS.SALES_ORDERS}
+            salesReturnsPath={PATHS.SALES_RETURNS}
+            salesInvoicesPath={PATHS.SALES_INVOICES}
+            productsPath={PATHS.PRODUCTS}
+          />
+        ),
+      },
       {
         path: PATHS.CHANGE_PASSWORD,
         element: (

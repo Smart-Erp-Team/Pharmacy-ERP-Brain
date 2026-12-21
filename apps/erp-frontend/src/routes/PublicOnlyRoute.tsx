@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/authStore';
+import { SessionLoading } from './SessionLoading';
 import { SessionRecovery } from './SessionRecovery';
 import { resolveRedirectPath } from './paths';
 
@@ -15,7 +16,7 @@ export function PublicOnlyRoute({ children }: PublicOnlyRouteProps) {
   const location = useLocation();
 
   if (isInitializing) {
-    return null;
+    return <SessionLoading />;
   }
 
   if (isAuthenticated) {

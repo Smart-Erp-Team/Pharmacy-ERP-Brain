@@ -2,7 +2,13 @@
  * Pharmacy ERP — Routes Barrel Export
  */
 
-export { PATHS, resolveRedirectPath } from './paths';
+export {
+  PATHS,
+  ROUTE_ALIASES,
+  isExcludedFromRedirect,
+  normalizePathname,
+  resolveRedirectPath,
+} from './paths';
 export { LocalNodeBootGuard } from './LocalNodeBootGuard';
 export { ProtectedRoute } from './ProtectedRoute';
 export { PublicOnlyRoute } from './PublicOnlyRoute';

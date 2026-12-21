@@ -7,7 +7,11 @@
  */
 
 import { CanceledError } from 'axios';
-import { ApiClientError, apiClient } from '../../../lib/api/client';
+import {
+  ApiClientError,
+  apiClient,
+  resolveApiBaseUrl,
+} from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
@@ -25,6 +29,7 @@ import type {
   NormalizedCurrentUser,
   NormalizedLoginResponse,
 } from '../../../types/api';
+import type { ApiNodeTarget } from '../../../types/ui';
 
 function rethrowNormalizedError(error: unknown, status?: number): never {
   if (error instanceof ContractValidationError) {
@@ -100,15 +105,19 @@ export const authService = {
    *   `POST /auth/logout` when a non-empty refresh token is present.
    * - `POST /auth/logout` is exempt from `Idempotency-Key`.
    */
-  async logout(): Promise<void> {
-    const refreshToken = tokenStorage.getRefreshToken();
+  async logout(node?: ApiNodeTarget): Promise<void> {
+    const targetNode = node ?? tokenStorage.getActiveNode();
+    const refreshToken = tokenStorage.getRefreshToken(targetNode);
     try {
       if (refreshToken && refreshToken.trim().length > 0) {
         const payload: LogoutRequest = { refresh_token: refreshToken };
-        await apiClient.post('/auth/logout', payload);
+        await apiClient.post('/auth/logout', payload, {
+          baseURL: resolveApiBaseUrl(targetNode),
+          _sessionNode: targetNode,
+        });
       }
     } finally {
-      tokenStorage.clearTokens();
+      tokenStorage.clearTokens(targetNode);
     }
   },
 
