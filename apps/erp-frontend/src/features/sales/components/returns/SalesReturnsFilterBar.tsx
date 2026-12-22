@@ -6,6 +6,7 @@ import type { Branch } from '../../../branches';
 import type { ReturnRefundStatusFilter } from '../../hooks/useSalesReturnsHistoryFilters';
 import { SalesDatePresetBar } from '../invoices/SalesDatePresetBar';
 import type { SalesDatePresetId } from '../invoices/salesDatePresets';
+import { buildReturnSearchHint } from './returnDisplay';
 
 export interface SalesReturnsFilterBarProps {
   showBranchFilter: boolean;
@@ -13,15 +14,16 @@ export interface SalesReturnsFilterBarProps {
   branches: readonly Branch[];
   branchesLoading: boolean;
   branchId: string;
-  invoiceId: string;
-  invalidInvoiceId: boolean;
+  searchTerm: string;
+  isSearchPending?: boolean;
+  searchWindowLimited?: boolean;
   refundStatus?: ReturnRefundStatusFilter;
   fromDate: string;
   toDate: string;
   activeDatePreset: SalesDatePresetId;
   hasActiveFilters: boolean;
   onBranchChange: (value: string) => void;
-  onInvoiceIdChange: (value: string) => void;
+  onSearchChange: (value: string) => void;
   onRefundStatusChange?: (value: ReturnRefundStatusFilter) => void;
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
@@ -35,15 +37,16 @@ export function SalesReturnsFilterBar({
   branches,
   branchesLoading,
   branchId,
-  invoiceId,
-  invalidInvoiceId,
+  searchTerm,
+  isSearchPending = false,
+  searchWindowLimited = false,
   refundStatus = 'ALL',
   fromDate,
   toDate,
   activeDatePreset,
   hasActiveFilters,
   onBranchChange,
-  onInvoiceIdChange,
+  onSearchChange,
   onRefundStatusChange,
   onFromDateChange,
   onToDateChange,
@@ -92,16 +95,13 @@ export function SalesReturnsFilterBar({
         <Input
           clearable
           data-primary-search="true"
-          onClear={() => onInvoiceIdChange('')}
-          label="Invoice ID"
-          hint="Filter by exact invoice UUID (or open directly from an invoice detail page)."
-          error={
-            invalidInvoiceId ? 'Enter a complete invoice UUID.' : undefined
-          }
-          aria-label="Filter by invoice ID"
-          placeholder="Filter by invoice UUID"
-          value={invoiceId}
-          onChange={(event) => onInvoiceIdChange(event.target.value)}
+          onClear={() => onSearchChange('')}
+          label="Search returns"
+          hint={buildReturnSearchHint(isSearchPending, searchWindowLimited)}
+          aria-label="Search returns"
+          placeholder="Search return #, invoice #, or paste invoice UUID..."
+          value={searchTerm}
+          onChange={(event) => onSearchChange(event.target.value)}
         />
 
         <Input

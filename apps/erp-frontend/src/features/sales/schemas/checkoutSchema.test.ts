@@ -3,11 +3,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
 import type { PosPendingAttemptRecord } from '../../../lib/api/posSessionStorage';
 import {
+  buildCheckoutShortageEntries,
   extractCheckoutLineIndex,
   mapCheckoutApiError,
   mapCheckoutFormField,
+  sanitizeLineShortageIssue,
 } from './checkoutErrorMapper';
 import {
+  CHECKOUT_NOTE_OTHER,
+  CHECKOUT_NOTE_PRESETS,
+  buildDefaultCheckoutFormValues,
+  noteToCheckoutFormFields,
   quickCashAmounts,
   resolvePendingCheckout,
   calculateChangePreview,
@@ -38,7 +44,11 @@ describe('checkoutSchema & cent-rounding helpers', () => {
   it('validates full CASH settlement (>= grandTotal, positive, <= 2 decimals) and builds strict CompleteSalesOrderRequest payloads', () => {
     const schema = createCashCheckoutSchema(336);
 
-    const validOverpaid = schema.safeParse({ paid_amount: '400', note: '' });
+    const validOverpaid = schema.safeParse({
+      paid_amount: '400',
+      note_choice: '',
+      note: '',
+    });
     expect(validOverpaid.success).toBe(true);
     if (validOverpaid.success) {
       expect(toCompleteSalesOrderPayload(validOverpaid.data)).toEqual({
@@ -47,8 +57,23 @@ describe('checkoutSchema & cent-rounding helpers', () => {
       });
     }
 
+    const validExactWithPreset = schema.safeParse({
+      paid_amount: '336.00',
+      note_choice: CHECKOUT_NOTE_PRESETS[0],
+      note: 'ignored custom text',
+    });
+    expect(validExactWithPreset.success).toBe(true);
+    if (validExactWithPreset.success) {
+      expect(toCompleteSalesOrderPayload(validExactWithPreset.data)).toEqual({
+        method: 'CASH',
+        cash_tendered_amount: 336,
+        note: 'Exact cash received',
+      });
+    }
+
     const validExactWithNote = schema.safeParse({
       paid_amount: ' 336.00 ',
+      note_choice: CHECKOUT_NOTE_OTHER,
       note: '  Exact cash at counter  ',
     });
     expect(validExactWithNote.success).toBe(true);
@@ -60,11 +85,64 @@ describe('checkoutSchema & cent-rounding helpers', () => {
       });
     }
 
+    // OTHER with blank custom remark omits note (never submits literal "OTHER")
+    const validOtherBlank = schema.safeParse({
+      paid_amount: '336.00',
+      note_choice: CHECKOUT_NOTE_OTHER,
+      note: '   ',
+    });
+    expect(validOtherBlank.success).toBe(true);
+    if (validOtherBlank.success) {
+      expect(toCompleteSalesOrderPayload(validOtherBlank.data)).toEqual({
+        method: 'CASH',
+        cash_tendered_amount: 336,
+      });
+    }
+
+    expect(noteToCheckoutFormFields(undefined)).toEqual({
+      note_choice: '',
+      note: '',
+    });
+    expect(noteToCheckoutFormFields('Exact cash received')).toEqual({
+      note_choice: 'Exact cash received',
+      note: '',
+    });
+    expect(noteToCheckoutFormFields('Custom cashier remark')).toEqual({
+      note_choice: CHECKOUT_NOTE_OTHER,
+      note: 'Custom cashier remark',
+    });
+    expect(
+      buildDefaultCheckoutFormValues({
+        idempotencyKey: 'k',
+        signature: JSON.stringify({
+          method: 'CASH',
+          cash_tendered_amount: 336,
+          note: 'Home delivery cash collection',
+        }),
+        branchId: 'b1',
+        operation: 'sales-orders:complete',
+        entityId: 'o1',
+        createdAt: '2026-12-22T10:00:00Z',
+      })
+    ).toEqual({
+      paid_amount: '336.00',
+      note_choice: 'Home delivery cash collection',
+      note: '',
+    });
+
     // Rejects underpayment (< grandTotal)
     expect(
-      schema.safeParse({ paid_amount: '900719925474099.99', note: '' }).success
+      schema.safeParse({
+        paid_amount: '900719925474099.99',
+        note_choice: '',
+        note: '',
+      }).success
     ).toBe(false);
-    const underpaid = schema.safeParse({ paid_amount: '335.99', note: '' });
+    const underpaid = schema.safeParse({
+      paid_amount: '335.99',
+      note_choice: '',
+      note: '',
+    });
     expect(underpaid.success).toBe(false);
     if (!underpaid.success) {
       expect(underpaid.error.issues[0]?.message).toMatch(/at least 336\.00/i);
@@ -73,6 +151,7 @@ describe('checkoutSchema & cent-rounding helpers', () => {
     // Rejects > 2 decimal places (including trailing third decimal digit)
     const threeDecimals = schema.safeParse({
       paid_amount: '400.125',
+      note_choice: '',
       note: '',
     });
     expect(threeDecimals.success).toBe(false);
@@ -84,21 +163,26 @@ describe('checkoutSchema & cent-rounding helpers', () => {
 
     const trailingZeroThirdDecimal = schema.safeParse({
       paid_amount: '400.100',
+      note_choice: '',
       note: '',
     });
     expect(trailingZeroThirdDecimal.success).toBe(false);
 
     // Rejects empty, zero, negative, and non-numeric strings
-    expect(schema.safeParse({ paid_amount: '', note: '' }).success).toBe(false);
-    expect(schema.safeParse({ paid_amount: '0', note: '' }).success).toBe(
-      false
-    );
-    expect(schema.safeParse({ paid_amount: '-400', note: '' }).success).toBe(
-      false
-    );
-    expect(schema.safeParse({ paid_amount: 'abc', note: '' }).success).toBe(
-      false
-    );
+    expect(
+      schema.safeParse({ paid_amount: '', note_choice: '', note: '' }).success
+    ).toBe(false);
+    expect(
+      schema.safeParse({ paid_amount: '0', note_choice: '', note: '' }).success
+    ).toBe(false);
+    expect(
+      schema.safeParse({ paid_amount: '-400', note_choice: '', note: '' })
+        .success
+    ).toBe(false);
+    expect(
+      schema.safeParse({ paid_amount: 'abc', note_choice: '', note: '' })
+        .success
+    ).toBe(false);
   });
 
   it('parses pending Idempotency-Key attempt signatures and matches payloads across key orderings', () => {
@@ -195,6 +279,7 @@ describe('checkoutErrorMapper', () => {
     expect(mapCheckoutFormField('cash_tendered_amount')).toBe('paid_amount');
     expect(mapCheckoutFormField('paid_amount')).toBe('paid_amount');
     expect(mapCheckoutFormField('note')).toBe('note');
+    expect(mapCheckoutFormField('note', false)).toBe('note_choice');
 
     const setError = vi.fn();
     const validation422 = new ApiClientError(
@@ -278,6 +363,51 @@ describe('checkoutErrorMapper', () => {
     const networkErr = mapCheckoutApiError(new Error('Network Error'));
     expect(networkErr.bannerTitle).toBe('Network or connection error');
     expect(networkErr.bannerMessage).toBe('Network Error');
+  });
+
+  it('strips raw product UUIDs and trace markers from backend OUT_OF_STOCK line shortages', () => {
+    const productUuid = '11111111-2222-3333-4444-555555555555';
+    const orderLines = [
+      {
+        order_line_id: 'ol-1',
+        product_id: productUuid,
+        product_sku: 'MED-AUG-1000',
+        product_name: 'Augmentin 1g',
+        product_uom_id: 'uom-1',
+        uom_code: 'BOX',
+        entered_qty: 1,
+        conversion_snapshot: 14,
+        quantity_base: 14,
+        unit_price_snapshot: 100,
+        discount_amount: 0,
+        tax_rate_snapshot: 0,
+        tax_amount_snapshot: 0,
+        line_total: 100,
+      },
+    ];
+    const sanitized = sanitizeLineShortageIssue(
+      `Requested 14 base units for product ${productUuid}; only 5 eligible sellable base units available. (Trace: abc-123)`,
+      orderLines[0],
+      0
+    );
+    expect(sanitized).toBe(
+      'Requested 14, available 5 base units for Augmentin 1g (MED-AUG-1000).'
+    );
+    expect(sanitized).not.toContain(productUuid);
+    expect(sanitized).not.toContain('Trace:');
+
+    const entries = buildCheckoutShortageEntries(
+      new Map([[0, sanitized]]),
+      orderLines
+    );
+    expect(entries).toEqual([
+      {
+        index: 0,
+        label: 'Augmentin 1g (MED-AUG-1000)',
+        detail:
+          'Requested 14, available 5 base units for Augmentin 1g (MED-AUG-1000).',
+      },
+    ]);
   });
 });
 

@@ -1058,37 +1058,60 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     }
   });
 
-  it('sends only complete invoice UUID filters and resets the list and focus on clear', async () => {
+  it('debounces prefix/substring search client-side on page_size 200 and sends only valid UUIDs as invoice_id', async () => {
     const user = userEvent.setup();
     await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
-    const ids: (string | null)[] = [];
+    const seen: Array<{ invoiceId: string | null; pageSize: string | null }> =
+      [];
     server.use(
       http.get('*/api/v1/sales-returns', ({ request }) => {
-        ids.push(new URL(request.url).searchParams.get('invoice_id'));
+        const params = new URL(request.url).searchParams;
+        seen.push({
+          invoiceId: params.get('invoice_id'),
+          pageSize: params.get('page_size'),
+        });
         return undefined;
       })
     );
     renderSalesReturnsApp(['/sales-returns']);
-    const filter = await screen.findByLabelText('Filter by invoice ID');
-    expect(screen.getByText(/Filter by exact invoice UUID/)).toBeDefined();
-    await waitFor(() => expect(ids).toContain(null));
-    const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
-    await user.type(filter, '00000000-0000-0000-0000-000000000000');
-    expect(filter.getAttribute('aria-invalid')).toBe('true');
-    await user.clear(filter);
-    await user.type(filter, id.slice(0, 5));
-    expect(ids.filter(Boolean)).toEqual([]);
-    expect(filter.getAttribute('aria-invalid')).toBe('true');
-    await user.type(filter, id.slice(5));
-    await waitFor(() => expect(ids.filter(Boolean)).toEqual([id]));
+    const filter = await screen.findByLabelText('Search returns');
+    expect(
+      screen.getByPlaceholderText(
+        'Search return #, invoice #, or paste invoice UUID...'
+      )
+    ).toBeDefined();
+    await waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
+    expect(seen.at(-1)?.invoiceId).toBeNull();
+
+    // Non-UUID text never hits invoice_id (avoiding 422), uses page_size=200
+    seen.length = 0;
+    await user.type(filter, 'RET-');
     expect(filter.getAttribute('aria-invalid')).toBeNull();
+    await waitFor(() =>
+      expect(seen.some((entry) => entry.pageSize === '200')).toBe(true)
+    );
+    expect(seen.every((entry) => entry.invoiceId === null)).toBe(true);
+    // Debounced: typing 4 chars does not fire 4 separate requests
+    expect(seen.length).toBeLessThanOrEqual(2);
+
+    // Valid invoice UUID passes invoice_id with default page_size (25)
+    seen.length = 0;
+    const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
+    await user.clear(filter);
+    await user.type(filter, id);
+    await waitFor(() =>
+      expect(seen.some((e) => e.invoiceId === id)).toBe(true)
+    );
+    const uuidReq = seen.find((e) => e.invoiceId === id);
+    expect(uuidReq?.pageSize).toBe('25');
     expect(
       screen.getByText(/Invoice ID filters the table only/i)
     ).toBeDefined();
+
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(document.activeElement).toBe(filter);
     expect(filter).toHaveProperty('value', '');
-    await waitFor(() => expect(ids.at(-1)).toBeNull());
+    await waitFor(() => expect(seen.at(-1)?.invoiceId).toBeNull());
   });
 
   it('renders SalesReturnsSummaryBar, updated heading copy, and Quick Date Presets synced with returns history & summary', async () => {

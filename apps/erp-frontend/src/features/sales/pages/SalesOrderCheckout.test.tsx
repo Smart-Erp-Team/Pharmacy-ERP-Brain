@@ -441,11 +441,22 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       ).toBeNull();
     });
 
-    expect(
-      await screen.findByText(
-        /Insufficient sellable stock to complete checkout/i
-      )
-    ).toBeTruthy();
+    const alertHeading = await screen.findByText('Insufficient sellable stock');
+    const alertBanner = alertHeading.closest('[role="alert"]');
+    expect(alertBanner).not.toBeNull();
+    expect(alertBanner?.textContent).toContain(
+      'Insufficient sellable stock to complete checkout'
+    );
+    expect(alertBanner?.textContent).toContain(
+      'Augmentin 1g Film-Coated Tablets'
+    );
+    expect(alertBanner?.textContent).toContain('MED-AUG-1000');
+    expect(alertBanner?.textContent).toContain('Vitamin D3');
+    expect(alertBanner?.textContent).toContain('MED-VIT-D3');
+    expect(alertBanner?.textContent).not.toContain(
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    );
+    expect(alertBanner?.textContent).not.toContain(MOCK_PRODUCT_IDS.VITAMIN_D3);
 
     const line0Shortage = screen.getByTestId('order-line-shortage-0');
     const line1Shortage = screen.getByTestId('order-line-shortage-1');
@@ -634,7 +645,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       hydratedInput instanceof HTMLInputElement && hydratedInput.value
     ).toBe('300.00');
 
-    const note = within(modal2).getByLabelText(/Payment Note/);
+    const noteSelect = within(modal2).getByLabelText(/Payment Note/);
     const retry = within(modal2).getByRole('button', {
       name: /Complete Cash Checkout/i,
     });
@@ -647,13 +658,15 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       within(modal2).getByRole('button', { name: /Restore Pending Amount/i })
     );
     expect(hydratedInput).toHaveProperty('valueAsNumber', 300);
-    await user.type(note, 'changed');
+    await user.selectOptions(noteSelect, 'OTHER');
+    const customNote = within(modal2).getByLabelText(/Custom Payment Note/i);
+    await user.type(customNote, 'changed');
     await user.click(retry);
     expect(seenCompleteKeys).toHaveLength(1);
     await user.click(
       within(modal2).getByRole('button', { name: /Restore Pending Amount/i })
     );
-    expect(note).toHaveProperty('value', '');
+    expect(noteSelect).toHaveProperty('value', '');
     // Retry replays the exact same Idempotency-Key
     await user.click(
       within(modal2).getByRole('button', { name: /Complete Cash Checkout/i })
@@ -764,5 +777,148 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
         screen.queryByRole('dialog', { name: /Cash Checkout/i })
       ).toBeNull();
     });
+  });
+
+  it('submits selected Payment Note preset and omits empty OTHER custom note', async () => {
+    const user = userEvent.setup();
+    await seedCashierSession();
+    const payloads: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/sales-orders/:id/complete', async ({ request }) => {
+        payloads.push(await request.clone().json());
+        return undefined;
+      })
+    );
+    renderCheckoutRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+    await user.click(
+      await screen.findByRole('button', { name: /Proceed to Cash Checkout/i })
+    );
+    const dialog = await screen.findByRole('dialog', {
+      name: /Cash Checkout/i,
+    });
+    const noteSelect = within(dialog).getByLabelText(/Payment Note/);
+    expect(noteSelect).toHaveProperty('value', '');
+    await user.selectOptions(noteSelect, 'OTHER');
+    const customInput = within(dialog).getByLabelText(/Custom Payment Note/i);
+    expect(
+      within(dialog).getByPlaceholderText('Enter custom cashier remark...')
+    ).toBe(customInput);
+    // Switch to a preset and confirm the custom input hides
+    await user.selectOptions(noteSelect, 'Exact cash received');
+    expect(within(dialog).queryByLabelText(/Custom Payment Note/i)).toBeNull();
+    await user.click(
+      within(dialog).getByRole('button', { name: /Exact Amount/i })
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /Complete Cash Checkout/i })
+    );
+    expect(await screen.findByTestId('checkout-receipt-view')).toBeTruthy();
+    expect(payloads).toEqual([
+      {
+        method: 'CASH',
+        cash_tendered_amount: 274.8,
+        note: 'Exact cash received',
+      },
+    ]);
+  });
+
+  it('renders a Jump to lines action when an out-of-stock order has 4 or more lines', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-14T10:00:00Z'));
+    resetMockSales();
+    const user = userEvent.setup();
+    await seedCashierSession();
+    const originalScrollIntoView = Element.prototype.scrollIntoView;
+    const scrollIntoView = vi.fn();
+    Element.prototype.scrollIntoView = scrollIntoView;
+
+    try {
+      server.use(
+        http.get(
+          `*/api/v1/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`,
+          async ({ request }) => {
+            const base = await getResponse(handlers, request.clone());
+            if (!base?.ok) return undefined;
+            const json = (await base.json()) as {
+              lines?: Array<Record<string, unknown>>;
+              data?: { lines?: Array<Record<string, unknown>> };
+            };
+            const baseLines = json.data?.lines ?? json.lines;
+            const [first, second] = baseLines ?? [];
+            if (!first || !second) return undefined;
+            const expandedLines = [
+              first,
+              second,
+              {
+                ...first,
+                order_line_id: 'ol-extra-3',
+                product_sku: 'SKU-3',
+              },
+              {
+                ...second,
+                order_line_id: 'ol-extra-4',
+                product_sku: 'SKU-4',
+              },
+            ];
+            return HttpResponse.json(
+              json.data
+                ? { ...json, data: { ...json.data, lines: expandedLines } }
+                : { ...json, lines: expandedLines }
+            );
+          }
+        ),
+        http.post(
+          `*/api/v1/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}/complete`,
+          () =>
+            HttpResponse.json(
+              {
+                error: {
+                  code: 'OUT_OF_STOCK',
+                  message:
+                    'One or more order lines have insufficient eligible sellable stock. (Trace: abc-999)',
+                  details: [
+                    {
+                      field: 'lines[0].quantity',
+                      issue: `Requested 14 base units for product ${MOCK_PRODUCT_IDS.AUGMENTIN_1G}; only 2 eligible sellable base units available.`,
+                    },
+                  ],
+                  trace_id: 'trace-409-jump',
+                },
+              },
+              { status: 409 }
+            )
+        )
+      );
+
+      renderCheckoutRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+      await user.click(
+        await screen.findByRole('button', { name: /Proceed to Cash Checkout/i })
+      );
+      const dialog = await screen.findByRole('dialog', {
+        name: /Cash Checkout/i,
+      });
+      await user.click(
+        within(dialog).getByRole('button', { name: /Exact Amount/i })
+      );
+      await user.click(
+        within(dialog).getByRole('button', { name: /Complete Cash Checkout/i })
+      );
+
+      const jumpBtn = await screen.findByRole('button', {
+        name: 'Jump to lines',
+      });
+      const alertText = jumpBtn.closest('[role="alert"]')?.textContent ?? '';
+      expect(alertText).toContain('Augmentin 1g Film-Coated Tablets');
+      expect(alertText).not.toContain(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
+      expect(alertText).not.toContain('Trace:');
+      expect(
+        screen.getByTestId('order-line-shortage-0').textContent
+      ).not.toContain(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
+      await user.click(jumpBtn);
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      Element.prototype.scrollIntoView = originalScrollIntoView;
+      vi.useRealTimers();
+    }
   });
 });

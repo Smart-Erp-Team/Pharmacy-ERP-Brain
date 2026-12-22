@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { returnInvoiceFilterSchema } from '../schemas/salesReturnSchema';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import type { SalesReturnSummary } from '../../../types/api';
 import { useSalesHistoryPage } from './useSalesInvoicesFilters';
 import {
   DEFAULT_PAGE,
@@ -16,6 +17,39 @@ import {
 import { buildBranchLabelsMap } from '../components/returns/returnDisplay';
 
 export type ReturnRefundStatusFilter = 'ALL' | 'NOT_REFUNDED' | 'REFUNDED';
+
+const INVOICE_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+
+/**
+ * `GET /api/v1/sales-returns` validates `invoice_id` strictly as a UUID (`422`
+ * on partial text), so only a complete, non-nil invoice UUID is sent to the server.
+ */
+export function toInvoiceUuidFilter(term: string): string | undefined {
+  const normalized = term.trim().toLowerCase();
+  return INVOICE_UUID_PATTERN.test(normalized) && normalized !== NIL_UUID
+    ? normalized
+    : undefined;
+}
+
+/**
+ * Case-insensitive prefix/substring match across the return's human-facing
+ * identifiers for non-UUID searches (filtered client-side).
+ */
+export function filterReturnsBySearch(
+  items: readonly SalesReturnSummary[],
+  term: string
+): SalesReturnSummary[] {
+  const needle = term.trim().toLowerCase();
+  if (!needle) return [...items];
+  return items.filter((item) =>
+    [item.return_no, item.invoice_no, item.invoice_id, item.reason_code].some(
+      (value) =>
+        typeof value === 'string' && value.toLowerCase().includes(needle)
+    )
+  );
+}
 
 function parseRefundStatusParam(
   value: string | null
@@ -51,7 +85,7 @@ export function useSalesReturnsHistoryFilters() {
       : initialBranch;
   const setBranchFilter = (value: string) =>
     setBranchSelection({ base: initialBranch, value });
-  const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
+  const [searchTerm, setSearchTerm] = useState('');
   const [refundStatusFilter, setRefundStatusFilter] =
     useState<ReturnRefundStatusFilter>(() =>
       parseRefundStatusParam(searchParams.get('refund_status'))
@@ -61,14 +95,16 @@ export function useSalesReturnsHistoryFilters() {
   const [activeDatePreset, setActiveDatePreset] =
     useState<SalesDatePresetId>('ALL_TIME');
 
-  const rawId = invoiceIdFilter.trim().toLowerCase();
-  const invalidInvoiceId =
-    rawId.length > 0 && !returnInvoiceFilterSchema.safeParse(rawId).success;
-  const invoiceId = invalidInvoiceId ? undefined : rawId || undefined;
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const invoiceId = toInvoiceUuidFilter(debouncedSearch);
+  const clientSearch = invoiceId ? '' : debouncedSearch;
+  const isSearchPending = searchTerm.trim() !== debouncedSearch;
+  const loadsFullWindow = refundStatusFilter !== 'ALL' || clientSearch !== '';
   const scopedBranchId = resolveBranch(branchFilter);
   const { page, setPage } = useSalesHistoryPage([
     scopedBranchId,
     invoiceId,
+    clientSearch,
     refundStatusFilter,
     fromDate.trim(),
     toDate.trim(),
@@ -82,7 +118,7 @@ export function useSalesReturnsHistoryFilters() {
   const hasActiveFilters = Boolean(
     activeDatePreset !== 'ALL_TIME' ||
     (showBranchFilter && scopedBranchId !== initialBranch) ||
-    invoiceIdFilter.trim() ||
+    searchTerm.trim() ||
     refundStatusFilter !== 'ALL' ||
     fromDate.trim() ||
     toDate.trim()
@@ -110,7 +146,7 @@ export function useSalesReturnsHistoryFilters() {
 
   const handleClearFilters = () => {
     setBranchFilter(initialBranch);
-    setInvoiceIdFilter('');
+    setSearchTerm('');
     setRefundStatusFilter('ALL');
     setFromDate('');
     setToDate('');
@@ -132,9 +168,11 @@ export function useSalesReturnsHistoryFilters() {
     showBranchFilter,
     all,
     setBranchFilter,
-    invoiceIdFilter,
-    invalidInvoiceId,
-    setInvoiceIdFilter,
+    searchTerm,
+    setSearchTerm,
+    clientSearch,
+    isSearchPending,
+    loadsFullWindow,
     refundStatusFilter,
     setRefundStatusFilter,
     fromDate,
@@ -157,9 +195,8 @@ export function useSalesReturnsHistoryFilters() {
       invoice_id: invoiceId,
       from_date: fromDate.trim() || undefined,
       to_date: toDate.trim() || undefined,
-      page: refundStatusFilter !== 'ALL' ? DEFAULT_PAGE : page,
-      page_size:
-        refundStatusFilter !== 'ALL' ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE,
+      page: loadsFullWindow ? DEFAULT_PAGE : page,
+      page_size: loadsFullWindow ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE,
     },
   };
 }

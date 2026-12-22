@@ -12,6 +12,7 @@ import type {
 import { useCompleteSalesOrderMutation } from '../../hooks/useSalesOrders';
 import { mapCheckoutApiError } from '../../schemas/checkoutErrorMapper';
 import {
+  CHECKOUT_NOTE_OTHER,
   buildCheckoutAttemptScope,
   buildDefaultCheckoutFormValues,
   clearExplicitAttemptIfDefinitiveError,
@@ -89,7 +90,11 @@ export function CashCheckoutModal({
       submitting.current = false;
       clearExplicitAttemptIfDefinitiveError(scope, explicitKey, error);
       setPendingAttempt(posSessionStorage.getPendingAttempt(scope));
-      const mapped = mapCheckoutApiError(error, form.setError);
+      const mapped = mapCheckoutApiError(error, form.setError, undefined, {
+        orderLines: order.lines,
+        useCustomNoteField:
+          form.getValues('note_choice') === CHECKOUT_NOTE_OTHER,
+      });
       if (mapped.shouldRefetchOrder) onRefetchOrder();
       if (mapped.isOutOfStock) {
         onOutOfStock(mapped.lineErrors, mapped.bannerMessage);
@@ -151,6 +156,7 @@ export function CashCheckoutModal({
             const original = buildDefaultCheckoutFormValues(pendingAttempt);
             const options = { shouldValidate: true, shouldDirty: true };
             form.setValue('paid_amount', original.paid_amount, options);
+            form.setValue('note_choice', original.note_choice, options);
             form.setValue('note', original.note, options);
             setErrorBanner(null);
           }}

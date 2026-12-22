@@ -10,6 +10,8 @@ import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SalesOrder } from '../../../../types/api';
 import { useReplaceSalesOrderLinesMutation } from '../../hooks/useSalesOrders';
+import { ORDER_LINES_EDITOR_ANCHOR_ID } from '../checkout/OrderOutOfStockAlert';
+import { sanitizeLineShortageMap } from '../../schemas/checkoutErrorMapper';
 import {
   evaluateSavedDraftRepricing,
   upsertPickedOrderLine,
@@ -88,6 +90,9 @@ export function OrderLinesEditor({
       setSubmitError(errorFeedback(error, message));
     }
   };
+  const sanitizedLineErrors = externalLineErrors
+    ? sanitizeLineShortageMap(externalLineErrors, order.lines)
+    : undefined;
   const pending = isSubmitting || replaceMutation.isPending;
   const linesError =
     errors.lines && !Array.isArray(errors.lines)
@@ -103,55 +108,57 @@ export function OrderLinesEditor({
         description="Search active catalog items and select a sellable unit to append to this draft."
         onAddLine={handleAddLine}
       />
-      <Card>
-        <CardHeader
-          title="Edit Draft Lines"
-          description="Modify quantities or remove lines, then save to re-price the draft on the server."
-        />
-        <form onSubmit={handleSubmit(onSubmit)} noValidate>
-          <OrderFormAlerts
-            submitErrorTitle="Could not update draft lines"
-            submitError={submitError}
-            linesError={linesError}
+      <div id={ORDER_LINES_EDITOR_ANCHOR_ID} className="scroll-mt-20">
+        <Card>
+          <CardHeader
+            title="Edit Draft Lines"
+            description="Modify quantities or remove lines, then save to re-price the draft on the server."
           />
-          <PosCartLinesTable
-            fields={fields}
-            watchedLines={watchedLines}
-            errors={errors}
-            externalLineErrors={externalLineErrors}
-            register={register}
-            currencyCode={order.currency_code}
-            emptyTitle="No draft lines"
-            emptyDescription="Add at least one catalog line above before saving."
-            minLines={1}
-            onQuantityChange={() => onClearExternalLineErrors?.()}
-            onRemoveLine={(index) => {
-              onClearExternalLineErrors?.();
-              remove(index);
-            }}
-          />
-          <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">
-            <Button
-              variant="secondary"
-              disabled={!isDirty || pending}
-              onClick={() => {
-                reset({ lines: orderLinesToFormValues(order.lines) });
-                setSubmitError(null);
+          <form onSubmit={handleSubmit(onSubmit)} noValidate>
+            <OrderFormAlerts
+              submitErrorTitle="Could not update draft lines"
+              submitError={submitError}
+              linesError={linesError}
+            />
+            <PosCartLinesTable
+              fields={fields}
+              watchedLines={watchedLines}
+              errors={errors}
+              externalLineErrors={sanitizedLineErrors}
+              register={register}
+              currencyCode={order.currency_code}
+              emptyTitle="No draft lines"
+              emptyDescription="Add at least one catalog line above before saving."
+              minLines={1}
+              onQuantityChange={() => onClearExternalLineErrors?.()}
+              onRemoveLine={(index) => {
                 onClearExternalLineErrors?.();
+                remove(index);
               }}
-            >
-              Reset changes
-            </Button>
-            <Button
-              type="submit"
-              isLoading={pending}
-              disabled={!isDirty || fields.length === 0 || pending}
-            >
-              Save Line Changes
-            </Button>
-          </div>
-        </form>
-      </Card>
+            />
+            <div className="border-border flex items-center justify-end gap-2 border-t px-4 py-3">
+              <Button
+                variant="secondary"
+                disabled={!isDirty || pending}
+                onClick={() => {
+                  reset({ lines: orderLinesToFormValues(order.lines) });
+                  setSubmitError(null);
+                  onClearExternalLineErrors?.();
+                }}
+              >
+                Reset changes
+              </Button>
+              <Button
+                type="submit"
+                isLoading={pending}
+                disabled={!isDirty || fields.length === 0 || pending}
+              >
+                Save Line Changes
+              </Button>
+            </div>
+          </form>
+        </Card>
+      </div>
     </fieldset>
   );
 }

@@ -366,6 +366,19 @@ export function computeLineReturnability(
   return { remainingByIndex, returnableIndices };
 }
 
+export function buildReturnSearchHint(
+  isSearchPending: boolean,
+  searchWindowLimited: boolean
+): string {
+  if (searchWindowLimited) {
+    return 'Matching within the latest 200 returns. Narrow the dates or paste a full invoice UUID for an exact lookup.';
+  }
+  if (isSearchPending) {
+    return 'Searching...';
+  }
+  return 'Matches return #, invoice #, or reason. A full invoice UUID filters on the server.';
+}
+
 export function formatReturnBranch(name: string | undefined, id: string) {
   return name?.trim() || 'Branch ' + id.slice(0, 8);
 }

@@ -73,6 +73,7 @@ export function OrderCheckoutWorkspace({
         isCancelModalOpen={isCancelOpen}
         repricing={repricing}
         outOfStockBanner={outOfStockBanner}
+        lineShortages={lineShortages}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onOpenCheckoutModal={openCheckout}
         onCloseCheckoutModal={() => setIsCheckoutOpen(false)}

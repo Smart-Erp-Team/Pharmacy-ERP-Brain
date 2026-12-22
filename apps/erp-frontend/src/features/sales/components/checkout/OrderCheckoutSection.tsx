@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
-import { Alert } from '../../../../components/ui/Alert';
 import { posSessionStorage } from '../../../../lib/api/posSessionStorage';
 import type { SalesOrder } from '../../../../types/api';
 import {
   CHECKOUT_OPERATION,
+  EMPTY_LINE_SHORTAGES,
   isEditableKeyboardTarget,
 } from '../../schemas/checkoutSchema';
 import type { RepricingSummary } from '../../schemas/salesOrderSchema';
 import { CashCheckoutModal } from './CashCheckoutModal';
 import { CheckoutPendingAttemptBanner } from './CheckoutPendingAttemptBanner';
+import { OrderOutOfStockAlert } from './OrderOutOfStockAlert';
 
 export interface OrderCheckoutSectionProps {
   order: SalesOrder;
@@ -19,6 +20,7 @@ export interface OrderCheckoutSectionProps {
   isCancelModalOpen: boolean;
   repricing: RepricingSummary | null;
   outOfStockBanner: string | null;
+  lineShortages?: ReadonlyMap<number, string>;
   buildInvoiceDetailPath: (id: string) => string;
   onOpenCheckoutModal: () => void;
   onCloseCheckoutModal: () => void;
@@ -38,6 +40,7 @@ export function OrderCheckoutSection({
   isCancelModalOpen,
   repricing,
   outOfStockBanner,
+  lineShortages = EMPTY_LINE_SHORTAGES,
   buildInvoiceDetailPath,
   onOpenCheckoutModal,
   onCloseCheckoutModal,
@@ -98,10 +101,11 @@ export function OrderCheckoutSection({
   return (
     <>
       {isDraftOrder && !isCheckoutModalOpen && outOfStockBanner ? (
-        <Alert variant="danger" title="Insufficient sellable stock">
-          {outOfStockBanner} Adjust the highlighted line quantities below and
-          save line changes before retrying checkout.
-        </Alert>
+        <OrderOutOfStockAlert
+          bannerMessage={outOfStockBanner}
+          lineShortages={lineShortages}
+          orderLines={order.lines}
+        />
       ) : null}
 
       {pagePendingAttempt ? (
