@@ -6,11 +6,12 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
+import { canWriteCatalog as checkCanWriteCatalog } from '../../../lib/auth/permissions';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
@@ -131,7 +132,7 @@ export function useProductsPageState(
   options: UseProductsPageStateOptions = {}
 ) {
   const pageSize = options.pageSize ?? PRODUCTS_PAGE_SIZE;
-  const { hasAnyRole, can, runtime, currentUser, activeNode } = useAuth();
+  const { runtime, currentUser, activeNode } = useAuth();
   const scope = JSON.stringify([
     activeNode,
     runtime,
@@ -139,10 +140,7 @@ export function useProductsPageState(
     currentUser?.user_id,
   ]);
 
-  const canWriteCatalog =
-    hasAnyRole(['Admin', 'Pharmacist']) &&
-    can('inventory:write') &&
-    runtime === 'Cloud';
+  const canWriteCatalog = checkCanWriteCatalog(runtime, currentUser);
   const isBranchLocal = runtime === 'BranchLocal';
 
   const [params, setParams] = useSearchParams();
@@ -203,20 +201,32 @@ export function useProductsPageState(
   });
   const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
 
-  if (paging.scope !== scopeKey) {
-    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
-  }
-  const [categoryModalState, setCategoryModalState] =
-    useState<CategoryModalState>({
-      open: false,
-      category: null,
-    });
-  const [productModalState, setProductModalState] = useState<ProductModalState>(
-    {
-      mode: null,
-      product: null,
-    }
-  );
+  // Reset stored page whenever the filter scope changes so clearing back to a
+  // prior filter never restores a stale page > 1 (without render-phase setState).
+  useEffect(() => {
+    return () => {
+      setPaging((current) =>
+        current.page === DEFAULT_PAGE
+          ? current
+          : { scope: '', page: DEFAULT_PAGE }
+      );
+    };
+  }, [scopeKey]);
+
+  const [categoryModalEntry, setCategoryModalEntry] = useState<
+    CategoryModalState & { scope: string }
+  >({
+    open: false,
+    category: null,
+    scope: '',
+  });
+  const [productModalEntry, setProductModalEntry] = useState<
+    ProductModalState & { scope: string }
+  >({
+    mode: null,
+    product: null,
+    scope: '',
+  });
   const [togglingProductIds, setTogglingProductIds] = useState<string[]>([]);
   const togglingIdsRef = useRef<Set<string>>(new Set());
 
@@ -226,14 +236,27 @@ export function useProductsPageState(
     selectedProductId,
     canWriteCatalog,
   ]);
-  const [lastModalScope, setLastModalScope] = useState(modalScope);
-  if (lastModalScope !== modalScope) {
-    setLastModalScope(modalScope);
-    if (productModalState.mode)
-      setProductModalState({ mode: null, product: null });
-    if (categoryModalState.open)
-      setCategoryModalState({ open: false, category: null });
-  }
+  const categoryModalState: CategoryModalState =
+    categoryModalEntry.scope === modalScope
+      ? {
+          open: categoryModalEntry.open,
+          category: categoryModalEntry.category,
+        }
+      : { open: false, category: null };
+  const productModalState: ProductModalState =
+    productModalEntry.scope === modalScope
+      ? {
+          mode: productModalEntry.mode,
+          product: productModalEntry.product,
+        }
+      : { mode: null, product: null };
+
+  const setCategoryModalState = (next: CategoryModalState) => {
+    setCategoryModalEntry({ ...next, scope: modalScope });
+  };
+  const setProductModalState = (next: ProductModalState) => {
+    setProductModalEntry({ ...next, scope: modalScope });
+  };
   const categoriesQuery = useAllProductCategoriesQuery(
     { include_inactive: true },
     { enabled: selectedProductId !== '' }

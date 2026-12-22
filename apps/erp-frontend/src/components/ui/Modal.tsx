@@ -1,4 +1,9 @@
-import { focusModal, cycleModalFocus } from './modalFocus';
+import {
+  cycleModalFocus,
+  focusModal,
+  isTopOpenModal,
+  registerOpenModal,
+} from './modalFocus';
 import {
   useEffect,
   useEffectEvent,
@@ -7,6 +12,7 @@ import {
   type ReactNode,
 } from 'react';
 import { X } from 'lucide-react';
+import { createPortal } from 'react-dom';
 
 export interface ModalProps {
   open: boolean;
@@ -53,29 +59,33 @@ export function Modal({
     const activeElement = document.activeElement;
     const dialog = dialogRef.current;
     if (!dialog) return;
+
+    const unregister = registerOpenModal(dialog);
     focusModal(dialog);
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isTopOpenModal(dialog)) return;
       if (event.key === 'Escape') {
         event.preventDefault();
         dismiss();
         return;
       }
-
       if (event.key === 'Tab') cycleModalFocus(dialog, event);
     };
 
     document.addEventListener('keydown', handleKeyDown);
-
     return () => {
       document.removeEventListener('keydown', handleKeyDown);
-      if (activeElement instanceof HTMLElement) activeElement.focus();
+      unregister();
+      if (activeElement instanceof HTMLElement && activeElement.isConnected) {
+        activeElement.focus({ preventScroll: true });
+      }
     };
   }, [open]);
 
   if (!open) return null;
 
-  return (
+  return createPortal(
     <div
       className="bg-sidebar/40 fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-[2px]"
       onMouseDown={(event) => {
@@ -113,7 +123,7 @@ export function Modal({
             disabled={closeDisabled}
             onClick={onClose}
             aria-label="Close dialog"
-            className="text-text-muted hover:text-text hover:bg-background inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm disabled:cursor-not-allowed"
+            className="text-text-muted hover:text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -127,6 +137,7 @@ export function Modal({
           </footer>
         ) : null}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

@@ -46,7 +46,6 @@ export function CategoryTreePanel({
   const collapsed = new Set(
     [...collapsedIds].filter((id) => parents.has(id) && !ancestors.has(id))
   );
-  if (collapsed.size !== collapsedIds.size) setCollapsedIds(collapsed);
   const foldable = new Set([...parents].filter((id) => !ancestors.has(id)));
   function toggle(id: string) {
     const next = new Set(collapsed);

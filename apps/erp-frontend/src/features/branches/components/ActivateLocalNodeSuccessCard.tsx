@@ -1,3 +1,4 @@
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
@@ -12,8 +13,8 @@ export interface ActivateLocalNodeSuccessCardProps {
 }
 
 function formatTimestamp(iso: string): string {
-  const parsed = new Date(iso);
-  return Number.isNaN(parsed.getTime()) ? iso : parsed.toLocaleString();
+  const formatted = formatUtcTimestamp(iso, '');
+  return formatted || iso;
 }
 
 export function ActivateLocalNodeSuccessCard({

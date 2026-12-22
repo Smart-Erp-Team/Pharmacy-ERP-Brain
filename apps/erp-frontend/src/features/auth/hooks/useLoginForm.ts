@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useForm, useWatch, type UseFormRegister } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
 import { ApiClientError } from '../../../lib/api/client';
-import { useAuthStore } from '../../../stores/authStore';
+import { useAuth } from '../../../hooks/useAuth';
 import type { LoginRequest } from '../../../types/api';
 import { loginSchema, type LoginFormValues } from '../schemas/loginSchema';
 
@@ -113,8 +113,7 @@ export function useLoginForm({
   onSuccess,
   cooldownMs = LOGIN_RETRY_COOLDOWN_MS,
 }: UseLoginFormOptions) {
-  const activeNode = useAuthStore((state) => state.activeNode);
-  const login = useAuthStore((state) => state.login);
+  const { activeNode, login, getInitError } = useAuth();
   const submittingRef = useRef(false);
   const cooldownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lockoutTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -304,7 +303,7 @@ export function useLoginForm({
       setIsLocked(false);
 
       // A failed /auth/me after a successful login is handled by SessionRecovery.
-      if (isCancel(error) || useAuthStore.getState().initError) {
+      if (isCancel(error) || getInitError()) {
         toast.dismiss(LOGIN_ERROR_TOAST_ID);
         return;
       }

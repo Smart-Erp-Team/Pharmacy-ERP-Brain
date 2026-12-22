@@ -1,5 +1,6 @@
 import type { SetValueConfig } from 'react-hook-form';
 import { z } from 'zod';
+import { BRANCH_SCOPES, USER_ROLES } from '../../../lib/api/normalizers';
 import type {
   BranchScope,
   CreateUserRequest,
@@ -12,16 +13,7 @@ import type {
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_USERNAME_LENGTH = 80;
 
-export const USER_ROLES = [
-  'Admin',
-  'Pharmacist',
-  'Cashier',
-] as const satisfies readonly UserRole[];
-
-export const BRANCH_SCOPES = [
-  'ALL',
-  'ASSIGNED',
-] as const satisfies readonly BranchScope[];
+export { BRANCH_SCOPES, USER_ROLES };
 
 export function normalizeBranchIds(branchIds: readonly string[]): string[] {
   const seen = new Set<string>();

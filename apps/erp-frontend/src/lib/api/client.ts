@@ -112,6 +112,28 @@ export function toInvalidResponseError(
   );
 }
 
+/**
+ * Shared contract-normalization wrapper for API transport functions.
+ * Converts any `ContractValidationError` into `ApiClientError('INVALID_RESPONSE')`
+ * while preserving the HTTP status code. Lives alongside `toInvalidResponseError`
+ * so `normalizers.ts` never imports `client.ts` (zero circular imports).
+ */
+export function normalizeContractResponse<T>(
+  normalizer: (raw: unknown, endpoint?: string) => T,
+  data: unknown,
+  endpoint: string,
+  status?: number
+): T {
+  try {
+    return normalizer(data, endpoint);
+  } catch (error: unknown) {
+    if (error instanceof ContractValidationError) {
+      throw toInvalidResponseError(error, status);
+    }
+    throw error;
+  }
+}
+
 const DEFAULT_CLOUD_REAL_API_BASE_URL = 'http://localhost:5001/api/v1';
 const DEFAULT_LOCAL_API_BASE_URL = 'http://localhost:5002/api/v1';
 const DEFAULT_NODE_TEST_API_BASE_URL = 'http://localhost/api/v1';

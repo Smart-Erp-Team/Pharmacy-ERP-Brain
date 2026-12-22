@@ -1,6 +1,7 @@
 import {
   ApiClientError,
   apiClient,
+  normalizeContractResponse,
   toInvalidResponseError,
 } from '../../../lib/api/client';
 import {
@@ -57,22 +58,6 @@ export interface ListProductsParams {
 
 export interface ListProductUomsParams {
   include_inactive?: boolean;
-}
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
 }
 
 export async function listProductCategories(

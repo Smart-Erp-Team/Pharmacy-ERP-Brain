@@ -25,6 +25,8 @@ import type {
   LocalNodeResetResult,
   LocalNodeStatus,
   LocalNodeSyncNowResult,
+  RetrySyncOperationRequest,
+  SyncOperationResultDto,
 } from '../../types/api';
 import type { ApiNodeTarget } from '../../types/ui';
 import { capabilitiesKeys } from '../auth/capabilities';
@@ -37,6 +39,7 @@ import {
   activateLocalNode,
   getLocalNodeStatus,
   resetLocalNode,
+  retrySyncOperation,
   syncLocalNodeNow,
 } from './localNodeApi';
 
@@ -270,5 +273,30 @@ export function useResetLocalNodeMutation(
       void queryClient.invalidateQueries({ queryKey: localNodeKeys.all });
       void queryClient.invalidateQueries({ queryKey: capabilitiesKeys.all });
     },
+  });
+}
+
+export interface RetrySyncOperationVariables {
+  readonly operationId: string;
+  readonly payload: RetrySyncOperationRequest;
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * Cloud-only Org Admin mutation retrying a head-of-line conflicted sync operation.
+ */
+export function useRetrySyncOperationMutation(): UseMutationResult<
+  SyncOperationResultDto,
+  Error,
+  RetrySyncOperationVariables
+> {
+  return useMutation<
+    SyncOperationResultDto,
+    Error,
+    RetrySyncOperationVariables
+  >({
+    mutationFn: ({ operationId, payload, idempotencyKey }) =>
+      retrySyncOperation(operationId, payload, { idempotencyKey }),
+    retry: false,
   });
 }

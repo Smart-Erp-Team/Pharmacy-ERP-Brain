@@ -19,6 +19,7 @@ import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { PublicOnlyRoute } from '../../../routes/PublicOnlyRoute';
 import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
+import { resolveRedirectPath } from '../../../routes/paths';
 import { LoginPage } from './LoginPage';
 
 const server = setupServer(...handlers);
@@ -62,7 +63,10 @@ describe('LoginPage', () => {
   it('redirects to the originally requested route after sign in', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={<LoginPage resolveDestination={resolveRedirectPath} />}
+        />
         <Route path="/inventory" element={<div>Inventory Target</div>} />
       </Routes>,
       {
@@ -80,7 +84,10 @@ describe('LoginPage', () => {
   it('redirects to home when no original route was requested', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={<LoginPage resolveDestination={resolveRedirectPath} />}
+        />
         <Route path="/" element={<div>Home Target</div>} />
       </Routes>,
       { initialEntries: ['/login'] }
@@ -143,7 +150,12 @@ describe('LoginPage', () => {
   it('preserves query parameters and hash in state.from after sign in', async () => {
     renderWithProviders(
       <Routes>
-        <Route path="/login" element={<LoginPage homePath="/" />} />
+        <Route
+          path="/login"
+          element={
+            <LoginPage homePath="/" resolveDestination={resolveRedirectPath} />
+          }
+        />
         <Route
           path="/inventory"
           element={

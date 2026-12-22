@@ -73,36 +73,22 @@ export function filterSellableProductUoms(
  * Formats a currency amount for display without ever substituting unavailable
  * values with `0` (`DESIGN.md §8`).
  */
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import { formatQuantity } from '../../../lib/formatCurrencyAmount';
 export { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 
 export function formatQuantityDisplay(
   value: number | null | undefined
 ): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  const normalized = Object.is(value, -0) ? 0 : value;
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 4,
-  }).format(normalized);
+  return formatQuantity(value);
 }
 
 export function formatOrderTimestamp(iso: string | null | undefined): string {
   if (!iso) {
     return 'Unavailable';
   }
-  const parsed = Date.parse(iso);
-  if (Number.isNaN(parsed)) {
-    return iso;
-  }
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(parsed));
+  const formatted = formatUtcTimestamp(iso);
+  return formatted === 'Unavailable' ? iso : formatted;
 }
 
 export function getOrderStatusBadgeVariant(

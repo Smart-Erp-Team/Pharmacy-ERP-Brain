@@ -1,3 +1,4 @@
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import type { Product, ProductCategory } from '../../../types/api';
@@ -12,17 +13,8 @@ export interface ProductInfoTabProps {
 }
 
 function formatTimestamp(value: string | undefined): string | null {
-  if (!value?.trim()) {
-    return null;
-  }
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(date);
+  const formatted = formatUtcTimestamp(value, '');
+  return formatted || null;
 }
 
 function renderOptionalText(value: string | null | undefined, mono = false) {

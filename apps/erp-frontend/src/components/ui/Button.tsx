@@ -22,7 +22,12 @@ export function Button({
   type = 'button',
   ...rest
 }: ButtonProps) {
-  const classes = buttonVariants({ variant, size, fullWidth, className });
+  const classes = buttonVariants({
+    variant,
+    size,
+    fullWidth,
+    className: isLoading ? `relative ${className}`.trim() : className,
+  });
 
   return (
     <button
@@ -33,11 +38,21 @@ export function Button({
       {...rest}
     >
       {isLoading ? (
-        <Loader className="h-4 w-4 animate-spin" aria-hidden="true" />
+        <>
+          <span className="invisible inline-flex items-center gap-2">
+            {leadingIcon}
+            {children}
+          </span>
+          <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <Loader className="h-4 w-4 animate-spin" aria-hidden="true" />
+          </span>
+        </>
       ) : (
-        leadingIcon
+        <>
+          {leadingIcon}
+          {children}
+        </>
       )}
-      {children}
     </button>
   );
 }

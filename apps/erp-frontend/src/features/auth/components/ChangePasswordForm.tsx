@@ -79,15 +79,13 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
       noValidate
     >
       {formError ? (
-        <div role="alert" aria-live="assertive">
-          <Alert
-            supportRef={formError.supportRef}
-            variant="danger"
-            title="Unable to update password"
-          >
-            {formError.message}
-          </Alert>
-        </div>
+        <Alert
+          supportRef={formError.supportRef}
+          variant="danger"
+          title="Unable to update password"
+        >
+          {formError.message}
+        </Alert>
       ) : null}
 
       <Input

@@ -4,7 +4,7 @@ import {
   errorFeedback,
   type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
@@ -33,10 +33,19 @@ export function useEmployeesPageState() {
     scope: scopeKey,
     page: DEFAULT_PAGE,
   });
-  if (paging.scope !== scopeKey) {
-    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
-  }
   const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
+
+  // Reset stored page whenever the filter scope changes so clearing back to a
+  // prior filter never restores a stale page > 1 (without render-phase setState).
+  useEffect(() => {
+    return () => {
+      setPaging((current) =>
+        current.page === DEFAULT_PAGE
+          ? current
+          : { scope: '', page: DEFAULT_PAGE }
+      );
+    };
+  }, [scopeKey]);
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     employee: Employee | null;

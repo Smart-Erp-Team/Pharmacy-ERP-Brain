@@ -55,6 +55,7 @@ import {
   buildSalesInvoiceDetailPath,
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
+  resolveRedirectPath,
 } from './paths';
 import { RouteTitle } from '../layouts/RouteTitle';
 import { RouteErrorPage } from '../features/errors/pages/RouteErrorPage';
@@ -102,6 +103,7 @@ const pages: RouteObject[] = [
             <LoginPage
               activateBranchPath={PATHS.ACTIVATE_BRANCH}
               homePath={PATHS.HOME}
+              resolveDestination={resolveRedirectPath}
             />
           )}
         </PublicOnlyRoute>

@@ -2,22 +2,29 @@ import { ArrowLeft } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { useAuth } from '../../../hooks/useAuth';
-import { resolveRedirectPath } from '../../../routes/paths';
 import { LoginForm } from '../components/LoginForm';
 import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
 
 export interface LoginPageProps {
   activateBranchPath?: string;
   homePath?: string;
+  resolveDestination?: (state: unknown) => string;
 }
 
-export function LoginPage({ activateBranchPath, homePath }: LoginPageProps) {
+export function LoginPage({
+  activateBranchPath,
+  homePath = '/',
+  resolveDestination,
+}: LoginPageProps) {
   const { activeNode } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
   const handleSuccess = () => {
-    navigate(resolveRedirectPath(location.state), { replace: true });
+    const destination = resolveDestination
+      ? resolveDestination(location.state)
+      : homePath;
+    navigate(destination, { replace: true });
   };
 
   return (

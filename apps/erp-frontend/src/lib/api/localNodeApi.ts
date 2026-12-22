@@ -11,27 +11,26 @@ import type {
   LocalNodeResetResult,
   LocalNodeStatus,
   LocalNodeSyncNowResult,
+  RetrySyncOperationRequest,
+  SyncOperationResultDto,
 } from '../../types/api';
-import { apiClient, toInvalidResponseError } from './client';
+import { apiClient, normalizeContractResponse } from './client';
+import {
+  buildMutationConfig,
+  type MutationRequestOptions,
+} from './idempotency';
 import {
   normalizeActivateLocalNodeResponse,
   normalizeLocalNodeResetResponse,
   normalizeLocalNodeStatus,
   normalizeLocalNodeSyncNowResponse,
+  normalizeSyncOperationResult,
 } from './localNodeNormalizers';
-import { ContractValidationError } from './normalizers';
 
 const LOCAL_NODE_STATUS_ENDPOINT = '/local-node/status';
 const LOCAL_NODE_ACTIVATE_ENDPOINT = '/local-node/activate';
 const LOCAL_NODE_SYNC_NOW_ENDPOINT = '/local-node/sync-now';
 const LOCAL_NODE_RESET_ENDPOINT = '/local-node/reset';
-
-function wrapContractError(error: unknown, status?: number): never {
-  if (error instanceof ContractValidationError) {
-    throw toInvalidResponseError(error, status);
-  }
-  throw error;
-}
 
 // Operational wait budgets, not server guarantees. Each Cloud call defaults
 // to 30s. Allow multiple calls per cycle and local processing. Full history
@@ -46,12 +45,12 @@ const resetWaitMs = 10 * syncWaitMs + cloudCallMs;
  */
 export async function getLocalNodeStatus(): Promise<LocalNodeStatus> {
   const response = await apiClient.get<unknown>(LOCAL_NODE_STATUS_ENDPOINT);
-
-  try {
-    return normalizeLocalNodeStatus(response.data, LOCAL_NODE_STATUS_ENDPOINT);
-  } catch (error: unknown) {
-    wrapContractError(error, response.status);
-  }
+  return normalizeContractResponse(
+    normalizeLocalNodeStatus,
+    response.data,
+    LOCAL_NODE_STATUS_ENDPOINT,
+    response.status
+  );
 }
 
 /**
@@ -66,15 +65,12 @@ export async function activateLocalNode(
     payload,
     { timeout: activationWaitMs }
   );
-
-  try {
-    return normalizeActivateLocalNodeResponse(
-      response.data,
-      LOCAL_NODE_ACTIVATE_ENDPOINT
-    );
-  } catch (error: unknown) {
-    wrapContractError(error, response.status);
-  }
+  return normalizeContractResponse(
+    normalizeActivateLocalNodeResponse,
+    response.data,
+    LOCAL_NODE_ACTIVATE_ENDPOINT,
+    response.status
+  );
 }
 
 /**
@@ -86,15 +82,12 @@ export async function syncLocalNodeNow(): Promise<LocalNodeSyncNowResult> {
     undefined,
     { timeout: syncWaitMs }
   );
-
-  try {
-    return normalizeLocalNodeSyncNowResponse(
-      response.data,
-      LOCAL_NODE_SYNC_NOW_ENDPOINT
-    );
-  } catch (error: unknown) {
-    wrapContractError(error, response.status);
-  }
+  return normalizeContractResponse(
+    normalizeLocalNodeSyncNowResponse,
+    response.data,
+    LOCAL_NODE_SYNC_NOW_ENDPOINT,
+    response.status
+  );
 }
 
 /**
@@ -106,13 +99,33 @@ export async function resetLocalNode(): Promise<LocalNodeResetResult> {
     undefined,
     { timeout: resetWaitMs }
   );
+  return normalizeContractResponse(
+    normalizeLocalNodeResetResponse,
+    response.data,
+    LOCAL_NODE_RESET_ENDPOINT,
+    response.status
+  );
+}
 
-  try {
-    return normalizeLocalNodeResetResponse(
-      response.data,
-      LOCAL_NODE_RESET_ENDPOINT
-    );
-  } catch (error: unknown) {
-    wrapContractError(error, response.status);
-  }
+/**
+ * Cloud-only authorized retry for a head-of-line conflicted `SYNC_INBOX` entry.
+ */
+export async function retrySyncOperation(
+  operationId: string,
+  payload: RetrySyncOperationRequest,
+  options?: MutationRequestOptions
+): Promise<SyncOperationResultDto> {
+  const normalizedId = operationId.trim();
+  const endpoint = `/sync/operations/${encodeURIComponent(normalizedId)}/retry`;
+  const response = await apiClient.post<unknown>(
+    endpoint,
+    payload,
+    buildMutationConfig(options)
+  );
+  return normalizeContractResponse(
+    normalizeSyncOperationResult,
+    response.data,
+    endpoint,
+    response.status
+  );
 }

@@ -138,3 +138,60 @@ it('skips false autofocus markers and unavailable targets', () => {
   );
   expect(document.activeElement).toBe(screen.getByLabelText('Usable'));
 });
+
+it('portals to document.body, locks scroll, and dismisses only the topmost stacked modal on Escape', async () => {
+  const user = userEvent.setup();
+  let outerClosed = 0;
+  let innerClosed = 0;
+  const { container, rerender } = render(
+    <div>
+      <Modal
+        open
+        title="Outer"
+        onClose={() => {
+          outerClosed += 1;
+        }}
+      >
+        <button>Outer button</button>
+      </Modal>
+      <Modal
+        open
+        title="Inner"
+        onClose={() => {
+          innerClosed += 1;
+        }}
+      >
+        <button>Inner button</button>
+      </Modal>
+    </div>
+  );
+
+  expect(container.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.body.querySelectorAll('[role="dialog"]').length).toBe(2);
+  expect(document.body.style.overflow).toBe('hidden');
+
+  await user.keyboard('{Escape}');
+  expect(innerClosed).toBe(1);
+  expect(outerClosed).toBe(0);
+
+  rerender(
+    <div>
+      <Modal
+        open
+        title="Outer"
+        onClose={() => {
+          outerClosed += 1;
+        }}
+      >
+        <button>Outer button</button>
+      </Modal>
+    </div>
+  );
+  expect(document.body.style.overflow).toBe('hidden');
+
+  await user.keyboard('{Escape}');
+  expect(outerClosed).toBe(1);
+
+  rerender(<div />);
+  expect(document.body.style.overflow).toBe('');
+});

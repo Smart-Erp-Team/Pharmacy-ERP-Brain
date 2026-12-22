@@ -7,7 +7,7 @@
  */
 
 import { useMemo } from 'react';
-import { useAuthStore } from '../stores/authStore';
+import { useAuthStore, type AuthState } from '../stores/authStore';
 import {
   hasAnyRole,
   hasPermission,
@@ -15,6 +15,7 @@ import {
   isAllowedBranch,
   isAllowedRuntime,
 } from '../lib/auth/permissions';
+import { tokenStorage } from '../lib/auth/tokenStorage';
 import type {
   BranchScope,
   CurrentUser,
@@ -37,9 +38,14 @@ export interface UseAuthResult {
   branchIds: readonly string[];
   roles: readonly Role[];
   scopes: readonly PermissionScope[];
+  login: AuthState['login'];
   logout: () => Promise<void>;
+  resetSession: AuthState['resetSession'];
   switchNode: (target: ApiNodeTarget) => Promise<void>;
   setActiveBranch: (branchId: string | null) => void;
+  hasNodeSession: (target: ApiNodeTarget) => boolean;
+  getInitError: () => string | null;
+  getIsAuthenticated: () => boolean;
   hasRole: (role: Role) => boolean;
   hasAnyRole: (requiredRoles: readonly Role[]) => boolean;
   can: (scope: PermissionScope) => boolean;
@@ -55,7 +61,9 @@ export function useAuth(): UseAuthResult {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isInitializing = useAuthStore((state) => state.isInitializing);
   const initError = useAuthStore((state) => state.initError);
+  const login = useAuthStore((state) => state.login);
   const logout = useAuthStore((state) => state.logout);
+  const resetSession = useAuthStore((state) => state.resetSession);
   const switchNode = useAuthStore((state) => state.switchNode);
   const setActiveBranch = useAuthStore((state) => state.setActiveBranch);
 
@@ -79,9 +87,15 @@ export function useAuth(): UseAuthResult {
       branchIds,
       roles,
       scopes,
+      login,
       logout,
+      resetSession,
       switchNode,
       setActiveBranch,
+      hasNodeSession: (target: ApiNodeTarget) =>
+        Boolean(tokenStorage.getAccessToken(target)),
+      getInitError: () => useAuthStore.getState().initError,
+      getIsAuthenticated: () => useAuthStore.getState().isAuthenticated,
       hasRole: (role: Role) => hasRole(roles, role),
       hasAnyRole: (requiredRoles: readonly Role[]) =>
         hasAnyRole(roles, requiredRoles),
@@ -99,7 +113,9 @@ export function useAuth(): UseAuthResult {
     isAuthenticated,
     isInitializing,
     initError,
+    login,
     logout,
+    resetSession,
     switchNode,
     setActiveBranch,
   ]);

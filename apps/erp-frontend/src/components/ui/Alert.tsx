@@ -11,13 +11,14 @@ import {
 
 export type AlertVariant = 'info' | 'success' | 'warning' | 'danger' | 'ai';
 
-export interface AlertProps {
+export type AlertProps = {
   title?: string;
   supportRef?: string;
   children?: ReactNode;
   variant?: AlertVariant;
+  role?: 'alert' | 'status' | 'region' | 'none';
   className?: string;
-}
+};
 
 const VARIANT_CLASSES: Record<AlertVariant, string> = {
   info: 'border-info/25 bg-info-soft text-info',
@@ -44,13 +45,15 @@ export function Alert({
   supportRef,
   children,
   variant = 'info',
+  role,
   className = '',
 }: AlertProps) {
   const Icon = VARIANT_ICONS[variant];
+  const resolvedRole = role ?? (variant === 'danger' ? 'alert' : 'status');
 
   return (
     <div
-      role="status"
+      role={resolvedRole}
       className={`flex min-w-0 items-start gap-2.5 rounded-md border px-3 py-2.5 [overflow-wrap:anywhere] ${VARIANT_CLASSES[variant]} ${className}`.trim()}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

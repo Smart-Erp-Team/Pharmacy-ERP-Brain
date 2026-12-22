@@ -1,4 +1,8 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import {
+  apiClient,
+  normalizeContractResponse,
+  toInvalidResponseError,
+} from '../../../lib/api/client';
 import {
   normalizeInventoryBatch,
   normalizeInventoryLocation,
@@ -80,22 +84,6 @@ export interface ListInventoryTransactionsParams {
   to_date?: string;
   page?: number;
   page_size?: number;
-}
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
 }
 
 export async function listInventoryLocations(

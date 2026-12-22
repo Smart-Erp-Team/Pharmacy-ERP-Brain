@@ -1,4 +1,9 @@
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
+import {
+  formatNumericDisplay,
+  type FormatNumericDisplayOptions,
+} from '../../../lib/formatCurrencyAmount';
+export { formatNumericDisplay, type FormatNumericDisplayOptions };
 import { z } from 'zod';
 import { ADJUSTMENTS_TXN_TYPES } from '../../../lib/api/catalogInventoryNormalizers';
 import type {
@@ -59,38 +64,6 @@ export function isValidIsoDate(value: string): boolean {
     parsed.getUTCMonth() === month - 1 &&
     parsed.getUTCDate() === day
   );
-}
-
-export interface FormatNumericDisplayOptions {
-  minDecimals?: number;
-  maxDecimals?: number;
-  fallback?: string;
-}
-
-/**
- * Formats a native finite JSON `number` for UI display.
- * Null, undefined, `NaN`, and non-finite numbers return `fallback`
- * (default `'Unavailable'`).
- */
-export function formatNumericDisplay(
-  value: number | null | undefined,
-  options: FormatNumericDisplayOptions = {}
-): string {
-  const fallback = options.fallback ?? 'Unavailable';
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return fallback;
-  }
-
-  const rawMax = options.maxDecimals ?? 4;
-  const maxDecimals = Math.min(Math.max(Math.floor(rawMax), 0), 20);
-  const rawMin = options.minDecimals ?? 0;
-  const minDecimals = Math.min(Math.max(Math.floor(rawMin), 0), maxDecimals);
-  const normalized = Object.is(value, -0) ? 0 : value;
-
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: minDecimals,
-    maximumFractionDigits: maxDecimals,
-  }).format(normalized);
 }
 
 export function formatUnitCost(value: number | null | undefined): string {

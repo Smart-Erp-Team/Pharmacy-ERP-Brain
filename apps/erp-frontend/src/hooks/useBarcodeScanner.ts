@@ -125,11 +125,25 @@ export function useBarcodeScanner({
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.isComposing || event.key === 'Process' || event.repeat) {
+        clearBuffer();
+        return;
+      }
       if (event.key === '/' && event.defaultPrevented) {
         clearBuffer();
         return;
       }
       const target = event.target;
+      const openDialog = document.querySelector(
+        '[role="dialog"][aria-modal="true"], dialog[open]'
+      );
+      if (
+        openDialog &&
+        (!(target instanceof Node) || !openDialog.contains(target))
+      ) {
+        clearBuffer();
+        return;
+      }
       if (
         isEditableElement(target) &&
         !isAllowedBarcodeTarget(target, allowInInputRefHolder.current)

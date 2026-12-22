@@ -1,20 +1,19 @@
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
 import { ArrowLeftRight, RefreshCw, Settings } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { canAccessEnrolledBranch } from '../lib/auth/permissions';
+import { canAccessEnrolledBranch, canRetrySync } from '../lib/auth/permissions';
 import { NodeStatusBadges } from './NodeStatusBadges';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
-import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   useLocalNodeStatusQuery,
   useSyncLocalNodeMutation,
 } from '../lib/api/useLocalNode';
 import { PATHS } from '../routes/paths';
+import { CloudRetrySyncAction } from './CloudRetrySyncAction';
 import { TerminalSettings } from './TerminalSettings';
 
-/** Topbar node status badges, BranchLocal sync/reset actions, and node switcher. */
+/** Topbar node status badges, BranchLocal sync/reset actions, Cloud sync retry, and node switcher. */
 export function NodeRuntimeControl() {
   const auth = useAuth();
   const { activeNode, switchNode, hasAnyRole } = auth;
@@ -34,7 +33,7 @@ export function NodeRuntimeControl() {
     !statusQuery.isError &&
     auth.isAuthenticated &&
     canAccessEnrolledBranch(auth.currentUser, status);
-  // Discard the dialog if a refresh changes the session, binding or grants.
+  // Derive open state against current session/binding so refreshes automatically close dialogs.
   const terminalKey =
     authorizedBranch && auth.hasRole('Admin') && status
       ? [
@@ -43,7 +42,21 @@ export function NodeRuntimeControl() {
           status.branch_id,
         ].join(':')
       : null;
-  if (settingsFor !== null && settingsFor !== terminalKey) setSettingsFor(null);
+  const retrySyncKey =
+    !isLocal &&
+    auth.isAuthenticated &&
+    canRetrySync(auth.runtime, auth.currentUser)
+      ? [auth.currentUser?.organization_id, auth.currentUser?.user_id].join(':')
+      : null;
+  const isSettingsOpen = settingsFor !== null && settingsFor === terminalKey;
+
+  // Permanently clear open dialog marker whenever the bound key changes so
+  // revoking and later restoring access never re-opens a dismissed dialog.
+  useEffect(() => {
+    return () => {
+      setSettingsFor(null);
+    };
+  }, [terminalKey]);
   const nextNode = isLocal ? 'cloud' : 'branchLocal';
   const switchLabel =
     nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
@@ -52,7 +65,7 @@ export function NodeRuntimeControl() {
     setIsSwitching(true);
     try {
       await switchNode(nextNode);
-      if (!tokenStorage.getAccessToken(nextNode)) navigate(PATHS.LOGIN);
+      if (!auth.hasNodeSession(nextNode)) navigate(PATHS.LOGIN);
     } finally {
       setIsSwitching(false);
     }
@@ -80,6 +93,8 @@ export function NodeRuntimeControl() {
         </Button>
       ) : null}
 
+      <CloudRetrySyncAction retrySyncKey={retrySyncKey} />
+
       {terminalKey && status && (
         <>
           <Button
@@ -92,17 +107,15 @@ export function NodeRuntimeControl() {
           >
             <span className="hidden @[1100px]:inline">Terminal Settings</span>
           </Button>
-          {settingsFor === terminalKey &&
-            createPortal(
-              <TerminalSettings
-                key={status.branch_code}
-                status={status}
-                onClose={() => setSettingsFor(null)}
-                onSync={syncMutation.syncNow}
-                syncing={syncMutation.isSyncing}
-              />,
-              document.body
-            )}
+          {isSettingsOpen ? (
+            <TerminalSettings
+              key={status.branch_code}
+              status={status}
+              onClose={() => setSettingsFor(null)}
+              onSync={syncMutation.syncNow}
+              syncing={syncMutation.isSyncing}
+            />
+          ) : null}
         </>
       )}
       <Button

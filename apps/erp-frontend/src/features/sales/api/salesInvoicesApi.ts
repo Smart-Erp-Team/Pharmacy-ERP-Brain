@@ -10,8 +10,7 @@
  */
 
 import { salesDateRange } from '../../../lib/api/salesDateRange';
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
-import { ContractValidationError } from '../../../lib/api/normalizers';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -31,22 +30,6 @@ import type {
 } from '../../../types/api';
 
 export type { ListSalesInvoicesParams, SalesInvoicesSummaryQueryParams };
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
-}
 
 export async function listSalesInvoices(
   params: ListSalesInvoicesParams = {}

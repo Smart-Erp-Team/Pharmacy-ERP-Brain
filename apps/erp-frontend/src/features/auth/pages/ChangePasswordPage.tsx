@@ -7,7 +7,6 @@ import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
-import { useAuthStore } from '../../../stores/authStore';
 import { ChangePasswordForm } from '../components/ChangePasswordForm';
 
 export interface ChangePasswordPageProps {
@@ -15,7 +14,8 @@ export interface ChangePasswordPageProps {
 }
 
 export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
-  const { runtime, activeNode, switchNode } = useAuth();
+  const { runtime, activeNode, switchNode, resetSession, getIsAuthenticated } =
+    useAuth();
   const navigate = useNavigate();
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
 
@@ -23,7 +23,7 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
     runtime === 'BranchLocal' || activeNode === 'branchLocal';
 
   const handlePasswordChanged = () => {
-    useAuthStore.getState().resetSession();
+    resetSession();
     navigate(loginPath, { replace: true });
     toast.success(
       'Password changed successfully. Please sign in with your new password.'
@@ -37,7 +37,7 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
     setIsSwitchingNode(true);
     try {
       await switchNode('cloud');
-      if (!useAuthStore.getState().isAuthenticated) {
+      if (!getIsAuthenticated()) {
         navigate(loginPath, { replace: true });
       }
     } finally {

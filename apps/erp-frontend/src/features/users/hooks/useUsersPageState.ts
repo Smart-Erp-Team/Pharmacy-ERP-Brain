@@ -17,9 +17,9 @@ import {
   DEFAULT_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import type { User, UserRole } from '../../../types/api';
+import { isUserRole } from '../../../lib/api/normalizers';
 import {
   normalizeBranchIds,
-  USER_ROLES,
   type EditUserFormValues,
 } from '../schemas/userSchema';
 import {
@@ -87,10 +87,6 @@ export interface DirectoryQueryStatus {
   isError: boolean;
   isRetrying: boolean;
   onRetry: () => void;
-}
-
-function isUserRole(value: string): value is UserRole {
-  return USER_ROLES.some((role) => role === value);
 }
 
 export function useUsersPageState() {

@@ -34,7 +34,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
   const row = collapsed
     ? 'mx-auto h-10 w-10 justify-center'
     : 'gap-2.5 px-2.5 py-2';
-  const action = `flex items-center rounded-md cursor-pointer text-caption ${row}`;
+  const action = `flex items-center rounded-md cursor-pointer text-caption focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:outline-none ${row}`;
 
   return (
     <aside
@@ -67,7 +67,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
                 aria-label={label}
                 title={collapsed ? label : undefined}
                 className={({ isActive }) =>
-                  `group flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors ${row} ${isActive ? activeLink : inactiveLink}`
+                  `group focus-visible:ring-primary/40 flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${row} ${isActive ? activeLink : inactiveLink}`
                 }
               >
                 {({ isActive }) => (

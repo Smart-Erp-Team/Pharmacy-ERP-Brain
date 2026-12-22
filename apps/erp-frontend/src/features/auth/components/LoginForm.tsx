@@ -29,11 +29,10 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       noValidate
     >
       {isAccountLocked ? (
-        <div role="alert" aria-live="assertive">
-          <Alert variant="warning">
-            {`Account temporarily locked after 5 failed attempts. Try again in ${formattedLockoutCountdown}.`}
-          </Alert>
-        </div>
+        <Alert variant="warning" role="alert">
+          Account temporarily locked after 5 failed attempts. Try again in{' '}
+          <span aria-live="off">{formattedLockoutCountdown}</span>.
+        </Alert>
       ) : null}
       <Input
         label="Organization code"

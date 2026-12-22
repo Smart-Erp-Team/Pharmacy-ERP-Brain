@@ -16,7 +16,11 @@
  */
 
 import { salesDateRange } from '../../../lib/api/salesDateRange';
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import {
+  apiClient,
+  normalizeContractResponse,
+  toInvalidResponseError,
+} from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
@@ -45,22 +49,6 @@ import type {
 } from '../../../types/api';
 
 export type { ListSalesReturnsParams, MutationRequestOptions };
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
-}
 
 /**
  * Lists paginated sales returns (`GET /api/v1/sales-returns`) within authorized

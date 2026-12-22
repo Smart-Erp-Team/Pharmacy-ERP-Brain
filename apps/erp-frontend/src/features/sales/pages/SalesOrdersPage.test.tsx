@@ -139,7 +139,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     expect(screen.queryByText(/POS-MED-DT-0003/)).toBeNull();
     expect(
-      within(screen.getByRole('status')).getByText('Access denied')
+      within(screen.getByRole('alert')).getByText('Access denied')
     ).toBeTruthy();
   });
   it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {

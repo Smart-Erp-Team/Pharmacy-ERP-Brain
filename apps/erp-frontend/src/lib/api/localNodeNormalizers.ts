@@ -16,9 +16,12 @@ import type {
   LocalNodeStatus,
   LocalNodeSyncNowResult,
   NormalizedActivateLocalNodeResult,
+  NormalizedApiErrorDetail,
   NormalizedLocalNodeResetResult,
   NormalizedLocalNodeStatus,
   NormalizedLocalNodeSyncNowResult,
+  SyncDeliveryOutcome,
+  SyncOperationResultDto,
 } from '../../types/api';
 import {
   ContractValidationError,
@@ -319,5 +322,107 @@ export function normalizeLocalNodeResetResponse(
     reset: requireBoolean(raw, 'reset', endpoint),
     is_enrolled: requireBoolean(raw, 'is_enrolled', endpoint),
     message: requireString(raw, 'message', endpoint),
+  };
+}
+
+export const SYNC_DELIVERY_OUTCOMES = [
+  'APPLIED',
+  'ALREADY_APPLIED',
+  'CONFLICT',
+  'FAILED',
+] as const satisfies readonly SyncDeliveryOutcome[];
+
+export function isSyncDeliveryOutcome(
+  value: unknown
+): value is SyncDeliveryOutcome {
+  return (
+    typeof value === 'string' &&
+    SYNC_DELIVERY_OUTCOMES.some((outcome) => outcome === value)
+  );
+}
+
+/**
+ * Validates and normalizes a `SyncOperationResultDto`
+ * (`POST /sync/operations/{operationId}/retry`).
+ */
+export function normalizeSyncOperationResult(
+  raw: unknown,
+  endpoint?: string
+): SyncOperationResultDto {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SyncOperationResultDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  const operation_id = requireString(raw, 'operation_id', endpoint);
+  const branch_sequence = requireInteger(raw, 'branch_sequence', endpoint);
+  const status = requireEnum(raw, 'status', isSyncDeliveryOutcome, endpoint);
+
+  let expected_next_sequence: number | null = null;
+  if (
+    raw.expected_next_sequence !== undefined &&
+    raw.expected_next_sequence !== null
+  ) {
+    if (
+      typeof raw.expected_next_sequence !== 'number' ||
+      !Number.isInteger(raw.expected_next_sequence)
+    ) {
+      throw new ContractValidationError(
+        formatValidationMessage(
+          'expected_next_sequence',
+          'must be an integer or null',
+          endpoint
+        ),
+        endpoint
+      );
+    }
+    expected_next_sequence = raw.expected_next_sequence;
+  }
+
+  const details: NormalizedApiErrorDetail[] = [];
+  if (raw.details !== undefined && raw.details !== null) {
+    if (!Array.isArray(raw.details)) {
+      throw new ContractValidationError(
+        formatValidationMessage('details', 'must be an array', endpoint),
+        endpoint
+      );
+    }
+    for (const item of raw.details) {
+      if (
+        !isPlainRecord(item) ||
+        typeof item.field !== 'string' ||
+        typeof item.issue !== 'string'
+      ) {
+        throw new ContractValidationError(
+          formatValidationMessage(
+            'details[]',
+            'must contain { field, issue } strings',
+            endpoint
+          ),
+          endpoint
+        );
+      }
+      details.push({ field: item.field, issue: item.issue });
+    }
+  }
+
+  return {
+    operation_id,
+    branch_sequence,
+    status,
+    expected_next_sequence,
+    conflict_code: requireNullableString(raw, 'conflict_code', endpoint, {
+      allowUndefined: true,
+    }),
+    message: requireNullableString(raw, 'message', endpoint, {
+      allowUndefined: true,
+    }),
+    details,
   };
 }

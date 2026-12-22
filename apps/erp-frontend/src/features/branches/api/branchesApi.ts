@@ -1,4 +1,4 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
@@ -8,7 +8,6 @@ import {
   normalizeEnrollmentToken,
   normalizeRedeemEnrollment,
 } from '../../../lib/api/identityNormalizers';
-import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -30,22 +29,6 @@ export interface ListBranchesParams {
   page_size?: number;
   include_inactive?: boolean;
   search?: string;
-}
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
 }
 
 export async function listBranches(

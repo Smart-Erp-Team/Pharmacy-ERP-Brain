@@ -27,15 +27,25 @@ export function useDebouncedValue<T>(
       ? true
       : (delayOrOptions.immediateOnEmpty ?? true);
 
-  const [debouncedValue, setDebouncedValue] = useState<T>(value);
+  const [settled, setSettled] = useState<
+    | { readonly hasValue: true; readonly value: T }
+    | { readonly hasValue: false }
+  >({ hasValue: true, value });
 
   const isImmediateEmpty =
     immediateOnEmpty && typeof value === 'string' && value.trim().length === 0;
   const shouldSyncImmediately = isImmediateEmpty || delayMs <= 0;
 
-  if (shouldSyncImmediately && !Object.is(debouncedValue, value)) {
-    setDebouncedValue(value);
-  }
+  // Clear the previously settled value synchronously on commit whenever the input
+  // transitions into an immediate-empty state (without render-phase setState).
+  useEffect(() => {
+    if (!isImmediateEmpty) {
+      return () => {
+        setSettled({ hasValue: false });
+      };
+    }
+    return undefined;
+  }, [isImmediateEmpty]);
 
   useEffect(() => {
     if (shouldSyncImmediately) {
@@ -43,7 +53,7 @@ export function useDebouncedValue<T>(
     }
 
     const timerId = setTimeout(() => {
-      setDebouncedValue(value);
+      setSettled({ hasValue: true, value });
     }, delayMs);
 
     return () => {
@@ -51,5 +61,12 @@ export function useDebouncedValue<T>(
     };
   }, [value, delayMs, shouldSyncImmediately]);
 
-  return debouncedValue;
+  if (shouldSyncImmediately) {
+    return value;
+  }
+  if (settled.hasValue) {
+    return settled.value;
+  }
+  // Safe: cleared state is only entered when `isImmediateEmpty` matched a string value.
+  return typeof value === 'string' ? ('' as T) : value;
 }

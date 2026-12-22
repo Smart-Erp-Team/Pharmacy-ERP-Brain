@@ -1,4 +1,4 @@
-import { isAllowedBranch } from '../lib/auth/permissions';
+import { canRetrySync, isAllowedBranch } from '../lib/auth/permissions';
 import { http, HttpResponse } from 'msw';
 import { isPlainRecord } from '../lib/api/normalizers';
 import type {
@@ -9,6 +9,7 @@ import type {
   LocalNodeSyncNowResponse,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
+  SyncOperationResultDto,
 } from '../types/api';
 import {
   getMockCapabilities,
@@ -458,4 +459,83 @@ export const localNodeHandlers = [
 
     return HttpResponse.json(response, { status: 200 });
   }),
+
+  // POST /api/v1/sync/operations/:operationId/retry (Cloud Org Admin + sync:retry)
+  http.post(
+    '*/api/v1/sync/operations/:operationId/retry',
+    async ({ params, request }) => {
+      if (isBranchLocalRequest(request)) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'NOT_FOUND',
+            'Endpoint /api/v1/sync/operations/{operationId}/retry is only available in Cloud runtime mode.',
+            'mock-trace-sync-retry-local-404'
+          ),
+          { status: 404 }
+        );
+      }
+
+      const session = readMockAuthSession();
+      if (
+        !session ||
+        request.headers.get('Authorization') !==
+          'Bearer ' + session.access_token
+      ) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'UNAUTHORIZED',
+            'Authentication is required to retry sync operations.',
+            'mock-trace-sync-retry-401'
+          ),
+          { status: 401 }
+        );
+      }
+
+      const resolvedUser = resolveMockUserForCapabilities(session.baseUser);
+      if (!canRetrySync('Cloud', resolvedUser)) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'FORBIDDEN',
+            'Cloud Org Admin with sync:retry scope is required.',
+            'mock-trace-sync-retry-403'
+          ),
+          { status: 403 }
+        );
+      }
+
+      const operationId = String(params.operationId ?? '').trim();
+      const body: unknown = await request.json().catch(() => null);
+      const reason =
+        isPlainRecord(body) && typeof body.reason === 'string'
+          ? body.reason.trim()
+          : '';
+      if (reason.length < 3 || reason.length > 500) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'VALIDATION_ERROR',
+            'Retry reason must be between 3 and 500 characters.',
+            'mock-trace-sync-retry-422',
+            [
+              {
+                field: 'reason',
+                issue: 'Reason must be between 3 and 500 characters.',
+              },
+            ]
+          ),
+          { status: 422 }
+        );
+      }
+
+      const result: SyncOperationResultDto = {
+        operation_id: operationId,
+        branch_sequence: 42,
+        status: 'APPLIED',
+        expected_next_sequence: 43,
+        conflict_code: null,
+        message: 'Conflicted operation reprocessed and applied successfully.',
+        details: [],
+      };
+      return HttpResponse.json(result, { status: 200 });
+    }
+  ),
 ];

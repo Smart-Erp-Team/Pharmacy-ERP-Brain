@@ -85,7 +85,7 @@ export function TableHead({
         <button
           type="button"
           onClick={onSort}
-          className="hover:text-text inline-flex cursor-pointer items-center gap-1"
+          className="hover:text-text focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           {children}
           <ArrowUpDown className="h-3 w-3" aria-hidden="true" />

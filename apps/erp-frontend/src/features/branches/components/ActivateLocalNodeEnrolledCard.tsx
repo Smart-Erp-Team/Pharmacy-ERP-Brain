@@ -1,3 +1,4 @@
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
@@ -9,14 +10,6 @@ export interface ActivateLocalNodeEnrolledCardProps {
   isAuthenticated: boolean;
   loginPath: string;
   homePath: string;
-}
-
-function formatBootstrapTime(value: string | null): string {
-  if (!value) {
-    return 'Unavailable';
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
 export function ActivateLocalNodeEnrolledCard({
@@ -62,7 +55,7 @@ export function ActivateLocalNodeEnrolledCard({
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Last bootstrap</dt>
           <dd className="text-text">
-            {formatBootstrapTime(status.last_bootstrap_at)}
+            {formatUtcTimestamp(status.last_bootstrap_at)}
           </dd>
         </div>
       </dl>

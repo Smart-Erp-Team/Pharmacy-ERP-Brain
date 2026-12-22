@@ -2,7 +2,7 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
@@ -38,10 +38,19 @@ export function useBranchesPageState() {
     scope: scopeKey,
     page: DEFAULT_PAGE,
   });
-  if (paging.scope !== scopeKey) {
-    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
-  }
   const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
+
+  // Reset stored page whenever the filter scope changes so clearing back to a
+  // prior filter never restores a stale page > 1 (without render-phase setState).
+  useEffect(() => {
+    return () => {
+      setPaging((current) =>
+        current.page === DEFAULT_PAGE
+          ? current
+          : { scope: '', page: DEFAULT_PAGE }
+      );
+    };
+  }, [scopeKey]);
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     branch: Branch | null;

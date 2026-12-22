@@ -13,12 +13,11 @@
  */
 
 import { salesDateRange } from '../../../lib/api/salesDateRange';
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
 } from '../../../lib/api/idempotency';
-import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -41,22 +40,6 @@ import type {
 } from '../../../types/api';
 
 export type { ListSalesOrdersParams, MutationRequestOptions };
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
-}
 
 function requireOrderId(orderId: string): string {
   const normalized = orderId.trim();

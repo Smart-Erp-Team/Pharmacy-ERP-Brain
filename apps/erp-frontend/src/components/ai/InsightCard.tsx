@@ -1,15 +1,19 @@
 import { Clock, Sparkles } from 'lucide-react';
+import { formatUtcTimestamp } from '../../lib/dateUtils';
 import { Badge, type BadgeVariant } from '../ui/Badge';
 import { Card, CardHeader } from '../ui/Card';
 
 export type InsightSeverity = 'low' | 'medium' | 'high' | 'unassessed';
+export type InsightConfidenceUnit = 'fraction' | 'percent';
 
 export interface InsightCardProps {
   title: string;
   description: string;
   severity: InsightSeverity;
-  /** Confidence score as a 0–1 fraction (e.g. 0.85) or 0–100 percentage. */
+  /** Confidence value interpreted according to `confidenceUnit` (default `'fraction'`: 0..1). */
   confidence?: number;
+  /** Unit for `confidence`: `'fraction'` (0..1) or `'percent'` (0..100). */
+  confidenceUnit?: InsightConfidenceUnit;
   /** ISO-8601 timestamp or display string for when the insight was generated. */
   generatedAt?: string;
   className?: string;
@@ -36,39 +40,29 @@ function getSeverityBadgeConfig(severity: InsightSeverity): {
 }
 
 function formatConfidencePercentage(
-  confidence: number | undefined
+  confidence: number | undefined,
+  unit: InsightConfidenceUnit
 ): string | null {
   if (
     confidence === undefined ||
     !Number.isFinite(confidence) ||
     confidence < 0
-  ) {
+  )
     return null;
-  }
-  const percentage = confidence <= 1 ? confidence * 100 : confidence;
-  const clamped = Math.min(100, Math.max(0, Math.round(percentage)));
-  return `${clamped}%`;
+  if (confidence > (unit === 'fraction' ? 1 : 100)) return null;
+  return `${Math.round(unit === 'fraction' ? confidence * 100 : confidence)}%`;
 }
 
 function formatGeneratedTimestamp(
   value: string | undefined
 ): { label: string; isoDateTime: string | null } | null {
   const trimmed = value?.trim();
-  if (!trimmed) {
-    return null;
-  }
-
-  const parsedDate = new Date(trimmed);
-  if (Number.isNaN(parsedDate.getTime())) {
-    return { label: trimmed, isoDateTime: null };
-  }
-
+  if (!trimmed) return null;
+  const parsedMs = Date.parse(trimmed);
+  if (Number.isNaN(parsedMs)) return { label: trimmed, isoDateTime: null };
   return {
-    label: new Intl.DateTimeFormat('en-US', {
-      dateStyle: 'medium',
-      timeStyle: 'short',
-    }).format(parsedDate),
-    isoDateTime: parsedDate.toISOString(),
+    label: formatUtcTimestamp(trimmed, trimmed),
+    isoDateTime: new Date(parsedMs).toISOString(),
   };
 }
 
@@ -82,11 +76,15 @@ export function InsightCard({
   description,
   severity,
   confidence,
+  confidenceUnit = 'fraction',
   generatedAt,
   className = '',
 }: InsightCardProps) {
   const severityBadge = getSeverityBadgeConfig(severity);
-  const formattedConfidence = formatConfidencePercentage(confidence);
+  const formattedConfidence = formatConfidencePercentage(
+    confidence,
+    confidenceUnit
+  );
   const formattedTimestamp = formatGeneratedTimestamp(generatedAt);
   const hasMetadata =
     formattedConfidence !== null || formattedTimestamp !== null;

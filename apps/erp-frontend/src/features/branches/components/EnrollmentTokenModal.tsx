@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { CopyButton } from '../../../components/ui/CopyButton';
 import { KeyRound } from 'lucide-react';
 
@@ -65,7 +66,7 @@ function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
       {copyError ? <Alert variant="danger">{copyError}</Alert> : null}
 
       <div className="text-body-sm text-text-secondary flex flex-wrap items-center justify-between gap-2">
-        <span>Expires: {new Date(tokenData.expires_at).toLocaleString()}</span>
+        <span>Expires: {formatUtcTimestamp(tokenData.expires_at)}</span>
         <span className="text-text font-mono font-medium">
           {formatRemainingTime(tokenData.expires_at, nowMs)}
         </span>

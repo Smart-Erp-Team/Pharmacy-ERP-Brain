@@ -68,7 +68,7 @@ export function Tabs({
             onFocus={() => setFocused(label)}
             aria-selected={isActive}
             onClick={() => onChange(label)}
-            className={`text-body cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none ${
+            className={`text-body focus-visible:ring-primary/40 cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none focus-visible:ring-2 focus-visible:outline-none ${
               isActive
                 ? 'bg-surface text-text shadow-sm'
                 : 'text-text-secondary hover:text-text'

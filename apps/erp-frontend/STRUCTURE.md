@@ -15,25 +15,40 @@ src/
 │   └── main.css                   the Tailwind entry (Tailwind v4) + the DESIGN.md tokens as @theme
 │
 ├── routes/                        routing
+│   ├── index.ts                   route helper exports
+│   ├── lazyPages.ts               lazy-loaded route page definitions
 │   ├── router.tsx                 ALL routes are defined here
-│   ├── paths.ts                   path constants
+│   ├── paths.ts                   path constants, aliases & redirect resolver
+│   ├── RootEntryRoute.tsx         runtime-aware `/` entry (public LandingPage, BranchLocal boot, or persistent AppShell)
 │   ├── LocalNodeBootGuard.tsx     redirects unenrolled BranchLocal sessions to /activate-branch
 │   ├── ProtectedRoute.tsx
 │   ├── PublicOnlyRoute.tsx        sends an already-authenticated user away from /login
 │   ├── RoleGate.tsx               role gate → renders the 403 screen
 │   ├── RuntimeGate.tsx            runtime gate (Cloud / BranchLocal) → renders the 403 screen
 │   ├── ScopeGate.tsx              permission scope gate → renders the 403 screen
-│   └── StageGate.tsx              Stage 2 `/canonical/capabilities` gate → renders unavailability screen (not 403) when `stage < minStage`
+│   ├── SessionLoading.tsx         session initialization loading view
+│   ├── SessionRecovery.tsx        session initialization error recovery view
+│   └── StageGate.tsx              Stage 2 `/canonical/capabilities` gate → renders `StageStatusPage` (not 403) when `stage < minStage`
 │
 ├── layouts/                       the application shell
 │   ├── AppShell.tsx               sidebar + topbar + <Outlet />
 │   ├── Sidebar.tsx                fixed dark navigation rail + user card
-│   ├── Topbar.tsx                 66px bar: current screen and workspace context
+│   ├── Topbar.tsx                 64px (`h-[64px]`) bar: current screen and workspace context
+│   ├── RouteTitle.tsx             route-driven document title sync
 │   ├── BranchContextControl.tsx   active-branch selector/badge in topbar
-│   ├── NodeRuntimeControl.tsx     active node badge, pending sync count, Sync Now, Dev Reset & node switcher
+│   ├── NodeRuntimeControl.tsx     active node badge, pending sync count, Sync Now, Terminal Settings, Cloud Retry Sync Conflict & node switcher
+│   ├── CloudRetrySyncAction.tsx   Cloud-only topbar trigger & lifecycle wrapper for `RetrySyncConflictModal`
+│   ├── NodeStatusBadges.tsx       compact runtime/sync status badges for the topbar
+│   ├── RetrySyncConflictModal.tsx Cloud-only Org Admin `POST /sync/operations/{operationId}/retry` modal
+│   ├── RetrySyncOutcomeAlert.tsx  inline `SyncOperationResultDto` outcome badge/details alert
+│   ├── TerminalSettings.tsx       BranchLocal unlink/reset & sync settings dialog
+│   ├── terminalMessages.ts        BranchLocal reset summary/error formatting helpers
 │   └── navItems.ts                the navigation model + the role/scope/runtime rules
 │
 ├── features/                      one folder per domain module
+│   ├── landing/                   public Cloud landing page & onboarding entry
+│   │   ├── components/            `LandingNavbar`, `LandingHeroSection`, `LandingCapabilitiesSection`, `LandingArchitectureSection`, `LandingArchitecturePreviewCard`, `LandingOnboardingModal`, `LandingFooter`
+│   │   └── pages/LandingPage.tsx
 │   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
 │   │   ├── components/LoginForm.tsx, LoginNodeSwitcher.tsx, ChangePasswordForm.tsx
@@ -50,7 +65,7 @@ src/
 │   │   ├── api/branchesApi.ts
 │   │   ├── hooks/                 `branchesKeys.ts`, `useBranches.ts`, `useBranchesPageState.ts`
 │   │   ├── schemas/               `branchSchema.ts`, `branchErrorMapper.ts`, `activateLocalNodeSchema.ts`
-│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`, `ActivateLocalNodeDevResetBar`
+│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
 │   │   ├── pages/BranchesPage.tsx
 │   │   ├── pages/BranchEnrollmentPage.tsx
 │   │   └── pages/ActivateBranchPage.tsx
@@ -67,17 +82,18 @@ src/
 │   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`
 │   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`
 │   │   └── pages/UsersPage.tsx
-│   ├── errors/                    403, 404 and route error recovery screens
-│   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx
+│   ├── errors/                    403, 404, stage-status and route error recovery screens
+│   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx, StageStatusPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
-│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`, `useSalesBranches.ts`, `useSalesBusinessDate.ts`
 │   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `settleRefundSchema.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
 │   │   ├── components/
-│   │   │   ├── orders/            `CatalogProductPicker.tsx`, `PosStagingQueue.tsx` (+ `PosStagingQueue.test.tsx`), `PosStagingQueueRow.tsx`, `CatalogPickerCard.tsx`, `CatalogProductList.tsx`, `CatalogUomSelector.tsx`, `PosCartPanel.tsx`, `PosCartFormCard.tsx`, `PosCartLinesTable.tsx`, `PosCartLineRow.tsx`, `PosCartSummaryFooter.tsx`, `OrderLinesEditor.tsx`, `OrdersHistoryPanel.tsx`, `CancelOrderModal.tsx`, detail/state cards
+│   │   │   ├── SalesPrintButton.tsx
+│   │   │   ├── orders/            `CatalogProductPicker.tsx`, `PosStagingQueue.tsx` (+ `PosStagingQueue.test.tsx`), `PosStagingQueueRow.tsx`, `CatalogPickerCard.tsx`, `CatalogProductList.tsx`, `PosCartPanel.tsx`, `PosCartFormCard.tsx`, `PosCartLinesTable.tsx`, `PosCartLineRow.tsx`, `PosCartSummaryFooter.tsx`, `OrderLinesEditor.tsx`, `OrdersHistoryPanel.tsx`, `CancelOrderModal.tsx`, detail/state cards
 │   │   │   ├── invoices/          `salesDatePresets.ts`, `SalesDatePresetBar.tsx`, `SalesInvoicesSummaryBar.tsx`, `InvoicesFilterBar.tsx`, `SalesInvoicesHeader.tsx`, `SalesInvoicesTable.tsx`, `SalesInvoiceTableRow.tsx`, `invoiceFilters.ts`, `invoiceFormatters.ts`, detail cards
-│   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
-│   │   │   └── checkout/
+│   │   │   ├── returns/           `CreateSalesReturnForm.tsx` (+ `CreateSalesReturnForm.test.tsx`), `CreateSalesReturnSection.tsx`, `ReturnFormMetadataFields.tsx`, `EligibleApproverSelect.tsx`, `ApproverComboboxField.tsx`, `ApproverOptionsList.tsx`, `ReturnInvoicePicker.tsx`, `ReturnInvoicePickerTable.tsx`, `ReturnInvoicePickerRow.tsx`, `SalesReturnLinesFieldList.tsx`, `SalesReturnLineRow.tsx`, `ReturnLineControlsGrid.tsx`, `SalesReturnsSummaryBar.tsx`, `SettleRefundModal.tsx` (+ `SettleRefundModal.test.tsx`), `SalesReturnsFilterBar.tsx`, `SalesReturnsHistoryCard.tsx`, `SalesReturnsTable.tsx`, `SalesReturnTableRow.tsx`, `SalesReturnHeaderCard.tsx`, `SalesReturnRefundsCard.tsx`, `SalesReturnLinesTable.tsx`, `SalesReturnStockMovementsCard.tsx`, `PendingSalesReturn.tsx`, `ReturnInvoiceContextBar.tsx`, `returnDisplay.ts`
+│   │   │   └── checkout/          `CashCheckoutModal.tsx`, `CheckoutChangePreviewBox.tsx`, `CheckoutFormBody.tsx`, `CheckoutModalFooter.tsx`, `CheckoutPendingAttemptBanner.tsx`, `CheckoutReceiptView.tsx`, `CheckoutTotalsSummary.tsx`, `OrderCheckoutSection.tsx`, `OrderCheckoutWorkspace.tsx`
 │   │   └── pages/                 `SalesOrdersPage.tsx`, `SalesOrderDetailPage.tsx`, `SalesInvoicesPage.tsx`, `SalesInvoiceDetailPage.tsx`, `SalesReturnsPage.tsx`, `SalesReturnDetailPage.tsx`
 │   ├── purchasing/                (planned) Stage 3: suppliers, purchase orders, one-step receiving, payments & vendor returns
 │   ├── products/                  Stage 1 + Phase 6: catalog, categories, pricing, GS1 barcode resolution, UOMs, reorder rules
@@ -91,7 +107,7 @@ src/
 │   │   ├── api/inventoryApi.ts
 │   │   ├── hooks/                 `inventoryKeys.ts`, `useInventoryQueries.ts`, `useInventoryMutations.ts`, `useInventoryBranchState.ts`, `useAdjustmentForm.ts`, `useLedgerHistoryState.ts`
 │   │   ├── schemas/               `inventoryLocationSchema.ts`, `inventoryAdjustmentSchema.ts`, `inventoryErrorMapper.ts`
-│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
+│   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StockBalanceBranchTotals`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentLineRow`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
 │   │   └── pages/InventoryPage.tsx
 │   └── ai/                        (planned) pages: insights, assistant, approvals (Brain service)
 │       └── <each feature contains only the subfolders it requires>
@@ -102,29 +118,35 @@ src/
 │           └── schemas/           Zod validation schemas
 │
 ├── components/                    shared across features
-│   ├── ui/                        design system primitives (DESIGN.md): Button, Input, Textarea,
-│   │                              Select, Toggle, Card, Badge, Alert, ErrorAlert, Table, Tabs, Modal, Pagination,
-│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ToastHost, AppErrorBoundary
-│   └── ai/                        (planned) InsightCard, ForecastChart, AssistantChatPanel, ApprovalModal
+│   ├── ui/                        design system primitives (DESIGN.md): Button, `buttonStyles.ts`, Input, Textarea,
+│   │                              Select, Toggle, Card, Badge, Alert, ErrorAlert, Table, Tabs, Modal, `modalFocus.ts`, Pagination,
+│   │                              PageHeading, EmptyState, Skeleton, UpdatingSurface, AddressFields, ClearFiltersButton, CopyButton, ForgeErpLogo, ToastHost, AppErrorBoundary
+│   └── ai/                        live: `InsightCard.tsx`, `ForecastChart.tsx`, `ForecastChartCanvas.tsx`, `ForecastChartHeader.tsx`, `ForecastChartLegend.tsx`, `ForecastChartTooltip.tsx`, `forecastChartUtils.ts` (planned: AssistantChatPanel, ApprovalModal)
 │
 ├── lib/
 │   ├── toast.ts                            shared notifications, stable IDs and support reference copy action
+│   ├── dateUtils.ts                        local/UTC calendar date helpers & cached `formatUtcTimestamp`
+│   ├── formatCurrencyAmount.ts             cached currency, numeric, quantity & `formatBranchLabel` formatters
+│   ├── formatters/
+│   │   └── enumLabels.ts                   humanized enum/reason labels (`getEnumLabelMeta`, `humanizeEnumCode`) & unified payment/refund badge variants
 │   ├── api/
-│   │   ├── client.ts                        the single Axios instance and interceptors
+│   │   ├── client.ts                        the single Axios instance, interceptors, `toInvalidResponseError` & `normalizeContractResponse`
 │   │   ├── errorFormatting.ts               API message formatting and HTTP 5xx support references
 │   │   ├── idempotency.ts                   the Idempotency-Key generator, attempt-key tracking, and mutation rules
-│   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates
+│   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates (never imports `client.ts`)
 │   │   ├── identityNormalizers.ts           Stage 1 identity & branch enrollment runtime contract normalizers
 │   │   ├── catalogInventoryNormalizers.ts   Stage 1 catalog & inventory runtime contract normalizers
 │   │   ├── salesNormalizers.ts              Stage 2 sales, invoices & returns runtime contract normalizers
-│   │   ├── localNodeApi.ts                  Phase 2 BranchLocal status, activate, sync-now & reset API functions
-│   │   ├── localNodeNormalizers.ts          Phase 2 BranchLocal runtime contract normalizers
+│   │   ├── salesDateRange.ts                sales UTC/org-timezone date-range helpers with cached `Intl.DateTimeFormat`
+│   │   ├── localNodeApi.ts                  Phase 2 BranchLocal status, activate, sync-now, reset & Cloud sync retry API functions
+│   │   ├── localNodeNormalizers.ts          Phase 2 BranchLocal & `SyncOperationResultDto` runtime contract normalizers
+│   │   ├── dashboardApi.ts                  Phase 5 live dashboard overview API client
 │   │   ├── dashboardNormalizers.ts          Phase 5 live dashboard overview runtime contract normalizers (+ `dashboardNormalizers.test.ts`)
-│   │   ├── useLocalNode.ts                  Phase 2 BranchLocal TanStack Query hooks & `localNodeKeys`
-│   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module for unsaved POS cart & pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
+│   │   ├── useLocalNode.ts                  Phase 2 BranchLocal & Cloud sync retry TanStack Query hooks & `localNodeKeys`
+│   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module owning non-token POS cart & owner-scoped pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
 │   ├── dashboardCache.ts          shared dashboard overview cache-invalidation keys/helper imported by `dashboard` and `sales`
-│   ├── inventoryCache.ts          shared inventory cache-invalidation keys/helper imported by `inventory` and `sales`
+│   ├── inventoryCache.ts          shared inventory/batch/barcode cache keys & `invalidateInventoryMutationQueries` (Stage 2 + Stage 3 ready)
 │   ├── uomSelection.ts            Phase 6 smart default sellable/stock UOM selection helpers (`pickDefaultSellableUom`, `pickDefaultStockUom`, + `uomSelection.test.ts`)
 │   ├── usersCache.ts              shared user-account cache-invalidation keys/helper imported by `employees`
 │   ├── queryClient.ts             the single QueryClient and its defaults
@@ -158,10 +180,13 @@ src/
 │   └── browser.ts                 the dev worker started in main.tsx
 │
 ├── hooks/                         generic custom hooks, shared by several features
-│   ├── useAuth.ts                 the session entry point (roles, scopes, runtime, branch)
+│   ├── useAuth.ts                 the session entry point (roles, scopes, runtime, branch, auth actions)
 │   ├── useBarcodeScanner.ts       Phase 6 global HID/wedge barcode scanner keystroke burst hook (+ `useBarcodeScanner.test.ts`)
 │   ├── useDebouncedValue.ts       shared generic debounce hook (default 300ms, instant empty clear)
-│   └── useDelayedLoading.ts       shared delayed-loading hook (default 150ms) to suppress fast loading flashes
+│   ├── useDelayedLoading.ts       shared delayed-loading hook (default 150ms) to suppress fast loading flashes
+│   ├── useDocumentTitle.ts        document title helper hook
+│   ├── useOnlineStatus.ts         browser online/offline status hook
+│   └── useSearchShortcut.ts       `/` keyboard shortcut hook for focusing search fields
 │
 ├── stores/                        Zustand
 │   ├── authStore.ts               authenticated user session, active node (`activeNode`/`switchNode`), active branch & logout cleanup
@@ -272,7 +297,7 @@ A folder may import only from the folders listed next to it. No circular imports
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `features/<x>`  | `components/ui`, `components/ai`, `hooks`, `lib`, `stores`, `types`. **Never** from another feature, except the exception below                                                                                                                      |
 | `components/ui` | `types`, `lib` (helpers only). **Never** from `features`, `components/ai`, or `stores`                                                                                                                                                               |
-| `components/ai` | `components/ui`, `types`                                                                                                                                                                                                                             |
+| `components/ai` | `components/ui`, `types`, `lib` (pure formatting helpers only)                                                                                                                                                                                     |
 | `lib`           | `types`, `stores/authStore` (`useLocalNode.ts` active-node key & reset cleanup — documented exception)                                                                                                                                               |
 | `stores`        | `types`, `lib`, `features/auth/api` (auth session actions — documented exception)                                                                                                                                                                    |
 | `hooks`         | `lib`, `stores`, `types`. **Never** from `features` or `components`                                                                                                                                                                                  |

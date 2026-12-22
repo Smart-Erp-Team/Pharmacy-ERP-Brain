@@ -1,5 +1,10 @@
 import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
-import { historyDateFields, utcDayBoundary } from '../../../lib/dateUtils';
+import {
+  formatUtcTimestamp,
+  historyDateFields,
+  utcDayBoundary,
+} from '../../../lib/dateUtils';
+export { formatUtcTimestamp };
 import { useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
@@ -55,26 +60,6 @@ export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: 'SCRAP_OUT', label: 'Scrap out' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
-
-export function formatUtcTimestamp(value: string | null | undefined): string {
-  if (!value || !value.trim()) {
-    return 'Unavailable';
-  }
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) {
-    return 'Unavailable';
-  }
-  const formatted = new Intl.DateTimeFormat('en-GB', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    hour12: false,
-  }).format(new Date(ms));
-  return `${formatted} UTC`;
-}
 
 export function formatSignedDelta(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {

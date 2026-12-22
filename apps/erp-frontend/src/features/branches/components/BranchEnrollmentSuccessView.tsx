@@ -1,3 +1,4 @@
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -52,7 +53,7 @@ export function BranchEnrollmentSuccessView({
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Credential expiry</dt>
           <dd className="text-text">
-            {new Date(result.credential_expiry).toLocaleString()}
+            {formatUtcTimestamp(result.credential_expiry)}
           </dd>
         </div>
       </dl>

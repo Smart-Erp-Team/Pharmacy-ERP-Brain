@@ -6,6 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useAuth } from '../../../hooks/useAuth';
+import { canSyncLocalNode as checkCanSyncLocalNode } from '../../../lib/auth/permissions';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
 import { DashboardOperationsSection } from '../components/DashboardOperationsSection';
@@ -35,7 +36,7 @@ export function DashboardPage({
   salesInvoicesPath,
   productsPath,
 }: DashboardPageProps) {
-  const { activeBranchId, runtime, can, hasAnyRole } = useAuth();
+  const { activeBranchId, runtime, can, currentUser } = useAuth();
   const overviewQuery = useDashboardOverviewQuery(activeBranchId);
 
   const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
@@ -45,7 +46,7 @@ export function DashboardPage({
 
   const canReadInventory = can('inventory:read');
   const canReadSales = can('sales:read');
-  const canSyncLocalNode = hasAnyRole(['Admin', 'Pharmacist']);
+  const canSyncLocalNode = checkCanSyncLocalNode(runtime, currentUser);
 
   const overview = overviewQuery.data;
   const runtimeLabel =

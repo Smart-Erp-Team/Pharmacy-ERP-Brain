@@ -104,7 +104,7 @@ export function Input({
             type="button"
             tabIndex={-1}
             aria-label={clearLabel}
-            className="text-text-muted hover:text-text hover:bg-background absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-full p-1"
+            className="text-text-muted hover:text-text hover:bg-background focus-visible:ring-primary/40 absolute top-1/2 right-1.5 -translate-y-1/2 cursor-pointer rounded-full p-1 focus-visible:ring-2 focus-visible:outline-none"
             onClick={() => {
               onClear?.();
               inputRef.current?.focus();
@@ -118,7 +118,7 @@ export function Input({
             type="button"
             disabled={rest.disabled}
             aria-label={visible ? 'Hide password' : 'Show password'}
-            className="text-text-secondary hover:text-text hover:bg-background absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer rounded-sm p-1.5 disabled:cursor-not-allowed"
+            className="text-text-secondary hover:text-text hover:bg-background focus-visible:ring-primary/40 absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer rounded-sm p-1.5 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
             onClick={() => setVisible((v) => !v)}
           >
             {visible ? (
