@@ -118,16 +118,16 @@ export function SalesReturnsSummaryBar({
               </div>
               {isLoading ? (
                 showSkeleton ? (
-                  <>
-                    <Skeleton className="mt-2 h-7 w-24" />
+                  <div className="mt-2 min-h-[58px]">
+                    <Skeleton className="h-7 w-24" />
                     <Skeleton className="mt-2 h-3.5 w-28" />
-                  </>
+                  </div>
                 ) : (
-                  <div className="mt-2 min-h-[50px]" />
+                  <div className="mt-2 min-h-[58px]" />
                 )
               ) : (
-                <>
-                  <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">
+                <div className="mt-2 min-h-[58px]">
+                  <p className="text-metric text-text font-bold tracking-tight tabular-nums">
                     {item.value}
                   </p>
                   <div className="mt-1">
@@ -139,7 +139,7 @@ export function SalesReturnsSummaryBar({
                       </p>
                     )}
                   </div>
-                </>
+                </div>
               )}
             </Card>
           );

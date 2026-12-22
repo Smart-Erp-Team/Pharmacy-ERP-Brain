@@ -228,16 +228,24 @@ async function main() {
         };
       }
 
-      const baseline = await sample();
+      // Warm up for 20 cycles so lazy chunks and query cache populate before baseline
       const cyclePaths = ['/products', '/inventory', '/sales-orders', '/users', '/'];
-      for (let i = 0; i < 40; i += 1) {
+      for (let i = 0; i < 20; i += 1) {
         await page.locator(`a[href="${cyclePaths[i % cyclePaths.length]}"]`).first().click();
-        await page.waitForTimeout(70);
+        await page.waitForTimeout(60);
+      }
+      await page.waitForLoadState('networkidle').catch(() => {});
+      await page.waitForTimeout(400);
+      const baseline = await sample();
+      // Run 80 more cycles (20 -> 100) to measure plateau stability
+      for (let i = 20; i < 100; i += 1) {
+        await page.locator(`a[href="${cyclePaths[i % cyclePaths.length]}"]`).first().click();
+        await page.waitForTimeout(50);
       }
       await page.waitForLoadState('networkidle').catch(() => {});
       await page.waitForTimeout(500);
       const afterSoak = await sample();
-      out.memorySoak40Cycles = {
+      out.memorySoakPlateau20To100 = {
         baseline,
         afterSoak,
         heapDeltaPct: Number(
@@ -308,11 +316,14 @@ async function main() {
       backend.resetTelemetry();
       const gs1 = '(01)06221000000019(17)271231(10)LOT2701';
       await page.evaluate(async (payload) => {
+        const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
         for (let scan = 0; scan < 10; scan += 1) {
           for (const ch of payload) {
             window.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+            await sleep(5);
           }
           window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+          await sleep(120);
         }
       }, gs1);
       await page.waitForTimeout(1000);

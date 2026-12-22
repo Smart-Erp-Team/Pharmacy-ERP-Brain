@@ -15,16 +15,26 @@ export function DashboardLoadingSkeleton() {
       role="status"
       aria-busy="true"
       aria-label="Loading workspace overview"
-      className="flex flex-col gap-6"
+      className="flex min-h-[620px] flex-col gap-6"
     >
       <div className="flex flex-col gap-3">
         <Skeleton className="h-4 w-32" />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {SALES_SLOTS.map((slot) => (
-            <Card key={`sales-skeleton-${slot}`} className="p-4">
-              <Skeleton className="h-3.5 w-28" />
-              <Skeleton className="mt-3 h-7 w-32" />
-              <Skeleton className="mt-2 h-3 w-44" />
+            <Card
+              key={`sales-skeleton-${slot}`}
+              className="flex min-h-[168px] flex-col justify-between p-4"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <Skeleton className="h-4 w-28" />
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+                </div>
+                <Skeleton className="mt-2 h-8 w-32" />
+                <Skeleton className="mt-1.5 h-4 w-44" />
+                <Skeleton className="mt-1 h-3 w-36" />
+              </div>
+              <Skeleton className="mt-3 h-4 w-24" />
             </Card>
           ))}
         </div>
@@ -34,10 +44,19 @@ export function DashboardLoadingSkeleton() {
         <Skeleton className="h-4 w-28" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {ALERT_SLOTS.map((slot) => (
-            <Card key={`alert-skeleton-${slot}`} className="p-4">
-              <Skeleton className="h-3.5 w-24" />
-              <Skeleton className="mt-3 h-7 w-16" />
-              <Skeleton className="mt-2 h-3 w-36" />
+            <Card
+              key={`alert-skeleton-${slot}`}
+              className="flex min-h-[168px] flex-col justify-between p-4"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <Skeleton className="h-4 w-24" />
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+                </div>
+                <Skeleton className="mt-2 h-8 w-16" />
+                <Skeleton className="mt-1.5 h-4 w-36" />
+              </div>
+              <Skeleton className="mt-3 h-4 w-24" />
             </Card>
           ))}
         </div>
@@ -47,10 +66,19 @@ export function DashboardLoadingSkeleton() {
         <Skeleton className="h-4 w-40" />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {OPS_SLOTS.map((slot) => (
-            <Card key={`ops-skeleton-${slot}`} className="p-4">
-              <Skeleton className="h-3.5 w-32" />
-              <Skeleton className="mt-3 h-7 w-20" />
-              <Skeleton className="mt-2 h-3 w-40" />
+            <Card
+              key={`ops-skeleton-${slot}`}
+              className="flex min-h-[168px] flex-col justify-between p-4"
+            >
+              <div>
+                <div className="flex items-start justify-between gap-3">
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="h-9 w-9 shrink-0 rounded-xl" />
+                </div>
+                <Skeleton className="mt-2 h-8 w-20" />
+                <Skeleton className="mt-1.5 h-4 w-40" />
+              </div>
+              <Skeleton className="mt-3 h-4 w-24" />
             </Card>
           ))}
         </div>

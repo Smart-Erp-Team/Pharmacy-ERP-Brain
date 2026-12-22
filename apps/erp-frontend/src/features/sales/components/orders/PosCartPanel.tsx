@@ -1,26 +1,18 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../../lib/api/errorFormatting';
-import { useEffect, useState, type BaseSyntheticEvent } from 'react';
+import { useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router-dom';
 import { Alert } from '../../../../components/ui/Alert';
-import { toast } from '../../../../lib/toast';
 import {
   flushCartPersistence,
   useCartStore,
 } from '../../../../stores/cartStore';
-import { useCreateSalesOrderMutation } from '../../hooks/useSalesOrders';
-import { applySalesOrderLinesApiError } from '../../schemas/salesOrderErrorMapper';
+import { usePosCartSubmit } from '../../hooks/usePosCartSubmit';
 import {
   cartItemsToOrderLineValues,
   findMatchingOrderLineIndex,
   parsePositiveNumber,
   salesOrderLinesFormSchema,
   toCartItemSnapshot,
-  toCreateSalesOrderPayload,
   toOrderLineFormValue,
   type PickedCatalogLineInput,
   type SalesOrderLinesFormValues,
@@ -45,14 +37,8 @@ export function PosCartPanel({
   currencyCode,
   buildOrderDetailPath,
 }: PosCartPanelProps) {
-  const navigate = useNavigate();
-  const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
-  const [submitIntent, setSubmitIntent] = useState<'draft' | 'checkout'>(
-    'draft'
-  );
   const { addItem, updateQuantity, removeItem, hydrateFromSession, clearCart } =
     useCartStore.getState();
-  const createMutation = useCreateSalesOrderMutation();
   const {
     control,
     register,
@@ -69,6 +55,20 @@ export function PosCartPanel({
   const { fields, append, update, remove } = useFieldArray({
     control,
     name: 'lines',
+  });
+  const {
+    createMutation,
+    submitError,
+    setSubmitError,
+    submitIntent,
+    setSubmitIntent,
+    onSubmit,
+  } = usePosCartSubmit({
+    userId,
+    branchId,
+    setError,
+    reset,
+    buildOrderDetailPath,
   });
 
   useEffect(() => {
@@ -90,62 +90,6 @@ export function PosCartPanel({
     );
     if (idx >= 0) update(idx, toOrderLineFormValue(picked, currentLines[idx]));
     else append(toOrderLineFormValue(picked));
-  };
-
-  const onSubmit = async (
-    values: SalesOrderLinesFormValues,
-    event?: BaseSyntheticEvent
-  ) => {
-    setSubmitError(null);
-    flushCartPersistence();
-    const submittedSnapshot = values.lines.map((line) => ({
-      productId: line.product_id.trim(),
-      productUomId: line.product_uom_id.trim(),
-      productName: line.product_name ?? line.product_id,
-      uomName: line.uom_code ?? '',
-      sku: line.product_sku ?? '',
-      quantity: parsePositiveNumber(line.entered_qty) ?? 0,
-      unitPrice: line.unit_price_preview ?? null,
-      ...(typeof line.tax_rate_preview === 'number'
-        ? { taxRate: line.tax_rate_preview }
-        : {}),
-    }));
-    const shouldOpenCheckout =
-      event?.nativeEvent instanceof SubmitEvent &&
-      event.nativeEvent.submitter instanceof HTMLButtonElement &&
-      event.nativeEvent.submitter.dataset.submitIntent === 'checkout';
-    setSubmitIntent(shouldOpenCheckout ? 'checkout' : 'draft');
-    try {
-      const created = await createMutation.mutateAsync({
-        payload: toCreateSalesOrderPayload(branchId, values),
-      });
-      toast.success(`Draft order ${created.order_no} saved.`);
-      if (
-        !useCartStore
-          .getState()
-          .clearSubmittedCart(userId, branchId, submittedSnapshot)
-      ) {
-        return;
-      }
-      reset({ lines: [] });
-      const detailPath = buildOrderDetailPath(created.sales_order_id);
-      navigate(
-        shouldOpenCheckout && created.estimated_grand_total > 0
-          ? `${detailPath}?checkout=1`
-          : detailPath
-      );
-    } catch (error: unknown) {
-      setSubmitError(
-        errorFeedback(
-          error,
-          applySalesOrderLinesApiError(
-            error,
-            setError,
-            'Unable to save draft sales order. Please try again.'
-          )
-        )
-      );
-    }
   };
 
   const pending = formState.isSubmitting || createMutation.isPending;

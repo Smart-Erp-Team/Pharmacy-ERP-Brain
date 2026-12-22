@@ -3,7 +3,7 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -17,9 +17,14 @@ import type { Product, ProductCategory } from '../../../types/api';
 import { useProductQuery } from '../hooks/useCatalogQueries';
 import { BranchReorderTab } from './BranchReorderTab';
 import { ProductDetailsHeader } from './ProductDetailsHeader';
-import { ProductForecastTab } from './ProductForecastTab';
 import { ProductInfoTab } from './ProductInfoTab';
 import { ProductUomsTab } from './ProductUomsTab';
+
+const ProductForecastTab = lazy(() =>
+  import('./ProductForecastTab').then((mod) => ({
+    default: mod.ProductForecastTab,
+  }))
+);
 export interface ProductDetailsViewProps {
   productId: string;
   initialProduct?: Product | null;
@@ -151,7 +156,22 @@ export function ProductDetailsView({
             />
           )}
           {currentTab === 'AI Demand Forecast' && (
-            <ProductForecastTab product={product} />
+            <Suspense
+              fallback={
+                <Card>
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    aria-label="Loading demand forecast"
+                    className="p-6"
+                  >
+                    <Skeleton className="h-64 w-full" />
+                  </div>
+                </Card>
+              }
+            >
+              <ProductForecastTab product={product} />
+            </Suspense>
           )}
         </>
       )}

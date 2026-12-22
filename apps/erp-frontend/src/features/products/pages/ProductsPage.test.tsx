@@ -398,7 +398,11 @@ describe('ProductsPage integration', () => {
     ).toBeDefined();
 
     await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
-    expect(screen.getByText('Forecast unavailable')).toBeDefined();
+    expect(
+      await screen.findByText('Forecast unavailable', undefined, {
+        timeout: 5000,
+      })
+    ).toBeDefined();
     expect(
       screen.getByText(
         /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i

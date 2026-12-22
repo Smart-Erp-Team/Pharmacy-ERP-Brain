@@ -7,6 +7,8 @@ import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import {
   useAllEmployeesQuery,
+  useEmployeesByIdsQuery,
+  useEmployeesQuery,
   type Employee,
 } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
@@ -188,34 +190,94 @@ export function useUsersPageState() {
     needsFullUsersDirectory
   );
 
-  // Avoid draining the full employee directory before users load or modal opens.
-  const needsEmployeesDirectory =
+  // Load only a single bounded employee page on cold mount (`PERF-005`),
+  // upgrading to full-directory drain only when Create User or client search opens.
+  const needsFullEmployeesDirectory =
+    canQueryUsers && (isCreatingUser || hasClientSearch);
+  const needsEmployeesPage =
     canQueryUsers &&
-    (isCreatingUser || formModalState.open || users.length > 0);
-  const employeesQuery = useAllEmployeesQuery(
-    { include_inactive: true },
-    { enabled: needsEmployeesDirectory }
+    !needsFullEmployeesDirectory &&
+    (users.length > 0 || formModalState.open);
+  const employeesPageQuery = useEmployeesQuery(
+    {
+      page: DEFAULT_PAGE,
+      page_size: MAX_PAGE_SIZE,
+      include_inactive: true,
+    },
+    { enabled: needsEmployeesPage }
   );
+  const allEmployeesQuery = useAllEmployeesQuery(
+    { include_inactive: true },
+    { enabled: needsFullEmployeesDirectory }
+  );
+
+  const page1Employees = useMemo(
+    () => employeesPageQuery.data?.items ?? [],
+    [employeesPageQuery.data?.items]
+  );
+  const hasMoreEmployeesThanPage1 =
+    needsEmployeesPage &&
+    employeesPageQuery.isSuccess &&
+    employeesPageQuery.data.total_count > employeesPageQuery.data.items.length;
+  const missingEmployeeIds = useMemo(() => {
+    if (!hasMoreEmployeesThanPage1) return [];
+    const presentIds = new Set(
+      page1Employees.map((emp) => emp.employee_id.toLowerCase())
+    );
+    const missing = new Set<string>();
+    for (const user of users) {
+      if (!presentIds.has(user.employee_id.toLowerCase())) {
+        missing.add(user.employee_id);
+      }
+    }
+    if (
+      formModalState.user &&
+      !presentIds.has(formModalState.user.employee_id.toLowerCase())
+    ) {
+      missing.add(formModalState.user.employee_id);
+    }
+    return Array.from(missing);
+  }, [formModalState.user, hasMoreEmployeesThanPage1, page1Employees, users]);
+  const missingEmployeesQuery = useEmployeesByIdsQuery(
+    missingEmployeeIds,
+    missingEmployeeIds.length > 0
+  );
+
+  const needsEmployeesDirectory =
+    needsFullEmployeesDirectory || needsEmployeesPage;
+  const employeesQuery = needsFullEmployeesDirectory
+    ? allEmployeesQuery
+    : employeesPageQuery;
   const branchesQuery = useAllBranchesQuery({ include_inactive: true });
   const patchUserMutation = usePatchUserMutation();
 
   const employees: readonly Employee[] = useMemo(
-    () => employeesQuery.data ?? [],
-    [employeesQuery.data]
+    () => allEmployeesQuery.data ?? page1Employees,
+    [allEmployeesQuery.data, page1Employees]
   );
+
+  const employeesById = useMemo(() => {
+    const map = new Map<string, Employee>();
+    for (const employee of allEmployeesQuery.data ?? page1Employees) {
+      map.set(employee.employee_id.toLowerCase(), employee);
+    }
+    if (!needsFullEmployeesDirectory) {
+      for (const employee of missingEmployeesQuery.data) {
+        map.set(employee.employee_id.toLowerCase(), employee);
+      }
+    }
+    return map;
+  }, [
+    allEmployeesQuery.data,
+    missingEmployeesQuery.data,
+    needsFullEmployeesDirectory,
+    page1Employees,
+  ]);
 
   const branches: readonly Branch[] = useMemo(
     () => branchesQuery.data ?? [],
     [branchesQuery.data]
   );
-
-  const employeesById = useMemo(() => {
-    const map = new Map<string, Employee>();
-    for (const employee of employees) {
-      map.set(employee.employee_id.toLowerCase(), employee);
-    }
-    return map;
-  }, [employees]);
 
   const branchesById = useMemo(() => {
     const map = new Map<string, Branch>();
@@ -262,6 +324,15 @@ export function useUsersPageState() {
     }
     const employee = employeesById.get(employeeId.toLowerCase());
     if (!employee) {
+      if (
+        !needsFullEmployeesDirectory &&
+        missingEmployeeIds.some(
+          (id) => id.toLowerCase() === employeeId.toLowerCase()
+        ) &&
+        missingEmployeesQuery.isPending
+      ) {
+        return { primary: 'Loading employee...', isUnavailable: false };
+      }
       return { primary: 'Employee unavailable', isUnavailable: true };
     }
     return {

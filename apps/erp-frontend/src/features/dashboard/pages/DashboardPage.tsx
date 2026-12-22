@@ -83,14 +83,16 @@ export function DashboardPage({
         title="Overview"
         description="Live sales revenue, stock health alerts, and operational queue."
         status={
-          overview ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="info" dot>
-                {scopeLabel}
-              </Badge>
-              <Badge variant="neutral">{`As of ${overview.as_of_business_date}`}</Badge>
-            </div>
-          ) : undefined
+          <div className="flex min-h-6 flex-wrap items-center gap-2">
+            {overview ? (
+              <>
+                <Badge variant="info" dot>
+                  {scopeLabel}
+                </Badge>
+                <Badge variant="neutral">{`As of ${overview.as_of_business_date}`}</Badge>
+              </>
+            ) : null}
+          </div>
         }
         actions={
           <DashboardQuickActions
@@ -111,7 +113,7 @@ export function DashboardPage({
         showInitialSkeleton ? (
           <DashboardLoadingSkeleton />
         ) : (
-          <div aria-busy="true" className="min-h-64" />
+          <div aria-busy="true" className="min-h-[620px]" />
         )
       ) : overviewQuery.isError ? (
         <Alert

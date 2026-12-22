@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import {
   keepPreviousData,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
@@ -74,6 +75,31 @@ export function useEmployeeQuery(
       return getEmployee(normalizedEmployeeId);
     },
     enabled: normalizedEmployeeId.length > 0 && (options.enabled ?? true),
+  });
+}
+
+export function useEmployeesByIdsQuery(
+  employeeIds: readonly string[],
+  enabled = true
+) {
+  const uniqueIds = Array.from(
+    new Set(employeeIds.map((id) => id.trim()).filter((id) => id.length > 0))
+  );
+  return useQueries({
+    queries: enabled
+      ? uniqueIds.map((employeeId) => ({
+          queryKey: employeesKeys.detail(employeeId),
+          queryFn: () => getEmployee(employeeId),
+        }))
+      : [],
+    combine: (results) => ({
+      data: results.flatMap((result) => (result.data ? [result.data] : [])),
+      isPending: results.some((result) => result.isPending),
+      isFetching: results.some((result) => result.isFetching),
+      isError: results.some((result) => result.isError),
+      refetch: () =>
+        Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
+    }),
   });
 }
 

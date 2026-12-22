@@ -28,6 +28,18 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
     runtime,
     stage,
   });
+  const showPendingStagePlaceholders =
+    capabilities.isPending && !capabilities.isError && stage === null;
+  const displayGroups = showPendingStagePlaceholders
+    ? getVisibleNavGroups(NAV_GROUPS, { roles, scopes, runtime, stage: 2 }).map(
+        (group) => ({
+          group,
+          isPlaceholder: !groups.some(
+            (visible) => visible.title === group.title
+          ),
+        })
+      )
+    : groups.map((group) => ({ group, isPlaceholder: false }));
   const username = currentUser?.username ?? 'Unavailable';
   const role = currentUser?.role ?? 'Unavailable';
   const initials = username.slice(0, 2).toUpperCase();
@@ -48,46 +60,71 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
         aria-label="Workspace navigation"
         className={`mt-5 flex min-h-0 flex-1 scrollbar-none flex-col overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent_0,black_8px,black_calc(100%-12px),transparent_100%)] py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
       >
-        {groups.map((group) => (
-          <div key={group.title} className="flex flex-col gap-0.5">
-            {collapsed ? (
-              <div
-                aria-hidden="true"
-                className="mx-3 my-2 border-t border-white/10"
-              />
-            ) : (
-              <span className="text-sidebar-muted/70 px-2.5 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase">
-                {group.title}
-              </span>
-            )}
-            {group.items.map(({ label, path, icon: Icon }) => (
-              <NavLink
-                key={path}
-                to={path}
-                aria-label={label}
-                title={collapsed ? label : undefined}
-                className={({ isActive }) =>
-                  `group focus-visible:ring-primary/40 flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${row} ${isActive ? activeLink : inactiveLink}`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <Icon
-                      size={17}
-                      aria-hidden="true"
-                      className={
-                        isActive
-                          ? 'text-primary-soft'
-                          : 'text-sidebar-muted/80 group-hover:text-white'
-                      }
-                    />
-                    {!collapsed && label}
-                  </>
-                )}
-              </NavLink>
-            ))}
-          </div>
-        ))}
+        {displayGroups.map(({ group, isPlaceholder }) =>
+          isPlaceholder ? (
+            <div
+              key={`pending-${group.title}`}
+              aria-hidden="true"
+              className="pointer-events-none invisible flex flex-col gap-0.5 select-none"
+            >
+              {collapsed ? (
+                <div className="mx-3 my-2 border-t border-white/10" />
+              ) : (
+                <span className="px-2.5 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase">
+                  {group.title}
+                </span>
+              )}
+              {group.items.map(({ label, path }) => (
+                <div
+                  key={path}
+                  className={`flex items-center rounded-md text-[13px] whitespace-nowrap ${row}`}
+                >
+                  <span className="h-[17px] w-[17px] shrink-0" />
+                  {!collapsed && label}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div key={group.title} className="flex flex-col gap-0.5">
+              {collapsed ? (
+                <div
+                  aria-hidden="true"
+                  className="mx-3 my-2 border-t border-white/10"
+                />
+              ) : (
+                <span className="text-sidebar-muted/70 px-2.5 pb-1 text-[10px] font-semibold tracking-[0.08em] whitespace-nowrap uppercase">
+                  {group.title}
+                </span>
+              )}
+              {group.items.map(({ label, path, icon: Icon }) => (
+                <NavLink
+                  key={path}
+                  to={path}
+                  aria-label={label}
+                  title={collapsed ? label : undefined}
+                  className={({ isActive }) =>
+                    `group focus-visible:ring-primary/40 flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${row} ${isActive ? activeLink : inactiveLink}`
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        size={17}
+                        aria-hidden="true"
+                        className={
+                          isActive
+                            ? 'text-primary-soft'
+                            : 'text-sidebar-muted/80 group-hover:text-white'
+                        }
+                      />
+                      {!collapsed && label}
+                    </>
+                  )}
+                </NavLink>
+              ))}
+            </div>
+          )
+        )}
       </nav>
       <div
         className={

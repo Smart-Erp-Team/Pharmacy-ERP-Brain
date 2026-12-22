@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-22T15:11:31.927Z",
+  "timestamp": "2026-12-22T15:45:25.678Z",
   "datasetScale": {
     "branches": 6,
     "employees": 220,
@@ -17,13 +17,13 @@
       "landing": {
         "path": "/",
         "auth": false,
-        "ttiApproxMs": 1502,
-        "lcpMs": 888,
+        "ttiApproxMs": 1485,
+        "lcpMs": 840,
         "cls": 0.0001,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 274,
+            "startTime": 239,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -32,9 +32,9 @@
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 60,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 0,
           "local": 0
@@ -52,13 +52,13 @@
       "login": {
         "path": "/login",
         "auth": false,
-        "ttiApproxMs": 1466,
-        "lcpMs": 596,
+        "ttiApproxMs": 1419,
+        "lcpMs": 548,
         "cls": 0.0001,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 238,
+            "startTime": 201,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -67,9 +67,9 @@
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 58,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 0,
           "local": 0
@@ -87,13 +87,13 @@
       "dashboard": {
         "path": "/",
         "auth": true,
-        "ttiApproxMs": 1956,
-        "lcpMs": 760,
-        "cls": 0.0523,
+        "ttiApproxMs": 1931,
+        "lcpMs": 788,
+        "cls": 0.0005,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 229,
+            "startTime": 191,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -103,36 +103,18 @@
           },
           {
             "value": 0.0004,
-            "startTime": 725,
+            "startTime": 733,
             "sources": [
               {
                 "node": "div.flex.min-w-0",
                 "text": "All branchesMED-DT — MedCare - Downtown "
               }
             ]
-          },
-          {
-            "value": 0.0518,
-            "startTime": 742,
-            "sources": [
-              {
-                "node": "section.flex.flex-col",
-                "text": "Stock AlertsLow Stock64AttentionPositive"
-              },
-              {
-                "node": "section.flex.flex-col",
-                "text": "Operational QueueOpen Draft Orders40Draf"
-              },
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              }
-            ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 57,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -167,34 +149,24 @@
       "products": {
         "path": "/products",
         "auth": true,
-        "ttiApproxMs": 2027,
-        "lcpMs": 692,
-        "cls": 0.0067,
+        "ttiApproxMs": 1977,
+        "lcpMs": 636,
+        "cls": 0.0001,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 232,
+            "startTime": 204,
             "sources": [
               {
                 "node": "div.flex.flex-col",
                 "text": "ForgeERPPharmacy SuiteLoading session..."
               }
             ]
-          },
-          {
-            "value": 0.0067,
-            "startTime": 805,
-            "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              }
-            ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 57,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -229,13 +201,13 @@
       "inventory": {
         "path": "/inventory",
         "auth": true,
-        "ttiApproxMs": 2107,
-        "lcpMs": 804,
-        "cls": 0.0086,
+        "ttiApproxMs": 1992,
+        "lcpMs": 684,
+        "cls": 0.0005,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 241,
+            "startTime": 191,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -244,13 +216,9 @@
             ]
           },
           {
-            "value": 0.0085,
-            "startTime": 762,
+            "value": 0.0004,
+            "startTime": 674,
             "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              },
               {
                 "node": "div.flex.min-w-0",
                 "text": "All branchesMED-DT — MedCare - Downtown "
@@ -258,9 +226,9 @@
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 59,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -299,13 +267,13 @@
       "sales-orders": {
         "path": "/sales-orders",
         "auth": true,
-        "ttiApproxMs": 2388,
-        "lcpMs": 1048,
-        "cls": 0.0086,
+        "ttiApproxMs": 2325,
+        "lcpMs": 996,
+        "cls": 0.0005,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 252,
+            "startTime": 202,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -314,13 +282,9 @@
             ]
           },
           {
-            "value": 0.0085,
-            "startTime": 708,
+            "value": 0.0004,
+            "startTime": 690,
             "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              },
               {
                 "node": "div.flex.min-w-0",
                 "text": "All branchesMED-DT — MedCare - Downtown "
@@ -328,9 +292,9 @@
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 58,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -365,43 +329,13 @@
       "sales-invoices": {
         "path": "/sales-invoices",
         "auth": true,
-        "ttiApproxMs": 2370,
-        "lcpMs": 1044,
-        "cls": 0.0083,
+        "ttiApproxMs": 2302,
+        "lcpMs": 984,
+        "cls": 0.0012,
         "clsEntries": [
           {
-            "value": 0.0001,
-            "startTime": 234,
-            "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "ForgeERPPharmacy SuiteLoading session..."
-              }
-            ]
-          },
-          {
-            "value": 0.0067,
-            "startTime": 720,
-            "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              }
-            ]
-          },
-          {
-            "value": 0.0004,
-            "startTime": 739,
-            "sources": [
-              {
-                "node": "div.flex.min-w-0",
-                "text": "All branchesMED-DT — MedCare - Downtown "
-              }
-            ]
-          },
-          {
             "value": 0.0012,
-            "startTime": 1146,
+            "startTime": 1034,
             "sources": [
               {
                 "node": "section.border-border.bg-surface",
@@ -410,9 +344,9 @@
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 56,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -451,13 +385,13 @@
       "sales-returns": {
         "path": "/sales-returns",
         "auth": true,
-        "ttiApproxMs": 2475,
-        "lcpMs": 1152,
-        "cls": 0.0105,
+        "ttiApproxMs": 2008,
+        "lcpMs": 1384,
+        "cls": 0.0005,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 240,
+            "startTime": 196,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -466,33 +400,19 @@
             ]
           },
           {
-            "value": 0.0085,
-            "startTime": 811,
+            "value": 0.0004,
+            "startTime": 700,
             "sources": [
-              {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
-              },
               {
                 "node": "div.flex.min-w-0",
                 "text": "All branchesMED-DT — MedCare - Downtown "
               }
             ]
-          },
-          {
-            "value": 0.0019,
-            "startTime": 1265,
-            "sources": [
-              {
-                "node": "section.border-border.bg-surface",
-                "text": "Returns historyPosted sales returns and "
-              }
-            ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 58,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
@@ -531,13 +451,13 @@
       "users": {
         "path": "/users",
         "auth": true,
-        "ttiApproxMs": 2205,
+        "ttiApproxMs": 2006,
         "lcpMs": 668,
-        "cls": 0.0119,
+        "cls": 0.0003,
         "clsEntries": [
           {
             "value": 0.0001,
-            "startTime": 237,
+            "startTime": 188,
             "sources": [
               {
                 "node": "div.flex.flex-col",
@@ -546,58 +466,40 @@
             ]
           },
           {
-            "value": 0.0068,
-            "startTime": 733,
+            "value": 0.0003,
+            "startTime": 796,
             "sources": [
               {
-                "node": "div.flex.flex-col",
-                "text": "Organization & IdentityBranchesEmployees"
+                "node": "div.flex.max-w-[220px]",
+                "text": "Admin Member 1EMP-0001"
               },
               {
-                "node": "a.group.focus-visible:ring-primary/40",
-                "text": "User Accounts"
-              }
-            ]
-          },
-          {
-            "value": 0.0051,
-            "startTime": 992,
-            "sources": [
-              {
-                "node": "td.text-text.text-body-sm",
-                "text": "EditReset passwordRevoke sessions"
+                "node": "div.flex.max-w-[220px]",
+                "text": "Admin Member 2EMP-0002"
               },
               {
-                "node": "td.text-text.text-body-sm",
-                "text": "EditReset passwordRevoke sessions"
-              },
-              {
-                "node": "td.text-text.text-body-sm",
-                "text": "EditReset passwordRevoke sessions"
+                "node": "div.flex.max-w-[220px]",
+                "text": "Admin Member 3EMP-0003"
               }
             ]
           }
         ],
-        "longTasksOver50": 1,
+        "longTasksOver50": 0,
         "longTasksOver200": 0,
-        "maxLongTaskMs": 55,
+        "maxLongTaskMs": 0,
         "storageWrites": {
           "session": 5,
           "local": 1
         },
         "duplicateDomIds": [],
         "title": "User Accounts · ForgeERP",
-        "requests": 6,
+        "requests": 5,
         "duplicateInFlight": 0,
         "consoleErrors": 0,
         "consoleErrorSample": [],
         "pageErrors": 0,
         "pageErrorSample": [],
         "topEndpoints": [
-          {
-            "endpoint": "GET /employees",
-            "count": 2
-          },
           {
             "endpoint": "GET /auth/me",
             "count": 1
@@ -612,6 +514,10 @@
           },
           {
             "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /employees",
             "count": 1
           }
         ]
@@ -629,7 +535,7 @@
   },
   "suiteB_RequestStorms": {
     "rapidRouteHops20": {
-      "totalRequests": 11,
+      "totalRequests": 10,
       "peakInFlight": 2,
       "duplicateInFlightCount": 0,
       "duplicateInFlightSample": [],
@@ -638,10 +544,6 @@
       "errors5xx": 0,
       "idempotencySubmissions": 0,
       "topEndpoints": [
-        {
-          "endpoint": "GET /employees",
-          "count": 2
-        },
         {
           "endpoint": "GET /product-categories",
           "count": 1
@@ -676,6 +578,10 @@
         },
         {
           "endpoint": "GET /branches",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /employees",
           "count": 1
         }
       ]
@@ -717,8 +623,8 @@
       ]
     },
     "parallel401Refresh": {
-      "totalRequests": 4,
-      "peakInFlight": 1,
+      "totalRequests": 5,
+      "peakInFlight": 2,
       "duplicateInFlightCount": 0,
       "duplicateInFlightSample": [],
       "refreshCalls": 1,
@@ -736,6 +642,10 @@
         },
         {
           "endpoint": "GET /employees",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /users",
           "count": 1
         }
       ]
@@ -760,18 +670,18 @@
       ]
     },
     "doubleClickSaveDraft": {
-      "totalRequests": 2,
+      "totalRequests": 1,
       "peakInFlight": 1,
       "duplicateInFlightCount": 0,
       "duplicateInFlightSample": [],
       "refreshCalls": 0,
       "errors401": 0,
       "errors5xx": 0,
-      "idempotencySubmissions": 2,
+      "idempotencySubmissions": 1,
       "topEndpoints": [
         {
           "endpoint": "POST /sales-orders",
-          "count": 2
+          "count": 1
         }
       ]
     },
@@ -800,7 +710,7 @@
       "tab2LoggedOut": true
     },
     "concurrent6Users": {
-      "durationMs": 3528,
+      "durationMs": 3381,
       "outcomes": [
         {
           "role": "Admin",
@@ -833,8 +743,8 @@
           "pageErrors": 0
         }
       ],
-      "totalRequests": 30,
-      "peakInFlight": 9,
+      "totalRequests": 29,
+      "peakInFlight": 8,
       "duplicateInFlightCount": 13,
       "duplicateInFlightSample": [
         {
@@ -880,19 +790,15 @@
           "count": 2
         },
         {
-          "endpoint": "GET /employees",
-          "count": 2
-        },
-        {
           "endpoint": "GET /sales-orders",
           "count": 2
         },
         {
-          "endpoint": "GET /dashboard/overview",
+          "endpoint": "GET /users",
           "count": 1
         },
         {
-          "endpoint": "GET /users",
+          "endpoint": "GET /dashboard/overview",
           "count": 1
         },
         {
@@ -901,6 +807,10 @@
         },
         {
           "endpoint": "GET /inventory/locations",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /employees",
           "count": 1
         },
         {

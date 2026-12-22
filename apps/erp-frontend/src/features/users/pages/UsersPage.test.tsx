@@ -1611,4 +1611,26 @@ describe('UsersPage', () => {
       screen.queryByRole('status', { name: 'Loading user accounts' })
     ).toBeNull();
   });
+
+  it('requests only page 1 of employees on cold mount even when total_count exceeds page_size (PERF-005)', async () => {
+    const requestedEmployeePages: string[] = [];
+    server.use(
+      http.get('*/api/v1/employees', ({ request }) => {
+        const url = new URL(request.url);
+        requestedEmployeePages.push(url.searchParams.get('page') ?? '');
+        return HttpResponse.json({
+          items: INITIAL_EMPLOYEES,
+          page: 1,
+          page_size: 200,
+          total_count: 250,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(requestedEmployeePages).toEqual(['1']);
+  });
 });

@@ -65,7 +65,10 @@ export function NodeRuntimeControl() {
     setIsSwitching(true);
     try {
       await switchNode(nextNode);
-      if (!auth.hasNodeSession(nextNode)) navigate(PATHS.LOGIN);
+      // Read live store state after await rather than closing over pre-switch auth.
+      if (!auth.getIsAuthenticated() || !auth.hasNodeSession(nextNode)) {
+        navigate(PATHS.LOGIN);
+      }
     } finally {
       setIsSwitching(false);
     }

@@ -1,8 +1,36 @@
+import fs from 'node:fs';
 import path from 'node:path';
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
+
+function isNodeModulePkg(id: string, pkg: string): boolean {
+  return (
+    id.includes(`/node_modules/${pkg}/`) ||
+    id.includes(`\\node_modules\\${pkg}\\`)
+  );
+}
+
+function excludeMswInProd(): Plugin {
+  return {
+    name: 'exclude-msw-in-prod',
+    apply: 'build',
+    closeBundle() {
+      if (process.env.VITE_ENABLE_MSW === 'true') {
+        return;
+      }
+      const swPath = path.resolve(
+        import.meta.dirname,
+        'dist',
+        'mockServiceWorker.js'
+      );
+      if (fs.existsSync(swPath)) {
+        fs.unlinkSync(swPath);
+      }
+    },
+  };
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -22,6 +50,7 @@ export default defineConfig({
       presets: [reactCompilerPreset()],
     }),
     tailwindcss(),
+    excludeMswInProd(),
   ],
   build: {
     rollupOptions: {
@@ -30,29 +59,28 @@ export default defineConfig({
           if (!id.includes('node_modules')) {
             return undefined;
           }
-          if (id.includes('/recharts/') || id.includes('\\recharts\\')) {
+          if (
+            isNodeModulePkg(id, 'react') ||
+            isNodeModulePkg(id, 'react-dom') ||
+            isNodeModulePkg(id, 'scheduler')
+          ) {
+            return 'vendor-react';
+          }
+          if (isNodeModulePkg(id, 'recharts')) {
             return 'vendor-recharts';
           }
-          if (
-            id.includes('/lucide-react/') ||
-            id.includes('\\lucide-react\\')
-          ) {
+          if (isNodeModulePkg(id, 'lucide-react')) {
             return 'vendor-icons';
           }
-          if (
-            id.includes('/@tanstack/react-query/') ||
-            id.includes('\\@tanstack\\react-query\\')
-          ) {
+          if (isNodeModulePkg(id, '@tanstack/react-query')) {
             return 'vendor-query';
           }
-          if (id.includes('/zod/') || id.includes('\\zod\\')) {
+          if (isNodeModulePkg(id, 'zod')) {
             return 'vendor-zod';
           }
           if (
-            id.includes('/react-router-dom/') ||
-            id.includes('\\react-router-dom\\') ||
-            id.includes('/react-router/') ||
-            id.includes('\\react-router\\')
+            isNodeModulePkg(id, 'react-router-dom') ||
+            isNodeModulePkg(id, 'react-router')
           ) {
             return 'vendor-router';
           }

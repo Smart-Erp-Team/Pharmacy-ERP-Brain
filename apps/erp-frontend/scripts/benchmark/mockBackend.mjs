@@ -440,16 +440,27 @@ export function createMockBackend(dataset) {
         return jsonResponse(route, 200, paginate(list, url.searchParams));
       }
 
+      if (method === 'GET' && apiPath.startsWith('/employees/')) {
+        const id = apiPath.split('/')[2];
+        const emp = dataset.employees.find((e) => e.employee_id === id);
+        if (!emp) {
+          return errorEnvelope(route, 404, 'NOT_FOUND', 'Employee not found');
+        }
+        return jsonResponse(route, 200, emp);
+      }
+
       if (method === 'GET' && apiPath === '/users') {
         const includeInactive =
           url.searchParams.get('include_inactive') !== 'false';
         const bFilter = url.searchParams.get('branch_id');
+        const roleFilter = url.searchParams.get('role');
         const list = dataset.users.filter(
           (u) =>
             (includeInactive || u.is_active) &&
             (!bFilter ||
               u.branch_scope === 'ALL' ||
-              u.branch_ids.includes(bFilter))
+              u.branch_ids.includes(bFilter)) &&
+            (!roleFilter || u.role === roleFilter)
         );
         return jsonResponse(route, 200, paginate(list, url.searchParams));
       }
@@ -580,32 +591,38 @@ export function createMockBackend(dataset) {
         const body = request.postDataJSON() ?? {};
         const orderId = makeUuid(9900, dataset.orders.length + 1);
         const lineItems = (body.lines ?? []).map((l, idx) => {
-          const prod = dataset.productById.get(l.product_id) ?? dataset.products[0];
-          const uom = prod.uoms.find((u) => u.product_uom_id === l.product_uom_id) ?? prod.uoms[0];
+          const prod =
+            dataset.productById.get(l.product_id) ?? dataset.products[0];
+          const uom =
+            prod.uoms.find((u) => u.product_uom_id === l.product_uom_id) ??
+            prod.uoms[0];
           const qty = Number(l.entered_qty ?? 1);
           const unitPrice = uom.sale_unit_price ?? 10;
           const lineTotal = Number((qty * unitPrice).toFixed(2));
           return {
-            sales_order_line_id: makeUuid(9910, idx + 1),
-            line_no: idx + 1,
+            order_line_id: makeUuid(9910, idx + 1),
             product_id: prod.product_id,
             product_sku: prod.sku,
             product_name: prod.name,
             product_uom_id: uom.product_uom_id,
             uom_code: uom.uom_code,
             entered_qty: qty,
-            qty_base: qty * uom.conversion_to_base,
-            estimated_unit_price: unitPrice,
-            estimated_line_discount: 0,
-            estimated_line_tax: 0,
-            estimated_line_total: lineTotal,
+            conversion_snapshot: uom.conversion_to_base,
+            quantity_base: qty * uom.conversion_to_base,
+            unit_price_snapshot: unitPrice,
+            discount_amount: 0,
+            tax_rate_snapshot: 0,
+            tax_amount_snapshot: 0,
+            line_total: lineTotal,
           };
         });
-        const total = lineItems.reduce((s, l) => s + l.estimated_line_total, 0);
+        const total = lineItems.reduce((s, l) => s + l.line_total, 0);
         const created = {
           sales_order_id: orderId,
           organization_id: ORG_ID,
           branch_id: body.branch_id || dataset.primaryBranchId,
+          created_by_employee_id: session.user.employee_id,
+          created_by_employee_name: 'Admin Member 1',
           order_no: `SO-BENCH-${dataset.orders.length + 1}`,
           channel: 'POS',
           order_status: 'DRAFT',
@@ -614,16 +631,12 @@ export function createMockBackend(dataset) {
           estimated_discount_total: 0,
           estimated_tax_total: 0,
           estimated_grand_total: total,
-          created_by_employee_id: session.user.employee_id,
+          idempotency_key: idempKey ?? 'bench-idemp-default-000000',
           created_at: NOW_ISO,
-          updated_at: NOW_ISO,
           completed_at: null,
-          cancelled_at: null,
-          cancellation_reason: null,
-          note: body.note ?? null,
           lines: lineItems,
-          row_version: 1,
         };
+        dataset.orders.unshift(created);
         if (idempKey) idempotencyStore.set(idempKey, created);
         return jsonResponse(route, 201, created);
       }

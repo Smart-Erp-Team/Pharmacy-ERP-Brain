@@ -11,7 +11,10 @@ import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
-import { getProtectedOrgAdminEmployeeIds } from '../../../lib/usersCache';
+import {
+  getProtectedOrgAdminEmployeeIds,
+  useProtectedOrgAdminEmployeeIdsQuery,
+} from '../../../lib/usersCache';
 import type { AddressDto, Employee } from '../../../types/api';
 import { applyEmployeeFormApiError } from '../schemas/employeeErrorMapper';
 import {
@@ -118,9 +121,19 @@ export function useEmployeeForm({
 }: UseEmployeeFormOptions) {
   const isEdit = employee !== null;
   const queryClient = useQueryClient();
-  const { currentUser, runtime, canAccessBranch } = useAuth();
+  const { currentUser, runtime, can, canAccessBranch } = useAuth();
   const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
-  const protectedOrgAdminIds = getProtectedOrgAdminEmployeeIds(queryClient);
+  const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
+    enabled: runtime === 'Cloud' && can('user:admin'),
+  });
+  const protectedOrgAdminIds = new Set(
+    getProtectedOrgAdminEmployeeIds(queryClient)
+  );
+  if (orgAdminsQuery.data) {
+    for (const id of orgAdminsQuery.data) {
+      protectedOrgAdminIds.add(id);
+    }
+  }
   const protectionReason =
     employee && employee.is_active
       ? currentEmployeeId &&

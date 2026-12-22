@@ -17,15 +17,19 @@ import {
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
 } from '../../../lib/api/pagination';
-import { getProtectedOrgAdminEmployeeIds } from '../../../lib/usersCache';
+import {
+  getProtectedOrgAdminEmployeeIds,
+  useProtectedOrgAdminEmployeeIdsQuery,
+} from '../../../lib/usersCache';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
 import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export function useEmployeesPageState() {
   const queryClient = useQueryClient();
-  const { currentUser, runtime } = useAuth();
+  const { currentUser, runtime, can } = useAuth();
   const canWrite = runtime === 'Cloud';
+  const canReadOrgAdmins = canWrite && can('user:admin');
   const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -104,8 +108,19 @@ export function useEmployeesPageState() {
   const totalCount = employeesQuery.data?.total_count ?? null;
   const pageSize = employeesQuery.data?.page_size ?? DEFAULT_PAGE_SIZE;
   const hasNextPage = hasNextNumberedPage(employeesQuery.data);
-  const protectedOrgAdminEmployeeIds =
-    getProtectedOrgAdminEmployeeIds(queryClient);
+  const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
+    enabled: canReadOrgAdmins,
+  });
+  const cachedProtectedIds = getProtectedOrgAdminEmployeeIds(queryClient);
+  const protectedOrgAdminEmployeeIds = useMemo(() => {
+    const merged = new Set(cachedProtectedIds);
+    if (orgAdminsQuery.data) {
+      for (const id of orgAdminsQuery.data) {
+        merged.add(id);
+      }
+    }
+    return merged;
+  }, [cachedProtectedIds, orgAdminsQuery.data]);
 
   const getEmployeeProtectionReason = (employee: Employee): string | null => {
     if (!employee.is_active) return null;
