@@ -25,6 +25,7 @@ import {
 export interface SalesReturnRefundsCardProps {
   refundStatus: SalesRefundStatus;
   refunds: readonly NormalizedSalesReturnRefundSummary[];
+  currencyCode?: string;
   showSettleRefund?: boolean;
   isBranchLocal?: boolean;
   onSettleRefund?: () => void;
@@ -33,6 +34,7 @@ export interface SalesReturnRefundsCardProps {
 export function SalesReturnRefundsCard({
   refundStatus,
   refunds,
+  currencyCode,
   showSettleRefund = false,
   isBranchLocal = false,
   onSettleRefund,
@@ -103,8 +105,8 @@ export function SalesReturnRefundsCard({
                   <Badge variant="neutral">{refund.method}</Badge>
                 </TableCell>
                 <TableCell printLabel="Processed By">
-                  {refund.processed_by_employee_name ??
-                    refund.processed_by_employee_id}
+                  {refund.processed_by_employee_name?.trim() ||
+                    `Employee ${refund.processed_by_employee_id.slice(0, 8)}`}
                 </TableCell>
                 <TableCell printLabel="Refunded At">
                   {formatDateTime(refund.refunded_at)}
@@ -114,7 +116,7 @@ export function SalesReturnRefundsCard({
                   numeric
                   className="font-semibold tabular-nums"
                 >
-                  {formatCurrencyAmount(refund.amount)}
+                  {formatCurrencyAmount(refund.amount, currencyCode ?? 'EGP')}
                 </TableCell>
               </TableRow>
             ))}

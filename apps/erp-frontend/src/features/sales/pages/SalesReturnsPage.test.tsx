@@ -262,6 +262,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.click(within(line2).getByRole('checkbox'));
 
     await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
+    await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
 
@@ -272,7 +275,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(screen.getByText('14 base units')).toBeDefined();
     expect(screen.getByText('RESTOCK')).toBeDefined();
     expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getAllByText('138.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0002' }).getAttribute('href')
     ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`);
@@ -305,6 +308,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
+    await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -372,6 +378,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
 
     await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
+    await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
 
@@ -412,8 +421,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const refundToggle = screen.getByRole('switch', {
       name: /Issue cash refund/i,
     });
-    expect(refundToggle.getAttribute('aria-checked')).toBe('true');
-    await user.click(refundToggle);
     expect(refundToggle.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('No cash refund will be issued')).toBeDefined();
 
@@ -494,22 +501,17 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     cleanup();
 
-    // 3. Expired 14-day return window -> top-level danger alert
+    // 3. Expired 14-day return window -> blocked client-side with warning alert
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_EXPIRED_WINDOW}`,
     ]);
 
-    await user.selectOptions(
-      await screen.findByLabelText(/Return reason/i),
-      'EXPIRY_CONCERN'
-    );
-    await user.click(
-      screen.getByRole('button', { name: /Post sales return/i })
-    );
-
     expect(
-      await screen.findByText(/Sales return window of 14 days has expired/i)
-    ).toBeDefined();
+      (await screen.findAllByText(/Outside 14-day return window/i)).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole('button', { name: /Post sales return/i })
+    ).toHaveProperty('disabled', true);
   });
 
   it('uses inclusive Cairo midnight, debounces invoice_no, clears empty results and warns without blocking older invoices', async () => {
@@ -558,7 +560,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       ).toBeTruthy();
       expect(
         within(row).getByRole('button', { name: 'Select invoice' })
-      ).toHaveProperty('disabled', false);
+      ).toHaveProperty('disabled', true);
       await user.clear(input);
       await picker.findByText('INV-MED-DT-0002');
       expect(requests.at(-1)?.has('invoice_no')).toBe(false);

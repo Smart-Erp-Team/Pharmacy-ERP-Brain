@@ -173,7 +173,7 @@ describe('salesReturnSchema', () => {
       ).success
     ).toBe(false);
 
-    // Rejects non-integer entered_qty
+    // Allows fractional entered_qty up to 4 decimal places, rejects > 4 decimal places
     expect(
       salesReturnFormSchema.safeParse(
         buildValidFormValues({
@@ -183,6 +183,23 @@ describe('salesReturnSchema', () => {
               invoice_line_id: LINE_UUID_1,
               entered_uom_id: UOM_BOX_UUID,
               entered_qty: '1.5',
+              conversion_to_base: 14,
+              max_returnable_base: 28,
+              disposition: 'RESTOCK',
+            },
+          ],
+        })
+      ).success
+    ).toBe(true);
+    expect(
+      salesReturnFormSchema.safeParse(
+        buildValidFormValues({
+          lines: [
+            {
+              selected: true,
+              invoice_line_id: LINE_UUID_1,
+              entered_uom_id: UOM_BOX_UUID,
+              entered_qty: '1.12345',
               conversion_to_base: 14,
               max_returnable_base: 28,
               disposition: 'RESTOCK',
@@ -426,5 +443,26 @@ describe('salesReturnErrorMapper', () => {
     expect(formatSalesReturnQueryError(notFoundErr, 'Fallback')).toContain(
       'Record not found.'
     );
+    const expirySetError = vi.fn<UseFormSetError<SalesReturnFormValues>>();
+    expect(
+      applySalesReturnFormApiError(
+        new ApiClientError(
+          {
+            code: 'EXPIRY_POLICY_VIOLATION',
+            message: 'Batch is expired.',
+            details: [
+              { field: 'lines[0].disposition', issue: 'Cannot restock.' },
+            ],
+          },
+          422
+        ),
+        expirySetError
+      )
+    ).toBeNull();
+    expect(expirySetError).toHaveBeenCalledWith('lines.0.disposition', {
+      type: 'server',
+      message:
+        'Batch is expired/recalled — choose Quarantine or Scrap. Cannot restock.',
+    });
   });
 });

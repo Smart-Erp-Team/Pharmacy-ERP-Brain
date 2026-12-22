@@ -15,6 +15,7 @@ export interface OrderCheckoutWorkspaceProps {
   branchLabel: string;
   runtime: ErpRuntimeMode | null;
   canWrite: boolean;
+  isBranchActive?: boolean;
   buildInvoiceDetailPath: (id: string) => string;
   onRefetchOrder: () => void;
 }
@@ -24,6 +25,7 @@ export function OrderCheckoutWorkspace({
   branchLabel,
   runtime,
   canWrite,
+  isBranchActive = true,
   buildInvoiceDetailPath,
   onRefetchOrder,
 }: OrderCheckoutWorkspaceProps) {
@@ -45,7 +47,12 @@ export function OrderCheckoutWorkspace({
 
   return (
     <>
-      {order.order_status === 'DRAFT' && !canWrite ? (
+      {order.order_status === 'DRAFT' && !isBranchActive ? (
+        <Alert variant="warning" title="Branch is inactive">
+          This branch is inactive. Draft orders cannot be edited or checked out
+          until the branch is reactivated.
+        </Alert>
+      ) : order.order_status === 'DRAFT' && !canWrite ? (
         <Alert variant="info" title="Draft is read-only">
           {runtime === 'Cloud'
             ? 'Draft orders can only be edited or cancelled on a BranchLocal POS terminal.'
@@ -53,7 +60,9 @@ export function OrderCheckoutWorkspace({
         </Alert>
       ) : null}
 
-      {repricing ? <OrderRepricingAlert repricing={repricing} /> : null}
+      {order.order_status === 'DRAFT' && repricing ? (
+        <OrderRepricingAlert repricing={repricing} />
+      ) : null}
 
       <OrderCheckoutSection
         order={order}
@@ -88,6 +97,7 @@ export function OrderCheckoutWorkspace({
           key={order.sales_order_id}
           order={order}
           externalLineErrors={lineShortages}
+          scannerEnabled={!isCheckoutOpen && !isCancelOpen}
           onClearExternalLineErrors={clearShortages}
           onDirtyChange={setHasUnsavedLineEdits}
           onRepricingDetected={setRepricing}

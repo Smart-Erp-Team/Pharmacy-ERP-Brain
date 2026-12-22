@@ -493,12 +493,26 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     );
     expect(screen.getByRole('dialog')).toBeTruthy();
     act(() =>
-      useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA })
+      useAuthStore.setState({
+        currentUser: {
+          ...admin,
+          branch_scope: 'ASSIGNED',
+          branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA],
+        },
+        activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      })
     );
-    expect(await screen.findByText('Draft is read-only')).toBeTruthy();
+    expect(await screen.findByText('Branch access restricted')).toBeTruthy();
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() =>
-      useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN })
+      useAuthStore.setState({
+        currentUser: {
+          ...admin,
+          branch_scope: 'ASSIGNED',
+          branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        },
+        activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      })
     );
     expect(screen.queryByRole('dialog')).toBeNull();
   });

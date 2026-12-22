@@ -139,7 +139,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     expect(screen.queryByText(/POS-MED-DT-0003/)).toBeNull();
     expect(
-      within(screen.getByRole('alert')).getByText('Access denied')
+      within(screen.getByRole('alert')).getByText('Branch access restricted')
     ).toBeTruthy();
   });
   it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
@@ -514,8 +514,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    expect(screen.queryByText(/EGP 276\.00/)).toBeNull();
-    expect(screen.getAllByText('276.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP 276\.00/).length).toBeGreaterThan(0);
 
     // Simulate browser refresh: reset in-memory Zustand state (keeping sessionStorage) and remount
     firstMount.unmount();
@@ -612,8 +611,8 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     useAuthStore.setState({
       currentUser: {
         ...resolved,
-        branch_scope: 'ALL',
-        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
       },
       activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
     });
@@ -636,8 +635,17 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(await screen.findByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    // Switch active branch -> cart clears & history switches cleanly without stale Downtown rows
-    useAuthStore.getState().setActiveBranch(MOCK_BRANCH_IDS.ALEXANDRIA);
+    // Switch active branch grant -> cart clears & history switches cleanly without stale Downtown rows
+    act(() => {
+      useAuthStore.setState({
+        currentUser: {
+          ...resolved,
+          branch_scope: 'ASSIGNED',
+          branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA],
+        },
+        activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      });
+    });
 
     await waitFor(() => {
       expect(useCartStore.getState().items).toHaveLength(0);
@@ -648,6 +656,31 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(await screen.findByText('Branch access restricted')).toBeTruthy();
     expect(screen.queryByText('POS-MED-ALX-0002')).toBeNull();
     expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
+  });
+
+  it('uses enrolled BranchLocal node branch for ALL-scope Admin with null activeBranchId', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'BranchLocal', null);
+    renderSalesRoutes();
+    await user.click(
+      await screen.findByRole('tab', { name: /New Draft \/ POS Cart/i })
+    );
+    expect(
+      await screen.findByText(/Active branch: MedCare - Downtown Flagship/i)
+    ).toBeTruthy();
+    const list = await screen.findByRole('list', { name: /Catalog products/i });
+    const selectButtons = within(list).getAllByRole('button', {
+      name: /^Select$/i,
+    });
+    await user.click(selectButtons[0]!);
+    await user.click(await screen.findByRole('button', { name: /\+ Add/i }));
+    await user.click(screen.getByRole('button', { name: /Save Draft/i }));
+    expect(
+      await screen.findByRole('heading', { name: /POS-MED-DT-/i })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Proceed to Cash Checkout/i })
+    ).toBeTruthy();
   });
 
   it('prevents duplicate cancellation requests and shows a preset 422 reason issue in the banner', async () => {

@@ -1,19 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
-import {
-  useCallback,
-  useEffect,
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type RefObject,
-} from 'react';
-import { toast } from '../../../lib/toast';
-import { useAuth } from '../../../hooks/useAuth';
-import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { pickDefaultSellableUom } from '../../../lib/uomSelection';
 import type {
@@ -21,16 +6,25 @@ import type {
   Product,
   ProductUom,
 } from '../../../types/api';
-import {
-  useProductsQuery,
-  useProductUomsQuery,
-  useResolveBarcodeLookup,
-} from '../../products';
+import { useProductUomsQuery } from '../../products';
 import {
   filterSellableProductUoms,
   formatCurrencyAmount,
+  parsePositiveNumber,
+  roundQuantity4,
   type PickedCatalogLineInput,
 } from '../schemas/salesOrderSchema';
+
+export {
+  isBarcodeLikeQuery,
+  normalizeScanCode,
+  usePosBarcodeLookup,
+  type UsePosBarcodeLookupOptions,
+} from './usePosBarcodeLookup';
+export {
+  CATALOG_PICKER_PAGE_SIZE,
+  useCatalogPickerController,
+} from './useCatalogPickerController';
 
 export interface PosScanMetadata {
   readonly format: BarcodeFormatType;
@@ -58,6 +52,7 @@ export interface PosStagingQueueActions {
   readonly commitRowQuantityBlur: (queueItemId: string) => void;
   readonly stepRowQuantity: (queueItemId: string, delta: -1 | 1) => void;
   readonly removeRow: (queueItemId: string) => void;
+  readonly removeRows: (queueItemIds: readonly string[]) => void;
   readonly clearQueue: () => void;
 }
 
@@ -80,38 +75,12 @@ export function formatScanBadgeLabel(meta: PosScanMetadata): string {
   return parts.join(' · ');
 }
 
-const GS1_PREFIX = /^\](?:d2|c1|e0|q3)/i;
-export function normalizeScanCode(value: string): string {
-  return value
-    .trim()
-    .replace(GS1_PREFIX, (prefix) =>
-      prefix.toLowerCase() === ']d2' ? ']d2' : prefix.toUpperCase()
-    );
-}
-
-export function isBarcodeLikeQuery(value: string): boolean {
-  const trimmed = value.trim();
-  if (!trimmed) {
-    return false;
-  }
-  return (
-    GS1_PREFIX.test(trimmed) ||
-    trimmed.startsWith('(01)') ||
-    trimmed.includes('\u001D') ||
-    /^\d{8,}$/.test(trimmed)
-  );
+export function parsePositiveDecimalQty(raw: string): number | null {
+  return parsePositiveNumber(raw);
 }
 
 export function parsePositiveInteger(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!/^\d+$/.test(trimmed)) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) {
-    return null;
-  }
-  return parsed;
+  return parsePositiveDecimalQty(raw);
 }
 
 export function toPickedCatalogLine(
@@ -120,7 +89,7 @@ export function toPickedCatalogLine(
   const chosenUom = item.sellableUoms.find(
     (uom) => uom.product_uom_id === item.selectedUomId
   );
-  const parsedQty = parsePositiveInteger(item.quantityInput);
+  const parsedQty = parsePositiveDecimalQty(item.quantityInput);
   if (!chosenUom || parsedQty === null) {
     return null;
   }
@@ -143,7 +112,7 @@ export function buildStagingRowViewModel(
   const chosenUom = item.sellableUoms.find(
     (uom) => uom.product_uom_id === item.selectedUomId
   );
-  const parsedQty = parsePositiveInteger(item.quantityInput);
+  const parsedQty = parsePositiveDecimalQty(item.quantityInput);
   const unitPrice = chosenUom?.sale_unit_price ?? null;
   const lineTotal =
     unitPrice !== null && parsedQty !== null
@@ -176,7 +145,7 @@ export function mergeStagedCatalogLines(
     if (existing) {
       mergedByKey.set(key, {
         ...existing,
-        quantity: existing.quantity + line.quantity,
+        quantity: roundQuantity4(existing.quantity + line.quantity),
       });
     } else {
       mergedByKey.set(key, line);
@@ -214,7 +183,7 @@ export function usePosStagingQueue() {
             if (index !== existingIndex) {
               return entry;
             }
-            const nextQty = entry.quantity + 1;
+            const nextQty = roundQuantity4(entry.quantity + 1);
             return {
               ...entry,
               quantity: nextQty,
@@ -291,7 +260,7 @@ export function usePosStagingQueue() {
 
   const setRowQuantityInput = useCallback(
     (queueItemId: string, rawValue: string) => {
-      const parsed = parsePositiveInteger(rawValue);
+      const parsed = parsePositiveDecimalQty(rawValue);
       setItems((prev) =>
         prev.map((entry) =>
           entry.queueItemId === queueItemId
@@ -313,7 +282,7 @@ export function usePosStagingQueue() {
         if (entry.queueItemId !== queueItemId) {
           return entry;
         }
-        const parsed = parsePositiveInteger(entry.quantityInput);
+        const parsed = parsePositiveDecimalQty(entry.quantityInput);
         if (parsed !== null) {
           return entry.quantityInput === String(parsed)
             ? entry
@@ -330,7 +299,10 @@ export function usePosStagingQueue() {
         if (entry.queueItemId !== queueItemId) {
           return entry;
         }
-        const nextQty = Math.max(1, entry.quantity + delta);
+        const nextQty = Math.max(
+          0.0001,
+          roundQuantity4(entry.quantity + delta)
+        );
         return {
           ...entry,
           quantity: nextQty,
@@ -344,6 +316,11 @@ export function usePosStagingQueue() {
     setItems((prev) =>
       prev.filter((entry) => entry.queueItemId !== queueItemId)
     );
+  }, []);
+
+  const removeRows = useCallback((queueItemIds: readonly string[]) => {
+    const idSet = new Set(queueItemIds);
+    setItems((prev) => prev.filter((entry) => !idSet.has(entry.queueItemId)));
   }, []);
 
   const clearQueue = useCallback(() => {
@@ -360,93 +337,9 @@ export function usePosStagingQueue() {
       commitRowQuantityBlur,
       stepRowQuantity,
       removeRow,
+      removeRows,
       clearQueue,
     } satisfies PosStagingQueueActions,
-  };
-}
-
-export interface UsePosBarcodeLookupOptions {
-  readonly activeBranchId: string | null;
-  readonly searchInputRef: RefObject<HTMLInputElement | null>;
-  readonly enqueueProduct: (
-    product: Product,
-    scanMetadata?: PosScanMetadata | null
-  ) => void;
-  readonly onResetSearch: () => void;
-}
-
-export function usePosBarcodeLookup({
-  activeBranchId,
-  searchInputRef,
-  enqueueProduct,
-  onResetSearch,
-}: UsePosBarcodeLookupOptions) {
-  const { resolve, isResolving } = useResolveBarcodeLookup();
-
-  const resolveCode = useCallback(
-    async (rawCode: string) => {
-      const code = normalizeScanCode(rawCode);
-      const input = searchInputRef.current;
-      if (!code || !input || input.disabled) {
-        return;
-      }
-      onResetSearch();
-      try {
-        const resolved = await resolve({
-          code,
-          branch_id: activeBranchId ?? undefined,
-        });
-        if (input !== searchInputRef.current) return;
-        if (!resolved.product || !resolved.product.is_active) {
-          toast.warning('No active product matched scanned barcode');
-          searchInputRef.current?.focus();
-          return;
-        }
-        enqueueProduct(resolved.product, {
-          format: resolved.format,
-          batchNumber:
-            resolved.matched_batch?.batch_number ?? resolved.batch_number,
-          // Warn on either an expired physical pack or an earlier recorded expiry.
-          expiresOn:
-            [resolved.expires_on, resolved.matched_batch?.expires_on]
-              .filter((date): date is string => Boolean(date))
-              .sort()[0] ?? null,
-        });
-        toast.success(`Added ${resolved.product.name} to queue`);
-        searchInputRef.current?.focus();
-      } catch (error: unknown) {
-        if (input !== searchInputRef.current) return;
-        toast.error(
-          formatApiErrorMessage(error, 'Unable to resolve scanned barcode.'),
-          { supportRef: getServerSupportTraceId(error) }
-        );
-        searchInputRef.current?.focus();
-      }
-    },
-    [activeBranchId, enqueueProduct, onResetSearch, resolve, searchInputRef]
-  );
-
-  useBarcodeScanner({
-    enabled: true,
-    allowInInputRef: searchInputRef,
-    onScan: (code) => {
-      const input = searchInputRef.current;
-      // Speed alone cannot distinguish a typed name from a scan in this field.
-      if (
-        input &&
-        input === document.activeElement &&
-        !isBarcodeLikeQuery(code)
-      ) {
-        input.form?.requestSubmit();
-        return;
-      }
-      void resolveCode(code);
-    },
-  });
-
-  return {
-    resolveCode,
-    isResolving,
   };
 }
 
@@ -532,93 +425,5 @@ export function useStagingRowController({
       actions.setRowQuantityInput(id, e.target.value),
     onUomChange: (e: ChangeEvent<HTMLSelectElement>) =>
       actions.setRowUom(id, e.target.value),
-  };
-}
-
-export function useCatalogPickerController(
-  searchInputRef: RefObject<HTMLInputElement | null>
-) {
-  const { activeBranchId } = useAuth();
-  const [searchInput, setSearchInput] = useState('');
-  const [flushedSearch, setFlushedSearch] = useState<string | null>(null);
-  const queue = usePosStagingQueue();
-
-  const resetAndFocusSearch = useCallback(() => {
-    setSearchInput('');
-    setFlushedSearch(null);
-    searchInputRef.current?.focus();
-  }, [searchInputRef]);
-
-  const { resolveCode, isResolving } = usePosBarcodeLookup({
-    activeBranchId,
-    searchInputRef,
-    enqueueProduct: queue.enqueueProduct,
-    onResetSearch: resetAndFocusSearch,
-  });
-
-  const trimmedInput = searchInput.trim();
-  const debouncedSearch = useDebouncedValue(
-    GS1_PREFIX.test(trimmedInput) || trimmedInput.includes('\u001D')
-      ? ''
-      : trimmedInput
-  );
-  const activeSearch =
-    flushedSearch === trimmedInput ? flushedSearch : debouncedSearch;
-
-  const productsQuery = useProductsQuery({
-    search: activeSearch || undefined,
-    include_inactive: false,
-    page: 1,
-    page_size: 20,
-  });
-  const showSkeleton = useDelayedLoading(productsQuery.isPending);
-  const isUpdating = useDelayedLoading(productsQuery.isPlaceholderData);
-  const activeProducts = (productsQuery.data?.items ?? []).filter(
-    (product) => product.is_active
-  );
-
-  const handleSearchChange = useCallback(
-    (nextValue: string) => {
-      setSearchInput(nextValue);
-      if (flushedSearch !== null && nextValue.trim() !== flushedSearch) {
-        setFlushedSearch(null);
-      }
-    },
-    [flushedSearch]
-  );
-
-  const handleSearchSubmit = useCallback(
-    (event: FormEvent<HTMLFormElement>) => {
-      event.preventDefault();
-      if (isBarcodeLikeQuery(trimmedInput)) {
-        void resolveCode(trimmedInput);
-        return;
-      }
-      setFlushedSearch(trimmedInput);
-    },
-    [resolveCode, trimmedInput]
-  );
-
-  const handleSelectProduct = useCallback(
-    (product: Product) => {
-      queue.enqueueProduct(product);
-      resetAndFocusSearch();
-    },
-    [queue, resetAndFocusSearch]
-  );
-
-  return {
-    searchInput,
-    isResolving,
-    productsQuery,
-    showSkeleton,
-    isUpdating,
-    activeProducts,
-    queue,
-    resetAndFocusSearch,
-    handleSearchChange,
-    handleSearchSubmit,
-    handleSelectProduct,
-    focusSearch: () => searchInputRef.current?.focus(),
   };
 }

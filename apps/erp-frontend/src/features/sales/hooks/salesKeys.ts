@@ -45,6 +45,8 @@ export const salesKeys = {
     lists: () => [...salesKeys.returns.all, 'list'] as const,
     list: (params: ListSalesReturnsParams = {}) =>
       [...salesKeys.returns.lists(), params] as const,
+    forInvoiceAll: (invoiceId: string) =>
+      [...salesKeys.returns.lists(), 'all-for-invoice', invoiceId] as const,
     details: () => [...salesKeys.returns.all, 'detail'] as const,
     detail: (id: string) => [...salesKeys.returns.details(), id] as const,
     approvers: () => [...salesKeys.returns.all, 'eligible-approvers'] as const,

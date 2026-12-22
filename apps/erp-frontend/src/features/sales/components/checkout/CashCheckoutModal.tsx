@@ -96,11 +96,25 @@ export function CashCheckoutModal({
         onClose();
         return;
       }
-      if (mapped.bannerMessage) {
+      if (mapped.bannerMessage || mapped.lineErrors.size > 0) {
+        const lineIssues = Array.from(mapped.lineErrors.entries()).map(
+          ([index, issue]) => {
+            const line = order.lines[index];
+            const label =
+              line?.product_name?.trim() ||
+              line?.product_sku?.trim() ||
+              `Line ${index + 1}`;
+            return `${label}: ${issue}`;
+          }
+        );
+        const combined =
+          lineIssues.length > 0
+            ? [mapped.bannerMessage, ...lineIssues].filter(Boolean).join(' ')
+            : (mapped.bannerMessage ?? 'Unable to complete cash checkout.');
         setErrorBanner({
           title: mapped.bannerTitle,
           supportRef: mapped.supportRef,
-          message: mapped.bannerMessage,
+          message: combined,
         });
       }
     }

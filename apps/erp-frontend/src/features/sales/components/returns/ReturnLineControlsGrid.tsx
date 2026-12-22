@@ -86,10 +86,10 @@ export function ReturnLineControlsGrid({
           <Input
             label="Return quantity"
             type="number"
-            inputMode="numeric"
-            step="1"
-            min="1"
-            placeholder="Whole units"
+            inputMode="decimal"
+            step="any"
+            min="0.0001"
+            placeholder="e.g. 1 or 0.5"
             required={isSelected}
             disabled={controlsDisabled}
             error={lineErrors?.entered_qty?.message}

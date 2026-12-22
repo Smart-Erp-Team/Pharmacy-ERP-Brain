@@ -40,15 +40,27 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
   const formId = useId();
   const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
   const settleMutation = useSettleSalesReturnRefundMutation();
+  const targetBranchId = target?.branchId ?? '';
+  const targetReturnId = target?.returnId ?? '';
   const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
   const form = useForm<SettleRefundFormValues>({
     resolver: zodResolver(settleRefundSchema),
     defaultValues: { note: savedNote ?? '' },
     mode: 'onTouched',
   });
+  const { reset, setFocus } = form;
+  useEffect(() => {
+    const nextSaved =
+      targetBranchId && targetReturnId
+        ? pendingRefundNote({
+            branchId: targetBranchId,
+            returnId: targetReturnId,
+          })
+        : null;
+    reset({ note: nextSaved ?? '' });
+  }, [targetBranchId, targetReturnId, reset]);
   const note = useWatch({ control: form.control, name: 'note' });
   const isBusy = form.formState.isSubmitting || settleMutation.isPending;
-  const { setFocus } = form;
   useEffect(() => {
     if (!isBusy && serverError) setFocus('note');
   }, [isBusy, serverError, setFocus]);

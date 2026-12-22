@@ -118,10 +118,11 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
             <Input
               aria-label={`Quantity for ${row.product.name}`}
               type="number"
-              min={1}
-              step={1}
+              inputMode="decimal"
+              min="0.0001"
+              step="any"
               value={row.quantityInput}
-              error={row.vm.isQtyValid ? undefined : 'Qty >= 1'}
+              error={row.vm.isQtyValid ? undefined : 'Qty > 0 (max 4dp)'}
               onChange={row.onQtyChange}
               onBlur={row.onBlurQty}
             />

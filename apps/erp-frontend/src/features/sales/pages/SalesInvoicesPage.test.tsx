@@ -467,11 +467,11 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       2
     );
     expect(
-      screen
-        .getByRole('link', {
-          name: `Return #${MOCK_SALES_IDS.RETURN_DT_RESTOCK.slice(0, 8).toUpperCase()}`,
+      (
+        await screen.findByRole('link', {
+          name: 'RET-MED-DT-0001',
         })
-        .getAttribute('href')
+      ).getAttribute('href')
     ).toBe(`/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}`);
     expect(
       screen
@@ -572,7 +572,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
         .length
     ).toBeGreaterThan(0);
     expect(requests).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Create Return' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create Return' })).toBeNull();
   });
   it('shows Create Return link on BranchLocal with return:write and hides it on Cloud or without return:write', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });

@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../../components/ui/Card';
@@ -10,7 +11,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import { MAX_PAGE_SIZE } from '../../../../lib/api/pagination';
 import type { NormalizedSalesInvoiceRefundSummary } from '../../../../types/api';
+import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import {
   formatCurrencyAmount,
   formatUtcTimestamp,
@@ -18,6 +21,7 @@ import {
 } from './invoiceFormatters';
 
 export interface SalesInvoiceRefundsCardProps {
+  invoiceId?: string;
   refunds: readonly NormalizedSalesInvoiceRefundSummary[];
   currencyCode: string;
   paidAmount: number;
@@ -26,6 +30,7 @@ export interface SalesInvoiceRefundsCardProps {
 }
 
 export function SalesInvoiceRefundsCard({
+  invoiceId,
   refunds,
   currencyCode,
   paidAmount,
@@ -33,6 +38,17 @@ export function SalesInvoiceRefundsCard({
   returnsPath,
 }: SalesInvoiceRefundsCardProps) {
   const netAmount = Math.round((paidAmount - refundedAmount) * 100) / 100;
+  const returnsQuery = useSalesReturnsQuery(
+    { invoice_id: invoiceId, page_size: MAX_PAGE_SIZE },
+    { enabled: Boolean(invoiceId) && refunds.length > 0 }
+  );
+  const returnNoById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of returnsQuery.data?.items ?? []) {
+      map.set(item.return_id, item.return_no);
+    }
+    return map;
+  }, [returnsQuery.data]);
 
   return (
     <Card>
@@ -77,7 +93,8 @@ export function SalesInvoiceRefundsCard({
                       title={refund.sales_return_id}
                       className="text-primary font-semibold hover:underline"
                     >
-                      Return #{refund.sales_return_id.slice(0, 8).toUpperCase()}
+                      {returnNoById.get(refund.sales_return_id) ??
+                        `Return #${refund.sales_return_id.slice(0, 8).toUpperCase()}`}
                     </Link>
                   </TableCell>
                   <TableCell printLabel="Method">

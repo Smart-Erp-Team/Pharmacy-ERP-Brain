@@ -26,6 +26,11 @@ export function OrderDetailSummaryCard({
   onOpenCheckoutModal,
 }: OrderDetailSummaryCardProps) {
   const isDraftWritable = order.order_status === 'DRAFT' && canWrite;
+  const hasPositiveTotal = order.estimated_grand_total > 0;
+  const checkoutDisabled = hasUnsavedLineEdits || !hasPositiveTotal;
+  const creatorLabel =
+    order.created_by_employee_name?.trim() ||
+    `Employee ${order.created_by_employee_id.slice(0, 8)}`;
 
   return (
     <Card>
@@ -46,7 +51,7 @@ export function OrderDetailSummaryCard({
             Created By
           </span>
           <span className="text-body text-text font-semibold">
-            {order.created_by_employee_name ?? order.created_by_employee_id}
+            {creatorLabel}
           </span>
         </div>
         <div className="flex flex-col gap-1">
@@ -119,7 +124,9 @@ export function OrderDetailSummaryCard({
           <span className="text-body-sm text-text-secondary">
             {hasUnsavedLineEdits
               ? 'Save line changes first to confirm updated server pricing before checkout.'
-              : 'Ready for full cash settlement (press F2 to open checkout).'}
+              : !hasPositiveTotal
+                ? 'Order total must be greater than zero to check out.'
+                : 'Ready for full cash settlement (press F2 to open checkout).'}
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -130,7 +137,12 @@ export function OrderDetailSummaryCard({
               Cancel Draft
             </Button>
             <Button
-              disabled={hasUnsavedLineEdits}
+              disabled={checkoutDisabled}
+              title={
+                !hasPositiveTotal
+                  ? 'Order total must be greater than zero to check out'
+                  : undefined
+              }
               leadingIcon={<Banknote className="h-4 w-4" aria-hidden="true" />}
               onClick={onOpenCheckoutModal}
             >

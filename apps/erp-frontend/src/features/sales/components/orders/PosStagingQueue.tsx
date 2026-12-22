@@ -4,7 +4,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import {
   mergeStagedCatalogLines,
-  parsePositiveInteger,
+  toPickedCatalogLine,
   type PosStagedQueueItem,
   type PosStagingQueueActions,
 } from '../../hooks/usePosStagingQueue';
@@ -35,11 +35,11 @@ export function PosStagingQueue({
     return null;
   }
 
-  const mergedLines = mergeStagedCatalogLines(items);
-  const hasInvalidQty = items.some(
-    (item) => parsePositiveInteger(item.quantityInput) === null
+  const committableItems = items.filter(
+    (item) => toPickedCatalogLine(item) !== null
   );
-  const canAddAll = mergedLines.length > 0 && !hasInvalidQty;
+  const mergedLines = mergeStagedCatalogLines(committableItems);
+  const canAddAll = mergedLines.length > 0;
 
   const handleAddAll = () => {
     if (!canAddAll) {
@@ -48,7 +48,12 @@ export function PosStagingQueue({
     for (const line of mergedLines) {
       onAddLine(line);
     }
-    actions.clearQueue();
+    const committableIds = committableItems.map((item) => item.queueItemId);
+    if (committableIds.length === items.length) {
+      actions.clearQueue();
+    } else {
+      actions.removeRows(committableIds);
+    }
     onAfterCommit?.();
   };
 

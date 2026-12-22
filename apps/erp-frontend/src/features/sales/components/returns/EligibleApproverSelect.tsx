@@ -79,10 +79,7 @@ export function EligibleApproverSelect({
           </div>
         </Alert>
       ) : approvers.length === 0 ? (
-        <p
-          id={hintId}
-          className="border-border bg-background text-body-sm text-text-muted flex h-9 items-center rounded-sm border px-3"
-        >
+        <p className="border-border bg-background text-body-sm text-text-muted flex h-9 items-center rounded-sm border px-3">
           No other eligible approvers found for this branch
         </p>
       ) : (

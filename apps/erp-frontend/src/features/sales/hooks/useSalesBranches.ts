@@ -1,20 +1,51 @@
 import { useMemo } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
+import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import { canReadSales } from '../../../lib/auth/permissions';
 import { buildBranchLabelMap } from '../components/invoices/invoiceFormatters';
 import { useAllBranchesQuery, type Branch } from '../../branches';
 
 export function useSalesAccess() {
   const auth = useAuth();
-  const { branchScope, branchIds, activeBranchId, scopes } = auth;
+  const { branchScope, branchIds, activeBranchId, scopes, runtime } = auth;
+  const localNodeStatus = useLocalNodeStatusQuery({
+    enabled: runtime === 'BranchLocal',
+  });
+  const enrolledBranchId =
+    runtime === 'BranchLocal'
+      ? localNodeStatus.data?.branch_id?.trim() || null
+      : null;
   const all = branchScope === 'ALL';
-  const initialBranch = all
+  const enrolledAllowed =
+    enrolledBranchId !== null && (all || branchIds.includes(enrolledBranchId));
+  const fallbackBranch = all
     ? (activeBranchId ?? '')
     : activeBranchId && branchIds.includes(activeBranchId)
       ? activeBranchId
       : (branchIds[0] ?? '');
+  const initialBranch =
+    runtime === 'BranchLocal' && enrolledAllowed
+      ? enrolledBranchId
+      : fallbackBranch;
+  const writeBranchId =
+    runtime === 'BranchLocal'
+      ? enrolledAllowed
+        ? enrolledBranchId
+        : all
+          ? ''
+          : fallbackBranch
+      : fallbackBranch;
   const canRead = canReadSales(scopes) && (all || Boolean(initialBranch));
-  return { ...auth, all, initialBranch, canRead };
+  return {
+    ...auth,
+    all,
+    enrolledBranchId,
+    initialBranch,
+    writeBranchId,
+    localNodeStatusLoading:
+      runtime === 'BranchLocal' && localNodeStatus.isPending,
+    canRead,
+  };
 }
 
 // A single assigned reader still needs the directory on a cold detail link.

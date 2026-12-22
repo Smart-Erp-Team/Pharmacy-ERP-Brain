@@ -2,7 +2,6 @@ import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
-import { useAuth } from '../../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import {
   DEFAULT_PAGE_SIZE,
@@ -10,7 +9,10 @@ import {
 } from '../../../../lib/api/pagination';
 import { hasPermission } from '../../../../lib/auth/permissions';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
-import { useHistoryBranchLabels } from '../../hooks/useSalesBranches';
+import {
+  useHistoryBranchLabels,
+  useSalesAccess,
+} from '../../hooks/useSalesBranches';
 import { useSalesReturnsQuery } from '../../hooks/useSalesReturns';
 import { useSalesReturnsHistoryFilters } from '../../hooks/useSalesReturnsHistoryFilters';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
@@ -32,7 +34,7 @@ export function SalesReturnsHistoryCard({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
-  const { runtime, scopes, canAccessBranch } = useAuth();
+  const { runtime, scopes, canAccessBranch, writeBranchId } = useSalesAccess();
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
@@ -60,10 +62,14 @@ export function SalesReturnsHistoryCard({
   const selected = settlingId
     ? items.find((item) => item.return_id === settlingId)
     : undefined;
+  const isSameWriteBranch = (branchId: string) =>
+    isBranchLocal &&
+    canAccessBranch(branchId) &&
+    Boolean(writeBranchId) &&
+    branchId === writeBranchId;
   const settleTarget =
     selected &&
-    isBranchLocal &&
-    canAccessBranch(selected.branch_id) &&
+    isSameWriteBranch(selected.branch_id) &&
     canShowSettleRefundAction(selected.status, selected.refund_status, scopes)
       ? buildSettleTargetFromDetail(selected, summaryQuery.data?.currency_code)
       : null;
@@ -127,7 +133,11 @@ export function SalesReturnsHistoryCard({
             hasActiveFilters={filters.hasActiveFilters}
             canSettleRefund={canSettleRefund}
             isBranchLocal={isBranchLocal}
-            onSettleRefund={(item) => setSettlingId(item.return_id)}
+            enrolledBranchId={writeBranchId}
+            onSettleRefund={(item) => {
+              if (!isSameWriteBranch(item.branch_id)) return;
+              setSettlingId(item.return_id);
+            }}
             buildReturnDetailPath={buildReturnDetailPath}
             buildInvoiceDetailPath={buildInvoiceDetailPath}
             onRetry={() => void returnsQuery.refetch()}

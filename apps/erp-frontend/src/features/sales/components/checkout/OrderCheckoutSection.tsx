@@ -44,8 +44,12 @@ export function OrderCheckoutSection({
   onOutOfStock,
   onRefetchOrder,
 }: OrderCheckoutSectionProps) {
+  const isDraftOrder = order.order_status === 'DRAFT';
+  const hasPositiveTotal = order.estimated_grand_total > 0;
   const canTriggerShortcut =
     isDraftEditable &&
+    isDraftOrder &&
+    hasPositiveTotal &&
     !hasUnsavedLineEdits &&
     !isCheckoutModalOpen &&
     !isCancelModalOpen;
@@ -80,8 +84,10 @@ export function OrderCheckoutSection({
     };
   }, [canTriggerShortcut, onOpenCheckoutModal]);
 
+  // Allow recovering an unconfirmed checkout reply on COMPLETED orders too
+  // (replaying the same Idempotency-Key returns the confirmed receipt safely).
   const pagePendingAttempt =
-    !isCheckoutModalOpen && canWrite
+    order.order_status !== 'CANCELLED' && !isCheckoutModalOpen && canWrite
       ? posSessionStorage.getPendingAttempt({
           branchId: order.branch_id,
           operation: CHECKOUT_OPERATION,
@@ -91,7 +97,7 @@ export function OrderCheckoutSection({
 
   return (
     <>
-      {!isCheckoutModalOpen && outOfStockBanner ? (
+      {isDraftOrder && !isCheckoutModalOpen && outOfStockBanner ? (
         <Alert variant="danger" title="Insufficient sellable stock">
           {outOfStockBanner} Adjust the highlighted line quantities below and
           save line changes before retrying checkout.

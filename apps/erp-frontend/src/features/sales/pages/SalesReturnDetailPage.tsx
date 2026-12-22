@@ -33,25 +33,41 @@ export function SalesReturnDetailPage({
   buildInvoiceDetailPath,
 }: SalesReturnDetailPageProps) {
   const { id } = useParams<{ id: string }>();
-  const { runtime, scopes, canAccessBranch, canRead } = useSalesAccess();
+  const { runtime, scopes, canAccessBranch, canRead, writeBranchId } =
+    useSalesAccess();
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const normalizedId = id?.trim() ?? '';
   const returnQuery = useSalesReturnQuery(normalizedId, { enabled: canRead });
   const data = returnQuery.data;
   const detail =
     canRead && data && canAccessBranch(data.branch_id) ? data : undefined;
+  const invoiceQuery = useSalesInvoiceQuery(detail?.invoice_id, {
+    enabled: Boolean(detail?.invoice_id),
+  });
+  const local = runtime === 'BranchLocal';
+  const isSameWriteBranch =
+    !local || (Boolean(writeBranchId) && detail?.branch_id === writeBranchId);
+  const hasRemainingRefundableBalance =
+    !invoiceQuery.data ||
+    Math.round(
+      (invoiceQuery.data.paid_amount - invoiceQuery.data.refunded_amount) * 100
+    ) /
+      100 >
+      0;
   const showSettleRefund =
     !!detail &&
     canShowSettleRefundAction(detail.status, detail.refund_status, scopes);
-  const local = runtime === 'BranchLocal';
-  const settleOpen = settlingId === normalizedId && local && showSettleRefund;
-  const invoiceQuery = useSalesInvoiceQuery(detail?.invoice_id, {
-    enabled: settleOpen && Boolean(detail?.invoice_id),
-  });
+  const canSettleHere =
+    local && isSameWriteBranch && hasRemainingRefundableBalance;
+  const settleOpen =
+    settlingId === normalizedId && canSettleHere && showSettleRefund;
   const settleProps = {
     showSettleRefund,
-    isBranchLocal: local,
-    onSettleRefund: () => setSettlingId(normalizedId),
+    isBranchLocal: canSettleHere,
+    onSettleRefund: () => {
+      if (!canSettleHere) return;
+      setSettlingId(normalizedId);
+    },
   };
 
   const documentClass = detail && !returnQuery.isError ? 'sales-document' : '';
@@ -121,14 +137,19 @@ export function SalesReturnDetailPage({
         <>
           <SalesReturnHeaderCard
             detail={detail}
+            currencyCode={invoiceQuery.data?.currency_code}
             buildInvoiceDetailPath={buildInvoiceDetailPath}
             {...settleProps}
           />
-          <SalesReturnLinesTable lines={detail.lines} />
+          <SalesReturnLinesTable
+            lines={detail.lines}
+            currencyCode={invoiceQuery.data?.currency_code}
+          />
           <SalesReturnStockMovementsCard movements={detail.stock_movements} />
           <SalesReturnRefundsCard
             refundStatus={detail.refund_status}
             refunds={detail.refunds}
+            currencyCode={invoiceQuery.data?.currency_code}
             {...settleProps}
           />
           {settleOpen && (

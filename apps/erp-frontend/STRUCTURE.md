@@ -86,7 +86,7 @@ src/
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx, StageStatusPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
 │   │   ├── api/                   `salesOrdersApi.ts`, `salesInvoicesApi.ts`, `salesReturnsApi.ts`
-│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`, `useSalesBranches.ts`, `useSalesBusinessDate.ts`
+│   │   ├── hooks/                 `salesKeys.ts`, `useSalesOrders.ts`, `useSalesInvoices.ts`, `useSalesReturns.ts`, `useSalesInvoicesFilters.ts`, `useSalesReturnsHistoryFilters.ts`, `useSalesReturnSubmission.ts`, `usePosStagingQueue.ts`, `usePosBarcodeLookup.ts`, `useCatalogPickerController.ts`, `useSalesBranches.ts`, `useSalesBusinessDate.ts`
 │   │   ├── schemas/               `salesOrderSchema.ts`, `salesOrderErrorMapper.ts`, `salesReturnSchema.ts`, `salesReturnErrorMapper.ts`, `settleRefundSchema.ts`, `checkoutSchema.ts`, `checkoutErrorMapper.ts`
 │   │   ├── components/
 │   │   │   ├── SalesPrintButton.tsx

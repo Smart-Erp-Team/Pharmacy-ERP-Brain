@@ -25,6 +25,8 @@ export function ReturnInvoicePickerRow({
   buildInvoiceDetailPath,
   onSelectInvoice,
 }: ReturnInvoicePickerRowProps) {
+  const isOutsideWindow = Date.parse(invoice.issued_at) < Date.parse(fromDate);
+  const selectDisabled = disabled || isOutsideWindow;
   return (
     <TableRow>
       <TableCell className="font-semibold">
@@ -61,7 +63,10 @@ export function ReturnInvoicePickerRow({
           <Button
             variant="secondary"
             size="xs"
-            disabled={disabled}
+            disabled={selectDisabled}
+            title={
+              isOutsideWindow ? 'Outside the 14-day return window' : undefined
+            }
             onClick={() => onSelectInvoice(invoice.invoice_id)}
           >
             Select invoice

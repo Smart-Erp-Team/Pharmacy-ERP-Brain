@@ -38,7 +38,19 @@ export function useSalesReturnsHistoryFilters() {
     branchesLoading,
     directoryReady,
   } = useSalesBranches();
-  const [branchFilter, setBranchFilter] = useState(all ? '' : initialBranch);
+  const [branchSelection, setBranchSelection] = useState<{
+    base: string;
+    value: string;
+  }>(() => ({
+    base: initialBranch,
+    value: initialBranch,
+  }));
+  const branchFilter =
+    branchSelection.base === initialBranch
+      ? branchSelection.value
+      : initialBranch;
+  const setBranchFilter = (value: string) =>
+    setBranchSelection({ base: initialBranch, value });
   const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
   const [refundStatusFilter, setRefundStatusFilter] =
     useState<ReturnRefundStatusFilter>(() =>
@@ -69,7 +81,7 @@ export function useSalesReturnsHistoryFilters() {
 
   const hasActiveFilters = Boolean(
     activeDatePreset !== 'ALL_TIME' ||
-    (showBranchFilter && scopedBranchId !== (all ? '' : initialBranch)) ||
+    (showBranchFilter && scopedBranchId !== initialBranch) ||
     invoiceIdFilter.trim() ||
     refundStatusFilter !== 'ALL' ||
     fromDate.trim() ||
@@ -97,7 +109,7 @@ export function useSalesReturnsHistoryFilters() {
   };
 
   const handleClearFilters = () => {
-    setBranchFilter(all ? '' : initialBranch);
+    setBranchFilter(initialBranch);
     setInvoiceIdFilter('');
     setRefundStatusFilter('ALL');
     setFromDate('');

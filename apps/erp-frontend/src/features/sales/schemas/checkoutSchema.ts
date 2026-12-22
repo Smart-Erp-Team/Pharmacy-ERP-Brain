@@ -21,7 +21,7 @@ export const CHECKOUT_OPERATION = 'sales-orders:complete' as const;
 export const CHECKOUT_NOTE_MAX_LENGTH = 500;
 
 export function quickCashAmounts(total: number, currency: string): number[] {
-  if (currency !== 'EGP' || !Number.isFinite(total) || total <= 0) return [];
+  if (!currency.trim() || !Number.isFinite(total) || total <= 0) return [];
   // The first suggestion is a tender total, independent of the fixed banknotes.
   const nextTen = (Math.floor(total / 10) + 1) * 10;
   return [...new Set([nextTen, 20, 50, 100, 200])]
@@ -92,10 +92,8 @@ export function calculateChangePreview(
  * server-computed `estimated_grand_total`.
  */
 export function createCashCheckoutSchema(grandTotal: number) {
-  const minimumDue =
-    Number.isFinite(grandTotal) && grandTotal > 0
-      ? Math.round(grandTotal * 100) / 100
-      : 0;
+  const isPositiveTotal = Number.isFinite(grandTotal) && grandTotal > 0;
+  const minimumDue = isPositiveTotal ? Math.round(grandTotal * 100) / 100 : 0;
 
   return z.object({
     paid_amount: z
@@ -103,6 +101,13 @@ export function createCashCheckoutSchema(grandTotal: number) {
       .trim()
       .min(1, 'Paid amount is required')
       .superRefine((raw, ctx) => {
+        if (!isPositiveTotal) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Order total must be greater than zero to check out',
+          });
+          return;
+        }
         if (!UNSIGNED_DECIMAL_PATTERN.test(raw)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,

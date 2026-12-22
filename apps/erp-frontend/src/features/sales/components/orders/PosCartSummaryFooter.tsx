@@ -4,6 +4,7 @@ import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 export interface PosCartSummaryFooterProps {
   lineCount: number;
   estimatedSubtotal: number | null;
+  currencyCode?: string;
   isSubmitting: boolean;
   canSubmit: boolean;
 }
@@ -11,6 +12,7 @@ export interface PosCartSummaryFooterProps {
 export function PosCartSummaryFooter({
   lineCount,
   estimatedSubtotal,
+  currencyCode,
   isSubmitting,
   canSubmit,
 }: PosCartSummaryFooterProps) {
@@ -21,7 +23,7 @@ export function PosCartSummaryFooter({
           Estimated Subtotal ({lineCount} lines)
         </span>
         <span className="text-title text-text tabular-nums">
-          {formatCurrencyAmount(estimatedSubtotal)}
+          {formatCurrencyAmount(estimatedSubtotal, currencyCode ?? 'EGP')}
         </span>
       </div>
       <Button

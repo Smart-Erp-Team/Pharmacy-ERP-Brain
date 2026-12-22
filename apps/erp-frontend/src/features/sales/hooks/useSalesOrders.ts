@@ -244,6 +244,21 @@ export function useReplaceSalesOrderLinesMutation(): UseMutationResult<
       ),
     onSuccess: async (order, variables) => {
       const normalizedOrderId = variables.orderId.trim();
+      const scopeBase = {
+        branchId: variables.branchId.trim() || order.branch_id,
+        entityId: normalizedOrderId,
+      };
+      posSessionStorage.clearPendingAttempt({
+        ...scopeBase,
+        operation: 'sales-orders:complete',
+      });
+      if (order.sales_order_id !== normalizedOrderId) {
+        posSessionStorage.clearPendingAttempt({
+          branchId: order.branch_id,
+          entityId: order.sales_order_id,
+          operation: 'sales-orders:complete',
+        });
+      }
       queryClient.setQueryData(
         salesKeys.orders.detail(normalizedOrderId),
         order
@@ -338,11 +353,32 @@ export function useCancelSalesOrderMutation(): UseMutationResult<
       ),
     onSuccess: async (order, variables) => {
       const normalizedOrderId = variables.orderId.trim();
+      const branchId = variables.branchId.trim() || order.branch_id;
+      posSessionStorage.clearPendingAttempt({
+        branchId,
+        entityId: normalizedOrderId,
+        operation: 'sales-orders:complete',
+      });
+      posSessionStorage.clearPendingAttempt({
+        branchId,
+        entityId: normalizedOrderId,
+        operation: 'sales-orders:replace-lines',
+      });
       queryClient.setQueryData(
         salesKeys.orders.detail(normalizedOrderId),
         order
       );
       if (order.sales_order_id !== normalizedOrderId) {
+        posSessionStorage.clearPendingAttempt({
+          branchId: order.branch_id,
+          entityId: order.sales_order_id,
+          operation: 'sales-orders:complete',
+        });
+        posSessionStorage.clearPendingAttempt({
+          branchId: order.branch_id,
+          entityId: order.sales_order_id,
+          operation: 'sales-orders:replace-lines',
+        });
         queryClient.setQueryData(
           salesKeys.orders.detail(order.sales_order_id),
           order

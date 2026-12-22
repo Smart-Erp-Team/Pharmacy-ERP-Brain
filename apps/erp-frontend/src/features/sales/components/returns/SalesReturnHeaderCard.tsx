@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { SalesPrintButton } from '../SalesPrintButton';
 import {
   useHistoryBranchLabels,
@@ -21,6 +22,7 @@ import {
 
 export interface SalesReturnHeaderCardProps {
   detail: NormalizedSalesReturnDetail;
+  currencyCode?: string;
   buildInvoiceDetailPath: (id: string) => string;
   showSettleRefund?: boolean;
   isBranchLocal?: boolean;
@@ -29,22 +31,27 @@ export interface SalesReturnHeaderCardProps {
 
 export function SalesReturnHeaderCard({
   detail,
+  currencyCode,
   buildInvoiceDetailPath,
   showSettleRefund = false,
   isBranchLocal = false,
   onSettleRefund,
 }: SalesReturnHeaderCardProps) {
   const { branches, directoryReady } = useSalesBranches();
-  const labels = useHistoryBranchLabels(
-    buildBranchLabelsMap(branches),
-    directoryReady,
-    [detail]
+  const activeLabels = useMemo(
+    () => buildBranchLabelsMap(branches),
+    [branches]
   );
+  const labels = useHistoryBranchLabels(activeLabels, directoryReady, [detail]);
   const invoiceLabel = formatReturnInvoiceLabel(detail);
+  const receiverDisplay =
+    detail.received_by_employee_name?.trim() ||
+    `Employee ${detail.received_by_employee_id.slice(0, 8)}`;
   const approverDisplay =
-    detail.approved_by_employee_name ??
-    detail.approved_by_employee_id ??
-    'Not specified';
+    detail.approved_by_employee_name?.trim() ||
+    (detail.approved_by_employee_id
+      ? `Employee ${detail.approved_by_employee_id.slice(0, 8)}`
+      : 'Not specified');
 
   return (
     <Card>
@@ -116,16 +123,14 @@ export function SalesReturnHeaderCard({
             Total Refund Amount
           </dt>
           <dd className="text-body text-text font-semibold tabular-nums">
-            {formatCurrencyAmount(detail.refund_amount)}
+            {formatCurrencyAmount(detail.refund_amount, currencyCode ?? 'EGP')}
           </dd>
         </div>
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">
             Received By
           </dt>
-          <dd className="text-body text-text">
-            {detail.received_by_employee_name ?? detail.received_by_employee_id}
-          </dd>
+          <dd className="text-body text-text">{receiverDisplay}</dd>
         </div>
         <div className="flex flex-col gap-1">
           <dt className="text-caption text-text-muted font-semibold uppercase">

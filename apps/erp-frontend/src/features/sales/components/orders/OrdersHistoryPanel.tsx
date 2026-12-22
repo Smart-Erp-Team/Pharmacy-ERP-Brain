@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SelectOption } from '../../../../components/ui/Select';
@@ -21,6 +21,7 @@ export interface OrdersHistoryPanelProps {
   branchOptions: readonly SelectOption[];
   branchNameById: ReadonlyMap<string, string>;
   buildOrderDetailPath: (id: string) => string;
+  onVisibleRowsChange?: (rows: readonly { branch_id: string }[]) => void;
   onStartNewDraft?: () => void;
 }
 
@@ -30,6 +31,7 @@ export function OrdersHistoryPanel({
   branchOptions,
   branchNameById,
   buildOrderDetailPath,
+  onVisibleRowsChange,
   onStartNewDraft,
 }: OrdersHistoryPanelProps) {
   const [searchParams] = useSearchParams();
@@ -52,7 +54,13 @@ export function OrdersHistoryPanel({
   const showSkeleton = useDelayedLoading(ordersQuery.isPending);
   const isUpdating = useDelayedLoading(ordersQuery.isPlaceholderData);
 
-  const items = ordersQuery.data?.items ?? [];
+  const queryItems = ordersQuery.data?.items;
+  const items = queryItems ?? [];
+  useEffect(() => {
+    if (queryItems) {
+      onVisibleRowsChange?.(queryItems);
+    }
+  }, [queryItems, onVisibleRowsChange]);
   const totalCount = ordersQuery.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(ordersQuery.data);
   const hasActiveFilters =

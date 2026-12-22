@@ -35,7 +35,7 @@ export function useSalesBusinessDate(branchId: string, enabled = true) {
     : today;
 }
 
-export function useReturnWindowStart(branchId: string): string {
-  const day = useSalesBusinessDate(branchId);
+export function useReturnWindowStart(branchId: string, enabled = true): string {
+  const day = useSalesBusinessDate(branchId, enabled);
   return useMemo(() => businessDayStart(day, -RETURN_WINDOW_DAYS), [day]);
 }

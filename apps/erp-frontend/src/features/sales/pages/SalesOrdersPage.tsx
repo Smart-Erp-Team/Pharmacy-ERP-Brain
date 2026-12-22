@@ -5,7 +5,10 @@ import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Tabs } from '../../../components/ui/Tabs';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
-import { useSalesBranches } from '../hooks/useSalesBranches';
+import {
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../hooks/useSalesBranches';
 import { OrdersHistoryPanel } from '../components/orders/OrdersHistoryPanel';
 import { PosCartPanel } from '../components/orders/PosCartPanel';
 import { buildBranchLookup } from '../schemas/salesOrderSchema';
@@ -23,18 +26,29 @@ export function SalesOrdersPage({
   buildOrderDetailPath,
 }: SalesOrdersPageProps) {
   const [selectedTab, setSelectedTab] = useState<string>(HISTORY_TAB);
+  const [historyBranchIds, setHistoryBranchIds] = useState<
+    readonly { branch_id: string }[]
+  >([]);
 
   const {
-    access: { currentUser, runtime, scopes, canRead },
+    access: { currentUser, runtime, scopes, canRead, writeBranchId },
     branches,
+    directoryReady,
     showBranchFilter,
     initialBranch: historyInitialBranchId,
     all,
   } = useSalesBranches();
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const branchLookup = useMemo(() => buildBranchLookup(branches), [branches]);
-  const posBranchId =
-    historyInitialBranchId || branchLookup.active[0]?.branch_id || '';
+  const branchNameById = useHistoryBranchLabels(
+    branchLookup.nameById,
+    directoryReady,
+    historyBranchIds
+  );
+  const posBranchId = writeBranchId;
+  const isPosBranchActive =
+    !directoryReady ||
+    branchLookup.active.some((branch) => branch.branch_id === posBranchId);
   const posBranchLabel = posBranchId
     ? (branchLookup.nameById.get(posBranchId) ??
       `Branch ${posBranchId.slice(0, 8)}`)
@@ -96,6 +110,7 @@ export function SalesOrdersPage({
           userId={currentUser.user_id}
           branchId={posBranchId}
           branchLabel={posBranchLabel}
+          isBranchActive={isPosBranchActive}
           buildOrderDetailPath={buildOrderDetailPath}
         />
       ) : (
@@ -110,8 +125,9 @@ export function SalesOrdersPage({
           branchOptions={branchLookup.filterOptions.filter(
             (option) => all || option.value
           )}
-          branchNameById={branchLookup.nameById}
+          branchNameById={branchNameById}
           buildOrderDetailPath={buildOrderDetailPath}
+          onVisibleRowsChange={setHistoryBranchIds}
           onStartNewDraft={
             canWrite ? () => setSelectedTab(NEW_DRAFT_TAB) : undefined
           }

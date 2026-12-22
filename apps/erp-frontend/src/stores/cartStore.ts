@@ -70,6 +70,16 @@ function isValidPositiveQuantity(quantity: number): boolean {
   );
 }
 
+function roundQuantity4(value: number): number {
+  const rounded = Math.round((value + Number.EPSILON) * 1e4) / 1e4;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+function roundMoney2(value: number): number {
+  const rounded = Math.round((value + Number.EPSILON) * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 function isValidUnitPrice(unitPrice: number | null): boolean {
   return (
     unitPrice === null ||
@@ -87,19 +97,66 @@ function isSameCartLine(
   return item.productId === productId && item.productUomId === productUomId;
 }
 
+const PERSIST_DEBOUNCE_MS = 150;
+let pendingPersistTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPersistPayload: {
+  userId: Uuid;
+  branchId: Uuid;
+  items: readonly CartItem[];
+} | null = null;
+
+function cancelPendingPersist(): void {
+  if (pendingPersistTimer !== null) {
+    clearTimeout(pendingPersistTimer);
+    pendingPersistTimer = null;
+  }
+  pendingPersistPayload = null;
+}
+
+export function flushCartPersistence(): void {
+  if (pendingPersistTimer !== null) {
+    clearTimeout(pendingPersistTimer);
+    pendingPersistTimer = null;
+  }
+  if (pendingPersistPayload) {
+    const { userId, branchId, items } = pendingPersistPayload;
+    pendingPersistPayload = null;
+    posSessionStorage.writeCartSnapshot(userId, branchId, items);
+  }
+}
+
 function persistIfScoped(
   userId: Uuid | null,
   branchId: Uuid | null,
   items: readonly CartItem[]
 ): void {
+  cancelPendingPersist();
   if (userId && branchId) {
     posSessionStorage.writeCartSnapshot(userId, branchId, items);
   }
 }
 
+function persistDebouncedIfScoped(
+  userId: Uuid | null,
+  branchId: Uuid | null,
+  items: readonly CartItem[]
+): void {
+  if (!userId || !branchId) {
+    return;
+  }
+  pendingPersistPayload = { userId, branchId, items };
+  if (pendingPersistTimer !== null) {
+    clearTimeout(pendingPersistTimer);
+  }
+  pendingPersistTimer = setTimeout(() => {
+    flushCartPersistence();
+  }, PERSIST_DEBOUNCE_MS);
+}
+
 /**
  * Pure helper to compute UI-only preview counts and estimated subtotal from
  * cart items. Never stored in Zustand state and never submitted to the backend.
+ * Uses per-line cent rounding to stay aligned with `PosCartLineRow`.
  */
 export function calculateCartPreview(items: readonly CartItem[]): CartPreview {
   let totalQuantity = 0;
@@ -107,20 +164,18 @@ export function calculateCartPreview(items: readonly CartItem[]): CartPreview {
   let hasUnavailablePrices = false;
 
   for (const item of items) {
-    totalQuantity += item.quantity;
+    totalQuantity = roundQuantity4(totalQuantity + item.quantity);
     if (item.unitPrice === null) {
       hasUnavailablePrices = true;
     } else {
-      subtotal += item.quantity * item.unitPrice;
+      subtotal += roundMoney2(item.quantity * item.unitPrice);
     }
   }
-
-  const roundedSubtotal = Math.round((subtotal + Number.EPSILON) * 100) / 100;
 
   return {
     lineCount: items.length,
     totalQuantity,
-    estimatedSubtotal: hasUnavailablePrices ? null : roundedSubtotal,
+    estimatedSubtotal: hasUnavailablePrices ? null : roundMoney2(subtotal),
     hasUnavailablePrices,
   };
 }
@@ -138,6 +193,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
     if (current.userId === userId && current.branchId === branchId) {
       return;
     }
+    flushCartPersistence();
 
     if (userId && branchId) {
       const snapshot = posSessionStorage.readCartSnapshot(userId, branchId);
@@ -181,7 +237,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
                   uomName: item.uomName,
                   sku: item.sku,
                   unitPrice: item.unitPrice,
-                  quantity: candidate.quantity + item.quantity,
+                  quantity: roundQuantity4(candidate.quantity + item.quantity),
                 }
               : candidate
           )
@@ -227,7 +283,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
     );
 
     set({ items: nextItems });
-    persistIfScoped(userId, branchId, nextItems);
+    persistDebouncedIfScoped(userId, branchId, nextItems);
     return true;
   },
 
@@ -246,6 +302,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
   },
 
   hydrateFromSession: (rawUserId: Uuid, rawBranchId: Uuid): boolean => {
+    flushCartPersistence();
     const userId = normalizeScopeId(rawUserId);
     const branchId = normalizeScopeId(rawBranchId);
     if (!userId || !branchId) {
@@ -272,6 +329,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
   },
 
   clearSubmittedCart: (userId, branchId, submitted) => {
+    flushCartPersistence();
     const current = get();
     const active = current.userId === userId && current.branchId === branchId;
     const items = active
@@ -294,6 +352,7 @@ export const useCartStore = create<CartState>()((set, get) => ({
   },
 
   clearCart: () => {
+    cancelPendingPersist();
     const { userId, branchId } = get();
     if (userId && branchId) {
       posSessionStorage.clearCartSnapshot(userId, branchId);

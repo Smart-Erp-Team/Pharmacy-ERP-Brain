@@ -21,7 +21,7 @@ import type {
   SalesReturnStatus,
 } from '../../../../types/api';
 import {
-  parsePositiveIntegerQuantity,
+  parsePositiveBaseQuantity,
   roundQuantity,
 } from '../../schemas/salesReturnSchema';
 
@@ -322,7 +322,7 @@ export function formatReturnLinePreviewCaption(params: {
     return parts.join(' · ');
   }
 
-  const parsedQty = parsePositiveIntegerQuantity(enteredQtyText);
+  const parsedQty = parsePositiveBaseQuantity(enteredQtyText);
   const activeUom = allowedUoms.find(
     (uom) => uom.product_uom_id === selectedUomId
   );

@@ -26,7 +26,7 @@ export function SalesReturnsPage({
   const {
     runtime,
     scopes,
-    initialBranch: effectiveBranchId,
+    writeBranchId: effectiveBranchId,
     canRead,
   } = useSalesAccess();
   const navigate = useNavigate();

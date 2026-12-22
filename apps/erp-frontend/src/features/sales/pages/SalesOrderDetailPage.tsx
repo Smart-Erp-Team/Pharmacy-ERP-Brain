@@ -1,10 +1,13 @@
+import { useMemo } from 'react';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
-import { useSalesAccess } from '../hooks/useSalesBranches';
+import {
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
-import { useAllBranchesQuery } from '../../branches';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
 import { OrderStatusBadge } from '../components/orders/OrderStatusBadge';
@@ -23,26 +26,34 @@ export function SalesOrderDetailPage({
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
   const {
-    currentUser,
-    runtime,
-    scopes,
-    canRead,
-    canAccessBranch,
-    initialBranch,
-  } = useSalesAccess();
+    branches,
+    directoryReady,
+    access: {
+      currentUser,
+      runtime,
+      scopes,
+      canRead,
+      canAccessBranch,
+      writeBranchId,
+    },
+  } = useSalesBranches();
 
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const orderQuery = useSalesOrderQuery(id, { enabled: canRead });
-  const branchesQuery = useAllBranchesQuery(
-    { include_inactive: false },
-    { enabled: canRead }
+  const branchLookup = useMemo(() => buildBranchLookup(branches), [branches]);
+  const branchNameById = useHistoryBranchLabels(
+    branchLookup.nameById,
+    directoryReady,
+    orderQuery.data ? [orderQuery.data] : undefined
   );
 
-  if (
-    !canRead ||
-    (orderQuery.data && !canAccessBranch(orderQuery.data.branch_id))
-  ) {
+  if (!canRead) {
     return <OrderDetailStateView mode="denied" ordersPath={ordersPath} />;
+  }
+  if (orderQuery.data && !canAccessBranch(orderQuery.data.branch_id)) {
+    return (
+      <OrderDetailStateView mode="denied-branch" ordersPath={ordersPath} />
+    );
   }
   if (!id) {
     return <OrderDetailStateView mode="missing-id" ordersPath={ordersPath} />;
@@ -62,8 +73,11 @@ export function SalesOrderDetailPage({
   }
 
   const order = orderQuery.data;
+  const isOrderBranchActive =
+    !directoryReady ||
+    branchLookup.active.some((branch) => branch.branch_id === order.branch_id);
   const branchLabel =
-    buildBranchLookup(branchesQuery.data ?? []).nameById.get(order.branch_id) ??
+    branchNameById.get(order.branch_id) ??
     `Branch ${order.branch_id.slice(0, 8)}`;
 
   return (
@@ -89,14 +103,20 @@ export function SalesOrderDetailPage({
         key={[
           currentUser?.user_id,
           runtime,
-          initialBranch,
+          writeBranchId,
           canWrite,
           order.sales_order_id,
         ].join(':')}
         order={order}
         branchLabel={branchLabel}
         runtime={runtime}
-        canWrite={canWrite && order.branch_id === initialBranch}
+        isBranchActive={isOrderBranchActive}
+        canWrite={
+          canWrite &&
+          Boolean(writeBranchId) &&
+          order.branch_id === writeBranchId &&
+          isOrderBranchActive
+        }
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onRefetchOrder={() => void orderQuery.refetch()}
       />

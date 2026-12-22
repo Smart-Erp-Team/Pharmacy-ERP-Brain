@@ -6,6 +6,7 @@ export interface CatalogPickerCardProps {
   title: string;
   currencyCode?: string;
   description: string;
+  scannerEnabled?: boolean;
   onAddLine: (line: PickedCatalogLineInput) => void;
 }
 
@@ -13,6 +14,7 @@ export function CatalogPickerCard({
   title,
   currencyCode,
   description,
+  scannerEnabled = true,
   onAddLine,
 }: CatalogPickerCardProps) {
   return (
@@ -21,6 +23,7 @@ export function CatalogPickerCard({
       <div className="p-4">
         <CatalogProductPicker
           currencyCode={currencyCode}
+          scannerEnabled={scannerEnabled}
           onAddLine={onAddLine}
         />
       </div>

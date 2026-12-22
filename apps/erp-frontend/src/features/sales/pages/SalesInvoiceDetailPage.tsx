@@ -34,7 +34,7 @@ export function SalesInvoiceDetailPage({
   const {
     branches,
     directoryReady,
-    access: { runtime, scopes, canAccessBranch, initialBranch, canRead },
+    access: { runtime, scopes, canAccessBranch, writeBranchId, canRead },
   } = useSalesBranches();
   const canCreateReturn = canCreateSalesReturn(runtime, scopes);
 
@@ -88,7 +88,9 @@ export function SalesInvoiceDetailPage({
   const branchLabel = resolveBranchLabel(invoice.branch_id, branchNameById);
   const orderDetailPath = buildOrderDetailPath(invoice.sales_order_id);
   const createReturnPath =
-    canCreateReturn && invoice.branch_id === initialBranch
+    canCreateReturn &&
+    Boolean(writeBranchId) &&
+    invoice.branch_id === writeBranchId
       ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`
       : null;
 
@@ -119,6 +121,7 @@ export function SalesInvoiceDetailPage({
       />
 
       <SalesInvoiceRefundsCard
+        invoiceId={invoice.invoice_id}
         refunds={invoice.refunds}
         currencyCode={invoice.currency_code}
         paidAmount={invoice.paid_amount}

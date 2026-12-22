@@ -27,7 +27,12 @@ export function SalesInvoiceDetailHeader({
   orderDetailPath,
   createReturnPath,
 }: SalesInvoiceDetailHeaderProps) {
-  const fromDate = useReturnWindowStart(invoice.branch_id);
+  const fromDate = useReturnWindowStart(
+    invoice.branch_id,
+    Boolean(createReturnPath)
+  );
+  const isOutsideWindow = Date.parse(invoice.issued_at) < Date.parse(fromDate);
+  const canReturn = Boolean(createReturnPath) && !isOutsideWindow;
   return (
     <PageHeading
       eyebrow="Sales & POS"
@@ -63,7 +68,7 @@ export function SalesInvoiceDetailHeader({
           >
             View source order
           </Link>
-          {createReturnPath ? (
+          {canReturn && createReturnPath ? (
             <Link
               to={createReturnPath}
               className={buttonVariants({ variant: 'primary' })}

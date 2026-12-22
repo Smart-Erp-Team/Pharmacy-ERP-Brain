@@ -30,6 +30,7 @@ import { PosCartLinesTable } from './PosCartLinesTable';
 export interface OrderLinesEditorProps {
   order: SalesOrder;
   externalLineErrors?: ReadonlyMap<number, string>;
+  scannerEnabled?: boolean;
   onClearExternalLineErrors?: () => void;
   onDirtyChange?: (isDirty: boolean) => void;
   onRepricingDetected: (repricing: RepricingSummary | null) => void;
@@ -38,6 +39,7 @@ export interface OrderLinesEditorProps {
 export function OrderLinesEditor({
   order,
   externalLineErrors,
+  scannerEnabled = true,
   onClearExternalLineErrors,
   onDirtyChange,
   onRepricingDetected,
@@ -59,6 +61,11 @@ export function OrderLinesEditor({
   useEffect(() => {
     onDirtyChange?.(isDirty);
   }, [isDirty, onDirtyChange]);
+  useEffect(() => {
+    if (!isDirty) {
+      reset({ lines: orderLinesToFormValues(order.lines) });
+    }
+  }, [isDirty, order.lines, reset]);
   const handleAddLine = (picked: PickedCatalogLineInput) => {
     setSubmitError(null);
     onClearExternalLineErrors?.();
@@ -92,6 +99,7 @@ export function OrderLinesEditor({
       <CatalogPickerCard
         title="Add Product to Draft"
         currencyCode={order.currency_code}
+        scannerEnabled={scannerEnabled && !pending}
         description="Search active catalog items and select a sellable unit to append to this draft."
         onAddLine={handleAddLine}
       />

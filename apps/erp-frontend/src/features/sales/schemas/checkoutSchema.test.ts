@@ -317,7 +317,8 @@ it('generates up to four unique higher EGP tender amounts, never a default 500 n
   expect(quickCashAmounts(100, 'EGP')).toEqual([110, 200]);
   expect(quickCashAmounts(200, 'EGP')).toEqual([210]);
   expect(quickCashAmounts(336, 'EGP')).toEqual([340]);
-  expect(quickCashAmounts(20, 'SAR')).toEqual([]);
+  expect(quickCashAmounts(20, 'SAR')).toEqual([30, 50, 100, 200]);
+  expect(quickCashAmounts(20, '   ')).toEqual([]);
   for (const value of [0, -1, NaN, Infinity])
     expect(quickCashAmounts(value, 'EGP')).toEqual([]);
 });
