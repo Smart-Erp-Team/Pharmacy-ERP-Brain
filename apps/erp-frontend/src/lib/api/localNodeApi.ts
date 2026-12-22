@@ -8,9 +8,17 @@
 import type {
   ActivateLocalNodeRequest,
   ActivateLocalNodeResult,
+  DiscardSyncOperationRequest,
+  ListSyncConflictsQueryParams,
+  ListSyncReconciliationsQueryParams,
   LocalNodeResetResult,
   LocalNodeStatus,
   LocalNodeSyncNowResult,
+  NormalizedSyncConflictItem,
+  NormalizedSyncConflictReconciliation,
+  NormalizedSyncDiscardOperationResponse,
+  PagedResult,
+  ResolveSyncReconciliationRequest,
   RetrySyncOperationRequest,
   SyncOperationResultDto,
 } from '../../types/api';
@@ -24,8 +32,12 @@ import {
   normalizeLocalNodeResetResponse,
   normalizeLocalNodeStatus,
   normalizeLocalNodeSyncNowResponse,
+  normalizeSyncConflictItem,
+  normalizeSyncConflictReconciliation,
+  normalizeSyncDiscardOperationResponse,
   normalizeSyncOperationResult,
 } from './localNodeNormalizers';
+import { buildPaginationQueryParams, parsePagedResult } from './pagination';
 
 const LOCAL_NODE_STATUS_ENDPOINT = '/local-node/status';
 const LOCAL_NODE_ACTIVATE_ENDPOINT = '/local-node/activate';
@@ -124,6 +136,104 @@ export async function retrySyncOperation(
   );
   return normalizeContractResponse(
     normalizeSyncOperationResult,
+    response.data,
+    endpoint,
+    response.status
+  );
+}
+
+const SYNC_CONFLICTS_ENDPOINT = '/sync/conflicts';
+const SYNC_RECONCILIATIONS_ENDPOINT = '/sync/reconciliations';
+
+/**
+ * Cloud-only paged listing of conflicted, discarded, or failed `SYNC_INBOX` operations.
+ */
+export async function listSyncConflicts(
+  params?: ListSyncConflictsQueryParams
+): Promise<PagedResult<NormalizedSyncConflictItem>> {
+  const query: ListSyncConflictsQueryParams = {
+    ...buildPaginationQueryParams(params),
+    ...(params?.branch_id?.trim()
+      ? { branch_id: params.branch_id.trim() }
+      : {}),
+    ...(params?.status ? { status: params.status } : {}),
+  };
+  const response = await apiClient.get<unknown>(SYNC_CONFLICTS_ENDPOINT, {
+    params: query,
+  });
+  return parsePagedResult(
+    response.data,
+    SYNC_CONFLICTS_ENDPOINT,
+    (item) => normalizeSyncConflictItem(item, SYNC_CONFLICTS_ENDPOINT),
+    response.status
+  );
+}
+
+/**
+ * Cloud-only quarantine/discard of a head-of-line conflicted `SYNC_INBOX` entry.
+ */
+export async function discardSyncOperation(
+  operationId: string,
+  payload: DiscardSyncOperationRequest,
+  options?: MutationRequestOptions
+): Promise<NormalizedSyncDiscardOperationResponse> {
+  const normalizedId = operationId.trim();
+  const endpoint = `/sync/operations/${encodeURIComponent(normalizedId)}/discard`;
+  const response = await apiClient.post<unknown>(
+    endpoint,
+    payload,
+    buildMutationConfig(options)
+  );
+  return normalizeContractResponse(
+    normalizeSyncDiscardOperationResponse,
+    response.data,
+    endpoint,
+    response.status
+  );
+}
+
+/**
+ * Cloud-only paged listing of post-discard sync conflict reconciliation items.
+ */
+export async function listSyncReconciliations(
+  params?: ListSyncReconciliationsQueryParams
+): Promise<PagedResult<NormalizedSyncConflictReconciliation>> {
+  const query: ListSyncReconciliationsQueryParams = {
+    ...buildPaginationQueryParams(params),
+    ...(params?.branch_id?.trim()
+      ? { branch_id: params.branch_id.trim() }
+      : {}),
+    ...(params?.status ? { status: params.status } : {}),
+  };
+  const response = await apiClient.get<unknown>(SYNC_RECONCILIATIONS_ENDPOINT, {
+    params: query,
+  });
+  return parsePagedResult(
+    response.data,
+    SYNC_RECONCILIATIONS_ENDPOINT,
+    (item) =>
+      normalizeSyncConflictReconciliation(item, SYNC_RECONCILIATIONS_ENDPOINT),
+    response.status
+  );
+}
+
+/**
+ * Cloud-only sign-off resolving a `PENDING_REVIEW` sync reconciliation record.
+ */
+export async function resolveSyncReconciliation(
+  reconciliationId: string,
+  payload: ResolveSyncReconciliationRequest,
+  options?: MutationRequestOptions
+): Promise<NormalizedSyncConflictReconciliation> {
+  const normalizedId = reconciliationId.trim();
+  const endpoint = `/sync/reconciliations/${encodeURIComponent(normalizedId)}/resolve`;
+  const response = await apiClient.post<unknown>(
+    endpoint,
+    payload,
+    buildMutationConfig(options)
+  );
+  return normalizeContractResponse(
+    normalizeSyncConflictReconciliation,
     response.data,
     endpoint,
     response.status

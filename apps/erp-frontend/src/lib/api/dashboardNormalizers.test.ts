@@ -39,6 +39,7 @@ const VALID_CLOUD_OVERVIEW: NormalizedDashboardOverview = {
   near_expiry_batches_count: 6,
   expired_batches_count: 2,
   pending_sync_outbox_count: 0,
+  pending_sync_reconciliations_count: 0,
 };
 
 const VALID_BRANCH_LOCAL_OVERVIEW: NormalizedDashboardOverview = {
@@ -59,6 +60,7 @@ const INTEGER_COUNT_FIELDS = [
   'near_expiry_batches_count',
   'expired_batches_count',
   'pending_sync_outbox_count',
+  'pending_sync_reconciliations_count',
 ] as const;
 
 const MONETARY_NUMBER_FIELDS = [

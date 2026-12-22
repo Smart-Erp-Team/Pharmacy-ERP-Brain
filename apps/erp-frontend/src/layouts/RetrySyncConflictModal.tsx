@@ -1,33 +1,17 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { RefreshCw } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import { Alert } from '../components/ui/Alert';
+import { useMemo, useState } from 'react';
 import { Button } from '../components/ui/Button';
-import { Input } from '../components/ui/Input';
 import { Modal } from '../components/ui/Modal';
-import { Textarea } from '../components/ui/Textarea';
-import {
-  errorFeedback,
-  formatApiErrorMessage,
-  type ErrorFeedback,
-} from '../lib/api/errorFormatting';
-import { createIdempotencyKey } from '../lib/api/idempotency';
-import { useRetrySyncOperationMutation } from '../lib/api/useLocalNode';
-import type { SyncOperationResultDto } from '../types/api';
-import { RetrySyncOutcomeAlert } from './RetrySyncOutcomeAlert';
+import type { SelectOption } from '../components/ui/Select';
+import { Tabs } from '../components/ui/Tabs';
+import { useAllBranchesQuery } from '../features/branches';
+import { useAuth } from '../hooks/useAuth';
+import { formatBranchLabel } from '../lib/formatCurrencyAmount';
+import { SyncConflictsTab } from './SyncConflictsTab';
+import { SyncReconciliationsTab } from './SyncReconciliationsTab';
 
-const retrySyncSchema = z.object({
-  operation_id: z.string().trim().pipe(z.guid('Enter a valid operation UUID.')),
-  reason: z
-    .string()
-    .trim()
-    .min(3, 'Reason must be at least 3 characters.')
-    .max(500, 'Reason must be at most 500 characters.'),
-});
-
-type RetrySyncFormValues = z.infer<typeof retrySyncSchema>;
+const SYNC_ADMIN_TABS = ['Conflicted Operations', 'Reconciliations'] as const;
+type SyncAdminTab = (typeof SYNC_ADMIN_TABS)[number];
 
 export interface RetrySyncConflictModalProps {
   open: boolean;
@@ -38,121 +22,72 @@ export function RetrySyncConflictModal({
   open,
   onClose,
 }: RetrySyncConflictModalProps) {
-  const retryMutation = useRetrySyncOperationMutation();
-  const [error, setError] = useState<ErrorFeedback | null>(null);
-  const [result, setResult] = useState<SyncOperationResultDto | null>(null);
-  const attemptRef = useRef<{ signature: string; key: string } | null>(null);
-  const {
-    register,
-    handleSubmit,
-    reset,
-    formState: { errors },
-  } = useForm<RetrySyncFormValues>({
-    resolver: zodResolver(retrySyncSchema),
-    mode: 'onTouched',
-    defaultValues: { operation_id: '', reason: '' },
-  });
+  const { currentUser } = useAuth();
+  const [activeTab, setActiveTab] = useState<SyncAdminTab>(
+    'Conflicted Operations'
+  );
+  const branchesQuery = useAllBranchesQuery(
+    { include_inactive: true },
+    { enabled: open }
+  );
 
-  const busy = retryMutation.isPending;
-
-  const handleClose = () => {
-    if (busy) return;
-    setError(null);
-    setResult(null);
-    attemptRef.current = null;
-    reset();
-    onClose();
-  };
-
-  const onSubmit = async (values: RetrySyncFormValues) => {
-    if (busy) return;
-    const signature = JSON.stringify([values.operation_id, values.reason]);
-    if (attemptRef.current?.signature !== signature) {
-      attemptRef.current = { signature, key: createIdempotencyKey() };
-    }
-    setError(null);
-    setResult(null);
-    try {
-      const response = await retryMutation.mutateAsync({
-        operationId: values.operation_id,
-        payload: { reason: values.reason },
-        idempotencyKey: attemptRef.current.key,
-      });
-      attemptRef.current = null;
-      setResult(response);
-    } catch (err: unknown) {
-      setError(
-        errorFeedback(
-          err,
-          formatApiErrorMessage(err, 'Unable to retry the sync operation.')
-        )
-      );
-    }
-  };
+  const branchOptions = useMemo<readonly SelectOption[]>(() => {
+    const branches = branchesQuery.data ?? [];
+    const allowed =
+      currentUser?.branch_scope === 'ASSIGNED'
+        ? branches.filter((branch) =>
+            currentUser.branch_ids.includes(branch.branch_id)
+          )
+        : branches;
+    return [
+      { value: '', label: 'All branches' },
+      ...allowed.map((branch) => ({
+        value: branch.branch_id,
+        label: formatBranchLabel({
+          branch_code: branch.branch_code,
+          name: branch.name,
+          branch_id: branch.branch_id,
+        }),
+      })),
+    ];
+  }, [branchesQuery.data, currentUser]);
 
   return (
     <Modal
       open={open}
-      size="md"
-      closeDisabled={busy}
-      onClose={handleClose}
+      size="xl"
+      onClose={onClose}
       eyebrow="Cloud Sync Admin"
-      title="Retry Sync Conflict"
+      title="Sync Conflicts & Reconciliations"
       icon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
       footer={
-        <>
-          <Button variant="secondary" disabled={busy} onClick={handleClose}>
-            Close
-          </Button>
-          <Button
-            type="submit"
-            form="retry-sync-conflict-form"
-            isLoading={busy}
-            disabled={busy}
-          >
-            Retry Operation
-          </Button>
-        </>
+        <Button variant="secondary" onClick={onClose}>
+          Close
+        </Button>
       }
     >
-      <form
-        id="retry-sync-conflict-form"
-        className="flex flex-col gap-4"
-        onSubmit={(event) => void handleSubmit(onSubmit)(event)}
-        noValidate
-      >
-        <p className="text-body-sm text-text-secondary">
-          Reprocesses the immutable stored payload for a head-of-line conflicted
-          sync inbox entry at <code>last_applied_sequence + 1</code>.
-        </p>
-        {error ? (
-          <Alert
-            variant="danger"
-            title="Retry failed"
-            supportRef={error.supportRef}
-          >
-            {error.message}
-          </Alert>
-        ) : null}
-        {result ? <RetrySyncOutcomeAlert result={result} /> : null}
-        <Input
-          label="Operation ID (UUID)"
-          placeholder="00000000-0000-0000-0000-000000000000"
-          autoComplete="off"
-          disabled={busy}
-          error={errors.operation_id?.message}
-          {...register('operation_id')}
+      <div className="flex flex-col gap-4">
+        <Tabs
+          labels={SYNC_ADMIN_TABS}
+          activeLabel={activeTab}
+          onChange={(label) => {
+            if (
+              label === 'Conflicted Operations' ||
+              label === 'Reconciliations'
+            ) {
+              setActiveTab(label);
+            }
+          }}
         />
-        <Textarea
-          label="Retry reason"
-          placeholder="Explain why this conflicted operation should be reprocessed (3–500 characters)."
-          rows={3}
-          maxLength={500}
-          disabled={busy}
-          error={errors.reason?.message}
-          {...register('reason')}
-        />
-      </form>
+        {activeTab === 'Conflicted Operations' ? (
+          <SyncConflictsTab
+            branchOptions={branchOptions}
+            onOpenReconciliations={() => setActiveTab('Reconciliations')}
+          />
+        ) : (
+          <SyncReconciliationsTab branchOptions={branchOptions} />
+        )}
+      </div>
     </Modal>
   );
 }

@@ -20,8 +20,18 @@ import type {
   NormalizedLocalNodeResetResult,
   NormalizedLocalNodeStatus,
   NormalizedLocalNodeSyncNowResult,
+  NormalizedSyncConflictItem,
+  NormalizedSyncConflictReconciliation,
+  NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncDocumentSummary,
+  SyncConflictStatusFilter,
   SyncDeliveryOutcome,
+  SyncOperationReconciliationState,
   SyncOperationResultDto,
+  SyncOperationType,
+  SyncProcessingStatus,
+  SyncReconciliationStatus,
+  SyncResultCode,
 } from '../../types/api';
 import {
   ContractValidationError,
@@ -330,7 +340,368 @@ export const SYNC_DELIVERY_OUTCOMES = [
   'ALREADY_APPLIED',
   'CONFLICT',
   'FAILED',
+  'DISCARDED',
 ] as const satisfies readonly SyncDeliveryOutcome[];
+
+export const SYNC_PROCESSING_STATUSES = [
+  'RECEIVED',
+  'APPLIED',
+  'CONFLICT',
+  'FAILED',
+  'DISCARDED',
+] as const satisfies readonly SyncProcessingStatus[];
+
+export const SYNC_RESULT_CODES = [
+  'APPLIED',
+  'CONFLICT',
+  'FAILED',
+] as const satisfies readonly SyncResultCode[];
+
+export const SYNC_CONFLICT_STATUS_FILTERS = [
+  'CONFLICT',
+  'DISCARDED',
+  'FAILED',
+  'ALL',
+] as const satisfies readonly SyncConflictStatusFilter[];
+
+export const SYNC_RECONCILIATION_STATUSES = [
+  'PENDING_REVIEW',
+  'RESOLVED_ADJUSTED',
+  'RESOLVED_NO_ACTION',
+] as const satisfies readonly SyncReconciliationStatus[];
+
+export const SYNC_OPERATION_RECONCILIATION_STATES = [
+  'NONE',
+  'PENDING_REVIEW',
+  'RESOLVED_ADJUSTED',
+  'RESOLVED_NO_ACTION',
+] as const satisfies readonly SyncOperationReconciliationState[];
+
+export const SYNC_OPERATION_TYPES = [
+  'COMPLETE_SALES_ORDER',
+  'POST_SALES_RETURN',
+  'POST_INVENTORY_ADJUSTMENT',
+  'RECEIVE_PURCHASE_ORDER',
+  'CANCEL_REMAINING_PURCHASE_ORDER',
+  'POST_VENDOR_RETURN',
+  'SETTLE_SALES_RETURN_REFUND',
+] as const satisfies readonly SyncOperationType[];
+
+export function isSyncProcessingStatus(
+  value: unknown
+): value is SyncProcessingStatus {
+  return (
+    typeof value === 'string' &&
+    SYNC_PROCESSING_STATUSES.some((status) => status === value)
+  );
+}
+
+export function isSyncResultCode(value: unknown): value is SyncResultCode {
+  return (
+    typeof value === 'string' &&
+    SYNC_RESULT_CODES.some((code) => code === value)
+  );
+}
+
+export function isSyncReconciliationStatus(
+  value: unknown
+): value is SyncReconciliationStatus {
+  return (
+    typeof value === 'string' &&
+    SYNC_RECONCILIATION_STATUSES.some((status) => status === value)
+  );
+}
+
+export function isSyncOperationReconciliationState(
+  value: unknown
+): value is SyncOperationReconciliationState {
+  return (
+    typeof value === 'string' &&
+    SYNC_OPERATION_RECONCILIATION_STATES.some((state) => state === value)
+  );
+}
+
+export function isSyncOperationType(
+  value: unknown
+): value is SyncOperationType {
+  return (
+    typeof value === 'string' &&
+    SYNC_OPERATION_TYPES.some((type) => type === value)
+  );
+}
+
+function requireNullableFiniteNumber(
+  record: Record<string, unknown>,
+  field: string,
+  endpoint?: string
+): number | null {
+  const value = record[field];
+  if (value === null || value === undefined) {
+    return null;
+  }
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        field,
+        'must be a finite number or null',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+  return value;
+}
+
+function requireNonNegativeLong(
+  record: Record<string, unknown>,
+  field: string,
+  endpoint?: string
+): number {
+  const value = requireInteger(record, field, endpoint);
+  if (value < 0) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        field,
+        'must be a non-negative integer',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+  return value;
+}
+
+function normalizeSyncDocumentSummary(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSyncDocumentSummary {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'document_summary',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+  return {
+    document_no: requireNullableString(raw, 'document_no', endpoint, {
+      allowUndefined: true,
+    }),
+    line_count: requireNonNegativeInteger(raw, 'line_count', endpoint),
+    total_amount: requireNullableFiniteNumber(raw, 'total_amount', endpoint),
+    total_quantity_base: requireNullableFiniteNumber(
+      raw,
+      'total_quantity_base',
+      endpoint
+    ),
+    is_payload_corrupt: requireBoolean(raw, 'is_payload_corrupt', endpoint),
+  };
+}
+
+/**
+ * Validates and normalizes a `SyncConflictItemDto` from `GET /sync/conflicts`.
+ */
+export function normalizeSyncConflictItem(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSyncConflictItem {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SyncConflictItemDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  let operation_type: SyncOperationType | null = null;
+  if (raw.operation_type !== null && raw.operation_type !== undefined) {
+    operation_type = requireEnum(
+      raw,
+      'operation_type',
+      isSyncOperationType,
+      endpoint
+    );
+  }
+
+  let result_code: SyncResultCode | null = null;
+  if (raw.result_code !== null && raw.result_code !== undefined) {
+    result_code = requireEnum(raw, 'result_code', isSyncResultCode, endpoint);
+  }
+
+  return {
+    operation_id: requireString(raw, 'operation_id', endpoint),
+    branch_id: requireString(raw, 'branch_id', endpoint),
+    branch_code: requireString(raw, 'branch_code', endpoint, {
+      allowEmpty: true,
+    }),
+    branch_name: requireString(raw, 'branch_name', endpoint, {
+      allowEmpty: true,
+    }),
+    branch_sequence: requireNonNegativeLong(raw, 'branch_sequence', endpoint),
+    operation_type,
+    processing_status: requireEnum(
+      raw,
+      'processing_status',
+      isSyncProcessingStatus,
+      endpoint
+    ),
+    result_code,
+    received_at: checkedTimestamp(
+      requireString(raw, 'received_at', endpoint),
+      'received_at',
+      endpoint
+    ),
+    is_head_of_line: requireBoolean(raw, 'is_head_of_line', endpoint),
+    document_summary: normalizeSyncDocumentSummary(
+      raw.document_summary,
+      endpoint
+    ),
+    reconciliation_status: requireEnum(
+      raw,
+      'reconciliation_status',
+      isSyncOperationReconciliationState,
+      endpoint
+    ),
+    last_error_code: requireNullableString(raw, 'last_error_code', endpoint, {
+      allowUndefined: true,
+    }),
+    last_error_message: requireNullableString(
+      raw,
+      'last_error_message',
+      endpoint,
+      { allowUndefined: true }
+    ),
+  };
+}
+
+/**
+ * Validates and normalizes a `SyncDiscardOperationResponse`
+ * (`POST /sync/operations/{operationId}/discard`).
+ */
+export function normalizeSyncDiscardOperationResponse(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSyncDiscardOperationResponse {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SyncDiscardOperationResponse',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  let result_code: SyncResultCode | null = null;
+  if (raw.result_code !== null && raw.result_code !== undefined) {
+    result_code = requireEnum(raw, 'result_code', isSyncResultCode, endpoint);
+  }
+
+  return {
+    operation_id: requireString(raw, 'operation_id', endpoint),
+    branch_id: requireString(raw, 'branch_id', endpoint),
+    branch_sequence: requireNonNegativeLong(raw, 'branch_sequence', endpoint),
+    processing_status: requireEnum(
+      raw,
+      'processing_status',
+      isSyncProcessingStatus,
+      endpoint
+    ),
+    result_code,
+    new_last_applied_sequence: requireNonNegativeLong(
+      raw,
+      'new_last_applied_sequence',
+      endpoint
+    ),
+    reconciliation_id: requireString(raw, 'reconciliation_id', endpoint),
+    reconciliation_status: requireEnum(
+      raw,
+      'reconciliation_status',
+      isSyncReconciliationStatus,
+      endpoint
+    ),
+  };
+}
+
+/**
+ * Validates and normalizes a `SyncConflictReconciliationDto`
+ * (`GET /sync/reconciliations` and `POST /sync/reconciliations/{id}/resolve`).
+ */
+export function normalizeSyncConflictReconciliation(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSyncConflictReconciliation {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SyncConflictReconciliationDto',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  const resolvedAtRaw = requireNullableString(raw, 'resolved_at', endpoint, {
+    allowUndefined: true,
+  });
+
+  return {
+    reconciliation_id: requireString(raw, 'reconciliation_id', endpoint),
+    organization_id: requireString(raw, 'organization_id', endpoint),
+    branch_id: requireString(raw, 'branch_id', endpoint),
+    branch_code: requireString(raw, 'branch_code', endpoint, {
+      allowEmpty: true,
+    }),
+    branch_name: requireString(raw, 'branch_name', endpoint, {
+      allowEmpty: true,
+    }),
+    operation_id: requireString(raw, 'operation_id', endpoint),
+    branch_sequence: requireNonNegativeLong(raw, 'branch_sequence', endpoint),
+    operation_type: requireNullableString(raw, 'operation_type', endpoint, {
+      allowUndefined: true,
+    }),
+    discarded_by_user_id: requireString(raw, 'discarded_by_user_id', endpoint),
+    discarded_at: checkedTimestamp(
+      requireString(raw, 'discarded_at', endpoint),
+      'discarded_at',
+      endpoint
+    ),
+    discard_reason_code: requireString(raw, 'discard_reason_code', endpoint),
+    discard_reason_note: requireString(raw, 'discard_reason_note', endpoint),
+    reconciliation_status: requireEnum(
+      raw,
+      'reconciliation_status',
+      isSyncReconciliationStatus,
+      endpoint
+    ),
+    resolution_note: requireNullableString(raw, 'resolution_note', endpoint, {
+      allowUndefined: true,
+    }),
+    resolved_by_user_id: requireNullableString(
+      raw,
+      'resolved_by_user_id',
+      endpoint,
+      { allowUndefined: true }
+    ),
+    resolved_at:
+      resolvedAtRaw === null
+        ? null
+        : checkedTimestamp(resolvedAtRaw, 'resolved_at', endpoint),
+    extracted_summary_json: requireString(
+      raw,
+      'extracted_summary_json',
+      endpoint,
+      { allowEmpty: true }
+    ),
+  };
+}
 
 export function isSyncDeliveryOutcome(
   value: unknown

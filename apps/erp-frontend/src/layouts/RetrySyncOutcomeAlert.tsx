@@ -12,6 +12,8 @@ function outcomeBadgeVariant(status?: SyncDeliveryOutcome): BadgeVariant {
       return 'warning';
     case 'FAILED':
       return 'danger';
+    case 'DISCARDED':
+      return 'neutral';
     default:
       return 'neutral';
   }

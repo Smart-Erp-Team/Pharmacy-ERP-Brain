@@ -390,6 +390,7 @@ describe('DashboardPage', () => {
           near_expiry_batches_count: 1,
           expired_batches_count: 0,
           pending_sync_outbox_count: 0,
+          pending_sync_reconciliations_count: 0,
         };
         return HttpResponse.json(recovered, { status: 200 });
       })
@@ -445,6 +446,7 @@ describe('DashboardPage', () => {
           near_expiry_batches_count: 0,
           expired_batches_count: 0,
           pending_sync_outbox_count: 0,
+          pending_sync_reconciliations_count: 0,
         };
         return HttpResponse.json(payload, { status: 200 });
       })

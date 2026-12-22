@@ -51,6 +51,7 @@ const SAMPLE_OVERVIEW: NormalizedDashboardOverview = {
   near_expiry_batches_count: 6,
   expired_batches_count: 2,
   pending_sync_outbox_count: 0,
+  pending_sync_reconciliations_count: 0,
 };
 
 function createTestQueryClient(): QueryClient {

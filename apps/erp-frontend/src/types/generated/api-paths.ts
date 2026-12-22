@@ -449,6 +449,17 @@ export interface paths {
             'text/json': components['schemas']['ApiErrorEnvelopeDto'];
           };
         };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
         /** @description Unprocessable Content */
         422: {
           headers: {
@@ -1838,6 +1849,17 @@ export interface paths {
         };
         /** @description Unauthorized */
         401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
           headers: {
             [name: string]: unknown;
           };
@@ -6761,6 +6783,3350 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/suppliers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          search?: string;
+          is_active?: boolean;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierDtoPagedResult'];
+            'application/json': components['schemas']['SupplierDtoPagedResult'];
+            'text/json': components['schemas']['SupplierDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateSupplierRequest'];
+          'text/json': components['schemas']['CreateSupplierRequest'];
+          'application/*+json': components['schemas']['CreateSupplierRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierDto'];
+            'application/json': components['schemas']['SupplierDto'];
+            'text/json': components['schemas']['SupplierDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/suppliers/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierDto'];
+            'application/json': components['schemas']['SupplierDto'];
+            'text/json': components['schemas']['SupplierDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SupplierPatchRequest'];
+          'text/json': components['schemas']['SupplierPatchRequest'];
+          'application/*+json': components['schemas']['SupplierPatchRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierDto'];
+            'application/json': components['schemas']['SupplierDto'];
+            'text/json': components['schemas']['SupplierDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  '/api/v1/suppliers/{id}/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['SupplierStatusPatchRequest'];
+          'text/json': components['schemas']['SupplierStatusPatchRequest'];
+          'application/*+json': components['schemas']['SupplierStatusPatchRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierDto'];
+            'application/json': components['schemas']['SupplierDto'];
+            'text/json': components['schemas']['SupplierDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  '/api/v1/suppliers/{id}/products': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          search?: string;
+          is_active?: boolean;
+          is_preferred?: boolean;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierProductDtoPagedResult'];
+            'application/json': components['schemas']['SupplierProductDtoPagedResult'];
+            'text/json': components['schemas']['SupplierProductDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/suppliers/{id}/products/{productId}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+          productId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['UpsertSupplierProductRequest'];
+          'text/json': components['schemas']['UpsertSupplierProductRequest'];
+          'application/*+json': components['schemas']['UpsertSupplierProductRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierProductDto'];
+            'application/json': components['schemas']['SupplierProductDto'];
+            'text/json': components['schemas']['SupplierProductDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via the Idempotency-Key HTTP header. */
+          'Idempotency-Key': string;
+        };
+        path: {
+          id: string;
+          productId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description No Content */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/products/{id}/suppliers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ProductSupplierOptionDto'][];
+            'application/json': components['schemas']['ProductSupplierOptionDto'][];
+            'text/json': components['schemas']['ProductSupplierOptionDto'][];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          supplier_id?: string;
+          status?: components['schemas']['PurchaseOrderStatus'];
+          payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+          receivable_only?: boolean;
+          search?: string;
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderSummaryItemDtoPagedResult'];
+            'application/json': components['schemas']['PurchaseOrderSummaryItemDtoPagedResult'];
+            'text/json': components['schemas']['PurchaseOrderSummaryItemDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreatePurchaseOrderRequest'];
+          'text/json': components['schemas']['CreatePurchaseOrderRequest'];
+          'application/*+json': components['schemas']['CreatePurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/summary': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          supplier_id?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderSummaryDto'];
+            'application/json': components['schemas']['PurchaseOrderSummaryDto'];
+            'text/json': components['schemas']['PurchaseOrderSummaryDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['PurchaseOrderPatchRequest'];
+          'text/json': components['schemas']['PurchaseOrderPatchRequest'];
+          'application/*+json': components['schemas']['PurchaseOrderPatchRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CancelPurchaseOrderRequest'];
+          'text/json': components['schemas']['CancelPurchaseOrderRequest'];
+          'application/*+json': components['schemas']['CancelPurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}/approve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ApprovePurchaseOrderRequest'];
+          'text/json': components['schemas']['ApprovePurchaseOrderRequest'];
+          'application/*+json': components['schemas']['ApprovePurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}/order': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['OrderPurchaseOrderRequest'];
+          'text/json': components['schemas']['OrderPurchaseOrderRequest'];
+          'application/*+json': components['schemas']['OrderPurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseOrderDto'];
+            'application/json': components['schemas']['PurchaseOrderDto'];
+            'text/json': components['schemas']['PurchaseOrderDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}/receive': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ReceivePurchaseOrderRequest'];
+          'text/json': components['schemas']['ReceivePurchaseOrderRequest'];
+          'application/*+json': components['schemas']['ReceivePurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['PurchaseReceiptResultDto'];
+            'application/json': components['schemas']['PurchaseReceiptResultDto'];
+            'text/json': components['schemas']['PurchaseReceiptResultDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/purchase-orders/{id}/cancel-remaining': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CancelPurchaseOrderRemainingRequest'];
+          'text/json': components['schemas']['CancelPurchaseOrderRemainingRequest'];
+          'application/*+json': components['schemas']['CancelPurchaseOrderRemainingRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CancelRemainingPurchaseOrderResultDto'];
+            'application/json': components['schemas']['CancelRemainingPurchaseOrderResultDto'];
+            'text/json': components['schemas']['CancelRemainingPurchaseOrderResultDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vendor-returns': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          supplier_id?: string;
+          status?: components['schemas']['VendorReturnStatus'];
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnSummaryDtoPagedResult'];
+            'application/json': components['schemas']['VendorReturnSummaryDtoPagedResult'];
+            'text/json': components['schemas']['VendorReturnSummaryDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CreateVendorReturnRequest'];
+          'text/json': components['schemas']['CreateVendorReturnRequest'];
+          'application/*+json': components['schemas']['CreateVendorReturnRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnDto'];
+            'application/json': components['schemas']['VendorReturnDto'];
+            'text/json': components['schemas']['VendorReturnDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vendor-returns/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnDto'];
+            'application/json': components['schemas']['VendorReturnDto'];
+            'text/json': components['schemas']['VendorReturnDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['VendorReturnPatchRequest'];
+          'text/json': components['schemas']['VendorReturnPatchRequest'];
+          'application/*+json': components['schemas']['VendorReturnPatchRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnDto'];
+            'application/json': components['schemas']['VendorReturnDto'];
+            'text/json': components['schemas']['VendorReturnDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    trace?: never;
+  };
+  '/api/v1/vendor-returns/{id}/cancel': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CancelVendorReturnRequest'];
+          'text/json': components['schemas']['CancelVendorReturnRequest'];
+          'application/*+json': components['schemas']['CancelVendorReturnRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnDto'];
+            'application/json': components['schemas']['VendorReturnDto'];
+            'text/json': components['schemas']['VendorReturnDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/vendor-returns/{id}/post': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['PostVendorReturnRequest'];
+          'text/json': components['schemas']['PostVendorReturnRequest'];
+          'application/*+json': components['schemas']['PostVendorReturnRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['VendorReturnDto'];
+            'application/json': components['schemas']['VendorReturnDto'];
+            'text/json': components['schemas']['VendorReturnDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/supplier-payments': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          supplier_id?: string;
+          purchase_order_id?: string;
+          from_date?: string;
+          to_date?: string;
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierPaymentDtoPagedResult'];
+            'application/json': components['schemas']['SupplierPaymentDtoPagedResult'];
+            'text/json': components['schemas']['SupplierPaymentDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['RecordSupplierPaymentRequest'];
+          'text/json': components['schemas']['RecordSupplierPaymentRequest'];
+          'application/*+json': components['schemas']['RecordSupplierPaymentRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierPaymentDto'];
+            'application/json': components['schemas']['SupplierPaymentDto'];
+            'text/json': components['schemas']['SupplierPaymentDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/supplier-payments/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SupplierPaymentDto'];
+            'application/json': components['schemas']['SupplierPaymentDto'];
+            'text/json': components['schemas']['SupplierPaymentDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/suppliers': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          organization_id?: string;
+          updated_since?: string;
+          cursor?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalSupplierDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalSupplierDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalSupplierDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/purchase-orders': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          organization_id?: string;
+          branch_id?: string;
+          status?: components['schemas']['PurchaseOrderStatus'];
+          updated_since?: string;
+          cursor?: string;
+          limit?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalPurchaseOrderDtoPagedResult'];
+            'application/json': components['schemas']['CanonicalPurchaseOrderDtoPagedResult'];
+            'text/json': components['schemas']['CanonicalPurchaseOrderDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/canonical/purchase-orders/drafts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: {
+          /** @description Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field. */
+          'Idempotency-Key'?: string;
+        };
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['CanonicalDraftPurchaseOrderRequest'];
+          'text/json': components['schemas']['CanonicalDraftPurchaseOrderRequest'];
+          'application/*+json': components['schemas']['CanonicalDraftPurchaseOrderRequest'];
+        };
+      };
+      responses: {
+        /** @description Created */
+        201: {
+          headers: {
+            /** @description Relative URL of the newly created resource. */
+            Location?: string;
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['CanonicalDraftPurchaseOrderResponse'];
+            'application/json': components['schemas']['CanonicalDraftPurchaseOrderResponse'];
+            'text/json': components['schemas']['CanonicalDraftPurchaseOrderResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/conflicts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List conflicting, discarded, or failed sync operations
+     * @description Cloud-only paged listing of SYNC_INBOX conflict/discarded/failed operations with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     */
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          status?: components['schemas']['SyncConflictStatusFilter'];
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncConflictItemDtoPagedResult'];
+            'application/json': components['schemas']['SyncConflictItemDtoPagedResult'];
+            'text/json': components['schemas']['SyncConflictItemDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/operations/{operationId}/discard': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Discard/quarantine a head-of-line conflicted sync operation
+     * @description Cloud-only safe quarantine transitioning a CONFLICT head-of-line SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code=CONFLICT, advancing the branch cursor atomically, and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          operationId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['DiscardSyncOperationRequest'];
+          'text/json': components['schemas']['DiscardSyncOperationRequest'];
+          'application/*+json': components['schemas']['DiscardSyncOperationRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncDiscardOperationResponse'];
+            'application/json': components['schemas']['SyncDiscardOperationResponse'];
+            'text/json': components['schemas']['SyncDiscardOperationResponse'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/reconciliations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List sync conflict reconciliation records
+     * @description Cloud-only paged listing of post-discard reconciliation records awaiting or completed with admin sign-off. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+     */
+    get: {
+      parameters: {
+        query?: {
+          branch_id?: string;
+          status?: components['schemas']['SyncReconciliationStatus'];
+          page?: number;
+          page_size?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncConflictReconciliationDtoPagedResult'];
+            'application/json': components['schemas']['SyncConflictReconciliationDtoPagedResult'];
+            'text/json': components['schemas']['SyncConflictReconciliationDtoPagedResult'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/sync/reconciliations/{reconciliationId}/resolve': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Resolve a pending sync conflict reconciliation record
+     * @description Cloud-only sign-off transitioning a PENDING_REVIEW reconciliation item to RESOLVED_ADJUSTED or RESOLVED_NO_ACTION with operator attribution and audit trail. Policy SyncAdminOnly.
+     */
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          reconciliationId: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: {
+        content: {
+          'application/json': components['schemas']['ResolveSyncReconciliationRequest'];
+          'text/json': components['schemas']['ResolveSyncReconciliationRequest'];
+          'application/*+json': components['schemas']['ResolveSyncReconciliationRequest'];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['SyncConflictReconciliationDto'];
+            'application/json': components['schemas']['SyncConflictReconciliationDto'];
+            'text/json': components['schemas']['SyncConflictReconciliationDto'];
+          };
+        };
+        /** @description Bad Request */
+        400: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unauthorized */
+        401: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Forbidden */
+        403: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Not Found */
+        404: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Conflict */
+        409: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+        /** @description Unprocessable Content */
+        422: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            'text/plain': components['schemas']['ApiErrorEnvelopeDto'];
+            'application/json': components['schemas']['ApiErrorEnvelopeDto'];
+            'text/json': components['schemas']['ApiErrorEnvelopeDto'];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7181,6 +10547,8 @@ export interface components {
       expired_batches_count?: number;
       /** Format: int32 */
       pending_sync_outbox_count?: number;
+      /** Format: int32 */
+      pending_sync_reconciliations_count?: number;
     };
     EligibleReturnApproverDto: {
       /** Format: uuid */
@@ -7717,7 +11085,8 @@ export interface components {
       | 'POST_VENDOR_RETURN'
       | 'SETTLE_SALES_RETURN_REFUND';
     /** @enum {string} */
-    SyncDeliveryOutcome: 'APPLIED' | 'ALREADY_APPLIED' | 'CONFLICT' | 'FAILED';
+    SyncDeliveryOutcome:
+      'APPLIED' | 'ALREADY_APPLIED' | 'CONFLICT' | 'FAILED' | 'DISCARDED';
     SalesOrderLineRequest: {
       /** Format: uuid */
       product_id: string;
@@ -8774,6 +12143,10 @@ export interface components {
       sales_order_line_id?: string | null;
       /** Format: uuid */
       sales_return_line_id?: string | null;
+      /** Format: uuid */
+      purchase_order_line_id?: string | null;
+      /** Format: uuid */
+      vendor_return_line_id?: string | null;
     };
     BootstrapInventoryTxnDto: {
       /** Format: uuid */
@@ -8801,6 +12174,11 @@ export interface components {
       /** Format: date-time */
       posted_at?: string | null;
       lines?: components['schemas']['BootstrapInventoryTxnLineDto'][];
+      /** Format: uuid */
+      purchase_order_id?: string | null;
+      /** Format: uuid */
+      vendor_return_id?: string | null;
+      supplier_invoice_no?: string | null;
     };
     SyncBootstrapCursorDto: {
       /** Format: int64 */
@@ -8810,7 +12188,6 @@ export interface components {
       last_applied_cloud_cursor?: string;
       cloud_high_water_cursor?: string;
     };
-    /** @description Reference bootstrap snapshot for an enrolled branch. Explicitly excludes stock balances, inventory transactions, and opening balances. */
     SyncBootstrapResponse: {
       /** Format: uuid */
       organization_id?: string;
@@ -8835,6 +12212,10 @@ export interface components {
       sales_returns?: components['schemas']['BootstrapSalesReturnDto'][];
       sales_refunds?: components['schemas']['BootstrapSalesRefundDto'][];
       inventory_txns?: components['schemas']['BootstrapInventoryTxnDto'][];
+      suppliers?: components['schemas']['BootstrapSupplierDto'][];
+      purchase_orders?: components['schemas']['BootstrapPurchaseOrderDto'][];
+      supplier_payments?: components['schemas']['BootstrapSupplierPaymentDto'][];
+      vendor_returns?: components['schemas']['BootstrapVendorReturnDto'][];
     };
     SyncChangeItemDto: {
       /** Format: uuid */
@@ -9122,6 +12503,1080 @@ export interface components {
       /** Format: int32 */
       pending_outbox_count?: number;
     };
+    ApprovePurchaseOrderRequest: {
+      idempotency_key?: string | null;
+    };
+    BootstrapPurchaseOrderDto: {
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      po_no?: string;
+      status?: components['schemas']['PurchaseOrderStatus'];
+      /** Format: date */
+      expected_on?: string | null;
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      additional_costs?: number;
+      /** Format: double */
+      total_amount?: number;
+      /** Format: double */
+      paid_amount?: number;
+      payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+      created_by_type?: components['schemas']['PurchaseOrderCreatedByType'];
+      idempotency_key?: string;
+      /** Format: date-time */
+      ordered_at?: string | null;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+      lines?: components['schemas']['BootstrapPurchaseOrderLineDto'][];
+    };
+    BootstrapPurchaseOrderLineDto: {
+      /** Format: uuid */
+      po_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_ordered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      ordered_qty_base?: number;
+      /** Format: double */
+      received_qty_base?: number;
+      /** Format: double */
+      rejected_qty_base?: number;
+      /** Format: double */
+      cancelled_qty_base?: number;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      unit_cost_base?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      allocated_additional_cost?: number;
+      /** Format: int32 */
+      min_remaining_shelf_days?: number;
+    };
+    BootstrapSupplierDto: {
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      supplier_code?: string;
+      legal_name?: string;
+      tax_registration_number?: string | null;
+      contact_email?: string | null;
+      phone?: string | null;
+      address?: components['schemas']['AddressDto'];
+      /** Format: int32 */
+      default_lead_time_days?: number;
+      is_active?: boolean;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    BootstrapSupplierPaymentDto: {
+      /** Format: uuid */
+      supplier_payment_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: uuid */
+      recorded_by_employee_id?: string;
+      /** Format: double */
+      amount?: number;
+      currency_code?: string;
+      method?: components['schemas']['PaymentMethod'];
+      payment_reference?: string | null;
+      idempotency_key?: string;
+      /** Format: date-time */
+      paid_at?: string;
+      note?: string | null;
+    };
+    BootstrapVendorReturnDto: {
+      /** Format: uuid */
+      vendor_return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      return_no?: string;
+      status?: components['schemas']['VendorReturnStatus'];
+      reason_code?: string;
+      note?: string | null;
+      idempotency_key?: string;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      posted_at?: string | null;
+      lines?: components['schemas']['BootstrapVendorReturnLineDto'][];
+    };
+    BootstrapVendorReturnLineDto: {
+      /** Format: uuid */
+      vendor_return_line_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      vendor_return_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      purchase_order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_cost_snapshot?: number;
+      reason_code?: string;
+    };
+    CancelPurchaseOrderRemainingRequest: {
+      reason_code?: string;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    CancelPurchaseOrderRequest: {
+      reason_code?: string;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    CancelRemainingPurchaseOrderResultDto: {
+      /** Format: uuid */
+      purchase_order_id?: string;
+      po_no?: string;
+      status?: components['schemas']['PurchaseOrderStatus'];
+      /** Format: double */
+      total_cancelled_qty_base?: number;
+      reason_code?: string;
+      note?: string | null;
+      /** Format: date-time */
+      closed_at?: string;
+      trace_id?: string;
+    };
+    CancelVendorReturnRequest: {
+      reason_code?: string | null;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    CanonicalDraftPurchaseOrderLineRequest: {
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: double */
+      quantity?: number;
+      /** Format: uuid */
+      product_uom_id?: string | null;
+      /** Format: double */
+      unit_cost_entered?: number | null;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: int32 */
+      min_remaining_shelf_days?: number | null;
+    };
+    CanonicalDraftPurchaseOrderRequest: {
+      /** Format: uuid */
+      request_id?: string;
+      source_prompt_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      lines?: components['schemas']['CanonicalDraftPurchaseOrderLineRequest'][];
+      /** Format: uuid */
+      branch_id?: string | null;
+      /** Format: date */
+      expected_on?: string | null;
+      /** Format: double */
+      additional_costs?: number;
+      idempotency_key?: string | null;
+    };
+    CanonicalDraftPurchaseOrderResponse: {
+      write_result?: components['schemas']['CanonicalWriteResultDto'];
+      purchase_order?: components['schemas']['CanonicalPurchaseOrderDto'];
+    };
+    CanonicalPurchaseOrderDto: {
+      schema?: string;
+      version?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      status?: components['schemas']['PurchaseOrderStatus'];
+      currency?: string;
+      /** Format: double */
+      total_amount?: number;
+      /** Format: double */
+      paid_amount?: number;
+      payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+      lines?: components['schemas']['CanonicalPurchaseOrderLineDto'][];
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    CanonicalPurchaseOrderDtoPagedResult: {
+      items?: components['schemas']['CanonicalPurchaseOrderDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    CanonicalPurchaseOrderLineDto: {
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: double */
+      ordered_quantity_base?: number;
+      /** Format: double */
+      received_quantity_base?: number;
+      /** Format: double */
+      remaining_quantity_base?: number;
+      /** Format: double */
+      unit_cost_base?: number;
+    };
+    CanonicalSupplierDto: {
+      schema?: string;
+      version?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      id?: string;
+      supplier_code?: string;
+      legal_name?: string;
+      /** Format: int32 */
+      default_lead_time_days?: number;
+      is_active?: boolean;
+      /** Format: date-time */
+      updated_at?: string;
+      products?: components['schemas']['CanonicalSupplierProductDto'][];
+    };
+    CanonicalSupplierDtoPagedResult: {
+      items?: components['schemas']['CanonicalSupplierDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    CanonicalSupplierProductDto: {
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      default_product_uom_id?: string;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      last_purchased_unit_cost?: number | null;
+      /** Format: int32 */
+      effective_lead_time_days?: number;
+      is_preferred?: boolean;
+      is_active?: boolean;
+    };
+    CreatePurchaseOrderRequest: {
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      currency_code?: string;
+      /** Format: date */
+      expected_on?: string | null;
+      /** Format: double */
+      additional_costs?: number;
+      lines?: components['schemas']['PurchaseOrderLineRequest'][] | null;
+      idempotency_key?: string | null;
+    };
+    CreateSupplierRequest: {
+      supplier_code?: string;
+      legal_name?: string;
+      tax_registration_number?: string | null;
+      contact_email?: string | null;
+      phone?: string | null;
+      address?: components['schemas']['AddressDto'];
+      /** Format: int32 */
+      default_lead_time_days?: number;
+      is_active?: boolean;
+      idempotency_key?: string | null;
+    };
+    CreateVendorReturnRequest: {
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      lines?: components['schemas']['VendorReturnLineRequest'][];
+      reason_code?: string | null;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    OrderPurchaseOrderRequest: {
+      idempotency_key?: string | null;
+    };
+    PostVendorReturnRequest: {
+      idempotency_key?: string | null;
+    };
+    ProductSupplierOptionDto: {
+      /** Format: uuid */
+      supplier_product_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      supplier_is_active?: boolean;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      default_product_uom_id?: string;
+      default_uom_code?: string;
+      /** Format: double */
+      conversion_to_base?: number;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      last_purchased_unit_cost?: number | null;
+      /** Format: date-time */
+      last_purchased_at?: string | null;
+      /** Format: double */
+      effective_unit_cost_base?: number;
+      supplier_sku?: string | null;
+      /** Format: int32 */
+      effective_lead_time_days?: number;
+      is_preferred?: boolean;
+      is_active?: boolean;
+    };
+    /** @enum {string} */
+    PurchaseOrderCreatedByType: 'USER' | 'AI_ASSISTED';
+    PurchaseOrderDto: {
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_name?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      created_by_employee_name?: string;
+      po_no?: string;
+      status?: components['schemas']['PurchaseOrderStatus'];
+      /** Format: date */
+      expected_on?: string | null;
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      additional_costs?: number;
+      /** Format: double */
+      total_amount?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      outstanding_amount?: number;
+      /** Format: double */
+      effective_payable_amount?: number;
+      /** Format: double */
+      returned_goods_amount?: number;
+      /** Format: double */
+      effective_outstanding_amount?: number;
+      /** Format: double */
+      overpaid_credit_amount?: number;
+      is_financially_settled?: boolean;
+      payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+      created_by_type?: components['schemas']['PurchaseOrderCreatedByType'];
+      /** Format: date-time */
+      ordered_at?: string | null;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+      lines?: components['schemas']['PurchaseOrderLineDto'][];
+    };
+    PurchaseOrderLineDto: {
+      /** Format: uuid */
+      po_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string;
+      product_name?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      uom_code?: string;
+      /** Format: double */
+      entered_ordered_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      ordered_qty_base?: number;
+      /** Format: double */
+      received_qty_base?: number;
+      /** Format: double */
+      rejected_qty_base?: number;
+      /** Format: double */
+      cancelled_qty_base?: number;
+      /** Format: double */
+      remaining_qty_base?: number;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      unit_cost_base?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number;
+      /** Format: double */
+      tax_amount?: number;
+      /** Format: double */
+      line_total?: number;
+      /** Format: double */
+      allocated_additional_cost?: number;
+      /** Format: int32 */
+      min_remaining_shelf_days?: number;
+      /** Format: double */
+      current_selling_price_base?: number | null;
+      is_cost_above_selling_price?: boolean;
+    };
+    PurchaseOrderLineRequest: {
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_ordered_qty?: number;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      discount_amount?: number;
+      /** Format: double */
+      tax_rate_snapshot?: number | null;
+      /** Format: int32 */
+      min_remaining_shelf_days?: number | null;
+    };
+    PurchaseOrderPatchRequest: {
+      /** Format: date */
+      expected_on?: string | null;
+      /** Format: double */
+      additional_costs?: number | null;
+      lines?: components['schemas']['PurchaseOrderLineRequest'][] | null;
+      idempotency_key?: string | null;
+    };
+    /** @enum {string} */
+    PurchaseOrderPaymentStatus: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
+    /** @enum {string} */
+    PurchaseOrderStatus:
+      | 'DRAFT'
+      | 'APPROVED'
+      | 'ORDERED'
+      | 'PARTIALLY_RECEIVED'
+      | 'RECEIVED'
+      | 'CLOSED'
+      | 'CANCELLED';
+    PurchaseOrderSummaryDto: {
+      /** Format: uuid */
+      branch_id?: string | null;
+      /** Format: uuid */
+      supplier_id?: string | null;
+      /** Format: int32 */
+      open_po_count?: number;
+      /** Format: int32 */
+      pending_approval_count?: number;
+      /** Format: int32 */
+      awaiting_receipt_count?: number;
+      /** Format: int32 */
+      overdue_expected_count?: number;
+      /** Format: double */
+      total_unpaid_payable_amount?: number;
+      currency_code?: string;
+    };
+    PurchaseOrderSummaryItemDto: {
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_name?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      po_no?: string;
+      status?: components['schemas']['PurchaseOrderStatus'];
+      /** Format: date */
+      expected_on?: string | null;
+      currency_code?: string;
+      /** Format: double */
+      subtotal?: number;
+      /** Format: double */
+      tax_total?: number;
+      /** Format: double */
+      additional_costs?: number;
+      /** Format: double */
+      total_amount?: number;
+      /** Format: double */
+      paid_amount?: number;
+      /** Format: double */
+      outstanding_amount?: number;
+      /** Format: double */
+      effective_payable_amount?: number;
+      /** Format: double */
+      effective_outstanding_amount?: number;
+      payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+      created_by_type?: components['schemas']['PurchaseOrderCreatedByType'];
+      is_financially_settled?: boolean;
+      /** Format: date-time */
+      ordered_at?: string | null;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    PurchaseOrderSummaryItemDtoPagedResult: {
+      items?: components['schemas']['PurchaseOrderSummaryItemDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    PurchaseReceiptResultDto: {
+      /** Format: uuid */
+      purchase_order_id?: string;
+      po_no?: string;
+      purchase_order_status?: components['schemas']['PurchaseOrderStatus'];
+      /** Format: uuid */
+      inventory_txn_id?: string | null;
+      transaction_no?: string | null;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: date */
+      received_on?: string;
+      supplier_invoice_no?: string | null;
+      /** Format: date-time */
+      posted_at?: string;
+      trace_id?: string;
+      lines?: components['schemas']['ReceiveLineDto'][];
+    };
+    ReceiveLineDto: {
+      /** Format: uuid */
+      po_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      entered_accepted_qty?: number;
+      /** Format: double */
+      entered_rejected_qty?: number;
+      /** Format: double */
+      conversion_snapshot?: number;
+      /** Format: double */
+      received_qty_base?: number;
+      /** Format: double */
+      accepted_qty_base?: number;
+      /** Format: double */
+      rejected_qty_base?: number;
+      /** Format: double */
+      cumulative_received_qty_base?: number;
+      /** Format: double */
+      cumulative_rejected_qty_base?: number;
+      /** Format: double */
+      remaining_qty_base?: number;
+      /** Format: uuid */
+      batch_id?: string | null;
+      batch_number?: string | null;
+      /** Format: date */
+      expires_on?: string | null;
+      /** Format: double */
+      released_additional_cost?: number;
+      /** Format: double */
+      incoming_unit_cost_base?: number;
+      /** Format: double */
+      new_location_batch_avg_cost?: number;
+      /** Format: double */
+      current_selling_price_base?: number | null;
+      is_cost_above_selling_price?: boolean;
+    };
+    ReceiveLineRequest: {
+      /** Format: uuid */
+      po_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      /** Format: uuid */
+      product_uom_id?: string;
+      /** Format: double */
+      entered_qty?: number;
+      /** Format: double */
+      entered_accepted_qty?: number | null;
+      /** Format: double */
+      entered_rejected_qty?: number | null;
+      /** Format: double */
+      received_qty_base?: number | null;
+      /** Format: double */
+      accepted_qty_base?: number | null;
+      /** Format: double */
+      rejected_qty_base?: number | null;
+      batch_number?: string | null;
+      /** Format: date */
+      manufactured_on?: string | null;
+      /** Format: date */
+      expires_on?: string | null;
+      override_reason?: string | null;
+      /** Format: uuid */
+      location_id?: string | null;
+    };
+    ReceivePurchaseOrderRequest: {
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: date */
+      received_on?: string;
+      lines?: components['schemas']['ReceiveLineRequest'][];
+      supplier_invoice_no?: string | null;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    RecordSupplierPaymentRequest: {
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      purchase_order_id?: string;
+      /** Format: double */
+      amount?: number;
+      currency_code?: string;
+      method?: components['schemas']['PaymentMethod'];
+      payment_reference?: string | null;
+      note?: string | null;
+      idempotency_key?: string | null;
+    };
+    SupplierDto: {
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      supplier_code?: string;
+      legal_name?: string;
+      tax_registration_number?: string | null;
+      contact_email?: string | null;
+      phone?: string | null;
+      address?: components['schemas']['AddressDto'];
+      /** Format: int32 */
+      default_lead_time_days?: number;
+      is_active?: boolean;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    SupplierDtoPagedResult: {
+      items?: components['schemas']['SupplierDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    SupplierPatchRequest: {
+      legal_name?: string | null;
+      tax_registration_number?: string | null;
+      contact_email?: string | null;
+      phone?: string | null;
+      address?: components['schemas']['AddressDto'] | null;
+      /** Format: int32 */
+      default_lead_time_days?: number | null;
+      idempotency_key?: string | null;
+    };
+    SupplierPaymentDto: {
+      /** Format: uuid */
+      supplier_payment_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      /** Format: uuid */
+      purchase_order_id?: string;
+      po_no?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: uuid */
+      recorded_by_employee_id?: string;
+      recorded_by_employee_name?: string;
+      /** Format: double */
+      amount?: number;
+      currency_code?: string;
+      method?: components['schemas']['PaymentMethod'];
+      payment_reference?: string | null;
+      note?: string | null;
+      /** Format: date-time */
+      paid_at?: string;
+      /** Format: double */
+      po_total_amount?: number;
+      /** Format: double */
+      po_effective_payable_amount?: number;
+      /** Format: double */
+      po_paid_amount?: number;
+      /** Format: double */
+      po_outstanding_amount?: number;
+      /** Format: double */
+      po_effective_outstanding_amount?: number;
+      po_payment_status?: components['schemas']['PurchaseOrderPaymentStatus'];
+    };
+    SupplierPaymentDtoPagedResult: {
+      items?: components['schemas']['SupplierPaymentDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    SupplierProductDto: {
+      /** Format: uuid */
+      supplier_product_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string;
+      product_name?: string;
+      /** Format: uuid */
+      default_product_uom_id?: string;
+      default_uom_code?: string;
+      /** Format: double */
+      conversion_to_base?: number;
+      /** Format: double */
+      unit_cost_entered?: number;
+      /** Format: double */
+      last_purchased_unit_cost?: number | null;
+      /** Format: date-time */
+      last_purchased_at?: string | null;
+      supplier_sku?: string | null;
+      /** Format: int32 */
+      lead_time_days_override?: number | null;
+      /** Format: int32 */
+      effective_lead_time_days?: number;
+      is_preferred?: boolean;
+      is_active?: boolean;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      updated_at?: string;
+    };
+    SupplierProductDtoPagedResult: {
+      items?: components['schemas']['SupplierProductDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    SupplierStatusPatchRequest: {
+      is_active?: boolean;
+      idempotency_key?: string | null;
+    };
+    UpsertSupplierProductRequest: {
+      /** Format: uuid */
+      default_product_uom_id?: string;
+      /** Format: double */
+      unit_cost_entered?: number;
+      supplier_sku?: string | null;
+      /** Format: int32 */
+      lead_time_days_override?: number | null;
+      is_preferred?: boolean;
+      is_active?: boolean;
+      idempotency_key?: string | null;
+    };
+    VendorReturnDto: {
+      /** Format: uuid */
+      vendor_return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_name?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      /** Format: uuid */
+      created_by_employee_id?: string;
+      created_by_employee_name?: string;
+      return_no?: string;
+      status?: components['schemas']['VendorReturnStatus'];
+      reason_code?: string | null;
+      note?: string | null;
+      /** Format: uuid */
+      inventory_txn_id?: string | null;
+      inventory_txn?: components['schemas']['InventoryTxnDto'] | null;
+      /** Format: int64 */
+      row_version?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      posted_at?: string | null;
+      lines?: components['schemas']['VendorReturnLineDto'][];
+    };
+    VendorReturnLineDto: {
+      /** Format: uuid */
+      vendor_return_line_id?: string;
+      /** Format: uuid */
+      purchase_order_line_id?: string;
+      /** Format: uuid */
+      product_id?: string;
+      product_sku?: string;
+      product_name?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      batch_number?: string;
+      /** Format: date */
+      expires_on?: string | null;
+      /** Format: uuid */
+      location_id?: string;
+      location_code?: string;
+      /** Format: double */
+      quantity_base?: number;
+      /** Format: double */
+      unit_cost_snapshot?: number;
+      reason_code?: string;
+    };
+    VendorReturnLineRequest: {
+      /** Format: uuid */
+      purchase_order_line_id?: string;
+      /** Format: uuid */
+      batch_id?: string;
+      /** Format: uuid */
+      location_id?: string;
+      /** Format: double */
+      quantity_base?: number;
+      reason_code?: string;
+    };
+    VendorReturnPatchRequest: {
+      reason_code?: string | null;
+      note?: string | null;
+      lines?: components['schemas']['VendorReturnLineRequest'][] | null;
+      idempotency_key?: string | null;
+    };
+    /** @enum {string} */
+    VendorReturnStatus: 'DRAFT' | 'POSTED' | 'CANCELLED';
+    VendorReturnSummaryDto: {
+      /** Format: uuid */
+      vendor_return_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_name?: string;
+      /** Format: uuid */
+      supplier_id?: string;
+      supplier_code?: string;
+      supplier_legal_name?: string;
+      return_no?: string;
+      status?: components['schemas']['VendorReturnStatus'];
+      reason_code?: string | null;
+      /** Format: int32 */
+      line_count?: number;
+      /** Format: double */
+      total_quantity_base?: number;
+      /** Format: date-time */
+      created_at?: string;
+      /** Format: date-time */
+      posted_at?: string | null;
+    };
+    VendorReturnSummaryDtoPagedResult: {
+      items?: components['schemas']['VendorReturnSummaryDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    /** @enum {string} */
+    SyncProcessingStatus:
+      'RECEIVED' | 'APPLIED' | 'CONFLICT' | 'FAILED' | 'DISCARDED';
+    /** @enum {string} */
+    SyncReconciliationStatus:
+      'PENDING_REVIEW' | 'RESOLVED_ADJUSTED' | 'RESOLVED_NO_ACTION';
+    /** @enum {string} */
+    SyncConflictStatusFilter: 'CONFLICT' | 'DISCARDED' | 'FAILED' | 'ALL';
+    /** @enum {string} */
+    SyncOperationReconciliationState:
+      'NONE' | 'PENDING_REVIEW' | 'RESOLVED_ADJUSTED' | 'RESOLVED_NO_ACTION';
+    SyncDocumentSummaryDto: {
+      document_no?: string | null;
+      /** Format: int32 */
+      line_count?: number;
+      /** Format: double */
+      total_amount?: number | null;
+      /** Format: double */
+      total_quantity_base?: number | null;
+      is_payload_corrupt?: boolean;
+    };
+    SyncConflictItemDto: {
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_code?: string;
+      branch_name?: string;
+      /** Format: int64 */
+      branch_sequence?: number;
+      operation_type?: components['schemas']['SyncOperationType'] | null;
+      processing_status?: components['schemas']['SyncProcessingStatus'];
+      result_code?: components['schemas']['SyncResultCode'] | null;
+      /** Format: date-time */
+      received_at?: string;
+      is_head_of_line?: boolean;
+      document_summary?: components['schemas']['SyncDocumentSummaryDto'];
+      reconciliation_status?: components['schemas']['SyncOperationReconciliationState'];
+      last_error_code?: string | null;
+      last_error_message?: string | null;
+    };
+    SyncConflictItemDtoPagedResult: {
+      items?: components['schemas']['SyncConflictItemDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    DiscardSyncOperationRequest: {
+      reason_code?: string;
+      reason?: string;
+      requires_reconciliation?: boolean;
+    };
+    SyncDiscardOperationResponse: {
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      /** Format: int64 */
+      branch_sequence?: number;
+      processing_status?: components['schemas']['SyncProcessingStatus'];
+      result_code?: components['schemas']['SyncResultCode'] | null;
+      /** Format: int64 */
+      new_last_applied_sequence?: number;
+      /** Format: uuid */
+      reconciliation_id?: string;
+      reconciliation_status?: components['schemas']['SyncReconciliationStatus'];
+    };
+    SyncConflictReconciliationDto: {
+      /** Format: uuid */
+      reconciliation_id?: string;
+      /** Format: uuid */
+      organization_id?: string;
+      /** Format: uuid */
+      branch_id?: string;
+      branch_code?: string;
+      branch_name?: string;
+      /** Format: uuid */
+      operation_id?: string;
+      /** Format: int64 */
+      branch_sequence?: number;
+      operation_type?: string | null;
+      /** Format: uuid */
+      discarded_by_user_id?: string;
+      /** Format: date-time */
+      discarded_at?: string;
+      discard_reason_code?: string;
+      discard_reason_note?: string;
+      reconciliation_status?: components['schemas']['SyncReconciliationStatus'];
+      resolution_note?: string | null;
+      /** Format: uuid */
+      resolved_by_user_id?: string | null;
+      /** Format: date-time */
+      resolved_at?: string | null;
+      extracted_summary_json?: string;
+    };
+    SyncConflictReconciliationDtoPagedResult: {
+      items?: components['schemas']['SyncConflictReconciliationDto'][];
+      /** Format: int32 */
+      page?: number;
+      /** Format: int32 */
+      page_size?: number;
+      /** Format: int32 */
+      total_count?: number;
+      next_cursor?: string | null;
+    };
+    ResolveSyncReconciliationRequest: {
+      status?: components['schemas']['SyncReconciliationStatus'];
+      note?: string;
+    };
+    /** @enum {string} */
+    SyncResultCode: 'APPLIED' | 'CONFLICT' | 'FAILED';
   };
   responses: never;
   parameters: never;

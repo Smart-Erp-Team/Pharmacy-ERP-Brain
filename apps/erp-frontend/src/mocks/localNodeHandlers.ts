@@ -9,7 +9,12 @@ import type {
   LocalNodeSyncNowResponse,
   NormalizedApiErrorDetail,
   NormalizedApiErrorEnvelope,
+  NormalizedSyncConflictItem,
+  NormalizedSyncConflictReconciliation,
+  NormalizedSyncDiscardOperationResponse,
+  SyncConflictStatusFilter,
   SyncOperationResultDto,
+  SyncReconciliationStatus,
 } from '../types/api';
 import {
   getMockCapabilities,
@@ -51,10 +56,96 @@ const DEFAULT_LOCAL_NODE_STATE: MockLocalNodeState = {
 
 let localNodeState: MockLocalNodeState = { ...DEFAULT_LOCAL_NODE_STATE };
 let redeemedTokens: string[] = [];
+let mockSyncConflicts: NormalizedSyncConflictItem[] = [];
+let mockSyncReconciliations: NormalizedSyncConflictReconciliation[] = [];
 
 export function resetMockLocalNode(): void {
   localNodeState = { ...DEFAULT_LOCAL_NODE_STATE };
   redeemedTokens = [];
+  mockSyncConflicts = [];
+  mockSyncReconciliations = [];
+}
+
+export function setMockSyncConflicts(
+  items: readonly NormalizedSyncConflictItem[]
+): void {
+  mockSyncConflicts = items.map((item) => ({
+    ...item,
+    document_summary: { ...item.document_summary },
+  }));
+}
+
+export function setMockSyncReconciliations(
+  items: readonly NormalizedSyncConflictReconciliation[]
+): void {
+  mockSyncReconciliations = items.map((item) => ({ ...item }));
+}
+
+export function getMockSyncConflicts(): NormalizedSyncConflictItem[] {
+  return mockSyncConflicts.map((item) => ({
+    ...item,
+    document_summary: { ...item.document_summary },
+  }));
+}
+
+export function getMockSyncReconciliations(): NormalizedSyncConflictReconciliation[] {
+  return mockSyncReconciliations.map((item) => ({ ...item }));
+}
+
+function ensureCloudSyncAdmin(
+  request: Request
+):
+  | { ok: true; userId: string; organizationId: string }
+  | { ok: false; response: Response } {
+  if (isBranchLocalRequest(request)) {
+    return {
+      ok: false,
+      response: HttpResponse.json(
+        createMockErrorEnvelope(
+          'NOT_FOUND',
+          'Sync admin endpoints are only available in Cloud runtime mode.',
+          'mock-trace-sync-admin-local-404'
+        ),
+        { status: 404 }
+      ),
+    };
+  }
+  const session = readMockAuthSession();
+  if (
+    !session ||
+    request.headers.get('Authorization') !== 'Bearer ' + session.access_token
+  ) {
+    return {
+      ok: false,
+      response: HttpResponse.json(
+        createMockErrorEnvelope(
+          'UNAUTHORIZED',
+          'Authentication is required to manage sync operations.',
+          'mock-trace-sync-admin-401'
+        ),
+        { status: 401 }
+      ),
+    };
+  }
+  const resolvedUser = resolveMockUserForCapabilities(session.baseUser);
+  if (!canRetrySync('Cloud', resolvedUser)) {
+    return {
+      ok: false,
+      response: HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN',
+          'Cloud Org Admin with sync:retry scope is required.',
+          'mock-trace-sync-admin-403'
+        ),
+        { status: 403 }
+      ),
+    };
+  }
+  return {
+    ok: true,
+    userId: session.baseUser.user_id,
+    organizationId: session.baseUser.organization_id,
+  };
 }
 
 export function setMockLocalNodeState(
@@ -460,48 +551,51 @@ export const localNodeHandlers = [
     return HttpResponse.json(response, { status: 200 });
   }),
 
+  // GET /api/v1/sync/conflicts (Cloud Org Admin + sync:retry)
+  http.get('*/api/v1/sync/conflicts', ({ request }) => {
+    const auth = ensureCloudSyncAdmin(request);
+    if (!auth.ok) return auth.response;
+
+    const url = new URL(request.url);
+    const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
+    const statusParam = (url.searchParams.get('status') ??
+      'CONFLICT') as SyncConflictStatusFilter;
+    const page = Math.max(
+      1,
+      Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1
+    );
+    const pageSize = Math.min(
+      200,
+      Math.max(
+        1,
+        Number.parseInt(url.searchParams.get('page_size') ?? '20', 10) || 20
+      )
+    );
+
+    const filtered = mockSyncConflicts.filter((item) => {
+      if (branchId && item.branch_id !== branchId) return false;
+      if (statusParam === 'ALL') return true;
+      return item.processing_status === statusParam;
+    });
+    const start = (page - 1) * pageSize;
+    return HttpResponse.json(
+      {
+        items: filtered.slice(start, start + pageSize),
+        page,
+        page_size: pageSize,
+        total_count: filtered.length,
+        next_cursor: null,
+      },
+      { status: 200 }
+    );
+  }),
+
   // POST /api/v1/sync/operations/:operationId/retry (Cloud Org Admin + sync:retry)
   http.post(
     '*/api/v1/sync/operations/:operationId/retry',
     async ({ params, request }) => {
-      if (isBranchLocalRequest(request)) {
-        return HttpResponse.json(
-          createMockErrorEnvelope(
-            'NOT_FOUND',
-            'Endpoint /api/v1/sync/operations/{operationId}/retry is only available in Cloud runtime mode.',
-            'mock-trace-sync-retry-local-404'
-          ),
-          { status: 404 }
-        );
-      }
-
-      const session = readMockAuthSession();
-      if (
-        !session ||
-        request.headers.get('Authorization') !==
-          'Bearer ' + session.access_token
-      ) {
-        return HttpResponse.json(
-          createMockErrorEnvelope(
-            'UNAUTHORIZED',
-            'Authentication is required to retry sync operations.',
-            'mock-trace-sync-retry-401'
-          ),
-          { status: 401 }
-        );
-      }
-
-      const resolvedUser = resolveMockUserForCapabilities(session.baseUser);
-      if (!canRetrySync('Cloud', resolvedUser)) {
-        return HttpResponse.json(
-          createMockErrorEnvelope(
-            'FORBIDDEN',
-            'Cloud Org Admin with sync:retry scope is required.',
-            'mock-trace-sync-retry-403'
-          ),
-          { status: 403 }
-        );
-      }
+      const auth = ensureCloudSyncAdmin(request);
+      if (!auth.ok) return auth.response;
 
       const operationId = String(params.operationId ?? '').trim();
       const body: unknown = await request.json().catch(() => null);
@@ -526,16 +620,285 @@ export const localNodeHandlers = [
         );
       }
 
+      const targetIndex = mockSyncConflicts.findIndex(
+        (item) => item.operation_id === operationId
+      );
+      const target =
+        targetIndex >= 0 ? mockSyncConflicts[targetIndex] : undefined;
+      if (target) {
+        mockSyncConflicts[targetIndex] = {
+          ...target,
+          processing_status: 'APPLIED',
+          result_code: 'APPLIED',
+          is_head_of_line: false,
+          last_error_code: null,
+          last_error_message: null,
+        };
+      }
+      const seq = target?.branch_sequence ?? 42;
       const result: SyncOperationResultDto = {
         operation_id: operationId,
-        branch_sequence: 42,
+        branch_sequence: seq,
         status: 'APPLIED',
-        expected_next_sequence: 43,
+        expected_next_sequence: seq + 1,
         conflict_code: null,
         message: 'Conflicted operation reprocessed and applied successfully.',
         details: [],
       };
       return HttpResponse.json(result, { status: 200 });
+    }
+  ),
+
+  // POST /api/v1/sync/operations/:operationId/discard (Cloud Org Admin + sync:retry)
+  http.post(
+    '*/api/v1/sync/operations/:operationId/discard',
+    async ({ params, request }) => {
+      const auth = ensureCloudSyncAdmin(request);
+      if (!auth.ok) return auth.response;
+
+      const operationId = String(params.operationId ?? '').trim();
+      const body: unknown = await request.json().catch(() => null);
+      const reasonCode =
+        isPlainRecord(body) && typeof body.reason_code === 'string'
+          ? body.reason_code.trim()
+          : '';
+      const reason =
+        isPlainRecord(body) && typeof body.reason === 'string'
+          ? body.reason.trim()
+          : '';
+      const requiresReconciliation =
+        isPlainRecord(body) && typeof body.requires_reconciliation === 'boolean'
+          ? body.requires_reconciliation
+          : true;
+
+      const errors: NormalizedApiErrorDetail[] = [];
+      if (!reasonCode || reasonCode.length > 100) {
+        errors.push({
+          field: 'reason_code',
+          issue: 'Reason code must be between 1 and 100 characters.',
+        });
+      }
+      if (reason.length < 3 || reason.length > 500) {
+        errors.push({
+          field: 'reason',
+          issue: 'Reason must be between 3 and 500 characters.',
+        });
+      }
+      if (errors.length > 0) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'VALIDATION_ERROR',
+            'Discard request failed validation.',
+            'mock-trace-sync-discard-422',
+            errors
+          ),
+          { status: 422 }
+        );
+      }
+
+      const targetIndex = mockSyncConflicts.findIndex(
+        (item) => item.operation_id === operationId
+      );
+      if (targetIndex < 0) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'NOT_FOUND',
+            'Sync operation not found.',
+            'mock-trace-sync-discard-404'
+          ),
+          { status: 404 }
+        );
+      }
+      const target = mockSyncConflicts[targetIndex];
+      if (target.processing_status !== 'CONFLICT' || !target.is_head_of_line) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'INVALID_STATE_TRANSITION',
+            'Only the head-of-line conflicted operation can be discarded.',
+            'mock-trace-sync-discard-409'
+          ),
+          { status: 409 }
+        );
+      }
+
+      const recStatus: SyncReconciliationStatus = requiresReconciliation
+        ? 'PENDING_REVIEW'
+        : 'RESOLVED_NO_ACTION';
+      const reconciliationId = `rec-${target.operation_id}`;
+      const nowIso = new Date().toISOString();
+
+      mockSyncConflicts[targetIndex] = {
+        ...target,
+        processing_status: 'DISCARDED',
+        is_head_of_line: false,
+        reconciliation_status: recStatus,
+      };
+      mockSyncReconciliations.unshift({
+        reconciliation_id: reconciliationId,
+        organization_id: auth.organizationId,
+        branch_id: target.branch_id,
+        branch_code: target.branch_code,
+        branch_name: target.branch_name,
+        operation_id: target.operation_id,
+        branch_sequence: target.branch_sequence,
+        operation_type: target.operation_type,
+        discarded_by_user_id: auth.userId,
+        discarded_at: nowIso,
+        discard_reason_code: reasonCode,
+        discard_reason_note: reason,
+        reconciliation_status: recStatus,
+        resolution_note: requiresReconciliation ? null : reason,
+        resolved_by_user_id: requiresReconciliation ? null : auth.userId,
+        resolved_at: requiresReconciliation ? null : nowIso,
+        extracted_summary_json: JSON.stringify({
+          operation_type: target.operation_type,
+          ...target.document_summary,
+        }),
+      });
+
+      const response: NormalizedSyncDiscardOperationResponse = {
+        operation_id: target.operation_id,
+        branch_id: target.branch_id,
+        branch_sequence: target.branch_sequence,
+        processing_status: 'DISCARDED',
+        result_code: target.result_code,
+        new_last_applied_sequence: target.branch_sequence,
+        reconciliation_id: reconciliationId,
+        reconciliation_status: recStatus,
+      };
+      return HttpResponse.json(response, { status: 200 });
+    }
+  ),
+
+  // GET /api/v1/sync/reconciliations (Cloud Org Admin + sync:retry)
+  http.get('*/api/v1/sync/reconciliations', ({ request }) => {
+    const auth = ensureCloudSyncAdmin(request);
+    if (!auth.ok) return auth.response;
+
+    const url = new URL(request.url);
+    const branchId = url.searchParams.get('branch_id')?.trim() ?? '';
+    const statusParam = url.searchParams.get('status')?.trim() ?? '';
+    const page = Math.max(
+      1,
+      Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1
+    );
+    const pageSize = Math.min(
+      200,
+      Math.max(
+        1,
+        Number.parseInt(url.searchParams.get('page_size') ?? '20', 10) || 20
+      )
+    );
+
+    const filtered = mockSyncReconciliations.filter((item) => {
+      if (branchId && item.branch_id !== branchId) return false;
+      if (statusParam && item.reconciliation_status !== statusParam)
+        return false;
+      return true;
+    });
+    const start = (page - 1) * pageSize;
+    return HttpResponse.json(
+      {
+        items: filtered.slice(start, start + pageSize),
+        page,
+        page_size: pageSize,
+        total_count: filtered.length,
+        next_cursor: null,
+      },
+      { status: 200 }
+    );
+  }),
+
+  // POST /api/v1/sync/reconciliations/:reconciliationId/resolve (Cloud Org Admin + sync:retry)
+  http.post(
+    '*/api/v1/sync/reconciliations/:reconciliationId/resolve',
+    async ({ params, request }) => {
+      const auth = ensureCloudSyncAdmin(request);
+      if (!auth.ok) return auth.response;
+
+      const reconciliationId = String(params.reconciliationId ?? '').trim();
+      const body: unknown = await request.json().catch(() => null);
+      const status =
+        isPlainRecord(body) && typeof body.status === 'string'
+          ? body.status.trim()
+          : '';
+      const isResolvedStatus = (
+        value: string
+      ): value is Exclude<SyncReconciliationStatus, 'PENDING_REVIEW'> =>
+        value === 'RESOLVED_ADJUSTED' || value === 'RESOLVED_NO_ACTION';
+      const note =
+        isPlainRecord(body) && typeof body.note === 'string'
+          ? body.note.trim()
+          : '';
+
+      const errors: NormalizedApiErrorDetail[] = [];
+      if (!isResolvedStatus(status)) {
+        errors.push({
+          field: 'status',
+          issue: 'Status must be RESOLVED_ADJUSTED or RESOLVED_NO_ACTION.',
+        });
+      }
+      if (note.length < 3 || note.length > 500) {
+        errors.push({
+          field: 'note',
+          issue: 'Note must be between 3 and 500 characters.',
+        });
+      }
+      if (errors.length > 0 || !isResolvedStatus(status)) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'VALIDATION_ERROR',
+            'Reconciliation resolution failed validation.',
+            'mock-trace-sync-resolve-422',
+            errors
+          ),
+          { status: 422 }
+        );
+      }
+
+      const targetIndex = mockSyncReconciliations.findIndex(
+        (item) => item.reconciliation_id === reconciliationId
+      );
+      if (targetIndex < 0) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'NOT_FOUND',
+            'Reconciliation record not found.',
+            'mock-trace-sync-resolve-404'
+          ),
+          { status: 404 }
+        );
+      }
+      const target = mockSyncReconciliations[targetIndex];
+      if (target.reconciliation_status !== 'PENDING_REVIEW') {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'INVALID_STATE_TRANSITION',
+            'Only pending reconciliation items can be resolved.',
+            'mock-trace-sync-resolve-409'
+          ),
+          { status: 409 }
+        );
+      }
+
+      const updated: NormalizedSyncConflictReconciliation = {
+        ...target,
+        reconciliation_status: status,
+        resolution_note: note,
+        resolved_by_user_id: auth.userId,
+        resolved_at: new Date().toISOString(),
+      };
+      mockSyncReconciliations[targetIndex] = updated;
+      const conflictIdx = mockSyncConflicts.findIndex(
+        (item) => item.operation_id === target.operation_id
+      );
+      if (conflictIdx >= 0) {
+        mockSyncConflicts[conflictIdx] = {
+          ...mockSyncConflicts[conflictIdx],
+          reconciliation_status: status,
+        };
+      }
+      return HttpResponse.json(updated, { status: 200 });
     }
   ),
 ];
