@@ -100,9 +100,13 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         ("/api/v1/canonical/orders", "get"),
         ("/api/v1/canonical/returns", "get"),
 
-        // Offline Sync (4)
+        // Offline Sync (8: 4 core + 4 conflict admin & reconciliation)
         ("/api/v1/sync/operations", "post"),
         ("/api/v1/sync/operations/{operationId}/retry", "post"),
+        ("/api/v1/sync/operations/{operationId}/discard", "post"),
+        ("/api/v1/sync/conflicts", "get"),
+        ("/api/v1/sync/reconciliations", "get"),
+        ("/api/v1/sync/reconciliations/{reconciliationId}/resolve", "post"),
         ("/api/v1/sync/bootstrap", "get"),
         ("/api/v1/sync/changes", "get"),
 
@@ -548,8 +552,8 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
             Assert.DoesNotContain("non-live Stage 3 preview draft", rootFrontendMd, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ZERO Live Stage 3", rootReadme, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("ZERO Live Stage 3", rootFrontendMd, StringComparison.OrdinalIgnoreCase);
-            Assert.Contains("107", rootReadme, StringComparison.Ordinal);
-            Assert.Contains("107", rootFrontendMd, StringComparison.Ordinal);
+            Assert.Contains("111", rootReadme, StringComparison.Ordinal);
+            Assert.Contains("111", rootFrontendMd, StringComparison.Ordinal);
 
             foreach (var stage3Fixture in new[] { "supplier.json", "purchase-order.json", "vendor-return.json" })
             {
@@ -657,7 +661,7 @@ public sealed class ContractsArtifactSyncTests : IClassFixture<WebApplicationFac
         }
 
         Assert.Equal(48, stage1Count);
-        Assert.Equal(24, stage2CoreCount);
+        Assert.Equal(28, stage2CoreCount);
         Assert.Equal(4, stage2LocalNodeCount);
         if (rootStage == 2)
         {

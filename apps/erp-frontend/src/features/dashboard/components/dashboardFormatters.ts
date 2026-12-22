@@ -1,5 +1,4 @@
 import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
-import { ApiClientError } from '../../../lib/api/client';
 
 export type InventoryAlertStatus =
   'LOW_STOCK' | 'OUT_OF_STOCK' | 'NEAR_EXPIRY' | 'EXPIRED';
@@ -50,11 +49,5 @@ export function extractDashboardErrorMessage(
   error: unknown,
   fallback: string
 ): string {
-  if (error instanceof ApiClientError) {
-    return formatApiErrorMessage(error, fallback);
-  }
-  if (error instanceof Error && error.message.trim()) {
-    return error.message;
-  }
-  return fallback;
+  return formatApiErrorMessage(error, fallback);
 }

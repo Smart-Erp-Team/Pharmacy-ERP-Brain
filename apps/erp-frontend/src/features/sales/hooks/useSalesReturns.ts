@@ -196,7 +196,7 @@ export function useSalesReturnQuery(
   const normalizedReturnId = returnId?.trim() ?? '';
 
   return useQuery({
-    queryKey: salesKeys.returns.detail(returnId ?? ''),
+    queryKey: salesKeys.returns.detail(normalizedReturnId),
     queryFn: () => {
       if (!normalizedReturnId) {
         return Promise.reject(new Error('returnId is required.'));

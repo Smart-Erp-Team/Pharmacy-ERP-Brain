@@ -26,6 +26,7 @@ export interface SalesReturnsTableProps {
   hasActiveFilters: boolean;
   canSettleRefund?: boolean;
   isBranchLocal?: boolean;
+  enrolledBranchId?: string | null;
   onSettleRefund?: (item: NormalizedSalesReturnSummary) => void;
   buildReturnDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
@@ -44,6 +45,7 @@ export function SalesReturnsTable({
   hasActiveFilters,
   canSettleRefund = false,
   isBranchLocal = false,
+  enrolledBranchId = null,
   onSettleRefund,
   buildReturnDetailPath,
   buildInvoiceDetailPath,
@@ -131,6 +133,7 @@ export function SalesReturnsTable({
                 branchLabel={branchLabelsById.get(item.branch_id)}
                 canSettleRefund={canSettleRefund}
                 isBranchLocal={isBranchLocal}
+                enrolledBranchId={enrolledBranchId}
                 onSettleRefund={onSettleRefund}
                 buildReturnDetailPath={buildReturnDetailPath}
                 buildInvoiceDetailPath={buildInvoiceDetailPath}

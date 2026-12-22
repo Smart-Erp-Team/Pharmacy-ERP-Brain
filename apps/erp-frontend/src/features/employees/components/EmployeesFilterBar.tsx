@@ -45,14 +45,14 @@ export function EmployeesFilterBar({
   ];
 
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-end">
+    <div className="border-border bg-background/40 flex flex-col gap-4 border-b px-5 py-3.5 sm:flex-row sm:items-end">
       <div className="flex-1">
         <Input
           clearable
           data-primary-search="true"
           onClear={() => onSearchChange('')}
           label="Search employees"
-          placeholder="Search by employee no, name, job title, or email"
+          placeholder="Search by name, employee number, role, or email..."
           leadingIcon={<Search className="h-4 w-4" />}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}

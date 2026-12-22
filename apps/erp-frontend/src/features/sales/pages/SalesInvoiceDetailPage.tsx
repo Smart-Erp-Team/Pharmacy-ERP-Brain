@@ -1,12 +1,16 @@
 import { useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canCreateSalesReturn } from '../../../lib/auth/permissions';
 import {
   useHistoryBranchLabels,
   useSalesBranches,
 } from '../hooks/useSalesBranches';
 import { SalesInvoiceDetailHeader } from '../components/invoices/SalesInvoiceDetailHeader';
+import { useAuth } from '../../../hooks/useAuth';
+import { ThermalReceiptLayout } from '../components/ThermalReceiptLayout';
+import { buildInvoiceThermalReceiptProps } from '../components/thermalReceiptBuilders';
 import { SalesInvoiceDetailSkeleton } from '../components/invoices/SalesInvoiceDetailSkeleton';
 import { SalesInvoiceErrorState } from '../components/invoices/SalesInvoiceErrorState';
 import { SalesInvoiceLinesTable } from '../components/invoices/SalesInvoiceLinesTable';
@@ -31,14 +35,16 @@ export function SalesInvoiceDetailPage({
   buildOrderDetailPath,
 }: SalesInvoiceDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const { organizationCode } = useAuth();
   const {
     branches,
     directoryReady,
-    access: { runtime, scopes, canAccessBranch, initialBranch, canRead },
+    access: { runtime, scopes, canAccessBranch, writeBranchId, canRead },
   } = useSalesBranches();
   const canCreateReturn = canCreateSalesReturn(runtime, scopes);
 
   const invoiceQuery = useSalesInvoiceQuery(id, { enabled: canRead });
+  const showSkeleton = useDelayedLoading(invoiceQuery.isPending);
 
   const activeLabels = useMemo(() => buildBranchLabelMap(branches), [branches]);
 
@@ -69,7 +75,11 @@ export function SalesInvoiceDetailPage({
   }
 
   if (invoiceQuery.isPending) {
-    return <SalesInvoiceDetailSkeleton />;
+    return showSkeleton ? (
+      <SalesInvoiceDetailSkeleton />
+    ) : (
+      <div aria-busy="true" className="min-h-[320px]" />
+    );
   }
 
   if (invoiceQuery.isError || !invoiceQuery.data) {
@@ -87,44 +97,64 @@ export function SalesInvoiceDetailPage({
   const invoice = invoiceQuery.data;
   const branchLabel = resolveBranchLabel(invoice.branch_id, branchNameById);
   const orderDetailPath = buildOrderDetailPath(invoice.sales_order_id);
+  const isFullyRefunded = invoice.payment_status === 'REFUNDED';
   const createReturnPath =
-    canCreateReturn && invoice.branch_id === initialBranch
+    canCreateReturn &&
+    !isFullyRefunded &&
+    Boolean(writeBranchId) &&
+    invoice.branch_id === writeBranchId
       ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`
       : null;
 
+  const receiptProps = buildInvoiceThermalReceiptProps(
+    invoice,
+    organizationCode,
+    branchLabel
+  );
+
   return (
     <div className="sales-document flex flex-col gap-6">
-      <SalesInvoiceDetailHeader
-        invoice={invoice}
-        branchLabel={branchLabel}
-        invoicesPath={invoicesPath}
-        orderDetailPath={orderDetailPath}
-        createReturnPath={createReturnPath}
-      />
+      <div className="flex flex-col gap-6 print:hidden">
+        <SalesInvoiceDetailHeader
+          invoice={invoice}
+          branchLabel={branchLabel}
+          invoicesPath={invoicesPath}
+          orderDetailPath={orderDetailPath}
+          createReturnPath={createReturnPath}
+        />
 
-      <SalesInvoiceSummaryCard
-        invoice={invoice}
-        branchLabel={branchLabel}
-        orderDetailPath={orderDetailPath}
-      />
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <SalesInvoiceLinesTable
+              lines={invoice.lines}
+              currencyCode={invoice.currency_code}
+            />
 
-      <SalesInvoiceLinesTable
-        lines={invoice.lines}
-        currencyCode={invoice.currency_code}
-      />
+            <SalesInvoicePaymentsTable
+              payments={invoice.payments}
+              currencyCode={invoice.currency_code}
+            />
 
-      <SalesInvoicePaymentsTable
-        payments={invoice.payments}
-        currencyCode={invoice.currency_code}
-      />
+            <SalesInvoiceRefundsCard
+              invoiceId={invoice.invoice_id}
+              refunds={invoice.refunds}
+              currencyCode={invoice.currency_code}
+              paidAmount={invoice.paid_amount}
+              refundedAmount={invoice.refunded_amount}
+              returnsPath={returnsPath}
+            />
+          </div>
 
-      <SalesInvoiceRefundsCard
-        refunds={invoice.refunds}
-        currencyCode={invoice.currency_code}
-        paidAmount={invoice.paid_amount}
-        refundedAmount={invoice.refunded_amount}
-        returnsPath={returnsPath}
-      />
+          <aside className="xl:sticky xl:top-[84px]">
+            <SalesInvoiceSummaryCard
+              invoice={invoice}
+              branchLabel={branchLabel}
+            />
+          </aside>
+        </div>
+      </div>
+
+      <ThermalReceiptLayout {...receiptProps} />
     </div>
   );
 }

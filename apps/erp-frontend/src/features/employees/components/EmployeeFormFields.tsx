@@ -16,6 +16,7 @@ export interface EmployeeFormFieldsProps {
   isBranchDisabled: boolean;
   branchOptions: readonly SelectOption[];
   initialIsActive: boolean;
+  protectionReason?: string | null;
   disabled: boolean;
   register: UseFormRegister<EmployeeFormValues>;
   control: Control<EmployeeFormValues>;
@@ -33,6 +34,7 @@ export function EmployeeFormFields({
   isBranchDisabled,
   branchOptions,
   initialIsActive,
+  protectionReason = null,
   disabled,
   register,
   control,
@@ -51,7 +53,7 @@ export function EmployeeFormFields({
         />
         <Input
           label="Employee number"
-          placeholder="EMP-001"
+          placeholder="e.g. EMP-001"
           maxLength={30}
           required
           disabled={isEdit || disabled}
@@ -63,7 +65,7 @@ export function EmployeeFormFields({
         />
         <Input
           label="Full name"
-          placeholder="Omar Khaled"
+          placeholder="e.g. Full name"
           maxLength={150}
           required
           disabled={disabled}
@@ -72,7 +74,7 @@ export function EmployeeFormFields({
         />
         <Input
           label="Job title"
-          placeholder="Lead Pharmacist"
+          placeholder="e.g. Pharmacist"
           maxLength={80}
           required
           disabled={disabled}
@@ -82,7 +84,7 @@ export function EmployeeFormFields({
         <Input
           type="email"
           label="Email (optional)"
-          placeholder="omar@medcare.test"
+          placeholder="name@pharmacy.com"
           maxLength={254}
           disabled={disabled}
           error={errors.email?.message}
@@ -91,7 +93,7 @@ export function EmployeeFormFields({
         <Input
           type="tel"
           label="Phone (optional)"
-          placeholder="+20 100 111 2233"
+          placeholder="+20 100 000 0000"
           maxLength={30}
           disabled={disabled}
           error={errors.phone?.message}
@@ -129,6 +131,7 @@ export function EmployeeFormFields({
       {isEdit ? (
         <EmployeeFormStatusSection
           initialIsActive={initialIsActive}
+          protectionReason={protectionReason}
           disabled={disabled}
           control={control}
         />

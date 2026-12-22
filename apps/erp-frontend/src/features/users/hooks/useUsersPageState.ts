@@ -2,11 +2,13 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import {
   useAllEmployeesQuery,
+  useEmployeesByIdsQuery,
+  useEmployeesQuery,
   type Employee,
 } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
@@ -15,57 +17,16 @@ import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
+import { isUserRole } from '../../../lib/api/normalizers';
 import type { User, UserRole } from '../../../types/api';
-import {
-  normalizeBranchIds,
-  USER_ROLES,
-  type EditUserFormValues,
-} from '../schemas/userSchema';
+import { isProtectedOrgAdminAccount } from './userEditHelpers';
 import {
   useScopedUsersDirectory,
   usePatchUserMutation,
   useUsersQuery,
 } from './useUsers';
-
-export function resolveEffectiveEditValues(
-  values: Partial<EditUserFormValues>,
-  user: User,
-  isSelf: boolean
-): EditUserFormValues {
-  return {
-    role: isSelf ? user.role : (values.role ?? user.role),
-    branch_scope: isSelf
-      ? user.branch_scope
-      : (values.branch_scope ?? user.branch_scope),
-    branch_ids: values.branch_ids ?? user.branch_ids,
-    is_active: isSelf ? user.is_active : (values.is_active ?? user.is_active),
-  };
-}
-
-export function hasEffectiveEditChanges(
-  values: EditUserFormValues,
-  user: User
-): boolean {
-  if (
-    values.role !== user.role ||
-    values.branch_scope !== user.branch_scope ||
-    values.is_active !== user.is_active
-  ) {
-    return true;
-  }
-  const left =
-    values.branch_scope === 'ALL'
-      ? []
-      : [...normalizeBranchIds(values.branch_ids)].sort();
-  const right =
-    user.branch_scope === 'ALL'
-      ? []
-      : [...normalizeBranchIds(user.branch_ids)].sort();
-  return (
-    left.length !== right.length || left.some((id, idx) => id !== right[idx])
-  );
-}
 
 export type UserRoleFilter = 'all' | UserRole;
 export type UserStatusFilter = 'active' | 'all';
@@ -75,6 +36,7 @@ export interface EmployeeDisplay {
   primary: string;
   secondary?: string;
   isUnavailable: boolean;
+  isInactive?: boolean;
 }
 
 export interface BranchAccessDisplay {
@@ -89,10 +51,6 @@ export interface DirectoryQueryStatus {
   onRetry: () => void;
 }
 
-function isUserRole(value: string): value is UserRole {
-  return USER_ROLES.some((role) => role === value);
-}
-
 export function useUsersPageState() {
   const { currentUser, runtime, branchScope, branchIds, activeBranchId } =
     useAuth();
@@ -101,9 +59,7 @@ export function useUsersPageState() {
   const isOrgAdmin = branchScope === 'ALL';
 
   const defaultAssignedBranchId = useMemo(() => {
-    if (isOrgAdmin) {
-      return '';
-    }
+    if (isOrgAdmin) return '';
     if (activeBranchId && branchIds.includes(activeBranchId)) {
       return activeBranchId;
     }
@@ -126,7 +82,7 @@ export function useUsersPageState() {
     null
   );
   const [togglingUserIds, setTogglingUserIds] = useState<string[]>([]);
-  const [mountNowMs] = useState(() => Date.now());
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
   const effectiveBranchFilter = isOrgAdmin
     ? branchFilter
@@ -135,11 +91,14 @@ export function useUsersPageState() {
       : defaultAssignedBranchId;
 
   const canQueryUsers = isOrgAdmin || effectiveBranchFilter.length > 0;
+  const hasClientSearch = searchTerm.trim().length > 0;
+  const requestedPage = hasClientSearch ? DEFAULT_PAGE : page;
+  const requestedPageSize = hasClientSearch ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE;
 
   const usersQuery = useUsersQuery(
     {
-      page,
-      page_size: DEFAULT_PAGE_SIZE,
+      page: requestedPage,
+      page_size: requestedPageSize,
       branch_id: effectiveBranchFilter || undefined,
       role: roleFilter === 'all' ? undefined : roleFilter,
       include_inactive: statusFilter === 'all',
@@ -148,10 +107,75 @@ export function useUsersPageState() {
   );
   const isUpdating = useDelayedLoading(usersQuery.isPlaceholderData);
 
+  const users = useMemo(
+    () => usersQuery.data?.items ?? [],
+    [usersQuery.data?.items]
+  );
+
+  // Schedule a single timeout for the earliest upcoming lockout expiry (+1s).
+  useEffect(() => {
+    let earliestExpiryMs = Number.POSITIVE_INFINITY;
+    const currentMs = Date.now();
+    for (const user of users) {
+      if (!user.lockout_end) continue;
+      const parsed = Date.parse(user.lockout_end);
+      if (
+        Number.isFinite(parsed) &&
+        parsed > currentMs &&
+        parsed < earliestExpiryMs
+      ) {
+        earliestExpiryMs = parsed;
+      }
+    }
+    if (!Number.isFinite(earliestExpiryMs)) return;
+    // Clamp to the 32-bit signed int limit (~24.8 days) so far-future lockouts
+    // never overflow setTimeout to 1ms and spin.
+    const MAX_TIMEOUT_MS = 2_147_483_647;
+    const delayMs = Math.min(
+      MAX_TIMEOUT_MS,
+      Math.max(0, earliestExpiryMs - currentMs + 1000)
+    );
+    const timer = window.setTimeout(() => {
+      setNowMs(Date.now());
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [users, nowMs]);
+
+  const rawTotalCount = usersQuery.data?.total_count ?? 0;
+  const rawPageSize = usersQuery.data?.page_size ?? requestedPageSize;
+
+  useEffect(() => {
+    if (
+      !hasClientSearch &&
+      usersQuery.isSuccess &&
+      !usersQuery.isPlaceholderData &&
+      page > DEFAULT_PAGE &&
+      users.length === 0 &&
+      rawTotalCount > 0
+    ) {
+      const clampedPage = Math.max(
+        DEFAULT_PAGE,
+        Math.ceil(rawTotalCount / Math.max(1, rawPageSize))
+      );
+      if (clampedPage < page) {
+        const timer = window.setTimeout(() => setPage(clampedPage), 0);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [
+    hasClientSearch,
+    page,
+    rawPageSize,
+    rawTotalCount,
+    users.length,
+    usersQuery.isPlaceholderData,
+    usersQuery.isSuccess,
+  ]);
+
   const isCreatingUser =
     canWrite && formModalState.open && formModalState.user === null;
   const hasCompleteUnfilteredUsers =
-    page === DEFAULT_PAGE &&
+    requestedPage === DEFAULT_PAGE &&
     statusFilter === 'all' &&
     roleFilter === 'all' &&
     (isOrgAdmin ? effectiveBranchFilter === '' : branchIds.length === 1) &&
@@ -166,32 +190,94 @@ export function useUsersPageState() {
     needsFullUsersDirectory
   );
 
-  const employeesQuery = useAllEmployeesQuery({ include_inactive: true });
+  // Load only a single bounded employee page on cold mount (`PERF-005`),
+  // upgrading to full-directory drain only when Create User or client search opens.
+  const needsFullEmployeesDirectory =
+    canQueryUsers && (isCreatingUser || hasClientSearch);
+  const needsEmployeesPage =
+    canQueryUsers &&
+    !needsFullEmployeesDirectory &&
+    (users.length > 0 || formModalState.open);
+  const employeesPageQuery = useEmployeesQuery(
+    {
+      page: DEFAULT_PAGE,
+      page_size: MAX_PAGE_SIZE,
+      include_inactive: true,
+    },
+    { enabled: needsEmployeesPage }
+  );
+  const allEmployeesQuery = useAllEmployeesQuery(
+    { include_inactive: true },
+    { enabled: needsFullEmployeesDirectory }
+  );
+
+  const page1Employees = useMemo(
+    () => employeesPageQuery.data?.items ?? [],
+    [employeesPageQuery.data?.items]
+  );
+  const hasMoreEmployeesThanPage1 =
+    needsEmployeesPage &&
+    employeesPageQuery.isSuccess &&
+    employeesPageQuery.data.total_count > employeesPageQuery.data.items.length;
+  const missingEmployeeIds = useMemo(() => {
+    if (!hasMoreEmployeesThanPage1) return [];
+    const presentIds = new Set(
+      page1Employees.map((emp) => emp.employee_id.toLowerCase())
+    );
+    const missing = new Set<string>();
+    for (const user of users) {
+      if (!presentIds.has(user.employee_id.toLowerCase())) {
+        missing.add(user.employee_id);
+      }
+    }
+    if (
+      formModalState.user &&
+      !presentIds.has(formModalState.user.employee_id.toLowerCase())
+    ) {
+      missing.add(formModalState.user.employee_id);
+    }
+    return Array.from(missing);
+  }, [formModalState.user, hasMoreEmployeesThanPage1, page1Employees, users]);
+  const missingEmployeesQuery = useEmployeesByIdsQuery(
+    missingEmployeeIds,
+    missingEmployeeIds.length > 0
+  );
+
+  const needsEmployeesDirectory =
+    needsFullEmployeesDirectory || needsEmployeesPage;
+  const employeesQuery = needsFullEmployeesDirectory
+    ? allEmployeesQuery
+    : employeesPageQuery;
   const branchesQuery = useAllBranchesQuery({ include_inactive: true });
   const patchUserMutation = usePatchUserMutation();
 
-  const users = useMemo(
-    () => usersQuery.data?.items ?? [],
-    [usersQuery.data?.items]
+  const employees: readonly Employee[] = useMemo(
+    () => allEmployeesQuery.data ?? page1Employees,
+    [allEmployeesQuery.data, page1Employees]
   );
 
-  const employees: readonly Employee[] = useMemo(
-    () => employeesQuery.data ?? [],
-    [employeesQuery.data]
-  );
+  const employeesById = useMemo(() => {
+    const map = new Map<string, Employee>();
+    for (const employee of allEmployeesQuery.data ?? page1Employees) {
+      map.set(employee.employee_id.toLowerCase(), employee);
+    }
+    if (!needsFullEmployeesDirectory) {
+      for (const employee of missingEmployeesQuery.data) {
+        map.set(employee.employee_id.toLowerCase(), employee);
+      }
+    }
+    return map;
+  }, [
+    allEmployeesQuery.data,
+    missingEmployeesQuery.data,
+    needsFullEmployeesDirectory,
+    page1Employees,
+  ]);
 
   const branches: readonly Branch[] = useMemo(
     () => branchesQuery.data ?? [],
     [branchesQuery.data]
   );
-
-  const employeesById = useMemo(() => {
-    const map = new Map<string, Employee>();
-    for (const employee of employees) {
-      map.set(employee.employee_id.toLowerCase(), employee);
-    }
-    return map;
-  }, [employees]);
 
   const branchesById = useMemo(() => {
     const map = new Map<string, Branch>();
@@ -202,17 +288,13 @@ export function useUsersPageState() {
   }, [branches]);
 
   const eligibleEmployees = useMemo(() => {
-    if (employeesQuery.isError) {
-      return [];
-    }
+    if (employeesQuery.isError) return [];
     const completeUsers = hasCompleteUnfilteredUsers
       ? usersQuery.data.items
       : allUsersQuery.isError
         ? null
         : (allUsersQuery.data ?? null);
-    if (!completeUsers) {
-      return [];
-    }
+    if (!completeUsers) return [];
     const assignedIds = new Set(
       completeUsers.map((user) => user.employee_id.toLowerCase())
     );
@@ -237,11 +319,20 @@ export function useUsersPageState() {
     if (employeesQuery.isError) {
       return { primary: 'Employee unavailable', isUnavailable: true };
     }
-    if (employeesQuery.isPending) {
+    if (!needsEmployeesDirectory || employeesQuery.isPending) {
       return { primary: 'Loading employee...', isUnavailable: false };
     }
     const employee = employeesById.get(employeeId.toLowerCase());
     if (!employee) {
+      if (
+        !needsFullEmployeesDirectory &&
+        missingEmployeeIds.some(
+          (id) => id.toLowerCase() === employeeId.toLowerCase()
+        ) &&
+        missingEmployeesQuery.isPending
+      ) {
+        return { primary: 'Loading employee...', isUnavailable: false };
+      }
       return { primary: 'Employee unavailable', isUnavailable: true };
     }
     return {
@@ -249,6 +340,7 @@ export function useUsersPageState() {
       homeBranchId: employee.branch_id,
       secondary: employee.employee_no,
       isUnavailable: false,
+      isInactive: !employee.is_active,
     };
   };
 
@@ -283,12 +375,19 @@ export function useUsersPageState() {
     return { label: countLabel, isMuted: true };
   };
 
+  const hasInactiveAssignedBranch = (user: User): boolean => {
+    if (user.branch_scope !== 'ASSIGNED' || branchesQuery.isPending) {
+      return false;
+    }
+    return user.branch_ids.some((id) => {
+      const branch = branchesById.get(id.toLowerCase());
+      return branch !== undefined && !branch.is_active;
+    });
+  };
+
   const filteredUsers = useMemo(() => {
     const normalizedSearch = searchTerm.trim().toLowerCase();
-    if (!normalizedSearch) {
-      return users;
-    }
-
+    if (!normalizedSearch) return users;
     return users.filter((user) => {
       const employee = employeesById.get(user.employee_id.toLowerCase());
       return (
@@ -301,28 +400,17 @@ export function useUsersPageState() {
     });
   }, [employeesById, searchTerm, users]);
 
-  const pageSize = usersQuery.data?.page_size ?? DEFAULT_PAGE_SIZE;
+  const pageSize = usersQuery.data?.page_size ?? requestedPageSize;
   const hasNextPage = hasNextNumberedPage(usersQuery.data);
-  const hasClientSearch = searchTerm.trim().length > 0;
   const totalCount = hasClientSearch
-    ? page === DEFAULT_PAGE && !hasNextPage
-      ? filteredUsers.length
-      : null
+    ? filteredUsers.length
     : (usersQuery.data?.total_count ?? null);
 
   const canManageUser = (target: User): boolean => {
-    if (!canWrite) {
-      return false;
-    }
-    if (isOrgAdmin) {
-      return true;
-    }
-    if (target.role === 'Admin' || target.branch_scope === 'ALL') {
-      return false;
-    }
-    if (branchIds.length === 0) {
-      return false;
-    }
+    if (!canWrite) return false;
+    if (isOrgAdmin) return true;
+    if (target.role === 'Admin' || target.branch_scope === 'ALL') return false;
+    if (branchIds.length === 0) return false;
     if (target.branch_ids.length > 0) {
       return target.branch_ids.every((id) => branchIds.includes(id));
     }
@@ -330,10 +418,13 @@ export function useUsersPageState() {
     return employee !== undefined && branchIds.includes(employee.branch_id);
   };
 
+  const handleSearchChange = (nextSearch: string) => {
+    setSearchTerm(nextSearch);
+    setPage(DEFAULT_PAGE);
+  };
+
   const handleBranchChange = (nextBranchId: string) => {
-    if (!isOrgAdmin && !branchIds.includes(nextBranchId)) {
-      return;
-    }
+    if (!isOrgAdmin && !branchIds.includes(nextBranchId)) return;
     setBranchFilter(nextBranchId);
     setPage(DEFAULT_PAGE);
   };
@@ -359,20 +450,20 @@ export function useUsersPageState() {
   };
 
   const handlePageChange = (nextPage: number) => {
-    if (nextPage < DEFAULT_PAGE) {
-      return;
-    }
-    if (nextPage > page && !hasNextPage) {
-      return;
-    }
+    if (nextPage < DEFAULT_PAGE) return;
+    if (nextPage > page && !hasNextPage) return;
     setPage(nextPage);
   };
 
   const handleToggleActive = async (user: User, nextActive: boolean) => {
+    const isProtectedOrgAdmin =
+      isProtectedOrgAdminAccount(user) && user.is_active && !nextActive;
     if (
       !canWrite ||
       !canManageUser(user) ||
       currentUserId === user.user_id ||
+      isProtectedOrgAdmin ||
+      hasInactiveAssignedBranch(user) ||
       togglingUserIds.includes(user.user_id)
     ) {
       return;
@@ -397,11 +488,12 @@ export function useUsersPageState() {
     }
   };
 
-  const referenceNowMs = Math.max(mountNowMs, usersQuery.dataUpdatedAt);
+  const referenceNowMs = Math.max(nowMs, usersQuery.dataUpdatedAt);
 
   const isEmployeesLoading =
-    employeesQuery.isPending ||
-    (employeesQuery.isError && employeesQuery.isFetching);
+    needsEmployeesDirectory &&
+    (employeesQuery.isPending ||
+      (employeesQuery.isError && employeesQuery.isFetching));
   const isAllUsersLoading =
     needsFullUsersDirectory &&
     (allUsersQuery.isPending ||
@@ -415,12 +507,8 @@ export function useUsersPageState() {
       employeesQuery.isFetching ||
       (needsFullUsersDirectory && allUsersQuery.isFetching),
     onRetry: () => {
-      if (employeesQuery.isError) {
-        void employeesQuery.refetch();
-      }
-      if (isAllUsersError) {
-        void allUsersQuery.refetch();
-      }
+      if (employeesQuery.isError) void employeesQuery.refetch();
+      if (isAllUsersError) void allUsersQuery.refetch();
     },
   };
 
@@ -439,29 +527,52 @@ export function useUsersPageState() {
     ? formatApiErrorMessage(usersQuery.error, 'Unable to load user accounts.')
     : null;
   const hasActiveFilters =
-    searchTerm.trim().length > 0 ||
+    hasClientSearch ||
     (isOrgAdmin
       ? effectiveBranchFilter !== ''
       : effectiveBranchFilter !== defaultAssignedBranchId) ||
     roleFilter !== 'all' ||
     statusFilter !== 'active';
 
+  const handleOpenEdit = (user: User) => {
+    const isSelf = currentUserId === user.user_id;
+    if (canManageUser(user) && !(isSelf && user.branch_scope === 'ALL')) {
+      setFormModalState({ open: true, user });
+    }
+  };
+  const handleOpenResetPassword = (user: User) => {
+    if (canManageUser(user) && currentUserId !== user.user_id) {
+      setResetPasswordUser(user);
+    }
+  };
+  const handleOpenRevokeSessions = (user: User) => {
+    if (canManageUser(user) && currentUserId !== user.user_id) {
+      setRevokeSessionsUser(user);
+    }
+  };
+
   return {
     currentUserId,
     canWrite,
     isOrgAdmin,
+    canQueryUsers,
     allowedBranchIds: branchIds,
     defaultAssignedBranchId,
     canManageUser,
+    hasInactiveAssignedBranch,
+    handleOpenEdit,
+    handleOpenResetPassword,
+    handleOpenRevokeSessions,
     searchTerm,
-    setSearchTerm,
+    handleSearchChange,
     branchFilter: effectiveBranchFilter,
     roleFilter,
     statusFilter,
     hasActiveFilters,
+    hasClientSearch,
     queryErrorMessage,
     querySupportRef: getServerSupportTraceId(usersQuery.error),
-    page,
+    page: requestedPage,
     pageSize,
     totalCount,
     hasNextPage,

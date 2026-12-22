@@ -3,6 +3,7 @@ import {
   errorFeedback,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormRegister } from 'react-hook-form';
+import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
@@ -10,6 +11,10 @@ import { toast } from '../../../lib/toast';
 import type { SelectOption } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  getProtectedOrgAdminEmployeeIds,
+  useProtectedOrgAdminEmployeeIdsQuery,
+} from '../../../lib/usersCache';
 import type { AddressDto, Employee } from '../../../types/api';
 import { applyEmployeeFormApiError } from '../schemas/employeeErrorMapper';
 import {
@@ -115,7 +120,29 @@ export function useEmployeeForm({
   onClose,
 }: UseEmployeeFormOptions) {
   const isEdit = employee !== null;
-  const { runtime, canAccessBranch } = useAuth();
+  const queryClient = useQueryClient();
+  const { currentUser, runtime, can, canAccessBranch } = useAuth();
+  const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
+  const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
+    enabled: runtime === 'Cloud' && can('user:admin'),
+  });
+  const protectedOrgAdminIds = new Set(
+    getProtectedOrgAdminEmployeeIds(queryClient)
+  );
+  if (orgAdminsQuery.data) {
+    for (const id of orgAdminsQuery.data) {
+      protectedOrgAdminIds.add(id);
+    }
+  }
+  const protectionReason =
+    employee && employee.is_active
+      ? currentEmployeeId &&
+        employee.employee_id.toLowerCase() === currentEmployeeId
+        ? 'You cannot deactivate your own employee record.'
+        : protectedOrgAdminIds.has(employee.employee_id.toLowerCase())
+          ? 'Employees linked to active organization-wide Admin accounts cannot be deactivated.'
+          : null
+      : null;
   const canEditBranch = isEdit && runtime === 'Cloud';
   const branchOptions = buildEmployeeBranchOptions(
     branches,
@@ -187,6 +214,9 @@ export function useEmployeeForm({
 
     if (employee) {
       if (employee.is_active && !values.is_active) {
+        if (protectionReason) {
+          return;
+        }
         setSubmitError(null);
         setPendingDeactivateValues(values);
         return;
@@ -228,6 +258,7 @@ export function useEmployeeForm({
     canEditBranch,
     branchOptions,
     isBranchDisabled,
+    protectionReason,
     formId,
     isPending,
     submitError,

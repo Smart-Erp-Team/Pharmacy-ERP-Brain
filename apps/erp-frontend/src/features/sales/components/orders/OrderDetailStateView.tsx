@@ -10,7 +10,7 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper';
 
 export interface OrderDetailStateViewProps {
-  mode: 'denied' | 'missing-id' | 'loading' | 'error';
+  mode: 'denied' | 'denied-branch' | 'missing-id' | 'loading' | 'error';
   ordersPath: string;
   error?: unknown;
   onRetry?: () => void;
@@ -49,7 +49,7 @@ export function OrderDetailStateView({
     );
   }
 
-  if (mode === 'denied') {
+  if (mode === 'denied' || mode === 'denied-branch') {
     return (
       <div className="flex flex-col gap-6">
         <PageHeading
@@ -57,8 +57,17 @@ export function OrderDetailStateView({
           title="Order Details"
           actions={backLink}
         />
-        <Alert variant="danger" title="Access denied">
-          Your account does not have the required sales:read permission.
+        <Alert
+          variant="danger"
+          title={
+            mode === 'denied-branch'
+              ? 'Branch access restricted'
+              : 'Access denied'
+          }
+        >
+          {mode === 'denied-branch'
+            ? 'You do not have permission to view sales orders for this branch.'
+            : 'Your account does not have the required sales:read permission.'}
         </Alert>
       </div>
     );

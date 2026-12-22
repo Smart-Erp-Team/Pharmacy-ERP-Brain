@@ -24,7 +24,7 @@ it('copies the full reference from an inline alert showing only its short code',
       <ToastHost />
     </>
   );
-  expect(screen.getByRole('status').textContent).toContain(
+  expect(screen.getByRole('alert').textContent).toContain(
     'Support ref: e60b3f41'
   );
   expect(document.body.textContent).not.toContain(trace);

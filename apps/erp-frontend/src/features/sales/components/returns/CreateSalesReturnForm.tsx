@@ -1,15 +1,21 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
+import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
+import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
 import {
   useInvoiceReturnedQuantities,
   useSalesReturnSubmission,
 } from '../../hooks/useSalesReturnSubmission';
-import { collectSelectedLineIndices } from '../../schemas/salesReturnErrorMapper';
+import {
+  collectSelectedLineIndices,
+  formatSalesReturnQueryError,
+} from '../../schemas/salesReturnErrorMapper';
 import {
   createDefaultSalesReturnFormValues,
   salesReturnFormSchema,
@@ -17,6 +23,8 @@ import {
   type SalesReturnFormValues,
 } from '../../schemas/salesReturnSchema';
 import { PendingSalesReturn } from './PendingSalesReturn';
+import { computeLineReturnability } from './returnDisplay';
+import { ReturnEstimatedRefundBar } from './ReturnEstimatedRefundBar';
 import { ReturnFormMetadataFields } from './ReturnFormMetadataFields';
 import { ReturnInvoiceContextBar } from './ReturnInvoiceContextBar';
 import { SalesReturnLinesFieldList } from './SalesReturnLinesFieldList';
@@ -43,18 +51,44 @@ export function CreateSalesReturnForm({
   });
   const { errors, dirtyFields, isSubmitting } = form.formState;
 
-  const returnedBaseByLineId = useInvoiceReturnedQuantities(invoice.invoice_id);
-  const { submit, pending, submitError, isPending } = useSalesReturnSubmission(
-    invoice,
-    buildReturnDetailPath,
-    form.setError,
-    form.getValues
-  );
+  const returnWindowStart = useReturnWindowStart(invoice.branch_id);
+  const returned = useInvoiceReturnedQuantities(invoice.invoice_id);
+  const { returnedBaseByLineId } = returned;
+  const { submit, discardPending, pending, submitError, isPending } =
+    useSalesReturnSubmission(
+      invoice,
+      buildReturnDetailPath,
+      form.setError,
+      form.getValues
+    );
   const { fields } = useFieldArray({ control: form.control, name: 'lines' });
 
+  const totalRemainingReturnableQtyBase = useMemo(() => {
+    const { remainingByIndex } = computeLineReturnability(
+      fields,
+      invoice.lines,
+      returnedBaseByLineId
+    );
+    return remainingByIndex.reduce((sum, qty) => sum + qty, 0);
+  }, [fields, invoice.lines, returnedBaseByLineId]);
+
+  const isOutsideReturnWindow =
+    Date.parse(invoice.issued_at) < Date.parse(returnWindowStart);
+  const canIssueCashRefund =
+    Math.round((invoice.paid_amount - invoice.refunded_amount) * 100) / 100 > 0;
+  const isReturnBlocked =
+    isOutsideReturnWindow ||
+    (!returned.isLoadingReturned &&
+      !returned.isError &&
+      totalRemainingReturnableQtyBase <= 0);
+
   useEffect(() => {
-    if (invoice.lines.length > 0) form.setFocus('reason_code');
-  }, [form, invoice.lines.length]);
+    if (!pending && invoice.lines.length > 0) form.setFocus('reason_code');
+  }, [form, invoice.lines.length, pending]);
+
+  useEffect(() => {
+    if (!canIssueCashRefund) form.setValue('issue_cash_refund', false);
+  }, [canIssueCashRefund, form]);
 
   if (invoice.lines.length === 0) {
     return (
@@ -79,6 +113,8 @@ export function CreateSalesReturnForm({
         error={submitError}
         busy={isBusy}
         onRetry={submit}
+        onDiscard={discardPending}
+        onChangeInvoice={onChangeInvoice}
       />
     );
   }
@@ -98,6 +134,8 @@ export function CreateSalesReturnForm({
     })
   );
 
+  const submitBlocked =
+    isBusy || isReturnBlocked || returned.isLoadingReturned || returned.isError;
   return (
     <form onSubmit={onValidSubmit} className="flex flex-col gap-4" noValidate>
       <ReturnInvoiceContextBar
@@ -106,6 +144,30 @@ export function CreateSalesReturnForm({
         disabled={isBusy}
         onChangeInvoice={onChangeInvoice}
       />
+      {isOutsideReturnWindow && (
+        <Alert variant="warning" title="Outside 14-day return window">
+          This invoice is older than the 14-day return window and cannot be
+          returned.
+        </Alert>
+      )}
+      {!isOutsideReturnWindow && isReturnBlocked && (
+        <Alert variant="info" title="Invoice fully returned">
+          All sold quantities on this invoice have already been returned.
+        </Alert>
+      )}
+      {returned.isError && (
+        <ErrorAlert
+          title="Could not verify previously returned quantities"
+          error={{
+            message: formatSalesReturnQueryError(
+              returned.error,
+              'Unable to load prior returns for this invoice.'
+            ),
+            supportRef: getServerSupportTraceId(returned.error),
+          }}
+          onRetry={returned.refetch}
+        />
+      )}
       {submitError && (
         <Alert
           supportRef={submitError.supportRef}
@@ -120,24 +182,44 @@ export function CreateSalesReturnForm({
         control={form.control}
         register={form.register}
         errors={errors}
-        disabled={isBusy}
+        disabled={isBusy || isReturnBlocked}
+        canIssueCashRefund={canIssueCashRefund}
       />
       <SalesReturnLinesFieldList
         fields={fields}
         invoiceLines={invoice.lines}
         returnedBaseByLineId={returnedBaseByLineId}
+        isLoadingReturned={returned.isLoadingReturned}
         control={form.control}
         setValue={form.setValue}
         dirtyLines={dirtyFields.lines}
         errors={errors}
-        disabled={isBusy}
+        disabled={isBusy || isReturnBlocked}
         onToggleAll={handleToggleAll}
+      />
+      <ReturnEstimatedRefundBar
+        control={form.control}
+        invoiceLines={invoice.lines}
+        currencyCode={invoice.currency_code}
       />
       <div className="border-border flex flex-wrap items-center justify-end gap-2 border-t pt-4">
         <Button variant="secondary" disabled={isBusy} onClick={onCancel}>
           Cancel
         </Button>
-        <Button type="submit" disabled={isBusy} isLoading={isBusy}>
+        <Button
+          type="submit"
+          disabled={submitBlocked}
+          isLoading={isBusy}
+          title={
+            isOutsideReturnWindow
+              ? 'Outside the 14-day return window'
+              : returned.isLoadingReturned
+                ? 'Checking previously returned quantities...'
+                : isReturnBlocked
+                  ? 'No remaining returnable quantity'
+                  : undefined
+          }
+        >
           Post sales return
         </Button>
       </div>

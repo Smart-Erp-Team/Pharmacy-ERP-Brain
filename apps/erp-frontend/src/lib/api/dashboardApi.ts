@@ -7,7 +7,11 @@
  * Contains zero React code.
  */
 
-import { apiClient, toInvalidResponseError } from './client';
+import {
+  apiClient,
+  normalizeContractResponse,
+  toInvalidResponseError,
+} from './client';
 import { normalizeDashboardOverview } from './dashboardNormalizers';
 import { ContractValidationError } from './normalizers';
 import type {
@@ -36,21 +40,20 @@ export async function getDashboardOverview(
     { params: queryParams }
   );
 
-  try {
-    const overview = normalizeDashboardOverview(
-      data,
-      DASHBOARD_OVERVIEW_ENDPOINT
-    );
-    if (branchId && overview.branch_id !== branchId)
-      throw new ContractValidationError(
+  const overview = normalizeContractResponse(
+    normalizeDashboardOverview,
+    data,
+    DASHBOARD_OVERVIEW_ENDPOINT,
+    status
+  );
+  if (branchId && overview.branch_id !== branchId) {
+    throw toInvalidResponseError(
+      new ContractValidationError(
         'Dashboard response belongs to a different branch.',
         DASHBOARD_OVERVIEW_ENDPOINT
-      );
-    return overview;
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
+      ),
+      status
+    );
   }
+  return overview;
 }

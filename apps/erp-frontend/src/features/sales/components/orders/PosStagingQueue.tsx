@@ -4,7 +4,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import {
   mergeStagedCatalogLines,
-  parsePositiveInteger,
+  toPickedCatalogLine,
   type PosStagedQueueItem,
   type PosStagingQueueActions,
 } from '../../hooks/usePosStagingQueue';
@@ -13,6 +13,7 @@ import { PosStagingQueueRow } from './PosStagingQueueRow';
 
 export interface PosStagingQueueProps {
   items: readonly PosStagedQueueItem[];
+  branchId?: string;
   currencyCode?: string;
   actions: PosStagingQueueActions;
   onAddLine: (line: PickedCatalogLineInput) => void;
@@ -21,25 +22,28 @@ export interface PosStagingQueueProps {
 
 export function PosStagingQueue({
   items,
+  branchId,
   currencyCode,
   actions,
   onAddLine,
   onAfterCommit,
 }: PosStagingQueueProps) {
   const { activeBranchId, branchIds } = useAuth();
+  const resolvedBranchId =
+    branchId?.trim() || activeBranchId || branchIds[0] || '';
   const businessDate = useSalesBusinessDate(
-    activeBranchId ?? branchIds[0] ?? '',
+    resolvedBranchId,
     items.some((item) => item.scanMetadata?.expiresOn)
   );
   if (items.length === 0) {
     return null;
   }
 
-  const mergedLines = mergeStagedCatalogLines(items);
-  const hasInvalidQty = items.some(
-    (item) => parsePositiveInteger(item.quantityInput) === null
+  const committableItems = items.filter(
+    (item) => toPickedCatalogLine(item) !== null
   );
-  const canAddAll = mergedLines.length > 0 && !hasInvalidQty;
+  const mergedLines = mergeStagedCatalogLines(committableItems);
+  const canAddAll = mergedLines.length > 0;
 
   const handleAddAll = () => {
     if (!canAddAll) {
@@ -48,7 +52,12 @@ export function PosStagingQueue({
     for (const line of mergedLines) {
       onAddLine(line);
     }
-    actions.clearQueue();
+    const committableIds = committableItems.map((item) => item.queueItemId);
+    if (committableIds.length === items.length) {
+      actions.clearQueue();
+    } else {
+      actions.removeRows(committableIds);
+    }
     onAfterCommit?.();
   };
 
@@ -92,6 +101,7 @@ export function PosStagingQueue({
           <PosStagingQueueRow
             key={item.queueItemId}
             item={item}
+            branchId={resolvedBranchId}
             businessDate={businessDate}
             currencyCode={currencyCode}
             actions={actions}

@@ -6,6 +6,7 @@ import { Button } from '../../../../components/ui/Button';
 import { Card } from '../../../../components/ui/Card';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import type { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { formatCurrencyAmount } from './returnDisplay';
@@ -18,6 +19,10 @@ export function SalesReturnsSummaryBar({
   summaryQuery,
   invoiceFilter,
 }: SalesReturnsSummaryBarProps) {
+  const data = summaryQuery.data;
+  const isLoading = !summaryQuery.isError && (summaryQuery.isPending || !data);
+  const showSkeleton = useDelayedLoading(isLoading);
+
   if (summaryQuery.isError) {
     return (
       <Alert
@@ -43,8 +48,6 @@ export function SalesReturnsSummaryBar({
     );
   }
 
-  const data = summaryQuery.data;
-  const isLoading = summaryQuery.isPending || !data;
   const hasPending = (data?.pending_refund_returns_count ?? 0) > 0;
   const code = data?.currency_code ?? '';
 
@@ -114,13 +117,17 @@ export function SalesReturnsSummaryBar({
                 </span>
               </div>
               {isLoading ? (
-                <>
-                  <Skeleton className="mt-2 h-7 w-24" />
-                  <Skeleton className="mt-2 h-3.5 w-28" />
-                </>
+                showSkeleton ? (
+                  <div className="mt-2 min-h-[58px]">
+                    <Skeleton className="h-7 w-24" />
+                    <Skeleton className="mt-2 h-3.5 w-28" />
+                  </div>
+                ) : (
+                  <div className="mt-2 min-h-[58px]" />
+                )
               ) : (
-                <>
-                  <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">
+                <div className="mt-2 min-h-[58px]">
+                  <p className="text-metric text-text font-bold tracking-tight tabular-nums">
                     {item.value}
                   </p>
                   <div className="mt-1">
@@ -132,7 +139,7 @@ export function SalesReturnsSummaryBar({
                       </p>
                     )}
                   </div>
-                </>
+                </div>
               )}
             </Card>
           );

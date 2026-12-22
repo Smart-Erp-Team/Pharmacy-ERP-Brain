@@ -8,38 +8,43 @@ import {
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
-import type { ProductCategory } from '../../../types/api';
+import type { ProductCategory, ProductUom } from '../../../types/api';
 import {
+  buildEligibleBaseUomOptions,
   buildProductCategoryOptions,
   EDIT_PRODUCT_TEXT_FIELDS,
-} from '../hooks/useProductsPageState';
+  EDIT_PRODUCT_TOGGLE_FIELDS,
+} from '../hooks/useProductForms';
 import type { EditProductFormValues } from '../schemas/productSchema';
+import {
+  ProductBarcodeField,
+  type ProductBarcodeControllerState,
+} from './ProductBarcodeField';
 
 export interface EditProductFormFieldsProps {
   currentCategoryId: string;
+  currentBaseUomCode: string;
+  productUoms: readonly ProductUom[];
   categories: readonly ProductCategory[];
   disabled: boolean;
   register: UseFormRegister<EditProductFormValues>;
   control: Control<EditProductFormValues>;
   errors: FieldErrors<EditProductFormValues>;
+  barcodeField: ProductBarcodeControllerState;
 }
 
-const TOGGLE_FIELDS = [
-  {
-    name: 'lot_tracking_required',
-    label: 'Lot tracking required',
-    description: 'The same usage restrictions as the base UOM apply.',
-  },
-  {
-    name: 'is_active',
-    label: 'Active product',
-    description: 'Inactive products are hidden from active POS lookups.',
-  },
-] as const;
-
 export function EditProductFormFields(props: EditProductFormFieldsProps) {
-  const { currentCategoryId, categories, disabled, register, control, errors } =
-    props;
+  const {
+    currentCategoryId,
+    currentBaseUomCode,
+    productUoms,
+    categories,
+    disabled,
+    register,
+    control,
+    errors,
+    barcodeField,
+  } = props;
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -48,6 +53,11 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
       }),
     [categories, currentCategoryId]
   );
+  const baseUomOptions = useMemo(
+    () => buildEligibleBaseUomOptions(productUoms, currentBaseUomCode),
+    [productUoms, currentBaseUomCode]
+  );
+  const isBaseUomLocked = baseUomOptions.length <= 1;
 
   return (
     <>
@@ -61,12 +71,15 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           error={errors.sku?.message}
           {...register('sku')}
         />
-        <Input
+        <Select
           label="Base UOM"
-          placeholder="TAB"
-          maxLength={20}
-          hint="The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links."
-          disabled={disabled}
+          options={baseUomOptions}
+          hint={
+            isBaseUomLocked
+              ? 'Only one active 1:1 unit is eligible. Add another active 1:1 UOM under UOMs & Pricing to change the base unit.'
+              : 'The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links.'
+          }
+          disabled={disabled || isBaseUomLocked}
           error={errors.base_uom_code?.message}
           {...register('base_uom_code')}
         />
@@ -76,6 +89,21 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           disabled={disabled}
           error={errors.category_id?.message}
           {...register('category_id')}
+        />
+        <Controller
+          name="barcode"
+          control={control}
+          render={({ field }) => (
+            <ProductBarcodeField
+              name={field.name}
+              value={field.value}
+              disabled={disabled}
+              error={errors.barcode?.message}
+              barcodeField={barcodeField}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+            />
+          )}
         />
         {EDIT_PRODUCT_TEXT_FIELDS.map((field) => (
           <Input
@@ -92,7 +120,7 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           />
         ))}
       </div>
-      {TOGGLE_FIELDS.map((item) => {
+      {EDIT_PRODUCT_TOGGLE_FIELDS.map((item) => {
         const fieldError = errors[item.name]?.message;
         return (
           <div key={item.name} className="flex flex-col gap-1.5">

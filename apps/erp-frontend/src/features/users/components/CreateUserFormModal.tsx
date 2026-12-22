@@ -11,15 +11,15 @@ import type { Employee } from '../../../features/employees';
 import { useCreateUserMutation } from '../hooks/useUsers';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
 import { applyCreateUserFormApiError } from '../schemas/userErrorMapper';
+import { applyUserAccessPatch } from '../hooks/userEditHelpers';
 import {
-  applyUserAccessPatch,
   areBranchIdListsEqual,
   createUserFormSchema,
   DEFAULT_CREATE_USER_FORM_VALUES,
-  syncHomeBranchIds,
   toCreateUserPayload,
   type CreateUserFormValues,
 } from '../schemas/userSchema';
+import { Alert } from '../../../components/ui/Alert';
 import { CreateUserIdentityFields } from './CreateUserIdentityFields';
 import { UserFormFields, type UserAccessPatch } from './UserFormFields';
 import { UserFormModalShell } from './UserFormModalShell';
@@ -58,24 +58,27 @@ export function CreateUserFormModal({
   const homeBranchId =
     eligibleEmployees.find((e) => e.employee_id === employeeId)?.branch_id ??
     null;
-  const prevHomeRef = useRef<string | null>(null);
+  const hasInactiveHomeBranch =
+    branchScope === 'ASSIGNED' &&
+    branches.some((b) => b.branch_id === homeBranchId && !b.is_active);
+  const prevEmployeeIdRef = useRef<string>(employeeId);
   useEffect(() => {
-    const prevHome = prevHomeRef.current;
-    prevHomeRef.current = homeBranchId;
-    if (branchScope !== 'ASSIGNED') return;
-    const current = form.getValues('branch_ids');
-    const next = syncHomeBranchIds(current, homeBranchId, prevHome);
-    if (!areBranchIdListsEqual(current, next)) {
-      form.setValue('branch_ids', next, { shouldDirty: true });
-      if (next.length > 0) form.clearErrors('branch_ids');
+    if (prevEmployeeIdRef.current === employeeId) return;
+    prevEmployeeIdRef.current = employeeId;
+    const nextIds =
+      branchScope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : [];
+    if (!areBranchIdListsEqual(form.getValues('branch_ids'), nextIds)) {
+      form.setValue('branch_ids', nextIds, { shouldDirty: true });
+      if (nextIds.length > 0) form.clearErrors('branch_ids');
     }
-  }, [branchScope, homeBranchId, form]);
+  }, [branchScope, employeeId, homeBranchId, form]);
   const { errors } = form.formState;
   const { isPending } = createMutation;
   const isDirReady =
     !employeesDirectory.isLoading && !employeesDirectory.isError;
   const hasNoEligibleEmployees = isDirReady && eligibleEmployees.length === 0;
-  const isBlocked = !isDirReady || hasNoEligibleEmployees;
+  const isBlocked =
+    !isDirReady || hasNoEligibleEmployees || hasInactiveHomeBranch;
   const lockedBranchIds =
     branchScope === 'ASSIGNED' && homeBranchId ? [homeBranchId] : undefined;
   const onSubmit = form.handleSubmit(async (values) => {
@@ -112,6 +115,12 @@ export function CreateUserFormModal({
           Employees in your assigned branches
         </p>
       )}
+      {hasInactiveHomeBranch ? (
+        <Alert variant="warning" title="Inactive home branch">
+          This employee&apos;s home branch is inactive. Reactivate the branch or
+          transfer the employee first.
+        </Alert>
+      ) : null}
       <CreateUserIdentityFields
         eligibleEmployees={eligibleEmployees}
         employeesDirectory={employeesDirectory}

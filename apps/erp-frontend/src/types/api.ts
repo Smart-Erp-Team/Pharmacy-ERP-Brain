@@ -148,6 +148,12 @@ export type ReturnDisposition = ApiSchemas['ReturnDisposition'];
 export type SalesReturnDisposition = ReturnDisposition;
 export type SyncOperationType = ApiSchemas['SyncOperationType'];
 export type SyncDeliveryOutcome = ApiSchemas['SyncDeliveryOutcome'];
+export type SyncProcessingStatus = ApiSchemas['SyncProcessingStatus'];
+export type SyncResultCode = ApiSchemas['SyncResultCode'];
+export type SyncConflictStatusFilter = ApiSchemas['SyncConflictStatusFilter'];
+export type SyncReconciliationStatus = ApiSchemas['SyncReconciliationStatus'];
+export type SyncOperationReconciliationState =
+  ApiSchemas['SyncOperationReconciliationState'];
 export type BarcodeFormatType = ApiSchemas['BarcodeFormatType'];
 export type InventoryStockStatusFilter =
   ApiSchemas['InventoryStockStatusFilter'];
@@ -187,6 +193,10 @@ export type SettleSalesReturnRefundRequest = Omit<
 > &
   Partial<Pick<ApiSchemas['SettleSalesReturnRefundRequest'], 'refund_method'>>;
 export type RetrySyncOperationRequest = ApiSchemas['RetrySyncOperationRequest'];
+export type DiscardSyncOperationRequest =
+  ApiSchemas['DiscardSyncOperationRequest'];
+export type ResolveSyncReconciliationRequest =
+  ApiSchemas['ResolveSyncReconciliationRequest'];
 
 // 4c. Stage 2 POS, Dashboard, Barcode & Inventory Query Parameter Types (derived from `paths`)
 export type ListSalesOrdersQueryParams = NonNullable<
@@ -229,6 +239,14 @@ export type ListInventoryBalancesQueryParams = NonNullable<
 
 export type ListInventoryBatchesQueryParams = NonNullable<
   paths['/api/v1/inventory/batches']['get']['parameters']['query']
+>;
+
+export type ListSyncConflictsQueryParams = NonNullable<
+  paths['/api/v1/sync/conflicts']['get']['parameters']['query']
+>;
+
+export type ListSyncReconciliationsQueryParams = NonNullable<
+  paths['/api/v1/sync/reconciliations']['get']['parameters']['query']
 >;
 
 // 4d. Stage 2 Raw OpenAPI Response DTOs
@@ -286,6 +304,16 @@ export type SyncBootstrapCursorDto = ApiSchemas['SyncBootstrapCursorDto'];
 export type SyncBootstrapResponse = ApiSchemas['SyncBootstrapResponse'];
 export type SyncChangeItemDto = ApiSchemas['SyncChangeItemDto'];
 export type SyncChangesResponse = ApiSchemas['SyncChangesResponse'];
+export type SyncDocumentSummaryDto = ApiSchemas['SyncDocumentSummaryDto'];
+export type SyncConflictItemDto = ApiSchemas['SyncConflictItemDto'];
+export type SyncConflictItemDtoPagedResult =
+  ApiSchemas['SyncConflictItemDtoPagedResult'];
+export type SyncDiscardOperationResponse =
+  ApiSchemas['SyncDiscardOperationResponse'];
+export type SyncConflictReconciliationDto =
+  ApiSchemas['SyncConflictReconciliationDto'];
+export type SyncConflictReconciliationDtoPagedResult =
+  ApiSchemas['SyncConflictReconciliationDtoPagedResult'];
 
 export type CanonicalSaleLineDto = ApiSchemas['CanonicalSaleLineDto'];
 export type CanonicalSaleDto = ApiSchemas['CanonicalSaleDto'];
@@ -353,7 +381,9 @@ export type NormalizedProductCategory = Required<ProductCategoryDto>;
 
 export type NormalizedProductUom = Required<ProductUomDto>;
 
-export type NormalizedProduct = Required<Omit<ProductDto, 'uoms'>> & {
+export type NormalizedProduct = Required<
+  Omit<ProductDto, 'uoms' | 'image_url'>
+> & {
   uoms: NormalizedProductUom[];
 };
 
@@ -464,6 +494,17 @@ export type NormalizedLocalNodeStatus = Required<LocalNodeStatusDto>;
 export type NormalizedLocalNodeSyncNowResult =
   Required<LocalNodeSyncNowResponse>;
 export type NormalizedLocalNodeResetResult = Required<LocalNodeResetResponse>;
+
+export type NormalizedSyncDocumentSummary = Required<SyncDocumentSummaryDto>;
+export type NormalizedSyncConflictItem = Required<
+  Omit<SyncConflictItemDto, 'document_summary'>
+> & {
+  document_summary: NormalizedSyncDocumentSummary;
+};
+export type NormalizedSyncDiscardOperationResponse =
+  Required<SyncDiscardOperationResponse>;
+export type NormalizedSyncConflictReconciliation =
+  Required<SyncConflictReconciliationDto>;
 
 // 6. Clean Stage 1 + Stage 2 ergonomic aliases for UI, stores, and feature modules
 export type Role = UserRole;

@@ -140,5 +140,10 @@ export function normalizeDashboardOverview(
       'pending_sync_outbox_count',
       endpoint
     ),
+    pending_sync_reconciliations_count: requireNonNegativeInteger(
+      raw,
+      'pending_sync_reconciliations_count',
+      endpoint
+    ),
   };
 }

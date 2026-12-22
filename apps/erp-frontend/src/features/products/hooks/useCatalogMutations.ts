@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   getStableAttemptKey,
+  getStableMapAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import type {
@@ -64,29 +65,33 @@ export interface PatchCategoryVariables {
 
 export function usePatchCategoryMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       categoryId,
       payload,
       idempotencyKey,
-    }: PatchCategoryVariables) =>
-      patchProductCategory(categoryId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ categoryId: categoryId.trim(), payload }),
+    }: PatchCategoryVariables) => {
+      const entityKey = categoryId.trim();
+      return patchProductCategory(categoryId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ categoryId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_category, variables) => {
-      attemptRef.current = null;
+      const entityKey = variables.categoryId.trim();
+      attemptMapRef.current.delete(entityKey);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: productsKeys.categoryLists(),
         }),
         queryClient.invalidateQueries({
-          queryKey: productsKeys.categoryDetail(variables.categoryId.trim()),
+          queryKey: productsKeys.categoryDetail(entityKey),
         }),
       ]);
     },
@@ -115,6 +120,7 @@ export function useCreateProductMutation() {
       attemptRef.current = null;
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: productsKeys.barcodes() }),
         invalidateDashboardOverviewQueries(queryClient),
       ]);
     },
@@ -129,24 +135,27 @@ export interface PatchProductVariables {
 
 export function usePatchProductMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       productId,
       payload,
       idempotencyKey,
-    }: PatchProductVariables) =>
-      patchProduct(productId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ productId: productId.trim(), payload }),
+    }: PatchProductVariables) => {
+      const entityKey = productId.trim();
+      return patchProduct(productId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ productId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_product, variables) => {
-      attemptRef.current = null;
       const productId = variables.productId.trim();
+      attemptMapRef.current.delete(productId);
       const { payload } = variables;
       const affectsStock = [
         'name',
@@ -156,6 +165,7 @@ export function usePatchProductMutation() {
         'brand_name',
         'base_uom_code',
         'expiry_alert_days',
+        'is_active',
       ].some((field) => field in payload);
       await Promise.all([
         payload.base_uom_code !== undefined &&
@@ -168,6 +178,7 @@ export function usePatchProductMutation() {
           payload.is_active !== undefined) &&
           invalidateDashboardOverviewQueries(queryClient),
         queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: productsKeys.barcodes() }),
         queryClient.invalidateQueries({
           queryKey: productsKeys.detail(productId),
         }),
@@ -187,24 +198,27 @@ export interface CreateProductUomVariables {
 
 export function useCreateProductUomMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       productId,
       payload,
       idempotencyKey,
-    }: CreateProductUomVariables) =>
-      createProductUom(productId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ productId: productId.trim(), payload }),
+    }: CreateProductUomVariables) => {
+      const entityKey = productId.trim();
+      return createProductUom(productId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ productId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_uom, variables) => {
-      attemptRef.current = null;
       const productId = variables.productId.trim();
+      attemptMapRef.current.delete(productId);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: productsKeys.uoms(productId),
@@ -213,6 +227,7 @@ export function useCreateProductUomMutation() {
           queryKey: productsKeys.detail(productId),
         }),
         queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: productsKeys.barcodes() }),
       ]);
     },
   });
@@ -227,7 +242,7 @@ export interface PatchProductUomVariables {
 
 export function usePatchProductUomMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
@@ -235,21 +250,26 @@ export function usePatchProductUomMutation() {
       uomId,
       payload,
       idempotencyKey,
-    }: PatchProductUomVariables) =>
-      patchProductUom(productId, uomId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
+    }: PatchProductUomVariables) => {
+      const normalizedProductId = productId.trim();
+      const normalizedUomId = uomId.trim();
+      const entityKey = `${normalizedProductId}:${normalizedUomId}`;
+      return patchProductUom(productId, uomId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
           JSON.stringify({
-            productId: productId.trim(),
-            uomId: uomId.trim(),
+            productId: normalizedProductId,
+            uomId: normalizedUomId,
             payload,
           }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_uom, variables) => {
-      attemptRef.current = null;
       const productId = variables.productId.trim();
+      attemptMapRef.current.delete(`${productId}:${variables.uomId.trim()}`);
       await Promise.all([
         queryClient.invalidateQueries({
           queryKey: productsKeys.uoms(productId),
@@ -258,6 +278,7 @@ export function usePatchProductUomMutation() {
           queryKey: productsKeys.detail(productId),
         }),
         queryClient.invalidateQueries({ queryKey: productsKeys.lists() }),
+        queryClient.invalidateQueries({ queryKey: productsKeys.barcodes() }),
       ]);
     },
   });
@@ -274,7 +295,7 @@ export type PutReorderRuleVariables = UpsertReorderRuleVariables;
 
 export function useUpsertReorderRuleMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
@@ -282,27 +303,36 @@ export function useUpsertReorderRuleMutation() {
       productId,
       payload,
       idempotencyKey,
-    }: UpsertReorderRuleVariables) =>
-      upsertReorderRule(branchId, productId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
+    }: UpsertReorderRuleVariables) => {
+      const normalizedBranchId = branchId.trim();
+      const normalizedProductId = productId.trim();
+      const entityKey = `${normalizedBranchId}:${normalizedProductId}`;
+      return upsertReorderRule(branchId, productId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
           JSON.stringify({
-            branchId: branchId.trim(),
-            productId: productId.trim(),
+            branchId: normalizedBranchId,
+            productId: normalizedProductId,
             payload,
           }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_rule, variables) => {
-      attemptRef.current = null;
+      const normalizedBranchId = variables.branchId.trim();
+      const normalizedProductId = variables.productId.trim();
+      attemptMapRef.current.delete(
+        `${normalizedBranchId}:${normalizedProductId}`
+      );
       await Promise.all([
         invalidateDashboardOverviewQueries(queryClient),
         queryClient.invalidateQueries({ queryKey: INVENTORY_BALANCES_KEY }),
         queryClient.invalidateQueries({
           queryKey: productsKeys.reorderRule(
-            variables.branchId.trim(),
-            variables.productId.trim()
+            normalizedBranchId,
+            normalizedProductId
           ),
         }),
       ]);

@@ -35,7 +35,15 @@ export function parseOrderStatusFilter(value: string): OrderStatusFilter {
   return 'ALL';
 }
 
-const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
+
+export function roundQuantity4(value: number): number {
+  if (!Number.isFinite(value) || value === 0) {
+    return 0;
+  }
+  const rounded = Math.round((value + Number.EPSILON) * 1e4) / 1e4;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
 
 /**
  * Parses a positive finite numeric string into a native JSON `number`.
@@ -65,7 +73,8 @@ export function filterSellableProductUoms(
       uom.is_active &&
       uom.is_sellable &&
       uom.sale_unit_price !== null &&
-      Number.isFinite(uom.sale_unit_price)
+      Number.isFinite(uom.sale_unit_price) &&
+      uom.sale_unit_price >= 0
   );
 }
 
@@ -73,36 +82,22 @@ export function filterSellableProductUoms(
  * Formats a currency amount for display without ever substituting unavailable
  * values with `0` (`DESIGN.md §8`).
  */
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import { formatQuantity } from '../../../lib/formatCurrencyAmount';
 export { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 
 export function formatQuantityDisplay(
   value: number | null | undefined
 ): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  const normalized = Object.is(value, -0) ? 0 : value;
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 4,
-  }).format(normalized);
+  return formatQuantity(value);
 }
 
 export function formatOrderTimestamp(iso: string | null | undefined): string {
   if (!iso) {
     return 'Unavailable';
   }
-  const parsed = Date.parse(iso);
-  if (Number.isNaN(parsed)) {
-    return iso;
-  }
-  return new Intl.DateTimeFormat('en-US', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(parsed));
+  const formatted = formatUtcTimestamp(iso);
+  return formatted === 'Unavailable' ? iso : formatted;
 }
 
 export function getOrderStatusBadgeVariant(
@@ -248,6 +243,7 @@ export function cartItemsToOrderLineValues(
     product_sku: item.sku,
     uom_code: item.uomName,
     unit_price_preview: item.unitPrice,
+    tax_rate_preview: item.taxRate,
   }));
 }
 
@@ -297,7 +293,7 @@ export function toOrderLineFormValue(
   return {
     product_id: picked.productId,
     product_uom_id: picked.productUomId,
-    entered_qty: String(existingQty + picked.quantity),
+    entered_qty: String(roundQuantity4(existingQty + picked.quantity)),
     product_name: picked.productName,
     product_sku: picked.sku,
     uom_code: picked.uomCode,
@@ -315,6 +311,7 @@ export function toCartItemSnapshot(picked: PickedCatalogLineInput): CartItem {
     sku: picked.sku ?? '',
     quantity: picked.quantity,
     unitPrice: picked.unitPrice,
+    ...(typeof picked.taxRate === 'number' ? { taxRate: picked.taxRate } : {}),
   };
 }
 

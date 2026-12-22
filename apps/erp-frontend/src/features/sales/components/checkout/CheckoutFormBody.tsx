@@ -9,6 +9,7 @@ import {
   quickCashAmounts,
   parsePendingCheckoutSignature,
   parseValidTwoDecimalCash,
+  resolveCheckoutNote,
   type CashCheckoutFormValues,
 } from '../../schemas/checkoutSchema';
 import {
@@ -16,6 +17,7 @@ import {
   type RepricingSummary,
 } from '../../schemas/salesOrderSchema';
 import { CheckoutChangePreviewBox } from './CheckoutChangePreviewBox';
+import { CheckoutNoteFields } from './CheckoutNoteFields';
 import { CheckoutPendingAttemptBanner } from './CheckoutPendingAttemptBanner';
 import { CheckoutTotalsSummary } from './CheckoutTotalsSummary';
 
@@ -48,16 +50,21 @@ export function CheckoutFormBody({
   onRestore,
 }: CheckoutFormBodyProps) {
   const { control, register, setValue, formState } = form;
-  const [watchedPaidAmount, note] = useWatch({
+  const [watchedPaidAmount, noteChoice, note] = useWatch({
     control,
-    name: ['paid_amount', 'note'],
+    name: ['paid_amount', 'note_choice', 'note'],
   });
   const grandTotal = order.estimated_grand_total;
+  const quickAmounts = quickCashAmounts(grandTotal, order.currency_code);
   const pendingPayload =
     pendingAttempt && parsePendingCheckoutSignature(pendingAttempt.signature);
+  const currentNote = resolveCheckoutNote({
+    note_choice: noteChoice,
+    note,
+  });
   const canRestorePending =
     pendingPayload &&
-    (note.trim() !== (pendingPayload.note ?? '') ||
+    (currentNote !== (pendingPayload.note ?? '') ||
       parseValidTwoDecimalCash(watchedPaidAmount) !==
         pendingPayload.cash_tendered_amount);
   const fillAmount = (amount: number) =>
@@ -112,17 +119,18 @@ export function CheckoutFormBody({
         <div className="flex flex-wrap items-center gap-2 tabular-nums">
           <Button
             variant="secondary"
+            size="sm"
             disabled={isBusy}
             onClick={() => fillAmount(grandTotal)}
           >
             Exact Amount (
             {formatCurrencyAmount(grandTotal, order.currency_code)})
           </Button>
-          {quickCashAmounts(grandTotal, order.currency_code).map((amount) => (
+          {quickAmounts.map((amount) => (
             <Button
               key={amount}
               variant="secondary"
-              size="xs"
+              size="sm"
               disabled={isBusy}
               onClick={() => fillAmount(amount)}
             >
@@ -138,13 +146,7 @@ export function CheckoutFormBody({
         currencyCode={order.currency_code}
       />
 
-      <Input
-        label="Payment Note (optional)"
-        placeholder="Optional cashier remark..."
-        disabled={isBusy}
-        error={formState.errors.note?.message}
-        {...register('note')}
-      />
+      <CheckoutNoteFields form={form} noteChoice={noteChoice} isBusy={isBusy} />
     </form>
   );
 }

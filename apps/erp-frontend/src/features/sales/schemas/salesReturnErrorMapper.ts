@@ -140,7 +140,12 @@ export function applySalesReturnFormApiError(
 
     const targetPath = mapSalesReturnErrorField(trimmedField, context);
     if (targetPath) {
-      setError(targetPath, { type: 'server', message: issue });
+      const displayIssue =
+        error.code === 'EXPIRY_POLICY_VIOLATION' &&
+        targetPath.endsWith('.disposition')
+          ? `Batch is expired/recalled — choose Quarantine or Scrap. ${issue}`.trim()
+          : issue;
+      setError(targetPath, { type: 'server', message: displayIssue });
       mappedFieldError = true;
     } else if (issue) {
       unmappedIssues.push(issue);

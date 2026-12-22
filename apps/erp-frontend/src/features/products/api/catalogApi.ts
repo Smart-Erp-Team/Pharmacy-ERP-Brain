@@ -1,6 +1,7 @@
 import {
   ApiClientError,
   apiClient,
+  normalizeContractResponse,
   toInvalidResponseError,
 } from '../../../lib/api/client';
 import {
@@ -59,22 +60,6 @@ export interface ListProductUomsParams {
   include_inactive?: boolean;
 }
 
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
-}
-
 export async function listProductCategories(
   params: ListProductCategoriesParams = {}
 ): Promise<PagedResult<ProductCategory>> {
@@ -106,14 +91,25 @@ export async function listProductCategories(
 export async function getProductCategory(
   categoryId: string
 ): Promise<ProductCategory> {
-  const endpoint = `/product-categories/${encodeURIComponent(categoryId.trim())}`;
+  const normalizedId = categoryId.trim();
+  const endpoint = `/product-categories/${encodeURIComponent(normalizedId)}`;
   const { data, status } = await apiClient.get<unknown>(endpoint);
-  return normalizeContractResponse(
+  const category = normalizeContractResponse(
     normalizeProductCategory,
     data,
     endpoint,
     status
   );
+  if (category.category_id !== normalizedId) {
+    throw toInvalidResponseError(
+      new ContractValidationError(
+        'Category response does not match the requested ID.',
+        endpoint
+      ),
+      status
+    );
+  }
+  return category;
 }
 
 export async function createProductCategory(
@@ -304,15 +300,30 @@ export async function getReorderRule(
   branchId: string,
   productId: string
 ): Promise<ReorderRule | null> {
-  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}/products/${encodeURIComponent(productId.trim())}/reorder-rule`;
+  const normalizedBranchId = branchId.trim();
+  const normalizedProductId = productId.trim();
+  const endpoint = `/branches/${encodeURIComponent(normalizedBranchId)}/products/${encodeURIComponent(normalizedProductId)}/reorder-rule`;
   try {
     const { data, status } = await apiClient.get<unknown>(endpoint);
-    return normalizeContractResponse(
+    const rule = normalizeContractResponse(
       normalizeReorderRule,
       data,
       endpoint,
       status
     );
+    if (
+      rule.branch_id !== normalizedBranchId ||
+      rule.product_id !== normalizedProductId
+    ) {
+      throw toInvalidResponseError(
+        new ContractValidationError(
+          'Reorder rule response does not match requested branch or product ID.',
+          endpoint
+        ),
+        status
+      );
+    }
+    return rule;
   } catch (error: unknown) {
     if (
       error instanceof ApiClientError &&

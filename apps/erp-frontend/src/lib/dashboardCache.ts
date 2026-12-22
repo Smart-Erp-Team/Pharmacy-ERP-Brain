@@ -10,6 +10,7 @@
 import type { NormalizedDashboardOverview } from '../types/api';
 import { getDashboardOverview } from './api/dashboardApi';
 import {
+  keepPreviousData,
   useQuery,
   type UseQueryResult,
   type QueryClient,
@@ -55,6 +56,7 @@ export function useDashboardOverviewQuery(
       getDashboardOverview(
         normalizedBranchId ? { branch_id: normalizedBranchId } : undefined
       ),
+    placeholderData: keepPreviousData,
     enabled: options?.enabled ?? true,
   });
 }

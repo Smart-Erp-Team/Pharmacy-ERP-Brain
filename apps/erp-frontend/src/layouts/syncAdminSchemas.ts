@@ -1,0 +1,380 @@
+import { z } from 'zod';
+import type { BadgeVariant } from '../components/ui/Badge';
+import type { SelectOption } from '../components/ui/Select';
+import { isPlainRecord } from '../lib/api/normalizers';
+import type {
+  SyncConflictStatusFilter,
+  SyncOperationReconciliationState,
+  SyncProcessingStatus,
+  SyncReconciliationStatus,
+} from '../types/api';
+
+export const SYNC_OTHER_SENTINEL = 'OTHER' as const;
+export const SYNC_MIN_REASON_LENGTH = 3;
+export const SYNC_MAX_REASON_LENGTH = 500;
+export const SYNC_MAX_REASON_CODE_LENGTH = 100;
+
+export const CONFLICT_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
+  { value: 'CONFLICT', label: 'Conflicts' },
+  { value: 'DISCARDED', label: 'Discarded' },
+  { value: 'FAILED', label: 'Failed' },
+  { value: 'ALL', label: 'All statuses' },
+];
+
+export const RECONCILIATION_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
+  { value: 'PENDING_REVIEW', label: 'Pending Review' },
+  { value: 'RESOLVED_ADJUSTED', label: 'Resolved (Adjusted)' },
+  { value: 'RESOLVED_NO_ACTION', label: 'Resolved (No Action)' },
+  { value: 'ALL', label: 'All statuses' },
+];
+
+export const RETRY_REASON_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select a reason...' },
+  {
+    value: 'Stock or batch issue resolved in Cloud',
+    label: 'Stock or batch issue resolved in Cloud',
+  },
+  {
+    value: 'Catalog or pricing data synced and ready',
+    label: 'Catalog or pricing data synced and ready',
+  },
+  {
+    value: 'Temporary conflict cleared — safe to reprocess',
+    label: 'Temporary conflict cleared — safe to reprocess',
+  },
+  {
+    value: 'Verified with branch pharmacist',
+    label: 'Verified with branch pharmacist',
+  },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom reason)' },
+];
+
+export const DISCARD_REASON_CODE_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select a reason code...' },
+  {
+    value: 'DUPLICATE_OPERATION',
+    label: 'Duplicate operation already recorded',
+  },
+  {
+    value: 'UNRECOVERABLE_STOCK_CONFLICT',
+    label: 'Unrecoverable stock or batch conflict',
+  },
+  {
+    value: 'CORRUPT_OR_STALE_PAYLOAD',
+    label: 'Corrupt or outdated offline payload',
+  },
+  {
+    value: 'SUPERSEDED_BY_MANUAL_ENTRY',
+    label: 'Already entered manually in Cloud',
+  },
+  { value: 'CANCELLED_AT_BRANCH', label: 'Cancelled at the branch' },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom code)' },
+];
+
+export const DISCARD_REASON_DETAIL_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select an explanation...' },
+  {
+    value: 'Confirmed duplicate entry; original transaction already posted',
+    label: 'Confirmed duplicate entry; original transaction already posted',
+  },
+  {
+    value: 'Branch stock conflict cannot be replayed automatically',
+    label: 'Branch stock conflict cannot be replayed automatically',
+  },
+  {
+    value:
+      'Outdated or unreadable offline payload quarantined to unblock queue',
+    label:
+      'Outdated or unreadable offline payload quarantined to unblock queue',
+  },
+  {
+    value: 'Transaction was entered manually in Cloud and verified',
+    label: 'Transaction was entered manually in Cloud and verified',
+  },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom explanation)' },
+];
+
+export const RESOLUTION_STATUS_OPTIONS: readonly SelectOption[] = [
+  {
+    value: 'RESOLVED_ADJUSTED',
+    label: 'Adjusted manually (inventory or cash updated)',
+  },
+  {
+    value: 'RESOLVED_NO_ACTION',
+    label: 'No adjustment needed',
+  },
+];
+
+export const RESOLUTION_NOTE_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select a resolution note...' },
+  {
+    value: 'Inventory adjustment posted to match physical count',
+    label: 'Inventory adjustment posted to match physical count',
+  },
+  {
+    value: 'Cash and sales records verified and reconciled',
+    label: 'Cash and sales records verified and reconciled',
+  },
+  {
+    value: 'Duplicate operation — no inventory or cash impact',
+    label: 'Duplicate operation — no inventory or cash impact',
+  },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom note)' },
+];
+
+const OPERATION_TYPE_LABELS: Readonly<Record<string, string>> = {
+  COMPLETE_SALES_ORDER: 'Sales Checkout',
+  POST_SALES_RETURN: 'Sales Return',
+  POST_INVENTORY_ADJUSTMENT: 'Inventory Adjustment',
+  RECEIVE_PURCHASE_ORDER: 'Purchase Receipt',
+  CANCEL_REMAINING_PURCHASE_ORDER: 'Cancel PO Remaining',
+  POST_VENDOR_RETURN: 'Vendor Return',
+  SETTLE_SALES_RETURN_REFUND: 'Refund Settlement',
+};
+
+export function formatSyncOperationType(
+  operationType: string | null | undefined
+): string {
+  const key = operationType?.trim();
+  if (!key) return 'Unknown operation';
+  return OPERATION_TYPE_LABELS[key] ?? 'Branch operation';
+}
+
+export function processingStatusVariant(
+  status: SyncProcessingStatus
+): BadgeVariant {
+  switch (status) {
+    case 'APPLIED':
+      return 'success';
+    case 'CONFLICT':
+      return 'warning';
+    case 'FAILED':
+      return 'danger';
+    case 'DISCARDED':
+    case 'RECEIVED':
+      return 'neutral';
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
+}
+
+export function reconciliationBadgeMeta(
+  status: SyncOperationReconciliationState | SyncReconciliationStatus
+): { label: string; variant: BadgeVariant } {
+  switch (status) {
+    case 'PENDING_REVIEW':
+      return { label: 'Pending Review', variant: 'warning' };
+    case 'RESOLVED_ADJUSTED':
+      return { label: 'Resolved · Adjusted', variant: 'success' };
+    case 'RESOLVED_NO_ACTION':
+      return { label: 'Resolved · No Action', variant: 'info' };
+    case 'NONE':
+      return { label: 'None', variant: 'neutral' };
+    default: {
+      const exhaustive: never = status;
+      return exhaustive;
+    }
+  }
+}
+
+export function isConflictStatusFilter(
+  value: string
+): value is SyncConflictStatusFilter {
+  return (
+    value === 'CONFLICT' ||
+    value === 'DISCARDED' ||
+    value === 'FAILED' ||
+    value === 'ALL'
+  );
+}
+
+export type ReconciliationStatusFilter = SyncReconciliationStatus | 'ALL';
+
+export function isReconciliationStatusFilter(
+  value: string
+): value is ReconciliationStatusFilter {
+  return (
+    value === 'ALL' ||
+    value === 'PENDING_REVIEW' ||
+    value === 'RESOLVED_ADJUSTED' ||
+    value === 'RESOLVED_NO_ACTION'
+  );
+}
+
+function validateReasonPair(
+  choice: string,
+  custom: string,
+  choiceField: string,
+  customField: string,
+  label: string,
+  ctx: z.RefinementCtx
+): void {
+  if (!choice.trim()) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [choiceField],
+      message: `Select a ${label} or choose Other.`,
+    });
+    return;
+  }
+  const effective = choice === SYNC_OTHER_SENTINEL ? custom.trim() : choice;
+  if (effective.length < SYNC_MIN_REASON_LENGTH) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [choice === SYNC_OTHER_SENTINEL ? customField : choiceField],
+      message: `${label[0].toUpperCase() + label.slice(1)} must be at least ${SYNC_MIN_REASON_LENGTH} characters.`,
+    });
+  } else if (effective.length > SYNC_MAX_REASON_LENGTH) {
+    ctx.addIssue({
+      code: 'custom',
+      path: [choice === SYNC_OTHER_SENTINEL ? customField : choiceField],
+      message: `${label[0].toUpperCase() + label.slice(1)} must be at most ${SYNC_MAX_REASON_LENGTH} characters.`,
+    });
+  }
+}
+
+export const retrySyncFormSchema = z
+  .object({
+    reason_choice: z.string(),
+    custom_reason: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    validateReasonPair(
+      values.reason_choice,
+      values.custom_reason,
+      'reason_choice',
+      'custom_reason',
+      'retry reason',
+      ctx
+    );
+  });
+
+export type RetrySyncFormValues = z.infer<typeof retrySyncFormSchema>;
+
+export function resolveReasonValue(choice: string, custom: string): string {
+  return choice === SYNC_OTHER_SENTINEL ? custom.trim() : choice.trim();
+}
+
+export const discardSyncFormSchema = z
+  .object({
+    reason_code_choice: z.string(),
+    custom_reason_code: z.string(),
+    reason_choice: z.string(),
+    custom_reason: z.string(),
+    requires_reconciliation: z.boolean(),
+  })
+  .superRefine((values, ctx) => {
+    const codeChoice = values.reason_code_choice.trim();
+    if (!codeChoice) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['reason_code_choice'],
+        message: 'Select a reason code or choose Other.',
+      });
+    } else if (codeChoice === SYNC_OTHER_SENTINEL) {
+      const customCode = values.custom_reason_code.trim();
+      if (!customCode) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['custom_reason_code'],
+          message: 'Enter a custom reason code.',
+        });
+      } else if (customCode.toUpperCase() === SYNC_OTHER_SENTINEL) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['custom_reason_code'],
+          message: 'Enter a specific reason code instead of "OTHER".',
+        });
+      } else if (customCode.length > SYNC_MAX_REASON_CODE_LENGTH) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['custom_reason_code'],
+          message: `Reason code must be at most ${SYNC_MAX_REASON_CODE_LENGTH} characters.`,
+        });
+      }
+    }
+
+    validateReasonPair(
+      values.reason_choice,
+      values.custom_reason,
+      'reason_choice',
+      'custom_reason',
+      'explanation',
+      ctx
+    );
+  });
+
+export type DiscardSyncFormValues = z.infer<typeof discardSyncFormSchema>;
+
+export const resolveReconciliationFormSchema = z
+  .object({
+    status: z.enum(['RESOLVED_ADJUSTED', 'RESOLVED_NO_ACTION']),
+    note_choice: z.string(),
+    custom_note: z.string(),
+  })
+  .superRefine((values, ctx) => {
+    validateReasonPair(
+      values.note_choice,
+      values.custom_note,
+      'note_choice',
+      'custom_note',
+      'resolution note',
+      ctx
+    );
+  });
+
+export type ResolveReconciliationFormValues = z.infer<
+  typeof resolveReconciliationFormSchema
+>;
+
+export interface ParsedExtractedSummary {
+  readonly isAvailable: boolean;
+  readonly isPayloadCorrupt: boolean;
+  readonly documentNo: string | null;
+  readonly lineCount: number | null;
+  readonly totalAmount: number | null;
+  readonly totalQuantityBase: number | null;
+  readonly parseError: string | null;
+}
+
+const UNAVAILABLE_SUMMARY: ParsedExtractedSummary = {
+  isAvailable: false,
+  isPayloadCorrupt: false,
+  documentNo: null,
+  lineCount: null,
+  totalAmount: null,
+  totalQuantityBase: null,
+  parseError: null,
+};
+
+function readFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function readOptionalString(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() ? value.trim() : null;
+}
+
+export function parseExtractedSummaryJson(
+  raw: string | null | undefined
+): ParsedExtractedSummary {
+  const trimmed = raw?.trim();
+  if (!trimmed) return UNAVAILABLE_SUMMARY;
+  try {
+    const parsed: unknown = JSON.parse(trimmed);
+    if (!isPlainRecord(parsed)) return UNAVAILABLE_SUMMARY;
+    return {
+      isAvailable: true,
+      isPayloadCorrupt: parsed.is_payload_corrupt === true,
+      documentNo: readOptionalString(parsed.document_no),
+      lineCount: readFiniteNumber(parsed.line_count),
+      totalAmount: readFiniteNumber(parsed.total_amount),
+      totalQuantityBase: readFiniteNumber(parsed.total_quantity_base),
+      parseError: readOptionalString(parsed.parse_error),
+    };
+  } catch {
+    return UNAVAILABLE_SUMMARY;
+  }
+}

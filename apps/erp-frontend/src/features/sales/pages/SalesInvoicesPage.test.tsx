@@ -2,7 +2,14 @@
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import type { ReactElement } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
@@ -445,33 +452,41 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       await screen.findByRole('heading', { name: 'INV-MED-DT-0001' })
     ).toBeTruthy();
 
-    expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeTruthy();
+    expect(
+      screen.getAllByText('Augmentin 1g Film-Coated Tablets').length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('MED-AUG-1000')).toBeTruthy();
     expect(screen.getByText('2 BOX')).toBeTruthy();
-    expect(screen.getByText('Panadol Extra 500mg')).toBeTruthy();
+    expect(
+      screen.getAllByText('Panadol Extra 500mg').length
+    ).toBeGreaterThanOrEqual(1);
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Print Invoice' }));
     expect(print).toHaveBeenCalledTimes(1);
+    const thermal = screen.getByTestId('thermal-receipt');
+    expect(within(thermal).getByText('SALES INVOICE')).toBeTruthy();
+    expect(within(thermal).getByText('GRAND TOTAL')).toBeTruthy();
+    expect(within(thermal).getByText('Thank you for your visit')).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: 'Copy invoice number' })
     );
     expect(await navigator.clipboard.readText()).toBe('INV-MED-DT-0001');
     expect(screen.queryByText(MOCK_SALES_IDS.RETURN_DT_RESTOCK)).toBeNull();
-    expect(screen.getByText('EGP 57.75')).toBeTruthy();
+    expect(screen.getAllByText('EGP 57.75').length).toBeGreaterThanOrEqual(1);
 
     expect(screen.getByText('EGP 195.75')).toBeTruthy();
     expect(screen.getByText('Full cash POS checkout')).toBeTruthy();
     expect(screen.getByText('EGP 400.00')).toBeTruthy();
-    expect(screen.getByText('EGP 66.25')).toBeTruthy();
+    expect(screen.getAllByText('EGP 66.25').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('Youssef Adel').length).toBeGreaterThanOrEqual(
       2
     );
     expect(
-      screen
-        .getByRole('link', {
-          name: `Return #${MOCK_SALES_IDS.RETURN_DT_RESTOCK.slice(0, 8).toUpperCase()}`,
+      (
+        await screen.findByRole('link', {
+          name: 'RET-MED-DT-0001',
         })
-        .getAttribute('href')
+      ).getAttribute('href')
     ).toBe(`/sales-returns/${MOCK_SALES_IDS.RETURN_DT_RESTOCK}`);
     expect(
       screen
@@ -499,7 +514,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'INV-MED-DT-0003' })
     ).toBeTruthy();
-    expect(screen.getByText('Discontinued Cough Syrup')).toBeTruthy();
+    expect(
+      screen.getAllByText('Discontinued Cough Syrup').length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('MED-OLD-01')).toBeTruthy();
     expect(screen.getByText('1 BOTTLE')).toBeTruthy();
     expect(screen.getAllByText('EGP 45.00').length).toBeGreaterThanOrEqual(2);
@@ -572,7 +589,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
         .length
     ).toBeGreaterThan(0);
     expect(requests).toHaveLength(1);
-    expect(screen.getByRole('link', { name: 'Create Return' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Create Return' })).toBeNull();
   });
   it('shows Create Return link on BranchLocal with return:write and hides it on Cloud or without return:write', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
@@ -1118,5 +1135,36 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       await screen.findByLabelText('Sales financial summary')
     ).toBeTruthy();
+  });
+
+  it('hides Create Return and shows Fully refunded badge when payment_status is REFUNDED', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    await signInAs('pharmacist@medcare.test');
+    const baseInvoice = createInitialSalesDataset().invoices.find(
+      (item) => item.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+    );
+    if (!baseInvoice) throw new Error('Missing INVOICE_DT_PAID fixture');
+
+    server.use(
+      http.get('*/api/v1/sales-invoices/:id', () =>
+        HttpResponse.json({
+          ...baseInvoice,
+          payment_status: 'REFUNDED',
+          refunded_amount: baseInvoice.paid_amount,
+        })
+      )
+    );
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        returnsPath="/sales-returns"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
+    );
+
+    expect(await screen.findByText('Fully refunded')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Create Return/i })).toBeNull();
   });
 });

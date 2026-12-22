@@ -90,23 +90,34 @@ export function getDescendantCategoryIds(
 }
 
 /**
- * Returns categories eligible to act as parent for `editingCategoryId`
- * (excluding the category itself and all of its descendants).
+ * Returns active categories eligible to act as parent for `editingCategoryId`
+ * (excluding the category itself and all of its descendants). Preserves
+ * `currentParentId` when editing a category already linked to an inactive parent.
  */
 export function getEligibleParentCategories(
   editingCategoryId: string | null | undefined,
-  categories: readonly ProductCategory[]
+  categories: readonly ProductCategory[],
+  currentParentId?: string | null
 ): ProductCategory[] {
   const normalizedEditingId = editingCategoryId?.trim() ?? '';
+  const normalizedCurrentParent = currentParentId?.trim() ?? '';
   if (!normalizedEditingId) {
-    return [...categories].sort(compareCategories);
+    return categories
+      .filter((category) => category.is_active)
+      .sort(compareCategories);
   }
 
   const excludedIds = getDescendantCategoryIds(normalizedEditingId, categories);
   excludedIds.add(normalizedEditingId);
 
   return categories
-    .filter((category) => !excludedIds.has(category.category_id))
+    .filter(
+      (category) =>
+        !excludedIds.has(category.category_id) &&
+        (category.is_active ||
+          (normalizedCurrentParent.length > 0 &&
+            category.category_id === normalizedCurrentParent))
+    )
     .sort(compareCategories);
 }
 
@@ -309,13 +320,23 @@ export const toCreateCategoryPayload = toCategoryCreatePayload;
 
 /**
  * Maps validated `CategoryFormValues` to Stage 1 `UpdateProductCategoryRequest`
- * (omits immutable `code` per `contracts/schemas/catalog.json`).
+ * (omits immutable `code` per `contracts/schemas/catalog.json`, and omits
+ * `parent_category_id` when unchanged so editing a category with an inactive
+ * parent does not trigger a backend 404).
  */
 export function toCategoryPatchPayload(
-  values: CategoryFormValues
+  values: CategoryFormValues,
+  existingCategory?: Pick<ProductCategory, 'parent_category_id'>
 ): UpdateProductCategoryRequest {
+  const nextParentId = normalizeOptionalString(values.parent_category_id);
+  const previousParentId = existingCategory
+    ? (existingCategory.parent_category_id ?? null)
+    : undefined;
+  const includeParent =
+    existingCategory === undefined || nextParentId !== previousParentId;
+
   return {
-    parent_category_id: normalizeOptionalString(values.parent_category_id),
+    ...(includeParent ? { parent_category_id: nextParentId } : {}),
     name: values.name.trim(),
     description: normalizeOptionalString(values.description),
     is_active: values.is_active,
@@ -344,4 +365,55 @@ export function categoryParents(
   }
   nodes.forEach(visit);
   return { parents, ancestors };
+}
+
+export function filterCategoryTree(
+  nodes: readonly CategoryTreeNode[],
+  rawQuery: string
+): {
+  filteredNodes: CategoryTreeNode[];
+  matchedAncestors: Set<string>;
+} {
+  const needle = rawQuery.trim().toLowerCase();
+  if (!needle) {
+    return {
+      filteredNodes: [...nodes],
+      matchedAncestors: new Set<string>(),
+    };
+  }
+
+  const matchedAncestors = new Set<string>();
+
+  function visit(node: CategoryTreeNode): CategoryTreeNode | null {
+    const matchesSelf =
+      node.category.name.toLowerCase().includes(needle) ||
+      node.category.code.toLowerCase().includes(needle);
+    const filteredChildren = node.children
+      .map(visit)
+      .filter((child): child is CategoryTreeNode => child !== null);
+
+    if (filteredChildren.length > 0) {
+      matchedAncestors.add(node.category.category_id);
+      return {
+        ...node,
+        children: filteredChildren,
+      };
+    }
+
+    if (matchesSelf) {
+      return {
+        ...node,
+        children: node.children,
+      };
+    }
+
+    return null;
+  }
+
+  return {
+    filteredNodes: nodes
+      .map(visit)
+      .filter((node): node is CategoryTreeNode => node !== null),
+    matchedAncestors,
+  };
 }

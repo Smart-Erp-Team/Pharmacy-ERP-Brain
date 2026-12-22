@@ -10,6 +10,7 @@
  * the same `Idempotency-Key`, so the backend can replay it safely.
  */
 
+import axios from 'axios';
 import { tokenStorage } from './auth/tokenStorage';
 import type { ApiNodeTarget } from '../types/ui';
 import { QueryClient, type DefaultOptions } from '@tanstack/react-query';
@@ -27,6 +28,10 @@ const DEFAULT_STALE_TIME_MS = 30_000;
 const getErrorStatus = (error: unknown): number | null => {
   if (error instanceof ApiClientError) {
     return error.status ?? null;
+  }
+
+  if (axios.isAxiosError(error)) {
+    return error.response?.status ?? error.status ?? null;
   }
 
   if (typeof error !== 'object' || error === null || !('status' in error)) {
@@ -58,6 +63,12 @@ function optionsForNode(node: ApiNodeTarget): DefaultOptions {
       // 'always' otherwise disables automatic recovery of stale and failed reads.
       refetchOnReconnect: true,
       retry: (failureCount, error) => {
+        if (
+          error instanceof ApiClientError &&
+          error.code === 'INVALID_RESPONSE'
+        ) {
+          return false;
+        }
         if (isClientError(error)) {
           return false;
         }

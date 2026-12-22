@@ -3,17 +3,21 @@ import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNo
 import type { InventoryTxn } from '../../../types/api';
 import { useQuery } from '@tanstack/react-query';
 import {
+  DEFAULT_MAX_PAGES,
   fetchAllPages,
   keepPreviousDataForSameBranch,
+  MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import {
-  getInventorySummary,
+  useInventorySummaryLookup,
+  type InventorySummaryQueryParams,
+} from '../../../lib/api/inventorySummary';
+import {
   isInventoryStockStatusFilter,
   listInventoryBalances,
   listInventoryBatches,
   listInventoryLocations,
   listInventoryTransactions,
-  type GetInventorySummaryParams,
   type ListInventoryBalancesParams,
   type ListInventoryBatchesParams,
   type ListInventoryLocationsParams,
@@ -37,10 +41,7 @@ export type InventoryBatchesQueryParams = ListInventoryBatchesParams;
 
 export type InventoryBalancesQueryParams = ListInventoryBalancesParams;
 
-export interface InventorySummaryQueryParams {
-  branch_id?: string | null;
-  product_id?: string | null;
-}
+export type { InventorySummaryQueryParams };
 
 export type InventoryTransactionsQueryParams = ListInventoryTransactionsParams;
 
@@ -48,20 +49,66 @@ export type AllInventoryLocationsQueryParams = AllInventoryLocationsKeyParams;
 
 export type AllInventoryBatchesQueryParams = AllInventoryBatchesKeyParams;
 
-export type AllInventoryBalancesQueryParams = AllInventoryBalancesKeyParams;
-
 export type AllInventoryTransactionsQueryParams =
   AllInventoryTransactionsKeyParams;
+
+function normalizeLocationsKeyParams(
+  params: AllInventoryLocationsKeyParams
+): AllInventoryLocationsKeyParams {
+  const normalizedBranchId = params.branch_id.trim();
+  return {
+    branch_id: normalizedBranchId,
+    ...(params.is_sellable !== undefined
+      ? { is_sellable: params.is_sellable }
+      : {}),
+    ...(params.include_inactive !== undefined
+      ? { include_inactive: params.include_inactive }
+      : {}),
+  };
+}
+
+function normalizeLocationsParams(
+  params: ListInventoryLocationsParams
+): ListInventoryLocationsParams {
+  return {
+    ...normalizeLocationsKeyParams(params),
+    ...(params.page !== undefined ? { page: params.page } : {}),
+    ...(params.page_size !== undefined ? { page_size: params.page_size } : {}),
+  };
+}
+
+function normalizeTransactionsKeyParams(
+  params: AllInventoryTransactionsKeyParams
+): AllInventoryTransactionsKeyParams {
+  const normalizedBranchId = params.branch_id.trim();
+  const productId = params.product_id?.trim();
+  const fromDate = params.from_date?.trim();
+  const toDate = params.to_date?.trim();
+  return {
+    branch_id: normalizedBranchId,
+    ...(params.type !== undefined ? { type: params.type } : {}),
+    ...(productId ? { product_id: productId } : {}),
+    ...(fromDate ? { from_date: fromDate } : {}),
+    ...(toDate ? { to_date: toDate } : {}),
+  };
+}
+
+function normalizeTransactionsParams(
+  params: ListInventoryTransactionsParams
+): ListInventoryTransactionsParams {
+  return {
+    ...normalizeTransactionsKeyParams(params),
+    ...(params.page !== undefined ? { page: params.page } : {}),
+    ...(params.page_size !== undefined ? { page_size: params.page_size } : {}),
+  };
+}
 
 export function useInventoryLocationsQuery(
   params: InventoryLocationsQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const queryParams: ListInventoryLocationsParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const queryParams = normalizeLocationsParams(params);
+  const normalizedBranchId = queryParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.locationList(queryParams),
@@ -160,39 +207,15 @@ export function useInventorySummaryQuery(
   params: InventorySummaryQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id?.trim() ?? '';
-  const normalizedProductId = params.product_id?.trim() ?? '';
-  const queryParams: GetInventorySummaryParams = {
-    branch_id: normalizedBranchId,
-    product_id: normalizedProductId,
-  };
-
-  return useQuery({
-    queryKey: inventoryKeys.summary(queryParams),
-    queryFn: () => {
-      if (!normalizedBranchId || !normalizedProductId) {
-        return Promise.reject(
-          new Error('Branch ID and Product ID are required.')
-        );
-      }
-      return getInventorySummary(queryParams);
-    },
-    enabled:
-      Boolean(normalizedBranchId) &&
-      Boolean(normalizedProductId) &&
-      (options.enabled ?? true),
-  });
+  return useInventorySummaryLookup(params, options);
 }
 
 export function useInventoryTransactionsQuery(
   params: InventoryTransactionsQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const queryParams: ListInventoryTransactionsParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const queryParams = normalizeTransactionsParams(params);
+  const normalizedBranchId = queryParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.transactionList(queryParams),
@@ -206,11 +229,8 @@ export function useAllInventoryLocationsQuery(
   params: AllInventoryLocationsQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const keyParams: AllInventoryLocationsKeyParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const keyParams = normalizeLocationsKeyParams(params);
+  const normalizedBranchId = keyParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.allLocationList(keyParams),
@@ -242,36 +262,12 @@ export function useAllInventoryBatchesQuery(
   });
 }
 
-export function useAllInventoryBalancesQuery(
-  params: AllInventoryBalancesQueryParams,
-  options: UseInventoryQueryOptions = {}
-) {
-  const keyParams = normalizeBalancesKeyParams(params);
-  const normalizedBranchId = keyParams.branch_id;
-
-  return useQuery({
-    queryKey: inventoryKeys.allBalanceList(keyParams),
-    queryFn: () => {
-      if (!normalizedBranchId) {
-        return Promise.reject(new Error('branch_id is required.'));
-      }
-      return fetchAllPages((page, pageSize) =>
-        listInventoryBalances({ ...keyParams, page, page_size: pageSize })
-      );
-    },
-    enabled: Boolean(normalizedBranchId) && (options.enabled ?? true),
-  });
-}
-
 export function useAllInventoryTransactionsQuery(
   params: AllInventoryTransactionsQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id.trim();
-  const keyParams: AllInventoryTransactionsKeyParams = {
-    ...params,
-    branch_id: normalizedBranchId,
-  };
+  const keyParams = normalizeTransactionsKeyParams(params);
+  const normalizedBranchId = keyParams.branch_id;
 
   return useQuery({
     queryKey: inventoryKeys.allTransactionList(keyParams),
@@ -287,30 +283,82 @@ export function useAllInventoryTransactionsQuery(
   });
 }
 
+const REVERSAL_QUERY_MAX_PAGES = DEFAULT_MAX_PAGES;
+
+async function fetchBoundedReversals(branchId: string): Promise<{
+  items: InventoryTxn[];
+  isTruncated: boolean;
+}> {
+  const items: InventoryTxn[] = [];
+  for (let page = 1; page <= REVERSAL_QUERY_MAX_PAGES; page += 1) {
+    const response = await listInventoryTransactions({
+      branch_id: branchId,
+      type: 'REVERSAL',
+      page,
+      page_size: MAX_PAGE_SIZE,
+    });
+    if (response.total_count === 0) {
+      return { items, isTruncated: false };
+    }
+    if (response.items.length === 0) {
+      return { items, isTruncated: items.length < response.total_count };
+    }
+    items.push(...response.items);
+    if (items.length >= response.total_count) {
+      return { items, isTruncated: false };
+    }
+  }
+  return { items, isTruncated: true };
+}
+
 export function useReversalEligibility(branchId: string, enabled: boolean) {
-  const query = useAllInventoryTransactionsQuery(
-    { branch_id: branchId, type: 'REVERSAL' },
-    { enabled }
-  );
+  const normalizedBranchId = branchId.trim();
+  const query = useQuery({
+    queryKey: [
+      ...inventoryKeys.allTransactionList({
+        branch_id: normalizedBranchId,
+        type: 'REVERSAL',
+      }),
+      'bounded',
+    ] as const,
+    queryFn: () => {
+      if (!normalizedBranchId) {
+        return Promise.reject(new Error('branch_id is required.'));
+      }
+      return fetchBoundedReversals(normalizedBranchId);
+    },
+    enabled: Boolean(normalizedBranchId) && enabled,
+  });
+
   const reversed = useMemo(
     () =>
       new Set(
-        query.data
-          ?.filter(
+        (query.data?.items ?? [])
+          .filter(
             (txn) =>
-              txn.transaction_type === 'REVERSAL' && txn.branch_id === branchId
+              txn.transaction_type === 'REVERSAL' &&
+              txn.branch_id === normalizedBranchId &&
+              txn.status === 'POSTED' &&
+              txn.reverses_inventory_txn_id !== null
           )
           .map((txn) => txn.reverses_inventory_txn_id)
       ),
-    [branchId, query.data]
+    [normalizedBranchId, query.data?.items]
   );
+
   const canReverse = (txn: InventoryTxn) =>
     enabled &&
     query.isSuccess &&
     !query.isFetching &&
-    txn.branch_id === branchId &&
+    txn.branch_id === normalizedBranchId &&
     txn.status === 'POSTED' &&
     isManuallyReversibleTxnType(txn.transaction_type) &&
     !reversed.has(txn.inventory_txn_id);
-  return { query, canReverse, reversed };
+
+  return {
+    query,
+    canReverse,
+    reversed,
+    isTruncated: query.data?.isTruncated ?? false,
+  };
 }

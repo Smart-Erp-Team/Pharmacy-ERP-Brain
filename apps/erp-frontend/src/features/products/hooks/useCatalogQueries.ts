@@ -196,6 +196,9 @@ export function useResolveBarcodeLookup(): UseResolveBarcodeLookupResult {
       params: ResolveBarcodeQueryParams
     ): Promise<NormalizedResolvedBarcode> => {
       const queryParams = normalizeResolveBarcodeParams(params);
+      if (!queryParams.code) {
+        return Promise.reject(new Error('Barcode code is required.'));
+      }
       setPendingCount((count) => count + 1);
       try {
         return await queryClient.fetchQuery({

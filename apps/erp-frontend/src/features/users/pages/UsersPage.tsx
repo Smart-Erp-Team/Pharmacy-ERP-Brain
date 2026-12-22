@@ -2,6 +2,7 @@ import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
@@ -17,12 +18,16 @@ export function UsersPage() {
     state;
 
   const showPagination =
-    !usersQuery.isPending &&
+    state.canQueryUsers &&
+    !usersQuery.isLoading &&
     !usersQuery.isError &&
+    !state.hasClientSearch &&
     (filteredUsers.length > 0 || page > 1 || hasNextPage);
 
   const openCreateModal = () => {
-    if (state.canWrite) state.setFormModalState({ open: true, user: null });
+    if (state.canWrite && state.canQueryUsers) {
+      state.setFormModalState({ open: true, user: null });
+    }
   };
 
   return (
@@ -62,45 +67,59 @@ export function UsersPage() {
           roleFilter={state.roleFilter}
           statusFilter={state.statusFilter}
           branches={state.branches}
+          isBranchesLoading={state.branchesDirectory.isLoading}
           isBranchesError={state.branchesDirectory.isError}
           isOrgAdmin={state.isOrgAdmin}
           allowedBranchIds={state.allowedBranchIds}
-          onSearchChange={state.setSearchTerm}
+          onSearchChange={state.handleSearchChange}
           onBranchChange={state.handleBranchChange}
           onRoleChange={state.handleRoleChange}
           onStatusChange={state.handleStatusChange}
         />
-        <UsersTable
-          users={filteredUsers}
-          currentUserId={state.currentUserId}
-          canWrite={state.canWrite}
-          canManageUser={state.canManageUser}
-          getEmployeeDisplay={state.getEmployeeDisplay}
-          getBranchAccessDisplay={state.getBranchAccessDisplay}
-          referenceNowMs={state.referenceNowMs}
-          isLoading={usersQuery.isPending}
-          isUpdating={state.isUpdating}
-          errorMessage={state.queryErrorMessage}
-          supportRef={state.querySupportRef}
-          togglingUserIds={state.togglingUserIds}
-          hasActiveFilters={state.hasActiveFilters}
-          onRetry={() => void usersQuery.refetch()}
-          onResetFilters={state.resetFilters}
-          onAddUser={openCreateModal}
-          onEdit={(user) => {
-            if (state.canManageUser(user))
-              state.setFormModalState({ open: true, user });
-          }}
-          onResetPassword={(user) => {
-            if (state.canManageUser(user)) state.setResetPasswordUser(user);
-          }}
-          onRevokeSessions={(user) => {
-            if (state.canManageUser(user)) state.setRevokeSessionsUser(user);
-          }}
-          onToggleActive={(user, nextActive) =>
-            void state.handleToggleActive(user, nextActive)
-          }
-        />
+        {!state.canQueryUsers ? (
+          <div className="p-6">
+            <EmptyState
+              title="No assigned branches"
+              description="Your administrator account has no assigned branches yet. Contact an organization-wide Admin to assign branch access before managing user accounts."
+            />
+          </div>
+        ) : (
+          <UsersTable
+            users={filteredUsers}
+            currentUserId={state.currentUserId}
+            canWrite={state.canWrite}
+            canManageUser={state.canManageUser}
+            hasInactiveAssignedBranch={state.hasInactiveAssignedBranch}
+            getEmployeeDisplay={state.getEmployeeDisplay}
+            getBranchAccessDisplay={state.getBranchAccessDisplay}
+            referenceNowMs={state.referenceNowMs}
+            isLoading={usersQuery.isLoading}
+            isUpdating={state.isUpdating}
+            errorMessage={state.queryErrorMessage}
+            supportRef={state.querySupportRef}
+            togglingUserIds={state.togglingUserIds}
+            hasActiveFilters={state.hasActiveFilters}
+            onRetry={() => void usersQuery.refetch()}
+            onResetFilters={state.resetFilters}
+            onAddUser={openCreateModal}
+            onEdit={state.handleOpenEdit}
+            onResetPassword={state.handleOpenResetPassword}
+            onRevokeSessions={state.handleOpenRevokeSessions}
+            onToggleActive={(user, nextActive) =>
+              void state.handleToggleActive(user, nextActive)
+            }
+          />
+        )}
+
+        {state.hasClientSearch &&
+        !usersQuery.isLoading &&
+        !usersQuery.isError ? (
+          <div className="border-border text-body-sm text-text-secondary border-t px-4 py-2">
+            {hasNextPage
+              ? `Showing ${filteredUsers.length} matching accounts from the first ${pageSize}. Refine your search or filter by branch.`
+              : `Showing ${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}.`}
+          </div>
+        ) : null}
 
         {showPagination ? (
           <Pagination

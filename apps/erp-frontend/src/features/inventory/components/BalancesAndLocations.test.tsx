@@ -79,6 +79,7 @@ import {
 } from '../api/inventoryApi';
 import { apiClient } from '../../../lib/api/client';
 import { InventoryBranchBar } from './InventoryBranchBar';
+import { BatchAuditTab } from './BatchAuditTab';
 import { StockBalancesTab } from './StockBalancesTab';
 import { StockOverviewTab } from './StockOverviewTab';
 import { StorageLocationsTab } from './StorageLocationsTab';
@@ -264,7 +265,6 @@ function makeStockRows(count: number) {
       brand_name: isTarget ? 'TargetBrand' : 'OtherBrand',
       base_uom_code: 'TAB',
       tax_rate: 0,
-      image_url: null,
       lot_tracking_required: true,
       expiry_alert_days: 30,
       is_active: true,
@@ -404,15 +404,19 @@ describe('StockOverviewTab', () => {
         await screen.findByText('Total On-Hand');
         expect(screen.getByText('Total Available')).toBeDefined();
         expect(screen.getByText('Weighted Avg Cost')).toBeDefined();
-        await waitFor(() => expect(details()).toBe(1));
+        // Hydrated from 1 cached 200-product page -> zero N+1 GET /products/:id calls
+        expect(details()).toBe(0);
         expect(summary()).toBe(1);
+        expect(
+          urls.filter((u) => u.pathname.endsWith('/products')).length
+        ).toBe(1);
         expect(urls).toHaveLength(6);
       }
     },
     25000
   );
 
-  it('counts positive lots once across locations but previews zero rows and held quality on later pages', async () => {
+  it('counts positive lots once across locations and filters zero-stock rows out of flagged alerts', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T22:30:00Z')); // Dec 1 in Cairo
     onTestFinished(() => {
@@ -456,9 +460,10 @@ describe('StockOverviewTab', () => {
       <StockOverviewTab branchId={DOWNTOWN_BRANCH_ID} branchName="Downtown" />
     );
     await screen.findByText('Business date 2026-12-01');
-    expect(await screen.findByText('LOT-UI-201')).toBeDefined();
+    // Zero-stock expired lot (LOT-UI-201, on_hand=0) is excluded from flagged alerts; LOT-UI-202 (qty=2) is shown.
+    expect(screen.queryByText('LOT-UI-201')).toBeNull();
+    expect(await screen.findByText('LOT-UI-202')).toBeDefined();
     expect(screen.getAllByText('LOT-UI-203')).toHaveLength(2);
-    expect(screen.getByText('LOT-UI-202')).toBeDefined();
     for (const [label, count] of [
       ['Low stock', '40'],
       ['Out of stock', '1'],
@@ -528,8 +533,8 @@ describe('StockOverviewTab', () => {
     renderWithProviders(
       <StockOverviewTab branchId={DOWNTOWN_BRANCH_ID} branchName="Downtown" />
     );
-    await screen.findByText('Stage 1 inventory');
     await screen.findByText('MEDCARE-LOT-EXP');
+    expect(screen.getByText(/current page/i)).toBeDefined();
     expect(
       requests.some(
         (url) =>
@@ -702,7 +707,7 @@ describe('StockBalancesTab', () => {
     });
     await user.click(expandVitD);
     expect(screen.getAllByText('NON-LOT').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
   it('filters on the server by debounced search, Storage location, Stock Status (with URL sync), and clears filters without rendering a current-page banner', async () => {
@@ -875,7 +880,8 @@ describe('StockBalancesTab', () => {
     await user.click(retry);
     await screen.findByText('Expiring soon');
     expect(screen.queryByText('Retry expiry alert rule')).toBeNull();
-    expect(directoryReads).toBe(0);
+    // Single cached catalog page read; falls back to /products/:id when missing from page 1
+    expect(directoryReads).toBe(1);
   });
 
   it('paginates multi-page PagedResult responses on the server and filters by Storage location', async () => {
@@ -1013,6 +1019,10 @@ describe('StockBalancesTab', () => {
       seenUrls.map((raw) => new URL(raw).searchParams.get('page'))
     ).toEqual(['1', '2']);
 
+    // Expanded state resets on page change; re-expand to verify branch totals stay consistent
+    await user.click(
+      screen.getByRole('button', { name: /Toggle batch breakdown/ })
+    );
     expect(
       (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
     ).toContain('20');
@@ -1154,7 +1164,14 @@ describe('StockBalancesTab', () => {
     await waitFor(() => {
       expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
     });
+    // Expanded state resets on filter change; re-expand to verify filtered batch
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Toggle batch breakdown for Augmentin 1g Film-Coated Tablets',
+      })
+    );
     expect(screen.getByText('LOT-SAME-DAY')).toBeDefined();
+    expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
   });
 
   it('debounces search by 300ms, resets page to 1 when filtering from page 2 without firing stale page=2 queries, and omits the current-page banner', async () => {
@@ -2131,4 +2148,132 @@ it('displays cost at 2–4 decimals without treating missing values as zero', ()
   expect(formatUnitCost(1.2575)).toBe('1.2575');
   expect(formatUnitCost(0)).toBe('0.00');
   expect(formatUnitCost(null)).toBe('Unavailable');
+});
+
+describe('StockBalancesTab GS1 DataMatrix search', () => {
+  it('extracts EAN-13 from pasted GS1 DataMatrix payload before querying balances', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'Cloud',
+    });
+    const capturedSearches: Array<string | null> = [];
+    server.use(
+      http.get('*/api/v1/inventory/balances', ({ request }) => {
+        const url = new URL(request.url);
+        capturedSearches.push(url.searchParams.get('search'));
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 25,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const searchInput = await screen.findByLabelText('Search products');
+    await user.click(searchInput);
+    await user.paste(
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+
+    await waitFor(() => {
+      expect(capturedSearches).toContain('6221001000019');
+    });
+    expect(searchInput).toHaveProperty('value', '6221001000019');
+  });
+
+  it('filters BatchAuditTab by quality status and future expiring_before without max attribute', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Pharmacist',
+      scopes: ['inventory:read'],
+      runtimeMode: 'Cloud',
+    });
+    const observedBatchQueries: Array<{
+      status: string | null;
+      expiringBefore: string | null;
+    }> = [];
+    server.use(
+      http.get('*/api/v1/inventory/batches', ({ request }) => {
+        const url = new URL(request.url);
+        observedBatchQueries.push({
+          status: url.searchParams.get('status'),
+          expiringBefore: url.searchParams.get('expiring_before'),
+        });
+        return HttpResponse.json({
+          items: [
+            {
+              batch_id: '11111111-aaaa-4111-8111-000000000099',
+              organization_id: ORGANIZATION_ID,
+              product_id: '11111111-5555-4111-8111-000000000001',
+              batch_number: 'QUAR-LOT-99',
+              manufactured_on: '2026-01-01',
+              expires_on: '2028-06-30',
+              quality_status: 'QUARANTINED',
+              updated_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+          page: 1,
+          page_size: 25,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<BatchAuditTab />);
+    expect(await screen.findByText('QUAR-LOT-99')).toBeDefined();
+
+    const expiringInput = screen.getByLabelText('Expiring before');
+    expect(expiringInput.getAttribute('max')).toBeNull();
+
+    await user.selectOptions(
+      screen.getByLabelText('Batch quality'),
+      'QUARANTINED'
+    );
+    await user.type(expiringInput, '2028-12-31');
+
+    await waitFor(() => {
+      expect(
+        observedBatchQueries.some(
+          (q) => q.status === 'QUARANTINED' && q.expiringBefore === '2028-12-31'
+        )
+      ).toBe(true);
+    });
+  });
+
+  it('updates StockBalancesTab search when receiving a USB barcode scanner burst', async () => {
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'Cloud',
+    });
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const searchInput = await screen.findByLabelText('Search products');
+
+    vi.useFakeTimers();
+    try {
+      for (const ch of '6221001000019') {
+        act(() => {
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', { key: ch, bubbles: true })
+          );
+          vi.advanceTimersByTime(10);
+        });
+      }
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        );
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(searchInput).toHaveProperty('value', '6221001000019');
+  });
 });

@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { FolderTree, Plus } from 'lucide-react';
+import { FolderTree, Plus, Search } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { Input } from '../../../components/ui/Input';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { ProductCategory } from '../../../types/api';
 import {
   categoryParents,
+  filterCategoryTree,
   type CategoryTreeNode as CategoryTreeNodeModel,
 } from '../schemas/categorySchema';
 import { CategoryTreeNode } from './CategoryTreeNode';
@@ -39,22 +41,34 @@ export function CategoryTreePanel({
   onAddCategory,
   onEditCategory,
 }: CategoryTreePanelProps) {
+  const [searchQuery, setSearchQuery] = useState('');
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
     new Set()
   );
-  const { parents, ancestors } = categoryParents(nodes, selectedCategoryId);
+  const { filteredNodes, matchedAncestors } = useMemo(
+    () => filterCategoryTree(nodes, searchQuery),
+    [nodes, searchQuery]
+  );
+  const { parents, ancestors: selectedAncestors } = useMemo(
+    () => categoryParents(filteredNodes, selectedCategoryId),
+    [filteredNodes, selectedCategoryId]
+  );
+  const ancestors = useMemo(
+    () => new Set([...selectedAncestors, ...matchedAncestors]),
+    [matchedAncestors, selectedAncestors]
+  );
   const collapsed = new Set(
     [...collapsedIds].filter((id) => parents.has(id) && !ancestors.has(id))
   );
-  if (collapsed.size !== collapsedIds.size) setCollapsedIds(collapsed);
   const foldable = new Set([...parents].filter((id) => !ancestors.has(id)));
+  const hasSearch = searchQuery.trim().length > 0;
   function toggle(id: string) {
     const next = new Set(collapsed);
     if (!next.delete(id)) next.add(id);
     setCollapsedIds(next);
   }
   return (
-    <Card>
+    <Card className="lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
       <CardHeader
         title="Categories"
         description="Click a category to filter products, or click again to clear."
@@ -110,6 +124,17 @@ export function CategoryTreePanel({
         />
       ) : (
         <>
+          <div className="border-border border-b px-3 py-2.5">
+            <Input
+              clearable
+              label="Search categories"
+              placeholder="Filter by name or code..."
+              leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+              value={searchQuery}
+              onClear={() => setSearchQuery('')}
+              onChange={(event) => setSearchQuery(event.target.value)}
+            />
+          </div>
           {parents.size > 0 && (
             <div className="flex justify-end px-3 pt-2">
               <Button
@@ -125,24 +150,45 @@ export function CategoryTreePanel({
               </Button>
             </div>
           )}
-          <ul
-            aria-label="Product categories"
-            className="flex flex-col gap-1 p-3"
-          >
-            {nodes.map((node) => (
-              <CategoryTreeNode
-                key={node.category.category_id}
-                node={node}
-                collapsed={collapsed}
-                ancestors={ancestors}
-                onToggle={toggle}
-                selectedCategoryId={selectedCategoryId}
-                canWriteCatalog={canWriteCatalog}
-                onSelectCategory={onSelectCategory}
-                onEditCategory={onEditCategory}
-              />
-            ))}
-          </ul>
+          {filteredNodes.length === 0 ? (
+            <EmptyState
+              icon={<FolderTree className="h-5 w-5" aria-hidden="true" />}
+              title="No matching categories"
+              description={
+                hasSearch
+                  ? `No categories match "${searchQuery.trim()}".`
+                  : 'Try adjusting your search.'
+              }
+              action={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setSearchQuery('')}
+                >
+                  Clear search
+                </Button>
+              }
+            />
+          ) : (
+            <ul
+              aria-label="Product categories"
+              className="flex flex-col gap-1 p-3"
+            >
+              {filteredNodes.map((node) => (
+                <CategoryTreeNode
+                  key={node.category.category_id}
+                  node={node}
+                  collapsed={collapsed}
+                  ancestors={ancestors}
+                  onToggle={toggle}
+                  selectedCategoryId={selectedCategoryId}
+                  canWriteCatalog={canWriteCatalog}
+                  onSelectCategory={onSelectCategory}
+                  onEditCategory={onEditCategory}
+                />
+              ))}
+            </ul>
+          )}
         </>
       )}
     </Card>

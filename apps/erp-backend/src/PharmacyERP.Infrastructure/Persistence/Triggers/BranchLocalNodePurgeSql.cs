@@ -2,7 +2,7 @@ namespace PharmacyERP.Infrastructure.Persistence.Triggers;
 
 /// <summary>
 /// PostgreSQL <c>SECURITY DEFINER</c> helper function owned by <c>erp_migrator</c> that atomically
-/// purges all 38 local ERP tables during an Admin-authorized <c>BranchLocal</c> decommission reset
+/// purges all 39 local ERP tables during an Admin-authorized <c>BranchLocal</c> decommission reset
 /// after re-verifying zero pending <c>SYNC_OUTBOX</c> operations and Cloud-hub safety guards.
 /// </summary>
 public static class BranchLocalNodePurgeSql
@@ -129,6 +129,7 @@ BEGIN
         catalog.""PRODUCT"",
         catalog.""PRODUCT_CATEGORY"",
         integration.""SYNC_OUTBOX"",
+        integration.""SYNC_CONFLICT_RECONCILIATION"",
         integration.""SYNC_INBOX"",
         integration.""SYNC_BRANCH_CURSOR"",
         integration.""OUTBOX_EVENT"",

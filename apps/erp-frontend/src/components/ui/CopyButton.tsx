@@ -8,6 +8,7 @@ interface CopyButtonProps {
   label: string;
   failureMessage?: string;
   withText?: boolean;
+  disabled?: boolean;
   onError?: (message: string | null) => void;
 }
 
@@ -20,6 +21,7 @@ function CopyAction({
   label,
   failureMessage,
   withText = false,
+  disabled = false,
   onError,
 }: CopyButtonProps) {
   const [copied, setCopied] = useState(false);
@@ -34,6 +36,7 @@ function CopyAction({
   );
 
   const handleCopy = async () => {
+    if (disabled) return;
     const current = ++attempt.current;
     window.clearTimeout(reset.current);
     setCopied(false);
@@ -63,6 +66,7 @@ function CopyAction({
       size={withText ? 'sm' : 'icon'}
       aria-label={withText ? undefined : 'Copy ' + label}
       title={copied ? 'Copied' : 'Copy ' + label}
+      disabled={disabled}
       onClick={handleCopy}
       leadingIcon={
         copied ? (

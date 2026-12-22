@@ -139,7 +139,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     );
     expect(screen.queryByText(/POS-MED-DT-0003/)).toBeNull();
     expect(
-      within(screen.getByRole('status')).getByText('Access denied')
+      within(screen.getByRole('alert')).getByText('Branch access restricted')
     ).toBeTruthy();
   });
   it('scopes the Cloud history selector to assigned branches without changing the terminal', async () => {
@@ -514,8 +514,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    expect(screen.queryByText(/EGP 276\.00/)).toBeNull();
-    expect(screen.getAllByText('276.00').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/EGP 276\.00/).length).toBeGreaterThan(0);
 
     // Simulate browser refresh: reset in-memory Zustand state (keeping sessionStorage) and remount
     firstMount.unmount();
@@ -612,8 +611,8 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     useAuthStore.setState({
       currentUser: {
         ...resolved,
-        branch_scope: 'ALL',
-        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN, MOCK_BRANCH_IDS.ALEXANDRIA],
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
       },
       activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
     });
@@ -636,8 +635,17 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.click(await screen.findByRole('button', { name: /\+ Add/i }));
     expect(useCartStore.getState().items).toHaveLength(1);
 
-    // Switch active branch -> cart clears & history switches cleanly without stale Downtown rows
-    useAuthStore.getState().setActiveBranch(MOCK_BRANCH_IDS.ALEXANDRIA);
+    // Switch active branch grant -> cart clears & history switches cleanly without stale Downtown rows
+    act(() => {
+      useAuthStore.setState({
+        currentUser: {
+          ...resolved,
+          branch_scope: 'ASSIGNED',
+          branch_ids: [MOCK_BRANCH_IDS.ALEXANDRIA],
+        },
+        activeBranchId: MOCK_BRANCH_IDS.ALEXANDRIA,
+      });
+    });
 
     await waitFor(() => {
       expect(useCartStore.getState().items).toHaveLength(0);
@@ -648,6 +656,31 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(await screen.findByText('Branch access restricted')).toBeTruthy();
     expect(screen.queryByText('POS-MED-ALX-0002')).toBeNull();
     expect(screen.queryByText('POS-MED-DT-0003')).toBeNull();
+  });
+
+  it('uses enrolled BranchLocal node branch for ALL-scope Admin with null activeBranchId', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(ADMIN_MOCK_USER, 'BranchLocal', null);
+    renderSalesRoutes();
+    await user.click(
+      await screen.findByRole('tab', { name: /New Draft \/ POS Cart/i })
+    );
+    expect(
+      await screen.findByText(/Active branch: MedCare - Downtown Flagship/i)
+    ).toBeTruthy();
+    const list = await screen.findByRole('list', { name: /Catalog products/i });
+    const selectButtons = within(list).getAllByRole('button', {
+      name: /^Select$/i,
+    });
+    await user.click(selectButtons[0]!);
+    await user.click(await screen.findByRole('button', { name: /\+ Add/i }));
+    await user.click(screen.getByRole('button', { name: /Save Draft/i }));
+    expect(
+      await screen.findByRole('heading', { name: /POS-MED-DT-/i })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: /Proceed to Cash Checkout/i })
+    ).toBeTruthy();
   });
 
   it('prevents duplicate cancellation requests and shows a preset 422 reason issue in the banner', async () => {
@@ -1433,5 +1466,106 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       productUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
       quantity: 1,
     });
+  });
+
+  it('shows estimated VAT preview, supports Create & Checkout fast path (?checkout=1), and debounced Search order #', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+
+    // 1. Debounced Search order # filters client-side with page_size=200
+    const observedListQueries: Array<{ pageSize: string | null }> = [];
+    server.use(
+      http.get('*/api/v1/sales-orders', ({ request }) => {
+        const url = new URL(request.url);
+        observedListQueries.push({
+          pageSize: url.searchParams.get('page_size'),
+        });
+        return HttpResponse.json({
+          items: [
+            {
+              sales_order_id: MOCK_SALES_IDS.ORDER_DT_DRAFT,
+              branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+              order_no: 'SO-2026-MATCH',
+              channel: 'POS',
+              order_status: 'DRAFT',
+              currency_code: 'EGP',
+              estimated_grand_total: 100,
+              line_count: 1,
+              created_by_employee_id: ADMIN_MOCK_USER.employee_id,
+              created_at: '2026-12-01T10:00:00Z',
+              completed_at: null,
+            },
+            {
+              sales_order_id: '22222222-8888-4111-8111-000000000099',
+              branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+              order_no: 'SO-2026-OTHER',
+              channel: 'POS',
+              order_status: 'COMPLETED',
+              currency_code: 'EGP',
+              estimated_grand_total: 50,
+              line_count: 1,
+              created_by_employee_id: ADMIN_MOCK_USER.employee_id,
+              created_at: '2026-12-01T11:00:00Z',
+              completed_at: '2026-12-01T11:05:00Z',
+            },
+          ],
+          page: 1,
+          page_size: Number(url.searchParams.get('page_size') ?? '25'),
+          total_count: 2,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderSalesRoutes('/sales-orders');
+    expect(await screen.findByText('SO-2026-MATCH')).toBeTruthy();
+    expect(screen.getByText('SO-2026-OTHER')).toBeTruthy();
+
+    await user.type(screen.getByLabelText('Search orders'), 'MATCH');
+    await waitFor(() => {
+      expect(observedListQueries.some((q) => q.pageSize === '200')).toBe(true);
+      expect(screen.queryByText('SO-2026-OTHER')).toBeNull();
+    });
+    expect(screen.getByText('SO-2026-MATCH')).toBeTruthy();
+
+    // 2. Cart VAT preview + Create & Checkout auto-opens CashCheckoutModal
+    server.resetHandlers();
+    useCartStore.setState({
+      userId: useAuthStore.getState().currentUser?.user_id ?? null,
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      items: [
+        {
+          productId: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+          productUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+          productName: 'Augmentin 1g Film-Coated Tablets',
+          uomName: 'BOX',
+          sku: 'AUG-1G',
+          quantity: 1,
+          unitPrice: 100,
+          taxRate: 0.14,
+        },
+      ],
+    });
+    posSessionStorage.writeCartSnapshot(
+      useAuthStore.getState().currentUser?.user_id ?? '',
+      MOCK_BRANCH_IDS.DOWNTOWN,
+      useCartStore.getState().items
+    );
+
+    await user.click(screen.getByRole('button', { name: 'New Draft' }));
+    expect(await screen.findByText('Estimated Tax')).toBeTruthy();
+    expect(await screen.findByText('EGP 14.00')).toBeTruthy();
+    expect(await screen.findByText('EGP 114.00')).toBeTruthy();
+
+    await user.click(
+      screen.getByRole('button', { name: /Create & Checkout/i })
+    );
+    expect(
+      await screen.findByRole('dialog', { name: /Cash Checkout/i })
+    ).toBeTruthy();
   });
 });

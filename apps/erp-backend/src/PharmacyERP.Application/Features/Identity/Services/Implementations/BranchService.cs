@@ -268,10 +268,13 @@ public sealed class BranchService : IBranchService
             }
 
             var now = _clock.UtcNow;
+            // Invalidate any previously issued unused enrollment tokens for this branch before creating a new one
+            // (executed strictly after the idempotency replay guard above so replays never revoke their own token).
+            var invalidatedPreviousTokensCount = await _enrollments.InvalidatePendingTokensAsync(organizationId, branchId, now, ct);
             var clearToken = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
             var enrollment = BranchEnrollment.Create(organizationId, branchId, HashToken(clearToken), now.AddMinutes(15), now);
             await _enrollments.AddAsync(enrollment, ct);
-            await _audit.LogAsync("branch.enrollment_token.issued", "identity", "BRANCH_ENROLLMENT", enrollment.EnrollmentId, null, new { enrollment.ExpiresAt }, branchId, ct: ct);
+            await _audit.LogAsync("branch.enrollment_token.issued", "identity", "BRANCH_ENROLLMENT", enrollment.EnrollmentId, null, new { enrollment.ExpiresAt, InvalidatedPreviousTokensCount = invalidatedPreviousTokensCount }, branchId, ct: ct);
             await _outbox.EnqueueAsync("identity.branch.enrollment_issued", branchId, new { enrollment.EnrollmentId, enrollment.ExpiresAt }, ct: ct);
 
             var dto = new EnrollmentTokenResponse(clearToken, enrollment.ExpiresAt);

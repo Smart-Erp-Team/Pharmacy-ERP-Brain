@@ -1,5 +1,3 @@
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
-import { RefreshCw } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -7,8 +5,15 @@ import { PageHeading } from '../../../components/ui/PageHeading';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
+import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
+import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
+import { canSyncLocalNode as checkCanSyncLocalNode } from '../../../lib/auth/permissions';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
+import { useBranchesQuery } from '../../branches';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
 import { DashboardOperationsSection } from '../components/DashboardOperationsSection';
+import { DashboardQuickActions } from '../components/DashboardQuickActions';
 import { DashboardSalesSection } from '../components/DashboardSalesSection';
 import { DashboardStockAlertsSection } from '../components/DashboardStockAlertsSection';
 import { extractDashboardErrorMessage } from '../components/dashboardFormatters';
@@ -24,9 +29,7 @@ export interface DashboardPageProps {
 
 /**
  * Live Workspace Dashboard Overview (`DESIGN.md` §5.1).
- * Consumes `GET /api/v1/dashboard/overview` via `useDashboardOverviewQuery`
- * scoped to the active branch (or all authorized branches when `activeBranchId`
- * is `null`).
+ * Consumes `GET /api/v1/dashboard/overview` scoped to the active branch.
  */
 export function DashboardPage({
   inventoryPath,
@@ -35,22 +38,43 @@ export function DashboardPage({
   salesInvoicesPath,
   productsPath,
 }: DashboardPageProps) {
-  const { activeBranchId, runtime, can, hasAnyRole } = useAuth();
+  const { activeBranchId, runtime, can, currentUser, activeNode } = useAuth();
+  const capabilitiesQuery = useCapabilitiesQuery();
   const overviewQuery = useDashboardOverviewQuery(activeBranchId);
+  const branchesQuery = useBranchesQuery(
+    { page: 1, page_size: 100, include_inactive: true },
+    { enabled: runtime === 'Cloud' && Boolean(overviewQuery.data?.branch_id) }
+  );
+  const localNodeStatus = useLocalNodeStatusQuery({
+    enabled: activeNode === 'branchLocal',
+  });
 
   const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
   const isBackgroundUpdating = useDelayedLoading(
-    !overviewQuery.isPending && overviewQuery.isFetching
+    overviewQuery.isPlaceholderData ||
+      (!overviewQuery.isPending && overviewQuery.isFetching)
   );
 
   const canReadInventory = can('inventory:read');
-  const canReadSales = can('sales:read');
-  const canSyncLocalNode = hasAnyRole(['Admin', 'Pharmacist']);
+  const canReadSales =
+    can('sales:read') && (capabilitiesQuery.data?.stage ?? 0) >= 2;
+  const canSyncLocalNode = checkCanSyncLocalNode(runtime, currentUser);
 
   const overview = overviewQuery.data;
-  const runtimeLabel =
-    overview?.runtime_mode ?? runtime ?? 'Runtime unavailable';
-  const scopeLabel = overview?.branch_id ? 'Active Branch' : 'All Branches';
+  const effectiveRuntime = overview?.runtime_mode ?? runtime;
+  const resolvedBranch = overview?.branch_id
+    ? branchesQuery.data?.items.find((b) => b.branch_id === overview.branch_id)
+    : undefined;
+  const scopeLabel = !overview?.branch_id
+    ? 'All Branches'
+    : resolvedBranch
+      ? formatBranchLabel(resolvedBranch)
+      : localNodeStatus.data?.branch_id === overview.branch_id
+        ? formatBranchLabel({
+            branch_code: localNodeStatus.data.branch_code,
+            name: localNodeStatus.data.branch_name,
+          })
+        : `Branch ${overview.branch_id.slice(0, 8)}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -59,33 +83,29 @@ export function DashboardPage({
         title="Overview"
         description="Live sales revenue, stock health alerts, and operational queue."
         status={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="info" dot>
-              {runtimeLabel}
-            </Badge>
+          <div className="flex min-h-6 flex-wrap items-center gap-2">
             {overview ? (
               <>
-                <Badge variant="neutral">{scopeLabel}</Badge>
-                <Badge variant="neutral">
-                  {`As of ${overview.as_of_business_date}`}
+                <Badge variant="info" dot>
+                  {scopeLabel}
                 </Badge>
+                <Badge variant="neutral">{`As of ${overview.as_of_business_date}`}</Badge>
               </>
             ) : null}
           </div>
         }
         actions={
-          <Button
-            size="sm"
-            variant="secondary"
-            isLoading={overviewQuery.isFetching && !overviewQuery.isPending}
-            disabled={overviewQuery.isPending}
-            leadingIcon={
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-            }
-            onClick={() => void overviewQuery.refetch()}
-          >
-            Refresh
-          </Button>
+          <DashboardQuickActions
+            runtime={effectiveRuntime}
+            canReadSales={canReadSales}
+            canReadInventory={canReadInventory}
+            salesOrdersPath={salesOrdersPath}
+            inventoryPath={inventoryPath}
+            productsPath={productsPath}
+            isRefreshing={overviewQuery.isFetching && !overviewQuery.isPending}
+            isPending={overviewQuery.isPending}
+            onRefresh={() => void overviewQuery.refetch()}
+          />
         }
       />
 
@@ -93,7 +113,7 @@ export function DashboardPage({
         showInitialSkeleton ? (
           <DashboardLoadingSkeleton />
         ) : (
-          <div aria-busy="true" className="min-h-64" />
+          <div aria-busy="true" className="min-h-[620px]" />
         )
       ) : overviewQuery.isError ? (
         <Alert
@@ -128,13 +148,11 @@ export function DashboardPage({
             canReadSales={canReadSales}
             canReadInventory={canReadInventory}
           />
-
           <DashboardStockAlertsSection
             overview={overview}
             inventoryPath={inventoryPath}
             canReadInventory={canReadInventory}
           />
-
           <DashboardOperationsSection
             overview={overview}
             salesOrdersPath={salesOrdersPath}

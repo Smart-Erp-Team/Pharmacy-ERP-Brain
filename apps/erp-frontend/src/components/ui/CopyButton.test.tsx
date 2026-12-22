@@ -116,3 +116,15 @@ it('routes clipboard failures only to the inline handler when provided', async (
   );
   expect(toastError).not.toHaveBeenCalled();
 });
+
+it('disables copying when disabled prop is true', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  render(<CopyButton value="SECRET-TOKEN" label="token" disabled withText />);
+  const button = screen.getByRole('button', { name: 'Copy' });
+  expect(button.hasAttribute('disabled')).toBe(true);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(writeText).not.toHaveBeenCalled();
+});

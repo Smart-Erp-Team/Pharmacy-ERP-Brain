@@ -22,6 +22,7 @@ export interface ReturnFormMetadataFieldsProps {
   register: UseFormRegister<SalesReturnFormValues>;
   errors: FieldErrors<SalesReturnFormValues>;
   disabled: boolean;
+  canIssueCashRefund?: boolean;
 }
 
 const REASON_SELECT_OPTIONS: readonly SelectOption[] = [
@@ -35,6 +36,7 @@ export function ReturnFormMetadataFields({
   register,
   errors,
   disabled,
+  canIssueCashRefund = true,
 }: ReturnFormMetadataFieldsProps) {
   const [issueCashRefund, reasonChoice, customReason] = useWatch({
     control,
@@ -112,12 +114,14 @@ export function ReturnFormMetadataFields({
           render={({ field }) => (
             <Toggle
               label="Issue cash refund"
-              checked={field.value}
-              disabled={disabled}
+              checked={canIssueCashRefund && field.value}
+              disabled={disabled || !canIssueCashRefund}
               description={
-                field.value
-                  ? 'Issues a CASH refund immediately; the server calculates the exact refund amount.'
-                  : 'No cash refund will be issued; refund status will be recorded as NOT_REFUNDED.'
+                !canIssueCashRefund
+                  ? 'No remaining refundable cash balance on this invoice.'
+                  : field.value
+                    ? 'Issues a CASH refund immediately; the server calculates the exact refund amount.'
+                    : 'No cash refund will be issued; refund status will be recorded as NOT_REFUNDED.'
               }
               onChange={(checked) => field.onChange(checked)}
             />

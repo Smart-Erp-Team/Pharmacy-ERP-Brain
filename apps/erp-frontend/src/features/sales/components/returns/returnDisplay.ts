@@ -1,3 +1,13 @@
+import { formatUtcTimestamp } from '../../../../lib/dateUtils';
+import {
+  formatBranchLabel,
+  formatCurrencyAmount,
+  formatQuantity,
+} from '../../../../lib/formatCurrencyAmount';
+import {
+  getPaymentStatusBadgeVariant as getInvoicePaymentStatusBadgeVariant,
+  getRefundStatusBadgeVariant,
+} from '../../../../lib/formatters/enumLabels';
 import type { BadgeVariant } from '../../../../components/ui/Badge';
 import type { SelectOption } from '../../../../components/ui/Select';
 import type { Branch } from '../../../branches';
@@ -8,29 +18,23 @@ import type {
   NormalizedEligibleReturnApprover,
   NormalizedSalesInvoiceLine,
   ReturnDisposition,
-  SalesPaymentStatus,
-  SalesRefundStatus,
   SalesReturnStatus,
 } from '../../../../types/api';
 import {
-  parsePositiveIntegerQuantity,
+  parsePositiveBaseQuantity,
   roundQuantity,
 } from '../../schemas/salesReturnSchema';
 
 const UNAVAILABLE_LABEL = 'Unavailable';
 
-export { formatCurrencyAmount } from '../../../../lib/formatCurrencyAmount';
+export {
+  formatCurrencyAmount,
+  getInvoicePaymentStatusBadgeVariant,
+  getRefundStatusBadgeVariant,
+};
 
 export function formatQuantityValue(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return UNAVAILABLE_LABEL;
-  }
-
-  const normalized = Object.is(value, -0) ? 0 : value;
-  return new Intl.NumberFormat('en-US', {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 4,
-  }).format(normalized);
+  return formatQuantity(value, UNAVAILABLE_LABEL);
 }
 
 export function formatSoldLineQty(
@@ -47,16 +51,8 @@ export function formatDateTime(iso: string | null | undefined): string {
   if (!trimmed) {
     return UNAVAILABLE_LABEL;
   }
-
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return trimmed;
-  }
-
-  return new Intl.DateTimeFormat('en-US', {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-  }).format(parsed);
+  const formatted = formatUtcTimestamp(trimmed, UNAVAILABLE_LABEL);
+  return formatted === UNAVAILABLE_LABEL ? trimmed : formatted;
 }
 
 export function getReturnStatusBadgeVariant(
@@ -69,23 +65,6 @@ export function getReturnStatusBadgeVariant(
       return 'warning';
     case 'CANCELLED':
       return 'danger';
-    default: {
-      const exhaustive: never = status;
-      return exhaustive;
-    }
-  }
-}
-
-export function getRefundStatusBadgeVariant(
-  status: SalesRefundStatus
-): BadgeVariant {
-  switch (status) {
-    case 'REFUNDED':
-      return 'success';
-    case 'PARTIALLY_REFUNDED':
-      return 'warning';
-    case 'NOT_REFUNDED':
-      return 'neutral';
     default: {
       const exhaustive: never = status;
       return exhaustive;
@@ -140,23 +119,6 @@ export function getMovementStatusBadgeVariant(
   }
 }
 
-export function getInvoicePaymentStatusBadgeVariant(
-  status: SalesPaymentStatus
-): BadgeVariant {
-  switch (status) {
-    case 'PAID':
-      return 'success';
-    case 'PARTIALLY_REFUNDED':
-      return 'warning';
-    case 'REFUNDED':
-      return 'neutral';
-    default: {
-      const exhaustive: never = status;
-      return exhaustive;
-    }
-  }
-}
-
 export function formatInvoiceLineOptionLabel(
   line: NormalizedSalesInvoiceLine
 ): string {
@@ -199,7 +161,7 @@ export function buildBranchLabelsMap(
   return new Map(
     branches.map((branch) => [
       branch.branch_id,
-      `${branch.branch_code} — ${branch.name}`,
+      formatBranchLabel(branch, branch.branch_id),
     ])
   );
 }
@@ -360,7 +322,7 @@ export function formatReturnLinePreviewCaption(params: {
     return parts.join(' · ');
   }
 
-  const parsedQty = parsePositiveIntegerQuantity(enteredQtyText);
+  const parsedQty = parsePositiveBaseQuantity(enteredQtyText);
   const activeUom = allowedUoms.find(
     (uom) => uom.product_uom_id === selectedUomId
   );

@@ -12,6 +12,7 @@ public sealed class SyncControllerTests
 
     private readonly Mock<ISyncPushService> _pushServiceMock = new();
     private readonly Mock<ISyncRetryService> _retryServiceMock = new();
+    private readonly Mock<ISyncConflictAdminService> _conflictAdminServiceMock = new();
     private readonly Mock<ISyncPullService> _pullServiceMock = new();
     private readonly Mock<ICurrentUser> _currentUserMock = new();
     private readonly SyncController _controller;
@@ -22,6 +23,7 @@ public sealed class SyncControllerTests
         _controller = new SyncController(
             _pushServiceMock.Object,
             _retryServiceMock.Object,
+            _conflictAdminServiceMock.Object,
             _pullServiceMock.Object,
             _currentUserMock.Object);
     }
@@ -70,6 +72,30 @@ public sealed class SyncControllerTests
         Assert.Equal("branch_id", changesMethod.GetParameters()[1].GetCustomAttribute<FromQueryAttribute>()?.Name);
         Assert.Equal("since_cursor", changesMethod.GetParameters()[2].GetCustomAttribute<FromQueryAttribute>()?.Name);
         Assert.Equal("limit", changesMethod.GetParameters()[3].GetCustomAttribute<FromQueryAttribute>()?.Name);
+
+        // GET /api/v1/sync/conflicts
+        var conflictsMethod = controllerType.GetMethod(nameof(SyncController.GetConflicts))!;
+        Assert.Equal(AuthorizationPolicyNames.SyncAdminOnly, conflictsMethod.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("conflicts", conflictsMethod.GetCustomAttribute<HttpGetAttribute>()?.Template);
+        AssertProducesStatuses(conflictsMethod, 200, 401, 403, 404, 422);
+
+        // POST /api/v1/sync/operations/{operationId:guid}/discard
+        var discardMethod = controllerType.GetMethod(nameof(SyncController.DiscardOperation))!;
+        Assert.Equal(AuthorizationPolicyNames.SyncAdminOnly, discardMethod.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("operations/{operationId:guid}/discard", discardMethod.GetCustomAttribute<HttpPostAttribute>()?.Template);
+        AssertProducesStatuses(discardMethod, 200, 400, 401, 403, 404, 409, 422);
+
+        // GET /api/v1/sync/reconciliations
+        var recsMethod = controllerType.GetMethod(nameof(SyncController.GetReconciliations))!;
+        Assert.Equal(AuthorizationPolicyNames.SyncAdminOnly, recsMethod.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("reconciliations", recsMethod.GetCustomAttribute<HttpGetAttribute>()?.Template);
+        AssertProducesStatuses(recsMethod, 200, 401, 403, 404, 422);
+
+        // POST /api/v1/sync/reconciliations/{reconciliationId:guid}/resolve
+        var resolveMethod = controllerType.GetMethod(nameof(SyncController.ResolveReconciliation))!;
+        Assert.Equal(AuthorizationPolicyNames.SyncAdminOnly, resolveMethod.GetCustomAttribute<AuthorizeAttribute>()?.Policy);
+        Assert.Equal("reconciliations/{reconciliationId:guid}/resolve", resolveMethod.GetCustomAttribute<HttpPostAttribute>()?.Template);
+        AssertProducesStatuses(resolveMethod, 200, 400, 401, 403, 404, 409, 422);
     }
 
     [Fact]

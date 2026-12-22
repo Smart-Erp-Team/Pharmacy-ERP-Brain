@@ -19,16 +19,21 @@ export interface SalesReturnTableRowProps {
   branchLabel?: string;
   canSettleRefund?: boolean;
   isBranchLocal?: boolean;
+  enrolledBranchId?: string | null;
   onSettleRefund?: (item: NormalizedSalesReturnSummary) => void;
   buildReturnDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
 }
+
+const SETTLE_REFUND_FOREIGN_BRANCH_TOOLTIP =
+  'Cash refunds can only be settled on the terminal enrolled for this branch';
 
 export function SalesReturnTableRow({
   item,
   branchLabel,
   canSettleRefund = false,
   isBranchLocal = false,
+  enrolledBranchId,
   onSettleRefund,
   buildReturnDetailPath,
   buildInvoiceDetailPath,
@@ -39,6 +44,16 @@ export function SalesReturnTableRow({
     canSettleRefund &&
     item.status === 'POSTED' &&
     item.refund_status === 'NOT_REFUNDED';
+  const isForeignBranch =
+    isBranchLocal &&
+    enrolledBranchId !== undefined &&
+    (!enrolledBranchId || item.branch_id !== enrolledBranchId);
+  const settleDisabled = !isBranchLocal || isForeignBranch;
+  const settleTooltip = !isBranchLocal
+    ? SETTLE_REFUND_CLOUD_TOOLTIP
+    : isForeignBranch
+      ? SETTLE_REFUND_FOREIGN_BRANCH_TOOLTIP
+      : undefined;
 
   return (
     <TableRow>
@@ -70,23 +85,17 @@ export function SalesReturnTableRow({
         </Badge>
       </TableCell>
       <TableCell numeric className="font-semibold tabular-nums">
-        {formatCurrencyAmount(item.refund_amount)}
+        {formatCurrencyAmount(item.refund_amount, 'EGP')}
       </TableCell>
       <TableCell numeric>
         <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           {showSettleAction ? (
-            <span
-              className="inline-flex"
-              title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
-            >
+            <span className="inline-flex" title={settleTooltip}>
               <Button
                 variant="secondary"
                 size="xs"
-                disabled={!isBranchLocal}
-                aria-description={
-                  isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
-                }
-
+                disabled={settleDisabled}
+                aria-description={settleTooltip}
                 onClick={() => onSettleRefund?.(item)}
               >
                 Settle Cash Refund

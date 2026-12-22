@@ -1,6 +1,7 @@
 import {
   formatApiErrorText,
   formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -125,8 +126,6 @@ function mapCreateProductField(
       return 'generic_name';
     case 'brand_name':
       return 'brand_name';
-    case 'image_url':
-      return 'image_url';
     case 'lot_tracking_required':
       return 'lot_tracking_required';
     case 'expiry_alert_days':
@@ -159,8 +158,6 @@ function mapEditProductField(
       return 'generic_name';
     case 'brand_name':
       return 'brand_name';
-    case 'image_url':
-      return 'image_url';
     case 'lot_tracking_required':
       return 'lot_tracking_required';
     case 'expiry_alert_days':
@@ -282,11 +279,11 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   let mappedFieldError = false;
-  let hasUnmappedDetail = false;
+  const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
     if (!detail.field) {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
       continue;
     }
     const targetPath = mapField(detail.field);
@@ -297,12 +294,20 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
       });
       mappedFieldError = true;
     } else {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
     }
   }
 
-  if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatApiErrorMessage(error, fallbackMessage);
+  if (
+    !mappedFieldError ||
+    unmappedIssues.length > 0 ||
+    requiresTopLevelBanner(error)
+  ) {
+    return formatErrorWithUnmappedDetails(
+      error,
+      fallbackMessage,
+      unmappedIssues
+    );
   }
 
   return null;

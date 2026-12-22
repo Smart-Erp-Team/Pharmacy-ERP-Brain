@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
 import type { InventoryLocation } from '../../../types/api';
 import {
+  ADJUSTMENT_REASON_OPTIONS_BY_TYPE,
+  ADJUSTMENT_REASON_OTHER,
   ADJUSTMENT_TXN_TYPES,
   ADJUSTMENTS_TXN_TYPES,
   createEmptyAdjustmentLine,
@@ -14,9 +16,12 @@ import {
   DEFAULT_ADJUSTMENT_FORM_VALUES,
   DEFAULT_ADJUSTMENT_LINE,
   formatNumericDisplay,
+  getAdjustmentReasonSelectOptions,
   inventoryAdjustmentFormSchema,
+  isValidAdjustmentReasonChoiceForType,
   isValidIsoDate,
   parseFiniteNumber,
+  resolveAdjustmentReasonCodeForPayload,
   toCreateInventoryAdjustmentPayload,
   type InventoryAdjustmentFormValues,
   type ProductLotTrackingInfo,
@@ -714,7 +719,7 @@ describe('inventoryErrorMapper', () => {
       403
     );
     expect(applyCreateLocationFormApiError(err403Branch, createSetError)).toBe(
-      'Branch access denied.'
+      'Branch access denied. Not assigned to this branch'
     );
 
     const err400 = new ApiClientError(
@@ -732,7 +737,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyCreateLocationFormApiError(err400, createSetError)).toBe(
-      'Missing Idempotency-Key header.'
+      'Missing Idempotency-Key header. The idempotency key is required.'
     );
 
     const editSetError = vi.fn<UseFormSetError<EditLocationFormValues>>();
@@ -777,7 +782,7 @@ describe('inventoryErrorMapper', () => {
         editSetError,
         'edit'
       )
-    ).toBe('Cannot change location_type');
+    ).toBe('Cannot change location_type Immutable');
 
     expect(
       applyLocationFormApiError(new Error('network'), createSetError)
@@ -939,11 +944,295 @@ describe('inventoryErrorMapper', () => {
       422
     );
     expect(applyAdjustmentFormApiError(unmappedErr, setError)).toBe(
-      'Branch check failed.'
+      'Branch check failed. Forbidden branch'
+    );
+
+    const reversalOutOfStock = new ApiClientError(
+      {
+        code: 'OUT_OF_STOCK',
+        message: 'Insufficient stock.',
+        details: [],
+      },
+      409
+    );
+    expect(
+      applyAdjustmentFormApiError(reversalOutOfStock, setError, 'REVERSAL')
+    ).toBe(
+      'Stock from this inbound adjustment has already been consumed or moved and cannot be reversed.'
     );
 
     expect(applyAdjustmentFormApiError(new Error('boom'), setError)).toBe(
       'Unable to submit inventory adjustment. Please try again.'
     );
+
+    const otherReasonSetError =
+      vi.fn<UseFormSetError<InventoryAdjustmentFormValues>>();
+    const errOtherReason = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid reason code',
+        details: [{ field: 'reason_code', issue: 'Invalid custom reason' }],
+      },
+      422
+    );
+    expect(
+      applyAdjustmentFormApiError(
+        errOtherReason,
+        otherReasonSetError,
+        'ADJUSTMENT_IN',
+        true
+      )
+    ).toBeNull();
+    expect(otherReasonSetError).toHaveBeenCalledWith('custom_reason', {
+      type: 'server',
+      message: 'Invalid custom reason',
+    });
+  });
+});
+
+describe('Task 7 reason code presets and OTHER custom reason handling', () => {
+  it('exposes exact transaction-type-aware presets and validates type membership', () => {
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.OPENING_BALANCE.map((o) => o.value)
+    ).toEqual([
+      'INITIAL_COUNT',
+      'INITIAL_STOCK',
+      'BRANCH_OPENING_STOCK',
+      'SYSTEM_MIGRATION_COUNT',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.ADJUSTMENT_IN.map((o) => o.value)
+    ).toEqual([
+      'CYCLE_COUNT_SURPLUS',
+      'ANNUAL_COUNT_SURPLUS',
+      'BRANCH_TRANSFER_IN',
+      'FOUND_UNRECORDED_STOCK',
+      'SUPPLIER_BONUS_FREE_GOODS',
+      'DATA_ENTRY_CORRECTION_IN',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.ADJUSTMENT_OUT.map((o) => o.value)
+    ).toEqual([
+      'CYCLE_COUNT_SHORTAGE',
+      'ANNUAL_COUNT_SHORTAGE',
+      'BRANCH_TRANSFER_OUT',
+      'EXPIRED_STOCK_REMOVAL',
+      'DAMAGED_IN_STORE',
+      'COLD_CHAIN_BREACH',
+      'MANUFACTURER_RECALL',
+      'THEFT_OR_LOSS',
+      'INTERNAL_PHARMACY_USE',
+      'DATA_ENTRY_CORRECTION_OUT',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.REVERSAL.map((o) => o.value)
+    ).toEqual([
+      '',
+      'REVERSAL_ENTRY_ERROR',
+      'DUPLICATE_POSTING_REVERSAL',
+      'AUDIT_CORRECTION',
+      'OTHER',
+    ]);
+
+    expect(getAdjustmentReasonSelectOptions('OPENING_BALANCE')[0]).toEqual({
+      value: '',
+      label: 'Select a reason code...',
+    });
+    expect(getAdjustmentReasonSelectOptions('REVERSAL')[0]).toEqual({
+      value: '',
+      label: 'None (Optional)',
+    });
+
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        'CYCLE_COUNT_SURPLUS'
+      )
+    ).toBe(false);
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        'CYCLE_COUNT_SHORTAGE'
+      )
+    ).toBe(true);
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        ADJUSTMENT_REASON_OTHER
+      )
+    ).toBe(true);
+    expect(isValidAdjustmentReasonChoiceForType('REVERSAL', '')).toBe(true);
+  });
+
+  it('requires custom_reason when OTHER is selected, rejects literal OTHER, and never submits OTHER', () => {
+    const line = {
+      product_id: 'prod-1',
+      product_uom_id: 'uom-1',
+      location_id: 'loc-1',
+      batch_number: '',
+      manufactured_on: '',
+      expires_on: '',
+      entered_qty: '2',
+      unit_cost_entered: '10',
+    };
+
+    const missingCustom = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '   ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(missingCustom.success).toBe(false);
+    if (!missingCustom.success) {
+      expect(missingCustom.error.issues[0]?.path).toEqual(['custom_reason']);
+    }
+
+    const literalOther = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: ' other ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(literalOther.success).toBe(false);
+    if (!literalOther.success) {
+      expect(literalOther.error.issues[0]?.path).toEqual(['custom_reason']);
+    }
+
+    const validCustom = inventoryAdjustmentFormSchema.parse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '  SPECIAL_COUNT_Q4  ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(
+      toCreateInventoryAdjustmentPayload(validCustom, 'br-1').reason_code
+    ).toBe('SPECIAL_COUNT_Q4');
+
+    expect(
+      resolveAdjustmentReasonCodeForPayload({
+        reason_code: ADJUSTMENT_REASON_OTHER,
+        custom_reason: 'OTHER',
+      })
+    ).toBeNull();
+    expect(
+      resolveAdjustmentReasonCodeForPayload({
+        reason_code: ADJUSTMENT_REASON_OTHER,
+        custom_reason: '',
+      })
+    ).toBeNull();
+
+    const reversalCustomMissing = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'REVERSAL',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '',
+      note: '',
+      reverses_inventory_txn_id: '7d9503b8-1001-4ca5-8a0b-cd4040620002',
+      lines: [],
+    });
+    expect(reversalCustomMissing.success).toBe(false);
+    if (!reversalCustomMissing.success) {
+      expect(reversalCustomMissing.error.issues[0]?.path).toEqual([
+        'custom_reason',
+      ]);
+    }
+  });
+});
+
+describe('Task 5 adjustment validation hardening', () => {
+  it('normalizes lowercase non-lot to NON-LOT, rejects >4 decimals, and blocks duplicate opening balance lines', () => {
+    const productsMap = new Map([
+      ['prod-nonlot', { lot_tracking_required: false }],
+      ['prod-lot', { lot_tracking_required: true }],
+    ]);
+    const schema = createInventoryAdjustmentFormSchema(productsMap);
+
+    const nonLotParsed = schema.parse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: 'COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-nonlot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'non-lot',
+          manufactured_on: '',
+          expires_on: '',
+          entered_qty: '5.1234',
+          unit_cost_entered: '10.25',
+        },
+      ],
+    });
+    expect(
+      toCreateInventoryAdjustmentPayload(nonLotParsed, 'br-1').lines?.[0]
+        ?.batch_number
+    ).toBe('NON-LOT');
+
+    const tooManyDecimals = schema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: 'COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-nonlot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: '',
+          manufactured_on: '',
+          expires_on: '',
+          entered_qty: '1.12345',
+          unit_cost_entered: '2.12345',
+        },
+      ],
+    });
+    expect(tooManyDecimals.success).toBe(false);
+
+    const dupOpening = schema.safeParse({
+      transaction_type: 'OPENING_BALANCE',
+      reason_code: 'INITIAL_COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-lot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'LOT-A',
+          manufactured_on: '',
+          expires_on: '2028-01-01',
+          entered_qty: '5',
+          unit_cost_entered: '10',
+        },
+        {
+          product_id: 'prod-lot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'lot-a',
+          manufactured_on: '',
+          expires_on: '2028-01-01',
+          entered_qty: '3',
+          unit_cost_entered: '10',
+        },
+      ],
+    });
+    expect(dupOpening.success).toBe(false);
+    if (!dupOpening.success) {
+      expect(
+        dupOpening.error.issues.some((i) =>
+          i.message.includes('Duplicate opening balance line')
+        )
+      ).toBe(true);
+    }
   });
 });

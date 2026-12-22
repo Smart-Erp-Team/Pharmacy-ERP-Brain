@@ -34,9 +34,11 @@ export function SalesInvoiceRow({
       <TableCell>{branchLabel}</TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
-            {invoice.status}
-          </Badge>
+          {invoice.status !== 'ISSUED' ? (
+            <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
+              {invoice.status}
+            </Badge>
+          ) : null}
           <Badge
             variant={getPaymentStatusBadgeVariant(invoice.payment_status)}
             dot
@@ -45,13 +47,13 @@ export function SalesInvoiceRow({
           </Badge>
         </div>
       </TableCell>
-      <TableCell numeric className="font-mono font-semibold">
+      <TableCell numeric className="font-sans font-semibold tabular-nums">
         {formatCurrencyAmount(invoice.grand_total, invoice.currency_code)}
       </TableCell>
-      <TableCell numeric className="font-mono">
+      <TableCell numeric className="font-sans tabular-nums">
         {formatCurrencyAmount(invoice.paid_amount, invoice.currency_code)}
       </TableCell>
-      <TableCell numeric className="font-mono">
+      <TableCell numeric className="font-sans tabular-nums">
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
       <TableCell>

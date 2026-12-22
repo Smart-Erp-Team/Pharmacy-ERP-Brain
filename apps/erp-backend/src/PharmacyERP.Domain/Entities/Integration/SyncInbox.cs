@@ -123,6 +123,18 @@ public sealed class SyncInbox
         ProcessingStatus = SyncProcessingStatus.RECEIVED;
     }
 
+    /// <summary>
+    /// Quarantines a <see cref="SyncProcessingStatus.CONFLICT"/> inbox record to <see cref="SyncProcessingStatus.DISCARDED"/>
+    /// to unblock the branch sync queue without deleting the row or altering the immutable <see cref="ResultCode"/>.
+    /// </summary>
+    public void DiscardAfterConflict()
+    {
+        if (ProcessingStatus != SyncProcessingStatus.CONFLICT)
+            throw new SyncDomainException($"Discard is only allowed from CONFLICT status, but current status is {ProcessingStatus}.");
+
+        ProcessingStatus = SyncProcessingStatus.DISCARDED;
+    }
+
     private void EnsureReceivedForTerminalTransition(SyncProcessingStatus targetStatus)
     {
         if (ProcessingStatus != SyncProcessingStatus.RECEIVED)

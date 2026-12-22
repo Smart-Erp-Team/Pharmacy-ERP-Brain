@@ -12,6 +12,7 @@ import type {
 import { useCompleteSalesOrderMutation } from '../../hooks/useSalesOrders';
 import { mapCheckoutApiError } from '../../schemas/checkoutErrorMapper';
 import {
+  CHECKOUT_NOTE_OTHER,
   buildCheckoutAttemptScope,
   buildDefaultCheckoutFormValues,
   clearExplicitAttemptIfDefinitiveError,
@@ -89,18 +90,36 @@ export function CashCheckoutModal({
       submitting.current = false;
       clearExplicitAttemptIfDefinitiveError(scope, explicitKey, error);
       setPendingAttempt(posSessionStorage.getPendingAttempt(scope));
-      const mapped = mapCheckoutApiError(error, form.setError);
+      const mapped = mapCheckoutApiError(error, form.setError, undefined, {
+        orderLines: order.lines,
+        useCustomNoteField:
+          form.getValues('note_choice') === CHECKOUT_NOTE_OTHER,
+      });
       if (mapped.shouldRefetchOrder) onRefetchOrder();
       if (mapped.isOutOfStock) {
         onOutOfStock(mapped.lineErrors, mapped.bannerMessage);
         onClose();
         return;
       }
-      if (mapped.bannerMessage) {
+      if (mapped.bannerMessage || mapped.lineErrors.size > 0) {
+        const lineIssues = Array.from(mapped.lineErrors.entries()).map(
+          ([index, issue]) => {
+            const line = order.lines[index];
+            const label =
+              line?.product_name?.trim() ||
+              line?.product_sku?.trim() ||
+              `Line ${index + 1}`;
+            return `${label}: ${issue}`;
+          }
+        );
+        const combined =
+          lineIssues.length > 0
+            ? [mapped.bannerMessage, ...lineIssues].filter(Boolean).join(' ')
+            : (mapped.bannerMessage ?? 'Unable to complete cash checkout.');
         setErrorBanner({
           title: mapped.bannerTitle,
           supportRef: mapped.supportRef,
-          message: mapped.bannerMessage,
+          message: combined,
         });
       }
     }
@@ -137,6 +156,7 @@ export function CashCheckoutModal({
             const original = buildDefaultCheckoutFormValues(pendingAttempt);
             const options = { shouldValidate: true, shouldDirty: true };
             form.setValue('paid_amount', original.paid_amount, options);
+            form.setValue('note_choice', original.note_choice, options);
             form.setValue('note', original.note, options);
             setErrorBanner(null);
           }}

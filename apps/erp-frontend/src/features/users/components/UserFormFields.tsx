@@ -1,8 +1,12 @@
+import {
+  USER_ROLES,
+  isBranchScope,
+  isUserRole,
+} from '../../../lib/api/normalizers';
 import { Select } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
 import type { BranchScope, UserRole } from '../../../types/api';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
-import { BRANCH_SCOPES, USER_ROLES } from '../schemas/userSchema';
 import { BranchAccessSelector } from './BranchAccessSelector';
 
 export interface UserAccessPatch {
@@ -34,21 +38,13 @@ const ASSIGNED_ADMIN_ROLE_OPTIONS = USER_ROLES.filter(
 ).map((role) => ({ value: role, label: role }));
 
 const ADMIN_SCOPE_OPTIONS = [
-  { value: 'ALL', label: 'ALL — All organization branches' },
-  { value: 'ASSIGNED', label: 'ASSIGNED — Selected branches only' },
+  { value: 'ALL', label: 'All organization branches' },
+  { value: 'ASSIGNED', label: 'Selected branches' },
 ] as const;
 
 const RESTRICTED_SCOPE_OPTIONS = [
-  { value: 'ASSIGNED', label: 'ASSIGNED — Selected branches only' },
+  { value: 'ASSIGNED', label: 'Selected branches' },
 ] as const;
-
-function isUserRole(value: string): value is UserRole {
-  return USER_ROLES.some((role) => role === value);
-}
-
-function isBranchScope(value: string): value is BranchScope {
-  return BRANCH_SCOPES.some((scope) => scope === value);
-}
 
 export function UserFormFields({
   role,

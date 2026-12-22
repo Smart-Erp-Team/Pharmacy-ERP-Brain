@@ -40,15 +40,27 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
   const formId = useId();
   const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
   const settleMutation = useSettleSalesReturnRefundMutation();
+  const targetBranchId = target?.branchId ?? '';
+  const targetReturnId = target?.returnId ?? '';
   const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
   const form = useForm<SettleRefundFormValues>({
     resolver: zodResolver(settleRefundSchema),
     defaultValues: { note: savedNote ?? '' },
     mode: 'onTouched',
   });
+  const { reset, setFocus } = form;
+  useEffect(() => {
+    const nextSaved =
+      targetBranchId && targetReturnId
+        ? pendingRefundNote({
+            branchId: targetBranchId,
+            returnId: targetReturnId,
+          })
+        : null;
+    reset({ note: nextSaved ?? '' });
+  }, [targetBranchId, targetReturnId, reset]);
   const note = useWatch({ control: form.control, name: 'note' });
   const isBusy = form.formState.isSubmitting || settleMutation.isPending;
-  const { setFocus } = form;
   useEffect(() => {
     if (!isBusy && serverError) setFocus('note');
   }, [isBusy, serverError, setFocus]);
@@ -134,7 +146,7 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
           <Textarea
             label="Settlement note (optional)"
             readOnly={savedNote !== null}
-            placeholder="Optional cashier note for this cash disbursement..."
+            placeholder="Add an optional refund note..."
             maxLength={NOTE_MAX_LENGTH}
             disabled={isBusy}
             error={form.formState.errors.note?.message}

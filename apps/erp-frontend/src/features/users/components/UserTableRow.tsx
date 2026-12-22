@@ -4,6 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { User } from '../../../types/api';
+import { getUserRowActionGuard } from '../hooks/userEditHelpers';
 import type {
   BranchAccessDisplay,
   EmployeeDisplay,
@@ -17,6 +18,7 @@ export interface UserTableRowProps {
   isSelf: boolean;
   canWrite: boolean;
   canManage: boolean;
+  hasInactiveBranch: boolean;
   isToggling: boolean;
   onEdit: (user: User) => void;
   onResetPassword: (user: User) => void;
@@ -26,51 +28,68 @@ export interface UserTableRowProps {
 
 export function UserTableRow(props: UserTableRowProps) {
   const { user, employeeDisplay, branchAccessDisplay, referenceNowMs } = props;
-  const { isSelf, canWrite, canManage, isToggling } = props;
+  const { isSelf, canWrite, canManage, hasInactiveBranch, isToggling } = props;
   const { onEdit, onResetPassword, onRevokeSessions, onToggleActive } = props;
   const isLocked =
     user.lockout_end && Date.parse(user.lockout_end) > referenceNowMs;
+  const guard = getUserRowActionGuard(user, {
+    isSelf,
+    canManage,
+    hasInactiveBranch,
+    isToggling,
+  });
   const actions = [
-    { label: 'Edit', Icon: Pencil, onClick: onEdit },
-    { label: 'Reset password', Icon: KeyRound, onClick: onResetPassword },
+    {
+      label: 'Edit',
+      Icon: Pencil,
+      onClick: onEdit,
+      disabled: guard.editDisabled,
+      title: guard.editTitle,
+    },
+    {
+      label: 'Reset password',
+      Icon: KeyRound,
+      onClick: onResetPassword,
+      disabled: guard.resetDisabled,
+      title: guard.resetTitle,
+    },
     {
       label: 'Revoke sessions',
       Icon: LogOut,
       onClick: onRevokeSessions,
+      disabled: guard.revokeDisabled,
+      title: guard.revokeTitle,
       className: 'text-danger! hover:bg-danger-soft! hover:text-danger!',
     },
   ];
-
-  const useMonoBranchLabel =
+  const usePlainBranchLabel =
     user.branch_scope === 'ASSIGNED' && !branchAccessDisplay.isMuted;
-  const restrictedTitle = canManage
-    ? undefined
-    : 'Restricted by your branch administration scope';
 
   return (
     <TableRow>
       <TableCell>
-        <div className="flex flex-col">
+        <div className="flex max-w-[220px] flex-col">
           <span
+            title={employeeDisplay.primary}
             className={
               employeeDisplay.isUnavailable
-                ? 'text-text-muted italic'
-                : 'text-text font-semibold'
+                ? 'text-text-muted truncate italic'
+                : 'text-text truncate font-semibold'
             }
           >
             {employeeDisplay.primary}
           </span>
           {employeeDisplay.secondary ? (
-            <span className="text-body-sm text-text-muted font-mono">
+            <span className="text-body-sm text-text-muted truncate font-mono">
               {employeeDisplay.secondary}
             </span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text font-mono font-semibold">
+      <TableCell className="text-text font-sans font-semibold whitespace-nowrap">
         {user.username}
       </TableCell>
-      <TableCell>
+      <TableCell className="whitespace-nowrap">
         <Badge variant={user.role === 'Admin' ? 'info' : 'neutral'}>
           {user.role}
         </Badge>
@@ -78,14 +97,15 @@ export function UserTableRow(props: UserTableRowProps) {
       <TableCell>
         <div className="flex flex-col items-start gap-1">
           <Badge variant={user.branch_scope === 'ALL' ? 'info' : 'neutral'}>
-            {user.branch_scope}
+            {user.branch_scope === 'ALL' ? 'All branches' : 'Selected branches'}
           </Badge>
           <span
-            className={`text-body-sm ${
-              useMonoBranchLabel
-                ? 'text-text-secondary font-mono'
+            className={`text-body-sm max-w-[200px] truncate ${
+              usePlainBranchLabel
+                ? 'text-text-secondary font-sans'
                 : 'text-text-muted'
             }`}
+            title={branchAccessDisplay.label}
           >
             {branchAccessDisplay.label}
           </span>
@@ -98,16 +118,21 @@ export function UserTableRow(props: UserTableRowProps) {
               {user.is_active ? 'Active' : 'Inactive'}
             </Badge>
             {canWrite ? (
-              <Toggle
-                hideLabel
-                size="sm"
-                label={`Toggle status for ${user.username}`}
-                checked={user.is_active}
-                disabled={isToggling || isSelf || !canManage}
-                onChange={(nextActive) => onToggleActive(user, nextActive)}
-              />
+              <span title={guard.toggleTitle}>
+                <Toggle
+                  hideLabel
+                  size="sm"
+                  label={`Toggle status for ${user.username}`}
+                  checked={user.is_active}
+                  disabled={guard.toggleDisabled}
+                  onChange={(nextActive) => onToggleActive(user, nextActive)}
+                />
+              </span>
             ) : null}
           </div>
+          {employeeDisplay.isInactive ? (
+            <Badge variant="warning">Employee inactive</Badge>
+          ) : null}
           {isLocked ? (
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="warning">Temporarily locked</Badge>
@@ -121,26 +146,28 @@ export function UserTableRow(props: UserTableRowProps) {
       {canWrite ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-            {actions.map(({ label, Icon, onClick, className }) => (
-              <Button
-                key={label}
-                variant="ghost"
-                size="xs"
-                disabled={!canManage}
-                title={restrictedTitle}
-                className={className}
-                onClick={() => onClick(user)}
-                leadingIcon={
-                  <Icon
-                    className="hidden xl:block"
-                    aria-hidden="true"
-                    size={14}
-                  />
-                }
-              >
-                {label}
-              </Button>
-            ))}
+            {actions.map(
+              ({ label, Icon, onClick, disabled, title, className }) => (
+                <Button
+                  key={label}
+                  variant="ghost"
+                  size="xs"
+                  disabled={disabled}
+                  title={title}
+                  className={className}
+                  onClick={() => onClick(user)}
+                  leadingIcon={
+                    <Icon
+                      className="hidden xl:block"
+                      aria-hidden="true"
+                      size={14}
+                    />
+                  }
+                >
+                  {label}
+                </Button>
+              )
+            )}
           </div>
         </TableCell>
       ) : null}

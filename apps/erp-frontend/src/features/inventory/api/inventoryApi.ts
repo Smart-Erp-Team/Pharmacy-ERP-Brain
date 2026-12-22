@@ -1,11 +1,14 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   normalizeInventoryBatch,
   normalizeInventoryLocation,
-  normalizeInventorySummary,
   normalizeInventoryTxn,
   normalizeStockBalance,
 } from '../../../lib/api/catalogInventoryNormalizers';
+import {
+  getInventorySummary,
+  type GetInventorySummaryParams,
+} from '../../../lib/api/inventorySummary';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
@@ -21,7 +24,6 @@ import type {
   InventoryBatch,
   InventoryLocation,
   InventoryStockStatusFilter,
-  InventorySummary,
   InventoryTransactionType,
   InventoryTxn,
   ListInventoryBalancesQueryParams,
@@ -67,10 +69,7 @@ export type ListInventoryBalancesParams = Omit<
   branch_id: string;
 };
 
-export interface GetInventorySummaryParams {
-  branch_id: string;
-  product_id: string;
-}
+export { getInventorySummary, type GetInventorySummaryParams };
 
 export interface ListInventoryTransactionsParams {
   branch_id: string;
@@ -80,22 +79,6 @@ export interface ListInventoryTransactionsParams {
   to_date?: string;
   page?: number;
   page_size?: number;
-}
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
 }
 
 export async function listInventoryLocations(
@@ -249,46 +232,6 @@ export async function listInventoryBalances(
   });
 }
 
-export async function getInventorySummary(
-  params: GetInventorySummaryParams
-): Promise<InventorySummary> {
-  const endpoint = '/inventory/summary';
-  if (!params.branch_id.trim()) throw new Error('branch_id is required.');
-  if (!params.product_id.trim()) throw new Error('product_id is required.');
-  const queryParams: GetInventorySummaryParams = {
-    branch_id: params.branch_id.trim(),
-    product_id: params.product_id.trim(),
-  };
-
-  const { data, status } = await apiClient.get<unknown>(endpoint, {
-    params: queryParams,
-  });
-
-  const summary = normalizeContractResponse(
-    normalizeInventorySummary,
-    data,
-    endpoint,
-    status
-  );
-  const matches = (row: Pick<StockBalance, 'branch_id' | 'product_id'>) =>
-    row.branch_id === queryParams.branch_id &&
-    row.product_id === queryParams.product_id;
-  if (
-    !matches(summary) ||
-    summary.locations_and_lots.some(
-      (row) => !matches(row) || row.organization_id !== summary.organization_id
-    )
-  )
-    throw toInvalidResponseError(
-      new ContractValidationError(
-        'Inventory summary does not match the requested branch and product.',
-        endpoint
-      ),
-      status
-    );
-  return summary;
-}
-
 export async function listInventoryTransactions(
   params: ListInventoryTransactionsParams
 ): Promise<PagedResult<InventoryTxn>> {
@@ -316,9 +259,16 @@ export async function listInventoryTransactions(
     params: queryParams,
   });
 
-  return parsePagedResult<InventoryTxn>(data, endpoint, (item) =>
-    normalizeInventoryTxn(item, endpoint)
-  );
+  return parsePagedResult<InventoryTxn>(data, endpoint, (item) => {
+    const row = normalizeInventoryTxn(item, endpoint);
+    if (row.branch_id !== branchId) {
+      throw new ContractValidationError(
+        'Inventory transaction does not match the requested branch.',
+        endpoint
+      );
+    }
+    return row;
+  });
 }
 
 export async function createInventoryAdjustment(

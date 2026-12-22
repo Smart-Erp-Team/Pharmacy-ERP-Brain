@@ -16,6 +16,7 @@ export interface OrdersHistoryTableProps {
   branchNameById: ReadonlyMap<string, string>;
   buildOrderDetailPath: (id: string) => string;
   page: number;
+  pageSize?: number;
   totalCount: number | null;
   hasNextPage: boolean;
   isUpdating?: boolean;
@@ -28,6 +29,7 @@ export function OrdersHistoryTable({
   branchNameById,
   buildOrderDetailPath,
   page,
+  pageSize = SALES_ORDERS_PAGE_SIZE,
   totalCount,
   hasNextPage,
   isUpdating = false,
@@ -44,8 +46,8 @@ export function OrdersHistoryTable({
               <TableHead>Status</TableHead>
               <TableHead>Branch</TableHead>
               <TableHead numeric>Lines</TableHead>
-              <TableHead numeric>Est. Grand Total</TableHead>
               <TableHead>Created</TableHead>
+              <TableHead numeric>Est. Grand Total</TableHead>
               <TableHead numeric>Action</TableHead>
             </TableRow>
           </TableHeader>
@@ -67,7 +69,7 @@ export function OrdersHistoryTable({
       <div className="border-border border-t px-4 py-3">
         <Pagination
           page={page}
-          pageSize={SALES_ORDERS_PAGE_SIZE}
+          pageSize={pageSize}
           itemCount={totalCount}
           hasNextPage={hasNextPage}
           isDisabled={isPaginationDisabled}

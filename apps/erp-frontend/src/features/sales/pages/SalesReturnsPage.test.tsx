@@ -210,8 +210,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     ]);
     await screen.findByRole('heading', { name: /RET-MED-DT-/i });
     expect(
-      screen.getByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
-    ).toBeDefined();
+      screen.getAllByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
+        .length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(MOCK_BRANCH_IDS.DOWNTOWN)).toBeNull();
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
@@ -262,17 +263,24 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.click(within(line2).getByRole('checkbox'));
 
     await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
+    await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
 
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getByText('PATIENT_PARTIAL')).toBeDefined();
-    expect(screen.getByText('14 base units')).toBeDefined();
+    expect(
+      screen.getAllByText('PATIENT_PARTIAL').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('14 base units').length).toBeGreaterThanOrEqual(
+      1
+    );
     expect(screen.getByText('RESTOCK')).toBeDefined();
     expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getAllByText('138.00').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0002' }).getAttribute('href')
     ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`);
@@ -305,6 +313,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
+    await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -339,6 +350,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Print Return' }));
     expect(print).toHaveBeenCalledTimes(1);
+    const thermal = screen.getByTestId('thermal-receipt');
+    expect(within(thermal).getByText('SALES RETURN RECEIPT')).toBeTruthy();
+    expect(within(thermal).getByText('TOTAL REFUND')).toBeTruthy();
+    expect(within(thermal).getByText('Thank you for your visit')).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: 'Copy return number' })
     );
@@ -371,6 +386,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       'SCRAP'
     );
 
+    await user.click(
+      screen.getByRole('switch', { name: /Issue cash refund/i })
+    );
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -412,8 +430,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const refundToggle = screen.getByRole('switch', {
       name: /Issue cash refund/i,
     });
-    expect(refundToggle.getAttribute('aria-checked')).toBe('true');
-    await user.click(refundToggle);
     expect(refundToggle.getAttribute('aria-checked')).toBe('false');
     expect(screen.getByText('No cash refund will be issued')).toBeDefined();
 
@@ -494,22 +510,17 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     cleanup();
 
-    // 3. Expired 14-day return window -> top-level danger alert
+    // 3. Expired 14-day return window -> blocked client-side with warning alert
     renderSalesReturnsApp([
       `/sales-returns?invoiceId=${MOCK_SALES_IDS.INVOICE_DT_EXPIRED_WINDOW}`,
     ]);
 
-    await user.selectOptions(
-      await screen.findByLabelText(/Return reason/i),
-      'EXPIRY_CONCERN'
-    );
-    await user.click(
-      screen.getByRole('button', { name: /Post sales return/i })
-    );
-
     expect(
-      await screen.findByText(/Sales return window of 14 days has expired/i)
-    ).toBeDefined();
+      (await screen.findAllByText(/Outside 14-day return window/i)).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByRole('button', { name: /Post sales return/i })
+    ).toHaveProperty('disabled', true);
   });
 
   it('uses inclusive Cairo midnight, debounces invoice_no, clears empty results and warns without blocking older invoices', async () => {
@@ -558,7 +569,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       ).toBeTruthy();
       expect(
         within(row).getByRole('button', { name: 'Select invoice' })
-      ).toHaveProperty('disabled', false);
+      ).toHaveProperty('disabled', true);
       await user.clear(input);
       await picker.findByText('INV-MED-DT-0002');
       expect(requests.at(-1)?.has('invoice_no')).toBe(false);
@@ -1056,37 +1067,58 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     }
   });
 
-  it('sends only complete invoice UUID filters and resets the list and focus on clear', async () => {
+  it('debounces prefix/substring search client-side on page_size 200 and sends only valid UUIDs as invoice_id', async () => {
     const user = userEvent.setup();
     await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
-    const ids: (string | null)[] = [];
+    const seen: Array<{ invoiceId: string | null; pageSize: string | null }> =
+      [];
     server.use(
       http.get('*/api/v1/sales-returns', ({ request }) => {
-        ids.push(new URL(request.url).searchParams.get('invoice_id'));
+        const params = new URL(request.url).searchParams;
+        seen.push({
+          invoiceId: params.get('invoice_id'),
+          pageSize: params.get('page_size'),
+        });
         return undefined;
       })
     );
     renderSalesReturnsApp(['/sales-returns']);
-    const filter = await screen.findByLabelText('Filter by invoice ID');
-    expect(screen.getByText(/Filter by exact invoice UUID/)).toBeDefined();
-    await waitFor(() => expect(ids).toContain(null));
-    const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
-    await user.type(filter, '00000000-0000-0000-0000-000000000000');
-    expect(filter.getAttribute('aria-invalid')).toBe('true');
-    await user.clear(filter);
-    await user.type(filter, id.slice(0, 5));
-    expect(ids.filter(Boolean)).toEqual([]);
-    expect(filter.getAttribute('aria-invalid')).toBe('true');
-    await user.type(filter, id.slice(5));
-    await waitFor(() => expect(ids.filter(Boolean)).toEqual([id]));
+    const filter = await screen.findByLabelText('Search returns');
+    expect(
+      screen.getByPlaceholderText('Search by return or invoice number...')
+    ).toBeDefined();
+    await waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
+    expect(seen.at(-1)?.invoiceId).toBeNull();
+
+    // Non-UUID text never hits invoice_id (avoiding 422), uses page_size=200
+    seen.length = 0;
+    await user.type(filter, 'RET-');
     expect(filter.getAttribute('aria-invalid')).toBeNull();
+    await waitFor(() =>
+      expect(seen.some((entry) => entry.pageSize === '200')).toBe(true)
+    );
+    expect(seen.every((entry) => entry.invoiceId === null)).toBe(true);
+    // Debounced: typing 4 chars does not fire 4 separate requests
+    expect(seen.length).toBeLessThanOrEqual(2);
+
+    // Valid invoice UUID passes invoice_id with default page_size (25)
+    seen.length = 0;
+    const id = MOCK_SALES_IDS.INVOICE_DT_PAID;
+    await user.clear(filter);
+    await user.type(filter, id);
+    await waitFor(() =>
+      expect(seen.some((e) => e.invoiceId === id)).toBe(true)
+    );
+    const uuidReq = seen.find((e) => e.invoiceId === id);
+    expect(uuidReq?.pageSize).toBe('25');
     expect(
       screen.getByText(/Invoice ID filters the table only/i)
     ).toBeDefined();
+
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(document.activeElement).toBe(filter);
     expect(filter).toHaveProperty('value', '');
-    await waitFor(() => expect(ids.at(-1)).toBeNull());
+    await waitFor(() => expect(seen.at(-1)?.invoiceId).toBeNull());
   });
 
   it('renders SalesReturnsSummaryBar, updated heading copy, and Quick Date Presets synced with returns history & summary', async () => {
@@ -1258,7 +1290,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     cleanup();
 
-    // 2. Cloud runtime disables Settle Cash Refund with tooltip on list row & detail page
+    // 2. Cloud runtime hides Settle Cash Refund completely on list row & detail page
     await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesReturnsApp(['/sales-returns']);
 
@@ -1268,31 +1300,24 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     if (!cloudRow) {
       throw new Error('Expected row for deferred detail return on Cloud');
     }
-    const cloudBtn = within(cloudRow).getByRole('button', {
-      name: /Settle Cash Refund/i,
-    });
-    expect(cloudBtn.hasAttribute('disabled')).toBe(true);
     expect(
-      within(cloudRow).getByTitle('Switch to BranchLocal to settle cash refund')
-    ).toBeDefined();
+      within(cloudRow).queryByRole('button', {
+        name: /Settle Cash Refund/i,
+      })
+    ).toBeNull();
 
-    // Navigate to detail page on Cloud -> both Header and Refunds cards show disabled button with tooltip
+    // Navigate to detail page on Cloud -> Settle Cash Refund is hidden
     await user.click(
       within(cloudRow).getByRole('link', { name: deferredForDetail.return_no })
     );
     expect(
       await screen.findByRole('heading', { name: deferredForDetail.return_no })
     ).toBeDefined();
-    const cloudDetailButtons = screen.getAllByRole('button', {
-      name: /Settle Cash Refund/i,
-    });
-    expect(cloudDetailButtons).toHaveLength(2);
-    for (const btn of cloudDetailButtons) {
-      expect(btn.hasAttribute('disabled')).toBe(true);
-    }
     expect(
-      screen.getAllByTitle('Switch to BranchLocal to settle cash refund')
-    ).toHaveLength(2);
+      screen.queryByRole('button', {
+        name: /Settle Cash Refund/i,
+      })
+    ).toBeNull();
 
     cleanup();
 
@@ -1306,8 +1331,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const detailButtons = screen.getAllByRole('button', {
       name: /Settle Cash Refund/i,
     });
-    expect(detailButtons).toHaveLength(2);
-    await user.click(detailButtons[1]);
+    expect(detailButtons).toHaveLength(1);
+    await user.click(detailButtons[0]);
 
     expect(await screen.findByRole('dialog')).toBeDefined();
     await user.click(

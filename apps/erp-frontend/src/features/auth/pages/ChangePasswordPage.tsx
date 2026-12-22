@@ -7,23 +7,32 @@ import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
-import { useAuthStore } from '../../../stores/authStore';
 import { ChangePasswordForm } from '../components/ChangePasswordForm';
+import { ChangePasswordPolicyCard } from '../components/ChangePasswordPolicyCard';
 
 export interface ChangePasswordPageProps {
   loginPath: string;
 }
 
 export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
-  const { runtime, activeNode, switchNode } = useAuth();
+  const {
+    runtime,
+    activeNode,
+    isSwitchingNode: isAuthSwitchingNode,
+    switchNode,
+    resetSession,
+    hasNodeSession,
+    getIsAuthenticated,
+  } = useAuth();
   const navigate = useNavigate();
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
 
+  const isSwitchBusy = isSwitchingNode || isAuthSwitchingNode;
   const isBranchLocal =
     runtime === 'BranchLocal' || activeNode === 'branchLocal';
 
   const handlePasswordChanged = () => {
-    useAuthStore.getState().resetSession();
+    resetSession();
     navigate(loginPath, { replace: true });
     toast.success(
       'Password changed successfully. Please sign in with your new password.'
@@ -31,13 +40,18 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
   };
 
   const handleSwitchToCloud = async () => {
-    if (isSwitchingNode) {
+    if (isSwitchBusy) {
       return;
     }
     setIsSwitchingNode(true);
     try {
+      if (!hasNodeSession('cloud')) {
+        navigate(loginPath, { replace: true });
+      }
       await switchNode('cloud');
-      navigate(loginPath, { replace: true });
+      if (!getIsAuthenticated() || !hasNodeSession('cloud')) {
+        navigate(loginPath, { replace: true });
+      }
     } finally {
       setIsSwitchingNode(false);
     }
@@ -51,7 +65,7 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
         description="Update your account password. After changing your password, you will be signed out and prompted to sign in again."
       />
 
-      <div className="max-w-lg">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader
             title="Self-service password update"
@@ -70,8 +84,8 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
                     leadingIcon={
                       <Cloud className="h-4 w-4" aria-hidden="true" />
                     }
-                    isLoading={isSwitchingNode}
-                    disabled={isSwitchingNode}
+                    isLoading={isSwitchBusy}
+                    disabled={isSwitchBusy}
                     onClick={() => void handleSwitchToCloud()}
                   >
                     Switch to Cloud Hub
@@ -83,6 +97,8 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
             )}
           </div>
         </Card>
+
+        <ChangePasswordPolicyCard />
       </div>
     </div>
   );

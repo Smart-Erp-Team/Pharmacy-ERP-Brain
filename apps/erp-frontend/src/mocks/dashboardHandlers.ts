@@ -23,7 +23,10 @@ import type {
 import { getMockStockCounts } from './inventoryHandlers';
 import { countActiveMockProducts } from './productHandlers';
 import { countMockDraftOrders } from './salesHandlers';
-import { getMockLocalNodeState } from './localNodeHandlers';
+import {
+  getMockLocalNodeState,
+  getMockSyncReconciliations,
+} from './localNodeHandlers';
 import {
   getMockCapabilities,
   MOCK_BRANCH_IDS,
@@ -47,6 +50,7 @@ type DashboardMetricsBaseline = Omit<
   | 'active_products_count'
   | keyof ReturnType<typeof getMockStockCounts>
   | 'pending_sync_outbox_count'
+  | 'pending_sync_reconciliations_count'
 >;
 
 const DOWNTOWN_BASELINE: DashboardMetricsBaseline = {
@@ -238,6 +242,12 @@ export const dashboardHandlers = [
       capabilities.runtime_mode === 'BranchLocal' && localNodeState.is_enrolled
         ? localNodeState.pending_outbox_count
         : 0;
+    const pendingSyncReconciliationsCount =
+      capabilities.runtime_mode === 'Cloud'
+        ? getMockSyncReconciliations().filter(
+            (item) => item.reconciliation_status === 'PENDING_REVIEW'
+          ).length
+        : 0;
 
     const businessDate = toOrgBusinessDate(new Date());
     const scope = effectiveBranchId
@@ -255,6 +265,7 @@ export const dashboardHandlers = [
       ...baseline,
       open_draft_orders_count: countMockDraftOrders(scope),
       pending_sync_outbox_count: pendingSyncOutboxCount,
+      pending_sync_reconciliations_count: pendingSyncReconciliationsCount,
     };
 
     const dto: DashboardOverviewDto = dashboardOverviewOverride

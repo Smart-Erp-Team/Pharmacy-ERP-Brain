@@ -5,14 +5,19 @@ import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Select } from '../../../../components/ui/Select';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { PosStagingRowStockStatus } from './PosStagingRowStockStatus';
 import {
   useStagingRowController,
   type PosStagedQueueItem,
   type PosStagingQueueActions,
 } from '../../hooks/usePosStagingQueue';
-import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
+import {
+  parsePositiveNumber,
+  type PickedCatalogLineInput,
+} from '../../schemas/salesOrderSchema';
 export interface PosStagingQueueRowProps {
   item: PosStagedQueueItem;
+  branchId?: string;
   businessDate: string;
   currencyCode?: string;
   actions: PosStagingQueueActions;
@@ -20,6 +25,15 @@ export interface PosStagingQueueRowProps {
 }
 export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
   const row = useStagingRowController(props);
+  const selectedUom = props.item.sellableUoms.find(
+    (uom) => uom.product_uom_id === row.selectedUomId
+  );
+  const parsedQty = parsePositiveNumber(row.quantityInput);
+  const stockProps = {
+    branchId: props.branchId ?? '',
+    productId: row.product.product_id,
+    fallbackBaseUom: row.product.base_uom_code,
+  };
   const expiry = props.item.scanMetadata?.expiresOn;
   const expired = expiry && expiry <= props.businessDate;
   const badge = row.scanBadge && (
@@ -48,6 +62,12 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
             <Skeleton className="h-9 w-full" />
           </div>
         )}
+        <PosStagingRowStockStatus
+          mode="warning"
+          {...stockProps}
+          enteredQty={parsedQty}
+          conversionToBase={selectedUom?.conversion_to_base ?? 1}
+        />
       </li>
     );
   }
@@ -68,6 +88,12 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
             </div>
           </div>
         </Alert>
+        <PosStagingRowStockStatus
+          mode="warning"
+          {...stockProps}
+          enteredQty={parsedQty}
+          conversionToBase={selectedUom?.conversion_to_base ?? 1}
+        />
       </li>
     );
   }
@@ -79,6 +105,7 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
             <span className="text-body text-text font-semibold">
               {row.product.name}
             </span>
+            <PosStagingRowStockStatus mode="badge" {...stockProps} />
             {badge}
           </div>
           <span className="text-caption text-text-muted">
@@ -97,7 +124,7 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[220px] flex-1">
+        <div className="max-w-[280px] min-w-[200px] flex-1">
           <Select
             label={`Sellable unit for ${row.product.name}`}
             value={row.selectedUomId}
@@ -118,10 +145,11 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
             <Input
               aria-label={`Quantity for ${row.product.name}`}
               type="number"
-              min={1}
-              step={1}
+              inputMode="decimal"
+              min="0.0001"
+              step="any"
               value={row.quantityInput}
-              error={row.vm.isQtyValid ? undefined : 'Qty >= 1'}
+              error={row.vm.isQtyValid ? undefined : 'Qty > 0 (max 4dp)'}
               onChange={row.onQtyChange}
               onBlur={row.onBlurQty}
             />
@@ -143,6 +171,12 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
           </span>
         </div>
       </div>
+      <PosStagingRowStockStatus
+        mode="warning"
+        {...stockProps}
+        enteredQty={parsedQty}
+        conversionToBase={selectedUom?.conversion_to_base ?? 1}
+      />
     </li>
   );
 }

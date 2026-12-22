@@ -46,6 +46,29 @@ public sealed class BranchEnrollmentRepository : IBranchEnrollmentRepository
         return enrollment;
     }
 
+    public async Task<int> InvalidatePendingTokensAsync(
+        Guid organizationId,
+        Guid branchId,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+    {
+        // Only invalidate unused, unexpired enrollment tokens for the exact (organization, branch) pair;
+        // already-redeemed rows and active runtime credentials remain untouched until redemption.
+        var pendingEnrollments = await _db.BranchEnrollments
+            .Where(x => x.OrganizationId == organizationId
+                     && x.BranchId == branchId
+                     && x.UsedAt == null
+                     && x.ExpiresAt > now)
+            .ToListAsync(ct);
+
+        foreach (var pendingEnrollment in pendingEnrollments)
+        {
+            pendingEnrollment.RevokePendingToken(now);
+        }
+
+        return pendingEnrollments.Count;
+    }
+
     public async Task RevokeActiveRuntimeCredentialsAsync(
         Guid organizationId,
         Guid branchId,

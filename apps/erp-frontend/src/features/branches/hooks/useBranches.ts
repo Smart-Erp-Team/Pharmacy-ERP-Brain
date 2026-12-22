@@ -7,6 +7,7 @@ import {
 } from '@tanstack/react-query';
 import {
   getStableAttemptKey,
+  getStableMapAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import { fetchAllPages } from '../../../lib/api/pagination';
@@ -105,23 +106,31 @@ export interface PatchBranchVariables {
 
 export function usePatchBranchMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
-    mutationFn: ({ branchId, payload, idempotencyKey }: PatchBranchVariables) =>
-      patchBranch(branchId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ branchId, payload }),
+    mutationFn: ({
+      branchId,
+      payload,
+      idempotencyKey,
+    }: PatchBranchVariables) => {
+      const entityKey = branchId.trim();
+      return patchBranch(branchId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ branchId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_branch, variables) => {
-      attemptRef.current = null;
+      const entityKey = variables.branchId.trim();
+      attemptMapRef.current.delete(entityKey);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: branchesKeys.lists() }),
         queryClient.invalidateQueries({
-          queryKey: branchesKeys.detail(variables.branchId),
+          queryKey: branchesKeys.detail(entityKey),
         }),
       ]);
     },
@@ -134,22 +143,25 @@ export interface CreateEnrollmentTokenVariables {
 }
 
 export function useCreateEnrollmentTokenMutation() {
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       branchId,
       idempotencyKey,
-    }: CreateEnrollmentTokenVariables) =>
-      createBranchEnrollmentToken(branchId, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          branchId,
+    }: CreateEnrollmentTokenVariables) => {
+      const entityKey = branchId.trim();
+      return createBranchEnrollmentToken(branchId, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          entityKey,
           idempotencyKey
         ),
-      }),
-    onSuccess: () => {
-      attemptRef.current = null;
+      });
+    },
+    onSuccess: (_data, variables) => {
+      attemptMapRef.current.delete(variables.branchId.trim());
     },
   });
 }

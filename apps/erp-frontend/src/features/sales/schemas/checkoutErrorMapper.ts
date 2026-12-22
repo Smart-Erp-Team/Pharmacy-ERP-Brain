@@ -1,14 +1,98 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import type { Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
+import type { SalesOrderLine } from '../../../types/api';
 import type { CashCheckoutFormValues } from './checkoutSchema';
 
 const CHECKOUT_LINE_FIELD_PATTERN =
   /^lines(?:\[(\d+)\]|\.(\d+))(?:$|\.[a-z_]+)$/;
+const UUID_GLOBAL_PATTERN =
+  /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const BACKEND_SHORTAGE_PATTERN =
+  /requested\s+([\d.]+)\s+base units(?:\s+for\s+product\s+[^\s;.,]+)?[;,]?\s*only\s+([\d.]+)\s+eligible sellable base units available\.?/i;
+const PRODUCT_UUID_PHRASE_PATTERN =
+  /\bfor\s+product\s+[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+
+export interface CheckoutShortageEntry {
+  readonly index: number;
+  readonly label: string;
+  readonly detail: string;
+}
+
+export interface MapCheckoutApiErrorOptions {
+  readonly orderLines?: readonly SalesOrderLine[];
+  readonly useCustomNoteField?: boolean;
+}
+
+export function formatOrderLineLabel(
+  line: SalesOrderLine | undefined,
+  lineIndex: number
+): string {
+  const name = line?.product_name?.trim();
+  const sku = line?.product_sku?.trim();
+  if (name && sku) return `${name} (${sku})`;
+  if (name) return name;
+  if (sku) return sku;
+  return `Line ${lineIndex + 1}`;
+}
+
+/**
+ * Strips raw trace markers and product UUIDs from a line shortage message,
+ * converting backend FEFO shortage strings into readable product-level copy.
+ */
+export function sanitizeLineShortageIssue(
+  rawIssue: string,
+  line: SalesOrderLine | undefined,
+  lineIndex: number
+): string {
+  const cleaned = formatApiErrorText(rawIssue, 'Insufficient sellable stock.');
+  const label = formatOrderLineLabel(line, lineIndex);
+  const backendMatch = BACKEND_SHORTAGE_PATTERN.exec(cleaned);
+  if (backendMatch) {
+    const requested = backendMatch[1] ?? '';
+    const available = backendMatch[2] ?? '';
+    return `Requested ${requested}, available ${available} base units for ${label}.`;
+  }
+  const hasProductUuidPhrase = PRODUCT_UUID_PHRASE_PATTERN.test(cleaned);
+  PRODUCT_UUID_PHRASE_PATTERN.lastIndex = 0;
+  let replaced = cleaned;
+  if (hasProductUuidPhrase) {
+    replaced = replaced.replace(PRODUCT_UUID_PHRASE_PATTERN, `for ${label}`);
+  }
+  replaced = replaced.replace(UUID_GLOBAL_PATTERN, label);
+  return replaced;
+}
+
+export function sanitizeLineShortageMap(
+  shortages: ReadonlyMap<number, string>,
+  orderLines: readonly SalesOrderLine[]
+): Map<number, string> {
+  const sanitized = new Map<number, string>();
+  for (const [index, issue] of shortages.entries()) {
+    sanitized.set(
+      index,
+      sanitizeLineShortageIssue(issue, orderLines[index], index)
+    );
+  }
+  return sanitized;
+}
+
+export function buildCheckoutShortageEntries(
+  shortages: ReadonlyMap<number, string>,
+  orderLines: readonly SalesOrderLine[]
+): CheckoutShortageEntry[] {
+  return Array.from(shortages.entries())
+    .sort(([left], [right]) => left - right)
+    .map(([index, rawIssue]) => ({
+      index,
+      label: formatOrderLineLabel(orderLines[index], index),
+      detail: sanitizeLineShortageIssue(rawIssue, orderLines[index], index),
+    }));
+}
 
 /**
  * Extracts the zero-based order line index from backend error detail paths
@@ -29,14 +113,15 @@ export function extractCheckoutLineIndex(field: string): number | null {
  * `paid_amount`, `note`) onto `CashCheckoutFormValues` paths.
  */
 export function mapCheckoutFormField(
-  field: string
+  field: string,
+  useCustomNoteField = true
 ): Path<CashCheckoutFormValues> | null {
   const trimmed = field.trim();
   if (trimmed === 'cash_tendered_amount' || trimmed === 'paid_amount') {
     return 'paid_amount';
   }
   if (trimmed === 'note') {
-    return 'note';
+    return useCustomNoteField ? 'note' : 'note_choice';
   }
   return null;
 }
@@ -60,7 +145,8 @@ export interface MappedCheckoutError {
 export function mapCheckoutApiError(
   error: unknown,
   setError?: UseFormSetError<CashCheckoutFormValues>,
-  fallbackMessage = 'Unable to complete cash checkout. Please retry.'
+  fallbackMessage = 'Unable to complete cash checkout. Please retry.',
+  options?: MapCheckoutApiErrorOptions
 ): MappedCheckoutError {
   const lineErrors = new Map<number, string>();
 
@@ -79,35 +165,53 @@ export function mapCheckoutApiError(
   }
 
   let mappedFormField = false;
-  let hasUnmappedDetail = false;
+  const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
     const field = detail.field.trim();
     const issue = formatApiErrorText(detail.issue);
     if (!field) {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
       continue;
     }
 
     const lineIndex = extractCheckoutLineIndex(field);
     if (lineIndex !== null) {
+      const sanitizedIssue = options?.orderLines
+        ? sanitizeLineShortageIssue(
+            issue,
+            options.orderLines[lineIndex],
+            lineIndex
+          )
+        : issue;
       const existing = lineErrors.get(lineIndex);
-      lineErrors.set(lineIndex, existing ? `${existing} ${issue}` : issue);
+      lineErrors.set(
+        lineIndex,
+        existing ? `${existing} ${sanitizedIssue}` : sanitizedIssue
+      );
       continue;
     }
 
-    const formPath = mapCheckoutFormField(field);
+    const formPath = mapCheckoutFormField(
+      field,
+      options?.useCustomNoteField ?? true
+    );
     if (formPath && setError) {
       setError(formPath, { type: 'server', message: issue });
       mappedFormField = true;
     } else if (formPath) {
       mappedFormField = true;
     } else {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
     }
   }
 
-  const bannerMessage = formatApiErrorMessage(error, fallbackMessage);
+  const hasUnmappedDetail = unmappedIssues.length > 0;
+  const bannerMessage = formatErrorWithUnmappedDetails(
+    error,
+    fallbackMessage,
+    unmappedIssues
+  );
 
   if (error.code === 'OUT_OF_STOCK') {
     return {

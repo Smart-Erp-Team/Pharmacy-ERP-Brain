@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CopyButton } from '../../../components/ui/CopyButton';
 import { KeyRound } from 'lucide-react';
-
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Branch, EnrollmentToken } from '../../../types/api';
+import { EnrollmentTokenDisplay } from './EnrollmentTokenDisplay';
 
 export interface EnrollmentTokenModalProps {
   open: boolean;
@@ -19,59 +18,8 @@ export interface EnrollmentTokenModalProps {
   onClose: () => void;
 }
 
-function formatRemainingTime(expiresAt: string, nowMs: number): string {
-  const remainingMs = new Date(expiresAt).getTime() - nowMs;
-  if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
-    return 'Expired';
-  }
-  const totalSeconds = Math.floor(remainingMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}m ${String(seconds).padStart(2, '0')}s remaining`;
-}
-
-function TokenDisplay({ tokenData }: { tokenData: EnrollmentToken }) {
-  const [copyError, setCopyError] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState(() => Date.now());
-
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-
-    return () => window.clearInterval(timer);
-  }, [tokenData.token]);
-
-  return (
-    <>
-      <Alert variant="warning" title="Single-use short-lived token">
-        Share this token securely with the branch local terminal. It is valid
-        for 15 minutes, can be redeemed only once, and will not be shown again
-        after closing this dialog.
-      </Alert>
-
-      <div className="border-border bg-background flex items-center justify-between gap-3 rounded-md border p-3">
-        <code className="text-body text-text font-mono break-all select-all">
-          {tokenData.token}
-        </code>
-        <CopyButton
-          value={tokenData.token}
-          label="Enrollment token"
-          withText
-          onError={setCopyError}
-        />
-      </div>
-
-      {copyError ? <Alert variant="danger">{copyError}</Alert> : null}
-
-      <div className="text-body-sm text-text-secondary flex flex-wrap items-center justify-between gap-2">
-        <span>Expires: {new Date(tokenData.expires_at).toLocaleString()}</span>
-        <span className="text-text font-mono font-medium">
-          {formatRemainingTime(tokenData.expires_at, nowMs)}
-        </span>
-      </div>
-    </>
-  );
+function getRemainingMs(expiresAt: string, nowMs: number): number {
+  return new Date(expiresAt).getTime() - nowMs;
 }
 
 export function EnrollmentTokenModal({
@@ -84,10 +32,33 @@ export function EnrollmentTokenModal({
   onRetry,
   onClose,
 }: EnrollmentTokenModalProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const remainingMs = tokenData
+    ? getRemainingMs(tokenData.expires_at, nowMs)
+    : 0;
+  const isExpired =
+    Boolean(tokenData) && (!Number.isFinite(remainingMs) || remainingMs <= 0);
+
+  useEffect(() => {
+    if (!open || !tokenData || isExpired) return;
+    const timer = window.setInterval(() => {
+      const next = Date.now();
+      setNowMs(next);
+      if (getRemainingMs(tokenData.expires_at, next) <= 0) {
+        window.clearInterval(timer);
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, tokenData, isExpired]);
+
+  const handleClose = () => {
+    if (!isLoading) onClose();
+  };
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={handleClose}
       eyebrow={
         branch ? `${branch.branch_code} · ${branch.name}` : 'Branch device'
       }
@@ -95,12 +66,12 @@ export function EnrollmentTokenModal({
       icon={<KeyRound className="h-4 w-4" />}
       footer={
         <>
-          {errorMessage ? (
+          {errorMessage || isExpired ? (
             <Button variant="secondary" onClick={onRetry} isLoading={isLoading}>
-              Retry
+              {isExpired ? 'Generate new token' : 'Retry'}
             </Button>
           ) : null}
-          <Button variant="primary" onClick={onClose}>
+          <Button variant="primary" onClick={handleClose} disabled={isLoading}>
             Done
           </Button>
         </>
@@ -121,8 +92,23 @@ export function EnrollmentTokenModal({
             {errorMessage}
           </Alert>
         ) : tokenData ? (
-          <TokenDisplay key={tokenData.token} tokenData={tokenData} />
-        ) : null}
+          <EnrollmentTokenDisplay
+            key={tokenData.token}
+            tokenData={tokenData}
+            isExpired={isExpired}
+            remainingMs={remainingMs}
+            onRetry={onRetry}
+          />
+        ) : (
+          <Alert variant="warning" title="No enrollment token available">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>No enrollment token is currently loaded.</span>
+              <Button size="sm" variant="secondary" onClick={onRetry}>
+                Generate new token
+              </Button>
+            </div>
+          </Alert>
+        )}
       </div>
     </Modal>
   );

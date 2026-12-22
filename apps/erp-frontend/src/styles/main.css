@@ -58,11 +58,41 @@
 }
 
 @layer base {
+  html {
+    scrollbar-gutter: stable;
+  }
+
   body {
     background-color: var(--color-background);
     color: var(--color-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+
+  * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
@@ -76,19 +106,24 @@
   }
 }
 
-/* A checkout receipt lives inside a fixed, scrollable modal. Keep its ancestors
-   in normal flow and exclude siblings without hiding document card headers. */
+/* Thermal POS receipt printing (80mm standard roll, with 58mm narrow roll override).
+   Checkout receipts live inside a fixed modal, so flatten ancestors and hide siblings. */
 @media print {
+  @page {
+    size: 80mm auto;
+    margin: 2mm;
+  }
+
   body:has(.sales-document)
     :not(.sales-document, .sales-document *, :has(.sales-document)),
-  .sales-document :is(button, .no-print, [role='dialog'], svg) {
+  .sales-document
+    :is(button, .no-print, [class*='print:hidden'], [role='dialog'], svg) {
     display: none !important;
   }
 
   html:has(.sales-document),
   body:has(.sales-document),
-  body :has(.sales-document),
-  .sales-document {
+  body :has(.sales-document) {
     display: block !important;
     position: static !important;
     margin: 0 !important;
@@ -103,95 +138,151 @@
     transform: none !important;
     backdrop-filter: none !important;
     border: 0 !important;
+    background: #fff !important;
     transition: none !important;
   }
 
-  :has(.sales-document),
+  .sales-document {
+    display: block !important;
+    position: static !important;
+    width: 74mm !important;
+    max-width: 74mm !important;
+    min-width: 0 !important;
+    height: auto !important;
+    max-height: none !important;
+    margin: 0 auto !important;
+    padding: 1mm !important;
+    overflow: visible !important;
+    transform: none !important;
+    backdrop-filter: none !important;
+    border: 0 !important;
+    font-family: var(
+      --font-mono,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace
+    ) !important;
+    font-size: 8.5pt !important;
+    line-height: 1.35 !important;
+    color: #000 !important;
+    background: #fff !important;
+    transition: none !important;
+  }
+
   .sales-document,
   .sales-document * {
     outline: none !important;
     box-shadow: none !important;
-    background: white !important;
-    color: black !important;
-    border-color: black !important;
+    background: #fff !important;
+    color: #000 !important;
     border-radius: 0 !important;
     overflow-wrap: anywhere;
-    white-space: normal !important;
   }
-  .sales-document :is(section, [class*='overflow-']) {
-    overflow: visible !important;
+
+  .sales-document .thermal-receipt {
+    display: block !important;
   }
-  .sales-document span:has(> svg:only-child),
-  .sales-document span.bg-current {
-    display: none;
+
+  .sales-document .thermal-divider {
+    border-top: 1px dashed #000 !important;
+    margin-block: 2mm !important;
+    width: 100% !important;
   }
-  .sales-document td .whitespace-nowrap {
-    padding-inline: 1mm;
+
+  .sales-document .thermal-store {
+    font-size: 10pt !important;
+    letter-spacing: 0.03em;
   }
-  .sales-document section {
-    margin-top: 3mm;
+
+  .sales-document .thermal-type {
+    font-size: 9pt !important;
+    margin-top: 1mm !important;
   }
-  .sales-document :is(header, h1, h2) {
-    break-after: avoid;
+
+  .sales-document .thermal-doc {
+    font-size: 8.5pt !important;
   }
-  .sales-document :is(tr, li, dl, header) {
+
+  .sales-document .thermal-sub {
+    font-size: 7.5pt !important;
+  }
+
+  .sales-document .thermal-items {
+    list-style: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  .sales-document .thermal-item {
+    padding-block: 1mm !important;
     break-inside: avoid;
   }
-  .sales-document section > .text-center {
-    padding-block: 2mm;
+
+  .sales-document .thermal-item-name {
+    line-height: 1.25 !important;
   }
-  .sales-document :is(td, th) {
-    padding: 1.5mm;
+
+  .sales-document .thermal-row {
+    display: flex !important;
+    justify-content: space-between !important;
+    align-items: baseline !important;
+    gap: 2mm !important;
+    break-inside: avoid;
   }
-  .sales-document th {
-    overflow-wrap: normal;
-    letter-spacing: normal;
+
+  .sales-document .thermal-row > span:last-child {
+    text-align: right !important;
+    white-space: nowrap !important;
   }
-  .sales-document dl {
-    gap: 2mm;
-    padding: 2mm;
+
+  .sales-document .thermal-totals,
+  .sales-document .thermal-meta {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 0.8mm !important;
+    break-inside: avoid;
   }
-  .sales-document dl.grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+
+  .sales-document .thermal-meta {
+    margin-top: 1.5mm !important;
+  }
+
+  .sales-document .thermal-total-main {
+    font-size: 10pt !important;
+    padding-top: 1mm !important;
+    border-top: 1px dashed #000 !important;
+    margin-top: 0.5mm !important;
+  }
+
+  .sales-document :is(header, footer) {
+    break-inside: avoid;
   }
 }
 
-/* Narrow rolls need the column titles next to their values on every line. */
-@media print and (max-width: 120mm) {
-  .sales-document :is(header, dl.grid, table, tbody, tr) {
-    display: block;
+@media print and (max-width: 62mm) {
+  @page {
+    size: 58mm auto;
+    margin: 1.5mm;
   }
-  .sales-document thead {
-    display: none;
+
+  .sales-document {
+    width: 52mm !important;
+    max-width: 52mm !important;
+    font-size: 7.5pt !important;
   }
-  .sales-document :is(section, header, dl, dl > div, tr, td) {
-    padding: 1mm 0;
-    border-inline: 0;
+
+  .sales-document .thermal-store {
+    font-size: 8.5pt !important;
   }
-  .sales-document :is(dl > div, td) {
-    display: grid;
-    grid-template-columns: 38% minmax(0, 1fr);
-    gap: 1mm;
-    align-items: start;
-    text-align: right;
+
+  .sales-document .thermal-total-main {
+    font-size: 8.5pt !important;
   }
-  .sales-document dt {
-    text-align: left;
-  }
-  .sales-document td::before {
-    content: attr(data-print-label);
-    font-family: var(--font-sans);
-    font-weight: 600;
-    text-align: left;
-  }
-  .sales-document :is(td, dd, dt, span, p, strong, a) {
-    font-size: 8pt;
-  }
-  .sales-document :is(h1, h2) {
-    font-size: 11pt;
-  }
-  .sales-document dd {
-    flex-wrap: wrap;
-    justify-content: end;
+
+  .sales-document .thermal-sub {
+    font-size: 6.5pt !important;
   }
 }

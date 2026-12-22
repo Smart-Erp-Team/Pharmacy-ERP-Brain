@@ -1,10 +1,10 @@
 import { Controller, type Control, type FieldErrors } from 'react-hook-form';
-import { Input } from '../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../components/ui/Select';
 import { Textarea } from '../../../components/ui/Textarea';
 import type { AdjustmentsTxnType, InventoryTxn } from '../../../types/api';
 import { isAdjustmentTxnType } from '../hooks/useAdjustmentForm';
 import type { InventoryAdjustmentFormValues } from '../schemas/inventoryAdjustmentSchema';
+import { AdjustmentReasonField } from './AdjustmentReasonField';
 
 const TRANSACTION_TYPE_OPTIONS: readonly SelectOption[] = [
   { value: 'OPENING_BALANCE', label: 'Opening balance (OPENING_BALANCE)' },
@@ -21,6 +21,7 @@ export interface AdjustmentFormHeaderProps {
   control: Control<InventoryAdjustmentFormValues>;
   errors: FieldErrors<InventoryAdjustmentFormValues>;
   onTransactionTypeChange: (nextType: AdjustmentsTxnType) => void;
+  onReasonChoiceChange: (nextChoice: string) => void;
   onReversalTargetChange: (nextTxnId: string) => void;
 }
 
@@ -32,6 +33,7 @@ export function AdjustmentFormHeader({
   control,
   errors,
   onTransactionTypeChange,
+  onReasonChoiceChange,
   onReversalTargetChange,
 }: AdjustmentFormHeaderProps) {
   const reversalOptions: SelectOption[] = [
@@ -59,31 +61,12 @@ export function AdjustmentFormHeader({
         error={errors.transaction_type?.message}
       />
 
-      <Controller
-        name="reason_code"
+      <AdjustmentReasonField
+        transactionType={transactionType}
+        disabled={disabled}
         control={control}
-        render={({ field }) => (
-          <Input
-            label="Reason code"
-            name={field.name}
-            placeholder={
-              transactionType === 'REVERSAL'
-                ? 'Optional (e.g. AUDIT_REVERSAL)'
-                : 'e.g. INITIAL_COUNT, CYCLE_COUNT_SURPLUS'
-            }
-            maxLength={40}
-            value={field.value}
-            onBlur={field.onBlur}
-            onChange={(event) => field.onChange(event.target.value)}
-            disabled={disabled}
-            hint={
-              transactionType === 'REVERSAL'
-                ? 'Optional for reversal transactions.'
-                : undefined
-            }
-            error={errors.reason_code?.message}
-          />
-        )}
+        errors={errors}
+        onReasonChoiceChange={onReasonChoiceChange}
       />
 
       {transactionType === 'REVERSAL' ? (
@@ -96,7 +79,7 @@ export function AdjustmentFormHeader({
             value={reversesTxnId}
             onChange={(event) => onReversalTargetChange(event.target.value)}
             disabled={disabled}
-            hint="Showing eligible manual entries from the last 50 transactions. Open older entries in the ledger to reverse them."
+            hint="Showing eligible posted manual adjustments (opening balances and stock adjustments). Open older entries in the ledger to reverse them."
             error={errors.reverses_inventory_txn_id?.message}
           />
         </div>
@@ -110,7 +93,7 @@ export function AdjustmentFormHeader({
             <Textarea
               label="Note"
               name={field.name}
-              placeholder="Optional audit note (up to 500 characters)"
+              placeholder="Add an optional note..."
               maxLength={500}
               rows={2}
               value={field.value}

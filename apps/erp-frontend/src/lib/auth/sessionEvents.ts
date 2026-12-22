@@ -11,11 +11,15 @@
  */
 
 import type { CurrentUser } from '../../types/api';
+import type { ApiNodeTarget } from '../../types/ui';
 
 /** Why the session ended. */
 export type SessionEndReason = 'expired' | 'logout';
 
-export type SessionEndHandler = (reason: SessionEndReason) => void;
+export type SessionEndHandler = (
+  reason: SessionEndReason,
+  targetNode?: ApiNodeTarget
+) => void;
 export type SessionUserUpdatedHandler = (user: CurrentUser) => void;
 
 let sessionEndHandler: SessionEndHandler | null = null;
@@ -34,8 +38,11 @@ export const registerSessionEndHandler = (
 /**
  * Announces that the session ended. Does nothing when no handler is registered.
  */
-export const notifySessionEnd = (reason: SessionEndReason): void => {
-  sessionEndHandler?.(reason);
+export const notifySessionEnd = (
+  reason: SessionEndReason,
+  targetNode?: ApiNodeTarget
+): void => {
+  sessionEndHandler?.(reason, targetNode);
 };
 
 /**

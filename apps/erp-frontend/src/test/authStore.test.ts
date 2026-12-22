@@ -548,6 +548,7 @@ describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
     });
     const userId = loginResult.user.user_id;
 
+    posSessionStorage.setSessionOwner(userId, loginResult.user.organization_id);
     seedCartAndPendingAttempt(userId, BRANCH_DT);
 
     // Simulate page refresh wiping in-memory Zustand stores while sessionStorage persists
@@ -765,6 +766,55 @@ describe('authStore (Stage 2 POS session & cart lifecycle)', () => {
       })
     ).toBeNull();
   });
+
+  it('login() clears previous user POS cart and pending Idempotency-Key attempts', async () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    posSessionStorage.setSessionOwner(admin.user_id, admin.organization_id);
+    seedCartAndPendingAttempt(admin.user_id, BRANCH_DT);
+
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: 'sarah.pharm@medcare.test',
+      password: 'password123',
+    });
+
+    expect(useCartStore.getState().items).toHaveLength(0);
+    expect(
+      posSessionStorage.readCartSnapshot(admin.user_id, BRANCH_DT)
+    ).toBeNull();
+    expect(
+      posSessionStorage.getPendingAttempt({
+        branchId: BRANCH_DT,
+        operation: 'sales.order.complete',
+        entityId: 'ord-001',
+        signature: 'cash:91.00',
+        userId: admin.user_id,
+        organizationId: admin.organization_id,
+      })
+    ).toBeNull();
+  });
+
+  it('resetSession(targetNode) only clears tokens for a non-active node without wiping the active tab session', () => {
+    const admin = normalizeCurrentUser(currentUserContextFixture);
+    tokenStorage.setTokens('cloud_access', 'cloud_refresh', 'cloud');
+    tokenStorage.setTokens('local_access', 'local_refresh', 'branchLocal');
+    tokenStorage.setActiveNode('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: admin,
+      organizationCode: 'MEDCARE',
+      activeBranchId: BRANCH_DT,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    useAuthStore.getState().resetSession('cloud');
+
+    expect(tokenStorage.getAccessToken('cloud')).toBeNull();
+    expect(tokenStorage.getAccessToken('branchLocal')).toBe('local_access');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+    expect(useAuthStore.getState().currentUser?.user_id).toBe(admin.user_id);
+  });
 });
 
 describe('authStore (Dual-Node switching & isolation)', () => {
@@ -872,6 +922,59 @@ describe('authStore (Dual-Node switching & isolation)', () => {
     expect(useAuthStore.getState().activeNode).toBe('cloud');
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(queryClient.getQueryData(['keep-me'])).toBe('cached');
+  });
+
+  it('switchNode() keeps previous node state and query cache intact until target /auth/me resolves', async () => {
+    const localUser = {
+      ...normalizeCurrentUser(authTokenPairFixture.user),
+      username: 'local.atomic@medcare.test',
+      runtime_mode: 'BranchLocal' as const,
+    };
+    let releaseMe!: () => void;
+    const meGate = new Promise<void>((resolve) => {
+      releaseMe = resolve;
+    });
+    let meRequested!: () => void;
+    const meSeen = new Promise<void>((resolve) => {
+      meRequested = resolve;
+    });
+
+    server.use(
+      http.get('http://localhost:5002/api/v1/auth/me', async () => {
+        meRequested();
+        await meGate;
+        return HttpResponse.json(localUser);
+      })
+    );
+
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    });
+    tokenStorage.setTokens('local_token', 'local_refresh', 'branchLocal');
+    queryClient.setQueryData(['cloud-keep'], 'still-here');
+
+    const switchPromise = useAuthStore.getState().switchNode('branchLocal');
+    await meSeen;
+
+    // Mid-switch: previous node & query cache stay intact while isSwitchingNode is true.
+    expect(useAuthStore.getState().isSwitchingNode).toBe(true);
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(tokenStorage.getActiveNode()).toBe('cloud');
+    expect(queryClient.getQueryData(['cloud-keep'])).toBe('still-here');
+
+    releaseMe();
+    await switchPromise;
+
+    // After commit: target node active, previous cache cleared, overlay dismissed.
+    expect(useAuthStore.getState().isSwitchingNode).toBe(false);
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+    expect(useAuthStore.getState().currentUser?.username).toBe(
+      'local.atomic@medcare.test'
+    );
+    expect(queryClient.getQueryData(['cloud-keep'])).toBeUndefined();
   });
 });
 

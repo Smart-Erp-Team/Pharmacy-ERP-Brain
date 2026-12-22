@@ -1,5 +1,5 @@
-import type { SetValueConfig } from 'react-hook-form';
 import { z } from 'zod';
+import { BRANCH_SCOPES, USER_ROLES } from '../../../lib/api/normalizers';
 import type {
   BranchScope,
   CreateUserRequest,
@@ -12,16 +12,7 @@ import type {
 export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_USERNAME_LENGTH = 80;
 
-export const USER_ROLES = [
-  'Admin',
-  'Pharmacist',
-  'Cashier',
-] as const satisfies readonly UserRole[];
-
-export const BRANCH_SCOPES = [
-  'ALL',
-  'ASSIGNED',
-] as const satisfies readonly BranchScope[];
+export { BRANCH_SCOPES, USER_ROLES };
 
 export function normalizeBranchIds(branchIds: readonly string[]): string[] {
   const seen = new Set<string>();
@@ -69,57 +60,6 @@ export function areBranchIdListsEqual(
   return a.length === b.length && a.every((id, idx) => id === b[idx]);
 }
 
-export function applyUserAccessPatch(
-  form: {
-    setValue(
-      name: 'branch_ids',
-      value: string[],
-      options: SetValueConfig
-    ): void;
-    setValue(name: 'role', value: UserRole, options: SetValueConfig): void;
-    setValue(
-      name: 'branch_scope',
-      value: BranchScope,
-      options: SetValueConfig
-    ): void;
-    trigger(name: 'role' | 'branch_scope' | 'branch_ids'): Promise<boolean>;
-    clearErrors(name: 'branch_scope' | 'branch_ids'): void;
-  },
-  patch: {
-    role?: UserRole;
-    branch_scope?: BranchScope;
-    branch_ids?: string[];
-  },
-  currentScope: BranchScope,
-  isOrgAdmin: boolean,
-  homeBranchId: string | null
-): void {
-  if (patch.role && (isOrgAdmin || patch.role !== 'Admin')) {
-    form.setValue('role', patch.role, { shouldDirty: true });
-    void form.trigger('role');
-  }
-  const canSetScope =
-    patch.branch_scope && (isOrgAdmin || patch.branch_scope !== 'ALL');
-  const nextScope = canSetScope ? patch.branch_scope : currentScope;
-  if (canSetScope && patch.branch_scope) {
-    form.setValue('branch_scope', patch.branch_scope, { shouldDirty: true });
-    form.clearErrors('branch_scope');
-    if (patch.branch_scope === 'ALL') form.clearErrors('branch_ids');
-    void form.trigger('branch_scope');
-  }
-  if (patch.branch_ids) {
-    const guarded =
-      nextScope === 'ASSIGNED'
-        ? ensureRequiredBranchId(patch.branch_ids, homeBranchId)
-        : patch.branch_ids;
-    form.setValue('branch_ids', guarded, {
-      shouldDirty: true,
-      shouldTouch: true,
-    });
-    void form.trigger('branch_ids');
-  }
-}
-
 function validateRoleAndBranchScope(
   values: {
     readonly role: UserRole;
@@ -164,7 +104,10 @@ export const createUserFormSchema = z
       .min(
         MIN_PASSWORD_LENGTH,
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
-      ),
+      )
+      .refine((v) => v.trim().length > 0, {
+        message: 'Password cannot be whitespace only',
+      }),
     role: z.enum(USER_ROLES),
     branch_scope: z.enum(BRANCH_SCOPES),
     branch_ids: z.array(z.string()),
@@ -204,7 +147,10 @@ export const passwordResetSchema = z
       .min(
         MIN_PASSWORD_LENGTH,
         `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
-      ),
+      )
+      .refine((v) => v.trim().length > 0, {
+        message: 'Password cannot be whitespace only',
+      }),
     confirm_password: z.string().min(1, 'Please confirm the new password'),
   })
   .refine((values) => values.confirm_password === values.new_password, {

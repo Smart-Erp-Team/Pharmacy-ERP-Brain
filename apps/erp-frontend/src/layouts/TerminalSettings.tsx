@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { formatUtcTimestamp } from '../lib/dateUtils';
 import { toast } from '../lib/toast';
 import { Alert } from '../components/ui/Alert';
 import { Modal } from '../components/ui/Modal';
@@ -67,7 +68,7 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
             {status.branch_code} — {status.branch_name}
           </h3>
           <p>Cloud URL: {status.cloud_base_url ?? 'Unavailable'}</p>
-          <p>Last bootstrap: {status.last_bootstrap_at ?? 'Unavailable'}</p>
+          <p>Last bootstrap: {formatUtcTimestamp(status.last_bootstrap_at)}</p>
           <p>Pending Sync: {status.pending_outbox_count}</p>
           <Button
             variant="secondary"
@@ -109,7 +110,7 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
           />
           {error && (
             <Alert variant="danger" title={title} supportRef={supportRef}>
-              {message} {issue}
+              {[message, issue].filter(Boolean).join(' ')}
             </Alert>
           )}
           {(check.isError || !status.branch_code?.trim()) && (

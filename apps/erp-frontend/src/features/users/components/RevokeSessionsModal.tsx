@@ -10,6 +10,7 @@ import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
+import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
 import { useRevokeUserSessionsMutation } from '../hooks/useUsers';
 
@@ -22,6 +23,7 @@ export function RevokeSessionsModal({
   user,
   onClose,
 }: RevokeSessionsModalProps) {
+  const { currentUser } = useAuth();
   const revokeMutation = useRevokeUserSessionsMutation();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
 
@@ -29,6 +31,7 @@ export function RevokeSessionsModal({
     return null;
   }
 
+  const isSelf = currentUser?.user_id === user.user_id;
   const isPending = revokeMutation.isPending;
 
   const handleClose = () => {
@@ -40,7 +43,7 @@ export function RevokeSessionsModal({
   };
 
   const handleConfirm = async () => {
-    if (isPending) {
+    if (isPending || isSelf) {
       return;
     }
     setSubmitError(null);
@@ -79,7 +82,7 @@ export function RevokeSessionsModal({
             onClick={() => {
               void handleConfirm();
             }}
-            disabled={isPending}
+            disabled={isPending || isSelf}
             isLoading={isPending}
           >
             Revoke sessions
@@ -92,7 +95,7 @@ export function RevokeSessionsModal({
 
         <Alert variant="warning" title="Force sign-out across devices">
           Revoking active sessions immediately invalidates all refresh tokens
-          for <span className="font-mono font-semibold">{user.username}</span>{' '}
+          for <span className="font-sans font-semibold">{user.username}</span>{' '}
           and forces sign-out across all signed-in devices.
         </Alert>
       </div>

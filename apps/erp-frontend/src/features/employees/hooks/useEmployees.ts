@@ -2,11 +2,13 @@ import { useRef } from 'react';
 import {
   keepPreviousData,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
 import {
   getStableAttemptKey,
+  getStableMapAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import { fetchAllPages } from '../../../lib/api/pagination';
@@ -76,6 +78,31 @@ export function useEmployeeQuery(
   });
 }
 
+export function useEmployeesByIdsQuery(
+  employeeIds: readonly string[],
+  enabled = true
+) {
+  const uniqueIds = Array.from(
+    new Set(employeeIds.map((id) => id.trim()).filter((id) => id.length > 0))
+  );
+  return useQueries({
+    queries: enabled
+      ? uniqueIds.map((employeeId) => ({
+          queryKey: employeesKeys.detail(employeeId),
+          queryFn: () => getEmployee(employeeId),
+        }))
+      : [],
+    combine: (results) => ({
+      data: results.flatMap((result) => (result.data ? [result.data] : [])),
+      isPending: results.some((result) => result.isPending),
+      isFetching: results.some((result) => result.isFetching),
+      isError: results.some((result) => result.isError),
+      refetch: () =>
+        Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
+    }),
+  });
+}
+
 export interface CreateEmployeeVariables {
   payload: CreateEmployeeRequest;
   idempotencyKey?: string;
@@ -109,23 +136,26 @@ export interface PatchEmployeeVariables {
 
 export function useUpdateEmployeeMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       employeeId,
       payload,
       idempotencyKey,
-    }: PatchEmployeeVariables) =>
-      patchEmployee(employeeId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ employeeId, payload }),
+    }: PatchEmployeeVariables) => {
+      const entityKey = employeeId.trim();
+      return patchEmployee(employeeId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ employeeId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
-    onSuccess: async () => {
-      attemptRef.current = null;
+      });
+    },
+    onSuccess: async (_employee, variables) => {
+      attemptMapRef.current.delete(variables.employeeId.trim());
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: employeesKeys.all }),
         invalidateUsersQueries(queryClient),

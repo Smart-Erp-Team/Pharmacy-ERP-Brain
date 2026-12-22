@@ -1,25 +1,19 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Button } from '../../../components/ui/Button';
+import { Cloud, Store } from 'lucide-react';
 import { useAuth } from '../../../hooks/useAuth';
 import type { ApiNodeTarget } from '../../../types/ui';
 
-export interface LoginNodeSwitcherProps {
-  activateBranchPath?: string;
-}
-
 /**
- * Pre-login target node selector (`Cloud Hub` vs `BranchLocal`).
- * Shows a direct activation link when `BranchLocal` is active.
+ * Pre-login segmented node selector (`Cloud Hub` vs `BranchLocal`).
  */
-export function LoginNodeSwitcher({
-  activateBranchPath,
-}: LoginNodeSwitcherProps) {
-  const { activeNode, switchNode } = useAuth();
+export function LoginNodeSwitcher() {
+  const { activeNode, isSwitchingNode, switchNode } = useAuth();
   const [isSwitching, setIsSwitching] = useState(false);
 
+  const disabled = isSwitching || isSwitchingNode;
+
   const handleSelectNode = async (target: ApiNodeTarget) => {
-    if (target === activeNode) {
+    if (disabled || target === activeNode) {
       return;
     }
     setIsSwitching(true);
@@ -30,42 +24,37 @@ export function LoginNodeSwitcher({
     }
   };
 
+  const baseClasses =
+    'focus-visible:ring-primary/40 inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-body-sm font-semibold transition-all focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  const activeClasses = 'bg-surface text-text shadow-sm ring-1 ring-border';
+  const inactiveClasses = 'text-text-secondary hover:text-text';
+
   return (
-    <div className="mb-4 flex flex-col gap-2">
-      <div
-        role="group"
-        aria-label="Target deployment node"
-        className="border-border bg-background grid grid-cols-2 gap-1.5 rounded-md border p-1"
+    <div
+      role="group"
+      aria-label="Target deployment node"
+      className="border-border bg-background mb-5 grid grid-cols-2 gap-1 rounded-lg border p-1"
+    >
+      <button
+        type="button"
+        aria-pressed={activeNode === 'cloud'}
+        disabled={disabled}
+        onClick={() => void handleSelectNode('cloud')}
+        className={`${baseClasses} ${activeNode === 'cloud' ? activeClasses : inactiveClasses}`}
       >
-        <Button
-          type="button"
-          variant={activeNode === 'cloud' ? 'primary' : 'ghost'}
-          aria-pressed={activeNode === 'cloud'}
-          disabled={isSwitching}
-          onClick={() => void handleSelectNode('cloud')}
-        >
-          Cloud Hub
-        </Button>
-        <Button
-          type="button"
-          variant={activeNode === 'branchLocal' ? 'primary' : 'ghost'}
-          aria-pressed={activeNode === 'branchLocal'}
-          disabled={isSwitching}
-          onClick={() => void handleSelectNode('branchLocal')}
-        >
-          BranchLocal
-        </Button>
-      </div>
-      {activeNode === 'branchLocal' && activateBranchPath ? (
-        <div className="text-right">
-          <Link
-            to={activateBranchPath}
-            className="text-caption text-primary font-semibold hover:underline"
-          >
-            Activate branch device
-          </Link>
-        </div>
-      ) : null}
+        <Cloud className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        Cloud Hub
+      </button>
+      <button
+        type="button"
+        aria-pressed={activeNode === 'branchLocal'}
+        disabled={disabled}
+        onClick={() => void handleSelectNode('branchLocal')}
+        className={`${baseClasses} ${activeNode === 'branchLocal' ? activeClasses : inactiveClasses}`}
+      >
+        <Store className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
+        BranchLocal
+      </button>
     </div>
   );
 }

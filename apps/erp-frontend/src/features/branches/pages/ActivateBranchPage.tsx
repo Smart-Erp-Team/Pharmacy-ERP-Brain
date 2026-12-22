@@ -1,7 +1,9 @@
+import { ArrowLeft } from 'lucide-react';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
+import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
 import {
@@ -16,6 +18,7 @@ import { ActivateLocalNodeForm } from '../components/ActivateLocalNodeForm';
 import { ActivateLocalNodeStatusFallback } from '../components/ActivateLocalNodeStatusFallback';
 import { ActivateLocalNodeSuccessCard } from '../components/ActivateLocalNodeSuccessCard';
 import { ActivateLocalNodeSwitcher } from '../components/ActivateLocalNodeSwitcher';
+import { ActivateSetupSteps } from '../components/ActivateSetupSteps';
 
 export interface ActivateBranchPageProps {
   loginPath: string;
@@ -28,14 +31,33 @@ export function ActivateBranchPage({
 }: ActivateBranchPageProps) {
   const { activeNode, switchNode, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const isBranchLocal = activeNode === 'branchLocal';
   const statusQuery = useLocalNodeStatusQuery({ enabled: isBranchLocal });
   const activateMutation = useActivateLocalNodeMutation();
   const activationResult = activateMutation.data;
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
 
+  const allowEnrolledStatusView =
+    typeof location.state === 'object' &&
+    location.state !== null &&
+    'allowEnrolledStatusView' in location.state &&
+    location.state.allowEnrolledStatusView === true;
+
   const status = statusQuery.data;
   const isEnrolled = status?.is_enrolled === true;
+
+  // Direct visits to /activate-branch on an already enrolled node redirect cleanly.
+  if (
+    isBranchLocal &&
+    !statusQuery.isPending &&
+    !statusQuery.isError &&
+    isEnrolled &&
+    !activationResult &&
+    !allowEnrolledStatusView
+  ) {
+    return <Navigate to={isAuthenticated ? homePath : loginPath} replace />;
+  }
   const handleSwitchNode = async (target: ApiNodeTarget) => {
     if (isSwitchingNode || activateMutation.isPending) return;
     setIsSwitchingNode(true);
@@ -51,6 +73,9 @@ export function ActivateBranchPage({
   return (
     <main className="bg-background flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-lg">
+        <div className="mb-5 flex justify-center sm:justify-start">
+          <ForgeErpLogo size={40} />
+        </div>
         <PageHeading
           eyebrow="BranchLocal Setup"
           title="Activate Branch Terminal"
@@ -60,6 +85,10 @@ export function ActivateBranchPage({
               {isBranchLocal ? 'BranchLocal' : 'Cloud Hub'}
             </Badge>
           }
+        />
+
+        <ActivateSetupSteps
+          currentStep={activationResult || isEnrolled ? 3 : 2}
         />
 
         <ActivateLocalNodeSwitcher
@@ -77,21 +106,18 @@ export function ActivateBranchPage({
                   void handleSwitchNode('branchLocal')
                 }
               />
-            ) : statusQuery.isPending || statusQuery.isError ? (
-              <ActivateLocalNodeStatusFallback
-                isPending={statusQuery.isPending}
-                errorMessage={statusQuery.error?.message}
-                onRetry={() => void statusQuery.refetch()}
-              />
-            ) : activationResult &&
-              isEnrolled &&
-              status?.branch_id === activationResult.branch_id &&
-              status.organization_id === activationResult.organization_id ? (
+            ) : activationResult ? (
               <ActivateLocalNodeSuccessCard
                 result={activationResult}
                 isAuthenticated={isAuthenticated}
                 loginPath={loginPath}
                 homePath={homePath}
+              />
+            ) : statusQuery.isPending || statusQuery.isError ? (
+              <ActivateLocalNodeStatusFallback
+                isPending={statusQuery.isPending}
+                errorMessage={statusQuery.error?.message}
+                onRetry={() => void statusQuery.refetch()}
               />
             ) : isEnrolled && status ? (
               <ActivateLocalNodeEnrolledCard
@@ -109,6 +135,20 @@ export function ActivateBranchPage({
             )}
           </div>
         </Card>
+
+        <div className="mt-4 text-center">
+          <Link
+            to={loginPath}
+            className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <ArrowLeft
+              className="h-3.5 w-3.5"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            Back to sign in
+          </Link>
+        </div>
       </div>
     </main>
   );

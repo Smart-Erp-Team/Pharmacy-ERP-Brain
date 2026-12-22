@@ -199,4 +199,86 @@ describe('posSessionStorage — clearAllPosSessionStorage', () => {
       'MEDCARE'
     );
   });
+
+  it('isolates pending Idempotency-Key attempts across different session owners and organizations', () => {
+    const scope = {
+      branchId: BRANCH_DT,
+      operation: 'sales.order.complete',
+      entityId: 'ord-owner-1',
+      signature: 'cash:50.00',
+    };
+
+    posSessionStorage.setSessionOwner(USER_A, 'org-1');
+    setPendingAttempt(scope, 'idem-user-a-key-1234');
+    expect(getPendingAttempt(scope)?.idempotencyKey).toBe(
+      'idem-user-a-key-1234'
+    );
+
+    // Switching to User B in the same org must not expose User A's attempt.
+    posSessionStorage.setSessionOwner(USER_B, 'org-1');
+    expect(getPendingAttempt(scope)).toBeNull();
+
+    // Switching to User A in a different org must not expose org-1's attempt.
+    posSessionStorage.setSessionOwner(USER_A, 'org-2');
+    expect(getPendingAttempt(scope)).toBeNull();
+
+    // Switching back to original owner restores the scoped attempt.
+    posSessionStorage.setSessionOwner(USER_A, 'org-1');
+    expect(getPendingAttempt(scope)?.idempotencyKey).toBe(
+      'idem-user-a-key-1234'
+    );
+  });
+
+  it('preserves owner-scoped settle-refund attempts when clearAllPosSessionStorage({ preserveRefunds: true }) runs', () => {
+    posSessionStorage.setSessionOwner(USER_A, 'org-1');
+    const refundScope = {
+      branchId: BRANCH_DT,
+      operation: 'sales-returns:settle-refund',
+      entityId: 'ret-preserve-1',
+      signature: 'refund:25.00',
+    };
+    const checkoutScope = {
+      branchId: BRANCH_DT,
+      operation: 'sales.order.complete',
+      entityId: 'ord-clear-1',
+      signature: 'cash:25.00',
+    };
+
+    setPendingAttempt(refundScope, 'idem-refund-preserve');
+    setPendingAttempt(checkoutScope, 'idem-checkout-clear');
+
+    clearAllPosSessionStorage({ preserveRefunds: true });
+
+    expect(getPendingAttempt(refundScope)?.idempotencyKey).toBe(
+      'idem-refund-preserve'
+    );
+    expect(getPendingAttempt(checkoutScope)).toBeNull();
+  });
+
+  it('uses the in-memory overlay authoritatively when sessionStorage.setItem throws QuotaExceededError', () => {
+    const scope = {
+      branchId: BRANCH_DT,
+      operation: 'sales.order.complete',
+      entityId: 'ord-quota-1',
+      signature: 'v1',
+    };
+    setPendingAttempt(scope, 'idem-stale-key-0001');
+
+    const originalSetItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function () {
+      throw new DOMException('Quota exceeded', 'QuotaExceededError');
+    };
+    try {
+      setPendingAttempt(
+        { ...scope, signature: 'v2' },
+        'idem-fresh-overlay-0002'
+      );
+      expect(
+        getPendingAttempt({ ...scope, signature: 'v2' })?.idempotencyKey
+      ).toBe('idem-fresh-overlay-0002');
+      expect(getPendingAttempt({ ...scope, signature: 'v1' })).toBeNull();
+    } finally {
+      Storage.prototype.setItem = originalSetItem;
+    }
+  });
 });

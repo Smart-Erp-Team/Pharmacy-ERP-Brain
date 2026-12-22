@@ -1,10 +1,9 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
 } from '../../../lib/api/idempotency';
 import { normalizeUser } from '../../../lib/api/identityNormalizers';
-import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -31,21 +30,6 @@ export interface ListUsersParams {
 }
 
 export type AllUsersKeyParams = Omit<ListUsersParams, 'page' | 'page_size'>;
-
-function parseSingleUser(
-  data: unknown,
-  endpoint: string,
-  status?: number
-): User {
-  try {
-    return normalizeUser(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
-}
 
 export async function listUsers(
   params: ListUsersParams = {}
@@ -76,7 +60,12 @@ export async function listUsers(
 export async function getUser(userId: string): Promise<User> {
   const endpoint = `/users/${encodeURIComponent(userId)}`;
   const response = await apiClient.get<UserDto>(endpoint);
-  return parseSingleUser(response.data, endpoint, response.status);
+  return normalizeContractResponse(
+    normalizeUser,
+    response.data,
+    endpoint,
+    response.status
+  );
 }
 
 export async function createUser(
@@ -88,7 +77,12 @@ export async function createUser(
     payload,
     buildMutationConfig(options)
   );
-  return parseSingleUser(response.data, '/users', response.status);
+  return normalizeContractResponse(
+    normalizeUser,
+    response.data,
+    '/users',
+    response.status
+  );
 }
 
 export async function patchUser(
@@ -102,7 +96,12 @@ export async function patchUser(
     payload,
     buildMutationConfig(options)
   );
-  return parseSingleUser(response.data, endpoint, response.status);
+  return normalizeContractResponse(
+    normalizeUser,
+    response.data,
+    endpoint,
+    response.status
+  );
 }
 
 export async function resetUserPassword(

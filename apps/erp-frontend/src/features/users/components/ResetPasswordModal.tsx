@@ -12,6 +12,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
+import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
 import { useResetUserPasswordMutation } from '../hooks/useUsers';
 import { applyPasswordResetFormApiError } from '../schemas/userErrorMapper';
@@ -30,6 +31,7 @@ export interface ResetPasswordModalProps {
 
 export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
   const formId = useId();
+  const { currentUser } = useAuth();
   const resetMutation = useResetUserPasswordMutation();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<PasswordResetFormValues>({
@@ -40,6 +42,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
 
   if (!user) return null;
 
+  const isSelf = currentUser?.user_id === user.user_id;
   const { errors } = form.formState;
   const isPending = resetMutation.isPending;
 
@@ -51,7 +54,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
   };
 
   const onSubmit = form.handleSubmit(async (values) => {
-    if (isPending) return;
+    if (isPending || isSelf) return;
     setSubmitError(null);
     try {
       await resetMutation.mutateAsync({
@@ -90,7 +93,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
           <Button
             type="submit"
             form={formId}
-            disabled={isPending}
+            disabled={isPending || isSelf}
             isLoading={isPending}
           >
             Reset password
@@ -108,7 +111,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
 
         <Alert variant="info">
           Set a new password (at least {MIN_PASSWORD_LENGTH} characters) for{' '}
-          <span className="font-mono font-semibold">{user.username}</span>.
+          <span className="font-sans font-semibold">{user.username}</span>.
         </Alert>
 
         <Input

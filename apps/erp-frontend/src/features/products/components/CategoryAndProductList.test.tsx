@@ -36,6 +36,7 @@ import type {
   PagedResult,
   ProductCategory,
 } from '../../../types/api';
+import { createProductUom } from '../api/catalogApi';
 import { useProductsPageState } from '../hooks/useProductsPageState';
 import { CategoryFormModal } from './CategoryFormModal';
 import { CreateProductModal } from './CreateProductModal';
@@ -228,6 +229,19 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
       productId: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
       uomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
     };
+    await createProductUom(
+      ref.productId,
+      {
+        uom_code: 'CAP',
+        display_name: 'Capsule',
+        conversion_to_base: 1,
+        sale_unit_price: 2.5,
+        is_base: false,
+        is_sellable: true,
+        is_purchasable: false,
+      },
+      { idempotencyKey: 'seed-panadol-cap-conflict' }
+    );
     setMockCatalogReferences([{ ...ref, kind: 'order', cancelled: false }]);
     const { queryClient } = renderWithProviders(<CatalogWorkbenchHarness />);
     const summaryKey = [
@@ -248,9 +262,8 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/non-cancelled purchase orders/i)).toBeDefined();
-    const base = expectInputElement(dialog.getByLabelText('Base UOM'));
-    await user.clear(base);
-    await user.type(base, 'CAP');
+    const base = expectSelectElement(dialog.getByLabelText('Base UOM'));
+    await user.selectOptions(base, 'CAP');
     const save = dialog.getByRole('button', { name: 'Save changes' });
     await user.click(save);
     expect(
@@ -504,11 +517,11 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
     expect(categoryPatchBodies[0]).toEqual({
-      parent_category_id: MOCK_CATEGORY_IDS.ANALGESICS,
       name: 'Dermatology & Topical',
       description: 'Skin treatments',
       is_active: false,
     });
+    expect('parent_category_id' in categoryPatchBodies[0]).toBe(false);
     expect('code' in categoryPatchBodies[0]).toBe(false);
     expect(
       within(categoryTree).queryByText('Dermatology & Topical')
@@ -1024,6 +1037,33 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       })
     );
 
+    await createProductUom(
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      {
+        uom_code: 'CAP',
+        display_name: 'Capsule',
+        conversion_to_base: 1,
+        sale_unit_price: 9.0,
+        is_base: false,
+        is_sellable: true,
+        is_purchasable: false,
+      },
+      { idempotencyKey: 'seed-aug-cap-edit' }
+    );
+    await createProductUom(
+      MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+      {
+        uom_code: 'CAP',
+        display_name: 'Capsule',
+        conversion_to_base: 1,
+        sale_unit_price: 2.5,
+        is_base: false,
+        is_sellable: true,
+        is_purchasable: false,
+      },
+      { idempotencyKey: 'seed-pan-cap-edit' }
+    );
+
     renderWithProviders(<CatalogWorkbenchHarness />);
     await screen.findByText('Augmentin 1g Film-Coated Tablets');
 
@@ -1039,15 +1079,14 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     const dialog = screen.getByRole('dialog');
     const skuInput = expectInputElement(within(dialog).getByLabelText('SKU'));
-    const baseUomInput = expectInputElement(
+    const baseUomSelect = expectSelectElement(
       within(dialog).getByLabelText('Base UOM')
     );
     expect(skuInput.disabled).toBe(false);
     expect(skuInput.readOnly).toBe(false);
-    expect(baseUomInput.disabled).toBe(false);
-    expect(baseUomInput.readOnly).toBe(false);
+    expect(baseUomSelect.disabled).toBe(false);
     expect(skuInput.value).toBe('MED-AUG-1000');
-    expect(baseUomInput.value).toBe('TAB');
+    expect(baseUomSelect.value).toBe('TAB');
 
     const saveBtn = expectButtonElement(
       within(dialog).getByRole('button', { name: 'Save changes' })
@@ -1074,8 +1113,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     // Revert lot toggle, try changing Base UOM on Augmentin (has history) -> 409 inline + alert
     await user.click(lotToggle);
-    await user.clear(baseUomInput);
-    await user.type(baseUomInput, 'CAP');
+    await user.selectOptions(baseUomSelect, 'CAP');
     await user.click(saveBtn);
     expect(
       await within(dialog).findByText(
@@ -1113,12 +1151,11 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await user.click(saveBtn);
     expect(await within(dialog).findByText(conflict)).toBeDefined();
     expect(screen.getAllByText(conflict)).toHaveLength(1);
-    expect(baseUomInput.value).toBe('CAP');
+    expect(baseUomSelect.value).toBe('CAP');
     expect(screen.queryByText(/trace-linked-product|Support ref:/i)).toBeNull();
 
     // Revert Base UOM, try duplicate SKU -> 409 inline + alert
-    await user.clear(baseUomInput);
-    await user.type(baseUomInput, 'TAB');
+    await user.selectOptions(baseUomSelect, 'TAB');
     await user.clear(skuInput);
     await user.type(skuInput, 'MED-PAN-500');
     await user.click(saveBtn);
@@ -1157,9 +1194,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(seenKeys).toHaveLength(2);
     expect(seenKeys[0]).not.toBeNull();
     expect(seenKeys[0]).toBe(seenKeys[1]);
-    expect(patchedBodies[1]).toMatchObject({
-      sku: 'MED-AUG-1000',
-      base_uom_code: 'TAB',
+    expect(patchedBodies[1]).toEqual({
       name: 'Augmentin 1g Tablets Updated',
       tax_rate: 0.14,
     });
@@ -1180,13 +1215,12 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     const panadolSku = expectInputElement(
       within(panadolDialog).getByLabelText('SKU')
     );
-    const panadolBaseUom = expectInputElement(
+    const panadolBaseUom = expectSelectElement(
       within(panadolDialog).getByLabelText('Base UOM')
     );
     await user.clear(panadolSku);
     await user.type(panadolSku, 'MED-PAN-500-V2');
-    await user.clear(panadolBaseUom);
-    await user.type(panadolBaseUom, 'CAP');
+    await user.selectOptions(panadolBaseUom, 'CAP');
     patchedBodies.length = 0;
     await user.click(
       within(panadolDialog).getByRole('button', { name: 'Save changes' })
@@ -1194,7 +1228,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
     });
-    expect(patchedBodies[0]).toMatchObject({
+    expect(patchedBodies[0]).toEqual({
       sku: 'MED-PAN-500-V2',
       base_uom_code: 'CAP',
     });
@@ -1581,7 +1615,7 @@ describe('Catalog edge cases and error boundaries', () => {
     });
   });
 
-  it('clears inactive selectedCategoryId when Include inactive is turned off and keeps Pagination on empty page 2', async () => {
+  it('clears inactive selectedCategoryId when Include inactive is turned off and auto-clamps empty page 2 to page 1', async () => {
     const user = userEvent.setup();
     renderWithProviders(<CatalogWorkbenchHarness pageSize={2} />);
 
@@ -1607,7 +1641,7 @@ describe('Catalog edge cases and error boundaries', () => {
     );
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
 
-    // Navigate to page 2 (1 item: Vitamin D3 5000 IU) and deactivate it so page 2 becomes empty -> Pagination stays visible
+    // Navigate to page 2 (1 item: Vitamin D3 5000 IU) and deactivate it so page 2 becomes empty -> auto-clamps back to page 1
     await user.click(screen.getByRole('button', { name: 'Next page' }));
     expect(await screen.findByText('Vitamin D3 5000 IU')).toBeDefined();
     expect(screen.getByText('Page 2')).toBeDefined();
@@ -1618,11 +1652,10 @@ describe('Catalog edge cases and error boundaries', () => {
       })
     );
 
-    expect(await screen.findByText('No products yet')).toBeDefined();
-    const prevBtn = screen.getByRole('button', { name: 'Previous page' });
-    expect(prevBtn.hasAttribute('disabled')).toBe(false);
-    await user.click(prevBtn);
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+    expect(screen.getByText('Page 1')).toBeDefined();
+    const prevBtn = screen.getByRole('button', { name: 'Previous page' });
+    expect(prevBtn.hasAttribute('disabled')).toBe(true);
   });
 
   it('pre-fills single-unit BOX preset by default and submits 1-UOM CreateProductRequest', async () => {
@@ -1877,4 +1910,167 @@ describe('Catalog edge cases and error boundaries', () => {
       expect(await screen.findByText('Cataflam 50mg')).toBeDefined();
     }
   );
+
+  it('normalizes GS1 DataMatrix in Add Product, auto-enables lot tracking, warns on existing match without toast, falls back offline, and parses GS1 search', async () => {
+    const user = userEvent.setup();
+    const toastWarningSpy = vi.spyOn(toast, 'warning');
+    const toastErrorSpy = vi.spyOn(toast, 'error');
+    const capturedSearchParams: Array<string | null> = [];
+
+    server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const url = new URL(request.url);
+        capturedSearchParams.push(url.searchParams.get('search'));
+        return HttpResponse.json(makePagedResponse([]));
+      }),
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          raw_code: url.searchParams.get('code') ?? '',
+          format: 'GS1_DATAMATRIX',
+          gtin14: '06221001000019',
+          ean13: '6221001000019',
+          batch_number: 'MEDCARE-LOT-2601',
+          expires_on: '2027-12-31',
+          serial_number: 'SER1001',
+          product: INITIAL_PRODUCTS[0],
+          matched_batch: null,
+        });
+      })
+    );
+
+    function Harness() {
+      const state = useProductsPageState();
+      return (
+        <>
+          <ProductsCatalogView state={state} />
+          <CreateProductModal
+            open={state.productModalState.mode === 'create'}
+            categories={state.categories}
+            onClose={state.closeProductModal}
+          />
+        </>
+      );
+    }
+
+    renderWithProviders(<Harness />);
+
+    const catalogSearch = await screen.findByLabelText('Search products');
+    await user.click(catalogSearch);
+    await user.paste('(01)06221001000019(17)271231(10)MEDCARE-LOT-2601');
+    await waitFor(() => {
+      expect(capturedSearchParams).toContain('6221001000019');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add product' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText(/image url/i)).toBeNull();
+
+    const barcodeInput = dialog.getByLabelText('Barcode (optional)');
+    await user.click(barcodeInput);
+    await user.paste(
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+
+    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6221001000019');
+    expect(
+      dialog
+        .getByRole('switch', { name: /lot tracking required/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    expect(toastWarningSpy).not.toHaveBeenCalled();
+    expect(toastErrorSpy).not.toHaveBeenCalled();
+
+    // Offline fallback parses locally with gs1Parser without throwing or toasting
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', () => HttpResponse.error())
+    );
+    await user.clear(barcodeInput);
+    await user.type(
+      barcodeInput,
+      '(01)06229998887776(17)280630(10)OFFLINE-LOT-1'
+    );
+    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+
+    expect(await dialog.findByText('Parsed offline')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6229998887776');
+    expect(toastWarningSpy).not.toHaveBeenCalled();
+    expect(toastErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it('filters CategoryTreePanel by name/code, auto-expands matched ancestors, and supports USB barcode scan in catalog', async () => {
+    const user = userEvent.setup();
+    const parentCat = makeCategoryFixture({
+      category_id: 'cat-parent-1',
+      code: 'ABX',
+      name: 'Antibiotics',
+      parent_category_id: null,
+    });
+    const childCat = makeCategoryFixture({
+      category_id: 'cat-child-1',
+      code: 'PEN-SUB',
+      name: 'Penicillins',
+      parent_category_id: 'cat-parent-1',
+    });
+    const otherCat = makeCategoryFixture({
+      category_id: 'cat-other-1',
+      code: 'VIT',
+      name: 'Vitamins',
+      parent_category_id: null,
+    });
+
+    server.use(
+      http.get('*/api/v1/product-categories', () =>
+        HttpResponse.json(makePagedResponse([parentCat, childCat, otherCat]))
+      )
+    );
+
+    function Harness() {
+      const state = useProductsPageState();
+      return <ProductsCatalogView state={state} />;
+    }
+
+    renderWithProviders(<Harness />);
+    const categoryTree = await screen.findByRole('list', {
+      name: 'Product categories',
+    });
+    expect(within(categoryTree).getByText('Vitamins')).toBeDefined();
+
+    // Collapse Antibiotics first so we prove search auto-expands it
+    await user.click(
+      within(categoryTree).getByRole('button', {
+        name: 'Collapse Antibiotics',
+      })
+    );
+    expect(within(categoryTree).queryByText('Penicillins')).toBeNull();
+
+    const categorySearch = screen.getByLabelText('Search categories');
+    await user.type(categorySearch, 'PEN-SUB');
+
+    expect(await within(categoryTree).findByText('Penicillins')).toBeDefined();
+    expect(within(categoryTree).getByText('Antibiotics')).toBeDefined();
+    expect(within(categoryTree).queryByText('Vitamins')).toBeNull();
+
+    // USB barcode scanner burst populates catalog search input
+    const catalogSearch = screen.getByLabelText('Search products');
+    vi.useFakeTimers();
+    try {
+      for (const ch of '6221001000019') {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ch, bubbles: true })
+        );
+        vi.advanceTimersByTime(10);
+      }
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await waitFor(() => {
+      expect(catalogSearch).toHaveProperty('value', '6221001000019');
+    });
+  });
 });

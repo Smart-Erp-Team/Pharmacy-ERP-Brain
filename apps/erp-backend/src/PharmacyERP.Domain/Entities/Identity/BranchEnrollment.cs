@@ -83,6 +83,21 @@ public sealed class BranchEnrollment
     }
 
     /// <summary>
+    /// Immediately invalidates an unused, unexpired enrollment token when a newer token
+    /// is issued for the same branch. Already-redeemed rows (<see cref="UsedAt"/> != null)
+    /// and already-expired rows are never mutated.
+    /// </summary>
+    public void RevokePendingToken(DateTimeOffset now)
+    {
+        if (UsedAt.HasValue || ExpiresAt <= now)
+        {
+            return;
+        }
+
+        ExpiresAt = now;
+    }
+
+    /// <summary>
     /// Revokes an active runtime sync credential when superseded by a newer enrollment redemption.
     /// </summary>
     public void RevokeRuntimeCredential(DateTimeOffset revokedAt)

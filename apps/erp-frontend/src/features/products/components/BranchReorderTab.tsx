@@ -4,17 +4,19 @@ import {
 } from '../../../lib/api/errorFormatting';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Product } from '../../../types/api';
 import { useBranchReorderTab } from '../hooks/useReorderRuleForm';
+import { BranchStockSummaryPill } from './BranchStockSummaryPill';
 import { ReorderRuleForm } from './ReorderRuleForm';
 
 export interface BranchReorderTabProps {
   product: Product;
+  canWriteOverride?: boolean;
 }
 
 function renderRetryAlert(
@@ -25,22 +27,22 @@ function renderRetryAlert(
   onRetry: () => void
 ) {
   return (
-    <Alert
-      variant="danger"
+    <ErrorAlert
       title={title}
-      supportRef={getServerSupportTraceId(error)}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>{formatApiErrorMessage(error, fallback)}</span>
-        <Button variant="secondary" isLoading={busy} onClick={onRetry}>
-          Retry
-        </Button>
-      </div>
-    </Alert>
+      error={{
+        message: formatApiErrorMessage(error, fallback),
+        supportRef: getServerSupportTraceId(error),
+      }}
+      isRetrying={busy}
+      onRetry={onRetry}
+    />
   );
 }
 
-export function BranchReorderTab({ product }: BranchReorderTabProps) {
+export function BranchReorderTab({
+  product,
+  canWriteOverride = true,
+}: BranchReorderTabProps) {
   const {
     canRead,
     canWrite,
@@ -50,7 +52,7 @@ export function BranchReorderTab({ product }: BranchReorderTabProps) {
     branchId,
     setSelectedId,
     ruleQ,
-  } = useBranchReorderTab(product.product_id);
+  } = useBranchReorderTab(product.product_id, canWriteOverride);
 
   return (
     <Card>
@@ -85,12 +87,20 @@ export function BranchReorderTab({ product }: BranchReorderTabProps) {
           />
         ) : (
           <>
-            <div className="max-w-sm">
-              <Select
-                label="Branch"
-                options={options}
-                value={branchId}
-                onChange={(e) => setSelectedId(e.target.value)}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-[240px] flex-1 sm:max-w-sm">
+                <Select
+                  label="Branch"
+                  options={options}
+                  value={branchId}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                />
+              </div>
+              <BranchStockSummaryPill
+                branchId={branchId}
+                productId={product.product_id}
+                baseUomCode={product.base_uom_code}
+                enabled={canRead}
               />
             </div>
             {ruleQ.isError ? (
@@ -111,7 +121,7 @@ export function BranchReorderTab({ product }: BranchReorderTabProps) {
               </div>
             ) : (
               <ReorderRuleForm
-                key={`${product.product_id}-${branchId}-${ruleQ.dataUpdatedAt}`}
+                key={`${product.product_id}-${branchId}`}
                 branchId={branchId}
                 product={product}
                 rule={ruleQ.data ?? null}

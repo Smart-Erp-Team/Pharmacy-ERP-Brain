@@ -572,4 +572,50 @@ describe('CreateSalesReturnForm', () => {
       within(line1Group).queryByText('Only 1 bottle eligible for return.')
     ).toBeNull();
   });
+
+  it('shows live Estimated refund total bar and blocks submit while prior returns load', async () => {
+    const user = userEvent.setup();
+    let releaseReturns: () => void = () => undefined;
+    const returnsDeferred = new Promise<void>((resolve) => {
+      releaseReturns = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/sales-returns', async () => {
+        await returnsDeferred;
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 200,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+
+    const invoice = getPaidDowntownInvoice();
+    renderForm(invoice);
+
+    expect(await screen.findByText('Checking prior returns...')).toBeDefined();
+    expect(
+      screen
+        .getByRole('button', { name: /Post sales return/i })
+        .hasAttribute('disabled')
+    ).toBe(true);
+    expect(screen.getByText('Estimated refund total')).toBeDefined();
+
+    releaseReturns();
+    await waitFor(() => {
+      expect(
+        screen
+          .getByRole('button', { name: /Post sales return/i })
+          .hasAttribute('disabled')
+      ).toBe(false);
+    });
+
+    const line1Group = screen.getByRole('group', { name: 'Return line 1' });
+    await user.click(within(line1Group).getByRole('checkbox'));
+    expect(
+      screen.getByText(/Proportional estimate across 1 selected line/i)
+    ).toBeDefined();
+  });
 });

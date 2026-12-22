@@ -55,6 +55,7 @@ function createNoopActions(): PosStagingQueueActions {
     commitRowQuantityBlur: vi.fn(),
     stepRowQuantity: vi.fn(),
     removeRow: vi.fn(),
+    removeRows: vi.fn(),
     clearQueue: vi.fn(),
   };
 }
@@ -90,6 +91,47 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
+  it('uses page_size 25 with explicit Pagination controls in CatalogProductPicker', async () => {
+    const user = userEvent.setup();
+    const observedParams: Array<{
+      page: string | null;
+      pageSize: string | null;
+    }> = [];
+    const sampleProducts = Array.from({ length: 26 }, (_, idx) => ({
+      ...getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G),
+      product_id: `22222222-9999-4111-8111-${String(idx + 1).padStart(12, '0')}`,
+      name: `Catalog Item ${String(idx + 1).padStart(2, '0')}`,
+      sku: `CAT-${String(idx + 1).padStart(2, '0')}`,
+      is_active: true,
+    }));
+    server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const url = new URL(request.url);
+        const page = Number(url.searchParams.get('page') ?? '1');
+        const pageSize = Number(url.searchParams.get('page_size') ?? '25');
+        observedParams.push({
+          page: url.searchParams.get('page'),
+          pageSize: url.searchParams.get('page_size'),
+        });
+        const start = (page - 1) * pageSize;
+        return HttpResponse.json({
+          items: sampleProducts.slice(start, start + pageSize),
+          page,
+          page_size: pageSize,
+          total_count: sampleProducts.length,
+          next_cursor: page * pageSize < sampleProducts.length ? 'p2' : null,
+        });
+      })
+    );
+    renderWithProviders(<CatalogProductPicker onAddLine={vi.fn()} />);
+    expect(await screen.findByText('Catalog Item 25')).toBeTruthy();
+    expect(screen.getByText('Showing 1–25 of 26')).toBeTruthy();
+    expect(observedParams[0]).toEqual({ page: '1', pageSize: '25' });
+    await user.click(screen.getByRole('button', { name: 'Next page' }));
+    expect(await screen.findByText('Catalog Item 26')).toBeTruthy();
+    expect(screen.getByText('Showing 26–26 of 26')).toBeTruthy();
+  });
+
   it('merges duplicate product_id + product_uom_id rows when clicking Add All to Order and clears the queue', async () => {
     const user = userEvent.setup();
     const augmentin = getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
@@ -156,6 +198,46 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       })
     );
     expect(actions.clearQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('commits only valid rows on Add All and preserves invalid rows', async () => {
+    const user = userEvent.setup();
+    const augmentin = getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G);
+    const panadol = getMockProduct(MOCK_PRODUCT_IDS.PANADOL_EXTRA);
+    const actions = createNoopActions();
+    const onAddLine = vi.fn();
+
+    const items: readonly PosStagedQueueItem[] = [
+      {
+        queueItemId: 'row-valid',
+        product: augmentin,
+        sellableUoms: augmentin.uoms,
+        selectedUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+        quantity: 1,
+        quantityInput: '1.5',
+        scanMetadata: null,
+      },
+      {
+        queueItemId: 'row-invalid',
+        product: panadol,
+        sellableUoms: panadol.uoms,
+        selectedUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+        quantity: 1,
+        quantityInput: '',
+        scanMetadata: null,
+      },
+    ];
+
+    renderWithProviders(
+      <PosStagingQueue items={items} actions={actions} onAddLine={onAddLine} />
+    );
+    await user.click(screen.getByRole('button', { name: /Add All to Order/i }));
+    expect(onAddLine).toHaveBeenCalledTimes(1);
+    expect(onAddLine).toHaveBeenCalledWith(
+      expect.objectContaining({ quantity: 1.5 })
+    );
+    expect(actions.clearQueue).not.toHaveBeenCalled();
+    expect(actions.removeRows).toHaveBeenCalledWith(['row-valid']);
   });
 
   it('supports quantity steppers, unit/total currency preview, per-row + Add, × remove, and Clear in CatalogProductPicker', async () => {
@@ -475,5 +557,106 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
     expect(
       screen.getByLabelText(/^Quantity for Augmentin 1g Film-Coated Tablets$/i)
     ).toBeTruthy();
+  });
+
+  it('shows live branch stock availability badge and proactive shortage warning on staging rows', async () => {
+    const user = userEvent.setup();
+    const resolved = await loginMockSalesUser(CASHIER_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: resolved,
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    server.use(
+      http.get('*/api/v1/inventory/summary', ({ request }) => {
+        const url = new URL(request.url);
+        const productId = url.searchParams.get('product_id') ?? '';
+        const available = productId === MOCK_PRODUCT_IDS.PANADOL_EXTRA ? 0 : 12;
+        return HttpResponse.json({
+          organization_id: '11111111-1111-4111-8111-000000000001',
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+          product_id: productId,
+          base_uom_code: 'TAB',
+          total_on_hand_qty_base: available,
+          total_reserved_qty_base: 0,
+          total_available_qty_base: available,
+          weighted_average_unit_cost_base: 2.5,
+          locations_and_lots: [],
+        });
+      })
+    );
+
+    const inStockItem: PosStagedQueueItem = {
+      queueItemId: 'row-in-stock',
+      product: getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G),
+      sellableUoms: [
+        {
+          product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+          product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+          uom_code: 'BOX',
+          display_name: 'Box',
+          conversion_to_base: 10,
+          sale_unit_price: 100,
+          is_base: false,
+          is_sellable: true,
+          is_purchasable: true,
+          is_active: true,
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      selectedUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+      quantity: 1,
+      quantityInput: '1',
+      scanMetadata: null,
+    };
+
+    const outOfStockItem: PosStagedQueueItem = {
+      ...inStockItem,
+      queueItemId: 'row-oos',
+      product: getMockProduct(MOCK_PRODUCT_IDS.PANADOL_EXTRA),
+      selectedUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+      sellableUoms: [
+        {
+          ...inStockItem.sellableUoms[0],
+          product_uom_id: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+          product_id: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+          conversion_to_base: 2,
+        },
+      ],
+    };
+
+    const actions = createNoopActions();
+    const { rerender } = renderWithProviders(
+      <PosStagingQueue
+        items={[inStockItem, outOfStockItem]}
+        branchId={MOCK_BRANCH_IDS.DOWNTOWN}
+        actions={actions}
+        onAddLine={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Available: 12 TAB')).toBeTruthy();
+    expect(await screen.findByText('Out of stock')).toBeTruthy();
+    expect(
+      await screen.findByText(/No sellable stock available in this branch/i)
+    ).toBeTruthy();
+
+    rerender(
+      <PosStagingQueue
+        items={[{ ...inStockItem, quantity: 2, quantityInput: '2' }]}
+        branchId={MOCK_BRANCH_IDS.DOWNTOWN}
+        actions={actions}
+        onAddLine={vi.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        /Requested 20 TAB exceeds available branch stock \(12 TAB\)\./i
+      )
+    ).toBeTruthy();
+    expect(user).toBeDefined();
   });
 });

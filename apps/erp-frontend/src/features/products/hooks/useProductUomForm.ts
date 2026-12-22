@@ -15,6 +15,7 @@ import {
   useCreateProductUomMutation,
   usePatchProductUomMutation,
 } from './useCatalogMutations';
+import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
 import {
   applyCreateUomFormApiError,
   applyEditUomFormApiError,
@@ -47,7 +48,11 @@ const KEYS = [
 ] as const;
 
 const uomResolver =
-  (isEdit: boolean, isBaseUom = false): Resolver<UomFormValues> =>
+  (
+    isEdit: boolean,
+    isBaseUom = false,
+    existingUoms: readonly ProductUom[] = []
+  ): Resolver<UomFormValues> =>
   async (values) => {
     const normalizedValues =
       isEdit && isBaseUom
@@ -56,13 +61,31 @@ const uomResolver =
     const res = (isEdit ? editUomFormSchema : createUomFormSchema).safeParse(
       normalizedValues
     );
-    if (res.success) {
-      return { values: { ...normalizedValues, ...res.data }, errors: {} };
-    }
     const errors: FieldErrors<UomFormValues> = {};
-    for (const issue of res.error.issues) {
-      const key = KEYS.find((k) => k === issue.path[0]);
-      if (key) errors[key] ??= { type: 'validation', message: issue.message };
+    if (!res.success) {
+      for (const issue of res.error.issues) {
+        const key = KEYS.find((k) => k === issue.path[0]);
+        if (key) errors[key] ??= { type: 'validation', message: issue.message };
+      }
+    }
+    if (!isEdit && !errors.uom_code) {
+      const normalizedCode = values.uom_code.trim().toLowerCase();
+      if (normalizedCode) {
+        const existing = existingUoms.find(
+          (item) => item.uom_code.trim().toLowerCase() === normalizedCode
+        );
+        if (existing) {
+          errors.uom_code = {
+            type: 'validation',
+            message: existing.is_active
+              ? `UOM code "${existing.uom_code}" already exists for this product.`
+              : `UOM code "${existing.uom_code}" already exists as inactive. Edit and reactivate it instead.`,
+          };
+        }
+      }
+    }
+    if (res.success && Object.keys(errors).length === 0) {
+      return { values: { ...normalizedValues, ...res.data }, errors: {} };
     }
     return { values: {}, errors };
   };
@@ -73,16 +96,25 @@ const getDefaults = (uom: ProductUom | null): UomFormValues =>
         ...DEFAULT_CREATE_UOM_FORM_VALUES,
         ...uomDtoToEditFormValues(uom),
         uom_code: uom.uom_code,
-        conversion_to_base: uom.is_base ? '1' : String(uom.conversion_to_base),
+        conversion_to_base: uom.is_base
+          ? '1'
+          : formatConversionFactor(uom.conversion_to_base),
         is_base: uom.is_base,
       }
     : { ...DEFAULT_CREATE_UOM_FORM_VALUES, is_active: true };
 
+export interface UseProductUomFormOptions {
+  existingUoms?: readonly ProductUom[];
+  canWrite?: boolean;
+}
+
 export function useProductUomForm(
   productId: string,
   uom: ProductUom | null,
-  onClose: () => void
+  onClose: () => void,
+  options: UseProductUomFormOptions = {}
 ) {
+  const { existingUoms = [], canWrite = true } = options;
   const isEdit = uom !== null;
   const formId = useId();
   const createMut = useCreateProductUomMutation();
@@ -98,7 +130,7 @@ export function useProductUomForm(
     setValue,
     formState: { errors, isDirty },
   } = useForm<UomFormValues>({
-    resolver: uomResolver(isEdit, uom?.is_base ?? false),
+    resolver: uomResolver(isEdit, uom?.is_base ?? false, existingUoms),
     mode: 'onTouched',
     defaultValues: getDefaults(uom),
   });
@@ -124,7 +156,7 @@ export function useProductUomForm(
   };
 
   const onSubmit = handleSubmit(async (values) => {
-    if (isPending || (isEdit && !isDirty)) return;
+    if (!canWrite || isPending || (isEdit && !isDirty)) return;
     setSubmitError(null);
     try {
       await (uom

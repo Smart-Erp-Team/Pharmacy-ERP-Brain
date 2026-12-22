@@ -1,4 +1,4 @@
-import { SalesPrintButton } from '../SalesPrintButton';
+import { useMemo } from 'react';
 import {
   useHistoryBranchLabels,
   useSalesBranches,
@@ -21,6 +21,7 @@ import {
 
 export interface SalesReturnHeaderCardProps {
   detail: NormalizedSalesReturnDetail;
+  currencyCode?: string;
   buildInvoiceDetailPath: (id: string) => string;
   showSettleRefund?: boolean;
   isBranchLocal?: boolean;
@@ -29,22 +30,27 @@ export interface SalesReturnHeaderCardProps {
 
 export function SalesReturnHeaderCard({
   detail,
+  currencyCode,
   buildInvoiceDetailPath,
   showSettleRefund = false,
   isBranchLocal = false,
   onSettleRefund,
 }: SalesReturnHeaderCardProps) {
   const { branches, directoryReady } = useSalesBranches();
-  const labels = useHistoryBranchLabels(
-    buildBranchLabelsMap(branches),
-    directoryReady,
-    [detail]
+  const activeLabels = useMemo(
+    () => buildBranchLabelsMap(branches),
+    [branches]
   );
+  const labels = useHistoryBranchLabels(activeLabels, directoryReady, [detail]);
   const invoiceLabel = formatReturnInvoiceLabel(detail);
+  const receiverDisplay =
+    detail.received_by_employee_name?.trim() ||
+    `Employee ${detail.received_by_employee_id.slice(0, 8)}`;
   const approverDisplay =
-    detail.approved_by_employee_name ??
-    detail.approved_by_employee_id ??
-    'Not specified';
+    detail.approved_by_employee_name?.trim() ||
+    (detail.approved_by_employee_id
+      ? `Employee ${detail.approved_by_employee_id.slice(0, 8)}`
+      : 'Not specified');
 
   return (
     <Card>
@@ -59,7 +65,6 @@ export function SalesReturnHeaderCard({
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
               {detail.refund_status}
             </Badge>
-            <SalesPrintButton documentName="Return" />
             {showSettleRefund ? (
               <span
                 className="inline-flex"
@@ -80,12 +85,10 @@ export function SalesReturnHeaderCard({
           </div>
         }
       />
-      <dl className="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Original Invoice
-          </dt>
-          <dd className="text-body font-semibold">
+      <dl className="flex flex-col gap-3 p-4 text-sm">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Original Invoice</dt>
+          <dd className="font-semibold">
             <Link
               title={detail.invoice_id}
               to={buildInvoiceDetailPath(detail.invoice_id)}
@@ -95,49 +98,35 @@ export function SalesReturnHeaderCard({
             </Link>
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Reason Code
-          </dt>
-          <dd className="text-body text-text font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Reason Code</dt>
+          <dd className="text-text text-right font-semibold">
             {detail.reason_code}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Received At
-          </dt>
-          <dd className="text-body text-text">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Received At</dt>
+          <dd className="text-text text-right tabular-nums">
             {formatDateTime(detail.received_at)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Total Refund Amount
-          </dt>
-          <dd className="text-body text-text font-semibold tabular-nums">
-            {formatCurrencyAmount(detail.refund_amount)}
+        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+          <dt className="text-text font-semibold">Total Refund Amount</dt>
+          <dd className="text-title text-text font-bold tabular-nums">
+            {formatCurrencyAmount(detail.refund_amount, currencyCode ?? 'EGP')}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Received By
-          </dt>
-          <dd className="text-body text-text">
-            {detail.received_by_employee_name ?? detail.received_by_employee_id}
-          </dd>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Received By</dt>
+          <dd className="text-text text-right">{receiverDisplay}</dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Approved By
-          </dt>
-          <dd className="text-body text-text">{approverDisplay}</dd>
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Approved By</dt>
+          <dd className="text-text text-right">{approverDisplay}</dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Branch
-          </dt>
-          <dd className="text-body-sm text-text-secondary font-mono">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Branch</dt>
+          <dd className="text-body-sm text-text-secondary text-right font-sans">
             {formatReturnBranch(labels.get(detail.branch_id), detail.branch_id)}
           </dd>
         </div>

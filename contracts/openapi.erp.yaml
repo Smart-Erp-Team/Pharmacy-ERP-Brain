@@ -3,11 +3,11 @@
 # =============================================================================
 # Stage 1 (x-stage: 1): 48 live endpoints & 76 component schemas generated
 #   verbatim from apps/erp-backend/contracts/openapi.v1.json (0 regressions).
-# Stage 2 (x-stage: 2): 24 active Stage 2 core endpoints (17 erp-pos/identity, 4 sync, 3 canonical)
+# Stage 2 (x-stage: 2): 28 active Stage 2 core endpoints (17 erp-pos/identity, 8 sync, 3 canonical)
 #   + 4 BranchLocal self-enrollment & node control endpoints (x-surface: local-node).
 # Stage 3 (x-stage: 3): 31 active Stage 3 Purchasing & Canonical Purchasing endpoints
 #   (28 purchasing + 3 canonical) and 57 Stage 3 schemas (225 total schemas).
-# Total: 107 live endpoints.
+# Total: 111 live endpoints.
 #
 # Authoritative rules:
 #   - Strict snake_case JSON properties and query parameters everywhere.
@@ -479,8 +479,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -670,8 +669,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -1092,8 +1090,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -1227,8 +1224,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -1600,8 +1596,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -1789,8 +1784,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -2262,8 +2256,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -2468,8 +2461,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -2583,8 +2575,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -2699,8 +2690,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -2904,8 +2894,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -3096,8 +3085,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -3297,8 +3285,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -3564,8 +3551,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -3762,8 +3748,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -3895,8 +3880,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -4094,8 +4078,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -4294,8 +4277,7 @@ paths:
       parameters:
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -4483,8 +4465,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -4604,8 +4585,7 @@ paths:
           format: uuid
       - name: Idempotency-Key
         in: header
-        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key
-          HTTP header or the optional idempotency_key JSON body field.
+        description: Unique idempotency key (max 100 characters) for safe retries. Required via either the Idempotency-Key HTTP header or the optional idempotency_key JSON body field.
         schema:
           maxLength: 100
           type: string
@@ -4804,8 +4784,7 @@ paths:
       tags:
       - Auth
       summary: Get public RSA signing keys (JWKS)
-      description: Returns the active public RSA signing key set in RFC 7517 JWKS format (application/jwk-set+json) for verifying
-        RS256 access tokens.
+      description: Returns the active public RSA signing key set in RFC 7517 JWKS format (application/jwk-set+json) for verifying RS256 access tokens.
       responses:
         '200':
           description: OK
@@ -10537,6 +10516,431 @@ paths:
       x-roles:
       - Admin
       - Pharmacist
+  /api/v1/sync/conflicts:
+    get:
+      tags:
+      - Sync
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/SyncConflictStatusFilter'
+          default: CONFLICT
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncConflictItemDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictItemDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictItemDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      summary: List conflicting, discarded, or failed sync operations
+      description: Cloud-only paged listing of SYNC_INBOX conflict/discarded/failed operations with head-of-line flags, safe document summaries, reconciliation state, and latest audit error metadata. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/sync/operations/{operationId}/discard:
+    post:
+      tags:
+      - Sync
+      parameters:
+      - name: operationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/DiscardSyncOperationRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/DiscardSyncOperationRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/DiscardSyncOperationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncDiscardOperationResponse'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncDiscardOperationResponse'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncDiscardOperationResponse'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      summary: Discard/quarantine a head-of-line conflicted sync operation
+      description: Cloud-only safe quarantine transitioning a CONFLICT head-of-line SYNC_INBOX record to DISCARDED without deletion or altering immutable result_code=CONFLICT, advancing the branch cursor atomically, and creating a SYNC_CONFLICT_RECONCILIATION audit record. Policy SyncAdminOnly.
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/sync/reconciliations:
+    get:
+      tags:
+      - Sync
+      parameters:
+      - name: branch_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: status
+        in: query
+        schema:
+          allOf:
+          - $ref: '#/components/schemas/SyncReconciliationStatus'
+      - name: page
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 1
+      - name: page_size
+        in: query
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDtoPagedResult'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDtoPagedResult'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDtoPagedResult'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      summary: List sync conflict reconciliation records
+      description: Cloud-only paged listing of post-discard reconciliation records awaiting or completed with admin sign-off. Policy SyncAdminOnly (Admin role + sync:retry scope + branch access).
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles:
+      - Admin
+  /api/v1/sync/reconciliations/{reconciliationId}/resolve:
+    post:
+      tags:
+      - Sync
+      parameters:
+      - name: reconciliationId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ResolveSyncReconciliationRequest'
+          text/json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ResolveSyncReconciliationRequest'
+          application/*+json:
+            schema:
+              allOf:
+              - $ref: '#/components/schemas/ResolveSyncReconciliationRequest'
+      responses:
+        '200':
+          description: OK
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/SyncConflictReconciliationDto'
+        '400':
+          description: Bad Request
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '401':
+          description: Unauthorized
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '403':
+          description: Forbidden
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '404':
+          description: Not Found
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '409':
+          description: Conflict
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+        '422':
+          description: Unprocessable Content
+          content:
+            text/plain:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+            text/json:
+              schema:
+                $ref: '#/components/schemas/ApiErrorEnvelopeDto'
+      summary: Resolve a pending sync conflict reconciliation record
+      description: Cloud-only sign-off transitioning a PENDING_REVIEW reconciliation item to RESOLVED_ADJUSTED or RESOLVED_NO_ACTION with operator attribution and audit trail. Policy SyncAdminOnly.
+      x-stage: 2
+      x-surface: sync
+      x-runtime: Cloud
+      x-roles:
+      - Admin
 components:
   schemas:
     AddressDto:
@@ -11444,6 +11848,9 @@ components:
           type: integer
           format: int32
         pending_sync_outbox_count:
+          type: integer
+          format: int32
+        pending_sync_reconciliations_count:
           type: integer
           format: int32
       additionalProperties: false
@@ -12548,6 +12955,7 @@ components:
       - ALREADY_APPLIED
       - CONFLICT
       - FAILED
+      - DISCARDED
       type: string
     SalesOrderLineRequest:
       required:
@@ -13664,7 +14072,7 @@ components:
         payload_hash:
           minLength: 64
           maxLength: 64
-          pattern: '^[0-9a-f]{64}$'
+          pattern: ^[0-9a-f]{64}$
           type: string
         payload:
           type: object
@@ -17001,6 +17409,245 @@ components:
           type: string
           nullable: true
       additionalProperties: false
+    SyncProcessingStatus:
+      enum:
+      - RECEIVED
+      - APPLIED
+      - CONFLICT
+      - FAILED
+      - DISCARDED
+      type: string
+    SyncReconciliationStatus:
+      enum:
+      - PENDING_REVIEW
+      - RESOLVED_ADJUSTED
+      - RESOLVED_NO_ACTION
+      type: string
+    SyncConflictStatusFilter:
+      enum:
+      - CONFLICT
+      - DISCARDED
+      - FAILED
+      - ALL
+      type: string
+    SyncOperationReconciliationState:
+      enum:
+      - NONE
+      - PENDING_REVIEW
+      - RESOLVED_ADJUSTED
+      - RESOLVED_NO_ACTION
+      type: string
+    SyncDocumentSummaryDto:
+      type: object
+      properties:
+        document_no:
+          type: string
+          nullable: true
+        line_count:
+          type: integer
+          format: int32
+        total_amount:
+          type: number
+          format: double
+          nullable: true
+        total_quantity_base:
+          type: number
+          format: double
+          nullable: true
+        is_payload_corrupt:
+          type: boolean
+      additionalProperties: false
+    SyncConflictItemDto:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+        branch_name:
+          type: string
+        branch_sequence:
+          type: integer
+          format: int64
+        operation_type:
+          allOf:
+          - $ref: '#/components/schemas/SyncOperationType'
+          nullable: true
+        processing_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncProcessingStatus'
+        result_code:
+          allOf:
+          - $ref: '#/components/schemas/SyncResultCode'
+          nullable: true
+        received_at:
+          type: string
+          format: date-time
+        is_head_of_line:
+          type: boolean
+        document_summary:
+          allOf:
+          - $ref: '#/components/schemas/SyncDocumentSummaryDto'
+        reconciliation_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncOperationReconciliationState'
+        last_error_code:
+          type: string
+          nullable: true
+        last_error_message:
+          type: string
+          nullable: true
+      additionalProperties: false
+    SyncConflictItemDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncConflictItemDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    DiscardSyncOperationRequest:
+      type: object
+      properties:
+        reason_code:
+          type: string
+        reason:
+          type: string
+        requires_reconciliation:
+          type: boolean
+      additionalProperties: false
+    SyncDiscardOperationResponse:
+      type: object
+      properties:
+        operation_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_sequence:
+          type: integer
+          format: int64
+        processing_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncProcessingStatus'
+        result_code:
+          allOf:
+          - $ref: '#/components/schemas/SyncResultCode'
+          nullable: true
+        new_last_applied_sequence:
+          type: integer
+          format: int64
+        reconciliation_id:
+          type: string
+          format: uuid
+        reconciliation_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncReconciliationStatus'
+      additionalProperties: false
+    SyncConflictReconciliationDto:
+      type: object
+      properties:
+        reconciliation_id:
+          type: string
+          format: uuid
+        organization_id:
+          type: string
+          format: uuid
+        branch_id:
+          type: string
+          format: uuid
+        branch_code:
+          type: string
+        branch_name:
+          type: string
+        operation_id:
+          type: string
+          format: uuid
+        branch_sequence:
+          type: integer
+          format: int64
+        operation_type:
+          type: string
+          nullable: true
+        discarded_by_user_id:
+          type: string
+          format: uuid
+        discarded_at:
+          type: string
+          format: date-time
+        discard_reason_code:
+          type: string
+        discard_reason_note:
+          type: string
+        reconciliation_status:
+          allOf:
+          - $ref: '#/components/schemas/SyncReconciliationStatus'
+        resolution_note:
+          type: string
+          nullable: true
+        resolved_by_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        resolved_at:
+          type: string
+          format: date-time
+          nullable: true
+        extracted_summary_json:
+          type: string
+      additionalProperties: false
+    SyncConflictReconciliationDtoPagedResult:
+      type: object
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SyncConflictReconciliationDto'
+        page:
+          type: integer
+          format: int32
+        page_size:
+          type: integer
+          format: int32
+        total_count:
+          type: integer
+          format: int32
+        next_cursor:
+          type: string
+          nullable: true
+      additionalProperties: false
+    ResolveSyncReconciliationRequest:
+      type: object
+      properties:
+        status:
+          allOf:
+          - $ref: '#/components/schemas/SyncReconciliationStatus'
+        note:
+          type: string
+      additionalProperties: false
+    SyncResultCode:
+      enum:
+      - APPLIED
+      - CONFLICT
+      - FAILED
+      type: string
   securitySchemes:
     Bearer:
       type: http

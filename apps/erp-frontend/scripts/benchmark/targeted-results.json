@@ -1,0 +1,59 @@
+{
+  "usersMountEmployeesCalls": [
+    {
+      "method": "GET",
+      "path": "/employees",
+      "search": "?page=1&page_size=200&include_inactive=true",
+      "runtimeMode": "Cloud",
+      "ts": 1797954397380
+    }
+  ],
+  "employeesColdCacheOrgAdmin": {
+    "rowVisible": true,
+    "toggleVisible": true,
+    "toggleDisabled": true
+  },
+  "doubleClickSaveDraftDetail": {
+    "idleWidthPx": 95.1,
+    "idempotencyRecords": [],
+    "postCount": 1
+  },
+  "productsSearch20Keys": {
+    "inputFound": true,
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/products",
+        "search": "?page=1&page_size=25&include_inactive=false&search=Augmentin1234567890x",
+        "runtimeMode": "Cloud",
+        "ts": 1797954437879
+      }
+    ]
+  },
+  "memorySoakPlateau20To100": {
+    "baseline": {
+      "jsHeapUsedMB": 7.05,
+      "nodes": 609,
+      "jsEventListeners": 197,
+      "documents": 4
+    },
+    "afterSoak": {
+      "jsHeapUsedMB": 8.05,
+      "nodes": 588,
+      "jsEventListeners": 197,
+      "documents": 3
+    },
+    "heapDeltaPct": 14.2,
+    "nodeDelta": -21,
+    "listenerDelta": 0
+  },
+  "switchNodeAppShellPersisted": {
+    "switchButtonFound": true,
+    "sameShell": true
+  },
+  "posBarcodeBurst10": {
+    "barcodeResolveCalls": 0,
+    "totalRequests": 10,
+    "peakInFlight": 1
+  }
+}

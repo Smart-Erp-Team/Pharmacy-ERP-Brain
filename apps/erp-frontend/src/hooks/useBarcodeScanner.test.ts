@@ -306,4 +306,39 @@ describe('useBarcodeScanner', () => {
     expect(firstHandler).not.toHaveBeenCalled();
     expect(secondHandler).toHaveBeenCalledWith('6221001000019');
   });
+
+  it('ignores scans outside an open modal dialog and ignores repeat/IME keys', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan }));
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    document.body.appendChild(dialog);
+
+    try {
+      act(() => {
+        emitBurst(window, '6221001000019', 10);
+      });
+      expect(onScan).not.toHaveBeenCalled();
+    } finally {
+      dialog.remove();
+    }
+
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Process', bubbles: true })
+      );
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: '6',
+          repeat: true,
+          bubbles: true,
+        })
+      );
+      emitBurst(window, '6221001000019', 10);
+    });
+    expect(onScan).toHaveBeenCalledTimes(1);
+    expect(onScan).toHaveBeenCalledWith('6221001000019');
+  });
 });

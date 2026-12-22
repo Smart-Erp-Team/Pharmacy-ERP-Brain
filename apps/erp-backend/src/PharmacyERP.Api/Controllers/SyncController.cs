@@ -13,17 +13,20 @@ public sealed class SyncController : ControllerBase
 {
     private readonly ISyncPushService _syncPushService;
     private readonly ISyncRetryService _syncRetryService;
+    private readonly ISyncConflictAdminService _syncConflictAdminService;
     private readonly ISyncPullService _syncPullService;
     private readonly ICurrentUser _currentUser;
 
     public SyncController(
         ISyncPushService syncPushService,
         ISyncRetryService syncRetryService,
+        ISyncConflictAdminService syncConflictAdminService,
         ISyncPullService syncPullService,
         ICurrentUser currentUser)
     {
         _syncPushService = syncPushService;
         _syncRetryService = syncRetryService;
+        _syncConflictAdminService = syncConflictAdminService;
         _syncPullService = syncPullService;
         _currentUser = currentUser;
     }
@@ -129,6 +132,113 @@ public sealed class SyncController : ControllerBase
         CancellationToken ct = default)
     {
         var result = await _syncPullService.GetChangesAsync(enrollmentToken, branchId, cursor, limit, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Lists conflicting, discarded, or failed <c>SYNC_INBOX</c> operations for Cloud operator triage.
+    /// Requires an authenticated <c>Admin</c> principal with the <c>sync:retry</c> scope.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.SyncAdminOnly)]
+    [HttpGet("conflicts")]
+    [ProducesResponseType(typeof(PagedResult<SyncConflictItemDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> GetConflicts(
+        [FromQuery(Name = "branch_id")] Guid? branchId = null,
+        [FromQuery(Name = "status")] SyncConflictStatusFilter status = SyncConflictStatusFilter.CONFLICT,
+        [FromQuery(Name = "page")] int page = 1,
+        [FromQuery(Name = "page_size")] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var result = await _syncConflictAdminService.GetConflictsAsync(branchId, status, page, pageSize, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Quarantines/discards a head-of-line <c>CONFLICT</c> sync operation to unblock the branch queue
+    /// while preserving <c>SYNC_INBOX</c> immutability (<c>result_code = CONFLICT</c>) and recording
+    /// a <c>SYNC_CONFLICT_RECONCILIATION</c> audit record.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.SyncAdminOnly)]
+    [HttpPost("operations/{operationId:guid}/discard")]
+    [ProducesResponseType(typeof(SyncDiscardOperationResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> DiscardOperation(
+        [FromRoute] Guid operationId,
+        [FromBody] DiscardSyncOperationRequest request,
+        CancellationToken ct = default)
+    {
+        if (request is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.MALFORMED_REQUEST,
+                ErrorMessages.MalformedRequest,
+                _currentUser.TraceId);
+        }
+
+        var result = await _syncConflictAdminService.DiscardOperationAsync(operationId, request, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Lists post-discard sync conflict reconciliation records awaiting or completed with admin sign-off.
+    /// Requires an authenticated <c>Admin</c> principal with the <c>sync:retry</c> scope.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.SyncAdminOnly)]
+    [HttpGet("reconciliations")]
+    [ProducesResponseType(typeof(PagedResult<SyncConflictReconciliationDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> GetReconciliations(
+        [FromQuery(Name = "branch_id")] Guid? branchId = null,
+        [FromQuery(Name = "status")] SyncReconciliationStatus? status = null,
+        [FromQuery(Name = "page")] int page = 1,
+        [FromQuery(Name = "page_size")] int pageSize = 20,
+        CancellationToken ct = default)
+    {
+        var result = await _syncConflictAdminService.GetReconciliationsAsync(branchId, status, page, pageSize, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
+    /// Marks a <c>PENDING_REVIEW</c> reconciliation item as <c>RESOLVED_ADJUSTED</c> or
+    /// <c>RESOLVED_NO_ACTION</c> with operator attribution and audit logging.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.SyncAdminOnly)]
+    [HttpPost("reconciliations/{reconciliationId:guid}/resolve")]
+    [ProducesResponseType(typeof(SyncConflictReconciliationDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> ResolveReconciliation(
+        [FromRoute] Guid reconciliationId,
+        [FromBody] ResolveSyncReconciliationRequest request,
+        CancellationToken ct = default)
+    {
+        if (request is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.MALFORMED_REQUEST,
+                ErrorMessages.MalformedRequest,
+                _currentUser.TraceId);
+        }
+
+        var result = await _syncConflictAdminService.ResolveReconciliationAsync(reconciliationId, request, ct);
         return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
     }
 }

@@ -3,6 +3,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { InventoryTxn } from '../../../types/api';
 import type { UseInventoryBranchStateResult } from '../hooks/useInventoryBranchState';
+import { BatchAuditTab } from './BatchAuditTab';
 import { LedgerHistoryTab } from './LedgerHistoryTab';
 import { StockAdjustmentsTab } from './StockAdjustmentsTab';
 import { StockBalancesTab } from './StockBalancesTab';
@@ -32,9 +33,20 @@ export function InventoryBranchWorkspace({
     onTabChange('Stock Adjustments & Opening Balance');
   };
 
+  const handleTabChange = (nextTab: string) => {
+    if (
+      nextTab !== 'Stock Adjustments & Opening Balance' &&
+      pendingReversalTxn
+    ) {
+      setPendingReversalTxn(null);
+    }
+    onTabChange(nextTab);
+  };
+
   const visibleTabs: string[] = [
     'Stock Overview',
     'Stock Balances & Batches',
+    'Batch Audit',
     'Storage Locations',
     ...(branchState.canWriteAdjustments
       ? ['Stock Adjustments & Opening Balance']
@@ -51,15 +63,18 @@ export function InventoryBranchWorkspace({
     if (activeTab !== currentTab) onTabChange(currentTab);
   }, [activeTab, currentTab, onTabChange]);
 
+  const showBranchGate =
+    branchState.isBranchesLoading || !branchState.branchId.trim();
+
   return (
     <>
       <Tabs
         labels={visibleTabs}
         activeLabel={currentTab}
-        onChange={onTabChange}
+        onChange={handleTabChange}
       />
 
-      {currentTab === 'Stock Overview' && !branchState.branchId ? (
+      {currentTab === 'Stock Overview' && showBranchGate ? (
         <EmptyState
           title="Choose a branch"
           description="Select an accessible branch to view its stock."
@@ -68,12 +83,20 @@ export function InventoryBranchWorkspace({
         <StockOverviewTab
           branchId={branchState.branchId}
           branchName={branchState.branchName}
-          onViewBalances={() => onTabChange('Stock Balances & Batches')}
+          onViewBalances={() => handleTabChange('Stock Balances & Batches')}
         />
       ) : currentTab === 'Stock Balances & Batches' ? (
-        <StockBalancesTab branchId={branchState.branchId} />
+        <StockBalancesTab
+          branchId={branchState.branchId}
+          isBranchesLoading={branchState.isBranchesLoading}
+        />
+      ) : currentTab === 'Batch Audit' ? (
+        <BatchAuditTab />
       ) : currentTab === 'Storage Locations' ? (
-        <StorageLocationsTab branchId={branchState.branchId} />
+        <StorageLocationsTab
+          branchId={branchState.branchId}
+          isBranchesLoading={branchState.isBranchesLoading}
+        />
       ) : currentTab === 'Stock Adjustments & Opening Balance' &&
         branchState.canWriteAdjustments ? (
         <StockAdjustmentsTab

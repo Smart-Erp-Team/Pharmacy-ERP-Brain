@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { MouseEventHandler, ReactNode } from 'react';
 import { ArrowUpDown } from 'lucide-react';
 
 export type SortDirection = 'ascending' | 'descending' | 'none';
@@ -44,9 +44,14 @@ export function TableBody({ children, className = '' }: TableSectionProps) {
   );
 }
 
-export function TableRow({ children, className = '' }: TableSectionProps) {
+export interface TableRowProps extends TableSectionProps {
+  onClick?: MouseEventHandler<HTMLTableRowElement>;
+}
+
+export function TableRow({ children, className = '', onClick }: TableRowProps) {
   return (
     <tr
+      onClick={onClick}
       className={`border-border border-b transition-colors last:border-0 ${className}`.trim()}
     >
       {children}
@@ -85,7 +90,7 @@ export function TableHead({
         <button
           type="button"
           onClick={onSort}
-          className="hover:text-text inline-flex cursor-pointer items-center gap-1"
+          className="hover:text-text focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           {children}
           <ArrowUpDown className="h-3 w-3" aria-hidden="true" />

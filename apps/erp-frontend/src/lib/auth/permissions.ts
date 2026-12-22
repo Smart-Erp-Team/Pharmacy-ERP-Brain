@@ -234,6 +234,35 @@ export function canRetrySync(
 }
 
 /**
+ * Catalog write gate: strictly `Cloud` + `Admin`/`Pharmacist` + `inventory:write`.
+ */
+export function canWriteCatalog(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['Cloud']) &&
+    hasAnyRole([currentUser.role], ['Admin', 'Pharmacist']) &&
+    hasPermission(currentUser.scopes, 'inventory:write')
+  );
+}
+
+/**
+ * BranchLocal manual sync gate: strictly `BranchLocal` + `Admin`/`Pharmacist`.
+ */
+export function canSyncLocalNode(
+  runtime: ErpRuntimeMode | null | undefined,
+  currentUser: CurrentUser | null | undefined
+): boolean {
+  if (!currentUser) return false;
+  return (
+    isAllowedRuntime(runtime, ['BranchLocal']) &&
+    hasAnyRole([currentUser.role], ['Admin', 'Pharmacist'])
+  );
+}
+
+/**
  * Human readable branch scope. Never invents a value: an unknown scope is
  * reported as "Unavailable" (DESIGN.md §8).
  */

@@ -1,5 +1,4 @@
 import { Cloud, Server } from 'lucide-react';
-import { Button } from '../../../components/ui/Button';
 import type { ApiNodeTarget } from '../../../types/ui';
 
 export interface ActivateLocalNodeSwitcherProps {
@@ -15,31 +14,37 @@ export function ActivateLocalNodeSwitcher({
 }: ActivateLocalNodeSwitcherProps) {
   const isCloud = activeNode === 'cloud';
   const isBranchLocal = activeNode === 'branchLocal';
+  const baseClasses =
+    'focus-visible:ring-primary/40 inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-2 rounded-md px-3 text-body-sm font-semibold transition-all focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60';
+  const activeClasses = 'bg-surface text-text shadow-sm ring-1 ring-border';
+  const inactiveClasses = 'text-text-secondary hover:text-text';
 
   return (
     <div
       role="group"
       aria-label="Target API node"
-      className="border-border bg-surface mt-4 grid grid-cols-2 gap-1 rounded-md border p-1 shadow-sm"
+      className="border-border bg-background mt-4 grid grid-cols-2 gap-1 rounded-lg border p-1"
     >
-      <Button
-        variant={isCloud ? 'primary' : 'ghost'}
+      <button
+        type="button"
         disabled={disabled}
         aria-pressed={isCloud}
-        leadingIcon={<Cloud className="h-4 w-4" />}
         onClick={() => onSelect('cloud')}
+        className={`${baseClasses} ${isCloud ? activeClasses : inactiveClasses}`}
       >
+        <Cloud className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         Cloud Hub
-      </Button>
-      <Button
-        variant={isBranchLocal ? 'primary' : 'ghost'}
+      </button>
+      <button
+        type="button"
         disabled={disabled}
         aria-pressed={isBranchLocal}
-        leadingIcon={<Server className="h-4 w-4" />}
         onClick={() => onSelect('branchLocal')}
+        className={`${baseClasses} ${isBranchLocal ? activeClasses : inactiveClasses}`}
       >
+        <Server className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         BranchLocal
-      </Button>
+      </button>
     </div>
   );
 }

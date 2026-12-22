@@ -13,6 +13,9 @@ public static class SyncValidators
     public const int ExpectedPayloadHashLength = 64;
     public const int MinRetryReasonLength = 3;
     public const int MaxRetryReasonLength = 500;
+    public const int MaxDiscardReasonCodeLength = 100;
+    public const int MinConflictPageSize = 1;
+    public const int MaxConflictPageSize = 200;
     public const int MinPullLimit = 1;
     public const int MaxPullLimit = 200;
     public const int DefaultPullLimit = 100;
@@ -162,6 +165,108 @@ public static class SyncValidators
             errors.Add(new ApiErrorDetailDto(
                 "reason",
                 $"Reason must be between {MinRetryReasonLength} and {MaxRetryReasonLength} characters."));
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates an operator request to discard/quarantine a conflicting sync operation.
+    /// </summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateDiscardRequest(DiscardSyncOperationRequest? request)
+    {
+        var errors = new List<ApiErrorDetailDto>();
+
+        if (request is null)
+        {
+            errors.Add(new ApiErrorDetailDto("request", "Discard sync operation request is required."));
+            return errors;
+        }
+
+        var trimmedCode = request.ReasonCode?.Trim() ?? string.Empty;
+        if (trimmedCode.Length == 0)
+        {
+            errors.Add(new ApiErrorDetailDto("reason_code", "ReasonCode is required."));
+        }
+        else if (trimmedCode.Length > MaxDiscardReasonCodeLength)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "reason_code",
+                $"ReasonCode cannot exceed {MaxDiscardReasonCodeLength} characters."));
+        }
+
+        var trimmedReason = request.Reason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length == 0)
+        {
+            errors.Add(new ApiErrorDetailDto("reason", "Reason is required."));
+        }
+        else if (trimmedReason.Length < MinRetryReasonLength || trimmedReason.Length > MaxRetryReasonLength)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "reason",
+                $"Reason must be between {MinRetryReasonLength} and {MaxRetryReasonLength} characters."));
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates an operator request to resolve a <c>PENDING_REVIEW</c> reconciliation record.
+    /// </summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateResolveReconciliationRequest(ResolveSyncReconciliationRequest? request)
+    {
+        var errors = new List<ApiErrorDetailDto>();
+
+        if (request is null)
+        {
+            errors.Add(new ApiErrorDetailDto("request", "Resolve reconciliation request is required."));
+            return errors;
+        }
+
+        if (request.Status is not (SyncReconciliationStatus.RESOLVED_ADJUSTED or SyncReconciliationStatus.RESOLVED_NO_ACTION))
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "status",
+                "Status must be RESOLVED_ADJUSTED or RESOLVED_NO_ACTION."));
+        }
+
+        var trimmedNote = request.Note?.Trim() ?? string.Empty;
+        if (trimmedNote.Length == 0)
+        {
+            errors.Add(new ApiErrorDetailDto("note", "Note is required."));
+        }
+        else if (trimmedNote.Length < MinRetryReasonLength || trimmedNote.Length > MaxRetryReasonLength)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "note",
+                $"Note must be between {MinRetryReasonLength} and {MaxRetryReasonLength} characters."));
+        }
+
+        return errors;
+    }
+
+    /// <summary>
+    /// Validates pagination and optional branch filter parameters for sync conflict admin listing endpoints.
+    /// </summary>
+    public static IReadOnlyList<ApiErrorDetailDto> ValidateConflictListPagination(Guid? branchId, int page, int pageSize)
+    {
+        var errors = new List<ApiErrorDetailDto>();
+
+        if (branchId.HasValue && branchId.Value == Guid.Empty)
+        {
+            errors.Add(new ApiErrorDetailDto("branch_id", "BranchId cannot be empty."));
+        }
+
+        if (page < 1)
+        {
+            errors.Add(new ApiErrorDetailDto("page", "Page must be greater than or equal to 1."));
+        }
+
+        if (pageSize < MinConflictPageSize || pageSize > MaxConflictPageSize)
+        {
+            errors.Add(new ApiErrorDetailDto(
+                "page_size",
+                $"PageSize must be between {MinConflictPageSize} and {MaxConflictPageSize}."));
         }
 
         return errors;

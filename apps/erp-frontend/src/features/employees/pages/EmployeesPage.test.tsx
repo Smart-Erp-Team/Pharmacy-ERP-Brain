@@ -24,6 +24,7 @@ import {
   INITIAL_EMPLOYEES,
   resetMockEmployees,
 } from '../../../mocks/employeeHandlers';
+import { resetMockUsers, userHandlers } from '../../../mocks/userHandlers';
 import { useAuthStore } from '../../../stores/authStore';
 import { USERS_QUERY_KEY } from '../../../lib/usersCache';
 import { renderWithProviders } from '../../../test/renderWithProviders';
@@ -63,12 +64,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-const server = setupServer(...branchHandlers, ...employeeHandlers);
+const server = setupServer(
+  ...branchHandlers,
+  ...employeeHandlers,
+  ...userHandlers
+);
 
 beforeAll(() => server.listen());
 beforeEach(() => {
   resetMockBranches();
   resetMockEmployees();
+  resetMockUsers();
   setSignedInUser(ADMIN_CLOUD_USER);
 });
 afterEach(() => {
@@ -517,11 +523,18 @@ describe('EmployeesPage', () => {
   it('toggles employee active status softly after explicit deactivation confirmation without deleting', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EmployeesPage />);
-    await screen.findByText('Omar Khaled');
+    await screen.findByText('Mona Adel');
+
+    // Self employee (Omar Khaled) toggle is disabled.
+    expect(
+      screen
+        .getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+        .hasAttribute('disabled')
+    ).toBe(true);
 
     await user.click(
       screen.getByRole('switch', {
-        name: 'Toggle status for Omar Khaled',
+        name: 'Toggle status for Mona Adel',
       })
     );
 
@@ -537,11 +550,11 @@ describe('EmployeesPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByText('Omar Khaled')).toBeNull();
+      expect(screen.queryByText('Mona Adel')).toBeNull();
     });
 
     await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
-    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
   });
 
   it('supports error retry, Stage 1 page-based pagination with total_count, and resets page to 1 when filters change', async () => {
@@ -1169,9 +1182,9 @@ describe('EmployeesPage', () => {
 
     await screen.findByText('Omar Khaled');
 
-    // Table quick-toggle cancel does NOT send PATCH
+    // Table quick-toggle cancel does NOT send PATCH (using non-self employee Mona Adel)
     await user.click(
-      screen.getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+      screen.getByRole('switch', { name: 'Toggle status for Mona Adel' })
     );
     const tableConfirm = screen.getByRole('dialog');
     expect(
@@ -1366,5 +1379,56 @@ describe('EmployeesPage', () => {
       await within(dialog).findByText('Hire date cannot be in the future.')
     ).toBeDefined();
     expect(postCount).toBe(1);
+  });
+
+  it('disables active toggle for a second BranchScope.ALL Admin employee on cold cache without visiting /users (SEC-002)', async () => {
+    const secondAdminEmployee = INITIAL_EMPLOYEES[1];
+    server.use(
+      http.get('*/api/v1/users', ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get('role') === 'Admin') {
+          return HttpResponse.json({
+            items: [
+              {
+                user_id: '11111111-4444-4111-8111-000000000099',
+                employee_id: secondAdminEmployee.employee_id,
+                organization_id: secondAdminEmployee.organization_id,
+                username: 'org.admin2@medcare.test',
+                role: 'Admin',
+                branch_scope: 'ALL',
+                branch_ids: [],
+                is_active: true,
+                last_login_at: null,
+                lockout_end: null,
+                access_failed_count: 0,
+              },
+            ],
+            page: 1,
+            page_size: 200,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 25,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<EmployeesPage />);
+
+    const row = (
+      await screen.findByText(secondAdminEmployee.full_name)
+    ).closest('tr');
+    if (!row) throw new Error('Expected second admin employee row');
+    await waitFor(() => {
+      expect(within(row).getByRole('switch').hasAttribute('disabled')).toBe(
+        true
+      );
+    });
   });
 });

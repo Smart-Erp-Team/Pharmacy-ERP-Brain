@@ -67,6 +67,10 @@ export function ApproverComboboxField({
       event.stopPropagation();
       setIsOpen(false);
       setQuery(selectedLabel);
+    } else if (event.key === 'Tab' && isOpen) {
+      setIsOpen(false);
+      setQuery(selectedLabel);
+      onBlur?.();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
       setActiveIndex((p) =>
@@ -105,6 +109,18 @@ export function ApproverComboboxField({
         disabled={disabled}
         value={isOpen ? query : selectedLabel}
         onFocus={openDropdown}
+        onBlur={(event) => {
+          const nextTarget = event.relatedTarget;
+          if (
+            nextTarget instanceof Node &&
+            containerRef.current?.contains(nextTarget)
+          ) {
+            return;
+          }
+          setIsOpen(false);
+          setQuery(selectedLabel);
+          onBlur?.();
+        }}
         onClick={() => !isOpen && openDropdown()}
         onChange={(event) => {
           setQuery(event.target.value);

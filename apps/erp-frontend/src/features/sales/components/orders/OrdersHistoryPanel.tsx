@@ -1,12 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SelectOption } from '../../../../components/ui/Select';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
-import { hasNextNumberedPage } from '../../../../lib/api/pagination';
+import {
+  hasNextNumberedPage,
+  MAX_PAGE_SIZE,
+} from '../../../../lib/api/pagination';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
 import {
   SALES_ORDERS_PAGE_SIZE,
+  parseOrderStatusFilter,
   type OrderStatusFilter,
 } from '../../schemas/salesOrderSchema';
 import { OrdersFilterBar } from './OrdersFilterBar';
@@ -19,6 +25,7 @@ export interface OrdersHistoryPanelProps {
   branchOptions: readonly SelectOption[];
   branchNameById: ReadonlyMap<string, string>;
   buildOrderDetailPath: (id: string) => string;
+  onVisibleRowsChange?: (rows: readonly { branch_id: string }[]) => void;
   onStartNewDraft?: () => void;
 }
 
@@ -28,10 +35,18 @@ export function OrdersHistoryPanel({
   branchOptions,
   branchNameById,
   buildOrderDetailPath,
+  onVisibleRowsChange,
   onStartNewDraft,
 }: OrdersHistoryPanelProps) {
+  const [searchParams] = useSearchParams();
   const [branchId, setBranchId] = useState<string>(initialBranchId);
-  const [status, setStatus] = useState<OrderStatusFilter>('ALL');
+  const [searchTerm, setSearchTerm] = useState<string>('');
+  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const isSearchPending = searchTerm.trim() !== debouncedSearch;
+  const isOrderSearchActive = debouncedSearch.length > 0;
+  const [status, setStatus] = useState<OrderStatusFilter>(() =>
+    parseOrderStatusFilter(searchParams.get('status') ?? '')
+  );
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
   const [page, setPage] = useState<number>(1);
@@ -41,23 +56,48 @@ export function OrdersHistoryPanel({
     status: status === 'ALL' ? undefined : status,
     from_date: fromDate || undefined,
     to_date: toDate || undefined,
-    page,
-    page_size: SALES_ORDERS_PAGE_SIZE,
+    page: isOrderSearchActive ? 1 : page,
+    page_size: isOrderSearchActive ? MAX_PAGE_SIZE : SALES_ORDERS_PAGE_SIZE,
   });
   const showSkeleton = useDelayedLoading(ordersQuery.isPending);
-  const isUpdating = useDelayedLoading(ordersQuery.isPlaceholderData);
+  const isUpdating = useDelayedLoading(
+    ordersQuery.isPlaceholderData || isSearchPending
+  );
 
-  const items = ordersQuery.data?.items ?? [];
-  const totalCount = ordersQuery.data?.total_count ?? null;
-  const hasNextPage = hasNextNumberedPage(ordersQuery.data);
+  const queryItems = ordersQuery.data?.items;
+  const items = useMemo(() => {
+    const rows = queryItems ?? [];
+    if (!isOrderSearchActive) {
+      return rows;
+    }
+    const needle = debouncedSearch.toLowerCase();
+    return rows.filter((row) => row.order_no.toLowerCase().includes(needle));
+  }, [debouncedSearch, isOrderSearchActive, queryItems]);
+  useEffect(() => {
+    if (queryItems) {
+      onVisibleRowsChange?.(queryItems);
+    }
+  }, [queryItems, onVisibleRowsChange]);
+  const totalCount = isOrderSearchActive
+    ? items.length
+    : (ordersQuery.data?.total_count ?? null);
+  const hasNextPage = isOrderSearchActive
+    ? false
+    : hasNextNumberedPage(ordersQuery.data);
+  const searchWindowLimited =
+    isOrderSearchActive &&
+    ordersQuery.data !== undefined &&
+    ordersQuery.data.total_count > ordersQuery.data.items.length;
   const hasActiveFilters =
     (showBranchFilter && branchId !== initialBranchId) ||
+    searchTerm.trim() !== '' ||
     status !== 'ALL' ||
     fromDate !== '' ||
     toDate !== '';
 
   const handleClearFilters = () => {
     setBranchId(initialBranchId);
+    setSearchTerm('');
     setStatus('ALL');
     setFromDate('');
     setToDate('');
@@ -78,6 +118,13 @@ export function OrdersHistoryPanel({
           setBranchId(next);
           setPage(1);
         }}
+        searchTerm={searchTerm}
+        onSearchChange={(next) => {
+          setSearchTerm(next);
+          setPage(1);
+        }}
+        isSearchPending={isSearchPending}
+        searchWindowLimited={searchWindowLimited}
         status={status}
         onStatusChange={(next) => {
           setStatus(next);
@@ -130,7 +177,10 @@ export function OrdersHistoryPanel({
           items={items}
           branchNameById={branchNameById}
           buildOrderDetailPath={buildOrderDetailPath}
-          page={page}
+          page={isOrderSearchActive ? 1 : page}
+          pageSize={
+            isOrderSearchActive ? MAX_PAGE_SIZE : SALES_ORDERS_PAGE_SIZE
+          }
           totalCount={totalCount}
           hasNextPage={hasNextPage}
           isUpdating={isUpdating}

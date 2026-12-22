@@ -8,6 +8,21 @@ import { NAV_GROUPS } from './navItems';
 
 const links = NAV_GROUPS.flatMap((group) => group.items);
 
+const BRANCH_SCOPED_PREFIXES = [
+  PATHS.SALES_ORDERS,
+  PATHS.SALES_INVOICES,
+  PATHS.SALES_RETURNS,
+] as const;
+
+function isBranchScopedPath(pathname: string): boolean {
+  return (
+    pathname === PATHS.HOME ||
+    BRANCH_SCOPED_PREFIXES.some(
+      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+    )
+  );
+}
+
 interface TopbarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -43,7 +58,7 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
         <span className="text-title text-text">{title}</span>
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        {pathname === PATHS.HOME && <BranchContextControl />}
+        {isBranchScopedPath(pathname) && <BranchContextControl />}
         <NodeRuntimeControl />
       </div>
     </header>

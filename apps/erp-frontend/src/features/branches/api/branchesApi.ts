@@ -1,4 +1,4 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
@@ -8,7 +8,6 @@ import {
   normalizeEnrollmentToken,
   normalizeRedeemEnrollment,
 } from '../../../lib/api/identityNormalizers';
-import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -30,22 +29,6 @@ export interface ListBranchesParams {
   page_size?: number;
   include_inactive?: boolean;
   search?: string;
-}
-
-function normalizeContractResponse<T>(
-  normalizer: (raw: unknown, endpoint?: string) => T,
-  data: unknown,
-  endpoint: string,
-  status?: number
-): T {
-  try {
-    return normalizer(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error, status);
-    }
-    throw error;
-  }
 }
 
 export async function listBranches(
@@ -75,7 +58,7 @@ export async function listBranches(
 }
 
 export async function getBranch(branchId: string): Promise<Branch> {
-  const endpoint = `/branches/${branchId}`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}`;
   const { data, status } = await apiClient.get<unknown>(endpoint);
   return normalizeContractResponse(normalizeBranch, data, endpoint, status);
 }
@@ -98,7 +81,7 @@ export async function patchBranch(
   payload: UpdateBranchRequest,
   options?: MutationRequestOptions
 ): Promise<Branch> {
-  const endpoint = `/branches/${branchId}`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}`;
   const { data, status } = await apiClient.patch<unknown>(
     endpoint,
     payload,
@@ -111,7 +94,7 @@ export async function createBranchEnrollmentToken(
   branchId: string,
   options?: MutationRequestOptions
 ): Promise<EnrollmentToken> {
-  const endpoint = `/branches/${branchId}/enrollment-tokens`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}/enrollment-tokens`;
   const { data, status } = await apiClient.post<unknown>(
     endpoint,
     undefined,

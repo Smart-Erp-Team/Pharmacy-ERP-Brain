@@ -574,7 +574,6 @@ const EXTRA_PRODUCTS: readonly Product[] = EXTRA_PRODUCT_SPECS.map((spec) => {
     brand_name: spec.brandName,
     base_uom_code: spec.baseUom,
     tax_rate: spec.taxRate,
-    image_url: null,
     lot_tracking_required: spec.lotTracked,
     expiry_alert_days: spec.lotTracked ? 60 : 0,
     is_active: true,

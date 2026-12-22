@@ -18,7 +18,10 @@ export const changePasswordSchema = z
       .min(
         MIN_NEW_PASSWORD_LENGTH,
         `New password must be at least ${MIN_NEW_PASSWORD_LENGTH} characters`
-      ),
+      )
+      .refine((value) => value.trim().length > 0, {
+        message: 'New password cannot be whitespace only',
+      }),
     confirm_password: z.string().min(1, 'Please confirm your new password'),
   })
   .superRefine((values, ctx) => {
@@ -84,19 +87,37 @@ export function applyChangePasswordServerErrors(
 ): string | null {
   if (error instanceof ApiClientError) {
     let mappedFieldError = false;
+    const unmappedIssues: string[] = [];
 
     for (const detail of error.details) {
-      if (!detail.field) {
-        continue;
-      }
-      const targetField = mapChangePasswordField(detail.field);
+      const targetField = detail.field
+        ? mapChangePasswordField(detail.field)
+        : null;
       if (targetField) {
         setError(targetField, {
           type: 'server',
           message: formatApiErrorText(detail.issue),
         });
         mappedFieldError = true;
+      } else {
+        const formattedIssue = formatApiErrorText(detail.issue).trim();
+        if (formattedIssue.length > 0) {
+          unmappedIssues.push(formattedIssue);
+        }
       }
+    }
+
+    if (unmappedIssues.length > 0) {
+      const baseMessage = formatApiErrorMessage(
+        error,
+        'Unable to update password.'
+      );
+      const uniqueIssues = Array.from(new Set(unmappedIssues)).filter(
+        (issue) => !baseMessage.includes(issue)
+      );
+      return uniqueIssues.length > 0
+        ? `${baseMessage} ${uniqueIssues.join(' ')}`
+        : baseMessage;
     }
 
     if (!mappedFieldError || isTopLevelBannerError(error)) {

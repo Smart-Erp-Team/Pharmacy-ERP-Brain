@@ -3,13 +3,14 @@ import {
   errorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useEffect, useMemo, useState } from 'react';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type {
   UseFormGetValues,
   UseFormSetError,
   UseFormSetValue,
 } from 'react-hook-form';
+import { fetchAllPages, MAX_PAGE_SIZE } from '../../../lib/api/pagination';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { useProductUomsQuery, type ProductUom } from '../../products';
 import type {
@@ -17,7 +18,7 @@ import type {
   NormalizedSalesInvoice,
   NormalizedSalesInvoiceLine,
 } from '../../../types/api';
-import { getSalesReturnById } from '../api/salesReturnsApi';
+import { getSalesReturnById, listSalesReturns } from '../api/salesReturnsApi';
 import {
   buildAllowedReturnUoms,
   pickDefaultReturnUom,
@@ -35,50 +36,99 @@ import { salesKeys } from './salesKeys';
 import {
   salesReturnAttemptScope,
   useCreateSalesReturnMutation,
-  useSalesReturnsQuery,
 } from './useSalesReturns';
+
+export interface InvoiceReturnedQuantitiesResult {
+  readonly returnedBaseByLineId: ReadonlyMap<string, number>;
+  readonly isError: boolean;
+  readonly error: unknown;
+  readonly isLoading: boolean;
+  readonly isLoadingReturned: boolean;
+  readonly refetch: () => void;
+}
 
 export function useInvoiceReturnedQuantities(
   invoiceId: string
-): ReadonlyMap<string, number> {
+): InvoiceReturnedQuantitiesResult {
   const normalizedInvoiceId = invoiceId.trim();
-  const returnsQuery = useSalesReturnsQuery(
-    { invoice_id: normalizedInvoiceId, page_size: 100 },
-    { enabled: Boolean(normalizedInvoiceId) }
-  );
+  const returnsQuery = useQuery({
+    queryKey: salesKeys.returns.forInvoiceAll(normalizedInvoiceId),
+    queryFn: () =>
+      fetchAllPages(
+        (page, pageSize) =>
+          listSalesReturns({
+            invoice_id: normalizedInvoiceId,
+            page,
+            page_size: pageSize,
+          }),
+        { pageSize: MAX_PAGE_SIZE }
+      ),
+    enabled: Boolean(normalizedInvoiceId),
+  });
 
   const postedReturnIds = useMemo(
     () =>
-      (returnsQuery.data?.items ?? [])
+      (returnsQuery.data ?? [])
         .filter((item) => item.status === 'POSTED')
         .map((item) => item.return_id),
     [returnsQuery.data]
   );
 
-  const detailQueries = useQueries({
+  const combined = useQueries({
     queries: postedReturnIds.map((returnId) => ({
       queryKey: salesKeys.returns.detail(returnId),
       queryFn: () => getSalesReturnById(returnId),
       enabled: Boolean(returnId),
     })),
+    combine: (results) => {
+      const totals = new Map<string, number>();
+      let firstError: unknown = null;
+      let hasError = false;
+      let isLoading = false;
+      for (const query of results) {
+        if (query.isPending) isLoading = true;
+        if (query.isError && !hasError) {
+          hasError = true;
+          firstError = query.error;
+        }
+        if (!query.data) continue;
+        for (const line of query.data.lines) {
+          const previous = totals.get(line.invoice_line_id) ?? 0;
+          totals.set(
+            line.invoice_line_id,
+            roundQuantity(previous + line.quantity_base)
+          );
+        }
+      }
+      return {
+        returnedBaseByLineId: totals,
+        hasError,
+        firstError,
+        isLoading,
+        refetchDetails: () => {
+          for (const query of results) {
+            if (query.isError) void query.refetch();
+          }
+        },
+      };
+    },
   });
 
-  return useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const query of detailQueries) {
-      if (!query.data) {
-        continue;
+  const isLoadingReturned = returnsQuery.isPending || combined.isLoading;
+  return {
+    returnedBaseByLineId: combined.returnedBaseByLineId,
+    isError: returnsQuery.isError || combined.hasError,
+    error: returnsQuery.isError ? returnsQuery.error : combined.firstError,
+    isLoading: isLoadingReturned,
+    isLoadingReturned,
+    refetch: () => {
+      if (returnsQuery.isError) {
+        void returnsQuery.refetch();
+      } else {
+        combined.refetchDetails();
       }
-      for (const line of query.data.lines) {
-        const previous = totals.get(line.invoice_line_id) ?? 0;
-        totals.set(
-          line.invoice_line_id,
-          roundQuantity(previous + line.quantity_base)
-        );
-      }
-    }
-    return totals;
-  }, [detailQueries]);
+    },
+  };
 }
 
 function buildErrorContext(
@@ -139,7 +189,19 @@ export function useSalesReturnSubmission(
     }
   }
 
-  return { submit, pending, submitError, isPending: mutation.isPending };
+  function discardPending() {
+    posSessionStorage.clearPendingAttempt(scope);
+    setPending(null);
+    setSubmitError(null);
+  }
+
+  return {
+    submit,
+    discardPending,
+    pending,
+    submitError,
+    isPending: mutation.isPending,
+  };
 }
 
 export interface UseReturnLineUomsParams {
@@ -164,8 +226,6 @@ export function useReturnLineUoms({
   remainingReturnableBase,
   setValue,
   dirtyUom,
-  dirtyQty,
-  dirtySelected,
 }: UseReturnLineUomsParams): UseReturnLineUomsResult {
   const uomsQuery = useProductUomsQuery(soldLine?.product_id, {
     include_inactive: true,
@@ -184,8 +244,8 @@ export function useReturnLineUoms({
     setValue(`lines.${index}.max_returnable_base`, remainingReturnableBase);
     if (!soldLine) return;
     if (!isReturnable) {
-      if (!dirtySelected) setValue(`lines.${index}.selected`, false);
-      if (!dirtyQty) setValue(`lines.${index}.entered_qty`, '');
+      setValue(`lines.${index}.selected`, false);
+      setValue(`lines.${index}.entered_qty`, '');
       return;
     }
     if (!dirtyUom) {
@@ -201,8 +261,6 @@ export function useReturnLineUoms({
     }
   }, [
     allowedUoms,
-    dirtyQty,
-    dirtySelected,
     dirtyUom,
     index,
     isReturnable,

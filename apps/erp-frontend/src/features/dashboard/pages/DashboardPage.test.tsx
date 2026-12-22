@@ -131,9 +131,9 @@ describe('DashboardPage', () => {
       screen.getByText('Gross EGP 153,130.75 · Refunded EGP 3,730.25')
     ).toBeDefined();
 
-    expect(screen.getByText('Cloud')).toBeDefined();
     expect(screen.getByText('All Branches')).toBeDefined();
     expect(screen.getByText(/^As of \d{4}-\d{2}-\d{2}$/)).toBeDefined();
+    expect(screen.queryByText('Cloud')).toBeNull();
 
     expect(screen.queryByText('Awaiting connected data')).toBeNull();
     expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
@@ -149,7 +149,7 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     expect(await screen.findByText('EGP 4,120.50')).toBeDefined();
-    expect(screen.getByText('Active Branch')).toBeDefined();
+    expect(screen.getByText(/Downtown|DT/i)).toBeDefined();
     expect(screen.getByText('14 invoices')).toBeDefined();
 
     setMockDashboardOverviewOverride({
@@ -205,14 +205,18 @@ describe('DashboardPage', () => {
     const draftOrdersLink = screen.getByRole('link', {
       name: /Open Draft Orders/i,
     });
-    expect(draftOrdersLink.getAttribute('href')).toBe(PATHS.SALES_ORDERS);
+    expect(draftOrdersLink.getAttribute('href')).toBe(
+      `${PATHS.SALES_ORDERS}?status=DRAFT`
+    );
     // One seeded draft per branch in the sales dataset.
     expect(within(draftOrdersLink).getByText('2')).toBeDefined();
 
     const pendingRefundsLink = screen.getByRole('link', {
       name: /Pending Refunds/i,
     });
-    expect(pendingRefundsLink.getAttribute('href')).toBe(PATHS.SALES_RETURNS);
+    expect(pendingRefundsLink.getAttribute('href')).toBe(
+      `${PATHS.SALES_RETURNS}?refund_status=NOT_REFUNDED`
+    );
     expect(within(pendingRefundsLink).getByText('3')).toBeDefined();
 
     const activeProductsLink = screen.getByRole('link', {
@@ -271,7 +275,7 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     expect(await screen.findByText('Pending Sync Outbox')).toBeDefined();
-    expect(screen.getByText('BranchLocal')).toBeDefined();
+    expect(screen.queryByText('BranchLocal')).toBeNull();
     expect(screen.getByText('Queued')).toBeDefined();
 
     await user.click(await screen.findByRole('button', { name: 'Sync Now' }));
@@ -386,6 +390,7 @@ describe('DashboardPage', () => {
           near_expiry_batches_count: 1,
           expired_batches_count: 0,
           pending_sync_outbox_count: 0,
+          pending_sync_reconciliations_count: 0,
         };
         return HttpResponse.json(recovered, { status: 200 });
       })
@@ -441,6 +446,7 @@ describe('DashboardPage', () => {
           near_expiry_batches_count: 0,
           expired_batches_count: 0,
           pending_sync_outbox_count: 0,
+          pending_sync_reconciliations_count: 0,
         };
         return HttpResponse.json(payload, { status: 200 });
       })

@@ -48,15 +48,43 @@ test.describe('@smoke Wave 10 Public Landing & Auth Entry Flow', () => {
     await page.reload();
     await expect(h1).toBeVisible();
 
+    const primaryNav = page.getByRole('navigation', { name: 'Primary' });
     for (const [label, id] of [
+      ['Getting Started', 'getting-started'],
+      ['Product Tour', 'tour'],
       ['Capabilities', 'capabilities'],
       ['Offline POS', 'offline-pos'],
       ['AI Readiness', 'ai-readiness'],
     ] as const) {
-      await page.getByRole('link', { name: label }).click();
+      await primaryNav.getByRole('link', { name: label }).click();
       await expect(page).toHaveURL(new RegExp(`#${id}$`));
       await expect(page.locator(`#${id}`)).toBeVisible();
     }
+
+    await page.getByRole('tab', { name: 'Branch PC (Offline POS)' }).click();
+    await expect(
+      page.getByRole('heading', {
+        name: 'Connect a branch counter computer to sell offline',
+      })
+    ).toBeVisible();
+
+    await page.getByRole('tab', { name: 'FEFO Inventory' }).click();
+    const enlargeBtn = page.getByRole('button', {
+      name: 'Click to enlarge FEFO Inventory screenshot',
+    });
+    const tourImg = enlargeBtn.getByRole('img');
+    await expect(tourImg).toBeVisible();
+    expect(
+      await tourImg.evaluate((el) => (el as HTMLImageElement).naturalWidth > 0)
+    ).toBe(true);
+    await enlargeBtn.click();
+    const lightbox = page.getByRole('dialog', {
+      name: 'Sell the earliest-expiring batch first with zero guesswork',
+    });
+    await expect(lightbox).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(lightbox).toHaveCount(0);
+    await expect(enlargeBtn).toBeFocused();
 
     const trigger = page.getByRole('button', {
       name: 'Get Started / New Organization',
@@ -72,11 +100,19 @@ test.describe('@smoke Wave 10 Public Landing & Auth Entry Flow', () => {
 
     for (const width of [375, 768, 1280, 1440]) {
       await page.setViewportSize({ width, height: 800 });
+      const overflowInfo = await page.evaluate(() => ({
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        scrollWidth: document.documentElement.scrollWidth,
+        innerWidth: window.innerWidth,
+      }));
       expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth > window.innerWidth
-        )
-      ).toBe(false);
+        overflowInfo,
+        `Horizontal overflow detected at ${width}px`
+      ).toEqual({
+        overflow: false,
+        scrollWidth: overflowInfo.scrollWidth,
+        innerWidth: overflowInfo.innerWidth,
+      });
     }
 
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -105,9 +141,9 @@ test.describe('@smoke Wave 10 Public Landing & Auth Entry Flow', () => {
 
     await submitLoginForm(page);
     await expect(page).toHaveURL(/\/inventory\?stock_status=LOW_STOCK#alerts$/);
-    await expect(
-      page.getByRole('heading', { name: 'Inventory' })
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Inventory' })).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();

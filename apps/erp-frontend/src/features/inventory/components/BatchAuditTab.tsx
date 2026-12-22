@@ -1,0 +1,135 @@
+import { useCallback } from 'react';
+import { Alert } from '../../../components/ui/Alert';
+import { Button } from '../../../components/ui/Button';
+import { Card, CardHeader } from '../../../components/ui/Card';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { Pagination } from '../../../components/ui/Pagination';
+import {
+  Table,
+  TableBody,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../../../components/ui/Table';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
+import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
+import { useBatchAuditState } from '../hooks/useBatchAuditState';
+import { BatchAuditFilterBar } from './BatchAuditFilterBar';
+import { BatchAuditTableRow } from './BatchAuditTableRow';
+import { InventoryTabLoadingState } from './InventoryTabLoadingState';
+
+export function BatchAuditTab() {
+  const state = useBatchAuditState();
+  const handleScan = useCallback(
+    (code: string) => {
+      state.setSearch(extractBarcodeSearchTerm(code) || code.trim());
+    },
+    [state]
+  );
+
+  useBarcodeScanner({
+    enabled: state.canRead,
+    onScan: handleScan,
+  });
+
+  if (!state.canRead) {
+    return (
+      <Card>
+        <CardHeader title="Batch Audit & Expiry Filter" />
+        <div className="p-4">
+          <Alert variant="warning" title="Access restricted">
+            Batch audit requires inventory read permission.
+          </Alert>
+        </div>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Batch Audit & Expiry Filter"
+        description="Organization-wide lot registry. Filter by quality status (Available, Quarantined, Expired, Recalled) or upcoming expiry cutoff date."
+      />
+      <div className="flex flex-col gap-4 p-4">
+        <BatchAuditFilterBar
+          search={state.search}
+          onSearchChange={state.setSearch}
+          status={state.status}
+          onStatusChange={state.handleStatusChange}
+          expiringBefore={state.expiringBefore}
+          onExpiringBeforeChange={state.setExpiringBefore}
+          hasFilters={state.hasFilters}
+          onClearFilters={state.clearFilters}
+        />
+
+        {state.isLoading ? (
+          <InventoryTabLoadingState
+            showSkeleton={state.showInitialSkeleton}
+            label="Loading batch audit records"
+          />
+        ) : state.isError ? (
+          <ErrorAlert
+            title="Could not load batches"
+            error={
+              state.errorMessage
+                ? { message: state.errorMessage, supportRef: state.supportRef }
+                : null
+            }
+            onRetry={state.retry}
+          />
+        ) : (
+          <UpdatingSurface
+            isUpdating={state.isUpdating}
+            className="flex flex-col gap-4"
+          >
+            {state.items.length === 0 ? (
+              <EmptyState
+                title="No matching batches"
+                description={
+                  state.hasFilters
+                    ? 'Try adjusting or clearing the quality status, expiry date, or search filter.'
+                    : 'No inventory batches are registered for this organization yet.'
+                }
+                action={
+                  state.hasFilters ? (
+                    <Button variant="secondary" onClick={state.clearFilters}>
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Batch number</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Manufactured</TableHead>
+                    <TableHead>Expires</TableHead>
+                    <TableHead>Quality status</TableHead>
+                    <TableHead>Updated (UTC)</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {state.items.map((batch) => (
+                    <BatchAuditTableRow
+                      key={batch.batch_id}
+                      batch={batch}
+                      product={state.productById.get(batch.product_id)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+            {state.showPagination ? (
+              <Pagination {...state.paginationProps} />
+            ) : null}
+          </UpdatingSurface>
+        )}
+      </div>
+    </Card>
+  );
+}

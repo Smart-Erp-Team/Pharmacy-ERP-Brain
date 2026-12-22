@@ -436,7 +436,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       getSelect(adjSection, 'Transaction type'),
       'OPENING_BALANCE'
     );
-    await user.type(getInput(adjSection, 'Reason code'), 'OPENING_AUDIT');
+    await user.selectOptions(
+      getSelect(adjSection, 'Reason code'),
+      'INITIAL_COUNT'
+    );
 
     const line1 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 1',
@@ -519,7 +522,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       getSelect(adjSection, 'Transaction type'),
       'ADJUSTMENT_IN'
     );
-    await user.type(getInput(adjSection, 'Reason code'), 'CYCLE_SURPLUS');
+    await user.selectOptions(
+      getSelect(adjSection, 'Reason code'),
+      'CYCLE_COUNT_SURPLUS'
+    );
 
     const nextLine1 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 1',
@@ -577,7 +583,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         name: 'Adjustment line 1',
       });
 
-      await user.type(getInput(adjSection, 'Reason code'), 'LOT_REQUIRED_TEST');
+      await user.selectOptions(getSelect(adjSection, 'Reason code'), 'OTHER');
+      await user.type(
+        getInput(adjSection, 'Custom reason code'),
+        'LOT_REQUIRED_TEST'
+      );
       await user.selectOptions(
         getSelect(line1, 'Product'),
         MOCK_PRODUCT_IDS.AUGMENTIN_1G
@@ -654,7 +664,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     });
 
     // 1. Test 422 EXPIRY_POLICY_VIOLATION when placing expired MEDCARE-LOT-EXP into sellable MAIN-SELLABLE
-    await user.type(screen.getByLabelText('Reason code'), 'EXPIRED_CHECK');
+    await user.selectOptions(getSelect(document.body, 'Reason code'), 'OTHER');
+    await user.type(
+      screen.getByLabelText('Custom reason code'),
+      'EXPIRED_CHECK'
+    );
     await user.selectOptions(
       getSelect(line1, 'Product'),
       MOCK_PRODUCT_IDS.AUGMENTIN_1G
@@ -799,6 +813,16 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         const params = new URL(request.url).searchParams;
         const type = params.get('type');
         calls.push(type ?? 'recent');
+        if (type && type !== 'REVERSAL') {
+          const matched = type === original.transaction_type ? [original] : [];
+          return HttpResponse.json({
+            items: matched,
+            page: 1,
+            page_size: 100,
+            total_count: matched.length,
+            next_cursor: null,
+          });
+        }
         if (!type) return undefined;
         const items = conflict
           ? [
@@ -846,7 +870,12 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       await screen.findByLabelText(label),
       original.inventory_txn_id
     );
-    expect(calls.sort()).toEqual(['REVERSAL', 'recent']);
+    expect(calls.sort()).toEqual([
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_OUT',
+      'OPENING_BALANCE',
+      'REVERSAL',
+    ]);
     await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
     await screen.findByText('Adjustment submission failed');
     expect(
@@ -854,7 +883,16 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         /Another user already reversed/
       )
     ).toBeDefined();
-    expect(calls.sort()).toEqual(['REVERSAL', 'REVERSAL', 'recent', 'recent']);
+    expect(calls.sort()).toEqual([
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_OUT',
+      'ADJUSTMENT_OUT',
+      'OPENING_BALANCE',
+      'OPENING_BALANCE',
+      'REVERSAL',
+      'REVERSAL',
+    ]);
     const select = getSelect(document.body, label);
     expect(select.value).toBe('');
     expect(Array.from(select.options, (o) => o.value)).not.toContain(
@@ -972,7 +1010,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       '',
       ...allowed.map((txn) => txn.inventory_txn_id),
     ]);
-    expect(sizes).toContain(50);
+    expect(sizes).toContain(100);
   }, 15000);
 
   it('filters ledger history, paginates server pages, handles error/retry, and executes inline Detail -> Reverse transaction -> REVERSAL post flow', async () => {
@@ -1080,7 +1118,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     ).toBe(MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN);
     expect(screen.queryByText('Adjustment lines')).toBeNull();
 
-    await user.type(screen.getByLabelText('Reason code'), 'AUDIT_REVERSAL');
+    await user.selectOptions(
+      getSelect(document.body, 'Reason code'),
+      'AUDIT_CORRECTION'
+    );
     await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
 
     // Switch back to Ledger View and inspect the posted REVERSAL transaction
@@ -1234,7 +1275,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     const line1 = await within(adjSection).findByRole('group', {
       name: 'Adjustment line 1',
     });
-    expect(within(adjSection).getByText('GS1 Scanner Ready')).toBeDefined();
+    expect(within(adjSection).getByText('Scanner Ready')).toBeDefined();
 
     // 1. Global GS1 DataMatrix burst for Augmentin 1g matching existing batch MEDCARE-LOT-2601
     act(() => {
@@ -1284,7 +1325,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(getInput(line2, 'Expiry date').value).toBe('2027-12-31');
 
     // 3. Manual barcode input + Scan / Resolve for non-lot Vitamin D3 clears batch/expiry and appends line 3
-    const barcodeInput = getInput(adjSection, 'Barcode / GS1 DataMatrix');
+    const barcodeInput = getInput(adjSection, 'Barcode');
     expect(barcodeInput.getAttribute('data-barcode-input')).toBe('true');
     await user.type(barcodeInput, 'ABC');
     await user.click(
@@ -1356,7 +1397,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
     expect(
       await within(adjSection).findByText(
-        'No catalog product matched the scanned barcode (parsed GS1 batch GHOST-LOT-99, expires 2027-12-31).'
+        'No catalog product matched the scanned barcode (parsed GS1 EAN-13 6229999999999, batch GHOST-LOT-99, expires 2027-12-31). Add this product under Products (on Cloud) first.'
       )
     ).toBeDefined();
     expect(warnSpy).not.toHaveBeenCalled();
@@ -1420,13 +1461,13 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
 
       const adjSection = getAdjustmentsFormSection();
-      await within(adjSection).findByText('GS1 Scanner Ready');
+      await within(adjSection).findByText('Scanner Ready');
 
       await user.selectOptions(
         getSelect(adjSection, 'Transaction type'),
         'REVERSAL'
       );
-      expect(within(adjSection).queryByText('GS1 Scanner Ready')).toBeNull();
+      expect(within(adjSection).queryByText('Scanner Ready')).toBeNull();
 
       act(() => {
         emitBarcodeBurst(
@@ -1440,5 +1481,196 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     } finally {
       server.events.removeListener('request:start', recordBarcodeRequest);
     }
+  });
+
+  it('filters Reason code presets by Transaction type, resets invalid selection on switch, and submits custom OTHER text (never literal OTHER)', async () => {
+    const user = userEvent.setup();
+    const submittedBodies: unknown[] = [];
+    server.use(
+      http.post('*/api/v1/inventory/adjustments', async ({ request }) => {
+        submittedBodies.push(await request.json());
+        return undefined;
+      })
+    );
+
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const adjSection = getAdjustmentsFormSection();
+    await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+
+    const typeSelect = getSelect(adjSection, 'Transaction type');
+    const reasonSelect = getSelect(adjSection, 'Reason code');
+
+    await user.selectOptions(reasonSelect, 'CYCLE_COUNT_SURPLUS');
+    expect(reasonSelect.value).toBe('CYCLE_COUNT_SURPLUS');
+
+    // Switching to ADJUSTMENT_OUT resets invalid ADJUSTMENT_IN preset
+    await user.selectOptions(typeSelect, 'ADJUSTMENT_OUT');
+    expect(reasonSelect.value).toBe('');
+    expect(
+      Array.from(reasonSelect.options, (option) => option.value)
+    ).toContain('DAMAGED_IN_STORE');
+    expect(
+      Array.from(reasonSelect.options, (option) => option.value)
+    ).not.toContain('CYCLE_COUNT_SURPLUS');
+
+    // Select OTHER -> reveals Custom reason code input, submits trimmed text
+    await user.selectOptions(reasonSelect, 'OTHER');
+    const customInput = getInput(adjSection, 'Custom reason code');
+    await user.type(customInput, '  PHARMACY_AUDIT_01  ');
+
+    await user.selectOptions(typeSelect, 'ADJUSTMENT_IN');
+    const line1 = within(adjSection).getByRole('group', {
+      name: 'Adjustment line 1',
+    });
+    await user.selectOptions(
+      getSelect(line1, 'Product'),
+      MOCK_PRODUCT_IDS.VITAMIN_D3
+    );
+    await user.selectOptions(
+      getSelect(line1, 'Location'),
+      MOCK_LOCATION_IDS.MAIN_SELLABLE
+    );
+    await user.type(getInput(line1, 'Quantity'), '3');
+    await user.type(getInput(line1, 'Unit cost'), '65');
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+    );
+
+    await waitFor(() => {
+      expect(submittedBodies).toHaveLength(1);
+    });
+    expect(submittedBodies[0]).toMatchObject({
+      reason_code: 'PHARMACY_AUDIT_01',
+    });
+  });
+
+  it('auto-fills MAIN-SELLABLE on OPENING_BALANCE scan, linear matched_batch dates, and summary location/cost on ADJUSTMENT_IN', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+
+    const adjSection = getAdjustmentsFormSection();
+    const line1 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+
+    // 1. OPENING_BALANCE scan auto-selects MAIN-SELLABLE + manufactured_on from matched_batch
+    await user.selectOptions(
+      getSelect(adjSection, 'Transaction type'),
+      'OPENING_BALANCE'
+    );
+    act(() => {
+      emitBarcodeBurst(
+        window,
+        ']d201062210010000191727120010MEDCARE-LOT-2601\u001D21SN-OPEN'
+      );
+    });
+
+    await waitFor(() => {
+      expect(getSelect(line1, 'Location').value).toBe(
+        MOCK_LOCATION_IDS.MAIN_SELLABLE
+      );
+    });
+    expect(getInput(line1, 'Manufactured date').value).toBe('2026-01-10');
+    expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
+
+    // 2. ADJUSTMENT_IN linear EAN-13 scan auto-fills unit cost scaled by BOX conversion
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Reset form' })
+    );
+    await user.selectOptions(
+      getSelect(adjSection, 'Transaction type'),
+      'ADJUSTMENT_IN'
+    );
+    const barcodeInput = getInput(adjSection, 'Barcode');
+    await user.type(barcodeInput, '6221001000026');
+    await user.click(
+      within(adjSection).getByRole('button', { name: 'Scan / Resolve' })
+    );
+
+    const refreshedLine1 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+    await waitFor(() => {
+      expect(getSelect(refreshedLine1, 'Product').value).toBe(
+        MOCK_PRODUCT_IDS.PANADOL_EXTRA
+      );
+      expect(getInput(refreshedLine1, 'Unit cost').value).toBe('36');
+    });
+  });
+
+  it('auto-selects single stocked lot on ADJUSTMENT_OUT, warns when exceeding on-hand balance, and lets ADJUSTMENT_IN pick existing lot or new batch', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
+
+    const adjSection = getAdjustmentsFormSection();
+    const line1 = await within(adjSection).findByRole('group', {
+      name: 'Adjustment line 1',
+    });
+
+    // 1. ADJUSTMENT_OUT with Panadol (1 stocked lot: 480 TAB) auto-selects it
+    await user.selectOptions(
+      getSelect(adjSection, 'Transaction type'),
+      'ADJUSTMENT_OUT'
+    );
+    await user.selectOptions(
+      getSelect(line1, 'Product'),
+      MOCK_PRODUCT_IDS.PANADOL_EXTRA
+    );
+
+    await within(line1).findByLabelText('Existing batch / lot');
+    await waitFor(() => {
+      expect(getSelect(line1, 'Existing batch / lot').value).toBe(
+        `${MOCK_LOCATION_IDS.MAIN_SELLABLE}::11111111-aaaa-4111-8111-000000000004`
+      );
+    });
+    expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-PAN-01');
+    expect(getInput(line1, 'Manufactured date').value).toBe('2026-03-01');
+    expect(getInput(line1, 'Expiry date').value).toBe('2027-03-31');
+    expect(within(line1).queryByLabelText('Unit cost')).toBeNull();
+
+    // Enter qty in BOX (24 TAB/box): 25 boxes = 600 TAB > 480 TAB on-hand -> inline warning
+    await user.type(getInput(line1, 'Quantity'), '25');
+    expect(
+      await within(line1).findByText('Quantity exceeds lot on-hand balance')
+    ).toBeDefined();
+
+    // 2. Switch to ADJUSTMENT_IN -> includes "New batch (enter manually)" & pre-fills unit cost on lot select
+    await user.selectOptions(
+      getSelect(adjSection, 'Transaction type'),
+      'ADJUSTMENT_IN'
+    );
+    await user.selectOptions(
+      getSelect(line1, 'Product'),
+      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    );
+
+    await within(line1).findByLabelText('Existing batch / lot');
+    const inLotSelect = getSelect(line1, 'Existing batch / lot');
+    await waitFor(() => {
+      expect(inLotSelect.options.length).toBeGreaterThan(1);
+    });
+    expect(inLotSelect.options[0]?.textContent).toBe(
+      'New batch (enter manually)'
+    );
+
+    await user.selectOptions(
+      inLotSelect,
+      `${MOCK_LOCATION_IDS.MAIN_SELLABLE}::7a8b9c0d-1e2f-5a3b-8c4d-5e6f7a8b9c0d`
+    );
+    expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
+    expect(getInput(line1, 'Manufactured date').value).toBe('2026-01-10');
+    expect(getInput(line1, 'Expiry date').value).toBe('2027-07-31');
+    expect(getInput(line1, 'Unit cost').value).toBe('100.8');
+
+    // Switching to REVERSAL hides lot picker cleanly
+    await user.selectOptions(
+      getSelect(adjSection, 'Transaction type'),
+      'REVERSAL'
+    );
+    expect(
+      within(adjSection).queryByLabelText('Existing batch / lot')
+    ).toBeNull();
   });
 });

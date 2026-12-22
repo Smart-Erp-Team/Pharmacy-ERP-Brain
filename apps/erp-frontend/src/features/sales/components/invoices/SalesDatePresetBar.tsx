@@ -25,17 +25,17 @@ export function SalesDatePresetBar({
       <div
         role="group"
         aria-label="Quick date range presets"
-        className="flex flex-wrap items-center gap-1.5"
+        className="border-border bg-background inline-flex flex-wrap items-center gap-0.5 rounded-md border p-0.5"
       >
         {SALES_DATE_PRESET_OPTIONS.map((option) => {
           const isActive = activePreset === option.id;
           return (
             <Button
               key={option.id}
-              variant={isActive ? 'primary' : 'secondary'}
+              variant={isActive ? 'primary' : 'ghost'}
+              size="xs"
               aria-pressed={isActive}
               disabled={disabled}
-              className="min-h-8 px-2.5 text-xs"
               onClick={() => onSelectPreset(option.id)}
             >
               {option.label}

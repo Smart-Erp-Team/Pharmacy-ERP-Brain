@@ -25,6 +25,14 @@ export function ReturnInvoicePickerRow({
   buildInvoiceDetailPath,
   onSelectInvoice,
 }: ReturnInvoicePickerRowProps) {
+  const isOutsideWindow = Date.parse(invoice.issued_at) < Date.parse(fromDate);
+  const isFullyRefunded = invoice.payment_status === 'REFUNDED';
+  const selectDisabled = disabled || isOutsideWindow || isFullyRefunded;
+  const disabledReason = isFullyRefunded
+    ? 'Invoice has already been fully refunded'
+    : isOutsideWindow
+      ? 'Outside the 14-day return window'
+      : undefined;
   return (
     <TableRow>
       <TableCell className="font-semibold">
@@ -61,10 +69,11 @@ export function ReturnInvoicePickerRow({
           <Button
             variant="secondary"
             size="xs"
-            disabled={disabled}
+            disabled={selectDisabled}
+            title={disabledReason}
             onClick={() => onSelectInvoice(invoice.invoice_id)}
           >
-            Select invoice
+            {isFullyRefunded ? 'Refunded' : 'Select invoice'}
           </Button>
         </div>
       </TableCell>

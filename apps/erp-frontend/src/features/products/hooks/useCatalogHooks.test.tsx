@@ -154,7 +154,9 @@ describe('productHandlers Stage 1 seed invariants', () => {
     ]);
 
     expect(INITIAL_PRODUCTS).toHaveLength(4);
-    expect(INITIAL_PRODUCTS[0]).toEqual(productFixture);
+    const { image_url: _ignoredImageUrl, ...expectedFixture } = productFixture;
+    void _ignoredImageUrl;
+    expect(INITIAL_PRODUCTS[0]).toEqual(expectedFixture);
     expect(INITIAL_PRODUCTS.map((p) => p.sku)).toEqual([
       'MED-AUG-1000',
       'MED-PAN-500',
@@ -200,10 +202,16 @@ describe('catalogApi and productHandlers Stage 1 integration', () => {
           next_cursor: null,
         });
       }),
-      http.get('*/api/v1/product-categories/:categoryId', ({ request }) => {
-        requestedUrls.push(request.url);
-        return HttpResponse.json(INITIAL_CATEGORIES[0]);
-      }),
+      http.get(
+        '*/api/v1/product-categories/:categoryId',
+        ({ params, request }) => {
+          requestedUrls.push(request.url);
+          return HttpResponse.json({
+            ...INITIAL_CATEGORIES[0],
+            category_id: decodeURIComponent(String(params.categoryId)),
+          });
+        }
+      ),
       http.get('*/api/v1/products/:productId/uoms', ({ request }) => {
         requestedUrls.push(request.url);
         return HttpResponse.json([]);
@@ -468,7 +476,6 @@ describe('catalogApi and productHandlers Stage 1 integration', () => {
       brand_name: 'Abbott',
       base_uom_code: 'TAB',
       tax_rate: 0.14,
-      image_url: null,
       lot_tracking_required: false,
       expiry_alert_days: 30,
       uoms: [

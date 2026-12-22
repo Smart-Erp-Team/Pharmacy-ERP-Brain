@@ -4,24 +4,33 @@ import {
   errorFeedback,
   type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
-import { useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
   DEFAULT_PAGE_SIZE,
 } from '../../../lib/api/pagination';
+import {
+  getProtectedOrgAdminEmployeeIds,
+  useProtectedOrgAdminEmployeeIdsQuery,
+} from '../../../lib/usersCache';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
 import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export function useEmployeesPageState() {
-  const { runtime } = useAuth();
+  const queryClient = useQueryClient();
+  const { currentUser, runtime, can } = useAuth();
   const canWrite = runtime === 'Cloud';
+  const canReadOrgAdmins = canWrite && can('user:admin');
+  const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
 
   const [searchTerm, setSearchTerm] = useState('');
   const [branchFilter, setBranchFilter] = useState('');
@@ -33,17 +42,24 @@ export function useEmployeesPageState() {
     scope: scopeKey,
     page: DEFAULT_PAGE,
   });
-  if (paging.scope !== scopeKey) {
-    setPaging({ scope: scopeKey, page: DEFAULT_PAGE });
-  }
   const effectivePage = paging.scope === scopeKey ? paging.page : DEFAULT_PAGE;
+
+  // Reset stored page whenever the filter scope changes so clearing back to a
+  // prior filter never restores a stale page > 1 (without render-phase setState).
+  useEffect(() => {
+    return () => {
+      setPaging((current) =>
+        current.page === DEFAULT_PAGE
+          ? current
+          : { scope: '', page: DEFAULT_PAGE }
+      );
+    };
+  }, [scopeKey]);
   const [formModalState, setFormModalState] = useState<{
     open: boolean;
     employee: Employee | null;
   }>({ open: false, employee: null });
-  const [togglingEmployeeId, setTogglingEmployeeId] = useState<string | null>(
-    null
-  );
+  const [togglingEmployeeIds, setTogglingEmployeeIds] = useState<string[]>([]);
   const [pendingDeactivateEmployee, setPendingDeactivateEmployee] =
     useState<Employee | null>(null);
   const [deactivateError, setDeactivateError] = useState<ErrorFeedback | null>(
@@ -73,7 +89,7 @@ export function useEmployeesPageState() {
   const branchLabels = useMemo(() => {
     const map = new Map<string, string>();
     for (const branch of branches) {
-      map.set(branch.branch_id, `${branch.branch_code} — ${branch.name}`);
+      map.set(branch.branch_id, formatBranchLabel(branch));
     }
     return map;
   }, [branches]);
@@ -92,6 +108,61 @@ export function useEmployeesPageState() {
   const totalCount = employeesQuery.data?.total_count ?? null;
   const pageSize = employeesQuery.data?.page_size ?? DEFAULT_PAGE_SIZE;
   const hasNextPage = hasNextNumberedPage(employeesQuery.data);
+  const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
+    enabled: canReadOrgAdmins,
+  });
+  const cachedProtectedIds = getProtectedOrgAdminEmployeeIds(queryClient);
+  const protectedOrgAdminEmployeeIds = useMemo(() => {
+    const merged = new Set(cachedProtectedIds);
+    if (orgAdminsQuery.data) {
+      for (const id of orgAdminsQuery.data) {
+        merged.add(id);
+      }
+    }
+    return merged;
+  }, [cachedProtectedIds, orgAdminsQuery.data]);
+
+  const getEmployeeProtectionReason = (employee: Employee): string | null => {
+    if (!employee.is_active) return null;
+    const empId = employee.employee_id.toLowerCase();
+    if (currentEmployeeId && empId === currentEmployeeId) {
+      return 'You cannot deactivate your own employee record.';
+    }
+    if (protectedOrgAdminEmployeeIds.has(empId)) {
+      return 'Employees linked to active organization-wide Admin accounts cannot be deactivated.';
+    }
+    return null;
+  };
+
+  useEffect(() => {
+    if (
+      employeesQuery.isSuccess &&
+      !employeesQuery.isPlaceholderData &&
+      effectivePage > DEFAULT_PAGE &&
+      employees.length === 0 &&
+      (totalCount ?? 0) > 0
+    ) {
+      const clampedPage = Math.max(
+        DEFAULT_PAGE,
+        Math.ceil((totalCount ?? 0) / Math.max(1, pageSize))
+      );
+      if (clampedPage < effectivePage) {
+        const timer = window.setTimeout(
+          () => setPaging({ scope: scopeKey, page: clampedPage }),
+          0
+        );
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [
+    effectivePage,
+    employees.length,
+    employeesQuery.isPlaceholderData,
+    employeesQuery.isSuccess,
+    pageSize,
+    scopeKey,
+    totalCount,
+  ]);
 
   const handleSearchChange = (nextSearch: string) => {
     setSearchTerm(nextSearch);
@@ -139,16 +210,19 @@ export function useEmployeesPageState() {
     employee: Employee,
     nextActive: boolean
   ) => {
-    if (!canWrite) {
+    if (!canWrite || togglingEmployeeIds.includes(employee.employee_id)) {
       return;
     }
     if (employee.is_active && !nextActive) {
+      if (getEmployeeProtectionReason(employee)) {
+        return;
+      }
       setDeactivateError(null);
       setPendingDeactivateEmployee(employee);
       return;
     }
 
-    setTogglingEmployeeId(employee.employee_id);
+    setTogglingEmployeeIds((prev) => [...prev, employee.employee_id]);
     try {
       await updateEmployeeMutation.mutateAsync({
         employeeId: employee.employee_id,
@@ -167,7 +241,9 @@ export function useEmployeesPageState() {
         { supportRef: getServerSupportTraceId(error) }
       );
     } finally {
-      setTogglingEmployeeId(null);
+      setTogglingEmployeeIds((prev) =>
+        prev.filter((id) => id !== employee.employee_id)
+      );
     }
   };
 
@@ -175,18 +251,20 @@ export function useEmployeesPageState() {
     if (
       !canWrite ||
       !pendingDeactivateEmployee ||
-      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+      getEmployeeProtectionReason(pendingDeactivateEmployee) !== null ||
+      togglingEmployeeIds.includes(pendingDeactivateEmployee.employee_id)
     ) {
       return;
     }
+    const target = pendingDeactivateEmployee;
     setDeactivateError(null);
-    setTogglingEmployeeId(pendingDeactivateEmployee.employee_id);
+    setTogglingEmployeeIds((prev) => [...prev, target.employee_id]);
     try {
       await updateEmployeeMutation.mutateAsync({
-        employeeId: pendingDeactivateEmployee.employee_id,
+        employeeId: target.employee_id,
         payload: { is_active: false },
       });
-      toast.success(`${pendingDeactivateEmployee.full_name} marked inactive`);
+      toast.success(`${target.full_name} marked inactive`);
       setPendingDeactivateEmployee(null);
     } catch (error) {
       const message = formatApiErrorMessage(
@@ -195,14 +273,16 @@ export function useEmployeesPageState() {
       );
       setDeactivateError(errorFeedback(error, message));
     } finally {
-      setTogglingEmployeeId(null);
+      setTogglingEmployeeIds((prev) =>
+        prev.filter((id) => id !== target.employee_id)
+      );
     }
   };
 
   const cancelDeactivateEmployee = () => {
     if (
       pendingDeactivateEmployee &&
-      togglingEmployeeId === pendingDeactivateEmployee.employee_id
+      togglingEmployeeIds.includes(pendingDeactivateEmployee.employee_id)
     ) {
       return;
     }
@@ -221,13 +301,14 @@ export function useEmployeesPageState() {
     hasNextPage,
     branches,
     getBranchLabel,
+    getEmployeeProtectionReason,
     branchesQuery,
     employees,
     employeesQuery,
     isUpdating,
     formModalState,
     setFormModalState,
-    togglingEmployeeId,
+    togglingEmployeeIds,
     pendingDeactivateEmployee,
     deactivateError,
     handleSearchChange,

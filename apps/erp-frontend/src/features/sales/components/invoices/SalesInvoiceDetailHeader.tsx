@@ -27,7 +27,14 @@ export function SalesInvoiceDetailHeader({
   orderDetailPath,
   createReturnPath,
 }: SalesInvoiceDetailHeaderProps) {
-  const fromDate = useReturnWindowStart(invoice.branch_id);
+  const fromDate = useReturnWindowStart(
+    invoice.branch_id,
+    Boolean(createReturnPath)
+  );
+  const isOutsideWindow = Date.parse(invoice.issued_at) < Date.parse(fromDate);
+  const isFullyRefunded = invoice.payment_status === 'REFUNDED';
+  const canReturn =
+    Boolean(createReturnPath) && !isOutsideWindow && !isFullyRefunded;
   return (
     <PageHeading
       eyebrow="Sales & POS"
@@ -46,6 +53,9 @@ export function SalesInvoiceDetailHeader({
           >
             {formatPaymentStatusLabel(invoice.payment_status)}
           </Badge>
+          {isFullyRefunded ? (
+            <Badge variant="info">Fully refunded</Badge>
+          ) : null}
         </div>
       }
       actions={
@@ -63,7 +73,7 @@ export function SalesInvoiceDetailHeader({
           >
             View source order
           </Link>
-          {createReturnPath ? (
+          {canReturn && createReturnPath ? (
             <Link
               to={createReturnPath}
               className={buttonVariants({ variant: 'primary' })}

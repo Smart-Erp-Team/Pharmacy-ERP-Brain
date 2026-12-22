@@ -4,6 +4,7 @@ export interface TabsProps {
   labels: readonly string[];
   activeLabel: string;
   onChange: (label: string) => void;
+  disabled?: boolean;
   className?: string;
 }
 
@@ -15,12 +16,13 @@ export function Tabs({
   labels,
   activeLabel,
   onChange,
+  disabled = false,
   className = '',
 }: TabsProps) {
   const [focused, setFocused] = useState<string | null>(null);
   const tabStop = focused && labels.includes(focused) ? focused : activeLabel;
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if (disabled || event.altKey || event.metaKey || event.ctrlKey) return;
     const tabs = Array.from(
       event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')
     );
@@ -64,11 +66,14 @@ export function Tabs({
             key={label}
             type="button"
             role="tab"
+            disabled={disabled}
             tabIndex={label === tabStop ? 0 : -1}
             onFocus={() => setFocused(label)}
             aria-selected={isActive}
-            onClick={() => onChange(label)}
-            className={`text-body cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none ${
+            onClick={() => {
+              if (!disabled) onChange(label);
+            }}
+            className={`text-body focus-visible:ring-primary/40 cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
               isActive
                 ? 'bg-surface text-text shadow-sm'
                 : 'text-text-secondary hover:text-text'

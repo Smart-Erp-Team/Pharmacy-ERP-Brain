@@ -81,14 +81,14 @@ export function SalesInvoiceLinesTable({
                   <TableCell
                     printLabel="Base Qty"
                     numeric
-                    className="font-mono"
+                    className="font-sans tabular-nums"
                   >
                     {formatNumericQty(line.quantity_base)}
                   </TableCell>
                   <TableCell
                     printLabel="Unit Price"
                     numeric
-                    className="font-mono"
+                    className="font-sans tabular-nums"
                   >
                     {formatCurrencyAmount(
                       line.unit_price_snapshot,
@@ -99,11 +99,15 @@ export function SalesInvoiceLinesTable({
                   <TableCell
                     printLabel="Discount"
                     numeric
-                    className="font-mono"
+                    className="font-sans tabular-nums"
                   >
                     {formatCurrencyAmount(line.discount_amount, currencyCode)}
                   </TableCell>
-                  <TableCell printLabel="Tax" numeric className="font-mono">
+                  <TableCell
+                    printLabel="Tax"
+                    numeric
+                    className="font-sans tabular-nums"
+                  >
                     <div className="flex flex-col items-end">
                       <span>
                         {formatCurrencyAmount(line.tax_amount, currencyCode)}
@@ -116,7 +120,7 @@ export function SalesInvoiceLinesTable({
                   <TableCell
                     printLabel="Line Total"
                     numeric
-                    className="font-mono font-semibold"
+                    className="font-sans font-semibold tabular-nums"
                   >
                     {formatCurrencyAmount(line.line_total, currencyCode)}
                   </TableCell>

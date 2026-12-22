@@ -15,6 +15,8 @@ export interface OrderCheckoutWorkspaceProps {
   branchLabel: string;
   runtime: ErpRuntimeMode | null;
   canWrite: boolean;
+  isBranchActive?: boolean;
+  autoOpenCheckout?: boolean;
   buildInvoiceDetailPath: (id: string) => string;
   onRefetchOrder: () => void;
 }
@@ -24,6 +26,8 @@ export function OrderCheckoutWorkspace({
   branchLabel,
   runtime,
   canWrite,
+  isBranchActive = true,
+  autoOpenCheckout = false,
   buildInvoiceDetailPath,
   onRefetchOrder,
 }: OrderCheckoutWorkspaceProps) {
@@ -32,7 +36,14 @@ export function OrderCheckoutWorkspace({
   const [lineShortages, setLineShortages] =
     useState<ReadonlyMap<number, string>>(EMPTY_LINE_SHORTAGES);
   const [outOfStockBanner, setOutOfStockBanner] = useState<string | null>(null);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(
+    () =>
+      autoOpenCheckout &&
+      order.order_status === 'DRAFT' &&
+      canWrite &&
+      isBranchActive &&
+      order.estimated_grand_total > 0
+  );
   const [isCancelOpen, setIsCancelOpen] = useState(false);
 
   const isDraftEditable = order.order_status === 'DRAFT' && canWrite;
@@ -45,7 +56,12 @@ export function OrderCheckoutWorkspace({
 
   return (
     <>
-      {order.order_status === 'DRAFT' && !canWrite ? (
+      {order.order_status === 'DRAFT' && !isBranchActive ? (
+        <Alert variant="warning" title="Branch is inactive">
+          This branch is inactive. Draft orders cannot be edited or checked out
+          until the branch is reactivated.
+        </Alert>
+      ) : order.order_status === 'DRAFT' && !canWrite ? (
         <Alert variant="info" title="Draft is read-only">
           {runtime === 'Cloud'
             ? 'Draft orders can only be edited or cancelled on a BranchLocal POS terminal.'
@@ -53,7 +69,9 @@ export function OrderCheckoutWorkspace({
         </Alert>
       ) : null}
 
-      {repricing ? <OrderRepricingAlert repricing={repricing} /> : null}
+      {order.order_status === 'DRAFT' && repricing ? (
+        <OrderRepricingAlert repricing={repricing} />
+      ) : null}
 
       <OrderCheckoutSection
         order={order}
@@ -64,6 +82,7 @@ export function OrderCheckoutWorkspace({
         isCancelModalOpen={isCancelOpen}
         repricing={repricing}
         outOfStockBanner={outOfStockBanner}
+        lineShortages={lineShortages}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onOpenCheckoutModal={openCheckout}
         onCloseCheckoutModal={() => setIsCheckoutOpen(false)}
@@ -74,30 +93,37 @@ export function OrderCheckoutWorkspace({
         onRefetchOrder={onRefetchOrder}
       />
 
-      <OrderDetailSummaryCard
-        order={order}
-        branchLabel={branchLabel}
-        canWrite={canWrite}
-        hasUnsavedLineEdits={hasUnsavedLineEdits}
-        onOpenCancelModal={() => setIsCancelOpen(true)}
-        onOpenCheckoutModal={openCheckout}
-      />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] print:block">
+        <div className="flex min-w-0 flex-col gap-6">
+          {isDraftEditable ? (
+            <OrderLinesEditor
+              key={order.sales_order_id}
+              order={order}
+              externalLineErrors={lineShortages}
+              scannerEnabled={!isCheckoutOpen && !isCancelOpen}
+              onClearExternalLineErrors={clearShortages}
+              onDirtyChange={setHasUnsavedLineEdits}
+              onRepricingDetected={setRepricing}
+            />
+          ) : (
+            <OrderLinesReadOnlyTable
+              lines={order.lines}
+              currencyCode={order.currency_code}
+            />
+          )}
+        </div>
 
-      {isDraftEditable ? (
-        <OrderLinesEditor
-          key={order.sales_order_id}
-          order={order}
-          externalLineErrors={lineShortages}
-          onClearExternalLineErrors={clearShortages}
-          onDirtyChange={setHasUnsavedLineEdits}
-          onRepricingDetected={setRepricing}
-        />
-      ) : (
-        <OrderLinesReadOnlyTable
-          lines={order.lines}
-          currencyCode={order.currency_code}
-        />
-      )}
+        <aside className="xl:sticky xl:top-[84px] print:static print:mt-4">
+          <OrderDetailSummaryCard
+            order={order}
+            branchLabel={branchLabel}
+            canWrite={canWrite}
+            hasUnsavedLineEdits={hasUnsavedLineEdits}
+            onOpenCancelModal={() => setIsCancelOpen(true)}
+            onOpenCheckoutModal={openCheckout}
+          />
+        </aside>
+      </div>
 
       {isDraftEditable && isCancelOpen ? (
         <CancelOrderModal

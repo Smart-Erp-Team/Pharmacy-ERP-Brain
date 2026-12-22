@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
 import { historyDateFields } from '../../../../lib/dateUtils';
 import { Input } from '../../../../components/ui/Input';
@@ -13,6 +14,10 @@ export interface OrdersFilterBarProps {
   branchOptions: readonly SelectOption[];
   branchId: string;
   onBranchChange: (branchId: string) => void;
+  searchTerm?: string;
+  onSearchChange?: (value: string) => void;
+  isSearchPending?: boolean;
+  searchWindowLimited?: boolean;
   status: OrderStatusFilter;
   onStatusChange: (status: OrderStatusFilter) => void;
   fromDate: string;
@@ -28,6 +33,10 @@ export function OrdersFilterBar({
   branchOptions,
   branchId,
   onBranchChange,
+  searchTerm = '',
+  onSearchChange,
+  isSearchPending = false,
+  searchWindowLimited = false,
   status,
   onStatusChange,
   fromDate,
@@ -43,40 +52,71 @@ export function OrdersFilterBar({
     onFromDateChange,
     onToDateChange
   );
+  const searchHint = searchWindowLimited
+    ? 'Showing matches from the latest 200 orders. Narrow the dates to see older orders.'
+    : isSearchPending
+      ? 'Searching...'
+      : undefined;
+  const gridColsClass = showBranchFilter
+    ? 'lg:grid-cols-[minmax(160px,1.05fr)_minmax(190px,1.35fr)_minmax(135px,0.9fr)_minmax(135px,0.9fr)_minmax(150px,0.95fr)]'
+    : 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(145px,0.9fr)_minmax(145px,0.9fr)_minmax(160px,1fr)]';
+
   return (
-    <div className="border-border flex flex-wrap items-end gap-3 border-b px-4 py-3">
-      {showBranchFilter ? (
-        <div className="min-w-[200px] flex-1">
+    <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
+      <div
+        className={`grid grid-cols-1 items-end gap-3 md:grid-cols-2 ${gridColsClass}`}
+      >
+        {showBranchFilter ? (
+          <div className="min-w-0">
+            <Select
+              label="Branch"
+              value={branchId}
+              options={branchOptions}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
+        ) : null}
+
+        {onSearchChange ? (
+          <div className="min-w-0">
+            <Input
+              clearable
+              data-primary-search="true"
+              onClear={() => onSearchChange('')}
+              label="Search orders"
+              placeholder="Search by order number..."
+              hint={searchHint}
+              leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </div>
+        ) : null}
+
+        <div className="min-w-0">
+          <Input type="date" label="From date (UTC)" {...dates.from} />
+        </div>
+
+        <div className="min-w-0">
+          <Input type="date" label="To date (UTC)" {...dates.to} />
+        </div>
+
+        <div className="min-w-0">
           <Select
-            label="Branch"
-            value={branchId}
-            options={branchOptions}
-            onChange={(event) => onBranchChange(event.target.value)}
+            label="Status"
+            value={status}
+            options={ORDER_STATUS_FILTER_OPTIONS}
+            onChange={(event) =>
+              onStatusChange(parseOrderStatusFilter(event.target.value))
+            }
           />
         </div>
-      ) : null}
-
-      <div className="min-w-[160px] flex-1">
-        <Select
-          label="Status"
-          value={status}
-          options={ORDER_STATUS_FILTER_OPTIONS}
-          onChange={(event) =>
-            onStatusChange(parseOrderStatusFilter(event.target.value))
-          }
-        />
-      </div>
-
-      <div className="min-w-[155px]">
-        <Input type="date" label="From date (UTC)" {...dates.from} />
-      </div>
-
-      <div className="min-w-[155px]">
-        <Input type="date" label="To date (UTC)" {...dates.to} />
       </div>
 
       {hasActiveFilters ? (
-        <ClearFiltersButton onClick={onClearFilters} />
+        <div className="flex justify-end">
+          <ClearFiltersButton onClick={onClearFilters} />
+        </div>
       ) : null}
     </div>
   );

@@ -10,6 +10,7 @@ import {
  */
 
 import {
+  keepPreviousData,
   useIsMutating,
   useMutation,
   useQuery,
@@ -22,9 +23,19 @@ import { useAuthStore } from '../../stores/authStore';
 import type {
   ActivateLocalNodeRequest,
   ActivateLocalNodeResult,
+  DiscardSyncOperationRequest,
+  ListSyncConflictsQueryParams,
+  ListSyncReconciliationsQueryParams,
   LocalNodeResetResult,
   LocalNodeStatus,
   LocalNodeSyncNowResult,
+  NormalizedSyncConflictItem,
+  NormalizedSyncConflictReconciliation,
+  NormalizedSyncDiscardOperationResponse,
+  PagedResult,
+  ResolveSyncReconciliationRequest,
+  RetrySyncOperationRequest,
+  SyncOperationResultDto,
 } from '../../types/api';
 import type { ApiNodeTarget } from '../../types/ui';
 import { capabilitiesKeys } from '../auth/capabilities';
@@ -35,8 +46,13 @@ import {
 } from '../dashboardCache';
 import {
   activateLocalNode,
+  discardSyncOperation,
   getLocalNodeStatus,
+  listSyncConflicts,
+  listSyncReconciliations,
   resetLocalNode,
+  resolveSyncReconciliation,
+  retrySyncOperation,
   syncLocalNodeNow,
 } from './localNodeApi';
 
@@ -45,6 +61,20 @@ export const localNodeKeys = {
   sync: ['local-node', 'sync-now'] as const,
   status: (node: ApiNodeTarget) =>
     [...localNodeKeys.all, 'status', node] as const,
+};
+
+export const syncAdminKeys = {
+  all: ['sync-admin'] as const,
+  mutations: () => [...syncAdminKeys.all, 'mutation'] as const,
+  retryMutation: () => [...syncAdminKeys.mutations(), 'retry'] as const,
+  discardMutation: () => [...syncAdminKeys.mutations(), 'discard'] as const,
+  resolveMutation: () => [...syncAdminKeys.mutations(), 'resolve'] as const,
+  conflicts: () => [...syncAdminKeys.all, 'conflicts'] as const,
+  conflictsList: (params?: ListSyncConflictsQueryParams) =>
+    [...syncAdminKeys.conflicts(), params ?? {}] as const,
+  reconciliations: () => [...syncAdminKeys.all, 'reconciliations'] as const,
+  reconciliationsList: (params?: ListSyncReconciliationsQueryParams) =>
+    [...syncAdminKeys.reconciliations(), params ?? {}] as const,
 };
 
 export interface UseLocalNodeStatusQueryOptions {
@@ -64,6 +94,7 @@ export function useLocalNodeStatusQuery(
   return useQuery<LocalNodeStatus, Error>({
     queryKey: localNodeKeys.status(activeNode),
     queryFn: getLocalNodeStatus,
+    placeholderData: keepPreviousData,
     ...(options?.verifyOnMount ? { refetchOnMount: 'always' as const } : {}),
     // The local service can remain reachable without internet.
     networkMode: 'always',
@@ -269,6 +300,153 @@ export function useResetLocalNodeMutation(
       onCleared?.(res);
       void queryClient.invalidateQueries({ queryKey: localNodeKeys.all });
       void queryClient.invalidateQueries({ queryKey: capabilitiesKeys.all });
+    },
+  });
+}
+
+export interface RetrySyncOperationVariables {
+  readonly operationId: string;
+  readonly payload: RetrySyncOperationRequest;
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * Cloud-only Org Admin mutation retrying a head-of-line conflicted sync operation.
+ */
+export function useRetrySyncOperationMutation(): UseMutationResult<
+  SyncOperationResultDto,
+  Error,
+  RetrySyncOperationVariables
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    SyncOperationResultDto,
+    Error,
+    RetrySyncOperationVariables
+  >({
+    mutationKey: syncAdminKeys.retryMutation(),
+    mutationFn: ({ operationId, payload, idempotencyKey }) =>
+      retrySyncOperation(operationId, payload, { idempotencyKey }),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: syncAdminKeys.conflicts() }),
+        queryClient.invalidateQueries({
+          queryKey: syncAdminKeys.reconciliations(),
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
+    },
+  });
+}
+
+export interface UseSyncAdminListQueryOptions {
+  readonly enabled?: boolean;
+  readonly refetchInterval?: number | false;
+}
+
+/**
+ * Cloud-only query listing conflicted, discarded, or failed sync operations.
+ */
+export function useSyncConflictsQuery(
+  params?: ListSyncConflictsQueryParams,
+  options?: UseSyncAdminListQueryOptions
+): UseQueryResult<PagedResult<NormalizedSyncConflictItem>, Error> {
+  return useQuery<PagedResult<NormalizedSyncConflictItem>, Error>({
+    queryKey: syncAdminKeys.conflictsList(params),
+    queryFn: () => listSyncConflicts(params),
+    placeholderData: keepPreviousData,
+    enabled: options?.enabled,
+    refetchInterval: options?.refetchInterval,
+  });
+}
+
+export interface DiscardSyncOperationVariables {
+  readonly operationId: string;
+  readonly payload: DiscardSyncOperationRequest;
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * Cloud-only Org Admin mutation quarantining a head-of-line conflicted operation.
+ */
+export function useDiscardSyncOperationMutation(): UseMutationResult<
+  NormalizedSyncDiscardOperationResponse,
+  Error,
+  DiscardSyncOperationVariables
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    NormalizedSyncDiscardOperationResponse,
+    Error,
+    DiscardSyncOperationVariables
+  >({
+    mutationKey: syncAdminKeys.discardMutation(),
+    mutationFn: ({ operationId, payload, idempotencyKey }) =>
+      discardSyncOperation(operationId, payload, { idempotencyKey }),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: syncAdminKeys.conflicts() }),
+        queryClient.invalidateQueries({
+          queryKey: syncAdminKeys.reconciliations(),
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
+    },
+  });
+}
+
+/**
+ * Cloud-only query listing post-discard sync conflict reconciliation items.
+ */
+export function useSyncReconciliationsQuery(
+  params?: ListSyncReconciliationsQueryParams,
+  options?: UseSyncAdminListQueryOptions
+): UseQueryResult<PagedResult<NormalizedSyncConflictReconciliation>, Error> {
+  return useQuery<PagedResult<NormalizedSyncConflictReconciliation>, Error>({
+    queryKey: syncAdminKeys.reconciliationsList(params),
+    queryFn: () => listSyncReconciliations(params),
+    placeholderData: keepPreviousData,
+    enabled: options?.enabled,
+    refetchInterval: options?.refetchInterval,
+  });
+}
+
+export interface ResolveSyncReconciliationVariables {
+  readonly reconciliationId: string;
+  readonly payload: ResolveSyncReconciliationRequest;
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * Cloud-only Org Admin mutation signing off on a `PENDING_REVIEW` reconciliation item.
+ */
+export function useResolveSyncReconciliationMutation(): UseMutationResult<
+  NormalizedSyncConflictReconciliation,
+  Error,
+  ResolveSyncReconciliationVariables
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    NormalizedSyncConflictReconciliation,
+    Error,
+    ResolveSyncReconciliationVariables
+  >({
+    mutationKey: syncAdminKeys.resolveMutation(),
+    mutationFn: ({ reconciliationId, payload, idempotencyKey }) =>
+      resolveSyncReconciliation(reconciliationId, payload, { idempotencyKey }),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: syncAdminKeys.reconciliations(),
+        }),
+        queryClient.invalidateQueries({ queryKey: syncAdminKeys.conflicts() }),
+      ]);
     },
   });
 }

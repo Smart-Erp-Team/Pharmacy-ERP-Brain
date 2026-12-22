@@ -3,12 +3,12 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Tabs } from '../../../components/ui/Tabs';
 import { useDocumentTitle } from '../../../hooks/useDocumentTitle';
@@ -17,13 +17,20 @@ import type { Product, ProductCategory } from '../../../types/api';
 import { useProductQuery } from '../hooks/useCatalogQueries';
 import { BranchReorderTab } from './BranchReorderTab';
 import { ProductDetailsHeader } from './ProductDetailsHeader';
-import { ProductForecastTab } from './ProductForecastTab';
 import { ProductInfoTab } from './ProductInfoTab';
 import { ProductUomsTab } from './ProductUomsTab';
+
+const ProductForecastTab = lazy(() =>
+  import('./ProductForecastTab').then((mod) => ({
+    default: mod.ProductForecastTab,
+  }))
+);
 export interface ProductDetailsViewProps {
   productId: string;
   initialProduct?: Product | null;
   categories: readonly ProductCategory[];
+  isCategoriesLoading?: boolean;
+  inventoryPath?: string;
   onBack: () => void;
   onEditProduct?: (product: Product) => void;
 }
@@ -31,10 +38,11 @@ export function ProductDetailsView({
   productId,
   initialProduct,
   categories,
+  isCategoriesLoading = false,
+  inventoryPath,
   onBack,
   onEditProduct,
 }: ProductDetailsViewProps) {
-  useDocumentTitle('Product Details');
   const { hasAnyRole, can, runtime } = useAuth();
   const canReadReorder =
     hasAnyRole(['Admin', 'Pharmacist', 'Cashier']) && can('inventory:read');
@@ -50,6 +58,7 @@ export function ProductDetailsView({
   const fallback =
     initialProduct?.product_id === productId ? initialProduct : null;
   const product = unavailable ? null : (query.data ?? fallback);
+  useDocumentTitle(product ? `${product.name} · Products` : 'Product Details');
   const tabs = [
     'Product Information',
     'UOMs & Pricing',
@@ -60,40 +69,33 @@ export function ProductDetailsView({
   const category = product
     ? categories.find((c) => c.category_id === product.category_id)
     : undefined;
-  const errorAlert = (variant: 'danger' | 'warning', title: string) => (
-    <Alert
-      variant={variant}
+  const errorAlert = (title: string) => (
+    <ErrorAlert
       title={title}
-      supportRef={getServerSupportTraceId(query.error)}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span>
-          {formatApiErrorMessage(
-            query.error,
-            'Unable to load product details.'
-          )}
-        </span>
-        <Button
-          variant="secondary"
-          isLoading={query.isFetching}
-          onClick={() => void query.refetch()}
-        >
-          Retry
-        </Button>
-      </div>
-    </Alert>
+      error={{
+        message: formatApiErrorMessage(
+          query.error,
+          'Unable to load product details.'
+        ),
+        supportRef: getServerSupportTraceId(query.error),
+      }}
+      isRetrying={query.isFetching}
+      onRetry={() => void query.refetch()}
+    />
   );
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Button
-          variant="secondary"
-          leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-          onClick={onBack}
-        >
-          Back to products
-        </Button>
-      </div>
+      {!product ? (
+        <div>
+          <Button
+            variant="secondary"
+            leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+            onClick={onBack}
+          >
+            Back to products
+          </Button>
+        </div>
+      ) : null}
       {!product && query.isLoading ? (
         <Card>
           <div
@@ -107,7 +109,7 @@ export function ProductDetailsView({
           </div>
         </Card>
       ) : !product && query.isError ? (
-        errorAlert('danger', 'Could not load product')
+        errorAlert('Could not load product')
       ) : !product ? (
         <Card>
           <EmptyState
@@ -120,26 +122,56 @@ export function ProductDetailsView({
           <ProductDetailsHeader
             product={product}
             category={category}
+            isCategoriesLoading={isCategoriesLoading}
+            inventoryPath={inventoryPath}
             canWrite={canWrite && !!query.data && !query.isError}
+            onBack={onBack}
             onEditProduct={onEditProduct}
           />
-          {query.isError && errorAlert('warning', 'Could not refresh product')}
+          {query.isError && errorAlert('Could not refresh product')}
           <Tabs
             labels={tabs}
             activeLabel={currentTab}
             onChange={setActiveTab}
           />
           {currentTab === 'Product Information' && (
-            <ProductInfoTab product={product} categories={categories} />
+            <ProductInfoTab
+              product={product}
+              categories={categories}
+              isCategoriesLoading={isCategoriesLoading}
+            />
           )}
           {currentTab === 'UOMs & Pricing' && (
-            <ProductUomsTab key={product.product_id} product={product} />
+            <ProductUomsTab
+              key={product.product_id}
+              product={product}
+              canWriteOverride={!query.isError}
+            />
           )}
           {currentTab === 'Branch Reorder Settings' && (
-            <BranchReorderTab key={product.product_id} product={product} />
+            <BranchReorderTab
+              key={product.product_id}
+              product={product}
+              canWriteOverride={!query.isError}
+            />
           )}
           {currentTab === 'AI Demand Forecast' && (
-            <ProductForecastTab product={product} />
+            <Suspense
+              fallback={
+                <Card>
+                  <div
+                    role="status"
+                    aria-busy="true"
+                    aria-label="Loading demand forecast"
+                    className="p-6"
+                  >
+                    <Skeleton className="h-64 w-full" />
+                  </div>
+                </Card>
+              }
+            >
+              <ProductForecastTab product={product} />
+            </Suspense>
           )}
         </>
       )}

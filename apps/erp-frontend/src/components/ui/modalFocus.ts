@@ -33,9 +33,34 @@ export function focusModal(dialog: HTMLElement): void {
       item.dataset.autofocus !== 'false' &&
       !item.closest('[aria-disabled="true"]')
   );
-  preferred?.focus();
+  preferred?.focus({ preventScroll: true });
   if (!preferred || document.activeElement !== preferred)
-    (items[0] ?? dialog).focus();
+    (items[0] ?? dialog).focus({ preventScroll: true });
+}
+
+const openModalStack: HTMLElement[] = [];
+let previousBodyOverflow: string | null = null;
+
+export function registerOpenModal(dialog: HTMLElement): () => void {
+  if (openModalStack.length === 0) {
+    previousBodyOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+  }
+  openModalStack.push(dialog);
+  return () => {
+    const stackIndex = openModalStack.lastIndexOf(dialog);
+    if (stackIndex !== -1) {
+      openModalStack.splice(stackIndex, 1);
+    }
+    if (openModalStack.length === 0) {
+      document.body.style.overflow = previousBodyOverflow ?? '';
+      previousBodyOverflow = null;
+    }
+  };
+}
+
+export function isTopOpenModal(dialog: HTMLElement): boolean {
+  return openModalStack[openModalStack.length - 1] === dialog;
 }
 
 export function cycleModalFocus(
@@ -51,6 +76,6 @@ export function cycleModalFocus(
     current === (event.shiftKey ? first : last)
   ) {
     event.preventDefault();
-    (event.shiftKey ? last : first).focus();
+    (event.shiftKey ? last : first).focus({ preventScroll: true });
   }
 }

@@ -1,9 +1,9 @@
 import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { LandingArchitecturePreviewCard } from './LandingArchitecturePreviewCard';
+import { LandingSignInLink } from './LandingSignInLink';
 
 export interface LandingHeroSectionProps {
   readonly loginPath: string;
@@ -28,12 +28,12 @@ export function LandingHeroSection({
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(600px circle at 12% 10%, rgba(37, 99, 235, 0.08), transparent 60%), radial-gradient(520px circle at 88% 18%, rgba(109, 91, 208, 0.08), transparent 60%)',
+            'radial-gradient(640px circle at 12% 10%, color-mix(in srgb, var(--color-primary) 9%, transparent), transparent 62%), radial-gradient(540px circle at 88% 18%, color-mix(in srgb, var(--color-ai) 9%, transparent), transparent 62%)',
         }}
       />
 
       <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
-        <div className="flex flex-col items-start gap-5 lg:col-span-7">
+        <div className="flex flex-col items-start gap-5 lg:col-span-6">
           <Badge
             variant="info"
             dot
@@ -46,19 +46,16 @@ export function LandingHeroSection({
             Run every pharmacy branch smoothly — online or offline.
           </h1>
 
-          <p className="text-text-secondary max-w-2xl text-[15px] leading-relaxed sm:text-base">
-            Centralized catalog, FEFO batch &amp; expiry tracking, atomic
-            cashier POS, returns, and resilient branch-local synchronization
-            built for modern pharmacy chains.
+          <p className="text-text-secondary max-w-2xl text-sm leading-relaxed sm:text-[15px]">
+            Centralized medicine catalog, FEFO batch &amp; expiry tracking, fast
+            cashier POS, safe returns, and automatic branch-to-cloud sync built
+            so pharmacy owners, pharmacists, and cashiers can start in minutes.
           </p>
 
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
-            <Link
+            <LandingSignInLink
               to={loginPath}
-              aria-disabled={isActivatingTerminal || undefined}
-              onClick={(event) => {
-                if (isActivatingTerminal) event.preventDefault();
-              }}
+              disabled={isActivatingTerminal}
               className={buttonVariants({
                 variant: 'primary',
                 size: 'md',
@@ -68,7 +65,7 @@ export function LandingHeroSection({
               })}
             >
               Sign in to Cloud Hub
-            </Link>
+            </LandingSignInLink>
             <Button
               variant="secondary"
               size="md"
@@ -80,7 +77,7 @@ export function LandingHeroSection({
             </Button>
           </div>
 
-          <p className="text-body-sm text-text-secondary flex flex-wrap items-center gap-x-1.5 gap-y-1">
+          <p className="text-text-secondary flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm">
             <span>Setting up a branch POS device?</span>
             <button
               type="button"

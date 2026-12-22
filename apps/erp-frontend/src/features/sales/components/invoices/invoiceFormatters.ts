@@ -1,4 +1,10 @@
 import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
+import { formatUtcTimestamp } from '../../../../lib/dateUtils';
+import {
+  formatBranchLabel,
+  formatCurrencyAmount,
+} from '../../../../lib/formatCurrencyAmount';
+import { getPaymentStatusBadgeVariant } from '../../../../lib/formatters/enumLabels';
 import type { BadgeVariant } from '../../../../components/ui/Badge';
 import type { SelectOption } from '../../../../components/ui/Select';
 import type {
@@ -8,27 +14,11 @@ import type {
   SalesInvoiceStatus,
 } from '../../../../types/api';
 
-export function formatUtcTimestamp(value: string | null | undefined): string {
-  if (!value || !value.trim()) {
-    return 'Unavailable';
-  }
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) {
-    return 'Unavailable';
-  }
-  const formatted = new Intl.DateTimeFormat('en-GB', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    hour12: false,
-  }).format(new Date(ms));
-  return `${formatted} UTC`;
-}
-
-export { formatCurrencyAmount } from '../../../../lib/formatCurrencyAmount';
+export {
+  formatCurrencyAmount,
+  formatUtcTimestamp,
+  getPaymentStatusBadgeVariant,
+};
 
 export function formatNumericQty(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -52,23 +42,6 @@ export function formatPaymentStatusLabel(status: PaymentStatus): string {
       return 'Partially refunded';
     case 'REFUNDED':
       return 'Refunded';
-    default: {
-      const exhaustive: never = status;
-      return exhaustive;
-    }
-  }
-}
-
-export function getPaymentStatusBadgeVariant(
-  status: PaymentStatus
-): BadgeVariant {
-  switch (status) {
-    case 'PAID':
-      return 'success';
-    case 'PARTIALLY_REFUNDED':
-      return 'warning';
-    case 'REFUNDED':
-      return 'info';
     default: {
       const exhaustive: never = status;
       return exhaustive;
@@ -105,11 +78,7 @@ export function buildBranchLabelMap(
 ): ReadonlyMap<string, string> {
   const map = new Map<string, string>();
   for (const branch of branches) {
-    const code = branch.branch_code.trim();
-    const name = branch.name.trim();
-    const label =
-      code && name ? `${code} — ${name}` : name || code || branch.branch_id;
-    map.set(branch.branch_id, label);
+    map.set(branch.branch_id, formatBranchLabel(branch, branch.branch_id));
   }
   return map;
 }

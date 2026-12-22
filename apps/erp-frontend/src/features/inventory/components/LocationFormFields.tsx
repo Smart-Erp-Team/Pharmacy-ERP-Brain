@@ -86,7 +86,7 @@ export function LocationFormFields({
       ) : (
         <Input
           label="Location code"
-          placeholder="MAIN-SELLABLE"
+          placeholder="e.g. SHELF-01"
           maxLength={30}
           disabled={disabled}
           error={errors.location_code}
@@ -95,7 +95,7 @@ export function LocationFormFields({
       )}
       <Input
         label="Location name"
-        placeholder="Main Pharmacy Shelf"
+        placeholder="e.g. Main Pharmacy Shelf"
         maxLength={100}
         disabled={disabled}
         error={errors.name}

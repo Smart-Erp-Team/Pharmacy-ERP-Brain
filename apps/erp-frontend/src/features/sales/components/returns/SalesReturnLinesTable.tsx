@@ -18,9 +18,13 @@ import {
 
 export interface SalesReturnLinesTableProps {
   lines: readonly NormalizedSalesReturnLineDetail[];
+  currencyCode?: string;
 }
 
-export function SalesReturnLinesTable({ lines }: SalesReturnLinesTableProps) {
+export function SalesReturnLinesTable({
+  lines,
+  currencyCode,
+}: SalesReturnLinesTableProps) {
   return (
     <Card>
       <CardHeader
@@ -84,7 +88,10 @@ export function SalesReturnLinesTable({ lines }: SalesReturnLinesTableProps) {
                   numeric
                   className="font-semibold tabular-nums"
                 >
-                  {formatCurrencyAmount(line.refund_amount)}
+                  {formatCurrencyAmount(
+                    line.refund_amount,
+                    currencyCode ?? 'EGP'
+                  )}
                 </TableCell>
               </TableRow>
             ))}

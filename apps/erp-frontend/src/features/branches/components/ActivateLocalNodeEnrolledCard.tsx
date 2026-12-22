@@ -1,3 +1,4 @@
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
@@ -9,14 +10,6 @@ export interface ActivateLocalNodeEnrolledCardProps {
   isAuthenticated: boolean;
   loginPath: string;
   homePath: string;
-}
-
-function formatBootstrapTime(value: string | null): string {
-  if (!value) {
-    return 'Unavailable';
-  }
-  const parsed = new Date(value);
-  return Number.isNaN(parsed.getTime()) ? value : parsed.toLocaleString();
 }
 
 export function ActivateLocalNodeEnrolledCard({
@@ -55,14 +48,14 @@ export function ActivateLocalNodeEnrolledCard({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Pending outbox</dt>
-          <dd className="text-text font-mono font-semibold">
+          <dd className="text-text font-sans font-semibold tabular-nums">
             {status.pending_outbox_count}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Last bootstrap</dt>
-          <dd className="text-text">
-            {formatBootstrapTime(status.last_bootstrap_at)}
+          <dd className="text-text tabular-nums">
+            {formatUtcTimestamp(status.last_bootstrap_at)}
           </dd>
         </div>
       </dl>
@@ -73,10 +66,11 @@ export function ActivateLocalNodeEnrolledCard({
       >
         {destination.label}
       </Link>
-      <p>
+      <p className="border-border bg-background/60 text-caption text-text-secondary rounded-md border p-3 leading-relaxed">
         To unlink or move this terminal to another branch, sign in as an Admin
-        and open <strong>Local Node &amp; Sync Settings</strong> from Terminal
-        Settings.
+        and open{' '}
+        <strong className="text-text">Local Node &amp; Sync Settings</strong>{' '}
+        from Terminal Settings.
       </p>
     </div>
   );

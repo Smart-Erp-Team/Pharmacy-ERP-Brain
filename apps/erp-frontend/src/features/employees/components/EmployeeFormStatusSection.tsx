@@ -6,32 +6,43 @@ import type { EmployeeFormValues } from '../schemas/employeeSchema';
 export interface EmployeeFormStatusSectionProps {
   initialIsActive: boolean;
   disabled: boolean;
+  protectionReason?: string | null;
   control: Control<EmployeeFormValues>;
 }
 
 export function EmployeeFormStatusSection({
   initialIsActive,
   disabled,
+  protectionReason = null,
   control,
 }: EmployeeFormStatusSectionProps) {
   const watchedIsActive = useWatch({ control, name: 'is_active' });
   const isReactivating = !initialIsActive && watchedIsActive;
+  const isProtected = initialIsActive && protectionReason !== null;
 
   return (
     <>
-      <Controller
-        name="is_active"
-        control={control}
-        render={({ field }) => (
-          <Toggle
-            label="Active employee"
-            description="Inactive employees remain in historical records and cannot be assigned active operations."
-            checked={field.value}
-            onChange={field.onChange}
-            disabled={disabled}
-          />
-        )}
-      />
+      <div title={protectionReason ?? undefined}>
+        <Controller
+          name="is_active"
+          control={control}
+          render={({ field }) => (
+            <Toggle
+              label="Active employee"
+              description="Inactive employees remain in historical records and cannot be assigned active operations."
+              checked={field.value}
+              onChange={field.onChange}
+              disabled={disabled || isProtected}
+            />
+          )}
+        />
+      </div>
+
+      {isProtected ? (
+        <Alert variant="info" title="Protected account">
+          {protectionReason}
+        </Alert>
+      ) : null}
 
       {isReactivating ? (
         <Alert variant="info">

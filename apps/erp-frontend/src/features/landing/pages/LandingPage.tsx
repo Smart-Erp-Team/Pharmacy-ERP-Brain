@@ -9,7 +9,9 @@ import { toast } from '../../../lib/toast';
 import { LandingArchitectureSection } from '../components/LandingArchitectureSection';
 import { LandingCapabilitiesSection } from '../components/LandingCapabilitiesSection';
 import { LandingFooter } from '../components/LandingFooter';
+import { LandingGettingStartedSection } from '../components/LandingGettingStartedSection';
 import { LandingHeroSection } from '../components/LandingHeroSection';
+import { LandingModuleShowcaseSection } from '../components/LandingModuleShowcaseSection';
 import { LandingNavbar } from '../components/LandingNavbar';
 import { LandingOnboardingModal } from '../components/LandingOnboardingModal';
 
@@ -30,11 +32,17 @@ export function LandingPage({
   const [isActivatingTerminal, setIsActivatingTerminal] = useState(false);
   const isActivatingRef = useRef(false);
   const isMountedRef = useRef(true);
+  const activationCallbackRef = useRef(onActivationStateChange);
+
+  useEffect(() => {
+    activationCallbackRef.current = onActivationStateChange;
+  }, [onActivationStateChange]);
 
   useEffect(() => {
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      activationCallbackRef.current?.(false);
     };
   }, []);
 
@@ -42,17 +50,19 @@ export function LandingPage({
     if (isActivatingRef.current) return;
     isActivatingRef.current = true;
     setIsActivatingTerminal(true);
-    onActivationStateChange?.(true);
+    activationCallbackRef.current?.(true);
 
     try {
       await switchNode('branchLocal');
       if (!isMountedRef.current) return;
-      navigate(activateBranchPath);
+      navigate(activateBranchPath, {
+        state: { allowEnrolledStatusView: true },
+      });
     } catch (error: unknown) {
       if (!isMountedRef.current) return;
       isActivatingRef.current = false;
       setIsActivatingTerminal(false);
-      onActivationStateChange?.(false);
+      activationCallbackRef.current?.(false);
       toast.error(
         formatApiErrorMessage(
           error,
@@ -81,6 +91,8 @@ export function LandingPage({
           onOpenOnboarding={() => setIsOnboardingOpen(true)}
           onActivateTerminal={() => void handleActivateTerminal()}
         />
+        <LandingGettingStartedSection />
+        <LandingModuleShowcaseSection />
         <LandingCapabilitiesSection />
         <LandingArchitectureSection />
       </main>

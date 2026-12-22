@@ -26,10 +26,10 @@ const CARD_TONE_CLASSES: Record<DashboardKpiTone, string> = {
 };
 
 const ICON_TONE_CLASSES: Record<DashboardKpiTone, string> = {
-  neutral: 'bg-background text-text-muted',
-  info: 'bg-info-soft text-info',
-  warning: 'bg-warning-soft text-warning',
-  danger: 'bg-danger-soft text-danger',
+  neutral: 'bg-background text-text-secondary ring-border',
+  info: 'bg-info-soft text-info ring-info/20',
+  warning: 'bg-warning-soft text-warning ring-warning/25',
+  danger: 'bg-danger-soft text-danger ring-danger/25',
 };
 
 const VALUE_TONE_CLASSES: Record<DashboardKpiTone, string> = {
@@ -76,9 +76,9 @@ export function DashboardKpiTile({
             {label}
           </span>
           <span
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-md ${ICON_TONE_CLASSES[tone]}`}
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset ${ICON_TONE_CLASSES[tone]}`}
           >
-            <Icon className="h-4 w-4" aria-hidden="true" />
+            <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
           </span>
         </div>
 
@@ -94,10 +94,14 @@ export function DashboardKpiTile({
         </div>
 
         {helper ? (
-          <p className="text-body-sm text-text-secondary mt-1.5">{helper}</p>
+          <p className="text-body-sm text-text-secondary mt-1.5 tabular-nums">
+            {helper}
+          </p>
         ) : null}
         {secondaryHelper ? (
-          <p className="text-caption text-text-muted mt-1">{secondaryHelper}</p>
+          <p className="text-caption text-text-muted mt-1 tabular-nums">
+            {secondaryHelper}
+          </p>
         ) : null}
       </div>
 

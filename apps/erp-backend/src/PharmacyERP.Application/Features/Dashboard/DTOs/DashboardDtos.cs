@@ -23,4 +23,5 @@ public sealed record DashboardOverviewDto(
     int OutOfStockCount,
     int NearExpiryBatchesCount,
     int ExpiredBatchesCount,
-    int PendingSyncOutboxCount);
+    int PendingSyncOutboxCount,
+    int PendingSyncReconciliationsCount = 0);

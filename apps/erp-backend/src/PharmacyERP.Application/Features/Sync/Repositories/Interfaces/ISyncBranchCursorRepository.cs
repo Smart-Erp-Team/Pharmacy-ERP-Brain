@@ -18,4 +18,13 @@ public interface ISyncBranchCursorRepository
     /// without tracking or locking, returning <see langword="null"/> when no cursor row exists yet.
     /// </summary>
     Task<SyncBranchCursor?> GetByBranchAsync(Guid organizationId, Guid branchId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Bulk-loads read-only cursor snapshots keyed by <c>BranchId</c>.
+    /// </summary>
+    Task<IReadOnlyDictionary<Guid, SyncBranchCursor>> GetByBranchesAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> branchIds,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<Guid, SyncBranchCursor>>(new Dictionary<Guid, SyncBranchCursor>());
 }

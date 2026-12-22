@@ -35,7 +35,9 @@ export function EmployeesPage() {
     (state.branchesQuery.isError && state.branchesQuery.isFetching);
   const isDeactivating =
     state.pendingDeactivateEmployee !== null &&
-    state.togglingEmployeeId === state.pendingDeactivateEmployee.employee_id;
+    state.togglingEmployeeIds.includes(
+      state.pendingDeactivateEmployee.employee_id
+    );
 
   return (
     <div className="flex flex-col gap-6">
@@ -81,11 +83,12 @@ export function EmployeesPage() {
         <EmployeesTable
           employees={state.employees}
           getBranchLabel={state.getBranchLabel}
+          getEmployeeProtectionReason={state.getEmployeeProtectionReason}
           isLoading={state.employeesQuery.isPending}
           isUpdating={state.isUpdating}
           errorMessage={queryErrorMessage}
           supportRef={getServerSupportTraceId(state.employeesQuery.error)}
-          togglingEmployeeId={state.togglingEmployeeId}
+          togglingEmployeeIds={state.togglingEmployeeIds}
           hasActiveFilters={hasActiveFilters}
           canWrite={state.canWrite}
           onRetry={() => void state.employeesQuery.refetch()}

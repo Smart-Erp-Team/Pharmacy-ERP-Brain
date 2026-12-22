@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import {
@@ -37,7 +38,7 @@ export function StockBalanceBatchTable({
 }: StockBalanceBatchTableProps) {
   const details = useBalanceProductDetails(items, productId, branchId);
   const { today, cutoff, error, retry, loading } = details;
-  const sorted = sortBalancesFefo(items);
+  const sorted = useMemo(() => sortBalancesFefo(items), [items]);
 
   return (
     <>
@@ -75,15 +76,18 @@ export function StockBalanceBatchTable({
                 Date.parse(expiresOn) <= cutoff
               );
 
+              const isDepleted = balance.on_hand_qty_base === 0;
               const rowColor = isExpired
                 ? 'bg-danger-soft/40'
                 : isNearing
                   ? 'bg-warning-soft/40'
                   : 'bg-surface';
+              const rowClass =
+                `${rowColor} ${isDepleted ? 'opacity-70' : ''}`.trim();
               return (
                 <TableRow
                   key={`${balance.location_id}-${balance.batch_id}`}
-                  className={rowColor}
+                  className={rowClass}
                 >
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -107,11 +111,17 @@ export function StockBalanceBatchTable({
                     {isNonLot && <Badge variant="neutral">NON-LOT</Badge>}
                   </TableCell>
                   <TableCell>
-                    {balance.manufactured_on ?? 'Unavailable'}
+                    {balance.manufactured_on ?? (
+                      <span className="text-text-muted">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span>{expiresOn ?? 'Unavailable'}</span>
+                      <span>
+                        {expiresOn ?? (
+                          <span className="text-text-muted">—</span>
+                        )}
+                      </span>
                       {isExpired ? (
                         <Badge variant="danger">Expired</Badge>
                       ) : null}

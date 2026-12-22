@@ -11,9 +11,9 @@ import type {
 export const MAX_RETURN_LINES = 200;
 export const REASON_CODE_MAX_LENGTH = 40;
 
-const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
+const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
-const UUID_SCHEMA = z.string().uuid();
+const UUID_SCHEMA = z.guid();
 // The list query binds a Guid and rejects Guid.Empty, regardless of UUID version.
 export const returnInvoiceFilterSchema = UUID_SCHEMA.refine(
   (id) => id !== '00000000-0000-0000-0000-000000000000'
@@ -126,7 +126,7 @@ export const salesReturnLineSchema = z.object({
     .string()
     .trim()
     .min(1, 'Invoice line is required')
-    .uuid('Invoice line ID must be a valid UUID'),
+    .pipe(z.guid('Invoice line ID must be a valid UUID')),
   entered_uom_id: z.string().trim(),
   entered_qty: z.string().trim(),
   conversion_to_base: z.number().finite().positive(),
@@ -142,7 +142,7 @@ export const salesReturnFormSchema = z
       .string()
       .trim()
       .min(1, 'Invoice is required')
-      .uuid('Invoice ID must be a valid UUID'),
+      .pipe(z.guid('Invoice ID must be a valid UUID')),
     reason_code: z.string().trim(),
     custom_reason: z.string(),
     approved_by_employee_id: z.string().trim(),
@@ -229,12 +229,13 @@ export const salesReturnFormSchema = z
         return;
       }
 
-      const parsedQty = parsePositiveIntegerQuantity(line.entered_qty);
+      const parsedQty = parsePositiveBaseQuantity(line.entered_qty);
       if (parsedQty === null) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['lines', index, 'entered_qty'],
-          message: 'Return quantity must be a whole number greater than 0',
+          message:
+            'Return quantity must be greater than 0 (up to 4 decimal places)',
         });
         return;
       }
@@ -341,7 +342,7 @@ export function createDefaultSalesReturnFormValues(
     reason_code: '',
     custom_reason: '',
     approved_by_employee_id: '',
-    issue_cash_refund: true,
+    issue_cash_refund: false,
     lines: invoice.lines.map((line) => createDefaultSalesReturnLine(line)),
   };
 }
@@ -365,7 +366,7 @@ export function toCreateSalesReturnPayload(
     .map((line) => ({
       invoice_line_id: line.invoice_line_id.trim(),
       entered_uom_id: line.entered_uom_id.trim(),
-      entered_qty: parsePositiveIntegerQuantity(line.entered_qty) ?? 0,
+      entered_qty: parsePositiveBaseQuantity(line.entered_qty) ?? 0,
       disposition: line.disposition,
     }));
 

@@ -1,3 +1,28 @@
+const UTC_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat('en-GB', {
+  year: 'numeric',
+  month: 'short',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'UTC',
+  hour12: false,
+});
+
+// Unified UTC display formatter using a single module-level Intl instance.
+export function formatUtcTimestamp(
+  value: string | null | undefined,
+  fallback = 'Unavailable'
+): string {
+  if (!value || !value.trim()) {
+    return fallback;
+  }
+  const ms = Date.parse(value);
+  if (Number.isNaN(ms)) {
+    return fallback;
+  }
+  return `${UTC_TIMESTAMP_FORMATTER.format(new Date(ms))} UTC`;
+}
+
 // Device calendar limits only. The server's business day still governs POS and returns.
 export function getTodayLocalIsoDate(now: Date = new Date()): string {
   const year = now.getFullYear();

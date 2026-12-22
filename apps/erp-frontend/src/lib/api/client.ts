@@ -38,6 +38,9 @@ import type {
 import type { ApiNodeTarget } from '../../types/ui';
 
 declare module 'axios' {
+  export interface AxiosRequestConfig {
+    _sessionNode?: ApiNodeTarget;
+  }
   export interface InternalAxiosRequestConfig {
     _retry?: boolean;
     _sessionNode?: ApiNodeTarget;
@@ -107,6 +110,28 @@ export function toInvalidResponseError(
     },
     status
   );
+}
+
+/**
+ * Shared contract-normalization wrapper for API transport functions.
+ * Converts any `ContractValidationError` into `ApiClientError('INVALID_RESPONSE')`
+ * while preserving the HTTP status code. Lives alongside `toInvalidResponseError`
+ * so `normalizers.ts` never imports `client.ts` (zero circular imports).
+ */
+export function normalizeContractResponse<T>(
+  normalizer: (raw: unknown, endpoint?: string) => T,
+  data: unknown,
+  endpoint: string,
+  status?: number
+): T {
+  try {
+    return normalizer(data, endpoint);
+  } catch (error: unknown) {
+    if (error instanceof ContractValidationError) {
+      throw toInvalidResponseError(error, status);
+    }
+    throw error;
+  }
 }
 
 const DEFAULT_CLOUD_REAL_API_BASE_URL = 'http://localhost:5001/api/v1';
@@ -222,7 +247,11 @@ const normalizeApiPath = (url: string | undefined): string => {
  */
 const isAuthTokenPath = (url: string | undefined): boolean => {
   const path = normalizeApiPath(url);
-  return path.endsWith('/auth/login') || path.endsWith('/auth/refresh');
+  return (
+    path.endsWith('/auth/login') ||
+    path.endsWith('/auth/refresh') ||
+    path.endsWith('/auth/logout')
+  );
 };
 
 /**
@@ -385,8 +414,10 @@ const requestRefreshedAccessToken = async (
 /**
  * Shares one in-flight refresh between every request that hit a 401.
  */
-const getRefreshedAccessToken = (): Promise<string> => {
-  const node = tokenStorage.getActiveNode();
+const getRefreshedAccessToken = (
+  targetNode?: ApiNodeTarget
+): Promise<string> => {
+  const node = targetNode ?? tokenStorage.getActiveNode();
   const generation = tokenStorage.getSessionGeneration(node);
   const existing = refreshRequests.get(node);
   if (existing?.generation === generation) return existing.promise;
@@ -398,18 +429,21 @@ const getRefreshedAccessToken = (): Promise<string> => {
   return promise;
 };
 
-function hasLocalSession(): boolean {
-  const node = tokenStorage.getActiveNode();
+function hasLocalSession(targetNode?: ApiNodeTarget): boolean {
+  const node = targetNode ?? tokenStorage.getActiveNode();
   return Boolean(
     tokenStorage.getAccessToken(node) || tokenStorage.getRefreshToken(node)
   );
 }
 
-// Concurrent 401s must only end a real local session once.
-const endExpiredSession = (): void => {
-  if (!hasLocalSession()) return;
-  tokenStorage.clearTokens(tokenStorage.getActiveNode());
-  notifySessionEnd('expired');
+// Concurrent 401s must only end a real local session once for the request's node.
+const endExpiredSession = (targetNode?: ApiNodeTarget): void => {
+  const node = targetNode ?? tokenStorage.getActiveNode();
+  if (!hasLocalSession(node)) return;
+  tokenStorage.clearTokens(node);
+  if (tokenStorage.getActiveNode() === node) {
+    notifySessionEnd('expired', node);
+  }
 };
 
 const getResponseHeader = (
@@ -553,7 +587,7 @@ const validateJsonApiResponse = (response: AxiosResponse): AxiosResponse => {
 // Request Interceptor: Resolve active node baseURL, inject Bearer JWT, W3C traceparent, and Idempotency-Key
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
-    const activeNode = tokenStorage.getActiveNode();
+    const activeNode = config._sessionNode ?? tokenStorage.getActiveNode();
     if (config._retry && !sameSession(config))
       throw new axios.CanceledError('Session changed before retry');
     config._sessionNode = activeNode;
@@ -565,7 +599,9 @@ apiClient.interceptors.request.use(
 
     if (!hasExplicitBaseUrl) {
       const resolvedBaseUrl = resolveApiBaseUrl(activeNode);
-      apiClient.defaults.baseURL = resolvedBaseUrl;
+      if (activeNode === tokenStorage.getActiveNode()) {
+        apiClient.defaults.baseURL = resolvedBaseUrl;
+      }
       config.baseURL = resolvedBaseUrl;
     }
 
@@ -607,8 +643,8 @@ apiClient.interceptors.response.use(
 
     if (
       isUnauthorized &&
-      hasLocalSession() &&
       originalRequest &&
+      hasLocalSession(originalRequest._sessionNode) &&
       sameSession(originalRequest) &&
       !isAuthTokenPath(originalRequest.url) &&
       !isUnauthenticatedEnrollmentPath(originalRequest.url)
@@ -617,13 +653,15 @@ apiClient.interceptors.response.use(
         originalRequest._retry = true;
 
         try {
-          const accessToken = await getRefreshedAccessToken();
+          const accessToken = await getRefreshedAccessToken(
+            originalRequest._sessionNode
+          );
           originalRequest.headers.Authorization = `Bearer ${accessToken}`;
           return apiClient(originalRequest);
         } catch (refreshError: unknown) {
           if (!sameSession(originalRequest)) return Promise.reject(error);
           if (isDefinitiveRefreshFailure(refreshError)) {
-            endExpiredSession();
+            endExpiredSession(originalRequest._sessionNode);
           } else {
             if (axios.isAxiosError(refreshError)) {
               const refreshEnvelope = normalizeApiErrorEnvelope(
@@ -648,7 +686,7 @@ apiClient.interceptors.response.use(
       } else {
         // The request was already retried with a fresh token and was rejected
         // again: the session is really over.
-        endExpiredSession();
+        endExpiredSession(originalRequest._sessionNode);
       }
     }
 

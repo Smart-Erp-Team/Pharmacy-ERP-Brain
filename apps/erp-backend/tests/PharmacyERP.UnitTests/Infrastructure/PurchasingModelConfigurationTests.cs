@@ -733,7 +733,7 @@ public class PurchasingModelConfigurationTests
     public void SecurityAndTriggerSql_IncludesAllStage3TablesAndConstraints()
     {
         Assert.Equal(7, RlsAndAuditProtectionSql.Stage3TenantBoundTables.Count);
-        Assert.Equal(38, RlsAndAuditProtectionSql.TenantBoundTables.Count);
+        Assert.Equal(39, RlsAndAuditProtectionSql.TenantBoundTables.Count);
 
         var stage3RlsSql = RlsAndAuditProtectionSql.GenerateStage3RlsSql();
         foreach (var (_, table) in RlsAndAuditProtectionSql.Stage3TenantBoundTables)

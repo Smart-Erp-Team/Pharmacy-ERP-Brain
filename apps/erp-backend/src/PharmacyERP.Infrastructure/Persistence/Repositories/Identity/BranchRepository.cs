@@ -71,4 +71,28 @@ public sealed class BranchRepository : GenericRepository<Branch>, IBranchReposit
         return _dbSet.AsNoTracking()
             .CountAsync(x => x.OrganizationId == organizationId && x.IsActive && branchIds.Contains(x.BranchId), ct);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, Branch>> GetByIdsReadOnlyAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> branchIds,
+        CancellationToken ct = default)
+    {
+        if (branchIds is null || branchIds.Count == 0)
+        {
+            return new Dictionary<Guid, Branch>();
+        }
+
+        var distinctIds = branchIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            return new Dictionary<Guid, Branch>();
+        }
+
+        var branches = await _dbSet
+            .AsNoTracking()
+            .Where(x => x.OrganizationId == organizationId && distinctIds.Contains(x.BranchId))
+            .ToListAsync(ct);
+
+        return branches.ToDictionary(x => x.BranchId);
+    }
 }

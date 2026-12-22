@@ -32,6 +32,7 @@ import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser, Product } from '../../../types/api';
 import { BranchReorderTab } from './BranchReorderTab';
+import { EditProductModal } from './EditProductModal';
 import { ProductDetailsView } from './ProductDetailsView';
 
 const AUGMENTIN = INITIAL_PRODUCTS[0];
@@ -223,7 +224,6 @@ describe('ProductDetailsView', () => {
       barcode: null,
       generic_name: null,
       brand_name: '',
-      image_url: null,
       tax_rate: 0,
       expiry_alert_days: 0,
       uoms: [],
@@ -252,7 +252,7 @@ describe('ProductDetailsView', () => {
     expect(screen.getAllByText('Category unavailable')).toHaveLength(2);
     expect(screen.getByText('0%')).toBeDefined();
     expect(screen.getByText('0 days')).toBeDefined();
-    expect(screen.getAllByText('Unavailable')).toHaveLength(7);
+    expect(screen.getAllByText('Unavailable')).toHaveLength(6);
     expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
   });
 
@@ -846,12 +846,13 @@ describe('ProductDetailsView', () => {
     await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
 
     expect(
-      screen.getByRole('heading', { name: 'AI Demand Forecast' })
+      await screen.findByRole(
+        'heading',
+        { name: 'AI Demand Forecast' },
+        { timeout: 5000 }
+      )
     ).toBeDefined();
-    expect(screen.getByText('Model: Unavailable')).toBeDefined();
-    expect(screen.getByText('Seasonal indicator: Unavailable')).toBeDefined();
-    expect(screen.getByText('Actual history (Unavailable)')).toBeDefined();
-    expect(screen.getByText('Predicted demand (Unavailable)')).toBeDefined();
+    expect(screen.getByText('Forecast unavailable')).toBeDefined();
     expect(
       screen.getByText(
         /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i
@@ -1370,5 +1371,167 @@ describe('ProductDetailsView', () => {
           .hasAttribute('disabled')
       ).toBe(true);
     });
+  });
+
+  it('rejects duplicate UOM codes case-insensitively and hints reactivation for inactive UOMs', async () => {
+    const user = userEvent.setup();
+    const inactivePackUom = {
+      ...AUGMENTIN.uoms[0],
+      product_uom_id: '99999999-9999-4999-8999-000000000099',
+      uom_code: 'PACK',
+      display_name: 'Old Pack',
+      conversion_to_base: 10,
+      sale_unit_price: 50,
+      is_base: false,
+      is_active: false,
+    };
+
+    server.use(
+      http.get('*/api/v1/products/:productId/uoms', () =>
+        HttpResponse.json([...AUGMENTIN.uoms, inactivePackUom])
+      )
+    );
+
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await screen.findByText('Old Pack');
+
+    await user.click(screen.getByRole('button', { name: 'Add UOM' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const codeInput = dialog.getByLabelText('UOM code');
+    await user.type(codeInput, 'tab');
+    await user.type(dialog.getByLabelText('Display name'), 'Duplicate Tab');
+    await user.type(dialog.getByLabelText('Conversion factor'), '1');
+    await user.type(dialog.getByLabelText('Sale unit price (EGP)'), '10');
+    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+
+    expect(
+      await dialog.findByText('UOM code "TAB" already exists for this product.')
+    ).toBeDefined();
+
+    await user.clear(codeInput);
+    await user.type(codeInput, 'pack');
+    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+
+    expect(
+      await dialog.findByText(
+        'UOM code "PACK" already exists as inactive. Edit and reactivate it instead.'
+      )
+    ).toBeDefined();
+  });
+
+  it('omits Image URL from Product Information and preserves lot_tracking_required lock during Edit GS1 resolution', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          raw_code: url.searchParams.get('code') ?? '',
+          format: 'GS1_DATAMATRIX',
+          gtin14: '06221001000019',
+          ean13: '6221001000019',
+          batch_number: 'MEDCARE-LOT-2601',
+          expires_on: '2027-12-31',
+          serial_number: 'SER1001',
+          product: AUGMENTIN,
+          matched_batch: null,
+        });
+      })
+    );
+    renderWithProviders(
+      <>
+        <ProductDetailsView
+          productId={VITAMIN_D3.product_id}
+          initialProduct={VITAMIN_D3}
+          categories={INITIAL_CATEGORIES}
+          onBack={() => undefined}
+          onEditProduct={() => undefined}
+        />
+        <EditProductModal
+          open
+          product={VITAMIN_D3}
+          categories={INITIAL_CATEGORIES}
+          onClose={() => undefined}
+        />
+      </>
+    );
+
+    expect(screen.queryByText('Image URL')).toBeNull();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText(/image url/i)).toBeNull();
+
+    const barcodeInput = dialog.getByLabelText('Barcode (optional)');
+    await user.clear(barcodeInput);
+    await user.type(
+      barcodeInput,
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+
+    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6221001000019');
+
+    const lotToggle = dialog.getByRole('switch', {
+      name: /lot tracking required/i,
+    });
+    expect(lotToggle.getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('shows View stock deep-link pointing to /inventory?search=<sku> and live branch stock pill on BranchReorderTab', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/inventory/summary', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          organization_id: ORGANIZATION_ID,
+          branch_id:
+            url.searchParams.get('branch_id') ?? MOCK_BRANCH_IDS.DOWNTOWN,
+          product_id: AUGMENTIN.product_id,
+          base_uom_code: AUGMENTIN.base_uom_code,
+          total_on_hand_qty_base: 45,
+          total_reserved_qty_base: 5,
+          total_available_qty_base: 40,
+          weighted_average_unit_cost_base: 3.5,
+          locations_and_lots: [],
+        });
+      })
+    );
+
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        inventoryPath="/inventory"
+        onBack={() => undefined}
+      />
+    );
+
+    const viewStockLink = await screen.findByRole('link', {
+      name: /View stock/i,
+    });
+    expect(viewStockLink.getAttribute('href')).toBe(
+      `/inventory?search=${encodeURIComponent(AUGMENTIN.sku)}`
+    );
+
+    await user.click(
+      screen.getByRole('tab', { name: /Branch Reorder Settings/i })
+    );
+    expect(
+      await screen.findByText(
+        new RegExp(
+          `Current branch stock: On-hand 45 · Available 40 ${AUGMENTIN.base_uom_code}`
+        )
+      )
+    ).toBeDefined();
   });
 });

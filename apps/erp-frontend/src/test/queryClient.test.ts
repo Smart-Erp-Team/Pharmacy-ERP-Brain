@@ -13,6 +13,7 @@ import {
   QueryObserver,
   onlineManager,
 } from '@tanstack/react-query';
+import axios from 'axios';
 import { handlers } from '../mocks/handlers';
 import { ApiClientError } from '../lib/api/client';
 import { isClientError, queryClient } from '../lib/queryClient';
@@ -80,6 +81,46 @@ describe('queryClient defaults', () => {
 
     await expect(request).rejects.toBeInstanceOf(ApiClientError);
     expect(attempts).toBeGreaterThan(1);
+  });
+
+  it('never retries INVALID_RESPONSE errors and extracts status from Axios errors', async () => {
+    let attempts = 0;
+
+    const invalidResp = queryClient.fetchQuery({
+      queryKey: ['test', 'invalid-response'],
+      queryFn: () => {
+        attempts += 1;
+        throw new ApiClientError(
+          { code: 'INVALID_RESPONSE', message: 'unexpected HTML' },
+          200
+        );
+      },
+      retryDelay: 0,
+    });
+
+    await expect(invalidResp).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+    expect(attempts).toBe(1);
+
+    const axios404 = new axios.AxiosError('Not found', 'ERR_BAD_REQUEST');
+    axios404.status = 404;
+    expect(isClientError(axios404)).toBe(true);
+
+    const axiosResponse422 = new axios.AxiosError(
+      'Validation error',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 422,
+        statusText: 'Unprocessable Entity',
+        headers: {},
+        config: { headers: new axios.AxiosHeaders() },
+        data: {},
+      }
+    );
+    expect(isClientError(axiosResponse422)).toBe(true);
   });
 
   it('never retries a mutation', async () => {

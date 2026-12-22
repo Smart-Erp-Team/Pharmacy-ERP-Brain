@@ -59,46 +59,62 @@ export function InvoicesFilterBar({
     onFromDateChange,
     onToDateChange
   );
+  const gridColsClass = showBranchFilter
+    ? 'lg:grid-cols-[minmax(160px,1.05fr)_minmax(190px,1.35fr)_minmax(135px,0.9fr)_minmax(135px,0.9fr)_minmax(150px,0.95fr)]'
+    : 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(145px,0.9fr)_minmax(145px,0.9fr)_minmax(160px,1fr)]';
+
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4">
+    <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
       <SalesDatePresetBar
         activePreset={activeDatePreset}
         onSelectPreset={onDatePresetSelect}
       />
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-5">
-        <Input
-          clearable
-          data-primary-search="true"
-          onClear={() => onInvoiceNoChange('')}
-          label="Invoice number"
-          maxLength={40}
-          placeholder="Search invoice no..."
-          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-          value={invoiceNo}
-          onChange={(event) => onInvoiceNoChange(event.target.value)}
-        />
+      <div
+        className={`grid grid-cols-1 items-end gap-3 md:grid-cols-2 ${gridColsClass}`}
+      >
         {showBranchFilter ? (
-          <Select
-            label="Branch"
-            options={branchOptions}
-            value={branchId}
-            onChange={(event) => onBranchChange(event.target.value)}
-          />
+          <div className="min-w-0">
+            <Select
+              label="Branch"
+              options={branchOptions}
+              value={branchId}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
         ) : null}
-        <Select
-          label="Payment status"
-          options={PAYMENT_STATUS_OPTIONS}
-          value={paymentStatus}
-          onChange={(event) => onPaymentStatusChange(event.target.value)}
-        />
-        <Input label="From date (UTC)" type="date" {...dates.from} />
-        <Input label="To date (UTC)" type="date" {...dates.to} />
+        <div className="min-w-0">
+          <Input
+            clearable
+            data-primary-search="true"
+            onClear={() => onInvoiceNoChange('')}
+            label="Invoice number"
+            maxLength={40}
+            placeholder="Search by invoice number..."
+            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+            value={invoiceNo}
+            onChange={(event) => onInvoiceNoChange(event.target.value)}
+          />
+        </div>
+        <div className="min-w-0">
+          <Input label="From date (UTC)" type="date" {...dates.from} />
+        </div>
+        <div className="min-w-0">
+          <Input label="To date (UTC)" type="date" {...dates.to} />
+        </div>
+        <div className="min-w-0">
+          <Select
+            label="Payment status"
+            options={PAYMENT_STATUS_OPTIONS}
+            value={paymentStatus}
+            onChange={(event) => onPaymentStatusChange(event.target.value)}
+          />
+        </div>
       </div>
-      {hasActiveFilters && (
+      {hasActiveFilters ? (
         <div className="flex justify-end">
           <ClearFiltersButton onClick={onClearFilters} />
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

@@ -401,23 +401,33 @@ describe('normalizeProductUom', () => {
 });
 
 describe('normalizeProduct', () => {
-  it('validates @contracts/fixtures/product.json verbatim', () => {
-    const normalized = normalizeProduct(productFixture, '/products');
-    expect(normalized).toEqual(productFixture);
+  it('validates @contracts/fixtures/product.json and ignores image_url', () => {
+    const normalized = normalizeProduct(
+      { ...productFixture, image_url: 'https://cdn.example.com/ignored.png' },
+      '/products'
+    );
+    const { image_url: _ignoredImageUrl, ...expectedWithoutImageUrl } =
+      productFixture;
+    void _ignoredImageUrl;
+    expect(normalized).toEqual(expectedWithoutImageUrl);
+    expect('image_url' in normalized).toBe(false);
     expect(normalized.tax_rate).toBe(0);
-    expect(normalized.image_url).toBeNull();
     expect(normalized.expiry_alert_days).toBe(90);
     expect(normalized.uoms).toHaveLength(3);
   });
 
-  it('accepts 0 values, empty uoms array, and explicit null nullable strings while rejecting omitted nullable keys', () => {
+  it('accepts 0 values, empty uoms array, omitted image_url, and explicit null nullable strings while rejecting omitted nullable keys', () => {
+    const fixtureWithoutImageUrl = { ...productFixture } as Record<
+      string,
+      unknown
+    >;
+    delete fixtureWithoutImageUrl.image_url;
     const minimalProduct = normalizeProduct(
       {
-        ...productFixture,
+        ...fixtureWithoutImageUrl,
         barcode: null,
         generic_name: null,
         brand_name: null,
-        image_url: null,
         tax_rate: 0,
         expiry_alert_days: 0,
         lot_tracking_required: false,
@@ -428,7 +438,7 @@ describe('normalizeProduct', () => {
     expect(minimalProduct.barcode).toBeNull();
     expect(minimalProduct.generic_name).toBeNull();
     expect(minimalProduct.brand_name).toBeNull();
-    expect(minimalProduct.image_url).toBeNull();
+    expect('image_url' in minimalProduct).toBe(false);
     expect(minimalProduct.tax_rate).toBe(0);
     expect(minimalProduct.expiry_alert_days).toBe(0);
     expect(minimalProduct.uoms).toEqual([]);
@@ -578,7 +588,7 @@ describe('normalizeInventoryLocation', () => {
 });
 
 describe('normalizeInventoryBatch', () => {
-  it('rejects impossible batch expiry dates before comparison with a scan', () => {
+  it('rejects impossible batch expiry and manufacture dates before comparison with a scan', () => {
     expectInvalidResponse(
       () =>
         normalizeInventoryBatch(
@@ -586,6 +596,14 @@ describe('normalizeInventoryBatch', () => {
           '/products/resolve-barcode'
         ),
       '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeInventoryBatch(
+          { ...VALID_BATCH_PAYLOAD, manufactured_on: '2026-02-30' },
+          '/inventory/batches'
+        ),
+      '/inventory/batches'
     );
   });
   it('accepts valid InventoryBatchDto with explicit null dates and rejects missing nullable date keys', () => {
@@ -691,6 +709,14 @@ describe('normalizeStockBalance', () => {
       () =>
         normalizeStockBalance(
           { ...inventoryBalanceFixture, expires_on: undefined },
+          '/inventory/balances'
+        ),
+      '/inventory/balances'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeStockBalance(
+          { ...inventoryBalanceFixture, manufactured_on: '2026-02-30' },
           '/inventory/balances'
         ),
       '/inventory/balances'
@@ -1006,7 +1032,12 @@ describe('isBarcodeFormatType and normalizeResolvedBarcode', () => {
       VALID_RESOLVED_BARCODE,
       '/products/resolve-barcode'
     );
-    expect(normalized).toEqual(VALID_RESOLVED_BARCODE);
+    const { image_url: _ignoredImageUrl, ...expectedProduct } = productFixture;
+    void _ignoredImageUrl;
+    expect(normalized).toEqual({
+      ...VALID_RESOLVED_BARCODE,
+      product: expectedProduct,
+    });
     expect(normalized.product?.product_id).toBe(productFixture.product_id);
     expect(normalized.matched_batch?.batch_number).toBe('MEDCARE-LOT-2601');
   });

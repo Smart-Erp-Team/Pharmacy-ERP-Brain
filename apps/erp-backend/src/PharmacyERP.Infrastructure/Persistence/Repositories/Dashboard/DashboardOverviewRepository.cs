@@ -158,6 +158,7 @@ public sealed class DashboardOverviewRepository : IDashboardOverviewRepository
             .CountAsync(ct);
 
         int pendingSyncOutboxCount = 0;
+        int pendingSyncReconciliationsCount = 0;
         if (runtimeMode == ErpRuntimeMode.BranchLocal)
         {
             IQueryable<SyncOutbox> syncOutboxQuery = _context.SyncOutboxes
@@ -176,6 +177,26 @@ public sealed class DashboardOverviewRepository : IDashboardOverviewRepository
             }
 
             pendingSyncOutboxCount = await syncOutboxQuery.CountAsync(ct);
+        }
+        else if (runtimeMode == ErpRuntimeMode.Cloud)
+        {
+            IQueryable<SyncConflictReconciliation> reconciliationQuery = _context.SyncConflictReconciliations
+                .AsNoTracking()
+                .Where(item => item.OrganizationId == organizationId
+                    && item.ReconciliationStatus == SyncReconciliationStatus.PENDING_REVIEW);
+
+            if (scopedBranchIds is not null)
+            {
+                reconciliationQuery = reconciliationQuery.Where(item => scopedBranchIds.Contains(item.BranchId));
+            }
+
+            if (requestedBranchId.HasValue)
+            {
+                Guid branchFilter = requestedBranchId.Value;
+                reconciliationQuery = reconciliationQuery.Where(item => item.BranchId == branchFilter);
+            }
+
+            pendingSyncReconciliationsCount = await reconciliationQuery.CountAsync(ct);
         }
 
         decimal todayGrossSales = Math.Round(salesAgg?.TodayGrossSales ?? 0m, 2, MidpointRounding.AwayFromZero);
@@ -206,6 +227,7 @@ public sealed class DashboardOverviewRepository : IDashboardOverviewRepository
             outOfStockCount,
             nearExpiryBatchesCount,
             expiredBatchesCount,
-            pendingSyncOutboxCount);
+            pendingSyncOutboxCount,
+            pendingSyncReconciliationsCount);
     }
 }

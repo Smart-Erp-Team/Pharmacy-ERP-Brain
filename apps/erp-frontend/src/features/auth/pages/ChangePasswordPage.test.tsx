@@ -269,4 +269,42 @@ describe('ChangePasswordPage', () => {
     );
     expect(await screen.findByText('Login Screen')).toBeDefined();
   });
+
+  it('stays on /change-password after switching to Cloud Hub when Cloud already has an active session', async () => {
+    const user = userEvent.setup();
+    tokenStorage.setActiveNode('cloud');
+    syncApiClientBaseUrl('cloud');
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: ADMIN_MOCK_USER.username,
+      password: 'CurrentPassword123!',
+    });
+
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      currentUser: {
+        ...ADMIN_MOCK_USER,
+        runtime_mode: 'BranchLocal',
+      },
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderChangePasswordPage();
+
+    // Cloud Hub itself reports Cloud runtime when switched back.
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await user.click(
+      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+    );
+
+    expect(await screen.findByLabelText('Current password')).toBeDefined();
+    expect(screen.queryByText('Login Screen')).toBeNull();
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
 });

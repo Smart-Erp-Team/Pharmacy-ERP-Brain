@@ -1,6 +1,14 @@
-import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
-import { historyDateFields, utcDayBoundary } from '../../../lib/dateUtils';
-import { useMemo, useState, type ChangeEvent } from 'react';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
+import {
+  formatUtcTimestamp,
+  historyDateFields,
+  utcDayBoundary,
+} from '../../../lib/dateUtils';
+export { formatUtcTimestamp };
+import { useCallback, useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
   type Employee,
@@ -19,7 +27,10 @@ import type {
   InventoryTransactionType,
   InventoryTxn,
 } from '../../../types/api';
-import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
+import {
+  formatNumericDisplay,
+  formatUnitCost,
+} from '../schemas/inventoryAdjustmentSchema';
 import {
   useAllInventoryLocationsQuery,
   useInventoryTransactionsQuery,
@@ -55,26 +66,6 @@ export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: 'SCRAP_OUT', label: 'Scrap out' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
-
-export function formatUtcTimestamp(value: string | null | undefined): string {
-  if (!value || !value.trim()) {
-    return 'Unavailable';
-  }
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) {
-    return 'Unavailable';
-  }
-  const formatted = new Intl.DateTimeFormat('en-GB', {
-    year: 'numeric',
-    month: 'short',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'UTC',
-    hour12: false,
-  }).format(new Date(ms));
-  return `${formatted} UTC`;
-}
 
 export function formatSignedDelta(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) {
@@ -144,17 +135,19 @@ export function buildLedgerTxnMetaRows(
     note?: string | null;
     reverses_inventory_txn_id?: string | null;
   },
-  getEmployeeLabel: (employeeId?: string | null) => string
+  getEmployeeLabel: (employeeId?: string | null) => string,
+  txnNumbersById?: ReadonlyMap<string, string>
 ) {
   const rows: Array<{
     label: string;
     value: string;
+    title?: string;
     wrapClass?: string;
     valueClass: string;
   }> = [
     {
       label: 'Reason code',
-      value: txn.reason_code?.trim() || 'Unavailable',
+      value: txn.reason_code?.trim() || '—',
       valueClass: 'text-body-sm text-text mt-1',
     },
     {
@@ -175,9 +168,12 @@ export function buildLedgerTxnMetaRows(
   ];
 
   if (txn.reverses_inventory_txn_id) {
+    const targetId = txn.reverses_inventory_txn_id;
+    const resolvedNo = txnNumbersById?.get(targetId);
     rows.push({
       label: 'Reverses transaction',
-      value: txn.reverses_inventory_txn_id,
+      value: resolvedNo ?? `#${targetId.slice(0, 8).toUpperCase()}`,
+      title: targetId,
       wrapClass: 'col-span-2',
       valueClass: 'text-body-sm text-text mt-1 font-mono',
     });
@@ -194,14 +190,15 @@ export function formatLedgerTxnLines(
     id: line.inventory_txn_line_id,
     product: lookups.getProductLabel(line.product_id),
     location: lookups.getLocationLabel(line.location_id),
-    batch: line.batch_number.trim() || 'Unavailable',
+    batch: line.batch_number.trim() || '—',
     entered: `${formatNumericDisplay(line.entered_qty)} ${lookups.getUomLabel(
       line.product_id,
       line.product_uom_id
     )}`,
     conversion: formatNumericDisplay(line.conversion_snapshot),
     delta: formatSignedDelta(line.quantity_delta_base),
-    cost: formatNumericDisplay(line.unit_cost_base),
+    deltaValue: line.quantity_delta_base,
+    cost: formatUnitCost(line.unit_cost_base),
   }));
 }
 
@@ -320,19 +317,22 @@ export function useLedgerHistoryState({
     return loc ? `${loc.name} (${loc.location_code})` : 'Unavailable';
   };
 
-  const getEmployeeLabel = (id: string | null | undefined): string => {
-    const trimmed = id?.trim() ?? '';
-    if (!trimmed) {
-      return 'Unavailable';
-    }
-    if (isAdmin) {
-      const employee = employeesById.get(trimmed);
-      if (employee) {
-        return employee.full_name;
+  const getEmployeeLabel = useCallback(
+    (id: string | null | undefined): string => {
+      const trimmed = id?.trim() ?? '';
+      if (!trimmed) {
+        return 'Unavailable';
       }
-    }
-    return `Employee ${trimmed.slice(0, 8)}`;
-  };
+      if (isAdmin) {
+        const employee = employeesById.get(trimmed);
+        if (employee) {
+          return employee.full_name;
+        }
+      }
+      return `Employee ${trimmed.slice(0, 8)}`;
+    },
+    [employeesById, isAdmin]
+  );
 
   const getUomLabel = (prodId: string, uomId: string): string => {
     const product = productsById.get(prodId);
@@ -341,6 +341,34 @@ export function useLedgerHistoryState({
       return uom.uom_code;
     }
     return product?.base_uom_code ?? 'Unavailable';
+  };
+
+  const txnNumbersById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const txn of transactions) {
+      map.set(txn.inventory_txn_id, txn.transaction_no);
+    }
+    return map;
+  }, [transactions]);
+
+  const hasLookupError =
+    productsQuery.isError ||
+    locationsQuery.isError ||
+    (isAdmin && employeesQuery.isError);
+  const firstLookupError =
+    (productsQuery.isError ? productsQuery.error : null) ??
+    (locationsQuery.isError ? locationsQuery.error : null) ??
+    (isAdmin && employeesQuery.isError ? employeesQuery.error : null);
+  const lookupErrorMessage = hasLookupError
+    ? formatApiErrorMessage(
+        firstLookupError,
+        'Some ledger labels (products, locations, or employees) could not be loaded.'
+      )
+    : undefined;
+  const retryLookups = () => {
+    if (productsQuery.isError) void productsQuery.refetch();
+    if (locationsQuery.isError) void locationsQuery.refetch();
+    if (isAdmin && employeesQuery.isError) void employeesQuery.refetch();
   };
 
   const handleTransactionTypeChange = (nextValue: string) => {
@@ -440,6 +468,7 @@ export function useLedgerHistoryState({
     canWriteAdjustments:
       canWriteAdjustments && selectedTxn?.branch_id === branchId,
     lookups,
+    txnNumbersById,
     onClose: () => setSelectedTxn(null),
     onReverseTransaction: (txn: InventoryTxn) => {
       setSelectedTxn(null);
@@ -456,10 +485,14 @@ export function useLedgerHistoryState({
     onPageChange: handlePageChange,
   };
 
-  const tableRows = transactions.map((txn) => ({
-    txn,
-    createdByLabel: getEmployeeLabel(txn.created_by_employee_id),
-  }));
+  const tableRows = useMemo(
+    () =>
+      transactions.map((txn) => ({
+        txn,
+        createdByLabel: getEmployeeLabel(txn.created_by_employee_id),
+      })),
+    [transactions, getEmployeeLabel]
+  );
 
   return {
     canReadLedger,
@@ -486,6 +519,10 @@ export function useLedgerHistoryState({
     transactionsQuery,
     showInitialSkeleton,
     isUpdating,
+    hasLookupError,
+    lookupErrorMessage,
+    lookupSupportRef: getServerSupportTraceId(firstLookupError),
+    retryLookups,
     retryList: () => void transactionsQuery.refetch(),
     listErrorMessage: transactionsQuery.isError
       ? formatApiErrorMessage(

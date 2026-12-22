@@ -4,6 +4,7 @@ import {
   getServerSupportTraceId,
 } from '../lib/api/errorFormatting';
 import { StageStatusPage } from '../features/errors/pages/StageStatusPage';
+import { useDelayedLoading } from '../hooks/useDelayedLoading';
 import type { ReactNode } from 'react';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
 import type { ErpStage } from '../types/api';
@@ -29,8 +30,17 @@ export function StageGate({
 }: StageGateProps) {
   const { data, isPending, isError, error, isFetching, refetch } =
     useCapabilitiesQuery();
+  const showPending = useDelayedLoading(isPending);
 
-  if (isPending) return <StageStatusPage pending />;
+  if (isPending) {
+    return showPending ? (
+      <StageStatusPage pending />
+    ) : (
+      <div role="status" aria-busy="true" className="min-h-[320px]">
+        <span className="sr-only">Checking server capabilities...</span>
+      </div>
+    );
+  }
 
   if (!isError && data && data.stage >= minStage) {
     return <>{children}</>;

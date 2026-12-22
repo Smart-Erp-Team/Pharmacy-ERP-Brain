@@ -7,6 +7,7 @@ import type {
   UserRoleFilter,
   UserStatusFilter,
 } from '../hooks/useUsersPageState';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { USER_ROLES } from '../schemas/userSchema';
 
 const ROLE_OPTIONS = [
@@ -27,6 +28,7 @@ export interface UsersFilterBarProps {
   roleFilter: UserRoleFilter;
   statusFilter: UserStatusFilter;
   branches: readonly Branch[];
+  isBranchesLoading?: boolean;
   isBranchesError: boolean;
   isOrgAdmin: boolean;
   allowedBranchIds: readonly string[];
@@ -44,6 +46,7 @@ export function UsersFilterBar({
   roleFilter,
   statusFilter,
   branches,
+  isBranchesLoading = false,
   isBranchesError,
   isOrgAdmin,
   allowedBranchIds,
@@ -57,7 +60,7 @@ export function UsersFilterBar({
         { value: '', label: 'All branches' },
         ...branches.map((branch) => ({
           value: branch.branch_id,
-          label: `${branch.branch_code} — ${branch.name}`,
+          label: formatBranchLabel(branch),
         })),
       ]
     : allowedBranchIds.map((branchId) => {
@@ -67,20 +70,22 @@ export function UsersFilterBar({
         return {
           value: branchId,
           label: matched
-            ? `${matched.branch_code} — ${matched.name}`
-            : branchId,
+            ? formatBranchLabel(matched)
+            : isBranchesLoading
+              ? 'Loading branch...'
+              : `Branch ${branchId.slice(0, 8)}`,
         };
       });
 
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4 lg:flex-row lg:flex-wrap lg:items-end">
+    <div className="border-border bg-background/40 flex flex-col gap-4 border-b px-5 py-3.5 lg:flex-row lg:flex-wrap lg:items-end">
       <div className="flex-1 lg:min-w-56">
         <Input
           clearable
           data-primary-search="true"
           onClear={() => onSearchChange('')}
           label="Search users"
-          placeholder="Search by username, employee name, or employee no"
+          placeholder="Search by username, employee name, or number..."
           leadingIcon={<Search className="h-4 w-4" />}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}

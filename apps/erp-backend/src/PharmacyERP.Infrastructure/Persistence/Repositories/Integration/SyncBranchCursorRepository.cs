@@ -86,4 +86,27 @@ public sealed class SyncBranchCursorRepository : ISyncBranchCursorRepository
             .AsNoTracking()
             .FirstOrDefaultAsync(cursor => cursor.OrganizationId == organizationId && cursor.BranchId == branchId, ct);
     }
+
+    public async Task<IReadOnlyDictionary<Guid, SyncBranchCursor>> GetByBranchesAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid> branchIds,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        if (branchIds is null || branchIds.Count == 0)
+            return new Dictionary<Guid, SyncBranchCursor>();
+
+        var distinctIds = branchIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+            return new Dictionary<Guid, SyncBranchCursor>();
+
+        var cursors = await _dbContext.SyncBranchCursors
+            .AsNoTracking()
+            .Where(cursor => cursor.OrganizationId == organizationId && distinctIds.Contains(cursor.BranchId))
+            .ToListAsync(ct);
+
+        return cursors.ToDictionary(cursor => cursor.BranchId);
+    }
 }

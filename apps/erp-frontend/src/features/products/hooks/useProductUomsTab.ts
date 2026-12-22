@@ -2,16 +2,17 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
 import type { Product, ProductUom } from '../../../types/api';
 import { usePatchProductUomMutation } from './useCatalogMutations';
 import { useProductUomsQuery } from './useCatalogQueries';
 
-export function useProductUomsTab(product: Product) {
+export function useProductUomsTab(product: Product, parentCanWrite = true) {
   const { hasAnyRole, can, runtime } = useAuth();
   const canWrite =
+    parentCanWrite &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
     can('inventory:write') &&
     runtime === 'Cloud';
@@ -20,18 +21,20 @@ export function useProductUomsTab(product: Product) {
   });
   const patchMutation = usePatchProductUomMutation();
   const [togglingIds, setTogglingIds] = useState<string[]>([]);
+  const togglingIdsRef = useRef<Set<string>>(new Set());
   const [modal, setModal] = useState<{
     open: boolean;
     uom: ProductUom | null;
   }>({ open: false, uom: null });
   const uoms = uomsQuery.data ?? [];
   const hasBaseUom = (uomsQuery.isSuccess ? uoms : product.uoms).some(
-    (u) => u.is_base
+    (u) => u.is_base && u.is_active
   );
 
   const toggleActive = async (uom: ProductUom, next: boolean) => {
     const id = uom.product_uom_id;
-    if (uom.is_base || !canWrite || togglingIds.includes(id)) return;
+    if (uom.is_base || !canWrite || togglingIdsRef.current.has(id)) return;
+    togglingIdsRef.current.add(id);
     setTogglingIds((p) => (p.includes(id) ? p : [...p, id]));
     try {
       await patchMutation.mutateAsync({
@@ -47,6 +50,7 @@ export function useProductUomsTab(product: Product) {
         supportRef: getServerSupportTraceId(err),
       });
     } finally {
+      togglingIdsRef.current.delete(id);
       setTogglingIds((p) => p.filter((x) => x !== id));
     }
   };

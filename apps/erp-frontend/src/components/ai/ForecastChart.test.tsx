@@ -2,7 +2,11 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { ForecastChart, type ForecastDataPoint } from './ForecastChart';
-import { normalizeConfidenceRange } from './forecastChartUtils';
+import { ForecastChartTooltip } from './ForecastChartTooltip';
+import {
+  groupSeasonalIndicatorsByDate,
+  normalizeConfidenceRange,
+} from './forecastChartUtils';
 
 afterEach(() => {
   cleanup();
@@ -259,5 +263,45 @@ describe('ForecastChart', () => {
 
     expect(screen.queryByText(/Model:/i)).toBeNull();
     expect(screen.queryByText(/Period:/i)).toBeNull();
+  });
+
+  it('groups seasonal indicators sharing the same date to prevent overlapping labels', () => {
+    const grouped = groupSeasonalIndicatorsByDate(
+      [
+        { label: 'Ramadan peak', date: '2026-12-04' },
+        { label: 'Flu surge', date: '2026-12-04' },
+        { label: 'Holiday', date: '2026-12-25' },
+      ],
+      new Set(['2026-12-04'])
+    );
+    expect(grouped).toEqual([
+      { date: '2026-12-04', label: 'Ramadan peak · Flu surge' },
+    ]);
+  });
+
+  it('formats confidence band tuples cleanly in ForecastChartTooltip with unitLabel', () => {
+    render(
+      <ForecastChartTooltip
+        active
+        label="2026-12-04"
+        unitLabel="Boxes"
+        payload={[
+          {
+            dataKey: 'predicted',
+            name: 'Predicted demand',
+            value: 28,
+            color: 'var(--color-ai)',
+          },
+          {
+            dataKey: 'confidenceRange',
+            name: 'Confidence band',
+            value: [22, 80],
+          },
+        ]}
+      />
+    );
+    expect(screen.getByText('2026-12-04')).toBeDefined();
+    expect(screen.getByText('28 Boxes')).toBeDefined();
+    expect(screen.getByText('22 – 80 Boxes')).toBeDefined();
   });
 });

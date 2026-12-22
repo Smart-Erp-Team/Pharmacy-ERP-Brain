@@ -3,24 +3,33 @@ import { Search } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
+import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import { useCatalogPickerController } from '../../hooks/usePosStagingQueue';
+import { useCatalogPickerController } from '../../hooks/useCatalogPickerController';
 import type { PickedCatalogLineInput } from '../../schemas/salesOrderSchema';
 import { CatalogProductList } from './CatalogProductList';
 import { PosStagingQueue } from './PosStagingQueue';
 
 export interface CatalogProductPickerProps {
+  branchId?: string;
   currencyCode?: string;
+  scannerEnabled?: boolean;
   onAddLine: (line: PickedCatalogLineInput) => void;
 }
 
 export function CatalogProductPicker({
+  branchId,
   currencyCode,
+  scannerEnabled = true,
   onAddLine,
 }: CatalogProductPickerProps) {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const picker = useCatalogPickerController(searchInputRef);
+  const picker = useCatalogPickerController(searchInputRef, scannerEnabled);
+  const showPagination =
+    !picker.productsQuery.isPending &&
+    !picker.productsQuery.isError &&
+    (picker.activeProducts.length > 0 || picker.page > 1 || picker.hasNextPage);
 
   return (
     <div className="flex flex-col gap-3">
@@ -33,7 +42,7 @@ export function CatalogProductPicker({
             ref={searchInputRef}
             data-barcode-input="true"
             label="Search catalog"
-            placeholder="Search by product name, SKU, or scan GS1 barcode..."
+            placeholder="Search by product name, code, or scan barcode..."
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
             clearable
             clearLabel="Clear search"
@@ -85,11 +94,26 @@ export function CatalogProductPicker({
             selectedProductId={null}
             onSelectProduct={picker.handleSelectProduct}
           />
+          {showPagination ? (
+            <Pagination
+              className="border-border mt-2 border-t pt-2"
+              page={picker.page}
+              pageSize={picker.pageSize}
+              itemCount={picker.totalCount}
+              hasNextPage={picker.hasNextPage}
+              isDisabled={
+                picker.productsQuery.isPlaceholderData ||
+                picker.productsQuery.isFetching
+              }
+              onPageChange={picker.onPageChange}
+            />
+          ) : null}
         </UpdatingSurface>
       )}
 
       <PosStagingQueue
         items={picker.queue.items}
+        branchId={branchId}
         currencyCode={currencyCode}
         actions={picker.queue.actions}
         onAddLine={onAddLine}

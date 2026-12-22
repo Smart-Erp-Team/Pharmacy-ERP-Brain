@@ -1,7 +1,8 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
   getServerSupportTraceId,
+  formatApiErrorMessage,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -33,10 +34,17 @@ type BranchFieldPath =
   | 'address.postal_code'
   | 'address.country_code';
 
-function isBranchFieldPath(
+function resolveBranchFieldPath(
   field: string | undefined
-): field is BranchFieldPath {
-  return typeof field === 'string' && BRANCH_FORM_FIELDS.has(field);
+): BranchFieldPath | null {
+  if (typeof field !== 'string') {
+    return null;
+  }
+  const trimmed = field.trim();
+  if (trimmed === 'address') {
+    return 'address.line1';
+  }
+  return BRANCH_FORM_FIELDS.has(trimmed) ? (trimmed as BranchFieldPath) : null;
 }
 
 export function applyBranchFormApiError(
@@ -48,13 +56,17 @@ export function applyBranchFormApiError(
   }
 
   let mappedFieldError = false;
+  const unmappedIssues: string[] = [];
   for (const detail of error.details) {
-    if (isBranchFieldPath(detail.field)) {
-      setError(detail.field, {
+    const fieldPath = resolveBranchFieldPath(detail.field);
+    if (fieldPath) {
+      setError(fieldPath, {
         type: 'server',
         message: formatApiErrorText(detail.issue),
       });
       mappedFieldError = true;
+    } else {
+      unmappedIssues.push(detail.issue);
     }
   }
 
@@ -69,11 +81,13 @@ export function applyBranchFormApiError(
     isConflict ||
     isMalformed ||
     !mappedFieldError ||
+    unmappedIssues.length > 0 ||
     (error.status !== undefined && error.status >= 500)
   ) {
-    return formatApiErrorMessage(
+    return formatErrorWithUnmappedDetails(
       error,
-      'The request failed. Please try again.'
+      'The request failed. Please try again.',
+      unmappedIssues
     );
   }
 

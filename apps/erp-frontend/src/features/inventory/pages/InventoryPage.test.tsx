@@ -118,13 +118,13 @@ afterAll(() => server.close());
 
 describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
   it.each([
-    ['Admin', 'Cloud', true, 4],
-    ['Pharmacist', 'Cloud', true, 4],
-    ['Admin', 'BranchLocal', true, 5],
-    ['Pharmacist', 'BranchLocal', true, 5],
-    ['Pharmacist', 'BranchLocal', false, 4],
-    ['Cashier', 'BranchLocal', true, 3],
-    ['Cashier', 'Cloud', false, 3],
+    ['Admin', 'Cloud', true, 5],
+    ['Pharmacist', 'Cloud', true, 5],
+    ['Admin', 'BranchLocal', true, 6],
+    ['Pharmacist', 'BranchLocal', true, 6],
+    ['Pharmacist', 'BranchLocal', false, 5],
+    ['Cashier', 'BranchLocal', true, 4],
+    ['Cashier', 'Cloud', false, 4],
   ] satisfies [Role, RuntimeMode, boolean, number][])(
     '%s on %s with inventory write %s has %i tabs',
     (role, runtime_mode, write, count) => {
@@ -138,15 +138,18 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       });
       renderWithProviders(<InventoryPage />);
       expect(screen.getAllByRole('tab')).toHaveLength(count);
+      expect(Boolean(screen.queryByRole('tab', { name: 'Batch Audit' }))).toBe(
+        true
+      );
       expect(
         Boolean(screen.queryByRole('tab', { name: /Stock Adjustments/ }))
-      ).toBe(count === 5);
+      ).toBe(count === 6);
       expect(
         Boolean(screen.queryByRole('tab', { name: /Ledger History/ }))
-      ).toBe(count >= 4);
+      ).toBe(count >= 5);
     }
   );
-  it('Admin + Cloud + ALL: renders 4 tabs, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location, and enforces Cloud adjustment guard', async () => {
+  it('Admin + Cloud + ALL: renders 6 tabs with Cloud adjustment banner, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
@@ -169,6 +172,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
     const expectedTabs = [
       'Stock Overview',
       'Stock Balances & Batches',
+      'Batch Audit',
       'Storage Locations',
       'Inventory Ledger History',
     ];
@@ -252,8 +256,11 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       expect(screen.queryByText('DT-EXTRA-01')).toBeNull();
     });
 
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
-    expect(screen.queryByRole('tab', { name: /Stock Adjustments/ })).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(
+      screen.queryByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
+    ).toBeNull();
+    expect(screen.queryByText('BranchLocal runtime required')).toBeNull();
     await user.click(
       screen.getByRole('tab', { name: 'Inventory Ledger History' })
     );
@@ -335,8 +342,12 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       ).toBe(MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN);
       expect(screen.queryByText('Adjustment lines')).toBeNull();
 
+      await user.selectOptions(
+        getSelectByLabel(document.body, 'Reason code'),
+        'OTHER'
+      );
       await user.type(
-        screen.getByLabelText('Reason code'),
+        screen.getByLabelText('Custom reason code'),
         'AUDIT_REVERT_TEST'
       );
       await user.click(
@@ -363,7 +374,10 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         getSelectByLabel(document.body, 'Transaction type'),
         'ADJUSTMENT_IN'
       );
-      await user.type(screen.getByLabelText('Reason code'), 'VIT_D3_RESTOCK');
+      await user.selectOptions(
+        getSelectByLabel(document.body, 'Reason code'),
+        'FOUND_UNRECORDED_STOCK'
+      );
 
       const line1 = screen.getByRole('group', { name: 'Adjustment line 1' });
       await user.selectOptions(
@@ -486,6 +500,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
           .getAttribute('aria-selected')
       ).toBe('true');
 
+      await screen.findByLabelText('Stock Status');
       const stockStatusSelect = getSelectByLabel(document.body, 'Stock Status');
       expect(stockStatusSelect.value).toBe('LOW_STOCK');
 
@@ -541,6 +556,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
           .getByRole('tab', { name: 'Stock Balances & Batches' })
           .getAttribute('aria-selected')
       ).toBe('true');
+      await screen.findByLabelText('Stock Status');
       expect(getSelectByLabel(document.body, 'Stock Status').value).toBe('');
       expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
       expect(
@@ -554,7 +570,30 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
   });
 });
 
-it('stays on balances if adjustment access is revoked and then granted again', async () => {
+it('falls back to Stock Balances when navigating to ?tab=adjustments on Cloud', async () => {
+  setAuthUser({
+    role: 'Admin',
+    runtime_mode: 'Cloud',
+    scopes: ['inventory:read', 'inventory:write'],
+    branchScope: 'ALL',
+  });
+  renderWithProviders(<InventoryPage />, {
+    initialEntries: ['/inventory?tab=adjustments'],
+  });
+  expect(
+    await screen.findByRole('tab', { name: 'Stock Balances & Batches' })
+  ).toBeDefined();
+  expect(
+    screen
+      .getByRole('tab', { name: 'Stock Balances & Batches' })
+      .getAttribute('aria-selected')
+  ).toBe('true');
+  expect(
+    screen.queryByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
+  ).toBeNull();
+});
+
+it('hides adjustments tab and falls back to Stock Balances when inventory:write is revoked', async () => {
   const user = userEvent.setup();
   setAuthUser({
     role: 'Pharmacist',
@@ -574,11 +613,16 @@ it('stays on balances if adjustment access is revoked and then granted again', a
   expect(screen.queryByRole('tab', adjustments)).toBeNull();
   expect(
     screen
-      .getByRole('tab', { name: /Stock Balances/ })
+      .getByRole('tab', { name: 'Stock Balances & Batches' })
       .getAttribute('aria-selected')
   ).toBe('true');
-  act(() => syncCurrentUser(currentUser));
   expect(
-    screen.getByRole('tab', adjustments).getAttribute('aria-selected')
-  ).toBe('false');
+    screen.queryByRole('button', { name: 'Submit adjustment' })
+  ).toBeNull();
+  act(() => syncCurrentUser(currentUser));
+  expect(screen.getByRole('tab', adjustments)).toBeDefined();
+  await user.click(screen.getByRole('tab', adjustments));
+  expect(
+    await screen.findByRole('button', { name: 'Submit adjustment' })
+  ).toBeDefined();
 });

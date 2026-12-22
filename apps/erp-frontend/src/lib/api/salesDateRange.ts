@@ -35,17 +35,32 @@ export function salesDateRange(from?: string, to?: string) {
 // for advisory boundaries only. The server validates every return.
 export const DEFAULT_ORG_TIME_ZONE = 'Africa/Cairo';
 export const RETURN_WINDOW_DAYS = 14;
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+
+function getDayFormatter(
+  locale: 'en-US' | 'sv-SE',
+  timeZone: string
+): Intl.DateTimeFormat {
+  const key = `${locale}:${timeZone}`;
+  let formatter = dayFormatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(locale, {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    dayFormatters.set(key, formatter);
+  }
+  return formatter;
+}
+
 export function toOrgBusinessDate(
   date: Date | string,
   timeZone = DEFAULT_ORG_TIME_ZONE
 ): string {
   const parsed = typeof date === 'string' ? new Date(date) : date;
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(parsed);
+  const parts = getDayFormatter('en-US', timeZone).formatToParts(parsed);
 
   const year = parts.find((part) => part.type === 'year')?.value ?? '1970';
   const month = parts.find((part) => part.type === 'month')?.value ?? '01';
@@ -63,12 +78,7 @@ export function businessDayStart(
   const target = new Date(day + 'T00:00:00Z');
   target.setUTCDate(target.getUTCDate() + offsetDays);
   const iso = target.toISOString().slice(0, 10);
-  const formatter = new Intl.DateTimeFormat('sv-SE', {
-    timeZone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
+  const formatter = getDayFormatter('sv-SE', timeZone);
   const midnight = target.getTime() / 60000;
   let low = midnight - 1440,
     high = midnight + 1440;

@@ -33,12 +33,14 @@ export function OrdersTableRow({
         <OrderStatusBadge status={order.order_status} />
       </TableCell>
       <TableCell className="text-text-secondary">{branchLabel}</TableCell>
-      <TableCell numeric>{order.line_count}</TableCell>
-      <TableCell numeric className="font-semibold">
-        {formatCurrencyAmount(order.estimated_grand_total, order.currency_code)}
+      <TableCell numeric className="tabular-nums">
+        {order.line_count}
       </TableCell>
-      <TableCell className="text-text-secondary">
+      <TableCell className="text-text-secondary tabular-nums">
         {formatUtcTimestamp(order.created_at)}
+      </TableCell>
+      <TableCell numeric className="font-sans font-semibold tabular-nums">
+        {formatCurrencyAmount(order.estimated_grand_total, order.currency_code)}
       </TableCell>
       <TableCell numeric>
         <div className="flex items-center justify-end gap-1 whitespace-nowrap">

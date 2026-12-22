@@ -1,6 +1,5 @@
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
-import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
 import type { RuntimeMode } from '../../../../types/api';
 
@@ -10,21 +9,15 @@ export interface SalesInvoicesHeaderProps {
 }
 
 export function SalesInvoicesHeader({
-  runtime,
+  runtime: _runtime,
   returnsPath,
 }: SalesInvoicesHeaderProps) {
+  void _runtime;
   return (
     <PageHeading
       eyebrow="Sales & POS"
       title="Sales Invoices"
       description="Read-only register of issued POS invoices, cash payments, and refund totals."
-      status={
-        runtime ? (
-          <Badge variant="neutral" dot>
-            {runtime === 'Cloud' ? 'Cloud · Read-only' : 'BranchLocal'}
-          </Badge>
-        ) : undefined
-      }
       actions={
         <Link
           to={returnsPath}

@@ -29,15 +29,14 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       noValidate
     >
       {isAccountLocked ? (
-        <div role="alert" aria-live="assertive">
-          <Alert variant="warning">
-            {`Account temporarily locked after 5 failed attempts. Try again in ${formattedLockoutCountdown}.`}
-          </Alert>
-        </div>
+        <Alert variant="warning" role="alert">
+          Account temporarily locked after 5 failed attempts. Try again in{' '}
+          <span aria-live="off">{formattedLockoutCountdown}</span>.
+        </Alert>
       ) : null}
       <Input
         label="Organization code"
-        placeholder="PHARMAPLUS"
+        placeholder="Enter organization code"
         autoComplete="organization"
         autoFocus
         disabled={isBusy}
@@ -47,7 +46,7 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       />
       <Input
         label="Username"
-        placeholder="fa.pharmacist"
+        placeholder="Enter username"
         autoComplete="username"
         disabled={isBusy}
         leadingIcon={<User className="h-4 w-4" aria-hidden="true" />}

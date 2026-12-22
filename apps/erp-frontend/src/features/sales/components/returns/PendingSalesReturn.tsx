@@ -16,6 +16,8 @@ interface PendingSalesReturnProps {
   error: ErrorFeedback | null;
   busy: boolean;
   onRetry: (payload: CreateSalesReturnRequest, key: string) => Promise<void>;
+  onDiscard: () => void;
+  onChangeInvoice: () => void;
 }
 
 function formatPendingLineQty(
@@ -41,6 +43,8 @@ export function PendingSalesReturn({
   error,
   busy,
   onRetry,
+  onDiscard,
+  onChangeInvoice,
 }: PendingSalesReturnProps) {
   const payload = parsePendingReturn(attempt.signature, invoice.invoice_id);
   return (
@@ -70,6 +74,19 @@ export function PendingSalesReturn({
                 </li>
               ))}
             </ul>
+          </>
+        ) : (
+          <p>
+            The saved request could not be read. Check the return history for
+            this invoice before contacting support or discarding this attempt.
+          </p>
+        )}
+        <p className="text-body-sm text-text-secondary">
+          Verify Returns History for invoice {invoice.invoice_no} before
+          discarding so you do not post a duplicate return.
+        </p>
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {payload ? (
             <Button
               disabled={busy}
               isLoading={busy}
@@ -77,13 +94,14 @@ export function PendingSalesReturn({
             >
               Retry original return
             </Button>
-          </>
-        ) : (
-          <p>
-            The saved request could not be read. Check the return history for
-            this invoice before contacting support.
-          </p>
-        )}
+          ) : null}
+          <Button variant="secondary" disabled={busy} onClick={onDiscard}>
+            Discard pending attempt
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={onChangeInvoice}>
+            Choose another invoice
+          </Button>
+        </div>
         {error && <p>{error.message}</p>}
       </div>
     </Alert>

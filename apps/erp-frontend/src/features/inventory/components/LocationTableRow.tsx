@@ -1,9 +1,10 @@
 import { Pencil } from 'lucide-react';
-import { Badge, type BadgeVariant } from '../../../components/ui/Badge';
+import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
-import type { InventoryLocation, LocationType } from '../../../types/api';
+import type { InventoryLocation } from '../../../types/api';
+import { LOCATION_TYPE_BADGE_VARIANT } from '../hooks/useInventoryBranchSelector';
 
 export interface LocationTableRowProps {
   location: InventoryLocation;
@@ -12,13 +13,6 @@ export interface LocationTableRowProps {
   onEdit: (location: InventoryLocation) => void;
   onToggleActive: (location: InventoryLocation, nextActive: boolean) => void;
 }
-
-const LOCATION_TYPE_VARIANT: Record<LocationType, BadgeVariant> = {
-  SELLABLE: 'success',
-  QUARANTINE: 'warning',
-  DAMAGED: 'danger',
-  SCRAP: 'danger',
-};
 
 export function LocationTableRow({
   location,
@@ -34,7 +28,7 @@ export function LocationTableRow({
       </TableCell>
       <TableCell className="font-medium">{location.name}</TableCell>
       <TableCell>
-        <Badge variant={LOCATION_TYPE_VARIANT[location.location_type]}>
+        <Badge variant={LOCATION_TYPE_BADGE_VARIANT[location.location_type]}>
           {location.location_type}
         </Badge>
       </TableCell>

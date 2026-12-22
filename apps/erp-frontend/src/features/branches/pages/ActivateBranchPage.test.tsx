@@ -75,9 +75,22 @@ describe('ActivateBranchPage', () => {
       pending_outbox_count: 0,
     });
 
-    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
 
     const tokenInput = await screen.findByLabelText('Enrollment token');
+    await user.click(
+      screen.getByRole('button', { name: 'Advanced connection settings' })
+    );
     const urlInput = screen.getByLabelText('Cloud Hub URL (optional)');
 
     await user.type(tokenInput, 'enr_live_fresh_001');
@@ -130,13 +143,26 @@ describe('ActivateBranchPage', () => {
       pending_outbox_count: 0,
     });
 
-    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
 
     const submitButton = await screen.findByRole('button', {
       name: 'Activate & Start Sync',
     });
 
     // Client-side validation: blank token + invalid URL
+    await user.click(
+      screen.getByRole('button', { name: 'Advanced connection settings' })
+    );
     await user.type(
       screen.getByLabelText('Cloud Hub URL (optional)'),
       'ftp://invalid-url'
@@ -216,7 +242,17 @@ describe('ActivateBranchPage', () => {
       last_bootstrap_at: '2026-12-07T18:00:00+00:00',
     });
 
-    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
 
     expect(
       await screen.findByText('Branch node already enrolled')
@@ -224,7 +260,9 @@ describe('ActivateBranchPage', () => {
     expect(
       screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
     ).toBeGreaterThan(0);
-    expect(screen.getByText('3')).toBeDefined();
+    expect(
+      screen.getByText('Pending outbox').nextElementSibling?.textContent
+    ).toBe('3');
     expect(
       screen
         .getByRole('link', { name: 'Continue to sign in' })
@@ -233,6 +271,66 @@ describe('ActivateBranchPage', () => {
 
     expect(screen.queryByRole('button', { name: /reset|unlink/i })).toBeNull();
     expect(screen.getByText('Local Node & Sync Settings')).toBeDefined();
+  });
+
+  it('redirects direct visits to /activate-branch when BranchLocal is already enrolled', async () => {
+    setMockLocalNodeState({
+      is_enrolled: true,
+      branch_code: 'MED-DT',
+      branch_name: 'MedCare - Downtown Flagship',
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/activate-branch"
+          element={<ActivateBranchPage loginPath="/login" homePath="/" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+        <Route path="/" element={<div>Home Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/activate-branch'] }
+    );
+
+    expect(await screen.findByText('Login Screen')).toBeDefined();
+  });
+
+  it('keeps the success card visible after activation even while statusQuery refetches stale unenrolled data', async () => {
+    const user = userEvent.setup();
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    server.use(
+      http.get('*/api/v1/local-node/status', () =>
+        HttpResponse.json({
+          runtime_mode: 'BranchLocal',
+          is_enrolled: false,
+          organization_id: null,
+          branch_id: null,
+          branch_code: null,
+          branch_name: null,
+          cloud_base_url: 'http://localhost:5001',
+          last_bootstrap_at: null,
+          pending_outbox_count: 0,
+        })
+      )
+    );
+
+    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+    await user.type(
+      await screen.findByLabelText('Enrollment token'),
+      'enr_live_fresh_001'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Activate & Start Sync' })
+    );
+
+    expect(await screen.findByText('Branch terminal activated')).toBeDefined();
+    expect(screen.queryByLabelText('Enrollment token')).toBeNull();
   });
 
   it('shows informational notice in Cloud mode, switches to BranchLocal, and navigates to login when switching back to Cloud Hub', async () => {
@@ -306,12 +404,27 @@ describe('ActivateBranchPage', () => {
       })
     );
 
-    renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
 
     expect(await screen.findByText('Local node starting up')).toBeDefined();
     shouldFail = false;
 
     await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Advanced connection settings',
+      })
+    );
     const urlInput = await screen.findByLabelText('Cloud Hub URL (optional)');
     if (!(urlInput instanceof HTMLInputElement)) {
       throw new Error('Expected Cloud Hub URL input');

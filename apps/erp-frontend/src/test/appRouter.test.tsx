@@ -66,6 +66,7 @@ import {
   buildSalesInvoiceDetailPath,
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
+  resolveRedirectPath,
 } from '../routes/paths';
 import { routes } from '../routes/router';
 import { useAuthStore } from '../stores/authStore';
@@ -554,6 +555,84 @@ describe('Application router', () => {
     expect(
       screen.getByRole('heading', { name: '404 Not Found' })
     ).toBeDefined();
+  });
+
+  it('shows standalone 404 for unauthenticated visitors hitting an unknown route without redirecting to /login', async () => {
+    useAuthStore.setState({
+      currentUser: null,
+      organizationCode: null,
+      isAuthenticated: false,
+      isInitializing: false,
+    });
+
+    const { memoryRouter } = renderRouter('/totally-unknown-url');
+
+    expect(await screen.findByTestId('not-found')).toBeDefined();
+    expect(memoryRouter.state.location.pathname).toBe('/totally-unknown-url');
+    expect(memoryRouter.state.location.state).toBeNull();
+    expect(
+      screen.queryByRole('navigation', { name: 'Workspace navigation' })
+    ).toBeNull();
+  });
+
+  it('redirects URL aliases to canonical routes', async () => {
+    const cases: readonly { from: string; expected: string }[] = [
+      { from: '/home', expected: PATHS.HOME },
+      { from: '/dashboard', expected: PATHS.HOME },
+      { from: '/overview', expected: PATHS.HOME },
+      { from: '/signin', expected: PATHS.LOGIN },
+      { from: '/sign-in', expected: PATHS.LOGIN },
+      { from: '/enroll', expected: PATHS.BRANCH_ENROLLMENT },
+      { from: '/enrollment', expected: PATHS.BRANCH_ENROLLMENT },
+      { from: '/activate', expected: PATHS.ACTIVATE_BRANCH },
+      { from: '/activate-terminal', expected: PATHS.ACTIVATE_BRANCH },
+    ];
+
+    for (const testCase of cases) {
+      const { memoryRouter } = renderRouter(testCase.from);
+      await waitFor(() => {
+        expect(memoryRouter.state.location.pathname).toBe(testCase.expected);
+      });
+      cleanup();
+    }
+  });
+
+  it('rejects forbidden, branch-enrollment, and unknown paths in resolveRedirectPath while normalizing trailing slashes', () => {
+    expect(resolveRedirectPath({ from: { pathname: '/inventory/' } })).toBe(
+      '/inventory'
+    );
+    expect(resolveRedirectPath({ from: { pathname: '/forbidden' } })).toBe(
+      PATHS.HOME
+    );
+    expect(
+      resolveRedirectPath({ from: { pathname: '/branch-enrollment' } })
+    ).toBe(PATHS.HOME);
+    expect(resolveRedirectPath({ from: { pathname: '/unknown-path' } })).toBe(
+      PATHS.HOME
+    );
+  });
+
+  it('keeps the same AppShell navigation instance mounted when navigating from / to /products', async () => {
+    useAuthStore.setState({
+      currentUser: buildUser({ runtime_mode: 'Cloud' }),
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    const { memoryRouter } = renderRouter(PATHS.HOME);
+    const navBefore = await screen.findByRole('navigation', {
+      name: 'Workspace navigation',
+    });
+
+    await act(async () => {
+      await memoryRouter.navigate(PATHS.PRODUCTS);
+    });
+
+    const navAfter = await screen.findByRole('navigation', {
+      name: 'Workspace navigation',
+    });
+    expect(navAfter).toBe(navBefore);
   });
 
   it('sends an unauthenticated visitor on a protected route to login with state.from and returns after sign in', async () => {
@@ -1221,10 +1300,21 @@ describe('BranchLocal Sync Now', () => {
     const sync = screen.getByRole('button', { name: 'Sync Now' });
     let ruleReads = 0;
     server.use(
-      http.get('*/api/v1/products/' + product.product_id, () => {
+      http.get('*/api/v1/products', () => {
         ruleReads++;
         if (ruleReads === 1) return HttpResponse.error();
-        return HttpResponse.json({ ...product, expiry_alert_days: 1 });
+        const items = INITIAL_PRODUCTS.map((item) =>
+          item.product_id === product.product_id
+            ? { ...item, expiry_alert_days: 1 }
+            : item
+        );
+        return HttpResponse.json({
+          items,
+          page: 1,
+          page_size: 200,
+          total_count: items.length,
+          next_cursor: null,
+        });
       })
     );
     await user.click(sync);

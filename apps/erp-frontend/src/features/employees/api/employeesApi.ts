@@ -1,10 +1,9 @@
-import { apiClient, toInvalidResponseError } from '../../../lib/api/client';
+import { apiClient, normalizeContractResponse } from '../../../lib/api/client';
 import {
   buildMutationConfig,
   type MutationRequestOptions,
 } from '../../../lib/api/idempotency';
 import { normalizeEmployee } from '../../../lib/api/identityNormalizers';
-import { ContractValidationError } from '../../../lib/api/normalizers';
 import {
   buildPaginationQueryParams,
   parsePagedResult,
@@ -26,17 +25,6 @@ export interface ListEmployeesParams {
   search?: string;
 }
 
-function normalizeEmployeeResponse(data: unknown, endpoint: string): Employee {
-  try {
-    return normalizeEmployee(data, endpoint);
-  } catch (error: unknown) {
-    if (error instanceof ContractValidationError) {
-      throw toInvalidResponseError(error);
-    }
-    throw error;
-  }
-}
-
 export async function listEmployees(
   params: ListEmployeesParams = {}
 ): Promise<PagedResult<Employee>> {
@@ -51,31 +39,39 @@ export async function listEmployees(
     ...(search ? { search } : {}),
   };
 
-  const { data } = await apiClient.get<unknown>('/employees', {
+  const { data, status } = await apiClient.get<unknown>('/employees', {
     params: queryParams,
   });
 
-  return parsePagedResult<Employee>(data, '/employees', (item, index) =>
-    normalizeEmployee(item, `/employees.items[${index}]`)
+  return parsePagedResult<Employee>(
+    data,
+    '/employees',
+    (item, index) => normalizeEmployee(item, `/employees.items[${index}]`),
+    status
   );
 }
 
 export async function getEmployee(employeeId: string): Promise<Employee> {
   const endpoint = `/employees/${encodeURIComponent(employeeId.trim())}`;
-  const { data } = await apiClient.get<unknown>(endpoint);
-  return normalizeEmployeeResponse(data, endpoint);
+  const { data, status } = await apiClient.get<unknown>(endpoint);
+  return normalizeContractResponse(normalizeEmployee, data, endpoint, status);
 }
 
 export async function createEmployee(
   payload: CreateEmployeeRequest,
   options?: MutationRequestOptions
 ): Promise<Employee> {
-  const { data } = await apiClient.post<unknown>(
+  const { data, status } = await apiClient.post<unknown>(
     '/employees',
     payload,
     buildMutationConfig(options)
   );
-  return normalizeEmployeeResponse(data, '/employees');
+  return normalizeContractResponse(
+    normalizeEmployee,
+    data,
+    '/employees',
+    status
+  );
 }
 
 export async function patchEmployee(
@@ -84,10 +80,10 @@ export async function patchEmployee(
   options?: MutationRequestOptions
 ): Promise<Employee> {
   const endpoint = `/employees/${encodeURIComponent(employeeId.trim())}`;
-  const { data } = await apiClient.patch<unknown>(
+  const { data, status } = await apiClient.patch<unknown>(
     endpoint,
     payload,
     buildMutationConfig(options)
   );
-  return normalizeEmployeeResponse(data, endpoint);
+  return normalizeContractResponse(normalizeEmployee, data, endpoint, status);
 }

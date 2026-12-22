@@ -44,7 +44,7 @@ public sealed class Stage3RlsAndTriggersTests
         var stage3Migrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(9, stage3Migrations.Count);
+        Assert.Equal(10, stage3Migrations.Count);
         Assert.Contains(stage3Migrations, id => id.Contains("AddBranchLocalNodePurgeFunction", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("AddStage3AuditSqlHardening", StringComparison.Ordinal));
         Assert.Contains(stage3Migrations, id => id.Contains("Stage3PurchasingAndSync", StringComparison.Ordinal));
@@ -123,7 +123,7 @@ public sealed class Stage3RlsAndTriggersTests
         var reappliedMigrations = await QueryStringsAsync(
             testDb.AdminConnectionString,
             "SELECT \"MigrationId\" FROM public.\"__EFMigrationsHistory\" ORDER BY \"MigrationId\";");
-        Assert.Equal(9, reappliedMigrations.Count);
+        Assert.Equal(10, reappliedMigrations.Count);
 
         await RunDatabaseSecurityStartupCheckAsync(testDb.AppConnectionString);
     }

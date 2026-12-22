@@ -132,9 +132,7 @@ export function CategoryTreeNode(props: CategoryTreeNodeProps) {
       </div>
 
       {parent && !closed ? (
-        <ul
-          className={`border-border/80 mt-1 flex flex-col gap-1 border-l ${depth < 3 ? 'ml-3 pl-2' : ''}`}
-        >
+        <ul className="mt-1 flex flex-col gap-1">
           {children.map((child) => (
             <CategoryTreeNode
               {...props}

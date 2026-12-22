@@ -68,7 +68,6 @@ function makeTestProduct(
       overrides.brand_name !== undefined ? overrides.brand_name : 'MedCare',
     base_uom_code: 'TAB',
     tax_rate: 0,
-    image_url: null,
     lot_tracking_required: true,
     expiry_alert_days: overrides.expiry_alert_days ?? 30,
     is_active: true,

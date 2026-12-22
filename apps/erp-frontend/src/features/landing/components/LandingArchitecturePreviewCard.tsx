@@ -1,86 +1,62 @@
-import { Cloud, Sparkles, Store } from 'lucide-react';
-import { Badge, type BadgeVariant } from '../../../components/ui/Badge';
-
-interface ArchitecturePillar {
-  readonly title: string;
-  readonly badgeLabel: string;
-  readonly badgeVariant: BadgeVariant;
-  readonly description: string;
-  readonly icon: typeof Cloud;
-  readonly iconTone: string;
-}
-
-const ARCHITECTURE_PILLARS: readonly ArchitecturePillar[] = [
-  {
-    title: 'Cloud Hub',
-    badgeLabel: 'Live',
-    badgeVariant: 'info',
-    description:
-      'Multi-tenant RLS isolation, Catalog & multi-UOM pricing, Reorder policies, Staff RBAC.',
-    icon: Cloud,
-    iconTone: 'bg-primary-soft text-primary',
-  },
-  {
-    title: 'BranchLocal POS',
-    badgeLabel: 'Live',
-    badgeVariant: 'success',
-    description:
-      'Offline-first checkout, FEFO lot allocation, Egyptian GS1 DataMatrix scanning, Full-history sync.',
-    icon: Store,
-    iconTone: 'bg-success-soft text-success',
-  },
-  {
-    title: 'AI Brain Ready',
-    badgeLabel: 'Planned AI',
-    badgeVariant: 'ai',
-    description:
-      'Canonical API feeds shipped today; planned AI demand forecasting & human-in-the-loop draft PO governance.',
-    icon: Sparkles,
-    iconTone: 'bg-ai-soft text-ai',
-  },
-] as const;
+import { Badge } from '../../../components/ui/Badge';
+import { HERO_PREVIEW } from '../data/landingContent';
 
 export function LandingArchitecturePreviewCard() {
   return (
     <aside
-      aria-label="ForgeERP dual-runtime architecture preview"
-      className="border-border bg-surface overflow-hidden rounded-lg border shadow-md lg:col-span-5"
+      aria-label="ForgeERP live workspace preview"
+      className="border-border bg-surface overflow-hidden rounded-xl border shadow-lg lg:col-span-6"
     >
-      <div className="bg-sidebar flex items-center justify-between gap-3 px-5 py-3.5">
-        <div className="min-w-0">
-          <p className="text-body font-semibold text-white">
-            ForgeERP Operational Topology
-          </p>
-          <p className="text-caption text-sidebar-muted">
-            Cloud Hub ↔ BranchLocal POS
+      <div className="bg-sidebar flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span
+            className="flex shrink-0 items-center gap-1.5"
+            aria-hidden="true"
+          >
+            <span className="bg-danger/70 h-2.5 w-2.5 rounded-full" />
+            <span className="bg-warning/70 h-2.5 w-2.5 rounded-full" />
+            <span className="bg-success/70 h-2.5 w-2.5 rounded-full" />
+          </span>
+          <p className="text-sidebar-muted truncate text-xs font-medium sm:text-[13px]">
+            Cloud Hub · BranchLocal Offline Sync
           </p>
         </div>
-        <Badge variant="info" dot>
-          Dual-Runtime
+        <Badge variant="info" dot className="shrink-0">
+          Live Preview
         </Badge>
       </div>
 
-      <ul className="divide-border divide-y">
-        {ARCHITECTURE_PILLARS.map((pillar) => {
-          const Icon = pillar.icon;
+      <div className="bg-background border-border relative aspect-[16/10] w-full overflow-hidden border-b">
+        <img
+          src={HERO_PREVIEW.image}
+          alt={HERO_PREVIEW.alt}
+          width={HERO_PREVIEW.width}
+          height={HERO_PREVIEW.height}
+          fetchPriority="high"
+          loading="eager"
+          decoding="sync"
+          className="h-full w-full object-cover object-top"
+        />
+      </div>
+
+      <ul className="divide-border grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {HERO_PREVIEW.highlights.map((item) => {
+          const Icon = item.icon;
           return (
-            <li key={pillar.title} className="flex items-start gap-3.5 p-4">
-              <span
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${pillar.iconTone}`}
-              >
-                <Icon className="h-4 w-4" aria-hidden="true" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-card-title text-text">{pillar.title}</h2>
-                  <Badge variant={pillar.badgeVariant}>
-                    {pillar.badgeLabel}
-                  </Badge>
-                </div>
-                <p className="text-body-sm text-text-secondary mt-1.5 leading-relaxed">
-                  {pillar.description}
-                </p>
+            <li key={item.title} className="flex flex-col gap-1.5 p-3.5 sm:p-4">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
+                >
+                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                </span>
+                <h3 className="text-text text-[13px] leading-snug font-semibold">
+                  {item.title}
+                </h3>
               </div>
+              <p className="text-text-secondary text-xs leading-relaxed">
+                {item.description}
+              </p>
             </li>
           );
         })}

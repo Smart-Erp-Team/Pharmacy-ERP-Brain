@@ -19,13 +19,60 @@ import {
 
 export const CHECKOUT_OPERATION = 'sales-orders:complete' as const;
 export const CHECKOUT_NOTE_MAX_LENGTH = 500;
+export const CHECKOUT_NOTE_OTHER = 'OTHER' as const;
 
-export function quickCashAmounts(total: number, currency: string): number[] {
-  if (currency !== 'EGP' || !Number.isFinite(total) || total <= 0) return [];
-  // The first suggestion is a tender total, independent of the fixed banknotes.
-  const nextTen = (Math.floor(total / 10) + 1) * 10;
-  return [...new Set([nextTen, 20, 50, 100, 200])]
-    .filter((amount) => amount > total && hasAtMostTwoDecimals(amount))
+export const CHECKOUT_NOTE_PRESETS = [
+  'Exact cash received',
+  'Large bill / change given',
+  'Customer split / mixed settlement',
+  'Home delivery cash collection',
+  'Corporate / insurance co-pay',
+] as const;
+
+export const CHECKOUT_NOTE_OPTIONS = [
+  { value: '', label: 'None (No note)' },
+  ...CHECKOUT_NOTE_PRESETS.map((value) => ({ value, label: value })),
+  { value: CHECKOUT_NOTE_OTHER, label: 'Other (Custom note...)' },
+] as const;
+
+export const EGYPT_BANKNOTES = [5, 10, 20, 50, 100, 200] as const;
+const EGYPT_CASH_ANCHORS = [10, 20, 50, 100, 150, 200] as const;
+
+export function quickCashAmounts(
+  grandTotal: number,
+  currency: string = 'EGP'
+): number[] {
+  if (!currency.trim() || !Number.isFinite(grandTotal)) return [];
+  const totalCents = Math.round(grandTotal * 100);
+  if (totalCents <= 0) return [];
+
+  const base = Math.floor(totalCents / 20000) * 200;
+  const remCents = totalCents - base * 100;
+  if (remCents === 0) return [];
+  const rem = remCents / 100;
+
+  const candidates = new Set<number>();
+  for (const anchor of EGYPT_CASH_ANCHORS) {
+    if (anchor === 150 && rem <= 100) continue;
+    if (anchor > rem) {
+      candidates.add(anchor);
+    }
+  }
+
+  // Include at most one nearest 10-EGP round-up when strictly > 10 EGP below the next milestone.
+  const nextTen = Math.ceil(remCents / 1000) * 10;
+  if (rem > 10 && nextTen > rem && !candidates.has(nextTen)) {
+    const nextMilestone = EGYPT_CASH_ANCHORS.find(
+      (anchor) => anchor > nextTen && (anchor !== 150 || rem > 100)
+    );
+    if (nextMilestone !== undefined && nextMilestone - nextTen > 10) {
+      candidates.add(nextTen);
+    }
+  }
+
+  return [...candidates]
+    .map((amount) => base + amount)
+    .sort((a, b) => a - b)
     .slice(0, 4);
 }
 
@@ -92,10 +139,8 @@ export function calculateChangePreview(
  * server-computed `estimated_grand_total`.
  */
 export function createCashCheckoutSchema(grandTotal: number) {
-  const minimumDue =
-    Number.isFinite(grandTotal) && grandTotal > 0
-      ? Math.round(grandTotal * 100) / 100
-      : 0;
+  const isPositiveTotal = Number.isFinite(grandTotal) && grandTotal > 0;
+  const minimumDue = isPositiveTotal ? Math.round(grandTotal * 100) / 100 : 0;
 
   return z.object({
     paid_amount: z
@@ -103,6 +148,13 @@ export function createCashCheckoutSchema(grandTotal: number) {
       .trim()
       .min(1, 'Paid amount is required')
       .superRefine((raw, ctx) => {
+        if (!isPositiveTotal) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: 'Order total must be greater than zero to check out',
+          });
+          return;
+        }
         if (!UNSIGNED_DECIMAL_PATTERN.test(raw)) {
           ctx.addIssue({
             code: z.ZodIssueCode.custom,
@@ -137,6 +189,13 @@ export function createCashCheckoutSchema(grandTotal: number) {
           });
         }
       }),
+    note_choice: z
+      .string()
+      .refine(
+        (value) =>
+          CHECKOUT_NOTE_OPTIONS.some((option) => option.value === value),
+        'Select a payment note option.'
+      ),
     note: z
       .string()
       .trim()
@@ -152,6 +211,33 @@ export type CashCheckoutFormValues = z.infer<
 >;
 
 /**
+ * Resolves the effective payment note from the preset dropdown and optional
+ * custom text input. Never returns the sentinel `'OTHER'` value.
+ */
+export function resolveCheckoutNote(
+  values: Pick<CashCheckoutFormValues, 'note_choice' | 'note'>
+): string {
+  if (values.note_choice === CHECKOUT_NOTE_OTHER) {
+    return values.note.trim();
+  }
+  return values.note_choice.trim();
+}
+
+export function noteToCheckoutFormFields(note: string | null | undefined): {
+  note_choice: string;
+  note: string;
+} {
+  const trimmed = note?.trim() ?? '';
+  if (!trimmed) {
+    return { note_choice: '', note: '' };
+  }
+  if (CHECKOUT_NOTE_PRESETS.some((preset) => preset === trimmed)) {
+    return { note_choice: trimmed, note: '' };
+  }
+  return { note_choice: CHECKOUT_NOTE_OTHER, note: trimmed };
+}
+
+/**
  * Converts validated checkout form values into a strict `CompleteSalesOrderRequest`
  * (`{ method: 'CASH', cash_tendered_amount, note? }`) matching `/contracts/schemas/sales.json`.
  */
@@ -163,7 +249,7 @@ export function toCompleteSalesOrderPayload(
     throw new Error('Paid amount must be a valid positive 2-decimal number.');
   }
 
-  const trimmedNote = values.note.trim();
+  const trimmedNote = resolveCheckoutNote(values);
   return trimmedNote.length > 0
     ? {
         method: 'CASH',
@@ -355,9 +441,10 @@ export function buildDefaultCheckoutFormValues(
   const parsed = pendingAttempt
     ? parsePendingCheckoutSignature(pendingAttempt.signature)
     : null;
+  const noteFields = noteToCheckoutFormFields(parsed?.note);
   return {
     paid_amount: parsed ? parsed.cash_tendered_amount.toFixed(2) : '',
-    note: parsed?.note ?? '',
+    ...noteFields,
   };
 }
 

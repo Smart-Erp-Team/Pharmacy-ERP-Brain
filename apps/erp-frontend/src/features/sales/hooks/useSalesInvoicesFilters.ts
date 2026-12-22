@@ -1,6 +1,7 @@
 import { useReturnWindowStart } from './useSalesBusinessDate';
 import { useSalesInvoicesQuery } from './useSalesInvoices';
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
 import { useSalesBranches } from './useSalesBranches';
@@ -31,7 +32,39 @@ export function useSalesHistoryPage(filters: readonly unknown[]) {
   };
 }
 
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function parseInitialDateParam(value: string | null): string {
+  const trimmed = value?.trim() ?? '';
+  return ISO_DATE_PATTERN.test(trimmed) ? trimmed : '';
+}
+
+function parseInitialPresetParam(
+  value: string | null,
+  fromDate: string,
+  toDate: string
+): SalesDatePresetId {
+  switch (value?.trim()) {
+    case 'TODAY':
+    case 'THIS_WEEK':
+    case 'THIS_MONTH':
+    case 'ALL_TIME':
+    case 'CUSTOM':
+      return value.trim() as SalesDatePresetId;
+    default:
+      return fromDate || toDate ? 'CUSTOM' : 'ALL_TIME';
+  }
+}
+
 export function useSalesInvoicesFilters() {
+  const [searchParams] = useSearchParams();
+  const initialFromDate = parseInitialDateParam(searchParams.get('from_date'));
+  const initialToDate = parseInitialDateParam(searchParams.get('to_date'));
+  const initialPreset = parseInitialPresetParam(
+    searchParams.get('preset'),
+    initialFromDate,
+    initialToDate
+  );
   const {
     showBranchFilter,
     directoryReady,
@@ -43,10 +76,12 @@ export function useSalesInvoicesFilters() {
   } = useSalesBranches();
   const [lastBranchId, setLastBranchId] = useState(activeBranchId);
   const [activeDatePreset, setActiveDatePreset] =
-    useState<SalesDatePresetId>('ALL_TIME');
+    useState<SalesDatePresetId>(initialPreset);
   const [filters, setFilters] = useState<InvoiceFilterState>(() => ({
     ...EMPTY_INVOICE_FILTERS,
     branchId: showBranchFilter ? activeBranchId : '',
+    fromDate: initialFromDate,
+    toDate: initialToDate,
   }));
 
   if (activeBranchId !== lastBranchId) {

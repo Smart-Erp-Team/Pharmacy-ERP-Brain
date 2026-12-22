@@ -41,6 +41,7 @@ function EditProductModalContent({
     isDirty,
     handleClose,
     handleFormSubmit,
+    barcodeField,
   } = useEditProductForm({ product, onClose });
 
   return (
@@ -98,11 +99,14 @@ function EditProductModalContent({
 
         <EditProductFormFields
           currentCategoryId={product.category_id}
+          currentBaseUomCode={product.base_uom_code}
+          productUoms={product.uoms}
           categories={categories}
           disabled={isPending}
           register={register}
           control={control}
           errors={errors}
+          barcodeField={barcodeField}
         />
       </form>
     </Modal>
