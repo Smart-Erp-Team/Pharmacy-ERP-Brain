@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { Trash2 } from 'lucide-react';
 import {
@@ -6,15 +7,17 @@ import {
   type Control,
   type FieldErrors,
 } from 'react-hook-form';
+import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import type { Product } from '../../../features/products';
 import type { AdjustmentsTxnType, InventoryLocation } from '../../../types/api';
 import { buildAdjustmentLineFieldConfigs } from '../hooks/useAdjustmentForm';
-import type {
-  InventoryAdjustmentFormValues,
-  InventoryAdjustmentLineFormValues,
+import {
+  isValidIsoDate,
+  type InventoryAdjustmentFormValues,
+  type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
 
 export interface AdjustmentLineRowProps {
@@ -42,27 +45,50 @@ export function AdjustmentLineRow({
   onProductChange,
   onRemove,
 }: AdjustmentLineRowProps) {
-  const [productId, uomId, locationId] = useWatch({
+  const [productId, uomId, locationId, expiresOn] = useWatch({
     control,
     name: [
       `lines.${index}.product_id`,
       `lines.${index}.product_uom_id`,
       `lines.${index}.location_id`,
+      `lines.${index}.expires_on`,
     ],
   });
 
-  const { selectFields, inputFields } = buildAdjustmentLineFieldConfigs({
-    index,
-    transactionType,
-    disabled,
-    products,
-    locations,
-    productId,
-    uomId,
-    locationId,
-    lineErrors,
-    onProductChange,
-  });
+  const { selectFields, inputFields } = useMemo(
+    () =>
+      buildAdjustmentLineFieldConfigs({
+        index,
+        transactionType,
+        disabled,
+        products,
+        locations,
+        productId,
+        uomId,
+        locationId,
+        lineErrors,
+        onProductChange,
+      }),
+    [
+      index,
+      transactionType,
+      disabled,
+      products,
+      locations,
+      productId,
+      uomId,
+      locationId,
+      lineErrors,
+      onProductChange,
+    ]
+  );
+
+  const isExpiredInbound =
+    (transactionType === 'OPENING_BALANCE' ||
+      transactionType === 'ADJUSTMENT_IN') &&
+    expiresOn.trim().length > 0 &&
+    isValidIsoDate(expiresOn) &&
+    expiresOn.trim() <= getTodayLocalIsoDate();
 
   return (
     <div
@@ -140,6 +166,12 @@ export function AdjustmentLineRow({
           />
         ))}
       </div>
+      {isExpiredInbound ? (
+        <Alert variant="warning">
+          This batch expiry date ({expiresOn.trim()}) is today or in the past.
+          Confirm before posting expired stock.
+        </Alert>
+      ) : null}
     </div>
   );
 }

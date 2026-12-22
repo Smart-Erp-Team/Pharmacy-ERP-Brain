@@ -1,12 +1,15 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import {
+  formatApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../lib/api/errorFormatting';
 import { useInventorySummaryQuery } from '../hooks/useInventoryQueries';
 import {
   formatUnitCost,
   formatNumericDisplay,
 } from '../schemas/inventoryAdjustmentSchema';
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 
 export function StockBalanceBranchTotals({
   branchId,
@@ -68,7 +71,7 @@ export function StockBalanceBranchTotals({
           variant="warning"
           supportRef={getServerSupportTraceId(summary.error)}
         >
-          Branch totals unavailable.{' '}
+          {formatApiErrorMessage(summary.error, 'Branch totals unavailable.')}{' '}
           <Button
             size="sm"
             variant="secondary"

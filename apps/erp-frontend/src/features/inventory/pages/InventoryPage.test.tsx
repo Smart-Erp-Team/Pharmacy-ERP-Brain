@@ -118,11 +118,11 @@ afterAll(() => server.close());
 
 describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
   it.each([
-    ['Admin', 'Cloud', true, 4],
-    ['Pharmacist', 'Cloud', true, 4],
+    ['Admin', 'Cloud', true, 5],
+    ['Pharmacist', 'Cloud', true, 5],
     ['Admin', 'BranchLocal', true, 5],
     ['Pharmacist', 'BranchLocal', true, 5],
-    ['Pharmacist', 'BranchLocal', false, 4],
+    ['Pharmacist', 'BranchLocal', false, 5],
     ['Cashier', 'BranchLocal', true, 3],
     ['Cashier', 'Cloud', false, 3],
   ] satisfies [Role, RuntimeMode, boolean, number][])(
@@ -143,10 +143,10 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       ).toBe(count === 5);
       expect(
         Boolean(screen.queryByRole('tab', { name: /Ledger History/ }))
-      ).toBe(count >= 4);
+      ).toBe(count >= 5);
     }
   );
-  it('Admin + Cloud + ALL: renders 4 tabs, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location, and enforces Cloud adjustment guard', async () => {
+  it('Admin + Cloud + ALL: renders 5 tabs with Cloud adjustment banner, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
@@ -252,8 +252,19 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       expect(screen.queryByText('DT-EXTRA-01')).toBeNull();
     });
 
-    expect(screen.getAllByRole('tab')).toHaveLength(4);
-    expect(screen.queryByRole('tab', { name: /Stock Adjustments/ })).toBeNull();
+    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    await user.click(
+      screen.getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
+    );
+    expect(
+      await screen.findByText('BranchLocal runtime required')
+    ).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /Switch to BranchLocal/i })
+    ).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: 'Submit adjustment' })
+    ).toBeNull();
     await user.click(
       screen.getByRole('tab', { name: 'Inventory Ledger History' })
     );
@@ -486,6 +497,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
           .getAttribute('aria-selected')
       ).toBe('true');
 
+      await screen.findByLabelText('Stock Status');
       const stockStatusSelect = getSelectByLabel(document.body, 'Stock Status');
       expect(stockStatusSelect.value).toBe('LOW_STOCK');
 
@@ -541,6 +553,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
           .getByRole('tab', { name: 'Stock Balances & Batches' })
           .getAttribute('aria-selected')
       ).toBe('true');
+      await screen.findByLabelText('Stock Status');
       expect(getSelectByLabel(document.body, 'Stock Status').value).toBe('');
       expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
       expect(
@@ -554,7 +567,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
   });
 });
 
-it('stays on balances if adjustment access is revoked and then granted again', async () => {
+it('keeps adjustments tab visible with read-only notice when inventory:write is revoked', async () => {
   const user = userEvent.setup();
   setAuthUser({
     role: 'Pharmacist',
@@ -571,14 +584,13 @@ it('stays on balances if adjustment access is revoked and then granted again', a
     screen.getByRole('tab', adjustments).getAttribute('aria-selected')
   ).toBe('true');
   act(() => syncCurrentUser({ ...currentUser, scopes: ['inventory:read'] }));
-  expect(screen.queryByRole('tab', adjustments)).toBeNull();
+  expect(screen.getByRole('tab', adjustments)).toBeDefined();
+  expect(await screen.findByText('Read-only access')).toBeDefined();
   expect(
-    screen
-      .getByRole('tab', { name: /Stock Balances/ })
-      .getAttribute('aria-selected')
-  ).toBe('true');
+    screen.queryByRole('button', { name: 'Submit adjustment' })
+  ).toBeNull();
   act(() => syncCurrentUser(currentUser));
   expect(
-    screen.getByRole('tab', adjustments).getAttribute('aria-selected')
-  ).toBe('false');
+    await screen.findByRole('button', { name: 'Submit adjustment' })
+  ).toBeDefined();
 });

@@ -1,10 +1,10 @@
 import { useSearchParams } from 'react-router-dom';
-import { Pagination } from '../../../components/ui/Pagination';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
@@ -31,9 +31,6 @@ export function StockOverviewTab({
 }: StockOverviewTabProps) {
   const [params, setParams] = useSearchParams();
   const data = useStockOverviewData(branchId);
-  const legacyTitle = import.meta.env.DEV
-    ? 'Stage 1 inventory'
-    : 'Branch alerts unavailable';
 
   return (
     <div className="flex flex-col gap-4">
@@ -53,14 +50,6 @@ export function StockOverviewTab({
         </Alert>
       )}
       {data.pagination && <Pagination {...data.pagination} />}
-      {data.kpis.legacy && (
-        <Alert variant="info" title={legacyTitle}>
-          Showing dated and held stock on this page using the device date.{' '}
-          {import.meta.env.DEV
-            ? 'Branch alert totals require Stage 2.'
-            : 'This server does not provide branch alert totals.'}
-        </Alert>
-      )}
       <Alert variant="ai" title="Brain Telemetry — Unavailable">
         30-day demand forecast: <strong>Unavailable</strong>. Stockout risk
         score: <strong>Unavailable</strong>. Predictive analytics will appear
@@ -70,7 +59,7 @@ export function StockOverviewTab({
       <Card>
         <CardHeader
           title="Attention & Flagged Stock"
-          description={`${branchName} · Held stock on this page.${data.kpis.legacy ? '' : ' Up to ' + data.previewLimit + ' rows per expiry filter across the branch. Rows may have zero stock or share a lot.'}`}
+          description={`${branchName} · Active held or expiry-flagged stock (${data.kpis.legacy ? 'current page' : `up to ${data.previewLimit} rows per expiry filter`}).`}
         />
         <div className="p-4">
           {data.isPreviewLoading ? (
@@ -79,14 +68,18 @@ export function StockOverviewTab({
               <Skeleton className="h-9 w-full" />
             </div>
           ) : data.hasPreviewError ? (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <Alert variant="danger" title="Could not load inventory overview">
-                Some branch counts or alerts could not be retrieved.
-              </Alert>
-              <Button variant="secondary" onClick={data.retry}>
-                Retry
-              </Button>
-            </div>
+            <ErrorAlert
+              title="Could not load inventory overview"
+              error={
+                data.previewErrorMessage
+                  ? {
+                      message: data.previewErrorMessage,
+                      supportRef: data.previewSupportRef,
+                    }
+                  : null
+              }
+              onRetry={data.retry}
+            />
           ) : data.flaggedRows.length === 0 ? (
             <EmptyState
               title="No flags in this view"

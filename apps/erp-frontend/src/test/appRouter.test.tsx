@@ -1300,10 +1300,21 @@ describe('BranchLocal Sync Now', () => {
     const sync = screen.getByRole('button', { name: 'Sync Now' });
     let ruleReads = 0;
     server.use(
-      http.get('*/api/v1/products/' + product.product_id, () => {
+      http.get('*/api/v1/products', () => {
         ruleReads++;
         if (ruleReads === 1) return HttpResponse.error();
-        return HttpResponse.json({ ...product, expiry_alert_days: 1 });
+        const items = INITIAL_PRODUCTS.map((item) =>
+          item.product_id === product.product_id
+            ? { ...item, expiry_alert_days: 1 }
+            : item
+        );
+        return HttpResponse.json({
+          items,
+          page: 1,
+          page_size: 200,
+          total_count: items.length,
+          next_cursor: null,
+        });
       })
     );
     await user.click(sync);

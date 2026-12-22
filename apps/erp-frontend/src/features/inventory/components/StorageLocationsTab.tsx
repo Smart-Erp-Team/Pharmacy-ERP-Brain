@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
 import {
@@ -25,10 +26,33 @@ import { LocationTableRow } from './LocationTableRow';
 
 export interface StorageLocationsTabProps {
   branchId: string;
+  isBranchesLoading?: boolean;
 }
 
-export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
+export function StorageLocationsTab({
+  branchId,
+  isBranchesLoading = false,
+}: StorageLocationsTabProps) {
   const state = useStorageLocationsState(branchId);
+  const missingBranch = !branchId.trim();
+
+  if (isBranchesLoading || missingBranch) {
+    return (
+      <Card>
+        <CardHeader title="Storage Locations" />
+        {isBranchesLoading ? (
+          <div className="p-4">
+            <InventoryTabLoadingState showSkeleton label="Loading branches" />
+          </div>
+        ) : (
+          <EmptyState
+            title="Select a branch"
+            description="Choose an accessible branch to view or manage storage locations."
+          />
+        )}
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -38,6 +62,7 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
         action={
           state.canWrite ? (
             <Button
+              disabled={missingBranch}
               leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
               onClick={state.openCreateModal}
             >
@@ -77,18 +102,15 @@ export function StorageLocationsTab({ branchId }: StorageLocationsTabProps) {
             label="Loading storage locations"
           />
         ) : state.isError ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Alert
-              variant="danger"
-              supportRef={state.supportRef}
-              title="Could not load storage locations"
-            >
-              Unable to load storage locations for this branch.
-            </Alert>
-            <Button variant="secondary" onClick={state.retry}>
-              Retry
-            </Button>
-          </div>
+          <ErrorAlert
+            title="Could not load storage locations"
+            error={
+              state.errorMessage
+                ? { message: state.errorMessage, supportRef: state.supportRef }
+                : null
+            }
+            onRetry={state.retry}
+          />
         ) : (
           <UpdatingSurface
             isUpdating={state.isUpdating}

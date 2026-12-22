@@ -20,6 +20,35 @@ export const ADJUSTMENT_TXN_TYPES = ADJUSTMENTS_TXN_TYPES;
 const DECIMAL_INPUT_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const UUID_SCHEMA = z.string().uuid();
+const MONEY_OR_QTY_MAX_DECIMALS = 4;
+const MONEY_OR_QTY_MAX_INT_DIGITS = 14;
+const MONEY_OR_QTY_MAX_LABEL = '99999999999999.9999';
+
+function countDecimalPlaces(raw: string): number {
+  const trimmed = raw.trim();
+  const dotIndex = trimmed.indexOf('.');
+  return dotIndex === -1 ? 0 : trimmed.length - dotIndex - 1;
+}
+
+function exceedsMaxIntegerDigits(raw: string, maxIntDigits: number): boolean {
+  const trimmed = raw.trim().replace(/^-/, '');
+  const dotIndex = trimmed.indexOf('.');
+  const rawIntPart = dotIndex === -1 ? trimmed : trimmed.slice(0, dotIndex);
+  const significantIntPart = rawIntPart.replace(/^0+/, '');
+  return significantIntPart.length > maxIntDigits;
+}
+
+/**
+ * Normalizes optional batch strings so lowercase `"non-lot"` becomes `"NON-LOT"`
+ * (or `null` when empty), preventing backend case mismatch errors.
+ */
+function normalizeBatchNumberForPayload(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return null;
+  }
+  return trimmed.toUpperCase() === 'NON-LOT' ? 'NON-LOT' : trimmed;
+}
 
 /**
  * Parses a numeric input string into a native finite JavaScript `number`.
@@ -156,6 +185,7 @@ export function createInventoryAdjustmentFormSchema(
       const requiresUnitCost =
         values.transaction_type === 'OPENING_BALANCE' ||
         values.transaction_type === 'ADJUSTMENT_IN';
+      const seenOpeningKeys = new Map<string, number>();
 
       values.lines.forEach((line, index) => {
         const productId = line.product_id.trim();
@@ -296,6 +326,20 @@ export function createInventoryAdjustmentFormSchema(
               path: ['lines', index, 'entered_qty'],
               message: 'Quantity must be greater than 0',
             });
+          } else if (countDecimalPlaces(qtyRaw) > MONEY_OR_QTY_MAX_DECIMALS) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['lines', index, 'entered_qty'],
+              message: `Quantity supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
+            });
+          } else if (
+            exceedsMaxIntegerDigits(qtyRaw, MONEY_OR_QTY_MAX_INT_DIGITS)
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['lines', index, 'entered_qty'],
+              message: `Quantity must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
+            });
           }
         }
 
@@ -315,6 +359,22 @@ export function createInventoryAdjustmentFormSchema(
                 path: ['lines', index, 'unit_cost_entered'],
                 message: 'Unit cost must be 0 or greater',
               });
+            } else if (
+              countDecimalPlaces(costRaw) > MONEY_OR_QTY_MAX_DECIMALS
+            ) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['lines', index, 'unit_cost_entered'],
+                message: `Unit cost supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
+              });
+            } else if (
+              exceedsMaxIntegerDigits(costRaw, MONEY_OR_QTY_MAX_INT_DIGITS)
+            ) {
+              ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ['lines', index, 'unit_cost_entered'],
+                message: `Unit cost must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
+              });
             }
           }
         } else if (costRaw) {
@@ -325,6 +385,45 @@ export function createInventoryAdjustmentFormSchema(
               path: ['lines', index, 'unit_cost_entered'],
               message: 'Unit cost must be 0 or greater',
             });
+          } else if (countDecimalPlaces(costRaw) > MONEY_OR_QTY_MAX_DECIMALS) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['lines', index, 'unit_cost_entered'],
+              message: `Unit cost supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
+            });
+          } else if (
+            exceedsMaxIntegerDigits(costRaw, MONEY_OR_QTY_MAX_INT_DIGITS)
+          ) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['lines', index, 'unit_cost_entered'],
+              message: `Unit cost must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
+            });
+          }
+        }
+
+        if (
+          values.transaction_type === 'OPENING_BALANCE' &&
+          productId &&
+          line.location_id.trim()
+        ) {
+          const normalizedBatch =
+            product?.lot_tracking_required === false
+              ? 'NON-LOT'
+              : (normalizeBatchNumberForPayload(batchNumber) ?? 'NON-LOT');
+          const key =
+            normalizedBatch === 'NON-LOT'
+              ? `${productId}|${line.location_id.trim()}|NON-LOT`
+              : `${productId}|${line.location_id.trim()}|${normalizedBatch.toUpperCase()}|${expiresOn}`;
+          const firstIndex = seenOpeningKeys.get(key);
+          if (firstIndex !== undefined) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['lines', index, 'product_id'],
+              message: `Duplicate opening balance line (matches line ${firstIndex + 1}). Combine quantities into one line.`,
+            });
+          } else {
+            seenOpeningKeys.set(key, index);
           }
         }
       });
@@ -387,7 +486,7 @@ export function toCreateInventoryAdjustmentPayload(
         product_id: line.product_id.trim(),
         product_uom_id: line.product_uom_id.trim(),
         location_id: line.location_id.trim(),
-        batch_number: normalizeOptionalString(line.batch_number),
+        batch_number: normalizeBatchNumberForPayload(line.batch_number),
         manufactured_on: normalizeOptionalString(line.manufactured_on),
         expires_on: normalizeOptionalString(line.expires_on),
         entered_qty: parsedQty ?? 0,

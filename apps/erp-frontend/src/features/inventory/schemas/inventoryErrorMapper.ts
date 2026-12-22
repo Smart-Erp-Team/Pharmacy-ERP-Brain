@@ -1,6 +1,6 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -117,11 +117,11 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   let mappedFieldError = false;
-  let hasUnmappedDetail = false;
+  const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
     if (!detail.field) {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(formatApiErrorText(detail.issue));
       continue;
     }
     const targetPath = mapField(detail.field);
@@ -132,12 +132,20 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
       });
       mappedFieldError = true;
     } else {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(formatApiErrorText(detail.issue));
     }
   }
 
-  if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatApiErrorMessage(error, fallbackMessage);
+  if (
+    !mappedFieldError ||
+    unmappedIssues.length > 0 ||
+    requiresTopLevelBanner(error)
+  ) {
+    return formatErrorWithUnmappedDetails(
+      error,
+      fallbackMessage,
+      unmappedIssues
+    );
   }
 
   return null;
@@ -201,8 +209,17 @@ export function applyLocationFormApiError(
 
 export function applyAdjustmentFormApiError(
   error: unknown,
-  setError: UseFormSetError<InventoryAdjustmentFormValues>
+  setError: UseFormSetError<InventoryAdjustmentFormValues>,
+  transactionType?: InventoryAdjustmentFormValues['transaction_type']
 ): string | null {
+  if (
+    transactionType === 'REVERSAL' &&
+    error instanceof ApiClientError &&
+    error.status === 409 &&
+    error.code === 'OUT_OF_STOCK'
+  ) {
+    return 'Stock from this inbound adjustment has already been consumed or moved and cannot be reversed.';
+  }
   return applyMappedApiError(
     error,
     'Unable to submit inventory adjustment. Please try again.',

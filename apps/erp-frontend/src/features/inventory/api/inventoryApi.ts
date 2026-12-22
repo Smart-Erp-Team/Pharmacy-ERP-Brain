@@ -304,9 +304,16 @@ export async function listInventoryTransactions(
     params: queryParams,
   });
 
-  return parsePagedResult<InventoryTxn>(data, endpoint, (item) =>
-    normalizeInventoryTxn(item, endpoint)
-  );
+  return parsePagedResult<InventoryTxn>(data, endpoint, (item) => {
+    const row = normalizeInventoryTxn(item, endpoint);
+    if (row.branch_id !== branchId) {
+      throw new ContractValidationError(
+        'Inventory transaction does not match the requested branch.',
+        endpoint
+      );
+    }
+    return row;
+  });
 }
 
 export async function createInventoryAdjustment(

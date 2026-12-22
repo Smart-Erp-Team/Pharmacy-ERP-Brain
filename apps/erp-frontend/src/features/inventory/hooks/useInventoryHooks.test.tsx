@@ -19,9 +19,12 @@ import { ApiClientError, apiClient } from '../../../lib/api/client';
 import { DASHBOARD_OVERVIEW_QUERY_KEY } from '../../../lib/dashboardCache';
 import {
   INVENTORY_BALANCES_KEY,
+  INVENTORY_BATCHES_KEY,
   INVENTORY_CACHE_ROOT,
   INVENTORY_SUMMARY_KEY,
   INVENTORY_TRANSACTIONS_KEY,
+  LOCAL_NODE_CACHE_ROOT,
+  PRODUCT_BARCODES_KEY,
   invalidateInventoryAfterSalesMutation,
 } from '../../../lib/inventoryCache';
 import {
@@ -62,7 +65,6 @@ import {
   usePatchInventoryLocationMutation,
 } from './useInventoryMutations';
 import {
-  useAllInventoryBalancesQuery,
   useAllInventoryBatchesQuery,
   useAllInventoryLocationsQuery,
   useAllInventoryTransactionsQuery,
@@ -71,6 +73,7 @@ import {
   useInventoryLocationsQuery,
   useInventorySummaryQuery,
   useInventoryTransactionsQuery,
+  useReversalEligibility,
 } from './useInventoryQueries';
 
 const server = setupServer(...inventoryHandlers);
@@ -800,7 +803,6 @@ describe('useInventoryQueries hooks', () => {
         batchesDisabled: useInventoryBatchesQuery({}, { enabled: false }),
         allBatchesDisabled: useAllInventoryBatchesQuery({}, { enabled: false }),
         balancesBlank: useInventoryBalancesQuery({ branch_id: '' }),
-        allBalancesBlank: useAllInventoryBalancesQuery({ branch_id: '   ' }),
         summaryNoBranch: useInventorySummaryQuery({
           branch_id: null,
           product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
@@ -822,7 +824,6 @@ describe('useInventoryQueries hooks', () => {
     expect(idleHooks.current.batchesDisabled.fetchStatus).toBe('idle');
     expect(idleHooks.current.allBatchesDisabled.fetchStatus).toBe('idle');
     expect(idleHooks.current.balancesBlank.fetchStatus).toBe('idle');
-    expect(idleHooks.current.allBalancesBlank.fetchStatus).toBe('idle');
     expect(idleHooks.current.summaryNoBranch.fetchStatus).toBe('idle');
     expect(idleHooks.current.summaryNoProduct.fetchStatus).toBe('idle');
     expect(idleHooks.current.txnsBlank.fetchStatus).toBe('idle');
@@ -842,9 +843,6 @@ describe('useInventoryQueries hooks', () => {
         }),
         allBatches: useAllInventoryBatchesQuery(),
         balances: useInventoryBalancesQuery({
-          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
-        }),
-        allBalances: useAllInventoryBalancesQuery({
           branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
         }),
         summary: useInventorySummaryQuery({
@@ -867,7 +865,6 @@ describe('useInventoryQueries hooks', () => {
       expect(liveHooks.current.batches.isSuccess).toBe(true);
       expect(liveHooks.current.allBatches.isSuccess).toBe(true);
       expect(liveHooks.current.balances.isSuccess).toBe(true);
-      expect(liveHooks.current.allBalances.isSuccess).toBe(true);
       expect(liveHooks.current.summary.isSuccess).toBe(true);
       expect(liveHooks.current.transactions.isSuccess).toBe(true);
       expect(liveHooks.current.allTransactions.isSuccess).toBe(true);
@@ -878,7 +875,6 @@ describe('useInventoryQueries hooks', () => {
     expect(liveHooks.current.batches.data?.items).toHaveLength(3);
     expect(liveHooks.current.allBatches.data).toHaveLength(5);
     expect(liveHooks.current.balances.data?.items).toHaveLength(5);
-    expect(liveHooks.current.allBalances.data).toHaveLength(5);
     expect(liveHooks.current.summary.data?.total_on_hand_qty_base).toBe(400);
     expect(liveHooks.current.summary.data?.total_available_qty_base).toBe(350);
     expect(liveHooks.current.transactions.data?.items).toHaveLength(2);
@@ -1213,16 +1209,22 @@ describe('useInventoryMutations hooks', () => {
     expect(keysByOp.createAdj).toHaveLength(2);
     expect(keysByOp.createAdj[0]).toBe(keysByOp.createAdj[1]);
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: inventoryKeys.balanceLists(),
+      queryKey: INVENTORY_BALANCES_KEY,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: inventoryKeys.batchLists(),
+      queryKey: INVENTORY_BATCHES_KEY,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: inventoryKeys.summaries(),
+      queryKey: INVENTORY_SUMMARY_KEY,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
-      queryKey: inventoryKeys.transactionLists(),
+      queryKey: INVENTORY_TRANSACTIONS_KEY,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: PRODUCT_BARCODES_KEY,
+    });
+    expect(invalidateSpy).toHaveBeenCalledWith({
+      queryKey: LOCAL_NODE_CACHE_ROOT,
     });
     expect(invalidateSpy).toHaveBeenCalledWith({
       queryKey: DASHBOARD_OVERVIEW_QUERY_KEY,
@@ -1658,5 +1660,59 @@ describe('branch stock response integrity', () => {
         getInventorySummary({ branch_id, product_id })
       ).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
     }
+  });
+  it('rejects cross-branch rows returned from listInventoryTransactions', async () => {
+    server.use(
+      http.get('*/api/v1/inventory/transactions', () =>
+        page({ ...INITIAL_TRANSACTIONS[0], branch_id: other })
+      )
+    );
+    await expect(
+      listInventoryTransactions({ branch_id })
+    ).rejects.toMatchObject({
+      code: 'INVALID_RESPONSE',
+    });
+  });
+  it('ignores CANCELLED reversals and handles >10k reversal history without throwing INVALID_RESPONSE', async () => {
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+    const targetTxn = {
+      ...INITIAL_TRANSACTIONS[0],
+      branch_id,
+      transaction_type: 'ADJUSTMENT_IN' as const,
+      status: 'POSTED' as const,
+    };
+    server.use(
+      http.get('*/api/v1/inventory/transactions', ({ request }) => {
+        const pageNum = Number(
+          new URL(request.url).searchParams.get('page') ?? '1'
+        );
+        return HttpResponse.json({
+          items: [
+            {
+              ...INITIAL_TRANSACTIONS[0],
+              branch_id,
+              inventory_txn_id: crypto.randomUUID(),
+              transaction_type: 'REVERSAL',
+              status: 'CANCELLED',
+              reverses_inventory_txn_id: targetTxn.inventory_txn_id,
+            },
+          ],
+          page: pageNum,
+          page_size: 200,
+          total_count: 10500,
+          next_cursor: `page-${pageNum + 1}`,
+        });
+      })
+    );
+
+    const { result } = renderHook(
+      () => useReversalEligibility(branch_id, true),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.query.isSuccess).toBe(true));
+    expect(result.current.isTruncated).toBe(true);
+    expect(result.current.reversed.has(targetTxn.inventory_txn_id)).toBe(false);
+    expect(result.current.canReverse(targetTxn)).toBe(true);
   });
 });

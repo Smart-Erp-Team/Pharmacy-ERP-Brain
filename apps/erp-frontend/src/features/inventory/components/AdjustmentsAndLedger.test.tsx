@@ -799,6 +799,16 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         const params = new URL(request.url).searchParams;
         const type = params.get('type');
         calls.push(type ?? 'recent');
+        if (type && type !== 'REVERSAL') {
+          const matched = type === original.transaction_type ? [original] : [];
+          return HttpResponse.json({
+            items: matched,
+            page: 1,
+            page_size: 100,
+            total_count: matched.length,
+            next_cursor: null,
+          });
+        }
         if (!type) return undefined;
         const items = conflict
           ? [
@@ -846,7 +856,12 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       await screen.findByLabelText(label),
       original.inventory_txn_id
     );
-    expect(calls.sort()).toEqual(['REVERSAL', 'recent']);
+    expect(calls.sort()).toEqual([
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_OUT',
+      'OPENING_BALANCE',
+      'REVERSAL',
+    ]);
     await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
     await screen.findByText('Adjustment submission failed');
     expect(
@@ -854,7 +869,16 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         /Another user already reversed/
       )
     ).toBeDefined();
-    expect(calls.sort()).toEqual(['REVERSAL', 'REVERSAL', 'recent', 'recent']);
+    expect(calls.sort()).toEqual([
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_IN',
+      'ADJUSTMENT_OUT',
+      'ADJUSTMENT_OUT',
+      'OPENING_BALANCE',
+      'OPENING_BALANCE',
+      'REVERSAL',
+      'REVERSAL',
+    ]);
     const select = getSelect(document.body, label);
     expect(select.value).toBe('');
     expect(Array.from(select.options, (o) => o.value)).not.toContain(
@@ -972,7 +996,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       '',
       ...allowed.map((txn) => txn.inventory_txn_id),
     ]);
-    expect(sizes).toContain(50);
+    expect(sizes).toContain(100);
   }, 15000);
 
   it('filters ledger history, paginates server pages, handles error/retry, and executes inline Detail -> Reverse transaction -> REVERSAL post flow', async () => {

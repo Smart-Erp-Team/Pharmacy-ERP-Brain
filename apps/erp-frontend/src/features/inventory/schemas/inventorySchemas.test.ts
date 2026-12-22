@@ -714,7 +714,7 @@ describe('inventoryErrorMapper', () => {
       403
     );
     expect(applyCreateLocationFormApiError(err403Branch, createSetError)).toBe(
-      'Branch access denied.'
+      'Branch access denied. Not assigned to this branch'
     );
 
     const err400 = new ApiClientError(
@@ -732,7 +732,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyCreateLocationFormApiError(err400, createSetError)).toBe(
-      'Missing Idempotency-Key header.'
+      'Missing Idempotency-Key header. The idempotency key is required.'
     );
 
     const editSetError = vi.fn<UseFormSetError<EditLocationFormValues>>();
@@ -777,7 +777,7 @@ describe('inventoryErrorMapper', () => {
         editSetError,
         'edit'
       )
-    ).toBe('Cannot change location_type');
+    ).toBe('Cannot change location_type Immutable');
 
     expect(
       applyLocationFormApiError(new Error('network'), createSetError)
@@ -939,11 +939,115 @@ describe('inventoryErrorMapper', () => {
       422
     );
     expect(applyAdjustmentFormApiError(unmappedErr, setError)).toBe(
-      'Branch check failed.'
+      'Branch check failed. Forbidden branch'
+    );
+
+    const reversalOutOfStock = new ApiClientError(
+      {
+        code: 'OUT_OF_STOCK',
+        message: 'Insufficient stock.',
+        details: [],
+      },
+      409
+    );
+    expect(
+      applyAdjustmentFormApiError(reversalOutOfStock, setError, 'REVERSAL')
+    ).toBe(
+      'Stock from this inbound adjustment has already been consumed or moved and cannot be reversed.'
     );
 
     expect(applyAdjustmentFormApiError(new Error('boom'), setError)).toBe(
       'Unable to submit inventory adjustment. Please try again.'
     );
+  });
+});
+
+describe('Task 5 adjustment validation hardening', () => {
+  it('normalizes lowercase non-lot to NON-LOT, rejects >4 decimals, and blocks duplicate opening balance lines', () => {
+    const productsMap = new Map([
+      ['prod-nonlot', { lot_tracking_required: false }],
+      ['prod-lot', { lot_tracking_required: true }],
+    ]);
+    const schema = createInventoryAdjustmentFormSchema(productsMap);
+
+    const nonLotParsed = schema.parse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: 'COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-nonlot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'non-lot',
+          manufactured_on: '',
+          expires_on: '',
+          entered_qty: '5.1234',
+          unit_cost_entered: '10.25',
+        },
+      ],
+    });
+    expect(
+      toCreateInventoryAdjustmentPayload(nonLotParsed, 'br-1').lines?.[0]
+        ?.batch_number
+    ).toBe('NON-LOT');
+
+    const tooManyDecimals = schema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: 'COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-nonlot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: '',
+          manufactured_on: '',
+          expires_on: '',
+          entered_qty: '1.12345',
+          unit_cost_entered: '2.12345',
+        },
+      ],
+    });
+    expect(tooManyDecimals.success).toBe(false);
+
+    const dupOpening = schema.safeParse({
+      transaction_type: 'OPENING_BALANCE',
+      reason_code: 'INITIAL_COUNT',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [
+        {
+          product_id: 'prod-lot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'LOT-A',
+          manufactured_on: '',
+          expires_on: '2028-01-01',
+          entered_qty: '5',
+          unit_cost_entered: '10',
+        },
+        {
+          product_id: 'prod-lot',
+          product_uom_id: 'uom-1',
+          location_id: 'loc-1',
+          batch_number: 'lot-a',
+          manufactured_on: '',
+          expires_on: '2028-01-01',
+          entered_qty: '3',
+          unit_cost_entered: '10',
+        },
+      ],
+    });
+    expect(dupOpening.success).toBe(false);
+    if (!dupOpening.success) {
+      expect(
+        dupOpening.error.issues.some((i) =>
+          i.message.includes('Duplicate opening balance line')
+        )
+      ).toBe(true);
+    }
   });
 });

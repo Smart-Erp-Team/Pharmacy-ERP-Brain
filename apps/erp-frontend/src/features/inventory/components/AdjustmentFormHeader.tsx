@@ -96,7 +96,7 @@ export function AdjustmentFormHeader({
             value={reversesTxnId}
             onChange={(event) => onReversalTargetChange(event.target.value)}
             disabled={disabled}
-            hint="Showing eligible manual entries from the last 50 transactions. Open older entries in the ledger to reverse them."
+            hint="Showing eligible posted manual adjustments (opening balances and stock adjustments). Open older entries in the ledger to reverse them."
             error={errors.reverses_inventory_txn_id?.message}
           />
         </div>

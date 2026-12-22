@@ -130,14 +130,36 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                 </>
               ) : null}
               {form.canWriteAdjustments ? (
-                <div className="border-border flex flex-wrap items-center justify-end gap-2 border-t pt-4">
-                  <Button
-                    type="submit"
-                    disabled={form.isSubmittingForm}
-                    isLoading={form.isSubmittingForm}
-                  >
-                    Submit adjustment
-                  </Button>
+                <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+                  {form.isDirty ? (
+                    <span className="text-body-sm text-warning font-medium">
+                      Unsaved changes — switching tabs or branches will discard
+                      this draft.
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="secondary"
+                      disabled={
+                        form.isSubmittingForm ||
+                        (!form.isDirty && !form.reversesTxnId)
+                      }
+                      onClick={form.resetForm}
+                    >
+                      Reset form
+                    </Button>
+                    <Button
+                      type="submit"
+                      disabled={
+                        form.isSubmittingForm || form.isResolvingBarcode
+                      }
+                      isLoading={form.isSubmittingForm}
+                    >
+                      Submit adjustment
+                    </Button>
+                  </div>
                 </div>
               ) : null}
             </form>

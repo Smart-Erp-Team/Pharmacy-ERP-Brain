@@ -82,6 +82,23 @@ export function LedgerHistoryTab({
         </div>
       </div>
 
+      {ledger.hasLookupError ? (
+        <div className="border-border border-b px-4 py-3">
+          <Alert
+            variant="warning"
+            supportRef={ledger.lookupSupportRef}
+            title="Some lookup labels are unavailable"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{ledger.lookupErrorMessage}</span>
+              <Button variant="secondary" onClick={ledger.retryLookups}>
+                Retry lookups
+              </Button>
+            </div>
+          </Alert>
+        </div>
+      ) : null}
+
       {txnsQuery.isError ? (
         <div className="p-4">
           <Alert

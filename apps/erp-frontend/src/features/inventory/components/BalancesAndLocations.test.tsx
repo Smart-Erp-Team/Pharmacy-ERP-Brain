@@ -404,15 +404,19 @@ describe('StockOverviewTab', () => {
         await screen.findByText('Total On-Hand');
         expect(screen.getByText('Total Available')).toBeDefined();
         expect(screen.getByText('Weighted Avg Cost')).toBeDefined();
-        await waitFor(() => expect(details()).toBe(1));
+        // Hydrated from 1 cached 200-product page -> zero N+1 GET /products/:id calls
+        expect(details()).toBe(0);
         expect(summary()).toBe(1);
+        expect(
+          urls.filter((u) => u.pathname.endsWith('/products')).length
+        ).toBe(1);
         expect(urls).toHaveLength(6);
       }
     },
     25000
   );
 
-  it('counts positive lots once across locations but previews zero rows and held quality on later pages', async () => {
+  it('counts positive lots once across locations and filters zero-stock rows out of flagged alerts', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-30T22:30:00Z')); // Dec 1 in Cairo
     onTestFinished(() => {
@@ -456,9 +460,10 @@ describe('StockOverviewTab', () => {
       <StockOverviewTab branchId={DOWNTOWN_BRANCH_ID} branchName="Downtown" />
     );
     await screen.findByText('Business date 2026-12-01');
-    expect(await screen.findByText('LOT-UI-201')).toBeDefined();
+    // Zero-stock expired lot (LOT-UI-201, on_hand=0) is excluded from flagged alerts; LOT-UI-202 (qty=2) is shown.
+    expect(screen.queryByText('LOT-UI-201')).toBeNull();
+    expect(await screen.findByText('LOT-UI-202')).toBeDefined();
     expect(screen.getAllByText('LOT-UI-203')).toHaveLength(2);
-    expect(screen.getByText('LOT-UI-202')).toBeDefined();
     for (const [label, count] of [
       ['Low stock', '40'],
       ['Out of stock', '1'],
@@ -528,8 +533,8 @@ describe('StockOverviewTab', () => {
     renderWithProviders(
       <StockOverviewTab branchId={DOWNTOWN_BRANCH_ID} branchName="Downtown" />
     );
-    await screen.findByText('Stage 1 inventory');
     await screen.findByText('MEDCARE-LOT-EXP');
+    expect(screen.getByText(/current page/i)).toBeDefined();
     expect(
       requests.some(
         (url) =>
@@ -875,7 +880,8 @@ describe('StockBalancesTab', () => {
     await user.click(retry);
     await screen.findByText('Expiring soon');
     expect(screen.queryByText('Retry expiry alert rule')).toBeNull();
-    expect(directoryReads).toBe(0);
+    // Single cached catalog page read; falls back to /products/:id when missing from page 1
+    expect(directoryReads).toBe(1);
   });
 
   it('paginates multi-page PagedResult responses on the server and filters by Storage location', async () => {
@@ -1013,6 +1019,10 @@ describe('StockBalancesTab', () => {
       seenUrls.map((raw) => new URL(raw).searchParams.get('page'))
     ).toEqual(['1', '2']);
 
+    // Expanded state resets on page change; re-expand to verify branch totals stay consistent
+    await user.click(
+      screen.getByRole('button', { name: /Toggle batch breakdown/ })
+    );
     expect(
       (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
     ).toContain('20');
@@ -1154,7 +1164,14 @@ describe('StockBalancesTab', () => {
     await waitFor(() => {
       expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
     });
+    // Expanded state resets on filter change; re-expand to verify filtered batch
+    await user.click(
+      screen.getByRole('button', {
+        name: 'Toggle batch breakdown for Augmentin 1g Film-Coated Tablets',
+      })
+    );
     expect(screen.getByText('LOT-SAME-DAY')).toBeDefined();
+    expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
   });
 
   it('debounces search by 300ms, resets page to 1 when filtering from page 2 without firing stale page=2 queries, and omits the current-page banner', async () => {

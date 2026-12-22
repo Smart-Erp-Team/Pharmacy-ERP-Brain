@@ -2,6 +2,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
 import {
   Table,
@@ -18,10 +19,36 @@ import { StockBalancesFilterBar } from './StockBalancesFilterBar';
 
 export interface StockBalancesTabProps {
   branchId: string;
+  isBranchesLoading?: boolean;
 }
 
-export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
+export function StockBalancesTab({
+  branchId,
+  isBranchesLoading = false,
+}: StockBalancesTabProps) {
   const state = useStockBalancesState(branchId);
+
+  if (isBranchesLoading) {
+    return (
+      <Card>
+        <CardHeader title="Stock Balances & FEFO Batches" />
+        <div className="p-4">
+          <InventoryTabLoadingState showSkeleton label="Loading branches" />
+        </div>
+      </Card>
+    );
+  }
+  if (!branchId.trim()) {
+    return (
+      <Card>
+        <CardHeader title="Stock Balances & FEFO Batches" />
+        <EmptyState
+          title="Select a branch"
+          description="Choose an accessible branch to inspect stock balances and FEFO batches."
+        />
+      </Card>
+    );
+  }
 
   return (
     <Card>
@@ -48,7 +75,7 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
             supportRef={state.lookupSupportRef}
             title="Some lookup details are unavailable"
           >
-            Balances are available. Location choices may be incomplete.
+            Balances are available. {state.lookupErrorMessage}{' '}
             <Button variant="secondary" onClick={state.retry}>
               Retry lookups
             </Button>
@@ -60,18 +87,15 @@ export function StockBalancesTab({ branchId }: StockBalancesTabProps) {
             label="Loading stock balances"
           />
         ) : state.isError ? (
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <Alert
-              variant="danger"
-              supportRef={state.supportRef}
-              title="Could not load stock balances"
-            >
-              Unable to retrieve balances for this branch.
-            </Alert>
-            <Button variant="secondary" onClick={state.retry}>
-              Retry
-            </Button>
-          </div>
+          <ErrorAlert
+            title="Could not load stock balances"
+            error={
+              state.errorMessage
+                ? { message: state.errorMessage, supportRef: state.supportRef }
+                : null
+            }
+            onRetry={state.retry}
+          />
         ) : (
           <UpdatingSurface
             isUpdating={state.isUpdating}

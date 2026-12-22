@@ -9,6 +9,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
   type KeyboardEvent,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -356,7 +357,7 @@ export function useAdjustmentForm({
   const shouldLoadLookups = canAccessTab && isBranchLocalRuntime;
 
   const productsQuery = useAllProductsQuery(
-    { include_inactive: false },
+    { include_inactive: true },
     { enabled: shouldLoadLookups }
   );
   const locationsQuery = useAllInventoryLocationsQuery(
@@ -378,6 +379,7 @@ export function useAdjustmentForm({
     useState<AdjustmentScanFeedback | null>(null);
   const [manualBarcode, setManualBarcode] = useState('');
   const [scanResetGeneration, setScanResetGeneration] = useState(0);
+  const [queuedScans, setQueuedScans] = useState(0);
 
   const incomingReversalId =
     initialReversalTxn && initialReversalTxn.branch_id === branchId
@@ -400,7 +402,7 @@ export function useAdjustmentForm({
   }
 
   const products = useMemo(
-    () => productsQuery.data ?? [],
+    () => (productsQuery.data ?? []).filter((product) => product.is_active),
     [productsQuery.data]
   );
   const productsById = useMemo(
@@ -443,6 +445,7 @@ export function useAdjustmentForm({
   const barcodeInputRef = useRef<HTMLInputElement | null>(null);
   const scanSessionRef = useRef(0);
   const hardwareScanHandledRef = useRef(false);
+  const scanQueueRef = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     scanSessionRef.current += 1;
@@ -485,15 +488,42 @@ export function useAdjustmentForm({
   );
   const loadTargets =
     shouldLoadLookups && canWriteAdjustments && transactionType === 'REVERSAL';
-  const transactionsQuery = useInventoryTransactionsQuery(
-    { branch_id: branchId, page: 1, page_size: 50 },
+  const openingTargetsQuery = useInventoryTransactionsQuery(
+    { branch_id: branchId, type: 'OPENING_BALANCE', page: 1, page_size: 100 },
     { enabled: loadTargets }
   );
-  const { query: reversalsQuery, canReverse } = useReversalEligibility(
-    branchId,
-    loadTargets
+  const adjInTargetsQuery = useInventoryTransactionsQuery(
+    { branch_id: branchId, type: 'ADJUSTMENT_IN', page: 1, page_size: 100 },
+    { enabled: loadTargets }
   );
-  const recent = transactionsQuery.data?.items ?? [];
+  const adjOutTargetsQuery = useInventoryTransactionsQuery(
+    { branch_id: branchId, type: 'ADJUSTMENT_OUT', page: 1, page_size: 100 },
+    { enabled: loadTargets }
+  );
+  const targetQueries = [
+    openingTargetsQuery,
+    adjInTargetsQuery,
+    adjOutTargetsQuery,
+  ];
+  const {
+    query: reversalsQuery,
+    canReverse,
+    isTruncated: reversalsTruncated,
+  } = useReversalEligibility(branchId, loadTargets);
+  const openingItems = openingTargetsQuery.data?.items;
+  const adjInItems = adjInTargetsQuery.data?.items;
+  const adjOutItems = adjOutTargetsQuery.data?.items;
+  const recent = useMemo(() => {
+    const byId = new Map<string, InventoryTxn>();
+    for (const items of [openingItems, adjInItems, adjOutItems]) {
+      for (const txn of items ?? []) {
+        byId.set(txn.inventory_txn_id, txn);
+      }
+    }
+    return [...byId.values()].sort((a, b) =>
+      (b.posted_at ?? '').localeCompare(a.posted_at ?? '')
+    );
+  }, [openingItems, adjInItems, adjOutItems]);
   const candidates =
     initialReversalTxn &&
     !recent.some(
@@ -504,6 +534,7 @@ export function useAdjustmentForm({
   const reversibleTransactions = candidates.filter(canReverse);
 
   const isSubmittingForm = createMutation.isPending;
+  const isScanBusy = isResolvingBarcode || queuedScans > 0;
   const isFormDisabled =
     !canWriteAdjustments || isSubmittingForm || !branchId.trim();
 
@@ -535,6 +566,7 @@ export function useAdjustmentForm({
       scanSessionRef.current += 1;
       setScanFeedback(null);
       setManualBarcode('');
+      clearErrors(['reason_code', 'lines']);
     }
   };
 
@@ -561,18 +593,27 @@ export function useAdjustmentForm({
       shouldDirty: true,
       shouldValidate: true,
     });
-    clearErrors(`lines.${index}.product_id`);
+    clearErrors([
+      `lines.${index}.product_id`,
+      `lines.${index}.batch_number`,
+      `lines.${index}.manufactured_on`,
+      `lines.${index}.expires_on`,
+      `lines.${index}.unit_cost_entered`,
+    ]);
+    // Unconditionally clear lot and cost fields on every product switch.
+    setValue(`lines.${index}.batch_number`, '', { shouldDirty: true });
+    setValue(`lines.${index}.manufactured_on`, '', { shouldDirty: true });
+    setValue(`lines.${index}.expires_on`, '', { shouldDirty: true });
+    setValue(`lines.${index}.unit_cost_entered`, '', { shouldDirty: true });
 
     const product = products.find((p) => p.product_id === nextProductId);
     if (!product) {
       setValue(`lines.${index}.product_uom_id`, '', { shouldDirty: true });
+      clearErrors(`lines.${index}.product_uom_id`);
       return;
     }
 
-    const activeUoms = product.uoms.filter((uom) => uom.is_active);
-    const defaultUom =
-      activeUoms.find((uom) => uom.is_base) ?? activeUoms[0] ?? null;
-
+    const defaultUom = pickDefaultStockUom(product.uoms);
     setValue(
       `lines.${index}.product_uom_id`,
       defaultUom?.product_uom_id ?? '',
@@ -584,18 +625,15 @@ export function useAdjustmentForm({
     if (defaultUom) {
       clearErrors(`lines.${index}.product_uom_id`);
     }
+  };
 
-    clearErrors([
-      `lines.${index}.batch_number`,
-      `lines.${index}.manufactured_on`,
-      `lines.${index}.expires_on`,
-    ]);
-
-    if (!product.lot_tracking_required) {
-      setValue(`lines.${index}.batch_number`, '', { shouldDirty: true });
-      setValue(`lines.${index}.manufactured_on`, '', { shouldDirty: true });
-      setValue(`lines.${index}.expires_on`, '', { shouldDirty: true });
-    }
+  const resetForm = () => {
+    scanSessionRef.current += 1;
+    setSubmitError(null);
+    setScanFeedback(null);
+    setManualBarcode('');
+    reset(DEFAULT_ADJUSTMENT_FORM_VALUES);
+    onClearReversal?.();
   };
 
   const handleAddLine = () => {
@@ -612,8 +650,10 @@ export function useAdjustmentForm({
     remove(index);
   };
 
-  const onSubmit = handleSubmit(async (values) => {
-    if (isFormDisabled) {
+  const submitAdjustmentValues = async (
+    values: InventoryAdjustmentFormValues
+  ) => {
+    if (isFormDisabled || isScanBusy) {
       return;
     }
     setSubmitError(null);
@@ -653,26 +693,45 @@ export function useAdjustmentForm({
           queryKey: inventoryKeys.transactionLists(),
         });
       }
-      const bannerMessage = applyAdjustmentFormApiError(error, setError);
+      const bannerMessage = applyAdjustmentFormApiError(
+        error,
+        setError,
+        values.transaction_type
+      );
       if (bannerMessage) {
         setSubmitError(errorFeedback(error, bannerMessage));
       }
     }
-  });
+  };
+
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    // Cancel any in-flight barcode resolutions synchronously before posting.
+    scanSessionRef.current += 1;
+    return handleSubmit(submitAdjustmentValues)(event);
+  };
+
+  const targetsLoading = loadTargets && targetQueries.some((q) => q.isLoading);
+  const targetsError = loadTargets
+    ? (targetQueries.find((q) => q.isError)?.error ?? null)
+    : null;
+  const hasTargetsError = loadTargets && targetQueries.some((q) => q.isError);
 
   const isLoadingLookups =
     productsQuery.isLoading ||
     locationsQuery.isLoading ||
-    (loadTargets && (transactionsQuery.isLoading || reversalsQuery.isFetching));
+    targetsLoading ||
+    (loadTargets && reversalsQuery.isFetching);
   const lookupsError =
     productsQuery.error ??
     locationsQuery.error ??
-    (loadTargets ? (transactionsQuery.error ?? reversalsQuery.error) : null) ??
+    targetsError ??
+    (loadTargets ? reversalsQuery.error : null) ??
     null;
   const hasLookupsError =
     productsQuery.isError ||
     locationsQuery.isError ||
-    (loadTargets && (transactionsQuery.isError || reversalsQuery.isError));
+    hasTargetsError ||
+    (loadTargets && reversalsQuery.isError);
 
   const isScannerEnabled =
     canWriteAdjustments &&
@@ -747,36 +806,46 @@ export function useAdjustmentForm({
     setScanFeedback(buildScanFeedback(resolved, selectedUom));
   };
 
-  const handleBarcodeResolve = async (rawCode: string): Promise<void> => {
+  const handleBarcodeResolve = (rawCode: string): Promise<void> => {
     const trimmed = rawCode.trim();
     if (!trimmed || !isScannerEnabled) {
-      return;
+      return Promise.resolve();
     }
 
     const session = scanSessionRef.current;
-    try {
-      const resolved = await resolveBarcodeLookup({
-        code: trimmed,
-        branch_id: branchId,
-      });
+    setQueuedScans((count) => count + 1);
+    const nextRun = scanQueueRef.current.then(async () => {
       if (scanSessionRef.current !== session) {
         return;
       }
-      applyResolvedBarcode(resolved);
-    } catch (error: unknown) {
-      if (scanSessionRef.current !== session) {
-        return;
+      try {
+        const resolved = await resolveBarcodeLookup({
+          code: trimmed,
+          branch_id: branchId,
+        });
+        if (scanSessionRef.current !== session) {
+          return;
+        }
+        applyResolvedBarcode(resolved);
+      } catch (error: unknown) {
+        if (scanSessionRef.current !== session) {
+          return;
+        }
+        const message = formatApiErrorMessage(
+          error,
+          'Could not resolve the scanned barcode.'
+        );
+        setScanFeedback({
+          variant: 'danger',
+          message,
+          supportRef: getServerSupportTraceId(error),
+        });
       }
-      const message = formatApiErrorMessage(
-        error,
-        'Could not resolve the scanned barcode.'
-      );
-      setScanFeedback({
-        variant: 'danger',
-        message,
-        supportRef: getServerSupportTraceId(error),
-      });
-    }
+    });
+    scanQueueRef.current = nextRun.finally(() => {
+      setQueuedScans((count) => Math.max(0, count - 1));
+    });
+    return nextRun;
   };
 
   const handleHardwareScan = (scannedCode: string) => {
@@ -823,8 +892,11 @@ export function useAdjustmentForm({
     if (productsQuery.isError) void productsQuery.refetch();
     if (locationsQuery.isError) void locationsQuery.refetch();
     if (loadTargets && reversalsQuery.isError) void reversalsQuery.refetch();
-    if (loadTargets && transactionsQuery.isError)
-      void transactionsQuery.refetch();
+    if (loadTargets) {
+      for (const q of targetQueries) {
+        if (q.isError) void q.refetch();
+      }
+    }
   };
 
   const lookupsErrorMessage = hasLookupsError
@@ -875,8 +947,8 @@ export function useAdjustmentForm({
   const scanBarProps = {
     inputRef: barcodeInputRef,
     code: manualBarcode,
-    isResolving: isResolvingBarcode,
-    disabled: isFormDisabled || isResolvingBarcode,
+    isResolving: isScanBusy,
+    disabled: isFormDisabled || isScanBusy,
     feedback: scanFeedback,
     onCodeChange: setManualBarcode,
     onKeyDown: handleManualBarcodeKeyDown,
@@ -891,6 +963,7 @@ export function useAdjustmentForm({
     products,
     locations,
     reversibleTransactions,
+    reversalsTruncated,
     isLoadingLookups,
     hasLookupsError,
     lookupsErrorMessage,
@@ -903,7 +976,7 @@ export function useAdjustmentForm({
     lineRowBaseProps,
     retryLookups,
     backToAdjustments:
-      loadTargets && (transactionsQuery.isError || reversalsQuery.isError)
+      loadTargets && (hasTargetsError || reversalsQuery.isError)
         ? () => handleTransactionTypeChange('ADJUSTMENT_IN')
         : undefined,
     control,
@@ -914,12 +987,14 @@ export function useAdjustmentForm({
     reversesTxnId,
     submitError,
     isSubmittingForm,
+    isResolvingBarcode: isScanBusy,
     isFormDisabled,
     handleTransactionTypeChange,
     handleReversalTargetChange,
     handleLineProductChange,
     handleAddLine,
     handleRemoveLine,
+    resetForm,
     onSubmit,
   };
 }

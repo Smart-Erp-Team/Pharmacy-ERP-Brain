@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import {
@@ -37,7 +38,7 @@ export function StockBalanceBatchTable({
 }: StockBalanceBatchTableProps) {
   const details = useBalanceProductDetails(items, productId, branchId);
   const { today, cutoff, error, retry, loading } = details;
-  const sorted = sortBalancesFefo(items);
+  const sorted = useMemo(() => sortBalancesFefo(items), [items]);
 
   return (
     <>
