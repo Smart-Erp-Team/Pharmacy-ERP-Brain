@@ -111,7 +111,7 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
 
         <Alert variant="info">
           Set a new password (at least {MIN_PASSWORD_LENGTH} characters) for{' '}
-          <span className="font-mono font-semibold">{user.username}</span>.
+          <span className="font-sans font-semibold">{user.username}</span>.
         </Alert>
 
         <Input

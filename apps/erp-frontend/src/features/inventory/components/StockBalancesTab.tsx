@@ -147,6 +147,7 @@ export function StockBalancesTab({
                       key={productId}
                       productId={productId}
                       items={group.items}
+                      stockStatus={state.stockStatus}
                       expanded={state.expandedIds.includes(productId)}
                       onToggleExpand={() => state.toggleExpand(productId)}
                     />

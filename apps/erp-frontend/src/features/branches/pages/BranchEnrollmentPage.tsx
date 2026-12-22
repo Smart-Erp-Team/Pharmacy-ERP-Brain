@@ -1,13 +1,15 @@
-import { Cloud } from 'lucide-react';
+import { ArrowLeft, Cloud } from 'lucide-react';
 import { useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
+import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
 import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import type { RedeemEnrollment } from '../../../types/api';
+import { ActivateSetupSteps } from '../components/ActivateSetupSteps';
 import { BranchEnrollmentForm } from '../components/BranchEnrollmentForm';
 import {
   BranchEnrollmentSuccessView,
@@ -75,12 +77,16 @@ export function BranchEnrollmentPage({
   return (
     <div className="bg-background flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-md">
+        <div className="mb-5 flex justify-center sm:justify-start">
+          <ForgeErpLogo size={40} />
+        </div>
         <PageHeading
           eyebrow="Device"
           title="Branch Enrollment"
           description="Activate this branch device with the enrollment token issued by the head office."
         />
-        <Card className="mt-6">
+        <ActivateSetupSteps currentStep={enrolledResult ? 3 : 2} />
+        <Card className="mt-4">
           <div className="flex flex-col gap-4 p-5">
             {isBranchLocalRuntime ? (
               <div className="flex flex-col gap-3">
@@ -121,8 +127,13 @@ export function BranchEnrollmentPage({
                 {navLink ? (
                   <Link
                     to={navLink.to}
-                    className="text-body text-primary font-semibold hover:underline"
+                    className="text-body-sm text-text-secondary hover:text-primary inline-flex items-center gap-1.5 font-medium transition-colors"
                   >
+                    <ArrowLeft
+                      className="h-3.5 w-3.5"
+                      strokeWidth={1.75}
+                      aria-hidden="true"
+                    />
                     {navLink.label}
                   </Link>
                 ) : null}

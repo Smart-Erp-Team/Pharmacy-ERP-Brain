@@ -90,7 +90,9 @@ export function BranchEnrollmentSuccessView({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Initial sync cursor</dt>
-          <dd className="text-text font-mono">{result.initial_sync_cursor}</dd>
+          <dd className="text-text font-sans tabular-nums">
+            {result.initial_sync_cursor}
+          </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Credential expiry</dt>

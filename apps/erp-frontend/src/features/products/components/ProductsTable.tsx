@@ -45,7 +45,8 @@ const COLUMNS = [
   { label: 'SKU / Barcode', numeric: false, skeleton: 'h-4 w-28' },
   { label: 'Category', numeric: false, skeleton: 'h-4 w-24' },
   { label: 'Tax', numeric: true, skeleton: 'ml-auto h-4 w-12' },
-  { label: 'Base UOM', numeric: false, skeleton: 'h-4 w-20' },
+  { label: 'Base Unit', numeric: false, skeleton: 'h-4 w-16' },
+  { label: 'Sale Price', numeric: true, skeleton: 'ml-auto h-4 w-20' },
   { label: 'Status', numeric: false, skeleton: 'h-5 w-24' },
   { label: 'Actions', numeric: true, skeleton: 'h-8 w-28' },
 ] as const;

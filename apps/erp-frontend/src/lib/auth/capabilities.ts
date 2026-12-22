@@ -8,7 +8,11 @@
  * Server state stays exclusively in TanStack Query (never copied into Zustand).
  */
 
-import { useQuery, type UseQueryResult } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useQuery,
+  type UseQueryResult,
+} from '@tanstack/react-query';
 import { apiClient, toInvalidResponseError } from '../api/client';
 import {
   ContractValidationError,
@@ -54,5 +58,7 @@ export function useCapabilitiesQuery(
     queryKey: capabilitiesKeys.all,
     queryFn: fetchCanonicalCapabilities,
     enabled: options?.enabled,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
   });
 }

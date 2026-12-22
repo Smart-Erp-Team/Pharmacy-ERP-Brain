@@ -75,7 +75,7 @@ export function SalesReturnsFilterBar({
     onToDateChange
   );
   return (
-    <div className="border-border flex flex-col gap-3 border-b p-4">
+    <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
       <SalesDatePresetBar
         activePreset={activeDatePreset}
         onSelectPreset={onDatePresetSelect}

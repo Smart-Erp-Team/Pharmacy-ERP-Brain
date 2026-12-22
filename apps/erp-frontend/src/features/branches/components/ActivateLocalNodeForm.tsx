@@ -1,6 +1,12 @@
 import { useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Globe, KeyRound, RefreshCw } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Globe,
+  KeyRound,
+  RefreshCw,
+} from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
@@ -33,6 +39,7 @@ export function ActivateLocalNodeForm({
 }: ActivateLocalNodeFormProps) {
   const [serverError, setServerError] =
     useState<ActivateLocalNodeServerError | null>(null);
+  const [showAdvanced, setShowAdvanced] = useState(false);
 
   const {
     register,
@@ -51,6 +58,7 @@ export function ActivateLocalNodeForm({
 
   const submitting = useRef(false);
   const isBusy = isSubmitting || isActivating;
+  const advancedExpanded = showAdvanced || Boolean(errors.cloud_base_url);
 
   const submitActivation = async (values: ActivateLocalNodeFormValues) => {
     if (isActivating || submitting.current) return;
@@ -124,17 +132,36 @@ export function ActivateLocalNodeForm({
         {...register('token')}
       />
 
-      <Input
-        label="Cloud Hub URL (optional)"
-        type="url"
-        placeholder="http://localhost:5001"
-        autoComplete="off"
-        leadingIcon={<Globe className="h-4 w-4" />}
-        disabled={isBusy}
-        hint="Optional override. Leave blank to use the local node's configured Cloud API URL."
-        error={errors.cloud_base_url?.message}
-        {...register('cloud_base_url')}
-      />
+      <div>
+        <button
+          type="button"
+          aria-expanded={advancedExpanded}
+          onClick={() => setShowAdvanced((prev) => !prev)}
+          className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-medium focus-visible:ring-2 focus-visible:outline-none"
+        >
+          {advancedExpanded ? (
+            <ChevronDown className="h-4 w-4" aria-hidden="true" />
+          ) : (
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          )}
+          Advanced connection settings
+        </button>
+        {advancedExpanded ? (
+          <div className="mt-3">
+            <Input
+              label="Cloud Hub URL (optional)"
+              type="url"
+              placeholder="http://localhost:5001"
+              autoComplete="off"
+              leadingIcon={<Globe className="h-4 w-4" />}
+              disabled={isBusy}
+              hint="Optional override. Leave blank to use the local node's configured Cloud API URL."
+              error={errors.cloud_base_url?.message}
+              {...register('cloud_base_url')}
+            />
+          </div>
+        ) : null}
+      </div>
 
       <Button
         type="submit"

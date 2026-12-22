@@ -7,6 +7,7 @@ import {
 import { ArrowLeft } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
@@ -42,6 +43,7 @@ export function SalesOrderDetailPage({
 
   const canWrite = canWriteSalesOrders(runtime, scopes);
   const orderQuery = useSalesOrderQuery(id, { enabled: canRead });
+  const showSkeleton = useDelayedLoading(orderQuery.isPending);
   const branchLookup = useMemo(() => buildBranchLookup(branches), [branches]);
   const branchNameById = useHistoryBranchLabels(
     branchLookup.nameById,
@@ -71,7 +73,11 @@ export function SalesOrderDetailPage({
     return <OrderDetailStateView mode="missing-id" ordersPath={ordersPath} />;
   }
   if (orderQuery.isPending) {
-    return <OrderDetailStateView mode="loading" ordersPath={ordersPath} />;
+    return showSkeleton ? (
+      <OrderDetailStateView mode="loading" ordersPath={ordersPath} />
+    ) : (
+      <div aria-busy="true" className="min-h-[320px]" />
+    );
   }
   if (orderQuery.isError) {
     return (

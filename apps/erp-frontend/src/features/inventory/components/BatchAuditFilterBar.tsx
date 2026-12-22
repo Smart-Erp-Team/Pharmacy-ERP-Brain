@@ -45,7 +45,7 @@ export function BatchAuditFilterBar({
   };
 
   return (
-    <div className="flex flex-wrap items-end gap-3">
+    <div className="border-border bg-background/40 -mx-4 -mt-4 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
       <div className="min-w-[240px] flex-1">
         <Input
           clearable

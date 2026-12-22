@@ -49,18 +49,20 @@ export function ReorderRuleForm({
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate>
-      {!canWrite && (
+      {!canWrite ? (
         <Alert variant="info">
           {runtime === 'BranchLocal'
             ? 'Reorder configuration writes require the Cloud deployment'
             : 'Read-only access — reorder configuration writes require Admin or Pharmacist inventory write access on Cloud.'}
+          {rule === null
+            ? ' · No reorder rule configured yet for this branch.'
+            : ''}
         </Alert>
-      )}
-      {rule === null && (
+      ) : rule === null ? (
         <Alert variant="info">
           No reorder rule configured yet for this branch
         </Alert>
-      )}
+      ) : null}
       <ErrorAlert title="Could not save reorder rule" error={submitError} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {FIELDS.map((f) => (
@@ -81,7 +83,7 @@ export function ReorderRuleForm({
           />
         ))}
       </div>
-      <div className="flex flex-col gap-1">
+      <div className="border-border bg-background/50 flex flex-col gap-1 rounded-md border p-3">
         <Toggle
           label="Active reorder rule"
           description="Reorder thresholds are configuration-only and never auto-create purchase orders."

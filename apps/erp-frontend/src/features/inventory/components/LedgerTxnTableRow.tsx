@@ -34,9 +34,15 @@ export function LedgerTxnTableRow({
           {txn.status}
         </Badge>
       </TableCell>
-      <TableCell>{txn.reason_code?.trim() || 'Unavailable'}</TableCell>
       <TableCell>
-        {txn.posted_at ? formatUtcTimestamp(txn.posted_at) : 'Unavailable'}
+        {txn.reason_code?.trim() || <span className="text-text-muted">—</span>}
+      </TableCell>
+      <TableCell>
+        {txn.posted_at ? (
+          formatUtcTimestamp(txn.posted_at)
+        ) : (
+          <span className="text-text-muted">—</span>
+        )}
       </TableCell>
       <TableCell>{createdByLabel}</TableCell>
       <TableCell numeric>{txn.lines.length}</TableCell>

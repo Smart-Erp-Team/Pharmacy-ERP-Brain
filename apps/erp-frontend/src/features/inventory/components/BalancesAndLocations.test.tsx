@@ -707,7 +707,7 @@ describe('StockBalancesTab', () => {
     });
     await user.click(expandVitD);
     expect(screen.getAllByText('NON-LOT').length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
   it('filters on the server by debounced search, Storage location, Stock Status (with URL sync), and clears filters without rendering a current-page banner', async () => {

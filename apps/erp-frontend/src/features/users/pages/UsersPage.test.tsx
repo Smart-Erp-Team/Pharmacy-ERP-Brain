@@ -149,8 +149,9 @@ describe('UsersPage', () => {
     }
 
     // Branch access resolved from user.branch_ids & branch.branch_code
-    expect(within(adminRow).getByText('ALL')).toBeDefined();
-    expect(within(adminRow).getByText('All branches')).toBeDefined();
+    expect(
+      within(adminRow).getAllByText('All branches').length
+    ).toBeGreaterThanOrEqual(1);
     await waitFor(() => {
       expect(within(monaRow).getByText('MED-DT')).toBeDefined();
     });

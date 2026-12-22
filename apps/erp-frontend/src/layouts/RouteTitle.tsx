@@ -18,13 +18,19 @@ const titles = [
 
 export function RouteTitle() {
   const { pathname } = useLocation();
-  const { isAuthenticated, isInitializing, initError, activeNode } = useAuth();
+  const {
+    isAuthenticated,
+    isInitializing,
+    isSwitchingNode,
+    initError,
+    activeNode,
+  } = useAuth();
 
   let title: string;
   if (pathname === PATHS.HOME && !isAuthenticated) {
     if (initError) {
       title = 'Session Recovery';
-    } else if (isInitializing) {
+    } else if (isInitializing && !isSwitchingNode) {
       title = 'Loading';
     } else {
       title =

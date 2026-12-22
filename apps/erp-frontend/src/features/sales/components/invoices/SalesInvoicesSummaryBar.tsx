@@ -12,6 +12,7 @@ import { Button } from '../../../../components/ui/Button';
 import { Card } from '../../../../components/ui/Card';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import type { SalesInvoicesSummaryQueryParams } from '../../../../types/api';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import { formatCurrencyAmount, formatInvoicesError } from './invoiceFormatters';
@@ -35,6 +36,9 @@ export function SalesInvoicesSummaryBar({
   enabled = true,
 }: SalesInvoicesSummaryBarProps) {
   const query = useSalesInvoicesSummaryQuery(params, { enabled });
+  const data = query.data;
+  const isLoading = !query.isError && (query.isPending || !data);
+  const showSkeleton = useDelayedLoading(isLoading);
 
   if (query.isError) {
     return (
@@ -52,8 +56,6 @@ export function SalesInvoicesSummaryBar({
     );
   }
 
-  const data = query.data;
-  const isLoading = query.isPending || !data;
   const code = data?.currency_code ?? '';
   const pending = data?.pending_refund_returns_count ?? 0;
   const returns = data?.returns_count ?? 0;
@@ -89,7 +91,7 @@ export function SalesInvoicesSummaryBar({
             ? 'Loading sales financial summary'
             : 'Sales financial summary'
         }
-        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6"
+        className="grid grid-cols-2 gap-4 lg:grid-cols-3"
       >
         {cards.map(([label, value, helper], idx) => {
           const Icon = KPI_ICONS[idx];
@@ -110,10 +112,14 @@ export function SalesInvoicesSummaryBar({
                 </span>
               </div>
               {isLoading ? (
-                <>
-                  <Skeleton className="mt-2 h-7 w-24" />
-                  <Skeleton className="mt-2 h-3.5 w-28" />
-                </>
+                showSkeleton ? (
+                  <>
+                    <Skeleton className="mt-2 h-7 w-24" />
+                    <Skeleton className="mt-2 h-3.5 w-28" />
+                  </>
+                ) : (
+                  <div className="mt-2 min-h-[50px]" />
+                )
               ) : (
                 <>
                   <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">

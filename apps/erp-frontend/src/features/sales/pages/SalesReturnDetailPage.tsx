@@ -9,6 +9,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { getReturnStatusBadgeVariant } from '../components/returns/returnDisplay';
 import { SalesReturnHeaderCard } from '../components/returns/SalesReturnHeaderCard';
 import { SalesReturnLinesTable } from '../components/returns/SalesReturnLinesTable';
@@ -38,6 +39,7 @@ export function SalesReturnDetailPage({
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const normalizedId = id?.trim() ?? '';
   const returnQuery = useSalesReturnQuery(normalizedId, { enabled: canRead });
+  const showSkeleton = useDelayedLoading(returnQuery.isPending);
   const data = returnQuery.data;
   const detail =
     canRead && data && canAccessBranch(data.branch_id) ? data : undefined;
@@ -111,16 +113,20 @@ export function SalesReturnDetailPage({
           No sales return identifier was provided in the route.
         </Alert>
       ) : returnQuery.isPending ? (
-        <div
-          role="status"
-          aria-busy="true"
-          aria-label="Loading sales return detail"
-          className="flex flex-col gap-4"
-        >
-          <Skeleton className="h-32 w-full" />
-          <Skeleton className="h-40 w-full" />
-          <Skeleton className="h-32 w-full" />
-        </div>
+        showSkeleton ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading sales return detail"
+            className="flex flex-col gap-4"
+          >
+            <Skeleton className="h-32 w-full" />
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-32 w-full" />
+          </div>
+        ) : (
+          <div aria-busy="true" className="min-h-[320px]" />
+        )
       ) : returnQuery.isError || !detail ? (
         <ErrorAlert
           title="Could not load sales return"
@@ -135,23 +141,30 @@ export function SalesReturnDetailPage({
         />
       ) : (
         <>
-          <SalesReturnHeaderCard
-            detail={detail}
-            currencyCode={invoiceQuery.data?.currency_code}
-            buildInvoiceDetailPath={buildInvoiceDetailPath}
-            {...settleProps}
-          />
-          <SalesReturnLinesTable
-            lines={detail.lines}
-            currencyCode={invoiceQuery.data?.currency_code}
-          />
-          <SalesReturnStockMovementsCard movements={detail.stock_movements} />
-          <SalesReturnRefundsCard
-            refundStatus={detail.refund_status}
-            refunds={detail.refunds}
-            currencyCode={invoiceQuery.data?.currency_code}
-            {...settleProps}
-          />
+          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] print:block">
+            <div className="flex min-w-0 flex-col gap-6">
+              <SalesReturnLinesTable
+                lines={detail.lines}
+                currencyCode={invoiceQuery.data?.currency_code}
+              />
+              <SalesReturnStockMovementsCard
+                movements={detail.stock_movements}
+              />
+              <SalesReturnRefundsCard
+                refundStatus={detail.refund_status}
+                refunds={detail.refunds}
+                currencyCode={invoiceQuery.data?.currency_code}
+              />
+            </div>
+            <aside className="xl:sticky xl:top-[84px] print:static print:mt-4">
+              <SalesReturnHeaderCard
+                detail={detail}
+                currencyCode={invoiceQuery.data?.currency_code}
+                buildInvoiceDetailPath={buildInvoiceDetailPath}
+                {...settleProps}
+              />
+            </aside>
+          </div>
           {settleOpen && (
             <SettleRefundModal
               open

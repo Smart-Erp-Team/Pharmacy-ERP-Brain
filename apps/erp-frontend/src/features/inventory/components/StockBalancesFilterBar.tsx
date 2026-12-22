@@ -47,33 +47,40 @@ export function StockBalancesFilterBar({
   };
 
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
-      <Input
-        clearable
-        data-primary-search="true"
-        data-barcode-input="true"
-        onClear={() => onSearchChange('')}
-        label="Search products"
-        placeholder="Name, SKU, generic, brand, barcode, GS1, or batch"
-        leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-        value={search}
-        onChange={(e) => onSearchChange(e.target.value)}
-        onPaste={handleSearchPaste}
-      />
-      <Select
-        label="Stock Status"
-        options={BALANCE_STOCK_STATUS_OPTIONS}
-        value={stockStatus}
-        onChange={(e) => onStockStatusChange(e.target.value)}
-      />
-      <Select
-        label="Storage location"
-        options={locationOptions}
-        value={locationId}
-        onChange={(e) => onLocationChange(e.target.value)}
-      />
+    <div className="border-border bg-background/40 -mx-4 -mt-4 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
+      <div className="min-w-[260px] flex-1">
+        <Input
+          clearable
+          data-primary-search="true"
+          data-barcode-input="true"
+          onClear={() => onSearchChange('')}
+          label="Search products"
+          placeholder="Name, SKU, generic, brand, barcode, GS1, or batch"
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+          value={search}
+          onChange={(e) => onSearchChange(e.target.value)}
+          onPaste={handleSearchPaste}
+        />
+      </div>
+      <div className="w-44 shrink-0">
+        <Select
+          label="Stock Status"
+          options={BALANCE_STOCK_STATUS_OPTIONS}
+          value={stockStatus}
+          onChange={(e) => onStockStatusChange(e.target.value)}
+        />
+      </div>
+      <div className="w-48 shrink-0">
+        <Select
+          label="Storage location"
+          options={locationOptions}
+          value={locationId}
+          onChange={(e) => onLocationChange(e.target.value)}
+        />
+      </div>
       <Button
         variant="secondary"
+        size="sm"
         onClick={onClearFilters}
         disabled={!hasFilters}
       >

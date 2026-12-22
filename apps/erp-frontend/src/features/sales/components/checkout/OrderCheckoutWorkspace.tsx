@@ -93,31 +93,37 @@ export function OrderCheckoutWorkspace({
         onRefetchOrder={onRefetchOrder}
       />
 
-      <OrderDetailSummaryCard
-        order={order}
-        branchLabel={branchLabel}
-        canWrite={canWrite}
-        hasUnsavedLineEdits={hasUnsavedLineEdits}
-        onOpenCancelModal={() => setIsCancelOpen(true)}
-        onOpenCheckoutModal={openCheckout}
-      />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] print:block">
+        <div className="flex min-w-0 flex-col gap-6">
+          {isDraftEditable ? (
+            <OrderLinesEditor
+              key={order.sales_order_id}
+              order={order}
+              externalLineErrors={lineShortages}
+              scannerEnabled={!isCheckoutOpen && !isCancelOpen}
+              onClearExternalLineErrors={clearShortages}
+              onDirtyChange={setHasUnsavedLineEdits}
+              onRepricingDetected={setRepricing}
+            />
+          ) : (
+            <OrderLinesReadOnlyTable
+              lines={order.lines}
+              currencyCode={order.currency_code}
+            />
+          )}
+        </div>
 
-      {isDraftEditable ? (
-        <OrderLinesEditor
-          key={order.sales_order_id}
-          order={order}
-          externalLineErrors={lineShortages}
-          scannerEnabled={!isCheckoutOpen && !isCancelOpen}
-          onClearExternalLineErrors={clearShortages}
-          onDirtyChange={setHasUnsavedLineEdits}
-          onRepricingDetected={setRepricing}
-        />
-      ) : (
-        <OrderLinesReadOnlyTable
-          lines={order.lines}
-          currencyCode={order.currency_code}
-        />
-      )}
+        <aside className="xl:sticky xl:top-[84px] print:static print:mt-4">
+          <OrderDetailSummaryCard
+            order={order}
+            branchLabel={branchLabel}
+            canWrite={canWrite}
+            hasUnsavedLineEdits={hasUnsavedLineEdits}
+            onOpenCancelModal={() => setIsCancelOpen(true)}
+            onOpenCheckoutModal={openCheckout}
+          />
+        </aside>
+      </div>
 
       {isDraftEditable && isCancelOpen ? (
         <CancelOrderModal

@@ -60,7 +60,7 @@ export function InvoicesFilterBar({
     onToDateChange
   );
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4">
+    <div className="border-border bg-background/40 flex flex-col gap-4 border-b px-5 py-3.5">
       <SalesDatePresetBar
         activePreset={activeDatePreset}
         onSelectPreset={onDatePresetSelect}

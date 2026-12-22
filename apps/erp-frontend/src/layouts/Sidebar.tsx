@@ -46,7 +46,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
       </div>
       <nav
         aria-label="Workspace navigation"
-        className={`mt-5 flex min-h-0 flex-1 scrollbar-none flex-col overflow-y-auto py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
+        className={`mt-5 flex min-h-0 flex-1 scrollbar-none flex-col overflow-y-auto [mask-image:linear-gradient(to_bottom,transparent_0,black_8px,black_calc(100%-12px),transparent_100%)] py-1 ${collapsed ? 'px-2' : 'gap-5 px-3.5'}`}
       >
         {groups.map((group) => (
           <div key={group.title} className="flex flex-col gap-0.5">
@@ -77,7 +77,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
                       aria-hidden="true"
                       className={
                         isActive
-                          ? 'text-blue-400'
+                          ? 'text-primary-soft'
                           : 'text-sidebar-muted/80 group-hover:text-white'
                       }
                     />
@@ -98,7 +98,7 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
       >
         <div className="mb-1 flex items-center gap-2 p-1">
           <span
-            className="bg-primary/20 text-body-sm flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-semibold text-blue-300"
+            className="bg-primary/25 text-body-sm text-primary-soft flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-semibold"
             title={username + ' · ' + role}
             aria-hidden="true"
           >

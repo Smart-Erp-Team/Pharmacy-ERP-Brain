@@ -15,6 +15,11 @@ export interface DashboardSalesSectionProps {
   readonly canReadInventory: boolean;
 }
 
+function formatNetSalesValue(amount: number, currencyCode: string): string {
+  const formatted = formatDashboardCurrency(amount, currencyCode);
+  return amount < 0 ? formatted.replace(/^-/, '−') : formatted;
+}
+
 /**
  * Live sales revenue & active catalog KPIs (`today_net_sales`,
  * `month_net_sales`, and `active_products_count`).
@@ -48,6 +53,9 @@ export function DashboardSalesSection({
     currencyCode
   )}`;
 
+  const todayTone = overview.today_net_sales < 0 ? 'danger' : 'info';
+  const monthTone = overview.month_net_sales < 0 ? 'danger' : 'neutral';
+
   return (
     <section
       aria-labelledby="dashboard-sales-heading"
@@ -60,12 +68,10 @@ export function DashboardSalesSection({
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <DashboardKpiTile
           label="Sales Today"
-          value={formatDashboardCurrency(
-            overview.today_net_sales,
-            currencyCode
-          )}
+          value={formatNetSalesValue(overview.today_net_sales, currencyCode)}
           icon={TrendingUp}
-          tone="info"
+          tone={todayTone}
+          badgeText={overview.today_net_sales < 0 ? 'Net negative' : undefined}
           helper={formatInvoiceCount(overview.today_sales_count)}
           secondaryHelper={todayBreakdown}
           to={canReadSales ? todayInvoicesLink : undefined}
@@ -73,12 +79,10 @@ export function DashboardSalesSection({
 
         <DashboardKpiTile
           label="Sales This Month"
-          value={formatDashboardCurrency(
-            overview.month_net_sales,
-            currencyCode
-          )}
+          value={formatNetSalesValue(overview.month_net_sales, currencyCode)}
           icon={CalendarRange}
-          tone="neutral"
+          tone={monthTone}
+          badgeText={overview.month_net_sales < 0 ? 'Net negative' : undefined}
           helper={formatInvoiceCount(overview.month_sales_count)}
           secondaryHelper={monthBreakdown}
           to={canReadSales ? monthInvoicesLink : undefined}

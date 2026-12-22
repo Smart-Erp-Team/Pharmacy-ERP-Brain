@@ -8,6 +8,7 @@ import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
 import { ChangePasswordForm } from '../components/ChangePasswordForm';
+import { ChangePasswordPolicyCard } from '../components/ChangePasswordPolicyCard';
 
 export interface ChangePasswordPageProps {
   loginPath: string;
@@ -53,7 +54,7 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
         description="Update your account password. After changing your password, you will be signed out and prompted to sign in again."
       />
 
-      <div className="max-w-lg">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader
             title="Self-service password update"
@@ -85,6 +86,8 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
             )}
           </div>
         </Card>
+
+        <ChangePasswordPolicyCard />
       </div>
     </div>
   );

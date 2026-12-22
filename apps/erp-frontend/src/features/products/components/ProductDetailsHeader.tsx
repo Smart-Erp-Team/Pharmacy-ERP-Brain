@@ -1,5 +1,5 @@
 import { CopyButton } from '../../../components/ui/CopyButton';
-import { Package, Pencil } from 'lucide-react';
+import { ArrowLeft, Package, Pencil } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -13,6 +13,7 @@ export interface ProductDetailsHeaderProps {
   isCategoriesLoading?: boolean;
   inventoryPath?: string;
   canWrite: boolean;
+  onBack?: () => void;
   onEditProduct?: (product: Product) => void;
 }
 
@@ -22,12 +23,16 @@ export function ProductDetailsHeader({
   isCategoriesLoading = false,
   inventoryPath,
   canWrite,
+  onBack,
   onEditProduct,
 }: ProductDetailsHeaderProps) {
   const stockHref = inventoryPath
     ? `${inventoryPath}?search=${encodeURIComponent(product.sku)}`
     : null;
-  const hasActions = Boolean(stockHref) || (canWrite && Boolean(onEditProduct));
+  const hasActions =
+    Boolean(onBack) ||
+    Boolean(stockHref) ||
+    (canWrite && Boolean(onEditProduct));
   return (
     <PageHeading
       eyebrow="Catalog & Inventory · Product Details"
@@ -55,6 +60,17 @@ export function ProductDetailsHeader({
       actions={
         hasActions ? (
           <div className="flex flex-wrap items-center gap-2">
+            {onBack ? (
+              <Button
+                variant="secondary"
+                leadingIcon={
+                  <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+                }
+                onClick={onBack}
+              >
+                Back to products
+              </Button>
+            ) : null}
             {stockHref ? (
               <Link
                 to={stockHref}

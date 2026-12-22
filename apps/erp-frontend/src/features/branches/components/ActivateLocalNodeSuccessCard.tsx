@@ -110,7 +110,7 @@ export function ActivateLocalNodeSuccessCard({
               className="border-border bg-background flex flex-col gap-0.5 rounded-sm border px-2.5 py-2"
             >
               <dt className="text-caption text-text-muted">{metric.label}</dt>
-              <dd className="text-card-title text-text font-mono">
+              <dd className="text-card-title text-text font-sans tabular-nums">
                 {metric.count}
               </dd>
             </div>

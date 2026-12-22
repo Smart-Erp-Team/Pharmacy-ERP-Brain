@@ -108,7 +108,7 @@ export function SalesInvoiceRefundsCard({
                   <TableCell
                     printLabel="Refund Amount"
                     numeric
-                    className="font-mono font-semibold"
+                    className="font-sans font-semibold tabular-nums"
                   >
                     {formatCurrencyAmount(refund.amount, currencyCode)}
                   </TableCell>

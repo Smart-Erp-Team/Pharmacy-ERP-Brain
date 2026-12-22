@@ -131,9 +131,9 @@ describe('DashboardPage', () => {
       screen.getByText('Gross EGP 153,130.75 · Refunded EGP 3,730.25')
     ).toBeDefined();
 
-    expect(screen.getByText('Cloud')).toBeDefined();
     expect(screen.getByText('All Branches')).toBeDefined();
     expect(screen.getByText(/^As of \d{4}-\d{2}-\d{2}$/)).toBeDefined();
+    expect(screen.queryByText('Cloud')).toBeNull();
 
     expect(screen.queryByText('Awaiting connected data')).toBeNull();
     expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
@@ -149,7 +149,7 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     expect(await screen.findByText('EGP 4,120.50')).toBeDefined();
-    expect(screen.getByText('Active Branch')).toBeDefined();
+    expect(screen.getByText(/Downtown|DT/i)).toBeDefined();
     expect(screen.getByText('14 invoices')).toBeDefined();
 
     setMockDashboardOverviewOverride({
@@ -275,7 +275,7 @@ describe('DashboardPage', () => {
     renderDashboard();
 
     expect(await screen.findByText('Pending Sync Outbox')).toBeDefined();
-    expect(screen.getByText('BranchLocal')).toBeDefined();
+    expect(screen.queryByText('BranchLocal')).toBeNull();
     expect(screen.getByText('Queued')).toBeDefined();
 
     await user.click(await screen.findByRole('button', { name: 'Sync Now' }));

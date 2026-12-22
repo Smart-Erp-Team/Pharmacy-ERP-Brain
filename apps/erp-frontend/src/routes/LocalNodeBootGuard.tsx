@@ -1,9 +1,13 @@
 import type { ReactNode } from 'react';
-import { Button } from '../components/ui/Button';
 import { Navigate } from 'react-router-dom';
+import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
+import { Card, CardHeader } from '../components/ui/Card';
+import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
 import { useAuth } from '../hooks/useAuth';
 import { useLocalNodeStatusQuery } from '../lib/api/useLocalNode';
 import { PATHS } from './paths';
+import { SessionLoading } from './SessionLoading';
 
 export interface LocalNodeBootGuardProps {
   children: ReactNode;
@@ -21,27 +25,45 @@ export function LocalNodeBootGuard({ children }: LocalNodeBootGuardProps) {
   });
 
   if (activeNode !== 'branchLocal') return <>{children}</>;
-  if (statusQuery.isPending)
+  if (statusQuery.isPending) {
+    return <SessionLoading label="Checking BranchLocal node status..." />;
+  }
+  if (statusQuery.isError && !statusQuery.data) {
     return (
-      <main role="status" className="grid min-h-screen place-items-center">
-        Checking BranchLocal node status...
+      <main className="bg-background text-text flex min-h-screen items-center justify-center p-6">
+        <Card className="w-full max-w-md shadow-md">
+          <div className="border-border flex items-center justify-center border-b px-5 py-4">
+            <ForgeErpLogo size={32} subtitle="BranchLocal Terminal" />
+          </div>
+          <CardHeader
+            title="Cannot reach BranchLocal service"
+            description="Verify the local branch service is running, or switch back to Cloud Hub."
+          />
+          <div className="flex flex-col gap-4 p-5">
+            <Alert variant="danger" title="Local node unavailable">
+              The BranchLocal API did not respond. Retry once the service is
+              online.
+            </Alert>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <Button
+                variant="secondary"
+                onClick={() => void switchNode('cloud')}
+              >
+                Switch to Cloud Hub
+              </Button>
+              <Button
+                variant="primary"
+                isLoading={statusQuery.isFetching}
+                onClick={() => void statusQuery.refetch()}
+              >
+                Retry
+              </Button>
+            </div>
+          </div>
+        </Card>
       </main>
     );
-  if (statusQuery.isError && !statusQuery.data)
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-4">
-        <h1 role="alert">Cannot reach BranchLocal service</h1>
-        <Button
-          isLoading={statusQuery.isFetching}
-          onClick={() => void statusQuery.refetch()}
-        >
-          Retry
-        </Button>
-        <Button variant="secondary" onClick={() => void switchNode('cloud')}>
-          Switch to Cloud Hub
-        </Button>
-      </main>
-    );
+  }
   if (statusQuery.data?.is_enrolled === false) {
     return <Navigate to={PATHS.ACTIVATE_BRANCH} replace />;
   }

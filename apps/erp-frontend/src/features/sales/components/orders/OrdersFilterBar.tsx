@@ -58,7 +58,7 @@ export function OrdersFilterBar({
       ? 'Searching...'
       : undefined;
   return (
-    <div className="border-border flex flex-wrap items-end gap-3 border-b px-4 py-3">
+    <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
       {onSearchChange ? (
         <div className="min-w-[220px] flex-1">
           <Input
@@ -86,7 +86,7 @@ export function OrdersFilterBar({
         </div>
       ) : null}
 
-      <div className="min-w-[160px] flex-1">
+      <div className="w-44 shrink-0">
         <Select
           label="Status"
           value={status}

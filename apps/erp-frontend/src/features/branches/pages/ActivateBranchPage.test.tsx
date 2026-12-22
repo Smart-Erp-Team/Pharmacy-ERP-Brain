@@ -88,6 +88,9 @@ describe('ActivateBranchPage', () => {
     );
 
     const tokenInput = await screen.findByLabelText('Enrollment token');
+    await user.click(
+      screen.getByRole('button', { name: 'Advanced connection settings' })
+    );
     const urlInput = screen.getByLabelText('Cloud Hub URL (optional)');
 
     await user.type(tokenInput, 'enr_live_fresh_001');
@@ -157,6 +160,9 @@ describe('ActivateBranchPage', () => {
     });
 
     // Client-side validation: blank token + invalid URL
+    await user.click(
+      screen.getByRole('button', { name: 'Advanced connection settings' })
+    );
     await user.type(
       screen.getByLabelText('Cloud Hub URL (optional)'),
       'ftp://invalid-url'
@@ -254,7 +260,9 @@ describe('ActivateBranchPage', () => {
     expect(
       screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
     ).toBeGreaterThan(0);
-    expect(screen.getByText('3')).toBeDefined();
+    expect(
+      screen.getByText('Pending outbox').nextElementSibling?.textContent
+    ).toBe('3');
     expect(
       screen
         .getByRole('link', { name: 'Continue to sign in' })
@@ -412,6 +420,11 @@ describe('ActivateBranchPage', () => {
     shouldFail = false;
 
     await user.click(screen.getByRole('button', { name: 'Retry' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Advanced connection settings',
+      })
+    );
     const urlInput = await screen.findByLabelText('Cloud Hub URL (optional)');
     if (!(urlInput instanceof HTMLInputElement)) {
       throw new Error('Expected Cloud Hub URL input');

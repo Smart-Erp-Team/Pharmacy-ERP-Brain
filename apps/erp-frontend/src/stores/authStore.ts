@@ -77,6 +77,7 @@ export interface AuthState {
   activeBranchId: string | null;
   isAuthenticated: boolean;
   isInitializing: boolean;
+  isSwitchingNode: boolean;
   initError: string | null;
   initSupportRef?: string;
   login: (credentials: LoginRequest) => Promise<void>;
@@ -185,6 +186,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   activeBranchId: null,
   isAuthenticated: false,
   isInitializing: true,
+  isSwitchingNode: false,
   initSupportRef: undefined,
   initError: null,
 
@@ -282,25 +284,118 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       return;
     }
 
+    const previousNode = tokenStorage.getActiveNode();
+    const targetToken = tokenStorage.getAccessToken(target);
+
     cancelSessionRequests();
+    set({ isSwitchingNode: true, initError: null, initSupportRef: undefined });
     await queryClient.cancelQueries();
-    queryClient.clear();
-    clearPosSessionState();
+
+    if (!targetToken) {
+      tokenStorage.setActiveNode(target);
+      configureSessionNode(target);
+      clearPosSessionState();
+      queryClient.clear();
+      set({
+        activeNode: target,
+        currentUser: null,
+        organizationCode: null,
+        activeBranchId: null,
+        isAuthenticated: false,
+        isInitializing: false,
+        isSwitchingNode: false,
+        initSupportRef: undefined,
+        initError: null,
+      });
+      return;
+    }
+
+    const { signal } = sessionRequest;
+    const generation = tokenStorage.getSessionGeneration(target);
     tokenStorage.setActiveNode(target);
     configureSessionNode(target);
 
-    set({
-      activeNode: target,
-      currentUser: null,
-      organizationCode: null,
-      activeBranchId: null,
-      isAuthenticated: false,
-      isInitializing: true,
-      initSupportRef: undefined,
-      initError: null,
-    });
+    const isStale = () =>
+      signal.aborted ||
+      tokenStorage.getActiveNode() !== target ||
+      tokenStorage.getSessionGeneration(target) !== generation;
 
-    await get().initialize();
+    try {
+      const user = await authService.getCurrentUser();
+      if (isStale()) return;
+
+      const nextOwner = user.organization_id
+        ? `${user.organization_id}:${user.user_id}`
+        : user.user_id;
+      const previousOwner = posSessionStorage.getSessionOwner();
+      clearPosSessionState();
+      if (previousOwner !== nextOwner) {
+        posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
+      } else {
+        posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
+      }
+      queryClient.clear();
+
+      set({
+        activeNode: target,
+        currentUser: user,
+        organizationCode: tokenStorage.getOrganizationCode(target),
+        activeBranchId: resolveInitialBranchId(user),
+        isAuthenticated: true,
+        isInitializing: false,
+        isSwitchingNode: false,
+        initSupportRef: undefined,
+        initError: null,
+      });
+    } catch (error) {
+      if (isStale()) {
+        if (
+          !signal.aborted &&
+          tokenStorage.getActiveNode() === target &&
+          !tokenStorage.getAccessToken(target)
+        ) {
+          clearPosSessionState();
+          queryClient.clear();
+          set({
+            activeNode: target,
+            currentUser: null,
+            organizationCode: null,
+            activeBranchId: null,
+            isAuthenticated: false,
+            isInitializing: false,
+            isSwitchingNode: false,
+            initError: null,
+            initSupportRef: undefined,
+          });
+        }
+        return;
+      }
+      // Target node token failed to validate; swap atomically without leaving stale previous-node state.
+      void previousNode;
+      const rejected = isDefinitiveAuthRejection(error);
+      if (rejected) {
+        tokenStorage.clearTokens(target);
+      }
+      clearPosSessionState();
+      queryClient.clear();
+      set({
+        activeNode: target,
+        currentUser: null,
+        organizationCode: null,
+        activeBranchId: null,
+        isAuthenticated: false,
+        isInitializing: false,
+        isSwitchingNode: false,
+        initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
+        initError: rejected
+          ? null
+          : error instanceof ApiClientError
+            ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
+            : error instanceof Error && error.message.trim()
+              ? error.message
+              : DEFAULT_SESSION_INIT_ERROR,
+      });
+    }
   },
 
   refreshCurrentUser: async () => {
@@ -397,6 +492,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       activeBranchId: null,
       isAuthenticated: false,
       isInitializing: false,
+      isSwitchingNode: false,
       initSupportRef: undefined,
       initError: null,
     });

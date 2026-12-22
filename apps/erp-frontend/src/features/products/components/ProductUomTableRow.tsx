@@ -37,7 +37,7 @@ export function ProductUomTableRow({
           <span className="text-text-muted">—</span>
         )}
       </TableCell>
-      <TableCell numeric className="font-mono">
+      <TableCell numeric className="font-sans tabular-nums">
         {formatConversionFactor(uom.conversion_to_base)}
       </TableCell>
       <TableCell>
@@ -49,7 +49,7 @@ export function ProductUomTableRow({
           )}
         </div>
       </TableCell>
-      <TableCell numeric className="font-mono">
+      <TableCell numeric className="font-sans tabular-nums">
         {price ?? (
           <span className="text-text-muted font-sans italic">Unavailable</span>
         )}

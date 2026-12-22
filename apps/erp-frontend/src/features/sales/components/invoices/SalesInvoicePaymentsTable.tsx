@@ -77,21 +77,25 @@ export function SalesInvoicePaymentsTable({
                   <TableCell
                     printLabel="Amount Due"
                     numeric
-                    className="font-mono"
+                    className="font-sans tabular-nums"
                   >
                     {formatCurrencyAmount(payment.amount_due, currencyCode)}
                   </TableCell>
                   <TableCell
                     printLabel="Tendered"
                     numeric
-                    className="font-mono"
+                    className="font-sans tabular-nums"
                   >
                     {formatCurrencyAmount(
                       payment.cash_tendered_amount,
                       currencyCode
                     )}
                   </TableCell>
-                  <TableCell printLabel="Change" numeric className="font-mono">
+                  <TableCell
+                    printLabel="Change"
+                    numeric
+                    className="font-sans tabular-nums"
+                  >
                     {formatCurrencyAmount(payment.change_amount, currencyCode)}
                   </TableCell>
                 </TableRow>

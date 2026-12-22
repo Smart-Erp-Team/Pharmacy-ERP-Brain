@@ -38,12 +38,12 @@ const ASSIGNED_ADMIN_ROLE_OPTIONS = USER_ROLES.filter(
 ).map((role) => ({ value: role, label: role }));
 
 const ADMIN_SCOPE_OPTIONS = [
-  { value: 'ALL', label: 'ALL — All organization branches' },
-  { value: 'ASSIGNED', label: 'ASSIGNED — Selected branches only' },
+  { value: 'ALL', label: 'All organization branches' },
+  { value: 'ASSIGNED', label: 'Selected branches' },
 ] as const;
 
 const RESTRICTED_SCOPE_OPTIONS = [
-  { value: 'ASSIGNED', label: 'ASSIGNED — Selected branches only' },
+  { value: 'ASSIGNED', label: 'Selected branches' },
 ] as const;
 
 export function UserFormFields({

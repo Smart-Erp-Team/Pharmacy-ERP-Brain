@@ -1,8 +1,11 @@
+import { useState } from 'react';
 import { StockBalanceBranchTotals } from './StockBalanceBranchTotals';
 import { summarizeAverageCost } from '../hooks/useInventoryBranchState';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
+import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
+import type { InventoryStockStatusFilter } from '../../../types/api';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 import {
   StockBalanceBatchTable,
@@ -13,6 +16,7 @@ export interface StockBalanceProductRowProps {
   productId: string;
   items: readonly StockBalanceBatchItem[];
   expanded: boolean;
+  stockStatus?: InventoryStockStatusFilter | '';
   onToggleExpand: () => void;
 }
 
@@ -20,8 +24,10 @@ export function StockBalanceProductRow({
   productId,
   items,
   expanded,
+  stockStatus = '',
   onToggleExpand,
 }: StockBalanceProductRowProps) {
+  const [showDepleted, setShowDepleted] = useState(false);
   const firstBalance = items[0]?.balance;
   const productName =
     firstBalance?.product_name ?? `Product ${productId.slice(0, 8)}`;
@@ -36,26 +42,40 @@ export function StockBalanceProductRow({
   );
   const averageCostSummary = summarizeAverageCost(items);
 
+  const depletedLots = items.filter(
+    (item) => item.balance.on_hand_qty_base === 0
+  );
+  const hideDepletedByDefault =
+    stockStatus !== 'OUT_OF_STOCK' &&
+    depletedLots.length > 0 &&
+    depletedLots.length < items.length;
+  const visibleItems =
+    hideDepletedByDefault && !showDepleted
+      ? items.filter((item) => item.balance.on_hand_qty_base !== 0)
+      : items;
+
   return (
     <>
       <TableRow>
         <TableCell>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleExpand}
-              aria-expanded={expanded}
-              aria-label={`Toggle batch breakdown for ${productName}`}
-              className="text-text-muted hover:text-text hover:bg-background inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm"
-            >
+          <button
+            type="button"
+            onClick={onToggleExpand}
+            aria-expanded={expanded}
+            aria-label={`Toggle batch breakdown for ${productName}`}
+            className="focus-visible:ring-primary/40 group flex w-full cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
+          >
+            <span className="text-text-muted group-hover:text-text group-hover:bg-background inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors">
               {expanded ? (
                 <ChevronDown className="h-4 w-4" aria-hidden="true" />
               ) : (
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               )}
-            </button>
+            </span>
             <div className="flex flex-col gap-0.5">
-              <span className="font-semibold">{productName}</span>
+              <span className="group-hover:text-primary font-semibold transition-colors">
+                {productName}
+              </span>
               <div className="flex flex-wrap items-center gap-1.5">
                 {productSku ? (
                   <span className="text-caption text-text-muted font-mono">
@@ -71,7 +91,7 @@ export function StockBalanceProductRow({
                 </span>
               </div>
             </div>
-          </div>
+          </button>
         </TableCell>
         <TableCell numeric className="font-semibold tabular-nums">
           {totalOnHand}
@@ -93,10 +113,23 @@ export function StockBalanceProductRow({
                 baseUomCode={baseUomCode}
               />
               <StockBalanceBatchTable
-                items={items}
+                items={visibleItems}
                 productId={productId}
                 branchId={firstBalance?.branch_id ?? ''}
               />
+              {hideDepletedByDefault ? (
+                <div className="mt-2.5 flex justify-end">
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    onClick={() => setShowDepleted((prev) => !prev)}
+                  >
+                    {showDepleted
+                      ? `Hide depleted / zero-qty lots (${depletedLots.length})`
+                      : `Show depleted / zero-qty lots (${depletedLots.length})`}
+                  </Button>
+                </div>
+              ) : null}
             </div>
           </td>
         </tr>

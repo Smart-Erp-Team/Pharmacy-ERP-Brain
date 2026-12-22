@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
-import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { canCreateSalesReturn } from '../../../lib/auth/permissions';
@@ -79,13 +78,6 @@ export function SalesReturnsPage({
         eyebrow="Sales & POS"
         title="Sales Returns"
         description="Process branch sales returns by product unit, assign stock dispositions, and settle or inspect cash refunds."
-        status={
-          runtime ? (
-            <Badge variant={runtime === 'BranchLocal' ? 'success' : 'info'}>
-              {runtime}
-            </Badge>
-          ) : undefined
-        }
         actions={
           canCreate && !isCreateOpen ? (
             <Button

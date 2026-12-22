@@ -80,7 +80,10 @@ export function BranchesPage() {
           canToggleBranchStatus={state.canToggleBranchStatus}
           canEditBranch={state.canEditBranch}
           canIssueEnrollmentToken={state.canIssueEnrollmentToken}
-          showActionsWhileLoading={isCloudAdmin}
+          showActionsWhileLoading={
+            isCloudAdmin &&
+            (state.branchScope === 'ALL' || state.branchIds.length > 0)
+          }
           onRetry={() => {
             void branchesQuery.refetch();
           }}

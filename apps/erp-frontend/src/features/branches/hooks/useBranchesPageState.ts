@@ -22,6 +22,7 @@ export function useBranchesPageState() {
   const {
     runtime,
     branchScope,
+    branchIds,
     activeBranchId,
     setActiveBranch,
     hasRole,
@@ -255,6 +256,7 @@ export function useBranchesPageState() {
   return {
     runtime,
     branchScope,
+    branchIds,
     isAdmin,
     canCreateBranch,
     canToggleBranchStatus,

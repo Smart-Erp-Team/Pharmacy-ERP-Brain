@@ -161,43 +161,49 @@ export function PosCartPanel({
           orders.
         </Alert>
       )}
-      <CatalogPickerCard
-        title="Add Catalog Products"
-        branchId={branchId}
-        currencyCode={currencyCode}
-        scannerEnabled={!pending && isBranchActive}
-        description={`Active branch: ${branchLabel}. Only active sellable units with configured sale prices are shown.`}
-        onAddLine={handleAddLine}
-      />
-      <PosCartFormCard
-        control={control}
-        fields={fields}
-        errors={formState.errors}
-        register={register}
-        submitError={submitError}
-        currencyCode={currencyCode}
-        pending={pending}
-        submitIntent={submitIntent}
-        canSubmit={fields.length > 0 && Boolean(branchId) && isBranchActive}
-        onSubmit={handleSubmit(onSubmit)}
-        onSaveDraft={() => setSubmitIntent('draft')}
-        onCreateAndCheckout={() => setSubmitIntent('checkout')}
-        onClearCart={() => {
-          clearCart();
-          reset({ lines: [] });
-          setSubmitError(null);
-        }}
-        onQuantityChange={(line, raw) => {
-          const parsed = parsePositiveNumber(raw);
-          if (parsed !== null) {
-            updateQuantity(line.product_id, line.product_uom_id, parsed);
-          }
-        }}
-        onRemoveLine={(index, line) => {
-          removeItem(line.product_id, line.product_uom_id);
-          remove(index);
-        }}
-      />
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.25fr)_minmax(380px,0.95fr)]">
+        <div className="min-w-0">
+          <CatalogPickerCard
+            title="Add Catalog Products"
+            branchId={branchId}
+            currencyCode={currencyCode}
+            scannerEnabled={!pending && isBranchActive}
+            description={`Active branch: ${branchLabel}. Only active sellable units with configured sale prices are shown.`}
+            onAddLine={handleAddLine}
+          />
+        </div>
+        <div className="min-w-0 xl:sticky xl:top-[84px]">
+          <PosCartFormCard
+            control={control}
+            fields={fields}
+            errors={formState.errors}
+            register={register}
+            submitError={submitError}
+            currencyCode={currencyCode}
+            pending={pending}
+            submitIntent={submitIntent}
+            canSubmit={fields.length > 0 && Boolean(branchId) && isBranchActive}
+            onSubmit={handleSubmit(onSubmit)}
+            onSaveDraft={() => setSubmitIntent('draft')}
+            onCreateAndCheckout={() => setSubmitIntent('checkout')}
+            onClearCart={() => {
+              clearCart();
+              reset({ lines: [] });
+              setSubmitError(null);
+            }}
+            onQuantityChange={(line, raw) => {
+              const parsed = parsePositiveNumber(raw);
+              if (parsed !== null) {
+                updateQuantity(line.product_id, line.product_uom_id, parsed);
+              }
+            }}
+            onRemoveLine={(index, line) => {
+              removeItem(line.product_id, line.product_uom_id);
+              remove(index);
+            }}
+          />
+        </div>
+      </div>
     </fieldset>
   );
 }

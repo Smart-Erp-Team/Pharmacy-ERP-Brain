@@ -62,33 +62,34 @@ export function UserTableRow(props: UserTableRowProps) {
       className: 'text-danger! hover:bg-danger-soft! hover:text-danger!',
     },
   ];
-  const useMonoBranchLabel =
+  const usePlainBranchLabel =
     user.branch_scope === 'ASSIGNED' && !branchAccessDisplay.isMuted;
 
   return (
     <TableRow>
       <TableCell>
-        <div className="flex flex-col">
+        <div className="flex max-w-[220px] flex-col">
           <span
+            title={employeeDisplay.primary}
             className={
               employeeDisplay.isUnavailable
-                ? 'text-text-muted italic'
-                : 'text-text font-semibold'
+                ? 'text-text-muted truncate italic'
+                : 'text-text truncate font-semibold'
             }
           >
             {employeeDisplay.primary}
           </span>
           {employeeDisplay.secondary ? (
-            <span className="text-body-sm text-text-muted font-mono">
+            <span className="text-body-sm text-text-muted truncate font-mono">
               {employeeDisplay.secondary}
             </span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text font-mono font-semibold">
+      <TableCell className="text-text font-sans font-semibold whitespace-nowrap">
         {user.username}
       </TableCell>
-      <TableCell>
+      <TableCell className="whitespace-nowrap">
         <Badge variant={user.role === 'Admin' ? 'info' : 'neutral'}>
           {user.role}
         </Badge>
@@ -96,14 +97,15 @@ export function UserTableRow(props: UserTableRowProps) {
       <TableCell>
         <div className="flex flex-col items-start gap-1">
           <Badge variant={user.branch_scope === 'ALL' ? 'info' : 'neutral'}>
-            {user.branch_scope}
+            {user.branch_scope === 'ALL' ? 'All branches' : 'Selected branches'}
           </Badge>
           <span
-            className={`text-body-sm ${
-              useMonoBranchLabel
-                ? 'text-text-secondary font-mono'
+            className={`text-body-sm max-w-[200px] truncate ${
+              usePlainBranchLabel
+                ? 'text-text-secondary font-sans'
                 : 'text-text-muted'
             }`}
+            title={branchAccessDisplay.label}
           >
             {branchAccessDisplay.label}
           </span>

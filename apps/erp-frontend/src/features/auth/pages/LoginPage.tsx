@@ -1,7 +1,8 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, MonitorCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { useAuth } from '../../../hooks/useAuth';
+import { LoginBrandPanel } from '../components/LoginBrandPanel';
 import { LoginForm } from '../components/LoginForm';
 import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
 
@@ -28,38 +29,70 @@ export function LoginPage({
   };
 
   return (
-    <main className="bg-background flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="w-full max-w-[400px]">
-        <div className="border-border bg-surface rounded-lg border p-6 shadow-md sm:p-8">
-          <div className="mb-6 flex flex-col items-center gap-3 text-center">
-            <ForgeErpLogo size={40} />
-            <div>
-              <h1 className="text-display text-text">Sign in</h1>
-              <p className="text-body text-text-secondary mt-1">
-                Access your pharmacy workspace.
-              </p>
+    <div className="bg-background grid min-h-screen w-full grid-cols-1 lg:grid-cols-[minmax(420px,0.95fr)_minmax(0,1.05fr)]">
+      <LoginBrandPanel activeNode={activeNode} />
+
+      <main className="flex flex-col items-center justify-center px-4 py-10 sm:px-8">
+        <div className="w-full max-w-[420px]">
+          <div className="border-border bg-surface rounded-xl border p-6 shadow-md sm:p-8">
+            <div className="mb-6 flex flex-col items-center gap-3 text-center lg:items-start lg:text-left">
+              <div className="lg:hidden">
+                <ForgeErpLogo size={40} />
+              </div>
+              <div>
+                <h1 className="text-display text-text">Sign in</h1>
+                <p className="text-body text-text-secondary mt-1">
+                  Access your pharmacy workspace.
+                </p>
+              </div>
             </div>
+
+            <LoginNodeSwitcher />
+            <LoginForm onSuccess={handleSuccess} />
+
+            {activeNode === 'branchLocal' && activateBranchPath ? (
+              <div className="border-border mt-5 flex items-center justify-between gap-2 border-t pt-4">
+                <span className="text-caption text-text-secondary">
+                  New branch terminal?
+                </span>
+                <Link
+                  to={activateBranchPath}
+                  className="text-caption text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <MonitorCheck
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
+                  Activate branch device
+                </Link>
+              </div>
+            ) : null}
           </div>
-          <LoginNodeSwitcher activateBranchPath={activateBranchPath} />
-          <LoginForm onSuccess={handleSuccess} />
+
+          {activeNode === 'cloud' && homePath ? (
+            <div className="mt-4 text-center">
+              <Link
+                to={homePath}
+                onMouseDown={(event) => event.preventDefault()}
+                className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
+              >
+                <ArrowLeft
+                  className="h-3.5 w-3.5"
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+                Back to home
+              </Link>
+            </div>
+          ) : null}
+
+          <p className="text-caption text-text-muted mt-3 text-center">
+            ForgeERP · Secure session access
+          </p>
         </div>
-        {activeNode === 'cloud' && homePath ? (
-          <div className="mt-4 text-center">
-            <Link
-              to={homePath}
-              onMouseDown={(event) => event.preventDefault()}
-              className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Back to home
-            </Link>
-          </div>
-        ) : null}
-        <p className="text-caption text-text-muted mt-3 text-center">
-          ForgeERP · Secure session access
-        </p>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 

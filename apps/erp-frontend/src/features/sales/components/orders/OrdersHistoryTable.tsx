@@ -46,8 +46,8 @@ export function OrdersHistoryTable({
               <TableHead>Status</TableHead>
               <TableHead>Branch</TableHead>
               <TableHead numeric>Lines</TableHead>
-              <TableHead numeric>Est. Grand Total</TableHead>
               <TableHead>Created</TableHead>
+              <TableHead numeric>Est. Grand Total</TableHead>
               <TableHead numeric>Action</TableHead>
             </TableRow>
           </TableHeader>

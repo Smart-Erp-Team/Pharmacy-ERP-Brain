@@ -124,7 +124,7 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
         </div>
       </div>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="min-w-[220px] flex-1">
+        <div className="max-w-[280px] min-w-[200px] flex-1">
           <Select
             label={`Sellable unit for ${row.product.name}`}
             value={row.selectedUomId}

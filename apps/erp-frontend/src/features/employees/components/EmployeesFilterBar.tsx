@@ -45,7 +45,7 @@ export function EmployeesFilterBar({
   ];
 
   return (
-    <div className="border-border flex flex-col gap-4 border-b p-4 sm:flex-row sm:items-end">
+    <div className="border-border bg-background/40 flex flex-col gap-4 border-b px-5 py-3.5 sm:flex-row sm:items-end">
       <div className="flex-1">
         <Input
           clearable

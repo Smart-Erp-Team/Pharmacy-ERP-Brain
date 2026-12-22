@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
 import { formatCurrencyAmount, formatUtcTimestamp } from './invoiceFormatters';
@@ -6,13 +5,11 @@ import { formatCurrencyAmount, formatUtcTimestamp } from './invoiceFormatters';
 export interface SalesInvoiceSummaryCardProps {
   invoice: NormalizedSalesInvoice;
   branchLabel: string;
-  orderDetailPath: string;
 }
 
 export function SalesInvoiceSummaryCard({
   invoice,
   branchLabel,
-  orderDetailPath,
 }: SalesInvoiceSummaryCardProps) {
   const netAmount =
     Math.round((invoice.paid_amount - invoice.refunded_amount) * 100) / 100;
@@ -22,75 +19,53 @@ export function SalesInvoiceSummaryCard({
       <CardHeader
         title="Invoice summary"
         description={`Issued ${formatUtcTimestamp(invoice.issued_at)} · ${branchLabel}`}
-        action={
-          <Link
-            to={orderDetailPath}
-            className="no-print text-body text-primary font-semibold hover:underline"
-          >
-            Source order
-          </Link>
-        }
       />
-      <dl className="grid grid-cols-2 gap-4 p-4 sm:grid-cols-3 lg:grid-cols-7">
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Subtotal
-          </dt>
-          <dd className="text-body text-text font-mono font-semibold">
+      <dl className="flex flex-col gap-3 p-4 text-sm tabular-nums">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Subtotal</dt>
+          <dd className="text-text font-semibold">
             {formatCurrencyAmount(invoice.subtotal, invoice.currency_code)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Discount
-          </dt>
-          <dd className="text-body text-text font-mono font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Discount</dt>
+          <dd className="text-text font-semibold">
             {formatCurrencyAmount(
               invoice.discount_total,
               invoice.currency_code
             )}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Tax
-          </dt>
-          <dd className="text-body text-text font-mono font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Tax</dt>
+          <dd className="text-text font-semibold">
             {formatCurrencyAmount(invoice.tax_total, invoice.currency_code)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Grand Total
-          </dt>
-          <dd className="text-body text-text font-mono font-bold">
+        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+          <dt className="text-text font-semibold">Grand Total</dt>
+          <dd className="text-title text-text font-bold">
             {formatCurrencyAmount(invoice.grand_total, invoice.currency_code)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Total Paid
-          </dt>
-          <dd className="text-body text-success font-mono font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Total Paid</dt>
+          <dd className="text-success font-semibold">
             {formatCurrencyAmount(invoice.paid_amount, invoice.currency_code)}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Total Refunded
-          </dt>
-          <dd className="text-body text-warning font-mono font-semibold">
+        <div className="flex items-center justify-between gap-3">
+          <dt className="text-text-secondary">Total Refunded</dt>
+          <dd className="text-warning font-semibold">
             {formatCurrencyAmount(
               invoice.refunded_amount,
               invoice.currency_code
             )}
           </dd>
         </div>
-        <div className="flex flex-col gap-1">
-          <dt className="text-caption text-text-muted font-semibold uppercase">
-            Net Amount
-          </dt>
-          <dd className="text-body text-text font-mono font-bold">
+        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+          <dt className="text-text font-semibold">Net Amount</dt>
+          <dd className="text-text font-bold">
             {formatCurrencyAmount(netAmount, invoice.currency_code)}
           </dd>
         </div>

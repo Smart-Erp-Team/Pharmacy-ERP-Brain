@@ -78,7 +78,7 @@ export function StorageLocationsTab({
           </Alert>
         ) : null}
 
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div className="border-border bg-background/40 -mx-4 -mt-4 flex flex-wrap items-end gap-4 border-b px-5 py-3.5">
           <div className="w-full sm:w-56">
             <Select
               label="Sellable filter"
@@ -89,11 +89,13 @@ export function StorageLocationsTab({
               }
             />
           </div>
-          <Toggle
-            label="Include inactive"
-            checked={state.includeInactive}
-            onChange={state.setIncludeInactive}
-          />
+          <div className="pb-1.5">
+            <Toggle
+              label="Include inactive"
+              checked={state.includeInactive}
+              onChange={state.setIncludeInactive}
+            />
+          </div>
         </div>
 
         {state.isLoading ? (

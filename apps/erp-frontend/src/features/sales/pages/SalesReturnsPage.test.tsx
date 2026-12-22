@@ -1301,7 +1301,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       within(cloudRow).getByTitle('Switch to BranchLocal to settle cash refund')
     ).toBeDefined();
 
-    // Navigate to detail page on Cloud -> both Header and Refunds cards show disabled button with tooltip
+    // Navigate to detail page on Cloud -> summary header shows single disabled button with tooltip
     await user.click(
       within(cloudRow).getByRole('link', { name: deferredForDetail.return_no })
     );
@@ -1311,13 +1311,13 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const cloudDetailButtons = screen.getAllByRole('button', {
       name: /Settle Cash Refund/i,
     });
-    expect(cloudDetailButtons).toHaveLength(2);
+    expect(cloudDetailButtons).toHaveLength(1);
     for (const btn of cloudDetailButtons) {
       expect(btn.hasAttribute('disabled')).toBe(true);
     }
     expect(
       screen.getAllByTitle('Switch to BranchLocal to settle cash refund')
-    ).toHaveLength(2);
+    ).toHaveLength(1);
 
     cleanup();
 
@@ -1331,8 +1331,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const detailButtons = screen.getAllByRole('button', {
       name: /Settle Cash Refund/i,
     });
-    expect(detailButtons).toHaveLength(2);
-    await user.click(detailButtons[1]);
+    expect(detailButtons).toHaveLength(1);
+    await user.click(detailButtons[0]);
 
     expect(await screen.findByRole('dialog')).toBeDefined();
     await user.click(

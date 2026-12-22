@@ -76,7 +76,7 @@ export function ProductTableRow(props: ProductTableRowProps) {
         {categoryName}
       </TableCell>
 
-      <TableCell numeric className="text-text font-mono">
+      <TableCell numeric className="text-text font-sans tabular-nums">
         {taxPercent}
       </TableCell>
 
@@ -90,16 +90,15 @@ export function ProductTableRow(props: ProductTableRowProps) {
               {baseUom.display_name}
             </span>
           ) : null}
-          <span
-            className={
-              basePrice
-                ? 'text-body-sm text-text-secondary font-mono'
-                : 'text-body-sm text-text-muted italic'
-            }
-          >
-            {basePrice ?? 'Unavailable'}
-          </span>
         </div>
+      </TableCell>
+
+      <TableCell numeric className="font-sans tabular-nums">
+        {basePrice ? (
+          <span className="text-text font-medium">{basePrice}</span>
+        ) : (
+          <span className="text-text-muted italic">Unavailable</span>
+        )}
       </TableCell>
 
       <TableCell>

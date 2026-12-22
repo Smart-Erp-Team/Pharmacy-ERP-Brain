@@ -95,7 +95,7 @@ export function RevokeSessionsModal({
 
         <Alert variant="warning" title="Force sign-out across devices">
           Revoking active sessions immediately invalidates all refresh tokens
-          for <span className="font-mono font-semibold">{user.username}</span>{' '}
+          for <span className="font-sans font-semibold">{user.username}</span>{' '}
           and forces sign-out across all signed-in devices.
         </Alert>
       </div>

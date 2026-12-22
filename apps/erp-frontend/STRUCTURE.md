@@ -51,21 +51,21 @@ src/
 │   │   └── pages/LandingPage.tsx
 │   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
-│   │   ├── components/LoginForm.tsx, LoginNodeSwitcher.tsx, ChangePasswordForm.tsx
+│   │   ├── components/LoginForm.tsx, LoginNodeSwitcher.tsx, LoginBrandPanel.tsx, ChangePasswordForm.tsx, ChangePasswordPolicyCard.tsx
 │   │   ├── hooks/useLoginForm.ts, useChangePassword.ts
 │   │   ├── schemas/loginSchema.ts, changePasswordSchema.ts
 │   │   └── api/authService.ts
 │   ├── dashboard/                 Phase 5: live workspace overview KPIs, stock-alert deep links & BranchLocal sync
 │   │   ├── api/dashboardApi.ts
 │   │   ├── hooks/                 `dashboardKeys.ts`, `useDashboardOverview.ts` (+ `useDashboardOverview.test.tsx`)
-│   │   ├── components/            `dashboardFormatters.ts`, `DashboardKpiTile.tsx`, `DashboardLoadingSkeleton.tsx`, `DashboardSalesSection.tsx`, `DashboardStockAlertsSection.tsx`, `DashboardOperationsSection.tsx`
+│   │   ├── components/            `dashboardFormatters.ts`, `DashboardKpiTile.tsx`, `DashboardLoadingSkeleton.tsx`, `DashboardQuickActions.tsx`, `DashboardSalesSection.tsx`, `DashboardStockAlertsSection.tsx`, `DashboardOperationsSection.tsx`
 │   │   └── pages/                 `DashboardPage.tsx` (+ `DashboardPage.test.tsx`)
 │   ├── branches/                  Stage 1 + Phase 2: branch directory, Cloud enrollment & BranchLocal activation
 │   │   ├── index.ts               public read-only barrel (`useBranchesQuery`, `useAllBranchesQuery`)
 │   │   ├── api/branchesApi.ts
 │   │   ├── hooks/                 `branchesKeys.ts`, `useBranches.ts`, `useBranchesPageState.ts`
 │   │   ├── schemas/               `branchSchema.ts`, `branchErrorMapper.ts`, `activateLocalNodeSchema.ts`
-│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenDisplay`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
+│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenDisplay`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateSetupSteps`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
 │   │   ├── pages/BranchesPage.tsx
 │   │   ├── pages/BranchEnrollmentPage.tsx
 │   │   └── pages/ActivateBranchPage.tsx
@@ -321,6 +321,7 @@ A feature may import from another feature ONLY through that feature's public bar
 
 | Importing feature | May import from |
 | ----------------- | --------------- |
+| `dashboard`       | `branches`      |
 | `employees`       | `branches`      |
 | `users`           | `employees`     |
 | `users`           | `branches`      |

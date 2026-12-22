@@ -83,14 +83,23 @@ export function BranchesTable(props: BranchesTableProps) {
   }
 
   if (isLoading) {
-    if (!showInitialSkeleton) {
-      return <div aria-busy="true" className="min-h-40" />;
-    }
     const skeletonColumns = props.showActionsWhileLoading
       ? BRANCH_COLUMNS
       : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');
+    if (!showInitialSkeleton) {
+      return (
+        <div aria-busy="true" className="min-h-[320px]">
+          <Table>{renderHeaders(skeletonColumns)}</Table>
+        </div>
+      );
+    }
     return (
-      <div role="status" aria-busy="true" aria-label="Loading branches">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading branches"
+        className="min-h-[320px]"
+      >
         <Table>
           {renderHeaders(skeletonColumns)}
           <TableBody>

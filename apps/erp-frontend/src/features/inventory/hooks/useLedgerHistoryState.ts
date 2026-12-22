@@ -27,7 +27,10 @@ import type {
   InventoryTransactionType,
   InventoryTxn,
 } from '../../../types/api';
-import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
+import {
+  formatNumericDisplay,
+  formatUnitCost,
+} from '../schemas/inventoryAdjustmentSchema';
 import {
   useAllInventoryLocationsQuery,
   useInventoryTransactionsQuery,
@@ -144,7 +147,7 @@ export function buildLedgerTxnMetaRows(
   }> = [
     {
       label: 'Reason code',
-      value: txn.reason_code?.trim() || 'Unavailable',
+      value: txn.reason_code?.trim() || '—',
       valueClass: 'text-body-sm text-text mt-1',
     },
     {
@@ -187,14 +190,15 @@ export function formatLedgerTxnLines(
     id: line.inventory_txn_line_id,
     product: lookups.getProductLabel(line.product_id),
     location: lookups.getLocationLabel(line.location_id),
-    batch: line.batch_number.trim() || 'Unavailable',
+    batch: line.batch_number.trim() || '—',
     entered: `${formatNumericDisplay(line.entered_qty)} ${lookups.getUomLabel(
       line.product_id,
       line.product_uom_id
     )}`,
     conversion: formatNumericDisplay(line.conversion_snapshot),
     delta: formatSignedDelta(line.quantity_delta_base),
-    cost: formatNumericDisplay(line.unit_cost_base),
+    deltaValue: line.quantity_delta_base,
+    cost: formatUnitCost(line.unit_cost_base),
   }));
 }
 

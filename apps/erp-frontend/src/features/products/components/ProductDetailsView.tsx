@@ -80,15 +80,17 @@ export function ProductDetailsView({
   );
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <Button
-          variant="secondary"
-          leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
-          onClick={onBack}
-        >
-          Back to products
-        </Button>
-      </div>
+      {!product ? (
+        <div>
+          <Button
+            variant="secondary"
+            leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+            onClick={onBack}
+          >
+            Back to products
+          </Button>
+        </div>
+      ) : null}
       {!product && query.isLoading ? (
         <Card>
           <div
@@ -118,6 +120,7 @@ export function ProductDetailsView({
             isCategoriesLoading={isCategoriesLoading}
             inventoryPath={inventoryPath}
             canWrite={canWrite && !!query.data && !query.isError}
+            onBack={onBack}
             onEditProduct={onEditProduct}
           />
           {query.isError && errorAlert('Could not refresh product')}

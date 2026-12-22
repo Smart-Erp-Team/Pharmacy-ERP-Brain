@@ -34,20 +34,30 @@ export function BranchTableRow({
 
   return (
     <TableRow>
-      <TableCell className="text-text font-mono font-semibold">
+      <TableCell className="text-text font-mono font-semibold whitespace-nowrap">
         {branch.branch_code}
       </TableCell>
       <TableCell>
-        <div className="flex flex-col">
-          <span className="text-text font-semibold">{branch.name}</span>
+        <div className="flex max-w-[260px] flex-col">
+          <span
+            className="text-text truncate font-semibold"
+            title={branch.name}
+          >
+            {branch.name}
+          </span>
           {branch.address.line1 ? (
-            <span className="text-body-sm text-text-muted">
+            <span
+              className="text-body-sm text-text-muted truncate"
+              title={branch.address.line1}
+            >
               {branch.address.line1}
             </span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text-secondary">{locationText}</TableCell>
+      <TableCell className="text-text-secondary whitespace-nowrap">
+        {locationText}
+      </TableCell>
       <TableCell>
         <div className="flex items-center gap-3">
           <Badge variant={branch.is_active ? 'success' : 'neutral'} dot>

@@ -4,6 +4,7 @@ import {
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
+import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
@@ -66,7 +67,15 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,30%)]">
+      {!state.canWriteCatalog ? (
+        <Alert variant="info" title="Read-only catalog">
+          {state.isBranchLocal
+            ? 'Catalog changes require the Cloud deployment.'
+            : 'Your account has read-only access to the product catalog.'}
+        </Alert>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,30%)] lg:items-start">
         <Card>
           <CardHeader title="Product list" />
           <ProductsFilterBar

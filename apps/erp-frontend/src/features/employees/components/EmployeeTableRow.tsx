@@ -28,27 +28,39 @@ export function EmployeeTableRow({
     isToggling || (employee.is_active && protectionReason !== null);
   return (
     <TableRow>
-      <TableCell className="text-text font-mono font-semibold">
+      <TableCell className="text-text font-mono font-semibold whitespace-nowrap">
         {employee.employee_no}
       </TableCell>
       <TableCell>
-        <div className="flex flex-col">
-          <span className="text-text font-semibold">{employee.full_name}</span>
+        <div className="flex max-w-[220px] flex-col">
+          <span
+            className="text-text truncate font-semibold"
+            title={employee.full_name}
+          >
+            {employee.full_name}
+          </span>
           {employee.email ? (
-            <span className="text-body-sm text-text-muted">
+            <span
+              className="text-body-sm text-text-muted truncate"
+              title={employee.email}
+            >
               {employee.email}
             </span>
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text-secondary">
+      <TableCell className="text-text-secondary max-w-[160px] truncate">
         {employee.job_title}
       </TableCell>
-      <TableCell className="text-text-secondary">{branchLabel}</TableCell>
-      <TableCell className="text-text-secondary">
+      <TableCell className="text-text-secondary whitespace-nowrap">
+        {branchLabel}
+      </TableCell>
+      <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
         {employee.phone ? employee.phone : '—'}
       </TableCell>
-      <TableCell className="text-text-secondary">{employee.hired_on}</TableCell>
+      <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
+        {employee.hired_on}
+      </TableCell>
       <TableCell>
         <div className="flex items-center gap-3">
           <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>

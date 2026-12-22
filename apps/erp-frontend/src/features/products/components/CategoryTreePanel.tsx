@@ -68,7 +68,7 @@ export function CategoryTreePanel({
     setCollapsedIds(next);
   }
   return (
-    <Card>
+    <Card className="lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
       <CardHeader
         title="Categories"
         description="Click a category to filter products, or click again to clear."

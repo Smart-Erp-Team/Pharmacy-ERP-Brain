@@ -153,12 +153,27 @@ export function LedgerTxnDetailModal({
                   <TableCell>{row.product}</TableCell>
                   <TableCell>{row.location}</TableCell>
                   <TableCell className="font-mono">{row.batch}</TableCell>
-                  <TableCell numeric>{row.entered}</TableCell>
-                  <TableCell numeric>{row.conversion}</TableCell>
-                  <TableCell numeric className="font-mono font-semibold">
+                  <TableCell numeric className="tabular-nums">
+                    {row.entered}
+                  </TableCell>
+                  <TableCell numeric className="tabular-nums">
+                    {row.conversion}
+                  </TableCell>
+                  <TableCell
+                    numeric
+                    className={`font-semibold tabular-nums ${
+                      row.deltaValue > 0
+                        ? 'text-success'
+                        : row.deltaValue < 0
+                          ? 'text-danger'
+                          : 'text-text'
+                    }`}
+                  >
                     {row.delta}
                   </TableCell>
-                  <TableCell numeric>{row.cost}</TableCell>
+                  <TableCell numeric className="tabular-nums">
+                    {row.cost}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

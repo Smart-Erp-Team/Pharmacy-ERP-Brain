@@ -43,10 +43,9 @@ export function AppShell() {
     const handleKey = (event: KeyboardEvent) => {
       if (
         loggingOut ||
-        !event.ctrlKey ||
+        !(event.ctrlKey || event.metaKey) ||
         (event.key.toLowerCase() !== 'b' && event.code !== 'KeyB') ||
         event.shiftKey ||
-        event.metaKey ||
         event.altKey ||
         event.defaultPrevented ||
         event.isComposing ||
@@ -74,14 +73,14 @@ export function AppShell() {
       <div
         inert={loggingOut}
         aria-busy={loggingOut}
-        className="bg-background min-h-screen min-w-[1180px]"
+        className="bg-background flex min-h-screen w-full"
       >
         <Sidebar collapsed={collapsed} onLogout={handleLogout} />
         <div
-          className={`flex min-h-screen min-w-0 flex-col transition-[margin-left] duration-200 ease-out motion-reduce:transition-none ${collapsed ? 'ml-[68px]' : 'ml-[248px]'}`}
+          className={`flex min-h-screen min-w-0 flex-1 flex-col transition-[margin-left] duration-200 ease-out motion-reduce:transition-none ${collapsed ? 'ml-[68px]' : 'ml-[248px]'}`}
         >
           <Topbar collapsed={collapsed} onToggle={toggle} />
-          <main className="mx-auto w-full max-w-[1440px] px-8 pt-7 pb-12 [@media(max-width:1250px)]:px-[22px]">
+          <main className="mx-auto w-full max-w-[1440px] min-w-0 px-4 pt-6 pb-12 sm:px-6 lg:px-8 lg:pt-7">
             <Outlet />
           </main>
         </div>
