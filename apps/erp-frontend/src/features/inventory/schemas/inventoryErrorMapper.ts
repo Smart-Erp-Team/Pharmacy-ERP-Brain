@@ -40,11 +40,13 @@ function mapEditLocationField(
 }
 
 function mapAdjustmentField(
-  field: string
+  field: string,
+  isOtherReason = false
 ): Path<InventoryAdjustmentFormValues> | null {
   switch (field) {
-    case 'transaction_type':
     case 'reason_code':
+      return isOtherReason ? 'custom_reason' : 'reason_code';
+    case 'transaction_type':
     case 'note':
     case 'reverses_inventory_txn_id':
     case 'lines':
@@ -210,7 +212,8 @@ export function applyLocationFormApiError(
 export function applyAdjustmentFormApiError(
   error: unknown,
   setError: UseFormSetError<InventoryAdjustmentFormValues>,
-  transactionType?: InventoryAdjustmentFormValues['transaction_type']
+  transactionType?: InventoryAdjustmentFormValues['transaction_type'],
+  isOtherReason = false
 ): string | null {
   if (
     transactionType === 'REVERSAL' &&
@@ -224,6 +227,6 @@ export function applyAdjustmentFormApiError(
     error,
     'Unable to submit inventory adjustment. Please try again.',
     setError,
-    mapAdjustmentField
+    (field) => mapAdjustmentField(field, isOtherReason)
   );
 }

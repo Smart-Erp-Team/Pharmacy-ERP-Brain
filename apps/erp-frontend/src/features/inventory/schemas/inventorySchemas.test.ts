@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
 import type { InventoryLocation } from '../../../types/api';
 import {
+  ADJUSTMENT_REASON_OPTIONS_BY_TYPE,
+  ADJUSTMENT_REASON_OTHER,
   ADJUSTMENT_TXN_TYPES,
   ADJUSTMENTS_TXN_TYPES,
   createEmptyAdjustmentLine,
@@ -14,9 +16,12 @@ import {
   DEFAULT_ADJUSTMENT_FORM_VALUES,
   DEFAULT_ADJUSTMENT_LINE,
   formatNumericDisplay,
+  getAdjustmentReasonSelectOptions,
   inventoryAdjustmentFormSchema,
+  isValidAdjustmentReasonChoiceForType,
   isValidIsoDate,
   parseFiniteNumber,
+  resolveAdjustmentReasonCodeForPayload,
   toCreateInventoryAdjustmentPayload,
   type InventoryAdjustmentFormValues,
   type ProductLotTrackingInfo,
@@ -959,6 +964,186 @@ describe('inventoryErrorMapper', () => {
     expect(applyAdjustmentFormApiError(new Error('boom'), setError)).toBe(
       'Unable to submit inventory adjustment. Please try again.'
     );
+
+    const otherReasonSetError =
+      vi.fn<UseFormSetError<InventoryAdjustmentFormValues>>();
+    const errOtherReason = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid reason code',
+        details: [{ field: 'reason_code', issue: 'Invalid custom reason' }],
+      },
+      422
+    );
+    expect(
+      applyAdjustmentFormApiError(
+        errOtherReason,
+        otherReasonSetError,
+        'ADJUSTMENT_IN',
+        true
+      )
+    ).toBeNull();
+    expect(otherReasonSetError).toHaveBeenCalledWith('custom_reason', {
+      type: 'server',
+      message: 'Invalid custom reason',
+    });
+  });
+});
+
+describe('Task 7 reason code presets and OTHER custom reason handling', () => {
+  it('exposes exact transaction-type-aware presets and validates type membership', () => {
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.OPENING_BALANCE.map((o) => o.value)
+    ).toEqual([
+      'INITIAL_COUNT',
+      'INITIAL_STOCK',
+      'BRANCH_OPENING_STOCK',
+      'SYSTEM_MIGRATION_COUNT',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.ADJUSTMENT_IN.map((o) => o.value)
+    ).toEqual([
+      'CYCLE_COUNT_SURPLUS',
+      'ANNUAL_COUNT_SURPLUS',
+      'BRANCH_TRANSFER_IN',
+      'FOUND_UNRECORDED_STOCK',
+      'SUPPLIER_BONUS_FREE_GOODS',
+      'DATA_ENTRY_CORRECTION_IN',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.ADJUSTMENT_OUT.map((o) => o.value)
+    ).toEqual([
+      'CYCLE_COUNT_SHORTAGE',
+      'ANNUAL_COUNT_SHORTAGE',
+      'BRANCH_TRANSFER_OUT',
+      'EXPIRED_STOCK_REMOVAL',
+      'DAMAGED_IN_STORE',
+      'COLD_CHAIN_BREACH',
+      'MANUFACTURER_RECALL',
+      'THEFT_OR_LOSS',
+      'INTERNAL_PHARMACY_USE',
+      'DATA_ENTRY_CORRECTION_OUT',
+      'OTHER',
+    ]);
+    expect(
+      ADJUSTMENT_REASON_OPTIONS_BY_TYPE.REVERSAL.map((o) => o.value)
+    ).toEqual([
+      '',
+      'REVERSAL_ENTRY_ERROR',
+      'DUPLICATE_POSTING_REVERSAL',
+      'AUDIT_CORRECTION',
+      'OTHER',
+    ]);
+
+    expect(getAdjustmentReasonSelectOptions('OPENING_BALANCE')[0]).toEqual({
+      value: '',
+      label: 'Select a reason code...',
+    });
+    expect(getAdjustmentReasonSelectOptions('REVERSAL')[0]).toEqual({
+      value: '',
+      label: 'None (Optional)',
+    });
+
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        'CYCLE_COUNT_SURPLUS'
+      )
+    ).toBe(false);
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        'CYCLE_COUNT_SHORTAGE'
+      )
+    ).toBe(true);
+    expect(
+      isValidAdjustmentReasonChoiceForType(
+        'ADJUSTMENT_OUT',
+        ADJUSTMENT_REASON_OTHER
+      )
+    ).toBe(true);
+    expect(isValidAdjustmentReasonChoiceForType('REVERSAL', '')).toBe(true);
+  });
+
+  it('requires custom_reason when OTHER is selected, rejects literal OTHER, and never submits OTHER', () => {
+    const line = {
+      product_id: 'prod-1',
+      product_uom_id: 'uom-1',
+      location_id: 'loc-1',
+      batch_number: '',
+      manufactured_on: '',
+      expires_on: '',
+      entered_qty: '2',
+      unit_cost_entered: '10',
+    };
+
+    const missingCustom = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '   ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(missingCustom.success).toBe(false);
+    if (!missingCustom.success) {
+      expect(missingCustom.error.issues[0]?.path).toEqual(['custom_reason']);
+    }
+
+    const literalOther = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: ' other ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(literalOther.success).toBe(false);
+    if (!literalOther.success) {
+      expect(literalOther.error.issues[0]?.path).toEqual(['custom_reason']);
+    }
+
+    const validCustom = inventoryAdjustmentFormSchema.parse({
+      transaction_type: 'ADJUSTMENT_IN',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '  SPECIAL_COUNT_Q4  ',
+      note: '',
+      reverses_inventory_txn_id: '',
+      lines: [line],
+    });
+    expect(
+      toCreateInventoryAdjustmentPayload(validCustom, 'br-1').reason_code
+    ).toBe('SPECIAL_COUNT_Q4');
+
+    expect(
+      resolveAdjustmentReasonCodeForPayload({
+        reason_code: ADJUSTMENT_REASON_OTHER,
+        custom_reason: 'OTHER',
+      })
+    ).toBeNull();
+    expect(
+      resolveAdjustmentReasonCodeForPayload({
+        reason_code: ADJUSTMENT_REASON_OTHER,
+        custom_reason: '',
+      })
+    ).toBeNull();
+
+    const reversalCustomMissing = inventoryAdjustmentFormSchema.safeParse({
+      transaction_type: 'REVERSAL',
+      reason_code: ADJUSTMENT_REASON_OTHER,
+      custom_reason: '',
+      note: '',
+      reverses_inventory_txn_id: '7d9503b8-1001-4ca5-8a0b-cd4040620002',
+      lines: [],
+    });
+    expect(reversalCustomMissing.success).toBe(false);
+    if (!reversalCustomMissing.success) {
+      expect(reversalCustomMissing.error.issues[0]?.path).toEqual([
+        'custom_reason',
+      ]);
+    }
   });
 });
 

@@ -1,26 +1,26 @@
 import { useMemo } from 'react';
-import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import { Trash2 } from 'lucide-react';
-import {
-  Controller,
-  useWatch,
-  type Control,
-  type FieldErrors,
-} from 'react-hook-form';
+import { useWatch, type Control, type FieldErrors } from 'react-hook-form';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
-import { Input } from '../../../components/ui/Input';
-import { Select } from '../../../components/ui/Select';
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import type { Product } from '../../../features/products';
-import type { AdjustmentsTxnType, InventoryLocation } from '../../../types/api';
+import type {
+  AdjustmentsTxnType,
+  InventoryLocation,
+  StockBalance,
+} from '../../../types/api';
 import { buildAdjustmentLineFieldConfigs } from '../hooks/useAdjustmentForm';
 import {
   isValidIsoDate,
   type InventoryAdjustmentFormValues,
   type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
+import { AdjustmentExistingLotPicker } from './AdjustmentExistingLotPicker';
+import { AdjustmentLineFieldGrid } from './AdjustmentLineFieldGrid';
 
 export interface AdjustmentLineRowProps {
+  branchId: string;
   index: number;
   totalLines: number;
   transactionType: AdjustmentsTxnType;
@@ -30,10 +30,16 @@ export interface AdjustmentLineRowProps {
   control: Control<InventoryAdjustmentFormValues>;
   lineErrors?: FieldErrors<InventoryAdjustmentLineFormValues>;
   onProductChange: (index: number, productId: string) => void;
+  onSelectLot: (
+    index: number,
+    lot: StockBalance | null,
+    isAutoSelect?: boolean
+  ) => void;
   onRemove: (index: number) => void;
 }
 
 export function AdjustmentLineRow({
+  branchId,
   index,
   totalLines,
   transactionType,
@@ -43,19 +49,31 @@ export function AdjustmentLineRow({
   control,
   lineErrors,
   onProductChange,
+  onSelectLot,
   onRemove,
 }: AdjustmentLineRowProps) {
-  const [productId, uomId, locationId, expiresOn] = useWatch({
+  const [
+    productId,
+    uomId,
+    locationId,
+    batchNumber,
+    manufacturedOn,
+    expiresOn,
+    enteredQty,
+  ] = useWatch({
     control,
     name: [
       `lines.${index}.product_id`,
       `lines.${index}.product_uom_id`,
       `lines.${index}.location_id`,
+      `lines.${index}.batch_number`,
+      `lines.${index}.manufactured_on`,
       `lines.${index}.expires_on`,
+      `lines.${index}.entered_qty`,
     ],
   });
-
-  const { selectFields, inputFields } = useMemo(
+  const selectedProduct = products.find((p) => p.product_id === productId);
+  const configs = useMemo(
     () =>
       buildAdjustmentLineFieldConfigs({
         index,
@@ -82,13 +100,13 @@ export function AdjustmentLineRow({
       onProductChange,
     ]
   );
-
+  const todayIso = getTodayLocalIsoDate();
   const isExpiredInbound =
     (transactionType === 'OPENING_BALANCE' ||
       transactionType === 'ADJUSTMENT_IN') &&
     expiresOn.trim().length > 0 &&
     isValidIsoDate(expiresOn) &&
-    expiresOn.trim() <= getTodayLocalIsoDate();
+    expiresOn.trim() <= todayIso;
 
   return (
     <div
@@ -111,61 +129,28 @@ export function AdjustmentLineRow({
           Remove
         </Button>
       </div>
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-        {selectFields.map((item) => (
-          <Controller
-            key={item.name}
-            name={item.name}
-            control={control}
-            render={({ field }) => (
-              <Select
-                label={item.label}
-                name={field.name}
-                options={item.options}
-                value={field.value}
-                onBlur={field.onBlur}
-                onChange={(e) =>
-                  item.onValueChange
-                    ? item.onValueChange(e.target.value)
-                    : field.onChange(e.target.value)
-                }
-                disabled={item.isDisabled}
-                hint={item.hint}
-                error={item.error}
-              />
-            )}
-          />
-        ))}
-        {inputFields.map((item) => (
-          <Controller
-            key={item.name}
-            name={item.name}
-            control={control}
-            render={({ field }) => (
-              <Input
-                label={item.label}
-                name={field.name}
-                type={item.type}
-                max={
-                  item.name.endsWith('.manufactured_on')
-                    ? getTodayLocalIsoDate()
-                    : undefined
-                }
-                inputMode={item.inputMode}
-                maxLength={item.maxLength}
-                placeholder={item.placeholder}
-                required={item.isRequired}
-                value={field.value}
-                onBlur={field.onBlur}
-                onChange={(e) => field.onChange(e.target.value)}
-                disabled={item.isDisabled}
-                hint={item.hint}
-                error={item.error}
-              />
-            )}
-          />
-        ))}
-      </div>
+      <AdjustmentLineFieldGrid
+        control={control}
+        selectFields={configs.selectFields}
+        inputFields={configs.inputFields}
+        todayIso={todayIso}
+      />
+      <AdjustmentExistingLotPicker
+        branchId={branchId}
+        productId={productId}
+        product={selectedProduct}
+        uomId={uomId}
+        locationId={locationId}
+        batchNumber={batchNumber}
+        manufacturedOn={manufacturedOn}
+        expiresOn={expiresOn}
+        enteredQty={enteredQty}
+        transactionType={transactionType}
+        disabled={disabled}
+        onSelectLot={(lot, isAutoSelect) =>
+          onSelectLot(index, lot, isAutoSelect)
+        }
+      />
       {isExpiredInbound ? (
         <Alert variant="warning">
           This batch expiry date ({expiresOn.trim()}) is today or in the past.

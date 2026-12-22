@@ -60,6 +60,13 @@ import {
 } from '../api/inventoryApi';
 import { inventoryKeys } from './inventoryKeys';
 import {
+  filterSelectableLots,
+  formatLotOptionLabel,
+  formatRoundedUnitCost,
+  pickDefaultOpeningLocation,
+  resolveScanAutoFillFromSummary,
+} from './adjustmentLotHelpers';
+import {
   useCreateInventoryAdjustmentMutation,
   useCreateInventoryLocationMutation,
   usePatchInventoryLocationMutation,
@@ -1714,5 +1721,74 @@ describe('branch stock response integrity', () => {
     expect(result.current.isTruncated).toBe(true);
     expect(result.current.reversed.has(targetTxn.inventory_txn_id)).toBe(false);
     expect(result.current.canReverse(targetTxn)).toBe(true);
+  });
+
+  it('Task 7 adjustmentLotHelpers: formats lot options, picks MAIN-SELLABLE, filters on-hand > 0, and resolves scan summary auto-fill', () => {
+    const downtownLocations = INITIAL_LOCATIONS.filter(
+      (loc) => loc.branch_id === MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    expect(pickDefaultOpeningLocation(downtownLocations)?.location_code).toBe(
+      'MAIN-SELLABLE'
+    );
+
+    const lot0 = INITIAL_BALANCES[0];
+    if (!lot0) {
+      throw new Error('Missing seeded balance');
+    }
+    expect(formatLotOptionLabel(lot0)).toBe(
+      `${lot0.batch_number} · ${lot0.location_code} · Exp: ${lot0.expires_on ?? 'NON-LOT'} · On-hand: ${lot0.on_hand_qty_base}`
+    );
+    expect(formatRoundedUnitCost(7.2, 14)).toBe('100.8');
+    expect(
+      filterSelectableLots(
+        [lot0, { ...lot0, batch_id: 'zero-batch', on_hand_qty_base: 0 }],
+        'ADJUSTMENT_OUT'
+      )
+    ).toHaveLength(1);
+    expect(
+      filterSelectableLots(
+        [lot0, { ...lot0, batch_id: 'zero-batch', on_hand_qty_base: 0 }],
+        'ADJUSTMENT_IN'
+      )
+    ).toHaveLength(2);
+
+    const summary = {
+      organization_id: ORGANIZATION_ID,
+      branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+      product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+      base_uom_code: 'TAB',
+      total_on_hand_qty_base: 280,
+      total_available_qty_base: 280,
+      weighted_average_unit_cost_base: 7.2,
+      locations_and_lots: [lot0],
+    };
+    expect(
+      resolveScanAutoFillFromSummary({
+        summary,
+        transactionType: 'ADJUSTMENT_IN',
+        batchNumber: lot0.batch_number,
+        expiresOn: lot0.expires_on ?? '',
+        isLotTracked: true,
+        locations: downtownLocations,
+        conversionToBase: 14,
+      })
+    ).toEqual({
+      locationId: lot0.location_id,
+      unitCostEntered: '100.8',
+    });
+    expect(
+      resolveScanAutoFillFromSummary({
+        summary,
+        transactionType: 'ADJUSTMENT_OUT',
+        batchNumber: lot0.batch_number,
+        expiresOn: lot0.expires_on ?? '',
+        isLotTracked: true,
+        locations: downtownLocations,
+        conversionToBase: 14,
+      })
+    ).toEqual({
+      locationId: lot0.location_id,
+      unitCostEntered: null,
+    });
   });
 });

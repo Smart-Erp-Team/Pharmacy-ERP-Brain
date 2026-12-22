@@ -7,6 +7,7 @@ export { formatNumericDisplay, type FormatNumericDisplayOptions };
 import { z } from 'zod';
 import { ADJUSTMENTS_TXN_TYPES } from '../../../lib/api/catalogInventoryNormalizers';
 import type {
+  AdjustmentsTxnType,
   CreateInventoryAdjustmentLineRequest,
   CreateInventoryAdjustmentRequest,
   Product,
@@ -16,6 +17,84 @@ export type ProductLotTrackingInfo = Pick<Product, 'lot_tracking_required'>;
 
 export { ADJUSTMENTS_TXN_TYPES };
 export const ADJUSTMENT_TXN_TYPES = ADJUSTMENTS_TXN_TYPES;
+
+export const ADJUSTMENT_REASON_OTHER = 'OTHER' as const;
+export const ADJUSTMENT_REASON_CODE_MAX_LENGTH = 40;
+
+export interface AdjustmentReasonOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+export const ADJUSTMENT_REASON_OPTIONS_BY_TYPE: Readonly<
+  Record<AdjustmentsTxnType, readonly AdjustmentReasonOption[]>
+> = {
+  OPENING_BALANCE: [
+    { value: 'INITIAL_COUNT', label: 'Initial count (Opening stock)' },
+    { value: 'INITIAL_STOCK', label: 'Initial stock' },
+    { value: 'BRANCH_OPENING_STOCK', label: 'Branch opening stock' },
+    { value: 'SYSTEM_MIGRATION_COUNT', label: 'System migration count' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+  ],
+  ADJUSTMENT_IN: [
+    { value: 'CYCLE_COUNT_SURPLUS', label: 'Cycle count surplus' },
+    { value: 'ANNUAL_COUNT_SURPLUS', label: 'Annual count surplus' },
+    { value: 'BRANCH_TRANSFER_IN', label: 'Branch transfer in' },
+    { value: 'FOUND_UNRECORDED_STOCK', label: 'Found unrecorded stock' },
+    {
+      value: 'SUPPLIER_BONUS_FREE_GOODS',
+      label: 'Supplier bonus / free goods',
+    },
+    { value: 'DATA_ENTRY_CORRECTION_IN', label: 'Data entry correction (+)' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+  ],
+  ADJUSTMENT_OUT: [
+    { value: 'CYCLE_COUNT_SHORTAGE', label: 'Cycle count shortage' },
+    { value: 'ANNUAL_COUNT_SHORTAGE', label: 'Annual count shortage' },
+    { value: 'BRANCH_TRANSFER_OUT', label: 'Branch transfer out' },
+    { value: 'EXPIRED_STOCK_REMOVAL', label: 'Expired stock removal' },
+    { value: 'DAMAGED_IN_STORE', label: 'Damaged in store' },
+    { value: 'COLD_CHAIN_BREACH', label: 'Cold chain breach' },
+    { value: 'MANUFACTURER_RECALL', label: 'Manufacturer recall' },
+    { value: 'THEFT_OR_LOSS', label: 'Theft or unexplained loss' },
+    { value: 'INTERNAL_PHARMACY_USE', label: 'Internal pharmacy use' },
+    { value: 'DATA_ENTRY_CORRECTION_OUT', label: 'Data entry correction (-)' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+  ],
+  REVERSAL: [
+    { value: '', label: 'None (Optional)' },
+    { value: 'REVERSAL_ENTRY_ERROR', label: 'Reversal due to entry error' },
+    {
+      value: 'DUPLICATE_POSTING_REVERSAL',
+      label: 'Duplicate posting reversal',
+    },
+    { value: 'AUDIT_CORRECTION', label: 'Audit correction' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+  ],
+};
+
+export function getAdjustmentReasonSelectOptions(
+  transactionType: AdjustmentsTxnType
+): readonly AdjustmentReasonOption[] {
+  const presets = ADJUSTMENT_REASON_OPTIONS_BY_TYPE[transactionType];
+  if (transactionType === 'REVERSAL') {
+    return presets;
+  }
+  return [{ value: '', label: 'Select a reason code...' }, ...presets];
+}
+
+export function isValidAdjustmentReasonChoiceForType(
+  transactionType: AdjustmentsTxnType,
+  value: string
+): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return true;
+  }
+  return ADJUSTMENT_REASON_OPTIONS_BY_TYPE[transactionType].some(
+    (option) => option.value === trimmed
+  );
+}
 
 const DECIMAL_INPUT_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -141,13 +220,42 @@ export function createInventoryAdjustmentFormSchema(
       reason_code: z
         .string()
         .trim()
-        .max(40, 'Reason code must be at most 40 characters'),
+        .max(
+          ADJUSTMENT_REASON_CODE_MAX_LENGTH,
+          `Reason code must be at most ${ADJUSTMENT_REASON_CODE_MAX_LENGTH} characters`
+        ),
+      custom_reason: z
+        .string()
+        .trim()
+        .max(
+          ADJUSTMENT_REASON_CODE_MAX_LENGTH,
+          `Custom reason must be at most ${ADJUSTMENT_REASON_CODE_MAX_LENGTH} characters`
+        )
+        .optional(),
       note: z.string().trim().max(500, 'Note must be at most 500 characters'),
       reverses_inventory_txn_id: z.string().trim(),
       lines: z.array(inventoryAdjustmentLineSchema),
     })
     .superRefine((values, ctx) => {
+      const reasonChoice = values.reason_code.trim();
+      const customReason = (values.custom_reason ?? '').trim();
+
       if (values.transaction_type === 'REVERSAL') {
+        if (reasonChoice === ADJUSTMENT_REASON_OTHER) {
+          if (!customReason) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['custom_reason'],
+              message: 'Custom reason code is required when Other is selected',
+            });
+          } else if (customReason.toUpperCase() === ADJUSTMENT_REASON_OTHER) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: ['custom_reason'],
+              message: 'Enter a specific reason code instead of OTHER',
+            });
+          }
+        }
         const targetId = values.reverses_inventory_txn_id.trim();
         if (!targetId) {
           ctx.addIssue({
@@ -165,12 +273,26 @@ export function createInventoryAdjustmentFormSchema(
         return;
       }
 
-      if (!values.reason_code.trim()) {
+      if (!reasonChoice) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['reason_code'],
           message: 'Reason code is required',
         });
+      } else if (reasonChoice === ADJUSTMENT_REASON_OTHER) {
+        if (!customReason) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['custom_reason'],
+            message: 'Custom reason code is required when Other is selected',
+          });
+        } else if (customReason.toUpperCase() === ADJUSTMENT_REASON_OTHER) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['custom_reason'],
+            message: 'Enter a specific reason code instead of OTHER',
+          });
+        }
       }
 
       if (values.lines.length === 0) {
@@ -440,6 +562,7 @@ export type InventoryAdjustmentFormValues = z.infer<
 export const DEFAULT_ADJUSTMENT_FORM_VALUES: InventoryAdjustmentFormValues = {
   transaction_type: 'ADJUSTMENT_IN',
   reason_code: '',
+  custom_reason: '',
   note: '',
   reverses_inventory_txn_id: '',
   lines: [{ ...DEFAULT_ADJUSTMENT_LINE }],
@@ -450,12 +573,26 @@ function normalizeOptionalString(value: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+export function resolveAdjustmentReasonCodeForPayload(
+  values: Pick<InventoryAdjustmentFormValues, 'reason_code' | 'custom_reason'>
+): string | null {
+  const reasonChoice = values.reason_code.trim();
+  const rawReason =
+    reasonChoice === ADJUSTMENT_REASON_OTHER
+      ? (values.custom_reason ?? '').trim()
+      : reasonChoice;
+  if (!rawReason || rawReason.toUpperCase() === ADJUSTMENT_REASON_OTHER) {
+    return null;
+  }
+  return rawReason;
+}
+
 export function toCreateInventoryAdjustmentPayload(
   values: InventoryAdjustmentFormValues,
   branchId: string
 ): CreateInventoryAdjustmentRequest {
   const normalizedBranchId = branchId.trim();
-  const reasonCode = normalizeOptionalString(values.reason_code);
+  const reasonCode = resolveAdjustmentReasonCodeForPayload(values);
   const note = normalizeOptionalString(values.note);
 
   if (values.transaction_type === 'REVERSAL') {

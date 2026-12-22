@@ -346,8 +346,12 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       ).toBe(MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN);
       expect(screen.queryByText('Adjustment lines')).toBeNull();
 
+      await user.selectOptions(
+        getSelectByLabel(document.body, 'Reason code'),
+        'OTHER'
+      );
       await user.type(
-        screen.getByLabelText('Reason code'),
+        screen.getByLabelText('Custom reason code'),
         'AUDIT_REVERT_TEST'
       );
       await user.click(
@@ -374,7 +378,10 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         getSelectByLabel(document.body, 'Transaction type'),
         'ADJUSTMENT_IN'
       );
-      await user.type(screen.getByLabelText('Reason code'), 'VIT_D3_RESTOCK');
+      await user.selectOptions(
+        getSelectByLabel(document.body, 'Reason code'),
+        'FOUND_UNRECORDED_STOCK'
+      );
 
       const line1 = screen.getByRole('group', { name: 'Adjustment line 1' });
       await user.selectOptions(
