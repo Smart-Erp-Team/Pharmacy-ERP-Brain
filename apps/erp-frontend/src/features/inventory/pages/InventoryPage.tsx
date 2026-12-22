@@ -55,12 +55,13 @@ export function InventoryPage() {
     : '';
   const urlTab = resolveInventoryTabParam(searchParams.get('tab'));
   const urlSearch = searchParams.get('search')?.trim() ?? '';
+  const safeUrlTab =
+    urlTab === 'Stock Adjustments & Opening Balance' &&
+    !branchState.canWriteAdjustments
+      ? null
+      : urlTab;
   const urlKey = `${urlTab ?? ''}|${urlStockStatus}|${urlSearch}`;
-  const defaultTab =
-    urlTab ??
-    (urlStockStatus || urlSearch
-      ? 'Stock Balances & Batches'
-      : 'Stock Balances & Batches');
+  const defaultTab = safeUrlTab ?? 'Stock Balances & Batches';
   const [tabSelection, setTabSelection] = useState<{
     urlKey: string;
     tab: string;

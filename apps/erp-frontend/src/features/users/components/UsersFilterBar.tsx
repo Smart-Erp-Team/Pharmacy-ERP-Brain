@@ -85,7 +85,7 @@ export function UsersFilterBar({
           data-primary-search="true"
           onClear={() => onSearchChange('')}
           label="Search users"
-          placeholder="Search by username, employee name, or employee no"
+          placeholder="Search by username, employee name, or number..."
           leadingIcon={<Search className="h-4 w-4" />}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}

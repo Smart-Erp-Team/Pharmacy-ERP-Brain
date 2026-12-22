@@ -48,7 +48,7 @@ export function InventoryBranchWorkspace({
     'Stock Balances & Batches',
     'Batch Audit',
     'Storage Locations',
-    ...(branchState.canReadLedger
+    ...(branchState.canWriteAdjustments
       ? ['Stock Adjustments & Opening Balance']
       : []),
     ...(branchState.canReadLedger ? ['Inventory Ledger History'] : []),
@@ -98,7 +98,7 @@ export function InventoryBranchWorkspace({
           isBranchesLoading={branchState.isBranchesLoading}
         />
       ) : currentTab === 'Stock Adjustments & Opening Balance' &&
-        branchState.canReadLedger ? (
+        branchState.canWriteAdjustments ? (
         <StockAdjustmentsTab
           branchId={branchState.branchId}
           initialReversalTxn={pendingReversalTxn}

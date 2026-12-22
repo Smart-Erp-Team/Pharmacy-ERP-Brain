@@ -36,7 +36,7 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       ) : null}
       <Input
         label="Organization code"
-        placeholder="PHARMAPLUS"
+        placeholder="Enter organization code"
         autoComplete="organization"
         autoFocus
         disabled={isBusy}
@@ -46,7 +46,7 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
       />
       <Input
         label="Username"
-        placeholder="fa.pharmacist"
+        placeholder="Enter username"
         autoComplete="username"
         disabled={isBusy}
         leadingIcon={<User className="h-4 w-4" aria-hidden="true" />}

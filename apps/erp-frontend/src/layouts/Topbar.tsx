@@ -9,7 +9,6 @@ import { NAV_GROUPS } from './navItems';
 const links = NAV_GROUPS.flatMap((group) => group.items);
 
 const BRANCH_SCOPED_PREFIXES = [
-  PATHS.INVENTORY,
   PATHS.SALES_ORDERS,
   PATHS.SALES_INVOICES,
   PATHS.SALES_RETURNS,

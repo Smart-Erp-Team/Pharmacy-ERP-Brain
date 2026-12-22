@@ -219,10 +219,25 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     expect(print).toHaveBeenCalledTimes(1);
     expect(within(receiptView).getByText('Sales Receipt')).toBeTruthy();
     expect(within(receiptView).getByText(/Augmentin 1g/)).toBeTruthy();
-    expect(within(receiptView).getByText(/INV-MED-DT-/i)).toBeTruthy();
-    expect(within(receiptView).getAllByText('EGP 336.00')).toHaveLength(2);
-    expect(within(receiptView).getByText('EGP 400.00')).toBeTruthy();
-    expect(within(receiptView).getByText('EGP 64.00')).toBeTruthy();
+    expect(
+      within(receiptView).getAllByText(/INV-MED-DT-/i).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      within(receiptView).getAllByText('EGP 336.00').length
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      within(receiptView).getAllByText('EGP 400.00').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(
+      within(receiptView).getAllByText('EGP 64.00').length
+    ).toBeGreaterThanOrEqual(1);
+    const thermalReceipt = within(receiptView).getByTestId('thermal-receipt');
+    expect(within(thermalReceipt).getByText('SALES RECEIPT')).toBeTruthy();
+    expect(within(thermalReceipt).getByText('GRAND TOTAL')).toBeTruthy();
+    expect(
+      within(thermalReceipt).getByText('Thank you for your visit')
+    ).toBeTruthy();
+    expect(within(thermalReceipt).queryByText(/TXN-2026-/i)).toBeNull();
     expect(within(receiptView).getByText(/TXN-2026-/i)).toBeTruthy();
     const txn = within(receiptView).getByTitle(/22222222-dddd-4111/i);
     expect(within(receiptView).queryByText(/22222222-dddd-4111/i)).toBeNull();
@@ -673,7 +688,9 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     );
 
     const receiptView = await screen.findByTestId('checkout-receipt-view');
-    expect(within(receiptView).getByText('EGP 25.20')).toBeTruthy();
+    expect(
+      within(receiptView).getAllByText('EGP 25.20').length
+    ).toBeGreaterThanOrEqual(1);
     expect(seenCompleteKeys).toHaveLength(2);
     expect(seenCompleteKeys[1]).toBe(seenCompleteKeys[0]);
 

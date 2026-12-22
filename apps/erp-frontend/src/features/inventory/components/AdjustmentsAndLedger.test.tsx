@@ -1275,7 +1275,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     const line1 = await within(adjSection).findByRole('group', {
       name: 'Adjustment line 1',
     });
-    expect(within(adjSection).getByText('GS1 Scanner Ready')).toBeDefined();
+    expect(within(adjSection).getByText('Scanner Ready')).toBeDefined();
 
     // 1. Global GS1 DataMatrix burst for Augmentin 1g matching existing batch MEDCARE-LOT-2601
     act(() => {
@@ -1325,7 +1325,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(getInput(line2, 'Expiry date').value).toBe('2027-12-31');
 
     // 3. Manual barcode input + Scan / Resolve for non-lot Vitamin D3 clears batch/expiry and appends line 3
-    const barcodeInput = getInput(adjSection, 'Barcode / GS1 DataMatrix');
+    const barcodeInput = getInput(adjSection, 'Barcode');
     expect(barcodeInput.getAttribute('data-barcode-input')).toBe('true');
     await user.type(barcodeInput, 'ABC');
     await user.click(
@@ -1461,13 +1461,13 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
 
       const adjSection = getAdjustmentsFormSection();
-      await within(adjSection).findByText('GS1 Scanner Ready');
+      await within(adjSection).findByText('Scanner Ready');
 
       await user.selectOptions(
         getSelect(adjSection, 'Transaction type'),
         'REVERSAL'
       );
-      expect(within(adjSection).queryByText('GS1 Scanner Ready')).toBeNull();
+      expect(within(adjSection).queryByText('Scanner Ready')).toBeNull();
 
       act(() => {
         emitBarcodeBurst(
@@ -1583,7 +1583,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       getSelect(adjSection, 'Transaction type'),
       'ADJUSTMENT_IN'
     );
-    const barcodeInput = getInput(adjSection, 'Barcode / GS1 DataMatrix');
+    const barcodeInput = getInput(adjSection, 'Barcode');
     await user.type(barcodeInput, '6221001000026');
     await user.click(
       within(adjSection).getByRole('button', { name: 'Scan / Resolve' })

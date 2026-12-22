@@ -8,6 +8,9 @@ import {
   useSalesBranches,
 } from '../hooks/useSalesBranches';
 import { SalesInvoiceDetailHeader } from '../components/invoices/SalesInvoiceDetailHeader';
+import { useAuth } from '../../../hooks/useAuth';
+import { ThermalReceiptLayout } from '../components/ThermalReceiptLayout';
+import { buildInvoiceThermalReceiptProps } from '../components/thermalReceiptBuilders';
 import { SalesInvoiceDetailSkeleton } from '../components/invoices/SalesInvoiceDetailSkeleton';
 import { SalesInvoiceErrorState } from '../components/invoices/SalesInvoiceErrorState';
 import { SalesInvoiceLinesTable } from '../components/invoices/SalesInvoiceLinesTable';
@@ -32,6 +35,7 @@ export function SalesInvoiceDetailPage({
   buildOrderDetailPath,
 }: SalesInvoiceDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const { organizationCode } = useAuth();
   const {
     branches,
     directoryReady,
@@ -102,45 +106,55 @@ export function SalesInvoiceDetailPage({
       ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`
       : null;
 
+  const receiptProps = buildInvoiceThermalReceiptProps(
+    invoice,
+    organizationCode,
+    branchLabel
+  );
+
   return (
     <div className="sales-document flex flex-col gap-6">
-      <SalesInvoiceDetailHeader
-        invoice={invoice}
-        branchLabel={branchLabel}
-        invoicesPath={invoicesPath}
-        orderDetailPath={orderDetailPath}
-        createReturnPath={createReturnPath}
-      />
+      <div className="flex flex-col gap-6 print:hidden">
+        <SalesInvoiceDetailHeader
+          invoice={invoice}
+          branchLabel={branchLabel}
+          invoicesPath={invoicesPath}
+          orderDetailPath={orderDetailPath}
+          createReturnPath={createReturnPath}
+        />
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px] print:block">
-        <div className="flex min-w-0 flex-col gap-6">
-          <SalesInvoiceLinesTable
-            lines={invoice.lines}
-            currencyCode={invoice.currency_code}
-          />
+        <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="flex min-w-0 flex-col gap-6">
+            <SalesInvoiceLinesTable
+              lines={invoice.lines}
+              currencyCode={invoice.currency_code}
+            />
 
-          <SalesInvoicePaymentsTable
-            payments={invoice.payments}
-            currencyCode={invoice.currency_code}
-          />
+            <SalesInvoicePaymentsTable
+              payments={invoice.payments}
+              currencyCode={invoice.currency_code}
+            />
 
-          <SalesInvoiceRefundsCard
-            invoiceId={invoice.invoice_id}
-            refunds={invoice.refunds}
-            currencyCode={invoice.currency_code}
-            paidAmount={invoice.paid_amount}
-            refundedAmount={invoice.refunded_amount}
-            returnsPath={returnsPath}
-          />
+            <SalesInvoiceRefundsCard
+              invoiceId={invoice.invoice_id}
+              refunds={invoice.refunds}
+              currencyCode={invoice.currency_code}
+              paidAmount={invoice.paid_amount}
+              refundedAmount={invoice.refunded_amount}
+              returnsPath={returnsPath}
+            />
+          </div>
+
+          <aside className="xl:sticky xl:top-[84px]">
+            <SalesInvoiceSummaryCard
+              invoice={invoice}
+              branchLabel={branchLabel}
+            />
+          </aside>
         </div>
-
-        <aside className="xl:sticky xl:top-[84px] print:static print:mt-4">
-          <SalesInvoiceSummaryCard
-            invoice={invoice}
-            branchLabel={branchLabel}
-          />
-        </aside>
       </div>
+
+      <ThermalReceiptLayout {...receiptProps} />
     </div>
   );
 }

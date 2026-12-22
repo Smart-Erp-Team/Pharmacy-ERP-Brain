@@ -53,7 +53,7 @@ export function BatchAuditFilterBar({
           data-barcode-input="true"
           onClear={() => onSearchChange('')}
           label="Search batches"
-          placeholder="Batch number, product name, SKU, or GS1"
+          placeholder="Search batch number, product name, or barcode..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}

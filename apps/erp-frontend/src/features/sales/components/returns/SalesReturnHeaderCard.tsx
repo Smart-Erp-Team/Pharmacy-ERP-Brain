@@ -1,5 +1,4 @@
 import { useMemo } from 'react';
-import { SalesPrintButton } from '../SalesPrintButton';
 import {
   useHistoryBranchLabels,
   useSalesBranches,
@@ -66,7 +65,6 @@ export function SalesReturnHeaderCard({
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
               {detail.refund_status}
             </Badge>
-            <SalesPrintButton documentName="Return" />
             {showSettleRefund ? (
               <span
                 className="inline-flex"

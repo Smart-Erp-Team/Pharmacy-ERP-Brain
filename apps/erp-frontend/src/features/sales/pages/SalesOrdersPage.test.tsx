@@ -1525,7 +1525,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(await screen.findByText('SO-2026-MATCH')).toBeTruthy();
     expect(screen.getByText('SO-2026-OTHER')).toBeTruthy();
 
-    await user.type(screen.getByLabelText('Search order #'), 'MATCH');
+    await user.type(screen.getByLabelText('Search orders'), 'MATCH');
     await waitFor(() => {
       expect(observedListQueries.some((q) => q.pageSize === '200')).toBe(true);
       expect(screen.queryByText('SO-2026-OTHER')).toBeNull();

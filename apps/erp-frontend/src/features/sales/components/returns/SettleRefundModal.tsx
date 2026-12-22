@@ -146,7 +146,7 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
           <Textarea
             label="Settlement note (optional)"
             readOnly={savedNote !== null}
-            placeholder="Optional cashier note for this cash disbursement..."
+            placeholder="Add an optional refund note..."
             maxLength={NOTE_MAX_LENGTH}
             disabled={isBusy}
             error={form.formState.errors.note?.message}

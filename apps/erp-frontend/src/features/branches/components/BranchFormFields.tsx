@@ -31,7 +31,7 @@ export function BranchFormFields({
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
           label="Branch code"
-          placeholder="MED-DT"
+          placeholder="e.g. BR-01"
           maxLength={30}
           disabled={isEdit || disabled}
           hint={
@@ -44,7 +44,7 @@ export function BranchFormFields({
         />
         <Input
           label="Branch name"
-          placeholder="MedCare - Downtown Flagship"
+          placeholder="e.g. Downtown Branch"
           maxLength={150}
           disabled={disabled}
           error={errors.name?.message}

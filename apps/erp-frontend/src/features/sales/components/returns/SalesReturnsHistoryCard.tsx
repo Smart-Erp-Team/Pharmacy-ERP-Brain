@@ -32,8 +32,9 @@ export function SalesReturnsHistoryCard({
 }: SalesReturnsHistoryCardProps) {
   const { runtime, scopes, canAccessBranch, writeBranchId } = useSalesAccess();
   const [settlingId, setSettlingId] = useState<string | null>(null);
-  const canSettleRefund = hasPermission(scopes, 'return:write');
   const isBranchLocal = runtime === 'BranchLocal';
+  const canSettleRefund =
+    isBranchLocal && hasPermission(scopes, 'return:write');
   const filters = useSalesReturnsHistoryFilters();
   const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
   const list = useSalesReturnsHistoryList(filters);
@@ -75,8 +76,6 @@ export function SalesReturnsHistoryCard({
           branchesLoading={filters.branchesLoading}
           branchId={filters.branchFilter}
           searchTerm={filters.searchTerm}
-          isSearchPending={filters.isSearchPending}
-          searchWindowLimited={list.searchWindowLimited}
           refundStatus={filters.refundStatusFilter}
           fromDate={filters.fromDate}
           toDate={filters.toDate}

@@ -35,13 +35,31 @@ export const CHECKOUT_NOTE_OPTIONS = [
   { value: CHECKOUT_NOTE_OTHER, label: 'Other (Custom note...)' },
 ] as const;
 
-export function quickCashAmounts(total: number, currency: string): number[] {
-  if (!currency.trim() || !Number.isFinite(total) || total <= 0) return [];
-  // The first suggestion is a tender total, independent of the fixed banknotes.
-  const nextTen = (Math.floor(total / 10) + 1) * 10;
-  return [...new Set([nextTen, 20, 50, 100, 200])]
-    .filter((amount) => amount > total && hasAtMostTwoDecimals(amount))
-    .slice(0, 4);
+export const EGYPT_BANKNOTES = [5, 10, 20, 50, 100, 200] as const;
+const EGYPT_BANKNOTES_DESC = [200, 100, 50, 20, 10, 5] as const;
+
+export function quickCashAmounts(
+  grandTotal: number,
+  currency: string = 'EGP'
+): number[] {
+  if (!currency.trim() || !Number.isFinite(grandTotal)) return [];
+  const totalCents = Math.round(grandTotal * 100);
+  if (totalCents <= 0) return [];
+
+  const largestDividingNote =
+    EGYPT_BANKNOTES_DESC.find((note) => totalCents % (note * 100) === 0) ?? 0;
+
+  const suggestions = new Set<number>();
+  for (const denomination of EGYPT_BANKNOTES) {
+    if (denomination <= largestDividingNote) continue;
+    const noteCents = denomination * 100;
+    const candidate = Math.ceil(totalCents / noteCents) * denomination;
+    if (candidate * 100 > totalCents) {
+      suggestions.add(candidate);
+    }
+  }
+
+  return [...suggestions].sort((a, b) => a - b).slice(0, 4);
 }
 
 const UNSIGNED_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;

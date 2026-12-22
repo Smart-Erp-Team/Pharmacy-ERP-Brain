@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react';
 import { ClearFiltersButton } from '../../../../components/ui/ClearFiltersButton';
 import { historyDateFields } from '../../../../lib/dateUtils';
 import { Input } from '../../../../components/ui/Input';
@@ -6,7 +7,6 @@ import type { Branch } from '../../../branches';
 import type { ReturnRefundStatusFilter } from '../../hooks/useSalesReturnsHistoryFilters';
 import { SalesDatePresetBar } from '../invoices/SalesDatePresetBar';
 import type { SalesDatePresetId } from '../invoices/salesDatePresets';
-import { buildReturnSearchHint } from './returnDisplay';
 
 export interface SalesReturnsFilterBarProps {
   showBranchFilter: boolean;
@@ -15,8 +15,6 @@ export interface SalesReturnsFilterBarProps {
   branchesLoading: boolean;
   branchId: string;
   searchTerm: string;
-  isSearchPending?: boolean;
-  searchWindowLimited?: boolean;
   refundStatus?: ReturnRefundStatusFilter;
   fromDate: string;
   toDate: string;
@@ -38,8 +36,6 @@ export function SalesReturnsFilterBar({
   branchesLoading,
   branchId,
   searchTerm,
-  isSearchPending = false,
-  searchWindowLimited = false,
   refundStatus = 'ALL',
   fromDate,
   toDate,
@@ -74,67 +70,83 @@ export function SalesReturnsFilterBar({
     onFromDateChange,
     onToDateChange
   );
+  const gridColsClass = showBranchFilter
+    ? 'lg:grid-cols-[minmax(160px,1.05fr)_minmax(190px,1.35fr)_minmax(135px,0.9fr)_minmax(135px,0.9fr)_minmax(150px,0.95fr)]'
+    : 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(145px,0.9fr)_minmax(145px,0.9fr)_minmax(160px,1fr)]';
+
   return (
     <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
       <SalesDatePresetBar
         activePreset={activeDatePreset}
         onSelectPreset={onDatePresetSelect}
       />
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
+      <div
+        className={`grid grid-cols-1 items-end gap-3 md:grid-cols-2 ${gridColsClass}`}
+      >
         {showBranchFilter ? (
-          <Select
-            label="Branch"
-            aria-label="Filter by branch"
-            options={branchOptions}
-            value={branchId}
-            disabled={branchesLoading}
-            onChange={(event) => onBranchChange(event.target.value)}
-          />
+          <div className="min-w-0">
+            <Select
+              label="Branch"
+              aria-label="Filter by branch"
+              options={branchOptions}
+              value={branchId}
+              disabled={branchesLoading}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
         ) : null}
 
-        <Input
-          clearable
-          data-primary-search="true"
-          onClear={() => onSearchChange('')}
-          label="Search returns"
-          hint={buildReturnSearchHint(isSearchPending, searchWindowLimited)}
-          aria-label="Search returns"
-          placeholder="Search return #, invoice #, or paste invoice UUID..."
-          value={searchTerm}
-          onChange={(event) => onSearchChange(event.target.value)}
-        />
+        <div className="min-w-0">
+          <Input
+            clearable
+            data-primary-search="true"
+            onClear={() => onSearchChange('')}
+            label="Search returns"
+            aria-label="Search returns"
+            placeholder="Search by return or invoice number..."
+            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+            value={searchTerm}
+            onChange={(event) => onSearchChange(event.target.value)}
+          />
+        </div>
 
-        <Input
-          label="From date (UTC)"
-          aria-label="From date (UTC)"
-          type="date"
-          {...dates.from}
-        />
+        <div className="min-w-0">
+          <Input
+            label="From date (UTC)"
+            aria-label="From date (UTC)"
+            type="date"
+            {...dates.from}
+          />
+        </div>
 
-        <Input
-          label="To date (UTC)"
-          aria-label="To date (UTC)"
-          type="date"
-          {...dates.to}
-        />
+        <div className="min-w-0">
+          <Input
+            label="To date (UTC)"
+            aria-label="To date (UTC)"
+            type="date"
+            {...dates.to}
+          />
+        </div>
 
         {onRefundStatusChange ? (
-          <Select
-            label="Refund status"
-            aria-label="Filter by refund status"
-            value={refundStatus}
-            options={[
-              { value: 'ALL', label: 'All refund statuses' },
-              { value: 'NOT_REFUNDED', label: 'Pending Refund' },
-              { value: 'REFUNDED', label: 'Refunded' },
-            ]}
-            onChange={(event) => {
-              const val = event.target.value;
-              onRefundStatusChange(
-                val === 'NOT_REFUNDED' || val === 'REFUNDED' ? val : 'ALL'
-              );
-            }}
-          />
+          <div className="min-w-0">
+            <Select
+              label="Refund status"
+              aria-label="Filter by refund status"
+              value={refundStatus}
+              options={[
+                { value: 'ALL', label: 'All refund statuses' },
+                { value: 'NOT_REFUNDED', label: 'Pending Refund' },
+                { value: 'REFUNDED', label: 'Refunded' },
+              ]}
+              onChange={(event) => {
+                const val = event.target.value;
+                onRefundStatusChange(
+                  val === 'NOT_REFUNDED' || val === 'REFUNDED' ? val : 'ALL'
+                );
+              }}
+            />
+          </div>
         ) : null}
       </div>
 

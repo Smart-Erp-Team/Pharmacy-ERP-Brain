@@ -55,7 +55,7 @@ export function StockBalancesFilterBar({
           data-barcode-input="true"
           onClear={() => onSearchChange('')}
           label="Search products"
-          placeholder="Name, SKU, generic, brand, barcode, GS1, or batch"
+          placeholder="Search product name, active ingredient, barcode, or batch..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}

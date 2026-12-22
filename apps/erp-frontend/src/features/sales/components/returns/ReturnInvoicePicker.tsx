@@ -64,7 +64,7 @@ export function ReturnInvoicePicker({
           maxLength={40}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search invoice no..."
+          placeholder="Search by invoice number..."
         />
         <Toggle
           label="Last 14 days (returnable window)"

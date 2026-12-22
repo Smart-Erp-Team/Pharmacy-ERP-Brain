@@ -93,7 +93,7 @@ export function AdjustmentFormHeader({
             <Textarea
               label="Note"
               name={field.name}
-              placeholder="Optional audit note (up to 500 characters)"
+              placeholder="Add an optional note..."
               maxLength={500}
               rows={2}
               value={field.value}

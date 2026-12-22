@@ -52,7 +52,7 @@ export function EmployeesFilterBar({
           data-primary-search="true"
           onClear={() => onSearchChange('')}
           label="Search employees"
-          placeholder="Search by employee no, name, job title, or email"
+          placeholder="Search by name, employee number, role, or email..."
           leadingIcon={<Search className="h-4 w-4" />}
           value={searchTerm}
           onChange={(event) => onSearchChange(event.target.value)}

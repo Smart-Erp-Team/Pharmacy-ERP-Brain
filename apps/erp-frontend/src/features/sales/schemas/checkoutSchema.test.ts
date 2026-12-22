@@ -440,15 +440,20 @@ it('keeps a semantically matching replay key and rejects an unreadable pending p
   expect(resolvePendingCheckout(payload, null)).toEqual({});
 });
 
-it('generates up to four unique higher EGP tender amounts, never a default 500 note', () => {
+it('suggests minimal Egyptian banknote tender amounts without absurd small top-ups', () => {
+  expect(quickCashAmounts(5)).toEqual([10, 20, 50, 100]);
+  expect(quickCashAmounts(17)).toEqual([20, 50, 100, 200]);
+  expect(quickCashAmounts(20)).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(50)).toEqual([100, 200]);
+  expect(quickCashAmounts(100)).toEqual([200]);
+  expect(quickCashAmounts(200)).toEqual([]);
+  expect(quickCashAmounts(215)).toEqual([220, 250, 300, 400]);
+  expect(quickCashAmounts(250)).toEqual([300, 400]);
+  expect(quickCashAmounts(300)).toEqual([400]);
+  expect(quickCashAmounts(400)).toEqual([]);
   expect(quickCashAmounts(9.99, 'EGP')).toEqual([10, 20, 50, 100]);
-  expect(quickCashAmounts(10, 'EGP')).toEqual([20, 50, 100, 200]);
-  expect(quickCashAmounts(20, 'EGP')).toEqual([30, 50, 100, 200]);
-  expect(quickCashAmounts(49.99, 'EGP')).toEqual([50, 100, 200]);
-  expect(quickCashAmounts(100, 'EGP')).toEqual([110, 200]);
-  expect(quickCashAmounts(200, 'EGP')).toEqual([210]);
-  expect(quickCashAmounts(336, 'EGP')).toEqual([340]);
-  expect(quickCashAmounts(20, 'SAR')).toEqual([30, 50, 100, 200]);
+  expect(quickCashAmounts(49.99, 'EGP')).toEqual([50, 60, 100, 200]);
+  expect(quickCashAmounts(336, 'EGP')).toEqual([340, 350, 400]);
   expect(quickCashAmounts(20, '   ')).toEqual([]);
   for (const value of [0, -1, NaN, Infinity])
     expect(quickCashAmounts(value, 'EGP')).toEqual([]);

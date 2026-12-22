@@ -69,7 +69,7 @@ export function ProductsFilterBar({
             data-barcode-input="true"
             onClear={() => onSearchChange('')}
             label="Search products"
-            placeholder="SKU, barcode, GS1 DataMatrix, or product name"
+            placeholder="Search product name, code, or barcode..."
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
             value={searchTerm}
             onChange={(event) => onSearchChange(event.target.value)}

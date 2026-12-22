@@ -42,7 +42,7 @@ export function CatalogProductPicker({
             ref={searchInputRef}
             data-barcode-input="true"
             label="Search catalog"
-            placeholder="Search by product name, SKU, or scan GS1 barcode..."
+            placeholder="Search by product name, code, or scan barcode..."
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
             clearable
             clearLabel="Clear search"

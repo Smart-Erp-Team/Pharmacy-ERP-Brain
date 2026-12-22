@@ -53,60 +53,70 @@ export function OrdersFilterBar({
     onToDateChange
   );
   const searchHint = searchWindowLimited
-    ? 'Matching within the latest 200 orders. Narrow the dates for older orders.'
+    ? 'Showing matches from the latest 200 orders. Narrow the dates to see older orders.'
     : isSearchPending
       ? 'Searching...'
       : undefined;
+  const gridColsClass = showBranchFilter
+    ? 'lg:grid-cols-[minmax(160px,1.05fr)_minmax(190px,1.35fr)_minmax(135px,0.9fr)_minmax(135px,0.9fr)_minmax(150px,0.95fr)]'
+    : 'lg:grid-cols-[minmax(200px,1.4fr)_minmax(145px,0.9fr)_minmax(145px,0.9fr)_minmax(160px,1fr)]';
+
   return (
-    <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
-      {onSearchChange ? (
-        <div className="min-w-[220px] flex-1">
-          <Input
-            clearable
-            data-primary-search="true"
-            onClear={() => onSearchChange('')}
-            label="Search order #"
-            placeholder="Search order # (e.g. SO-2026-...)"
-            hint={searchHint}
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </div>
-      ) : null}
+    <div className="border-border bg-background/40 flex flex-col gap-3 border-b px-5 py-3.5">
+      <div
+        className={`grid grid-cols-1 items-end gap-3 md:grid-cols-2 ${gridColsClass}`}
+      >
+        {showBranchFilter ? (
+          <div className="min-w-0">
+            <Select
+              label="Branch"
+              value={branchId}
+              options={branchOptions}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
+        ) : null}
 
-      {showBranchFilter ? (
-        <div className="min-w-[200px] flex-1">
+        {onSearchChange ? (
+          <div className="min-w-0">
+            <Input
+              clearable
+              data-primary-search="true"
+              onClear={() => onSearchChange('')}
+              label="Search orders"
+              placeholder="Search by order number..."
+              hint={searchHint}
+              leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+              value={searchTerm}
+              onChange={(event) => onSearchChange(event.target.value)}
+            />
+          </div>
+        ) : null}
+
+        <div className="min-w-0">
+          <Input type="date" label="From date (UTC)" {...dates.from} />
+        </div>
+
+        <div className="min-w-0">
+          <Input type="date" label="To date (UTC)" {...dates.to} />
+        </div>
+
+        <div className="min-w-0">
           <Select
-            label="Branch"
-            value={branchId}
-            options={branchOptions}
-            onChange={(event) => onBranchChange(event.target.value)}
+            label="Status"
+            value={status}
+            options={ORDER_STATUS_FILTER_OPTIONS}
+            onChange={(event) =>
+              onStatusChange(parseOrderStatusFilter(event.target.value))
+            }
           />
         </div>
-      ) : null}
-
-      <div className="w-44 shrink-0">
-        <Select
-          label="Status"
-          value={status}
-          options={ORDER_STATUS_FILTER_OPTIONS}
-          onChange={(event) =>
-            onStatusChange(parseOrderStatusFilter(event.target.value))
-          }
-        />
-      </div>
-
-      <div className="min-w-[155px]">
-        <Input type="date" label="From date (UTC)" {...dates.from} />
-      </div>
-
-      <div className="min-w-[155px]">
-        <Input type="date" label="To date (UTC)" {...dates.to} />
       </div>
 
       {hasActiveFilters ? (
-        <ClearFiltersButton onClick={onClearFilters} />
+        <div className="flex justify-end">
+          <ClearFiltersButton onClick={onClearFilters} />
+        </div>
       ) : null}
     </div>
   );

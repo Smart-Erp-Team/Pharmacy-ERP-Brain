@@ -55,6 +55,7 @@ export function CheckoutFormBody({
     name: ['paid_amount', 'note_choice', 'note'],
   });
   const grandTotal = order.estimated_grand_total;
+  const quickAmounts = quickCashAmounts(grandTotal, order.currency_code);
   const pendingPayload =
     pendingAttempt && parsePendingCheckoutSignature(pendingAttempt.signature);
   const currentNote = resolveCheckoutNote({
@@ -124,7 +125,7 @@ export function CheckoutFormBody({
             Exact Amount (
             {formatCurrencyAmount(grandTotal, order.currency_code)})
           </Button>
-          {quickCashAmounts(grandTotal, order.currency_code).map((amount) => (
+          {quickAmounts.map((amount) => (
             <Button
               key={amount}
               variant="secondary"

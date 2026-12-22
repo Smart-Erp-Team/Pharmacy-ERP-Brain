@@ -70,8 +70,8 @@ export function ProductBarcodeField({
         <div className="flex-1">
           <Input
             label="Barcode (optional)"
-            placeholder="6221048001234 or scan GS1 DataMatrix"
-            hint="Paste or scan a GS1 DataMatrix, GTIN-14, or EAN-13 to normalize it automatically."
+            placeholder="Scan or enter product barcode"
+            hint="Paste or scan a barcode to fill in product details automatically."
             maxLength={256}
             disabled={disabled}
             error={error}

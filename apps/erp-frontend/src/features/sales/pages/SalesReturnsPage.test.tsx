@@ -210,8 +210,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     ]);
     await screen.findByRole('heading', { name: /RET-MED-DT-/i });
     expect(
-      screen.getByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
-    ).toBeDefined();
+      screen.getAllByText('Branch ' + MOCK_BRANCH_IDS.DOWNTOWN.slice(0, 8))
+        .length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(MOCK_BRANCH_IDS.DOWNTOWN)).toBeNull();
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
@@ -271,8 +272,12 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getByText('PATIENT_PARTIAL')).toBeDefined();
-    expect(screen.getByText('14 base units')).toBeDefined();
+    expect(
+      screen.getAllByText('PATIENT_PARTIAL').length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('14 base units').length).toBeGreaterThanOrEqual(
+      1
+    );
     expect(screen.getByText('RESTOCK')).toBeDefined();
     expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
     expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
@@ -345,6 +350,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const print = vi.spyOn(window, 'print').mockImplementation(() => {});
     await user.click(screen.getByRole('button', { name: 'Print Return' }));
     expect(print).toHaveBeenCalledTimes(1);
+    const thermal = screen.getByTestId('thermal-receipt');
+    expect(within(thermal).getByText('SALES RETURN RECEIPT')).toBeTruthy();
+    expect(within(thermal).getByText('TOTAL REFUND')).toBeTruthy();
+    expect(within(thermal).getByText('Thank you for your visit')).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: 'Copy return number' })
     );
@@ -1076,9 +1085,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     renderSalesReturnsApp(['/sales-returns']);
     const filter = await screen.findByLabelText('Search returns');
     expect(
-      screen.getByPlaceholderText(
-        'Search return #, invoice #, or paste invoice UUID...'
-      )
+      screen.getByPlaceholderText('Search by return or invoice number...')
     ).toBeDefined();
     await waitFor(() => expect(seen.length).toBeGreaterThanOrEqual(1));
     expect(seen.at(-1)?.invoiceId).toBeNull();
@@ -1283,7 +1290,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     cleanup();
 
-    // 2. Cloud runtime disables Settle Cash Refund with tooltip on list row & detail page
+    // 2. Cloud runtime hides Settle Cash Refund completely on list row & detail page
     await signInMockUser(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesReturnsApp(['/sales-returns']);
 
@@ -1293,31 +1300,24 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     if (!cloudRow) {
       throw new Error('Expected row for deferred detail return on Cloud');
     }
-    const cloudBtn = within(cloudRow).getByRole('button', {
-      name: /Settle Cash Refund/i,
-    });
-    expect(cloudBtn.hasAttribute('disabled')).toBe(true);
     expect(
-      within(cloudRow).getByTitle('Switch to BranchLocal to settle cash refund')
-    ).toBeDefined();
+      within(cloudRow).queryByRole('button', {
+        name: /Settle Cash Refund/i,
+      })
+    ).toBeNull();
 
-    // Navigate to detail page on Cloud -> summary header shows single disabled button with tooltip
+    // Navigate to detail page on Cloud -> Settle Cash Refund is hidden
     await user.click(
       within(cloudRow).getByRole('link', { name: deferredForDetail.return_no })
     );
     expect(
       await screen.findByRole('heading', { name: deferredForDetail.return_no })
     ).toBeDefined();
-    const cloudDetailButtons = screen.getAllByRole('button', {
-      name: /Settle Cash Refund/i,
-    });
-    expect(cloudDetailButtons).toHaveLength(1);
-    for (const btn of cloudDetailButtons) {
-      expect(btn.hasAttribute('disabled')).toBe(true);
-    }
     expect(
-      screen.getAllByTitle('Switch to BranchLocal to settle cash refund')
-    ).toHaveLength(1);
+      screen.queryByRole('button', {
+        name: /Settle Cash Refund/i,
+      })
+    ).toBeNull();
 
     cleanup();
 
