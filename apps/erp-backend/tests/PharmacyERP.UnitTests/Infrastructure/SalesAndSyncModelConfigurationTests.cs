@@ -464,7 +464,7 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SalesReturnLine), 1)]
     [InlineData(typeof(SalesRefund), 1)]
     [InlineData(typeof(SyncOutbox), 0)]
-    [InlineData(typeof(SyncInbox), 0)]
+    [InlineData(typeof(SyncInbox), 1)]
     [InlineData(typeof(SyncBranchCursor), 0)]
     public void Entity_HasExactAlternateKeyCount(Type type, int expectedCount)
     {
@@ -714,7 +714,7 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SyncOutbox), "CK_SYNC_OUTBOX_operation_type", "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN', 'SETTLE_SALES_RETURN_REFUND')" },
         { typeof(SyncOutbox), "CK_SYNC_OUTBOX_sequence_and_retry", "branch_sequence > 0 AND payload_version > 0 AND retry_count >= 0" },
 
-        { typeof(SyncInbox), "CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED')" },
+        { typeof(SyncInbox), "CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')" },
         { typeof(SyncInbox), "CK_SYNC_INBOX_result_code", "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')" },
         { typeof(SyncInbox), "CK_SYNC_INBOX_sequence_and_version", "branch_sequence > 0 AND payload_version > 0" },
 

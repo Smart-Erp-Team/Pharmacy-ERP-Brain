@@ -187,6 +187,21 @@ public sealed class SyncPushService : ISyncPushService
                         ShouldHaltBatch: false);
                 }
 
+                if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.DISCARDED)
+                {
+                    return new OperationStepOutcome(
+                        currentAppliedSequence,
+                        new SyncOperationResultDto(
+                            operation.OperationId,
+                            operation.BranchSequence,
+                            SyncDeliveryOutcome.DISCARDED,
+                            null,
+                            null,
+                            "Operation was discarded by an operator and skipped.",
+                            Array.Empty<ApiErrorDetailDto>()),
+                        ShouldHaltBatch: false);
+                }
+
                 if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.CONFLICT)
                 {
                     return new OperationStepOutcome(
@@ -458,6 +473,21 @@ public sealed class SyncPushService : ISyncPushService
                             null,
                             null,
                             "Operation was already applied.",
+                            Array.Empty<ApiErrorDetailDto>()),
+                        ShouldHaltBatch: false);
+                }
+
+                if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.DISCARDED)
+                {
+                    return new OperationStepOutcome(
+                        currentAppliedSequence,
+                        new SyncOperationResultDto(
+                            operation.OperationId,
+                            operation.BranchSequence,
+                            SyncDeliveryOutcome.DISCARDED,
+                            null,
+                            null,
+                            "Operation was discarded by an operator and skipped.",
                             Array.Empty<ApiErrorDetailDto>()),
                         ShouldHaltBatch: false);
                 }

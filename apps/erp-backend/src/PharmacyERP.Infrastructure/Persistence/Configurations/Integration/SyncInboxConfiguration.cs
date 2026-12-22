@@ -11,7 +11,7 @@ public sealed class SyncInboxConfiguration : IEntityTypeConfiguration<SyncInbox>
         {
             table.HasCheckConstraint(
                 "CK_SYNC_INBOX_processing_status",
-                "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED')");
+                "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')");
             table.HasCheckConstraint(
                 "CK_SYNC_INBOX_result_code",
                 "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')");
@@ -21,6 +21,7 @@ public sealed class SyncInboxConfiguration : IEntityTypeConfiguration<SyncInbox>
         });
 
         builder.HasKey(inbox => inbox.OperationId);
+        builder.HasAlternateKey(inbox => new { inbox.OrganizationId, inbox.OperationId });
 
         builder.Property(inbox => inbox.OperationId).HasColumnName("operation_id").ValueGeneratedNever();
         builder.Property(inbox => inbox.OrganizationId).HasColumnName("organization_id").IsRequired();

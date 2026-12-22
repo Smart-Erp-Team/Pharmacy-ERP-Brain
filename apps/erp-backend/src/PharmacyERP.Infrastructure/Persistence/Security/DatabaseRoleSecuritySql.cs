@@ -132,6 +132,11 @@ BEGIN
             GRANT SELECT, INSERT, UPDATE ON integration.""SYNC_INBOX"" TO erp_app;
         END IF;
 
+        IF to_regclass('integration.""SYNC_CONFLICT_RECONCILIATION""') IS NOT NULL THEN
+            REVOKE ALL ON integration.""SYNC_CONFLICT_RECONCILIATION"" FROM erp_app;
+            GRANT SELECT, INSERT, UPDATE ON integration.""SYNC_CONFLICT_RECONCILIATION"" TO erp_app;
+        END IF;
+
         IF to_regclass('integration.""SYNC_BRANCH_CURSOR""') IS NOT NULL THEN
             GRANT SELECT, INSERT, UPDATE, DELETE ON integration.""SYNC_BRANCH_CURSOR"" TO erp_app;
         END IF;

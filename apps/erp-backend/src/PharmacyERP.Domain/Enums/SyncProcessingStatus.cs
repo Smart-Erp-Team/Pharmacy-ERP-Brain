@@ -9,5 +9,6 @@ public enum SyncProcessingStatus
     RECEIVED = 1,
     APPLIED = 2,
     CONFLICT = 3,
-    FAILED = 4
+    FAILED = 4,
+    DISCARDED = 5
 }

@@ -20,6 +20,7 @@ public static class SyncDependencyInjection
         services.AddScoped<ISyncOperationApplier, SyncOperationApplier>();
         services.AddScoped<ISyncPushService, SyncPushService>();
         services.AddScoped<ISyncRetryService, SyncRetryService>();
+        services.AddScoped<ISyncConflictAdminService, SyncConflictAdminService>();
         services.AddScoped<ISyncPullService, SyncPullService>();
 
         return services;

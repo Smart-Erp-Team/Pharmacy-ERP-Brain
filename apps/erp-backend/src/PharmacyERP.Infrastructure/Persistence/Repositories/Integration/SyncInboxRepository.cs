@@ -104,6 +104,71 @@ public sealed class SyncInboxRepository : ISyncInboxRepository
     }
 
     /// <inheritdoc />
+    public async Task<PagedResult<SyncInbox>> GetConflictsPagedAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid>? allowedBranchIds,
+        Guid? branchId,
+        SyncConflictStatusFilter statusFilter,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        var query = _dbContext.SyncInboxes
+            .AsNoTracking()
+            .Where(inbox => inbox.OrganizationId == organizationId);
+
+        if (allowedBranchIds is not null)
+        {
+            var scopedIds = allowedBranchIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+            if (scopedIds.Length == 0)
+            {
+                return new PagedResult<SyncInbox>(Array.Empty<SyncInbox>(), page, pageSize, 0);
+            }
+
+            query = query.Where(inbox => scopedIds.Contains(inbox.BranchId));
+        }
+
+        if (branchId.HasValue)
+        {
+            var targetBranchId = branchId.Value;
+            query = query.Where(inbox => inbox.BranchId == targetBranchId);
+        }
+
+        query = statusFilter switch
+        {
+            SyncConflictStatusFilter.CONFLICT => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT),
+            SyncConflictStatusFilter.DISCARDED => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.DISCARDED),
+            SyncConflictStatusFilter.FAILED => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.FAILED),
+            SyncConflictStatusFilter.ALL => query.Where(inbox =>
+                inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT
+                || inbox.ProcessingStatus == SyncProcessingStatus.DISCARDED
+                || inbox.ProcessingStatus == SyncProcessingStatus.FAILED),
+            _ => query.Where(inbox => inbox.ProcessingStatus == SyncProcessingStatus.CONFLICT)
+        };
+
+        var totalCount = await query.CountAsync(ct);
+        long offset = (long)(page - 1) * pageSize;
+        if (totalCount == 0 || offset >= totalCount)
+        {
+            return new PagedResult<SyncInbox>(Array.Empty<SyncInbox>(), page, pageSize, totalCount);
+        }
+
+        // Order oldest-sequence first per branch so head-of-line blockers surface immediately for operators.
+        var items = await query
+            .OrderBy(inbox => inbox.BranchId)
+            .ThenBy(inbox => inbox.BranchSequence)
+            .ThenBy(inbox => inbox.ReceivedAt)
+            .Skip((int)offset)
+            .Take(pageSize)
+            .ToListAsync(ct);
+
+        return new PagedResult<SyncInbox>(items, page, pageSize, totalCount);
+    }
+
+    /// <inheritdoc />
     public async Task AddAsync(SyncInbox inboxEntry, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(inboxEntry);

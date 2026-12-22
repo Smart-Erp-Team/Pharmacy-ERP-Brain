@@ -33,6 +33,21 @@ public interface ISyncInboxRepository
     Task<SyncInbox?> GetHeadConflictAsync(Guid organizationId, Guid branchId, long expectedSequence, CancellationToken ct = default);
 
     /// <summary>
+    /// Returns a paged, read-only list of sync inbox operations filtered by status
+    /// (<see cref="SyncConflictStatusFilter.ALL"/> includes CONFLICT, DISCARDED, and FAILED)
+    /// and branch scope for Cloud conflict administration.
+    /// </summary>
+    Task<PagedResult<SyncInbox>> GetConflictsPagedAsync(
+        Guid organizationId,
+        IReadOnlyCollection<Guid>? allowedBranchIds,
+        Guid? branchId,
+        SyncConflictStatusFilter statusFilter,
+        int page,
+        int pageSize,
+        CancellationToken ct = default)
+        => Task.FromResult(new PagedResult<SyncInbox>(Array.Empty<SyncInbox>(), page, pageSize, 0));
+
+    /// <summary>
     /// Stages a new <see cref="SyncInbox"/> entry for persistence when the caller commits its unit of work.
     /// </summary>
     Task AddAsync(SyncInbox inboxEntry, CancellationToken ct = default);

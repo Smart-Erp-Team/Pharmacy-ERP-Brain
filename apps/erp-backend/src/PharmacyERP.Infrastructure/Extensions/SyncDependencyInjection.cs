@@ -24,6 +24,7 @@ public static class SyncDependencyInjection
         services.AddScoped<ISyncBranchCursorRepository, SyncBranchCursorRepository>();
         services.AddScoped<ISyncOutboxRepository, SyncOutboxRepository>();
         services.AddScoped<ISyncInboxRepository, SyncInboxRepository>();
+        services.AddScoped<ISyncConflictReconciliationRepository, SyncConflictReconciliationRepository>();
         services.AddScoped<ISyncSnapshotRepository, SyncSnapshotRepository>();
         services.AddScoped<ISyncSalesFactRepository, SyncSalesFactRepository>();
 

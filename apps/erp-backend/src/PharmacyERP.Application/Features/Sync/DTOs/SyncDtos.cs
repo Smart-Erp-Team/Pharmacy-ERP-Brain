@@ -607,3 +607,87 @@ public sealed record SyncChangesResponse(
     string NextCursor,
     bool HasMore,
     IReadOnlyList<SyncChangeItemDto> Items);
+
+/// <summary>
+/// Safe human-readable summary extracted from a raw <c>SYNC_INBOX.payload</c> JSON document
+/// without throwing on corrupted or unrecognized payloads.
+/// </summary>
+public sealed record SyncDocumentSummaryDto(
+    string? DocumentNo,
+    int LineCount,
+    decimal? TotalAmount,
+    decimal? TotalQuantityBase,
+    bool IsPayloadCorrupt);
+
+/// <summary>
+/// Paged item representing a conflicting, failed, or discarded sync inbox operation
+/// (<c>GET /api/v1/sync/conflicts</c>).
+/// </summary>
+public sealed record SyncConflictItemDto(
+    Guid OperationId,
+    Guid BranchId,
+    string BranchCode,
+    string BranchName,
+    long BranchSequence,
+    SyncOperationType? OperationType,
+    SyncProcessingStatus ProcessingStatus,
+    SyncResultCode? ResultCode,
+    DateTimeOffset ReceivedAt,
+    bool IsHeadOfLine,
+    SyncDocumentSummaryDto DocumentSummary,
+    SyncOperationReconciliationState ReconciliationStatus,
+    string? LastErrorCode,
+    string? LastErrorMessage);
+
+/// <summary>
+/// Operator request to quarantine/discard a head-of-line <c>CONFLICT</c> sync operation
+/// (<c>POST /api/v1/sync/operations/{operationId}/discard</c>).
+/// </summary>
+public sealed record DiscardSyncOperationRequest(
+    string ReasonCode,
+    string Reason,
+    bool RequiresReconciliation = true);
+
+/// <summary>
+/// Result returned after quarantining a head-of-line conflict operation and advancing the branch cursor.
+/// </summary>
+public sealed record SyncDiscardOperationResponse(
+    Guid OperationId,
+    Guid BranchId,
+    long BranchSequence,
+    SyncProcessingStatus ProcessingStatus,
+    SyncResultCode? ResultCode,
+    long NewLastAppliedSequence,
+    Guid ReconciliationId,
+    SyncReconciliationStatus ReconciliationStatus);
+
+/// <summary>
+/// Reconciliation audit record created when a conflicting sync operation is discarded
+/// (<c>GET /api/v1/sync/reconciliations</c>).
+/// </summary>
+public sealed record SyncConflictReconciliationDto(
+    Guid ReconciliationId,
+    Guid OrganizationId,
+    Guid BranchId,
+    string BranchCode,
+    string BranchName,
+    Guid OperationId,
+    long BranchSequence,
+    string? OperationType,
+    Guid DiscardedByUserId,
+    DateTimeOffset DiscardedAt,
+    string DiscardReasonCode,
+    string DiscardReasonNote,
+    SyncReconciliationStatus ReconciliationStatus,
+    string? ResolutionNote,
+    Guid? ResolvedByUserId,
+    DateTimeOffset? ResolvedAt,
+    string ExtractedSummaryJson);
+
+/// <summary>
+/// Operator request to resolve a <c>PENDING_REVIEW</c> sync conflict reconciliation record
+/// (<c>POST /api/v1/sync/reconciliations/{reconciliationId}/resolve</c>).
+/// </summary>
+public sealed record ResolveSyncReconciliationRequest(
+    SyncReconciliationStatus Status,
+    string Note);

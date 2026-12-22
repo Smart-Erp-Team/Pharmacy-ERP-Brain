@@ -406,7 +406,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
                         break;
                     }
 
-                    if (operationOutcome.Status is SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED)
+                    if (operationOutcome.Status is SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED or SyncDeliveryOutcome.DISCARDED)
                     {
                         entry.MarkSynced(now);
                         modifiedEntries.Add(entry);
@@ -881,7 +881,7 @@ public sealed class BranchSyncBackgroundWorker : BackgroundService
             .FirstOrDefault(r => r.OperationId == haltedOperationId);
 
         if (probeOutcome is null
-            || probeOutcome.Status is not (SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED))
+            || probeOutcome.Status is not (SyncDeliveryOutcome.APPLIED or SyncDeliveryOutcome.ALREADY_APPLIED or SyncDeliveryOutcome.DISCARDED))
         {
             return false;
         }

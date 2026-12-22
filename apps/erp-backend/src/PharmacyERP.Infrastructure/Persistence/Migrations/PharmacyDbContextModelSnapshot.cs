@@ -1133,6 +1133,100 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.SyncConflictReconciliation", b =>
+                {
+                    b.Property<Guid>("ReconciliationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reconciliation_id");
+
+                    b.Property<Guid>("BranchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("branch_id");
+
+                    b.Property<long>("BranchSequence")
+                        .HasColumnType("bigint")
+                        .HasColumnName("branch_sequence");
+
+                    b.Property<string>("DiscardReasonCode")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("discard_reason_code");
+
+                    b.Property<string>("DiscardReasonNote")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("discard_reason_note");
+
+                    b.Property<DateTimeOffset>("DiscardedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("discarded_at");
+
+                    b.Property<Guid>("DiscardedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("discarded_by_user_id");
+
+                    b.Property<string>("ExtractedSummaryJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("extracted_summary_json");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_id");
+
+                    b.Property<string>("OperationType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("operation_type");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("ReconciliationStatus")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("reconciliation_status");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamptz")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resolved_by_user_id");
+
+                    b.HasKey("ReconciliationId");
+
+                    b.HasIndex("OrganizationId", "DiscardedByUserId");
+
+                    b.HasIndex("OrganizationId", "OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("OrganizationId", "ResolvedByUserId");
+
+                    b.HasIndex("OrganizationId", "BranchId", "ReconciliationStatus");
+
+                    b.HasIndex("OrganizationId", "ReconciliationStatus", "DiscardedAt");
+
+                    b.ToTable("SYNC_CONFLICT_RECONCILIATION", "integration", t =>
+                        {
+                            t.HasCheckConstraint("CK_SYNC_CONFLICT_RECONCILIATION_branch_sequence", "branch_sequence > 0");
+
+                            t.HasCheckConstraint("CK_SYNC_CONFLICT_RECONCILIATION_resolution_consistency", "(reconciliation_status = 'PENDING_REVIEW' AND resolved_at IS NULL AND resolved_by_user_id IS NULL) OR (reconciliation_status IN ('RESOLVED_ADJUSTED', 'RESOLVED_NO_ACTION') AND resolved_at IS NOT NULL AND resolved_by_user_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_SYNC_CONFLICT_RECONCILIATION_status", "reconciliation_status IN ('PENDING_REVIEW', 'RESOLVED_ADJUSTED', 'RESOLVED_NO_ACTION')");
+                        });
+                });
+
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.SyncInbox", b =>
                 {
                     b.Property<Guid>("OperationId")
@@ -1189,7 +1283,7 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
 
                     b.ToTable("SYNC_INBOX", "integration", t =>
                         {
-                            t.HasCheckConstraint("CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED')");
+                            t.HasCheckConstraint("CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')");
 
                             t.HasCheckConstraint("CK_SYNC_INBOX_result_code", "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')");
 
@@ -3225,6 +3319,36 @@ namespace PharmacyERP.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("PharmacyERP.Domain.Entities.Identity.Branch", "OrganizationId", "BranchId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.SyncConflictReconciliation", b =>
+                {
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.Branch", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "BranchId")
+                        .HasPrincipalKey("OrganizationId", "BranchId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "DiscardedByUserId")
+                        .HasPrincipalKey("OrganizationId", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Integration.SyncInbox", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "OperationId")
+                        .HasPrincipalKey("OrganizationId", "OperationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("PharmacyERP.Domain.Entities.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId", "ResolvedByUserId")
+                        .HasPrincipalKey("OrganizationId", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("PharmacyERP.Domain.Entities.Integration.SyncInbox", b =>

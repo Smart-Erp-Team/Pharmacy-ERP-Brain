@@ -3084,7 +3084,7 @@ public sealed class SyncOperationApplier : ISyncOperationApplier
             or SyncOperationType.CANCEL_REMAINING_PURCHASE_ORDER
             or SyncOperationType.POST_VENDOR_RETURN;
 
-    private static SyncOperationType? TryInferOperationType(JsonElement root)
+    public static SyncOperationType? TryInferOperationType(JsonElement root)
     {
         var hasInventoryTxn = root.TryGetProperty("inventory_txn", out _);
         var hasSalesOrder = root.TryGetProperty("sales_order", out _);

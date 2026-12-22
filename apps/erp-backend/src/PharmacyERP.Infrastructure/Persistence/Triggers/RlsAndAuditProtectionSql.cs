@@ -54,10 +54,16 @@ public static class RlsAndAuditProtectionSql
         ("purchasing", "VENDOR_RETURN_LINE")
     };
 
+    public static readonly IReadOnlyList<(string Schema, string Table)> SyncAdminTenantBoundTables = new List<(string, string)>
+    {
+        ("integration", "SYNC_CONFLICT_RECONCILIATION")
+    };
+
     public static readonly IReadOnlyList<(string Schema, string Table)> TenantBoundTables =
         Stage1TenantBoundTables
             .Concat(Stage2TenantBoundTables)
             .Concat(Stage3TenantBoundTables)
+            .Concat(SyncAdminTenantBoundTables)
             .ToArray();
 
     public static IReadOnlyList<(string Schema, string Table)> GetTenantBoundTablesFromModel(IModel model)
@@ -146,6 +152,13 @@ BEGIN
 END
 $$;"
                     : GenerateEnableRlsSql(t.Schema, t.Table)));
+
+    /// <summary>
+    /// Generates <c>ENABLE</c> + <c>FORCE ROW LEVEL SECURITY</c> and <c>tenant_isolation_policy</c>
+    /// SQL for the tenant-bound tables introduced by the Sync Conflict Admin &amp; Reconciliation module.
+    /// </summary>
+    public static string GenerateSyncAdminRlsSql()
+        => string.Join(Environment.NewLine, SyncAdminTenantBoundTables.Select(t => GenerateEnableRlsSql(t.Schema, t.Table)));
 
     public static string GenerateCompleteStage1SecuritySql(IModel model)
         => GenerateCompleteStage1SecuritySql(GetTenantBoundTablesFromModel(model));

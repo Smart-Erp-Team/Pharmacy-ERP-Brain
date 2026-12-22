@@ -327,7 +327,7 @@ public sealed class SyncAndLocalNodeProductionDecommissionTests
             Assert.Equal("P0001", guard2Ex.SqlState);
             Assert.Contains("SYNC_INBOX", guard2Ex.MessageText, StringComparison.OrdinalIgnoreCase);
 
-            await ExecuteAdminSqlAsync(prov.AdminConnectionString, @"TRUNCATE TABLE integration.""SYNC_INBOX"";");
+            await ExecuteAdminSqlAsync(prov.AdminConnectionString, @"TRUNCATE TABLE integration.""SYNC_CONFLICT_RECONCILIATION"", integration.""SYNC_INBOX"";");
 
             // Guard 3: non-empty BRANCH_ENROLLMENT (Cloud hub detection) -> raises P0001.
             await ExecuteAdminSqlAsync(

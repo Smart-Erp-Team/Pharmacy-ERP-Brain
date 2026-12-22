@@ -8,6 +8,7 @@
         public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
         public DbSet<SyncOutbox> SyncOutboxes => Set<SyncOutbox>();
         public DbSet<SyncInbox> SyncInboxes => Set<SyncInbox>();
+        public DbSet<SyncConflictReconciliation> SyncConflictReconciliations => Set<SyncConflictReconciliation>();
         public DbSet<SyncBranchCursor> SyncBranchCursors => Set<SyncBranchCursor>();
     }
 }
