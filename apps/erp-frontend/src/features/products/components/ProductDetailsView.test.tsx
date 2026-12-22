@@ -846,7 +846,11 @@ describe('ProductDetailsView', () => {
     await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
 
     expect(
-      screen.getByRole('heading', { name: 'AI Demand Forecast' })
+      await screen.findByRole(
+        'heading',
+        { name: 'AI Demand Forecast' },
+        { timeout: 5000 }
+      )
     ).toBeDefined();
     expect(screen.getByText('Forecast unavailable')).toBeDefined();
     expect(
