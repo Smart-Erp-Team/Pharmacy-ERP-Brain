@@ -15,6 +15,10 @@ import {
   EDIT_PRODUCT_TEXT_FIELDS,
 } from '../hooks/useProductsPageState';
 import type { CreateProductFormValues } from '../schemas/productSchema';
+import {
+  ProductBarcodeField,
+  type ProductBarcodeControllerState,
+} from './ProductBarcodeField';
 import { ProductBaseUomFields } from './ProductBaseUomFields';
 import { ProductSubUnitsFields } from './ProductSubUnitsFields';
 
@@ -24,6 +28,7 @@ export interface CreateProductFormFieldsProps {
   register: UseFormRegister<CreateProductFormValues>;
   control: Control<CreateProductFormValues>;
   errors: FieldErrors<CreateProductFormValues>;
+  barcodeField: ProductBarcodeControllerState;
   onSellableChange: (nextSellable: boolean) => void;
   onSubUnitsToggle: (nextSoldInSubUnits: boolean) => void;
   onIncludeStripToggle: (nextIncludeStrip: boolean) => void;
@@ -33,18 +38,18 @@ export interface CreateProductFormFieldsProps {
   ) => void;
 }
 
-export function CreateProductFormFields(props: CreateProductFormFieldsProps) {
-  const {
-    categories,
-    disabled,
-    register,
-    control,
-    errors,
-    onSellableChange,
-    onSubUnitsToggle,
-    onIncludeStripToggle,
-    onSubUnitSellableChange,
-  } = props;
+export function CreateProductFormFields({
+  categories,
+  disabled,
+  register,
+  control,
+  errors,
+  barcodeField,
+  onSellableChange,
+  onSubUnitsToggle,
+  onIncludeStripToggle,
+  onSubUnitSellableChange,
+}: CreateProductFormFieldsProps) {
   const soldInSubUnits = useWatch({ control, name: 'sold_in_sub_units' });
   const categoryOptions = useMemo(
     () =>
@@ -71,6 +76,21 @@ export function CreateProductFormFields(props: CreateProductFormFieldsProps) {
           disabled={disabled}
           error={errors.sku?.message}
           {...register('sku')}
+        />
+        <Controller
+          name="barcode"
+          control={control}
+          render={({ field }) => (
+            <ProductBarcodeField
+              name={field.name}
+              value={field.value}
+              disabled={disabled}
+              error={errors.barcode?.message}
+              barcodeField={barcodeField}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+            />
+          )}
         />
         {EDIT_PRODUCT_TEXT_FIELDS.map((field) => (
           <Input

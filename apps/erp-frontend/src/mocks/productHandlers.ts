@@ -134,7 +134,6 @@ export const INITIAL_PRODUCTS: readonly Product[] = [
     brand_name: 'Haleon',
     base_uom_code: 'TAB',
     tax_rate: 0.05,
-    image_url: null,
     lot_tracking_required: true,
     expiry_alert_days: 60,
     is_active: true,
@@ -180,7 +179,6 @@ export const INITIAL_PRODUCTS: readonly Product[] = [
     brand_name: 'Now Foods',
     base_uom_code: 'BOTTLE',
     tax_rate: 0.14,
-    image_url: null,
     lot_tracking_required: false,
     expiry_alert_days: 30,
     is_active: true,
@@ -213,7 +211,6 @@ export const INITIAL_PRODUCTS: readonly Product[] = [
     brand_name: 'MedCare Legacy',
     base_uom_code: 'BOTTLE',
     tax_rate: 0.0,
-    image_url: null,
     lot_tracking_required: false,
     expiry_alert_days: 0,
     is_active: false,
@@ -285,6 +282,7 @@ function createInitialReorderMap(): Map<string, ReorderRule> {
 
 let mockCategories: ProductCategory[] = INITIAL_CATEGORIES.map(cloneCategory);
 let mockProducts: Product[] = INITIAL_PRODUCTS.map(cloneProduct);
+const mockProductImageUrls = new Map<string, string | null>();
 let mockReorderRules = createInitialReorderMap();
 let idCounter = 100;
 
@@ -689,6 +687,7 @@ export function resetMockCatalog(): void {
   references = [];
   mockCategories = INITIAL_CATEGORIES.map(cloneCategory);
   mockProducts = INITIAL_PRODUCTS.map(cloneProduct);
+  mockProductImageUrls.clear();
   mockReorderRules = createInitialReorderMap();
   idCounter = 100;
 }
@@ -1735,7 +1734,6 @@ export const productHandlers = [
       brand_name: brandName,
       base_uom_code: baseUomCode,
       tax_rate: taxRate,
-      image_url: imageUrl,
       lot_tracking_required: lotTrackingRequired,
       expiry_alert_days: expiryAlertDays,
       is_active: true,
@@ -1744,8 +1742,12 @@ export const productHandlers = [
       updated_at: now,
     };
 
+    mockProductImageUrls.set(newProductId, imageUrl);
     mockProducts = [created, ...mockProducts];
-    return HttpResponse.json(cloneProduct(created), { status: 201 });
+    return HttpResponse.json(
+      { ...cloneProduct(created), image_url: imageUrl },
+      { status: 201 }
+    );
   }),
 
   writes.patch('*/api/v1/products/:productId', async ({ params, request }) => {
@@ -1857,6 +1859,8 @@ export const productHandlers = [
             details
           )
         : current.brand_name;
+    const currentImageUrl =
+      mockProductImageUrls.get(current.product_id) ?? null;
     const nextImageUrl =
       'image_url' in body
         ? validateNullableOptionalString(
@@ -1866,7 +1870,7 @@ export const productHandlers = [
             'Image URL',
             details
           )
-        : current.image_url;
+        : currentImageUrl;
 
     if ('image_url' in body && nextImageUrl && !isValidHttpUrl(nextImageUrl)) {
       details.push({
@@ -2062,7 +2066,6 @@ export const productHandlers = [
       brand_name: nextBrandName,
       base_uom_code: nextBaseUomCode,
       tax_rate: nextTaxRate,
-      image_url: nextImageUrl,
       lot_tracking_required: nextLotTracking,
       expiry_alert_days: nextExpiryAlertDays,
       is_active: nextIsActive,
@@ -2070,10 +2073,14 @@ export const productHandlers = [
       updated_at: now,
     };
 
+    mockProductImageUrls.set(current.product_id, nextImageUrl);
     mockProducts = mockProducts.map((item, idx) =>
       idx === index ? updated : item
     );
-    return HttpResponse.json(cloneProduct(updated), { status: 200 });
+    return HttpResponse.json(
+      { ...cloneProduct(updated), image_url: nextImageUrl },
+      { status: 200 }
+    );
   }),
 
   // =========================================================================

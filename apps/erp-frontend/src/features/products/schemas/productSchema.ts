@@ -1,4 +1,5 @@
 import { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
+import { normalizeCatalogBarcodeInput } from '../../../lib/barcode/gs1Parser';
 import { z } from 'zod';
 import type {
   CreateProductRequest,
@@ -17,15 +18,6 @@ import {
   parseSignedDecimal,
   TAX_PERCENT_MAX_DECIMALS,
 } from './catalogDecimalUtils';
-
-function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
 
 function normalizeOptionalString(value: string): string | null {
   const trimmed = value.trim();
@@ -112,15 +104,6 @@ export function percentToTaxRateDto(percent: string): number {
   }
   return Number((parsed / 100).toPrecision(12));
 }
-
-const optionalImageUrlSchema = z
-  .string()
-  .trim()
-  .max(300, 'Image URL must be at most 300 characters')
-  .refine(
-    (value) => value === '' || isValidHttpUrl(value),
-    'Image URL must be a valid http or https URL'
-  );
 
 const taxPercentSchema = z
   .string()
@@ -293,7 +276,6 @@ const productCoreFields = {
     .string()
     .trim()
     .max(180, 'Brand name must be at most 180 characters'),
-  image_url: optionalImageUrlSchema,
   tax_percent: taxPercentSchema,
   lot_tracking_required: z.boolean(),
   expiry_alert_days: expiryAlertDaysSchema,
@@ -384,7 +366,6 @@ export const DEFAULT_CREATE_PRODUCT_FORM_VALUES: CreateProductFormValues = {
   barcode: '',
   generic_name: '',
   brand_name: '',
-  image_url: '',
   tax_percent: '0',
   lot_tracking_required: false,
   expiry_alert_days: '0',
@@ -462,13 +443,14 @@ export function toCreateProductPayload(
   return {
     category_id: values.category_id.trim(),
     sku: values.sku.trim(),
-    barcode: normalizeOptionalString(values.barcode),
+    barcode: normalizeOptionalString(
+      normalizeCatalogBarcodeInput(values.barcode)
+    ),
     name: values.name.trim(),
     generic_name: normalizeOptionalString(values.generic_name),
     brand_name: normalizeOptionalString(values.brand_name),
     base_uom_code: baseUomCode,
     tax_rate: percentToTaxRateDto(values.tax_percent),
-    image_url: normalizeOptionalString(values.image_url),
     lot_tracking_required: values.lot_tracking_required,
     expiry_alert_days: Number(values.expiry_alert_days.trim()),
     uoms,
@@ -498,7 +480,6 @@ export function productDtoToEditFormValues(
     barcode: product.barcode ?? '',
     generic_name: product.generic_name ?? '',
     brand_name: product.brand_name ?? '',
-    image_url: product.image_url ?? '',
     tax_percent: taxRateDtoToPercentString(product.tax_rate),
     lot_tracking_required: product.lot_tracking_required,
     expiry_alert_days: String(product.expiry_alert_days),
@@ -514,12 +495,13 @@ export function toPatchProductPayload(
     category_id: values.category_id.trim(),
     sku: values.sku.trim(),
     base_uom_code: values.base_uom_code.trim(),
-    barcode: normalizeOptionalString(values.barcode),
+    barcode: normalizeOptionalString(
+      normalizeCatalogBarcodeInput(values.barcode)
+    ),
     name: values.name.trim(),
     generic_name: normalizeOptionalString(values.generic_name),
     brand_name: normalizeOptionalString(values.brand_name),
     tax_rate: percentToTaxRateDto(values.tax_percent),
-    image_url: normalizeOptionalString(values.image_url),
     lot_tracking_required: values.lot_tracking_required,
     expiry_alert_days: Number(values.expiry_alert_days.trim()),
     is_active: values.is_active,
@@ -553,9 +535,6 @@ export function toPatchProductPayload(
   }
   if (full.tax_rate !== existingProduct.tax_rate) {
     diff.tax_rate = full.tax_rate;
-  }
-  if (full.image_url !== (existingProduct.image_url ?? null)) {
-    diff.image_url = full.image_url;
   }
   if (full.lot_tracking_required !== existingProduct.lot_tracking_required) {
     diff.lot_tracking_required = full.lot_tracking_required;

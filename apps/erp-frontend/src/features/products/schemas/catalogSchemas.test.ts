@@ -496,7 +496,6 @@ describe('productSchema and tax conversion helpers', () => {
       barcode: '   ',
       generic_name: ' Paracetamol ',
       brand_name: '',
-      image_url: ' https://cdn.medcare.eg/p1.png ',
       tax_percent: '14.5',
       lot_tracking_required: true,
       expiry_alert_days: '60',
@@ -519,7 +518,6 @@ describe('productSchema and tax conversion helpers', () => {
       brand_name: null,
       base_uom_code: 'TAB',
       tax_rate: 0.145,
-      image_url: 'https://cdn.medcare.eg/p1.png',
       lot_tracking_required: true,
       expiry_alert_days: 60,
       uoms: [
@@ -537,6 +535,13 @@ describe('productSchema and tax conversion helpers', () => {
     expect(typeof payload.tax_rate).toBe('number');
     expect(typeof payload.uoms?.[0]?.conversion_to_base).toBe('number');
     expect(typeof payload.uoms?.[0]?.sale_unit_price).toBe('number');
+
+    const gs1Payload = toCreateProductPayload({
+      ...parsed,
+      barcode: '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001',
+    });
+    expect(gs1Payload.barcode).toBe('6221001000019');
+    expect('image_url' in gs1Payload).toBe(false);
   });
 
   it('validates multi-unit sub-unit hierarchy (2-UOM & 3-UOM), unique UOM codes, integer conversions, and box > strip > 1', () => {
@@ -787,7 +792,6 @@ describe('productSchema and tax conversion helpers', () => {
       category_id: 'cat-1',
       sku: 'S'.repeat(41),
       name: 'N'.repeat(181),
-      image_url: 'ftp://example.com/img.png',
       tax_percent: '101',
       expiry_alert_days: '12.5',
       base_uom: {
@@ -805,7 +809,6 @@ describe('productSchema and tax conversion helpers', () => {
       );
       expect(paths).toContain('sku');
       expect(paths).toContain('name');
-      expect(paths).toContain('image_url');
       expect(paths).toContain('tax_percent');
       expect(paths).toContain('expiry_alert_days');
       expect(paths).toContain('base_uom.uom_code');
@@ -879,7 +882,6 @@ describe('productSchema and tax conversion helpers', () => {
       barcode: '6221001000019',
       generic_name: 'Amoxicillin 875mg + Clavulanic Acid 125mg',
       brand_name: 'GSK',
-      image_url: '',
       tax_percent: '0',
       lot_tracking_required: true,
       expiry_alert_days: '90',
@@ -905,7 +907,6 @@ describe('productSchema and tax conversion helpers', () => {
       generic_name: 'Amoxicillin 875mg + Clavulanic Acid 125mg',
       brand_name: 'GSK',
       tax_rate: 0.14,
-      image_url: null,
       lot_tracking_required: true,
       expiry_alert_days: 90,
       is_active: false,

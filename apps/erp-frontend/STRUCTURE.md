@@ -99,9 +99,9 @@ src/
 │   ├── products/                  Stage 1 + Phase 6: catalog, categories, pricing, GS1 barcode resolution, UOMs, reorder rules
 │   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`, `useReorderRuleQuery`, `useResolveBarcodeQuery`, `useResolveBarcodeLookup`)
 │   │   ├── api/catalogApi.ts
-│   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useCategoryForm.ts`, `useProductForms.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
+│   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useCategoryForm.ts`, `useProductForms.ts`, `useProductBarcodeField.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
 │   │   ├── schemas/               `catalogDecimalUtils.ts`, `categorySchema.ts`, `productSchema.ts`, `uomReorderSchema.ts`, `catalogErrorMapper.ts`
-│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `ReorderRuleForm`, `ProductForecastTab`
+│   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBarcodeField`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `ReorderRuleForm`, `ProductForecastTab`
 │   │   └── pages/ProductsPage.tsx
 │   ├── inventory/                 Stage 1 + Phase 6: inventory ledger, batch tracking (FEFO), balances, locations, GS1 barcode adjustments
 │   │   ├── api/inventoryApi.ts
@@ -124,6 +124,8 @@ src/
 │   └── ai/                        live: `InsightCard.tsx`, `ForecastChart.tsx`, `ForecastChartCanvas.tsx`, `ForecastChartHeader.tsx`, `ForecastChartLegend.tsx`, `ForecastChartTooltip.tsx`, `forecastChartUtils.ts` (planned: AssistantChatPanel, ApprovalModal)
 │
 ├── lib/
+│   ├── barcode/
+│   │   └── gs1Parser.ts                    client-side GS1 DataMatrix / GTIN-14 / EAN-13 parser & search/catalog normalizers (+ `gs1Parser.test.ts`)
 │   ├── toast.ts                            shared notifications, stable IDs and support reference copy action
 │   ├── dateUtils.ts                        local/UTC calendar date helpers & cached `formatUtcTimestamp`
 │   ├── formatCurrencyAmount.ts             cached currency, numeric, quantity & `formatBranchLabel` formatters

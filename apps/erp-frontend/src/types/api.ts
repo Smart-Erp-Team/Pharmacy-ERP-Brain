@@ -353,7 +353,9 @@ export type NormalizedProductCategory = Required<ProductCategoryDto>;
 
 export type NormalizedProductUom = Required<ProductUomDto>;
 
-export type NormalizedProduct = Required<Omit<ProductDto, 'uoms'>> & {
+export type NormalizedProduct = Required<
+  Omit<ProductDto, 'uoms' | 'image_url'>
+> & {
   uoms: NormalizedProductUom[];
 };
 

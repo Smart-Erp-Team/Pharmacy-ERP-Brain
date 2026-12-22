@@ -35,6 +35,7 @@ function CreateProductModalContent({
     handleSubUnitsToggle,
     handleIncludeStripToggle,
     handleFormSubmit,
+    barcodeField,
   } = useCreateProductForm({ onClose });
 
   return (
@@ -96,6 +97,7 @@ function CreateProductModalContent({
           register={register}
           control={control}
           errors={errors}
+          barcodeField={barcodeField}
           onSellableChange={handleSellableChange}
           onSubUnitsToggle={handleSubUnitsToggle}
           onIncludeStripToggle={handleIncludeStripToggle}

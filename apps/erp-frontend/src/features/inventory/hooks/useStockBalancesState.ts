@@ -15,6 +15,7 @@ import {
   hasNextNumberedPage,
   MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
+import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
 import type {
   InventoryBatch,
@@ -256,8 +257,8 @@ export function useStockBalancesState(branchId: string) {
   const stockStatus: InventoryStockStatusFilter | '' =
     isInventoryStockStatusFilter(rawStockStatus) ? rawStockStatus : '';
 
-  const trimmedSearch = debouncedSearch.trim();
-  const scopeKey = `${branchId}|${locationId}|${stockStatus}|${trimmedSearch}`;
+  const effectiveSearch = extractBarcodeSearchTerm(debouncedSearch);
+  const scopeKey = `${branchId}|${locationId}|${stockStatus}|${effectiveSearch}`;
   const page = paging.scope === scopeKey ? paging.page : 1;
   const expandScope = `${scopeKey}|${page}`;
   const expandedIds = expansion.scope === expandScope ? expansion.ids : [];
@@ -266,7 +267,7 @@ export function useStockBalancesState(branchId: string) {
     {
       branch_id: branchId,
       location_id: locationId || undefined,
-      search: trimmedSearch || undefined,
+      search: effectiveSearch || undefined,
       stock_status: stockStatus || undefined,
       page,
       page_size: STOCK_BALANCES_PAGE_SIZE,

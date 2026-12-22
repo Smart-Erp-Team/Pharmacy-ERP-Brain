@@ -264,7 +264,6 @@ function makeStockRows(count: number) {
       brand_name: isTarget ? 'TargetBrand' : 'OtherBrand',
       base_uom_code: 'TAB',
       tax_rate: 0,
-      image_url: null,
       lot_tracking_required: true,
       expiry_alert_days: 30,
       is_active: true,
@@ -2148,4 +2147,41 @@ it('displays cost at 2–4 decimals without treating missing values as zero', ()
   expect(formatUnitCost(1.2575)).toBe('1.2575');
   expect(formatUnitCost(0)).toBe('0.00');
   expect(formatUnitCost(null)).toBe('Unavailable');
+});
+
+describe('StockBalancesTab GS1 DataMatrix search', () => {
+  it('extracts EAN-13 from pasted GS1 DataMatrix payload before querying balances', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'Cloud',
+    });
+    const capturedSearches: Array<string | null> = [];
+    server.use(
+      http.get('*/api/v1/inventory/balances', ({ request }) => {
+        const url = new URL(request.url);
+        capturedSearches.push(url.searchParams.get('search'));
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 25,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const searchInput = await screen.findByLabelText('Search products');
+    await user.click(searchInput);
+    await user.paste(
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+
+    await waitFor(() => {
+      expect(capturedSearches).toContain('6221001000019');
+    });
+    expect(searchInput).toHaveProperty('value', '6221001000019');
+  });
 });

@@ -314,7 +314,6 @@ export function normalizeProduct(
     brand_name: requireNullableString(raw, 'brand_name', endpoint),
     base_uom_code: requireString(raw, 'base_uom_code', endpoint),
     tax_rate: requireNumber(raw, 'tax_rate', endpoint),
-    image_url: requireNullableString(raw, 'image_url', endpoint),
     lot_tracking_required: requireBoolean(
       raw,
       'lot_tracking_required',

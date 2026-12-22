@@ -1910,4 +1910,92 @@ describe('Catalog edge cases and error boundaries', () => {
       expect(await screen.findByText('Cataflam 50mg')).toBeDefined();
     }
   );
+
+  it('normalizes GS1 DataMatrix in Add Product, auto-enables lot tracking, warns on existing match without toast, falls back offline, and parses GS1 search', async () => {
+    const user = userEvent.setup();
+    const toastWarningSpy = vi.spyOn(toast, 'warning');
+    const toastErrorSpy = vi.spyOn(toast, 'error');
+    const capturedSearchParams: Array<string | null> = [];
+
+    server.use(
+      http.get('*/api/v1/products', ({ request }) => {
+        const url = new URL(request.url);
+        capturedSearchParams.push(url.searchParams.get('search'));
+        return HttpResponse.json(makePagedResponse([]));
+      }),
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          raw_code: url.searchParams.get('code') ?? '',
+          format: 'GS1_DATAMATRIX',
+          gtin14: '06221001000019',
+          ean13: '6221001000019',
+          batch_number: 'MEDCARE-LOT-2601',
+          expires_on: '2027-12-31',
+          serial_number: 'SER1001',
+          product: INITIAL_PRODUCTS[0],
+          matched_batch: null,
+        });
+      })
+    );
+
+    function Harness() {
+      const state = useProductsPageState();
+      return (
+        <>
+          <ProductsCatalogView state={state} />
+          <CreateProductModal
+            open={state.productModalState.mode === 'create'}
+            categories={state.categories}
+            onClose={state.closeProductModal}
+          />
+        </>
+      );
+    }
+
+    renderWithProviders(<Harness />);
+
+    const catalogSearch = await screen.findByLabelText('Search products');
+    await user.click(catalogSearch);
+    await user.paste('(01)06221001000019(17)271231(10)MEDCARE-LOT-2601');
+    await waitFor(() => {
+      expect(capturedSearchParams).toContain('6221001000019');
+    });
+
+    await user.click(screen.getByRole('button', { name: 'Add product' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText(/image url/i)).toBeNull();
+
+    const barcodeInput = dialog.getByLabelText('Barcode (optional)');
+    await user.click(barcodeInput);
+    await user.paste(
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+
+    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6221001000019');
+    expect(
+      dialog
+        .getByRole('switch', { name: /lot tracking required/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    expect(toastWarningSpy).not.toHaveBeenCalled();
+    expect(toastErrorSpy).not.toHaveBeenCalled();
+
+    // Offline fallback parses locally with gs1Parser without throwing or toasting
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', () => HttpResponse.error())
+    );
+    await user.clear(barcodeInput);
+    await user.type(
+      barcodeInput,
+      '(01)06229998887776(17)280630(10)OFFLINE-LOT-1'
+    );
+    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+
+    expect(await dialog.findByText('Parsed offline')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6229998887776');
+    expect(toastWarningSpy).not.toHaveBeenCalled();
+    expect(toastErrorSpy).not.toHaveBeenCalled();
+  });
 });

@@ -126,8 +126,6 @@ function mapCreateProductField(
       return 'generic_name';
     case 'brand_name':
       return 'brand_name';
-    case 'image_url':
-      return 'image_url';
     case 'lot_tracking_required':
       return 'lot_tracking_required';
     case 'expiry_alert_days':
@@ -160,8 +158,6 @@ function mapEditProductField(
       return 'generic_name';
     case 'brand_name':
       return 'brand_name';
-    case 'image_url':
-      return 'image_url';
     case 'lot_tracking_required':
       return 'lot_tracking_required';
     case 'expiry_alert_days':

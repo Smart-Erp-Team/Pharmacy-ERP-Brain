@@ -1,7 +1,12 @@
+import type { ClipboardEvent } from 'react';
 import { Search } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../components/ui/Select';
+import {
+  extractBarcodeSearchTerm,
+  parseGs1Barcode,
+} from '../../../lib/barcode/gs1Parser';
 import type { InventoryStockStatusFilter } from '../../../types/api';
 import { BALANCE_STOCK_STATUS_OPTIONS } from '../hooks/useInventoryBranchState';
 
@@ -28,6 +33,19 @@ export function StockBalancesFilterBar({
   hasFilters,
   onClearFilters,
 }: StockBalancesFilterBarProps) {
+  const handleSearchPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text');
+    const parsed = parseGs1Barcode(pasted);
+    if (!parsed.isGs1 && parsed.gtin14 === null) {
+      return;
+    }
+    const extracted = extractBarcodeSearchTerm(pasted);
+    if (extracted && extracted !== pasted.trim()) {
+      event.preventDefault();
+      onSearchChange(extracted);
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:items-end">
       <Input
@@ -35,10 +53,11 @@ export function StockBalancesFilterBar({
         data-primary-search="true"
         onClear={() => onSearchChange('')}
         label="Search products"
-        placeholder="Name, SKU, generic, brand, barcode, or batch"
+        placeholder="Name, SKU, generic, brand, barcode, GS1, or batch"
         leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
         value={search}
         onChange={(e) => onSearchChange(e.target.value)}
+        onPaste={handleSearchPaste}
       />
       <Select
         label="Stock Status"

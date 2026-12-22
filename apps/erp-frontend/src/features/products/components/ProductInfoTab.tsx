@@ -100,7 +100,6 @@ export function ProductInfoTab({
     { label: 'Barcode', value: renderOptionalText(product.barcode, true) },
     { label: 'Generic name', value: renderOptionalText(product.generic_name) },
     { label: 'Brand name', value: renderOptionalText(product.brand_name) },
-    { label: 'Image URL', value: renderOptionalText(product.image_url, true) },
     { label: 'Created at', value: renderOptionalText(createdAt) },
     { label: 'Updated at', value: renderOptionalText(updatedAt) },
   ];

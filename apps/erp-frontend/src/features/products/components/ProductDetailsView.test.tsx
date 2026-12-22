@@ -32,6 +32,7 @@ import { useAuthStore } from '../../../stores/authStore';
 import { renderWithProviders } from '../../../test/renderWithProviders';
 import type { CurrentUser, Product } from '../../../types/api';
 import { BranchReorderTab } from './BranchReorderTab';
+import { EditProductModal } from './EditProductModal';
 import { ProductDetailsView } from './ProductDetailsView';
 
 const AUGMENTIN = INITIAL_PRODUCTS[0];
@@ -223,7 +224,6 @@ describe('ProductDetailsView', () => {
       barcode: null,
       generic_name: null,
       brand_name: '',
-      image_url: null,
       tax_rate: 0,
       expiry_alert_days: 0,
       uoms: [],
@@ -252,7 +252,7 @@ describe('ProductDetailsView', () => {
     expect(screen.getAllByText('Category unavailable')).toHaveLength(2);
     expect(screen.getByText('0%')).toBeDefined();
     expect(screen.getByText('0 days')).toBeDefined();
-    expect(screen.getAllByText('Unavailable')).toHaveLength(7);
+    expect(screen.getAllByText('Unavailable')).toHaveLength(6);
     expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
   });
 
@@ -1422,5 +1422,63 @@ describe('ProductDetailsView', () => {
         'UOM code "PACK" already exists as inactive. Edit and reactivate it instead.'
       )
     ).toBeDefined();
+  });
+
+  it('omits Image URL from Product Information and preserves lot_tracking_required lock during Edit GS1 resolution', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/products/resolve-barcode', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          raw_code: url.searchParams.get('code') ?? '',
+          format: 'GS1_DATAMATRIX',
+          gtin14: '06221001000019',
+          ean13: '6221001000019',
+          batch_number: 'MEDCARE-LOT-2601',
+          expires_on: '2027-12-31',
+          serial_number: 'SER1001',
+          product: AUGMENTIN,
+          matched_batch: null,
+        });
+      })
+    );
+    renderWithProviders(
+      <>
+        <ProductDetailsView
+          productId={VITAMIN_D3.product_id}
+          initialProduct={VITAMIN_D3}
+          categories={INITIAL_CATEGORIES}
+          onBack={() => undefined}
+          onEditProduct={() => undefined}
+        />
+        <EditProductModal
+          open
+          product={VITAMIN_D3}
+          categories={INITIAL_CATEGORIES}
+          onClose={() => undefined}
+        />
+      </>
+    );
+
+    expect(screen.queryByText('Image URL')).toBeNull();
+
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.queryByLabelText(/image url/i)).toBeNull();
+
+    const barcodeInput = dialog.getByLabelText('Barcode (optional)');
+    await user.clear(barcodeInput);
+    await user.type(
+      barcodeInput,
+      '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
+    );
+    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+
+    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(barcodeInput).toHaveProperty('value', '6221001000019');
+
+    const lotToggle = dialog.getByRole('switch', {
+      name: /lot tracking required/i,
+    });
+    expect(lotToggle.getAttribute('aria-checked')).toBe('false');
   });
 });

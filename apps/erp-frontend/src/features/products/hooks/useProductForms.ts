@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import {
@@ -25,6 +25,7 @@ import {
   useCreateProductMutation,
   usePatchProductMutation,
 } from './useCatalogMutations';
+import { useProductBarcodeField } from './useProductBarcodeField';
 
 export const EDIT_PRODUCT_TEXT_FIELDS = [
   {
@@ -32,13 +33,6 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     label: 'Product name',
     placeholder: 'Panadol 500mg Tablets',
     maxLength: 180,
-    type: 'text',
-  },
-  {
-    name: 'barcode',
-    label: 'Barcode (optional)',
-    placeholder: '6221048001234',
-    maxLength: 80,
     type: 'text',
   },
   {
@@ -56,13 +50,6 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     type: 'text',
   },
   {
-    name: 'image_url',
-    label: 'Product image URL (optional)',
-    placeholder: 'https://cdn.pharmaplus.eg/products/item.jpg',
-    maxLength: 300,
-    type: 'url',
-  },
-  {
     name: 'tax_percent',
     label: 'Tax rate (%)',
     placeholder: '14',
@@ -77,6 +64,19 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     type: 'text',
     inputMode: 'numeric' as const,
     hint: 'Whole days between 0 and 3650',
+  },
+] as const;
+
+export const EDIT_PRODUCT_TOGGLE_FIELDS = [
+  {
+    name: 'lot_tracking_required',
+    label: 'Lot tracking required',
+    description: 'The same usage restrictions as the base UOM apply.',
+  },
+  {
+    name: 'is_active',
+    label: 'Active product',
+    description: 'Inactive products are hidden from active POS lookups.',
   },
 ] as const;
 
@@ -176,8 +176,32 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     defaultValues: DEFAULT_CREATE_PRODUCT_FORM_VALUES,
   });
 
+  const setBarcodeValue = useCallback(
+    (nextBarcode: string) => {
+      setValue('barcode', nextBarcode, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    },
+    [setValue]
+  );
+
+  const handleLotTrackingDetected = useCallback(() => {
+    setValue('lot_tracking_required', true, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  }, [setValue]);
+
+  const barcodeField = useProductBarcodeField({
+    mode: 'create',
+    setBarcodeValue,
+    onLotTrackingDetected: handleLotTrackingDetected,
+  });
+
   const handleClose = () => {
     if (isPending) return;
+    barcodeField.clearFeedback();
     reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
     setSubmitError(null);
     onClose();
@@ -259,6 +283,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
         payload: toCreateProductPayload(values),
       });
       toast.success(`Product "${values.name.trim()}" created`);
+      barcodeField.clearFeedback();
       reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
       onClose();
     } catch (error) {
@@ -284,6 +309,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     handleSubUnitsToggle,
     handleIncludeStripToggle,
     handleFormSubmit,
+    barcodeField,
   };
 }
 
@@ -304,11 +330,28 @@ export function useEditProductForm({
     control,
     handleSubmit,
     setError,
+    setValue,
     formState: { errors, isDirty },
   } = useForm<EditProductFormValues>({
     resolver: zodResolver(editProductFormSchema),
     mode: 'onTouched',
     defaultValues: productDtoToEditFormValues(product),
+  });
+
+  const setBarcodeValue = useCallback(
+    (nextBarcode: string) => {
+      setValue('barcode', nextBarcode, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    },
+    [setValue]
+  );
+
+  const barcodeField = useProductBarcodeField({
+    mode: 'edit',
+    currentProductId: product.product_id,
+    setBarcodeValue,
   });
 
   const handleClose = () => {
@@ -364,5 +407,6 @@ export function useEditProductForm({
     isDirty,
     handleClose,
     handleFormSubmit,
+    barcodeField,
   };
 }

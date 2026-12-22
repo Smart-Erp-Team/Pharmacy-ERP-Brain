@@ -10,6 +10,7 @@ import { useAuth } from '../../../hooks/useAuth';
 import { canWriteCatalog as checkCanWriteCatalog } from '../../../lib/auth/permissions';
 import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import {
   hasNextNumberedPage,
   DEFAULT_PAGE,
@@ -101,7 +102,8 @@ export function useProductsPageState(
 
   const normalizedSearch = searchTerm.trim();
   const debouncedSearch = useDebouncedValue(normalizedSearch);
-  const scopeKey = `${debouncedSearch}|${selectedCategoryId}|${String(includeInactive)}`;
+  const effectiveSearch = extractBarcodeSearchTerm(debouncedSearch);
+  const scopeKey = `${effectiveSearch}|${selectedCategoryId}|${String(includeInactive)}`;
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: scopeKey,
     page:
@@ -222,7 +224,7 @@ export function useProductsPageState(
     {
       page: effectivePage,
       page_size: pageSize,
-      search: debouncedSearch || undefined,
+      search: effectiveSearch || undefined,
       category_id: selectedCategoryId || undefined,
       include_inactive: includeInactive,
     },

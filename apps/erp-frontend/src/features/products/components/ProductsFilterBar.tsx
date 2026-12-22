@@ -1,3 +1,4 @@
+import type { ClipboardEvent } from 'react';
 import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { useMemo } from 'react';
 import { Search } from 'lucide-react';
@@ -6,6 +7,10 @@ import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  extractBarcodeSearchTerm,
+  parseGs1Barcode,
+} from '../../../lib/barcode/gs1Parser';
 import type { ProductCategory } from '../../../types/api';
 import { buildProductCategoryOptions } from '../hooks/useProductsPageState';
 
@@ -47,6 +52,19 @@ export function ProductsFilterBar({
     [categories, includeInactive, selectedCategoryId]
   );
 
+  const handleSearchPaste = (event: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = event.clipboardData.getData('text');
+    const parsed = parseGs1Barcode(pasted);
+    if (!parsed.isGs1 && parsed.gtin14 === null) {
+      return;
+    }
+    const extracted = extractBarcodeSearchTerm(pasted);
+    if (extracted && extracted !== pasted.trim()) {
+      event.preventDefault();
+      onSearchChange(extracted);
+    }
+  };
+
   return (
     <div className="border-border flex flex-col gap-3 border-b p-4">
       {showBranchLocalNotice ? (
@@ -62,10 +80,11 @@ export function ProductsFilterBar({
             data-primary-search="true"
             onClear={() => onSearchChange('')}
             label="Search products"
-            placeholder="SKU, barcode, or product name"
+            placeholder="SKU, barcode, GS1 DataMatrix, or product name"
             leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
             value={searchTerm}
             onChange={(event) => onSearchChange(event.target.value)}
+            onPaste={handleSearchPaste}
           />
         </div>
 
