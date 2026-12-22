@@ -440,20 +440,32 @@ it('keeps a semantically matching replay key and rejects an unreadable pending p
   expect(resolvePendingCheckout(payload, null)).toEqual({});
 });
 
-it('suggests minimal Egyptian banknote tender amounts without absurd small top-ups', () => {
+it('suggests realistic Egyptian wallet tender amounts without awkward stacked small bills', () => {
   expect(quickCashAmounts(5)).toEqual([10, 20, 50, 100]);
+  expect(quickCashAmounts(12)).toEqual([20, 50, 100, 200]);
   expect(quickCashAmounts(17)).toEqual([20, 50, 100, 200]);
   expect(quickCashAmounts(20)).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(28)).toEqual([30, 50, 100, 200]);
+  expect(quickCashAmounts(30)).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(38)).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(43)).toEqual([50, 100, 200]);
   expect(quickCashAmounts(50)).toEqual([100, 200]);
+  expect(quickCashAmounts(65)).toEqual([70, 100, 200]);
+  expect(quickCashAmounts(88)).toEqual([100, 200]);
   expect(quickCashAmounts(100)).toEqual([200]);
+  expect(quickCashAmounts(128)).toEqual([130, 150, 200]);
+  expect(quickCashAmounts(138)).toEqual([150, 200]);
+  expect(quickCashAmounts(150)).toEqual([200]);
+  expect(quickCashAmounts(185)).toEqual([200]);
   expect(quickCashAmounts(200)).toEqual([]);
   expect(quickCashAmounts(215)).toEqual([220, 250, 300, 400]);
+  expect(quickCashAmounts(228)).toEqual([230, 250, 300, 400]);
   expect(quickCashAmounts(250)).toEqual([300, 400]);
   expect(quickCashAmounts(300)).toEqual([400]);
   expect(quickCashAmounts(400)).toEqual([]);
   expect(quickCashAmounts(9.99, 'EGP')).toEqual([10, 20, 50, 100]);
-  expect(quickCashAmounts(49.99, 'EGP')).toEqual([50, 60, 100, 200]);
-  expect(quickCashAmounts(336, 'EGP')).toEqual([340, 350, 400]);
+  expect(quickCashAmounts(49.99, 'EGP')).toEqual([50, 100, 200]);
+  expect(quickCashAmounts(336, 'EGP')).toEqual([350, 400]);
   expect(quickCashAmounts(20, '   ')).toEqual([]);
   for (const value of [0, -1, NaN, Infinity])
     expect(quickCashAmounts(value, 'EGP')).toEqual([]);

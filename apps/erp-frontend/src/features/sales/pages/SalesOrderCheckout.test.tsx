@@ -188,10 +188,10 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     );
     expect(document.activeElement).toBe(paidInput);
     await user.click(
-      within(dialog).getByRole('button', { name: 'EGP 340.00' })
+      within(dialog).getByRole('button', { name: 'EGP 350.00' })
     );
-    expect(paidInput).toHaveProperty('valueAsNumber', 340);
-    expect(within(dialog).getByText('EGP 4.00')).toBeTruthy();
+    expect(paidInput).toHaveProperty('valueAsNumber', 350);
+    expect(within(dialog).getByText('EGP 14.00')).toBeTruthy();
     await user.clear(paidInput);
     await user.type(paidInput, '400');
 

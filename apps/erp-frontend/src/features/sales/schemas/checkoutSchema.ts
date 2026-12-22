@@ -36,7 +36,7 @@ export const CHECKOUT_NOTE_OPTIONS = [
 ] as const;
 
 export const EGYPT_BANKNOTES = [5, 10, 20, 50, 100, 200] as const;
-const EGYPT_BANKNOTES_DESC = [200, 100, 50, 20, 10, 5] as const;
+const EGYPT_CASH_ANCHORS = [10, 20, 50, 100, 150, 200] as const;
 
 export function quickCashAmounts(
   grandTotal: number,
@@ -46,20 +46,34 @@ export function quickCashAmounts(
   const totalCents = Math.round(grandTotal * 100);
   if (totalCents <= 0) return [];
 
-  const largestDividingNote =
-    EGYPT_BANKNOTES_DESC.find((note) => totalCents % (note * 100) === 0) ?? 0;
+  const base = Math.floor(totalCents / 20000) * 200;
+  const remCents = totalCents - base * 100;
+  if (remCents === 0) return [];
+  const rem = remCents / 100;
 
-  const suggestions = new Set<number>();
-  for (const denomination of EGYPT_BANKNOTES) {
-    if (denomination <= largestDividingNote) continue;
-    const noteCents = denomination * 100;
-    const candidate = Math.ceil(totalCents / noteCents) * denomination;
-    if (candidate * 100 > totalCents) {
-      suggestions.add(candidate);
+  const candidates = new Set<number>();
+  for (const anchor of EGYPT_CASH_ANCHORS) {
+    if (anchor === 150 && rem <= 100) continue;
+    if (anchor > rem) {
+      candidates.add(anchor);
     }
   }
 
-  return [...suggestions].sort((a, b) => a - b).slice(0, 4);
+  // Include at most one nearest 10-EGP round-up when strictly > 10 EGP below the next milestone.
+  const nextTen = Math.ceil(remCents / 1000) * 10;
+  if (rem > 10 && nextTen > rem && !candidates.has(nextTen)) {
+    const nextMilestone = EGYPT_CASH_ANCHORS.find(
+      (anchor) => anchor > nextTen && (anchor !== 150 || rem > 100)
+    );
+    if (nextMilestone !== undefined && nextMilestone - nextTen > 10) {
+      candidates.add(nextTen);
+    }
+  }
+
+  return [...candidates]
+    .map((amount) => base + amount)
+    .sort((a, b) => a - b)
+    .slice(0, 4);
 }
 
 const UNSIGNED_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;

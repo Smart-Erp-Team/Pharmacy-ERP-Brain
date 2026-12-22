@@ -17,9 +17,7 @@ export function CloudRetrySyncAction({
     { status: 'CONFLICT', page: 1, page_size: 1 },
     { enabled: Boolean(retrySyncKey), refetchInterval: 60_000 }
   );
-  const conflictCount = countQuery.isError
-    ? 0
-    : (countQuery.data?.total_count ?? 0);
+  const conflictCount = countQuery.data?.total_count ?? 0;
 
   useEffect(() => {
     return () => {

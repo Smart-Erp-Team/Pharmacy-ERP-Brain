@@ -1,5 +1,4 @@
 import { CheckCircle2 } from 'lucide-react';
-import { useState } from 'react';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 import { Pagination } from '../components/ui/Pagination';
@@ -12,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from '../components/ui/Table';
+import { UpdatingSurface } from '../components/ui/UpdatingSurface';
 import {
   errorFeedback,
   formatApiErrorMessage,
@@ -40,24 +40,43 @@ const PAGE_SIZE = 10;
 
 export interface SyncConflictsTabProps {
   branchOptions: readonly SelectOption[];
+  branchId: string;
+  onBranchIdChange: (value: string) => void;
+  status: SyncConflictStatusFilter;
+  onStatusChange: (value: SyncConflictStatusFilter) => void;
+  page: number;
+  onPageChange: (value: number) => void;
+  selectedId: string | null;
+  onSelectedIdChange: (value: string | null) => void;
+  actionMode: SyncConflictActionMode;
+  onActionModeChange: (value: SyncConflictActionMode) => void;
+  lastRetry: SyncOperationResultDto | null;
+  onLastRetryChange: (value: SyncOperationResultDto | null) => void;
+  lastDiscard: NormalizedSyncDiscardOperationResponse | null;
+  onLastDiscardChange: (
+    value: NormalizedSyncDiscardOperationResponse | null
+  ) => void;
   onOpenReconciliations: () => void;
 }
 
 export function SyncConflictsTab({
   branchOptions,
+  branchId,
+  onBranchIdChange,
+  status,
+  onStatusChange,
+  page,
+  onPageChange,
+  selectedId,
+  onSelectedIdChange,
+  actionMode,
+  onActionModeChange,
+  lastRetry,
+  onLastRetryChange,
+  lastDiscard,
+  onLastDiscardChange,
   onOpenReconciliations,
 }: SyncConflictsTabProps) {
-  const [branchId, setBranchId] = useState('');
-  const [status, setStatus] = useState<SyncConflictStatusFilter>('CONFLICT');
-  const [page, setPage] = useState(1);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [actionMode, setActionMode] = useState<SyncConflictActionMode>('retry');
-  const [lastRetry, setLastRetry] = useState<SyncOperationResultDto | null>(
-    null
-  );
-  const [lastDiscard, setLastDiscard] =
-    useState<NormalizedSyncDiscardOperationResponse | null>(null);
-
   const query = useSyncConflictsQuery({
     ...(branchId ? { branch_id: branchId } : {}),
     status,
@@ -65,6 +84,8 @@ export function SyncConflictsTab({
     page_size: PAGE_SIZE,
   });
   const items = query.data?.items ?? [];
+  const isInitialLoading = query.isPending && !query.data;
+  const isUpdating = query.isFetching && Boolean(query.data);
   const selectedConflict =
     items.find((item) => item.operation_id === selectedId) ??
     items.find((item) => item.is_head_of_line) ??
@@ -72,11 +93,11 @@ export function SyncConflictsTab({
     null;
 
   const clearFeedback = () => {
-    setLastRetry(null);
-    setLastDiscard(null);
+    onLastRetryChange(null);
+    onLastDiscardChange(null);
   };
   const resetSelection = () => {
-    setSelectedId(null);
+    onSelectedIdChange(null);
     clearFeedback();
   };
 
@@ -86,29 +107,22 @@ export function SyncConflictsTab({
         branchId={branchId}
         branchOptions={branchOptions}
         onBranchChange={(value) => {
-          setBranchId(value);
-          setPage(1);
+          onBranchIdChange(value);
+          onPageChange(1);
           resetSelection();
         }}
         statusValue={status}
         statusOptions={CONFLICT_STATUS_FILTER_OPTIONS}
         onStatusChange={(value) => {
           if (isConflictStatusFilter(value)) {
-            setStatus(value);
-            setPage(1);
+            onStatusChange(value);
+            onPageChange(1);
             resetSelection();
           }
         }}
         isRefreshing={query.isFetching}
         onRefresh={() => void query.refetch()}
       />
-      {lastRetry ? <RetrySyncOutcomeAlert result={lastRetry} /> : null}
-      {lastDiscard ? (
-        <SyncDiscardOutcomeAlert
-          outcome={lastDiscard}
-          onOpenReconciliations={onOpenReconciliations}
-        />
-      ) : null}
       {query.isError ? (
         <ErrorAlert
           title="Unable to load sync conflicts"
@@ -123,81 +137,90 @@ export function SyncConflictsTab({
           onRetry={() => void query.refetch()}
         />
       ) : null}
-      {query.isPending ? (
+      {isInitialLoading ? (
         <div className="flex flex-col gap-2">
           <Skeleton className="h-12 w-full" />
           <Skeleton className="h-12 w-full" />
         </div>
-      ) : items.length === 0 ? (
-        <EmptyState
-          icon={<CheckCircle2 className="text-success h-5 w-5" />}
-          title="All branch queues are clear — no conflicted operations."
-          description={
-            status === 'CONFLICT'
-              ? 'Offline branch transactions are syncing normally.'
-              : 'No operations match the selected filters.'
-          }
-        />
       ) : (
-        <div className="border-border overflow-hidden rounded-md border">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Branch &amp; Sequence</TableHead>
-                <TableHead>Operation &amp; Summary</TableHead>
-                <TableHead>Status &amp; Error</TableHead>
-                <TableHead alignRight>Selection</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {items.map((item) => (
-                <SyncConflictRow
-                  key={item.operation_id}
-                  item={item}
-                  isSelected={
-                    selectedConflict?.operation_id === item.operation_id
-                  }
-                  onSelect={(id) => {
-                    setSelectedId(id);
-                    setActionMode('retry');
-                    clearFeedback();
+        <UpdatingSurface isUpdating={isUpdating}>
+          {items.length === 0 ? (
+            <EmptyState
+              icon={<CheckCircle2 className="text-success h-5 w-5" />}
+              title="All branch queues are clear — no conflicted operations."
+              description={
+                status === 'CONFLICT'
+                  ? 'Offline branch transactions are syncing normally.'
+                  : 'No operations match the selected filters.'
+              }
+            />
+          ) : (
+            <div className="border-border overflow-x-auto rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Branch &amp; Sequence</TableHead>
+                    <TableHead>Operation &amp; Summary</TableHead>
+                    <TableHead>Status &amp; Error</TableHead>
+                    <TableHead alignRight>Selection</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => (
+                    <SyncConflictRow
+                      key={item.operation_id}
+                      item={item}
+                      isSelected={
+                        selectedConflict?.operation_id === item.operation_id
+                      }
+                      onSelect={(id) => {
+                        onSelectedIdChange(id);
+                        onActionModeChange('retry');
+                        clearFeedback();
+                      }}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+              <div className="border-border bg-background/40 border-t px-3.5 py-2.5">
+                <Pagination
+                  page={page}
+                  pageSize={PAGE_SIZE}
+                  itemCount={query.data?.total_count}
+                  hasNextPage={hasNextNumberedPage(query.data)}
+                  isDisabled={query.isFetching}
+                  onPageChange={(nextPage) => {
+                    onPageChange(nextPage);
+                    onSelectedIdChange(null);
                   }}
                 />
-              ))}
-            </TableBody>
-          </Table>
-          <div className="border-border bg-background/40 border-t px-3.5 py-2.5">
-            <Pagination
-              page={page}
-              pageSize={PAGE_SIZE}
-              itemCount={query.data?.total_count}
-              hasNextPage={hasNextNumberedPage(query.data)}
-              isDisabled={query.isFetching}
-              onPageChange={(nextPage) => {
-                setPage(nextPage);
-                setSelectedId(null);
-              }}
-            />
-          </div>
-        </div>
+              </div>
+            </div>
+          )}
+        </UpdatingSurface>
       )}
+      {lastRetry ? <RetrySyncOutcomeAlert result={lastRetry} /> : null}
+      {lastDiscard ? (
+        <SyncDiscardOutcomeAlert
+          outcome={lastDiscard}
+          onOpenReconciliations={onOpenReconciliations}
+        />
+      ) : null}
       {selectedConflict ? (
         <SyncConflictActionPanel
           conflict={selectedConflict}
           actionMode={actionMode}
           onActionModeChange={(mode) => {
-            setActionMode(mode);
+            onActionModeChange(mode);
             clearFeedback();
           }}
           onRetried={(outcome) => {
-            setLastDiscard(null);
-            setLastRetry(outcome);
-            void query.refetch();
+            onLastDiscardChange(null);
+            onLastRetryChange(outcome);
           }}
           onDiscarded={(outcome) => {
-            setLastRetry(null);
-            setLastDiscard(outcome);
-            void query.refetch();
+            onLastRetryChange(null);
+            onLastDiscardChange(outcome);
           }}
         />
       ) : null}

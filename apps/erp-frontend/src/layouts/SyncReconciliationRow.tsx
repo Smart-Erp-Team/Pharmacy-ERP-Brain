@@ -15,7 +15,7 @@ import { SyncReconciliationSummaryBox } from './SyncReconciliationSummaryBox';
 
 export interface SyncReconciliationRowProps {
   item: NormalizedSyncConflictReconciliation;
-  onResolved: () => void;
+  onResolved?: () => void;
 }
 
 export function SyncReconciliationRow({
@@ -104,7 +104,7 @@ export function SyncReconciliationRow({
           onCancel={() => setIsResolving(false)}
           onResolved={() => {
             setIsResolving(false);
-            onResolved();
+            onResolved?.();
           }}
         />
       ) : null}

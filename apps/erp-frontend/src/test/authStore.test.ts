@@ -923,6 +923,59 @@ describe('authStore (Dual-Node switching & isolation)', () => {
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(queryClient.getQueryData(['keep-me'])).toBe('cached');
   });
+
+  it('switchNode() keeps previous node state and query cache intact until target /auth/me resolves', async () => {
+    const localUser = {
+      ...normalizeCurrentUser(authTokenPairFixture.user),
+      username: 'local.atomic@medcare.test',
+      runtime_mode: 'BranchLocal' as const,
+    };
+    let releaseMe!: () => void;
+    const meGate = new Promise<void>((resolve) => {
+      releaseMe = resolve;
+    });
+    let meRequested!: () => void;
+    const meSeen = new Promise<void>((resolve) => {
+      meRequested = resolve;
+    });
+
+    server.use(
+      http.get('http://localhost:5002/api/v1/auth/me', async () => {
+        meRequested();
+        await meGate;
+        return HttpResponse.json(localUser);
+      })
+    );
+
+    await useAuthStore.getState().login({
+      organization_code: 'MEDCARE',
+      username: 'admin@medcare.test',
+      password: 'password123',
+    });
+    tokenStorage.setTokens('local_token', 'local_refresh', 'branchLocal');
+    queryClient.setQueryData(['cloud-keep'], 'still-here');
+
+    const switchPromise = useAuthStore.getState().switchNode('branchLocal');
+    await meSeen;
+
+    // Mid-switch: previous node & query cache stay intact while isSwitchingNode is true.
+    expect(useAuthStore.getState().isSwitchingNode).toBe(true);
+    expect(useAuthStore.getState().activeNode).toBe('cloud');
+    expect(tokenStorage.getActiveNode()).toBe('cloud');
+    expect(queryClient.getQueryData(['cloud-keep'])).toBe('still-here');
+
+    releaseMe();
+    await switchPromise;
+
+    // After commit: target node active, previous cache cleared, overlay dismissed.
+    expect(useAuthStore.getState().isSwitchingNode).toBe(false);
+    expect(useAuthStore.getState().activeNode).toBe('branchLocal');
+    expect(tokenStorage.getActiveNode()).toBe('branchLocal');
+    expect(useAuthStore.getState().currentUser?.username).toBe(
+      'local.atomic@medcare.test'
+    );
+    expect(queryClient.getQueryData(['cloud-keep'])).toBeUndefined();
+  });
 });
 
 describe('Stage 2 permission compatibility', () => {

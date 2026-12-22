@@ -10,6 +10,7 @@ import {
  */
 
 import {
+  keepPreviousData,
   useIsMutating,
   useMutation,
   useQuery,
@@ -64,6 +65,10 @@ export const localNodeKeys = {
 
 export const syncAdminKeys = {
   all: ['sync-admin'] as const,
+  mutations: () => [...syncAdminKeys.all, 'mutation'] as const,
+  retryMutation: () => [...syncAdminKeys.mutations(), 'retry'] as const,
+  discardMutation: () => [...syncAdminKeys.mutations(), 'discard'] as const,
+  resolveMutation: () => [...syncAdminKeys.mutations(), 'resolve'] as const,
   conflicts: () => [...syncAdminKeys.all, 'conflicts'] as const,
   conflictsList: (params?: ListSyncConflictsQueryParams) =>
     [...syncAdminKeys.conflicts(), params ?? {}] as const,
@@ -89,6 +94,7 @@ export function useLocalNodeStatusQuery(
   return useQuery<LocalNodeStatus, Error>({
     queryKey: localNodeKeys.status(activeNode),
     queryFn: getLocalNodeStatus,
+    placeholderData: keepPreviousData,
     ...(options?.verifyOnMount ? { refetchOnMount: 'always' as const } : {}),
     // The local service can remain reachable without internet.
     networkMode: 'always',
@@ -319,6 +325,7 @@ export function useRetrySyncOperationMutation(): UseMutationResult<
     Error,
     RetrySyncOperationVariables
   >({
+    mutationKey: syncAdminKeys.retryMutation(),
     mutationFn: ({ operationId, payload, idempotencyKey }) =>
       retrySyncOperation(operationId, payload, { idempotencyKey }),
     retry: false,
@@ -349,6 +356,7 @@ export function useSyncConflictsQuery(
   return useQuery<PagedResult<NormalizedSyncConflictItem>, Error>({
     queryKey: syncAdminKeys.conflictsList(params),
     queryFn: () => listSyncConflicts(params),
+    placeholderData: keepPreviousData,
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
   });
@@ -375,6 +383,7 @@ export function useDiscardSyncOperationMutation(): UseMutationResult<
     Error,
     DiscardSyncOperationVariables
   >({
+    mutationKey: syncAdminKeys.discardMutation(),
     mutationFn: ({ operationId, payload, idempotencyKey }) =>
       discardSyncOperation(operationId, payload, { idempotencyKey }),
     retry: false,
@@ -400,6 +409,7 @@ export function useSyncReconciliationsQuery(
   return useQuery<PagedResult<NormalizedSyncConflictReconciliation>, Error>({
     queryKey: syncAdminKeys.reconciliationsList(params),
     queryFn: () => listSyncReconciliations(params),
+    placeholderData: keepPreviousData,
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
   });
@@ -426,6 +436,7 @@ export function useResolveSyncReconciliationMutation(): UseMutationResult<
     Error,
     ResolveSyncReconciliationVariables
   >({
+    mutationKey: syncAdminKeys.resolveMutation(),
     mutationFn: ({ reconciliationId, payload, idempotencyKey }) =>
       resolveSyncReconciliation(reconciliationId, payload, { idempotencyKey }),
     retry: false,

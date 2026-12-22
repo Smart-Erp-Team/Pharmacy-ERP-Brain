@@ -85,10 +85,23 @@ export const authService = {
   },
 
   /**
-   * Retrieve authoritative flat `CurrentUserDto` for the active session.
+   * Retrieve authoritative flat `CurrentUserDto` for the active session
+   * (or an explicit node target without flipping active node storage).
    */
-  async getCurrentUser(): Promise<NormalizedCurrentUser> {
-    const response = await apiClient.get<unknown>('/auth/me');
+  async getCurrentUser(options?: {
+    node?: ApiNodeTarget;
+    signal?: AbortSignal;
+  }): Promise<NormalizedCurrentUser> {
+    const node = options?.node;
+    const response = await apiClient.get<unknown>('/auth/me', {
+      ...(node
+        ? {
+            baseURL: resolveApiBaseUrl(node),
+            _sessionNode: node,
+          }
+        : {}),
+      ...(options?.signal ? { signal: options.signal } : {}),
+    });
 
     try {
       return normalizeCurrentUser(response.data, '/auth/me');

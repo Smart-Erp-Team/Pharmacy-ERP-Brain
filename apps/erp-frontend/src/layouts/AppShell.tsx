@@ -7,12 +7,13 @@ import {
   readSidebarPreference,
   saveSidebarPreference,
 } from '../lib/auth/tokenStorage';
+import { SessionLoading } from '../routes/SessionLoading';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
 export function AppShell() {
   useSearchShortcut();
-  const { logout } = useAuth();
+  const { logout, isSwitchingNode } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -43,6 +44,7 @@ export function AppShell() {
     const handleKey = (event: KeyboardEvent) => {
       if (
         loggingOut ||
+        isSwitchingNode ||
         !(event.ctrlKey || event.metaKey) ||
         (event.key.toLowerCase() !== 'b' && event.code !== 'KeyB') ||
         event.shiftKey ||
@@ -58,21 +60,25 @@ export function AppShell() {
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [loggingOut]);
+  }, [loggingOut, isSwitchingNode]);
+
+  const isBusy = loggingOut || isSwitchingNode;
 
   return (
     <>
-      {loggingOut && (
+      {isSwitchingNode ? (
+        <SessionLoading overlay label="Switching workspace..." />
+      ) : loggingOut ? (
         <div
           role="status"
-          className="bg-surface/95 text-title text-text fixed inset-0 z-50 grid place-items-center"
+          className="bg-surface/80 text-title text-text fixed inset-0 z-50 grid place-items-center backdrop-blur-[2px] transition-opacity duration-150 motion-reduce:transition-none"
         >
           Signing out…
         </div>
-      )}
+      ) : null}
       <div
-        inert={loggingOut}
-        aria-busy={loggingOut}
+        inert={isBusy}
+        aria-busy={isBusy}
         className="bg-background flex min-h-screen w-full"
       >
         <Sidebar collapsed={collapsed} onLogout={handleLogout} />

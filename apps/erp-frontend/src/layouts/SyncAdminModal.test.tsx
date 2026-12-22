@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import {
   afterAll,
@@ -291,5 +292,152 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
     expect(
       await screen.findByText('No pending reconciliations.')
     ).toBeDefined();
+  });
+
+  it('selects row when clicking a non-first cell and preserves state across tab switches', async () => {
+    const user = userEvent.setup();
+    await signInCloudSyncAdmin();
+    setMockSyncConflicts([HEAD_CONFLICT, SECOND_CONFLICT]);
+
+    renderWithProviders(<RetrySyncConflictModal open onClose={() => {}} />, {
+      initialEntries: ['/'],
+    });
+
+    expect(await screen.findByText('INV-1001')).toBeDefined();
+
+    // Click inside a non-first cell ("Corrupt payload" badge in column 2)
+    await user.click(screen.getByText('Corrupt payload'));
+    expect(
+      screen.getByText(
+        'Only the first blocked operation in a branch queue can be retried or discarded.'
+      )
+    ).toBeDefined();
+
+    // Change filter, switch tabs, switch back — filter and selection remain intact.
+    await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
+    expect(await screen.findByText('Corrupt payload')).toBeDefined();
+
+    await user.click(screen.getByRole('tab', { name: 'Reconciliations' }));
+    expect(
+      await screen.findByText('No pending reconciliations.')
+    ).toBeDefined();
+
+    await user.click(
+      screen.getByRole('tab', { name: 'Conflicted Operations' })
+    );
+    const statusSelect = screen.getByLabelText('Status');
+    expect(
+      statusSelect instanceof HTMLSelectElement ? statusSelect.value : ''
+    ).toBe('ALL');
+  });
+
+  it('keeps previous rows visible on filter refetch and disables close & tabs while mutating', async () => {
+    const user = userEvent.setup();
+    await signInCloudSyncAdmin();
+    const validSecond: NormalizedSyncConflictItem = {
+      ...SECOND_CONFLICT,
+      document_summary: {
+        ...SECOND_CONFLICT.document_summary,
+        is_payload_corrupt: false,
+      },
+    };
+    setMockSyncConflicts([HEAD_CONFLICT, validSecond]);
+
+    let releaseFilter!: () => void;
+    const filterGate = new Promise<void>((resolve) => {
+      releaseFilter = resolve;
+    });
+    let releaseRetry!: () => void;
+    const retryGate = new Promise<void>((resolve) => {
+      releaseRetry = resolve;
+    });
+
+    server.use(
+      http.get('*/api/v1/sync/conflicts', async ({ request }) => {
+        const url = new URL(request.url);
+        if (url.searchParams.get('status') === 'ALL') {
+          await filterGate;
+          return HttpResponse.json({
+            items: [validSecond],
+            page: 1,
+            page_size: 10,
+            total_count: 1,
+            next_cursor: null,
+          });
+        }
+        return HttpResponse.json({
+          items: [HEAD_CONFLICT, validSecond],
+          page: 1,
+          page_size: 10,
+          total_count: 2,
+          next_cursor: null,
+        });
+      }),
+      http.post('*/api/v1/sync/operations/:operationId/retry', async () => {
+        await retryGate;
+        return HttpResponse.json({
+          operation_id: HEAD_CONFLICT.operation_id,
+          branch_sequence: HEAD_CONFLICT.branch_sequence,
+          status: 'APPLIED',
+          expected_next_sequence: HEAD_CONFLICT.branch_sequence + 1,
+          conflict_code: null,
+          message: 'Applied after restock.',
+          details: [],
+        });
+      })
+    );
+
+    renderWithProviders(<RetrySyncConflictModal open onClose={() => {}} />, {
+      initialEntries: ['/'],
+    });
+
+    expect(await screen.findByText('INV-1001')).toBeDefined();
+
+    // Changing filter keeps previous rows rendered (no skeleton collapse).
+    await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
+    expect(screen.getByText('INV-1001')).toBeDefined();
+    releaseFilter();
+    await waitFor(() => expect(screen.queryByText('INV-1001')).toBeNull());
+    expect(screen.getByText('RET-2002')).toBeDefined();
+
+    // Switch back to CONFLICT and trigger retry mutation to verify close/tabs lock.
+    await user.selectOptions(screen.getByLabelText('Status'), 'CONFLICT');
+    expect(await screen.findByText('INV-1001')).toBeDefined();
+    await user.click(screen.getByText('INV-1001'));
+    await user.selectOptions(
+      screen.getByLabelText('Retry reason'),
+      'Stock or batch issue resolved in Cloud'
+    );
+    const actionPanel = screen.getByRole('region', {
+      name: 'Selected operation actions',
+    });
+    const submitBtn = within(actionPanel)
+      .getAllByRole('button', { name: 'Retry Operation' })
+      .at(-1);
+    if (!submitBtn) throw new Error('Expected Retry Operation submit button');
+    await user.click(submitBtn);
+
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Close' }).hasAttribute('disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: 'Close dialog' })
+          .hasAttribute('disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('tab', { name: 'Reconciliations' })
+          .hasAttribute('disabled')
+      ).toBe(true);
+    });
+
+    releaseRetry();
+    await waitFor(() => {
+      expect(
+        screen.getByRole('button', { name: 'Close' }).hasAttribute('disabled')
+      ).toBe(false);
+    });
   });
 });

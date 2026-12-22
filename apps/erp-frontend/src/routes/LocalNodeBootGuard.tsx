@@ -19,11 +19,13 @@ export interface LocalNodeBootGuardProps {
  * On `cloud`, renders children immediately with zero network requests.
  */
 export function LocalNodeBootGuard({ children }: LocalNodeBootGuardProps) {
-  const { activeNode, isAuthenticated, switchNode } = useAuth();
+  const { activeNode, isAuthenticated, isSwitchingNode, switchNode } =
+    useAuth();
   const statusQuery = useLocalNodeStatusQuery({
-    enabled: activeNode === 'branchLocal',
+    enabled: activeNode === 'branchLocal' && !isSwitchingNode,
   });
 
+  if (isSwitchingNode) return <>{children}</>;
   if (activeNode !== 'branchLocal') return <>{children}</>;
   if (statusQuery.isPending) {
     // Keep the authenticated workspace shell mounted during Cloud -> BranchLocal

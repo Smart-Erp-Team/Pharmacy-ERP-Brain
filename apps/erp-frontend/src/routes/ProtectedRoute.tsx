@@ -12,8 +12,14 @@ interface ProtectedRouteProps {
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const isInitializing = useAuthStore((state) => state.isInitializing);
+  const isSwitchingNode = useAuthStore((state) => state.isSwitchingNode);
   const initError = useAuthStore((state) => state.initError);
   const location = useLocation();
+
+  // Keep current workspace mounted underneath the transition overlay while switching nodes.
+  if (isSwitchingNode) {
+    return children ? <>{children}</> : <Outlet />;
+  }
 
   if (isInitializing) {
     return <SessionLoading />;

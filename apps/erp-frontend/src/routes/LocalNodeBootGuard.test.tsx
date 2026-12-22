@@ -96,4 +96,21 @@ describe('LocalNodeBootGuard (PERF-002)', () => {
     expect(screen.getByText(/Checking BranchLocal node status/i)).toBeDefined();
     expect(screen.queryByText('Protected Content')).toBeNull();
   });
+
+  it('keeps children mounted immediately without loading flash or redirect while isSwitchingNode is true', () => {
+    useAuthStore.setState({
+      activeNode: 'branchLocal',
+      isAuthenticated: false,
+      isSwitchingNode: true,
+    });
+
+    renderWithProviders(
+      <LocalNodeBootGuard>
+        <div>Current Workspace</div>
+      </LocalNodeBootGuard>
+    );
+
+    expect(screen.getByText('Current Workspace')).toBeDefined();
+    expect(screen.queryByText(/Checking BranchLocal node status/i)).toBeNull();
+  });
 });

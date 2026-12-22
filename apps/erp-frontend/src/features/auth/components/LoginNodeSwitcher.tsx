@@ -7,11 +7,13 @@ import type { ApiNodeTarget } from '../../../types/ui';
  * Pre-login segmented node selector (`Cloud Hub` vs `BranchLocal`).
  */
 export function LoginNodeSwitcher() {
-  const { activeNode, switchNode } = useAuth();
+  const { activeNode, isSwitchingNode, switchNode } = useAuth();
   const [isSwitching, setIsSwitching] = useState(false);
 
+  const disabled = isSwitching || isSwitchingNode;
+
   const handleSelectNode = async (target: ApiNodeTarget) => {
-    if (target === activeNode) {
+    if (disabled || target === activeNode) {
       return;
     }
     setIsSwitching(true);
@@ -36,7 +38,7 @@ export function LoginNodeSwitcher() {
       <button
         type="button"
         aria-pressed={activeNode === 'cloud'}
-        disabled={isSwitching}
+        disabled={disabled}
         onClick={() => void handleSelectNode('cloud')}
         className={`${baseClasses} ${activeNode === 'cloud' ? activeClasses : inactiveClasses}`}
       >
@@ -46,7 +48,7 @@ export function LoginNodeSwitcher() {
       <button
         type="button"
         aria-pressed={activeNode === 'branchLocal'}
-        disabled={isSwitching}
+        disabled={disabled}
         onClick={() => void handleSelectNode('branchLocal')}
         className={`${baseClasses} ${activeNode === 'branchLocal' ? activeClasses : inactiveClasses}`}
       >

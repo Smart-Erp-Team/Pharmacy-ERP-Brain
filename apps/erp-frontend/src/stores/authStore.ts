@@ -279,11 +279,16 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
   },
 
   switchNode: async (target: ApiNodeTarget) => {
-    if (
-      target === get().activeNode &&
-      tokenStorage.getActiveNode() === target
-    ) {
+    const isAlreadyOnTarget =
+      target === get().activeNode && tokenStorage.getActiveNode() === target;
+    if (isAlreadyOnTarget && !get().isSwitchingNode) {
       configureSessionNode(target);
+      return;
+    }
+    if (isAlreadyOnTarget && get().isSwitchingNode) {
+      cancelSessionRequests();
+      configureSessionNode(target);
+      set({ isSwitchingNode: false });
       return;
     }
 
@@ -292,13 +297,12 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
 
     cancelSessionRequests();
     set({ isSwitchingNode: true, initError: null, initSupportRef: undefined });
-    await queryClient.cancelQueries();
 
     if (!targetToken) {
+      await queryClient.cancelQueries();
       tokenStorage.setActiveNode(target);
       configureSessionNode(target);
       clearPosSessionState();
-      queryClient.clear();
       set({
         activeNode: target,
         currentUser: null,
@@ -310,35 +314,31 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         initSupportRef: undefined,
         initError: null,
       });
+      queryClient.clear();
       return;
     }
 
     const { signal } = sessionRequest;
     const generation = tokenStorage.getSessionGeneration(target);
-    tokenStorage.setActiveNode(target);
-    configureSessionNode(target);
 
     const isStale = () =>
       signal.aborted ||
-      tokenStorage.getActiveNode() !== target ||
+      tokenStorage.getActiveNode() !== previousNode ||
       tokenStorage.getSessionGeneration(target) !== generation;
 
     try {
-      const user = await authService.getCurrentUser();
+      // Probe target node WITHOUT flipping activeNode storage or wiping visible UI/cache first.
+      const user = await authService.getCurrentUser({ node: target, signal });
       if (isStale()) return;
 
-      const nextOwner = user.organization_id
-        ? `${user.organization_id}:${user.user_id}`
-        : user.user_id;
-      const previousOwner = posSessionStorage.getSessionOwner();
-      clearPosSessionState();
-      if (previousOwner !== nextOwner) {
-        posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
-      } else {
-        posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
-      }
-      queryClient.clear();
+      await queryClient.cancelQueries();
+      if (isStale()) return;
 
+      // Commit node switch, storage, POS reset, auth state, and cache reset in one tick.
+      tokenStorage.setActiveNode(target);
+      configureSessionNode(target);
+      clearPosSessionState();
+      posSessionStorage.setSessionOwner(user.user_id, user.organization_id);
       set({
         activeNode: target,
         currentUser: user,
@@ -350,37 +350,20 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         initSupportRef: undefined,
         initError: null,
       });
+      queryClient.clear();
     } catch (error) {
-      if (isStale()) {
-        if (
-          !signal.aborted &&
-          tokenStorage.getActiveNode() === target &&
-          !tokenStorage.getAccessToken(target)
-        ) {
-          clearPosSessionState();
-          queryClient.clear();
-          set({
-            activeNode: target,
-            currentUser: null,
-            organizationCode: null,
-            activeBranchId: null,
-            isAuthenticated: false,
-            isInitializing: false,
-            isSwitchingNode: false,
-            initError: null,
-            initSupportRef: undefined,
-          });
-        }
+      if (axios.isCancel(error) || isStale()) {
         return;
       }
-      // Target node token failed to validate; swap atomically without leaving stale previous-node state.
-      void previousNode;
+      // Target node token failed to validate; transition atomically to target login/recovery state.
       const rejected = isDefinitiveAuthRejection(error);
       if (rejected) {
         tokenStorage.clearTokens(target);
       }
+      await queryClient.cancelQueries();
+      tokenStorage.setActiveNode(target);
+      configureSessionNode(target);
       clearPosSessionState();
-      queryClient.clear();
       set({
         activeNode: target,
         currentUser: null,
@@ -398,6 +381,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
               ? error.message
               : DEFAULT_SESSION_INIT_ERROR,
       });
+      queryClient.clear();
     }
   },
 

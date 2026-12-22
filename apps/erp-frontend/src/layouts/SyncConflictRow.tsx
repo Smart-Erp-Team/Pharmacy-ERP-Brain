@@ -39,6 +39,7 @@ export function SyncConflictRow({
 
   return (
     <TableRow
+      onClick={() => onSelect(item.operation_id)}
       className={
         isSelected
           ? 'bg-primary-soft/60 hover:bg-primary-soft/70 cursor-pointer'
@@ -48,7 +49,10 @@ export function SyncConflictRow({
       <TableCell>
         <button
           type="button"
-          onClick={() => onSelect(item.operation_id)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(item.operation_id);
+          }}
           aria-pressed={isSelected}
           className="focus-visible:ring-primary/40 flex w-full cursor-pointer flex-col items-start gap-1 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
         >

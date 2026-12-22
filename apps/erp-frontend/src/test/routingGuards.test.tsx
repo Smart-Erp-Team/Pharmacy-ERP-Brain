@@ -80,6 +80,7 @@ beforeEach(() => {
     activeBranchId: null,
     isAuthenticated: false,
     isInitializing: false,
+    isSwitchingNode: false,
     initError: null,
     initSupportRef: undefined,
   });
@@ -111,6 +112,33 @@ describe('ProtectedRoute', () => {
 
     expect(screen.getByTestId('loading-spinner')).toBeDefined();
     expect(screen.queryByText('Secret Content')).toBeNull();
+  });
+
+  it('keeps children mounted without redirecting while isSwitchingNode is true', () => {
+    useAuthStore.setState({
+      isAuthenticated: false,
+      isInitializing: false,
+      isSwitchingNode: true,
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <Routes>
+          <Route path="/login" element={<div>Login Page</div>} />
+          <Route
+            path="/dashboard"
+            element={
+              <ProtectedRoute>
+                <div>Current Dashboard</div>
+              </ProtectedRoute>
+            }
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Current Dashboard')).toBeDefined();
+    expect(screen.queryByText('Login Page')).toBeNull();
   });
 
   it('redirects to /login when unauthenticated', () => {

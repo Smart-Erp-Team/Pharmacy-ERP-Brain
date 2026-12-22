@@ -62,12 +62,19 @@ export function NodeRuntimeControl() {
     nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
 
   const handleSwitchNode = async () => {
+    if (isSwitching || auth.isSwitchingNode || syncMutation.isSyncing) return;
+    const target = nextNode;
     setIsSwitching(true);
     try {
-      await switchNode(nextNode);
-      // Read live store state after await rather than closing over pre-switch auth.
-      if (!auth.getIsAuthenticated() || !auth.hasNodeSession(nextNode)) {
+      // Navigate immediately when target has no stored session so ProtectedRoute
+      // does not flash SessionRecovery or redirect jarringly.
+      if (!auth.hasNodeSession(target)) {
         navigate(PATHS.LOGIN);
+      }
+      await switchNode(target);
+      // Read live store state after await rather than closing over pre-switch auth.
+      if (!auth.getIsAuthenticated() || !auth.hasNodeSession(target)) {
+        navigate(PATHS.LOGIN, { replace: true });
       }
     } finally {
       setIsSwitching(false);
@@ -126,8 +133,8 @@ export function NodeRuntimeControl() {
         size="sm"
         title={switchLabel}
         aria-label={switchLabel}
-        disabled={syncMutation.isSyncing}
-        isLoading={isSwitching}
+        disabled={syncMutation.isSyncing || isSwitching || auth.isSwitchingNode}
+        isLoading={isSwitching || auth.isSwitchingNode}
         leadingIcon={
           <ArrowLeftRight className="h-3.5 w-3.5" aria-hidden="true" />
         }
