@@ -1,0 +1,66 @@
+{
+  "usersMountEmployeesCalls": [
+    {
+      "method": "GET",
+      "path": "/employees",
+      "search": "?page=1&page_size=200&include_inactive=true",
+      "runtimeMode": "Cloud",
+      "ts": 1797952391210
+    },
+    {
+      "method": "GET",
+      "path": "/employees",
+      "search": "?page=2&page_size=200&include_inactive=true",
+      "runtimeMode": "Cloud",
+      "ts": 1797952391244
+    }
+  ],
+  "employeesColdCacheOrgAdmin": {
+    "rowVisible": true,
+    "toggleVisible": true,
+    "toggleDisabled": false
+  },
+  "doubleClickSaveDraftDetail": {
+    "idleWidthPx": 95.1,
+    "idempotencyRecords": [],
+    "postCount": 2
+  },
+  "productsSearch20Keys": {
+    "inputFound": true,
+    "requests": [
+      {
+        "method": "GET",
+        "path": "/products",
+        "search": "?page=1&page_size=25&include_inactive=false&search=Augmentin1234567890x",
+        "runtimeMode": "Cloud",
+        "ts": 1797952402364
+      }
+    ]
+  },
+  "memorySoak40Cycles": {
+    "baseline": {
+      "jsHeapUsedMB": 4.67,
+      "nodes": 557,
+      "jsEventListeners": 184,
+      "documents": 3
+    },
+    "afterSoak": {
+      "jsHeapUsedMB": 8.47,
+      "nodes": 583,
+      "jsEventListeners": 197,
+      "documents": 3
+    },
+    "heapDeltaPct": 81.4,
+    "nodeDelta": 26,
+    "listenerDelta": 13
+  },
+  "switchNodeAppShellPersisted": {
+    "switchButtonFound": true,
+    "sameShell": false
+  },
+  "posBarcodeBurst10": {
+    "barcodeResolveCalls": 0,
+    "totalRequests": 1,
+    "peakInFlight": 1
+  }
+}

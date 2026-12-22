@@ -1,0 +1,944 @@
+{
+  "timestamp": "2026-12-22T15:11:31.927Z",
+  "datasetScale": {
+    "branches": 6,
+    "employees": 220,
+    "users": 220,
+    "categories": 15,
+    "products": 1200,
+    "locations": 24,
+    "stockBalances": 1800,
+    "salesOrders": 600,
+    "salesInvoices": 400,
+    "salesReturns": 150
+  },
+  "suiteA_CWVAndZeroGlitch": {
+    "routes": {
+      "landing": {
+        "path": "/",
+        "auth": false,
+        "ttiApproxMs": 1502,
+        "lcpMs": 888,
+        "cls": 0.0001,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 274,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading ForgeERP.."
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 60,
+        "storageWrites": {
+          "session": 0,
+          "local": 0
+        },
+        "duplicateDomIds": [],
+        "title": "Pharmacy Operations · ForgeERP",
+        "requests": 0,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": []
+      },
+      "login": {
+        "path": "/login",
+        "auth": false,
+        "ttiApproxMs": 1466,
+        "lcpMs": 596,
+        "cls": 0.0001,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 238,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 58,
+        "storageWrites": {
+          "session": 0,
+          "local": 0
+        },
+        "duplicateDomIds": [],
+        "title": "Sign in · ForgeERP",
+        "requests": 0,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": []
+      },
+      "dashboard": {
+        "path": "/",
+        "auth": true,
+        "ttiApproxMs": 1956,
+        "lcpMs": 760,
+        "cls": 0.0523,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 229,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0004,
+            "startTime": 725,
+            "sources": [
+              {
+                "node": "div.flex.min-w-0",
+                "text": "All branchesMED-DT — MedCare - Downtown "
+              }
+            ]
+          },
+          {
+            "value": 0.0518,
+            "startTime": 742,
+            "sources": [
+              {
+                "node": "section.flex.flex-col",
+                "text": "Stock AlertsLow Stock64AttentionPositive"
+              },
+              {
+                "node": "section.flex.flex-col",
+                "text": "Operational QueueOpen Draft Orders40Draf"
+              },
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 57,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Overview · ForgeERP",
+        "requests": 4,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /dashboard/overview",
+            "count": 1
+          }
+        ]
+      },
+      "products": {
+        "path": "/products",
+        "auth": true,
+        "ttiApproxMs": 2027,
+        "lcpMs": 692,
+        "cls": 0.0067,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 232,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0067,
+            "startTime": 805,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 57,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Products · ForgeERP",
+        "requests": 4,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /product-categories",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /products",
+            "count": 1
+          }
+        ]
+      },
+      "inventory": {
+        "path": "/inventory",
+        "auth": true,
+        "ttiApproxMs": 2107,
+        "lcpMs": 804,
+        "cls": 0.0086,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 241,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0085,
+            "startTime": 762,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              },
+              {
+                "node": "div.flex.min-w-0",
+                "text": "All branchesMED-DT — MedCare - Downtown "
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 59,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Inventory · ForgeERP",
+        "requests": 5,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /inventory/balances",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /inventory/locations",
+            "count": 1
+          }
+        ]
+      },
+      "sales-orders": {
+        "path": "/sales-orders",
+        "auth": true,
+        "ttiApproxMs": 2388,
+        "lcpMs": 1048,
+        "cls": 0.0086,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 252,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0085,
+            "startTime": 708,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              },
+              {
+                "node": "div.flex.min-w-0",
+                "text": "All branchesMED-DT — MedCare - Downtown "
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 58,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Sales Orders · ForgeERP",
+        "requests": 4,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /sales-orders",
+            "count": 1
+          }
+        ]
+      },
+      "sales-invoices": {
+        "path": "/sales-invoices",
+        "auth": true,
+        "ttiApproxMs": 2370,
+        "lcpMs": 1044,
+        "cls": 0.0083,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 234,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0067,
+            "startTime": 720,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              }
+            ]
+          },
+          {
+            "value": 0.0004,
+            "startTime": 739,
+            "sources": [
+              {
+                "node": "div.flex.min-w-0",
+                "text": "All branchesMED-DT — MedCare - Downtown "
+              }
+            ]
+          },
+          {
+            "value": 0.0012,
+            "startTime": 1146,
+            "sources": [
+              {
+                "node": "section.border-border.bg-surface",
+                "text": "Date rangeTodayThis WeekThis MonthAll Ti"
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 56,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Sales Invoices · ForgeERP",
+        "requests": 5,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /sales-invoices/summary",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /sales-invoices",
+            "count": 1
+          }
+        ]
+      },
+      "sales-returns": {
+        "path": "/sales-returns",
+        "auth": true,
+        "ttiApproxMs": 2475,
+        "lcpMs": 1152,
+        "cls": 0.0105,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 240,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0085,
+            "startTime": 811,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              },
+              {
+                "node": "div.flex.min-w-0",
+                "text": "All branchesMED-DT — MedCare - Downtown "
+              }
+            ]
+          },
+          {
+            "value": 0.0019,
+            "startTime": 1265,
+            "sources": [
+              {
+                "node": "section.border-border.bg-surface",
+                "text": "Returns historyPosted sales returns and "
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 58,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "Sales Returns · ForgeERP",
+        "requests": 5,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /sales-invoices/summary",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /sales-returns",
+            "count": 1
+          }
+        ]
+      },
+      "users": {
+        "path": "/users",
+        "auth": true,
+        "ttiApproxMs": 2205,
+        "lcpMs": 668,
+        "cls": 0.0119,
+        "clsEntries": [
+          {
+            "value": 0.0001,
+            "startTime": 237,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "ForgeERPPharmacy SuiteLoading session..."
+              }
+            ]
+          },
+          {
+            "value": 0.0068,
+            "startTime": 733,
+            "sources": [
+              {
+                "node": "div.flex.flex-col",
+                "text": "Organization & IdentityBranchesEmployees"
+              },
+              {
+                "node": "a.group.focus-visible:ring-primary/40",
+                "text": "User Accounts"
+              }
+            ]
+          },
+          {
+            "value": 0.0051,
+            "startTime": 992,
+            "sources": [
+              {
+                "node": "td.text-text.text-body-sm",
+                "text": "EditReset passwordRevoke sessions"
+              },
+              {
+                "node": "td.text-text.text-body-sm",
+                "text": "EditReset passwordRevoke sessions"
+              },
+              {
+                "node": "td.text-text.text-body-sm",
+                "text": "EditReset passwordRevoke sessions"
+              }
+            ]
+          }
+        ],
+        "longTasksOver50": 1,
+        "longTasksOver200": 0,
+        "maxLongTaskMs": 55,
+        "storageWrites": {
+          "session": 5,
+          "local": 1
+        },
+        "duplicateDomIds": [],
+        "title": "User Accounts · ForgeERP",
+        "requests": 6,
+        "duplicateInFlight": 0,
+        "consoleErrors": 0,
+        "consoleErrorSample": [],
+        "pageErrors": 0,
+        "pageErrorSample": [],
+        "topEndpoints": [
+          {
+            "endpoint": "GET /employees",
+            "count": 2
+          },
+          {
+            "endpoint": "GET /auth/me",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /canonical/capabilities",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /users",
+            "count": 1
+          },
+          {
+            "endpoint": "GET /branches",
+            "count": 1
+          }
+        ]
+      }
+    },
+    "zeroGlitch": {
+      "appShellPersistedAcrossNav": {
+        "/products": true,
+        "/inventory": true,
+        "/sales-orders": true,
+        "/": true
+      },
+      "modalScrollJumpPx": 0
+    }
+  },
+  "suiteB_RequestStorms": {
+    "rapidRouteHops20": {
+      "totalRequests": 11,
+      "peakInFlight": 2,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "GET /employees",
+          "count": 2
+        },
+        {
+          "endpoint": "GET /product-categories",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /products",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /inventory/balances",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /inventory/locations",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /sales-orders",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /sales-invoices/summary",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /sales-invoices",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /users",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /branches",
+          "count": 1
+        }
+      ]
+    },
+    "rapidSearchProducts20Keys": {
+      "totalRequests": 0,
+      "peakInFlight": 0,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": []
+    },
+    "expandStockBalanceRows": {
+      "expanded": 10,
+      "totalRequests": 12,
+      "peakInFlight": 3,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "GET /inventory/summary",
+          "count": 10
+        },
+        {
+          "endpoint": "GET /dashboard/overview",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /products",
+          "count": 1
+        }
+      ]
+    },
+    "parallel401Refresh": {
+      "totalRequests": 4,
+      "peakInFlight": 1,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 1,
+      "errors401": 1,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "GET /branches",
+          "count": 2
+        },
+        {
+          "endpoint": "POST /auth/refresh",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /employees",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "suiteC_PosAndInventoryStress": {
+    "posCartTyping": {
+      "sessionStorageWritesDelta": 6,
+      "totalRequests": 5,
+      "peakInFlight": 2,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "GET /inventory/summary",
+          "count": 5
+        }
+      ]
+    },
+    "doubleClickSaveDraft": {
+      "totalRequests": 2,
+      "peakInFlight": 1,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 2,
+      "topEndpoints": [
+        {
+          "endpoint": "POST /sales-orders",
+          "count": 2
+        }
+      ]
+    },
+    "doubleClickSyncNow": {
+      "totalRequests": 1,
+      "peakInFlight": 1,
+      "duplicateInFlightCount": 0,
+      "duplicateInFlightSample": [],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "POST /local-node/sync-now",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "suiteD_MultiTabAndConcurrency": {
+    "multiTabIsolation": {
+      "tab1NodeBefore": "branchLocal",
+      "tab2NodeBefore": "cloud",
+      "tab1StillLocalAfterTab2Logout": true,
+      "tab2LoggedOut": true
+    },
+    "concurrent6Users": {
+      "durationMs": 3528,
+      "outcomes": [
+        {
+          "role": "Admin",
+          "node": "cloud",
+          "pageErrors": 0
+        },
+        {
+          "role": "Admin",
+          "node": "cloud",
+          "pageErrors": 0
+        },
+        {
+          "role": "Pharmacist",
+          "node": "cloud",
+          "pageErrors": 0
+        },
+        {
+          "role": "Pharmacist",
+          "node": "branchLocal",
+          "pageErrors": 0
+        },
+        {
+          "role": "Cashier",
+          "node": "branchLocal",
+          "pageErrors": 0
+        },
+        {
+          "role": "Cashier",
+          "node": "cloud",
+          "pageErrors": 0
+        }
+      ],
+      "totalRequests": 30,
+      "peakInFlight": 9,
+      "duplicateInFlightCount": 13,
+      "duplicateInFlightSample": [
+        {
+          "key": "GET http://127.0.0.1:4179/auth/me",
+          "count": 2
+        },
+        {
+          "key": "GET http://127.0.0.1:4179/auth/me",
+          "count": 3
+        },
+        {
+          "key": "GET http://127.0.0.1:4179/auth/me",
+          "count": 4
+        },
+        {
+          "key": "GET http://localhost:5002/local-node/status",
+          "count": 2
+        },
+        {
+          "key": "GET http://localhost:5002/auth/me",
+          "count": 2
+        }
+      ],
+      "refreshCalls": 0,
+      "errors401": 0,
+      "errors5xx": 0,
+      "idempotencySubmissions": 0,
+      "topEndpoints": [
+        {
+          "endpoint": "GET /auth/me",
+          "count": 6
+        },
+        {
+          "endpoint": "GET /canonical/capabilities",
+          "count": 6
+        },
+        {
+          "endpoint": "GET /branches",
+          "count": 6
+        },
+        {
+          "endpoint": "GET /local-node/status",
+          "count": 2
+        },
+        {
+          "endpoint": "GET /employees",
+          "count": 2
+        },
+        {
+          "endpoint": "GET /sales-orders",
+          "count": 2
+        },
+        {
+          "endpoint": "GET /dashboard/overview",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /users",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /inventory/balances",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /inventory/locations",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /sales-invoices/summary",
+          "count": 1
+        },
+        {
+          "endpoint": "GET /sales-invoices",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "suiteE_MemorySoak": {
+    "cycles": 30,
+    "baseline": {
+      "jsHeapUsedMB": 0,
+      "nodes": 0,
+      "jsEventListeners": 0,
+      "documents": 0
+    },
+    "afterSoak": {
+      "jsHeapUsedMB": 0,
+      "nodes": 0,
+      "jsEventListeners": 0,
+      "documents": 0
+    },
+    "heapDeltaPct": 0,
+    "nodeDelta": 0,
+    "listenerDelta": 0
+  },
+  "suiteF_SecurityProbes": {
+    "xssTriggered": false,
+    "openRedirectBlocked": true,
+    "rbacUsersBlockedForCashier": true,
+    "orgAdminToggleDisabled": true,
+    "quotaExceededHandled": true,
+    "localStorageSecrets": [],
+    "urlUnknown404Rendered": true
+  }
+}
