@@ -1481,4 +1481,53 @@ describe('ProductDetailsView', () => {
     });
     expect(lotToggle.getAttribute('aria-checked')).toBe('false');
   });
+
+  it('shows View stock deep-link pointing to /inventory?search=<sku> and live branch stock pill on BranchReorderTab', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/inventory/summary', ({ request }) => {
+        const url = new URL(request.url);
+        return HttpResponse.json({
+          organization_id: ORGANIZATION_ID,
+          branch_id:
+            url.searchParams.get('branch_id') ?? MOCK_BRANCH_IDS.DOWNTOWN,
+          product_id: AUGMENTIN.product_id,
+          base_uom_code: AUGMENTIN.base_uom_code,
+          total_on_hand_qty_base: 45,
+          total_reserved_qty_base: 5,
+          total_available_qty_base: 40,
+          weighted_average_unit_cost_base: 3.5,
+          locations_and_lots: [],
+        });
+      })
+    );
+
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        inventoryPath="/inventory"
+        onBack={() => undefined}
+      />
+    );
+
+    const viewStockLink = await screen.findByRole('link', {
+      name: /View stock/i,
+    });
+    expect(viewStockLink.getAttribute('href')).toBe(
+      `/inventory?search=${encodeURIComponent(AUGMENTIN.sku)}`
+    );
+
+    await user.click(
+      screen.getByRole('tab', { name: /Branch Reorder Settings/i })
+    );
+    expect(
+      await screen.findByText(
+        new RegExp(
+          `Current branch stock: On-hand 45 · Available 40 ${AUGMENTIN.base_uom_code}`
+        )
+      )
+    ).toBeDefined();
+  });
 });

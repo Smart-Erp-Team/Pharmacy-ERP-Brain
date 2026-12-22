@@ -11,7 +11,11 @@ import { useProductsPageState } from '../hooks/useProductsPageState';
  * Product catalog screen: master-detail catalog list + category tree,
  * switching into the 4-tab Product Details view while keeping catalog modals available.
  */
-export function ProductsPage() {
+export interface ProductsPageProps {
+  inventoryPath?: string;
+}
+
+export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
   const state = useProductsPageState();
   if (state.selectedProductId === '') {
     return (
@@ -42,6 +46,7 @@ export function ProductsPage() {
           categories={state.categories}
           isCategoriesLoading={state.categoriesQuery.isPending}
           onBack={() => state.setSelectedProductId(null)}
+          inventoryPath={inventoryPath}
           onEditProduct={state.openEditProductModal}
         />
       ) : (

@@ -558,4 +558,105 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       screen.getByLabelText(/^Quantity for Augmentin 1g Film-Coated Tablets$/i)
     ).toBeTruthy();
   });
+
+  it('shows live branch stock availability badge and proactive shortage warning on staging rows', async () => {
+    const user = userEvent.setup();
+    const resolved = await loginMockSalesUser(CASHIER_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: resolved,
+      organizationCode: 'MEDCARE',
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      isAuthenticated: true,
+      isInitializing: false,
+      initError: null,
+    });
+    server.use(
+      http.get('*/api/v1/inventory/summary', ({ request }) => {
+        const url = new URL(request.url);
+        const productId = url.searchParams.get('product_id') ?? '';
+        const available = productId === MOCK_PRODUCT_IDS.PANADOL_EXTRA ? 0 : 12;
+        return HttpResponse.json({
+          organization_id: '11111111-1111-4111-8111-000000000001',
+          branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+          product_id: productId,
+          base_uom_code: 'TAB',
+          total_on_hand_qty_base: available,
+          total_reserved_qty_base: 0,
+          total_available_qty_base: available,
+          weighted_average_unit_cost_base: 2.5,
+          locations_and_lots: [],
+        });
+      })
+    );
+
+    const inStockItem: PosStagedQueueItem = {
+      queueItemId: 'row-in-stock',
+      product: getMockProduct(MOCK_PRODUCT_IDS.AUGMENTIN_1G),
+      sellableUoms: [
+        {
+          product_uom_id: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+          product_id: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+          uom_code: 'BOX',
+          display_name: 'Box',
+          conversion_to_base: 10,
+          sale_unit_price: 100,
+          is_base: false,
+          is_sellable: true,
+          is_purchasable: true,
+          is_active: true,
+          updated_at: '2026-12-01T00:00:00Z',
+        },
+      ],
+      selectedUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+      quantity: 1,
+      quantityInput: '1',
+      scanMetadata: null,
+    };
+
+    const outOfStockItem: PosStagedQueueItem = {
+      ...inStockItem,
+      queueItemId: 'row-oos',
+      product: getMockProduct(MOCK_PRODUCT_IDS.PANADOL_EXTRA),
+      selectedUomId: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+      sellableUoms: [
+        {
+          ...inStockItem.sellableUoms[0],
+          product_uom_id: MOCK_PRODUCT_UOM_IDS.PANADOL_BOX,
+          product_id: MOCK_PRODUCT_IDS.PANADOL_EXTRA,
+          conversion_to_base: 2,
+        },
+      ],
+    };
+
+    const actions = createNoopActions();
+    const { rerender } = renderWithProviders(
+      <PosStagingQueue
+        items={[inStockItem, outOfStockItem]}
+        branchId={MOCK_BRANCH_IDS.DOWNTOWN}
+        actions={actions}
+        onAddLine={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByText('Available: 12 TAB')).toBeTruthy();
+    expect(await screen.findByText('Out of stock')).toBeTruthy();
+    expect(
+      await screen.findByText(/No sellable stock available in this branch/i)
+    ).toBeTruthy();
+
+    rerender(
+      <PosStagingQueue
+        items={[{ ...inStockItem, quantity: 2, quantityInput: '2' }]}
+        branchId={MOCK_BRANCH_IDS.DOWNTOWN}
+        actions={actions}
+        onAddLine={vi.fn()}
+      />
+    );
+    expect(
+      await screen.findByText(
+        /Requested 20 TAB exceeds available branch stock \(12 TAB\)\./i
+      )
+    ).toBeTruthy();
+    expect(user).toBeDefined();
+  });
 });

@@ -43,6 +43,7 @@ export interface InvoiceReturnedQuantitiesResult {
   readonly isError: boolean;
   readonly error: unknown;
   readonly isLoading: boolean;
+  readonly isLoadingReturned: boolean;
   readonly refetch: () => void;
 }
 
@@ -113,11 +114,13 @@ export function useInvoiceReturnedQuantities(
     },
   });
 
+  const isLoadingReturned = returnsQuery.isPending || combined.isLoading;
   return {
     returnedBaseByLineId: combined.returnedBaseByLineId,
     isError: returnsQuery.isError || combined.hasError,
     error: returnsQuery.isError ? returnsQuery.error : combined.firstError,
-    isLoading: returnsQuery.isPending || combined.isLoading,
+    isLoading: isLoadingReturned,
+    isLoadingReturned,
     refetch: () => {
       if (returnsQuery.isError) {
         void returnsQuery.refetch();

@@ -12,12 +12,14 @@ import { CatalogProductList } from './CatalogProductList';
 import { PosStagingQueue } from './PosStagingQueue';
 
 export interface CatalogProductPickerProps {
+  branchId?: string;
   currencyCode?: string;
   scannerEnabled?: boolean;
   onAddLine: (line: PickedCatalogLineInput) => void;
 }
 
 export function CatalogProductPicker({
+  branchId,
   currencyCode,
   scannerEnabled = true,
   onAddLine,
@@ -111,6 +113,7 @@ export function CatalogProductPicker({
 
       <PosStagingQueue
         items={picker.queue.items}
+        branchId={branchId}
         currencyCode={currencyCode}
         actions={picker.queue.actions}
         onAddLine={onAddLine}

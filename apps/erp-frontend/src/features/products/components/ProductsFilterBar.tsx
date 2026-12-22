@@ -78,6 +78,7 @@ export function ProductsFilterBar({
           <Input
             clearable
             data-primary-search="true"
+            data-barcode-input="true"
             onClear={() => onSearchChange('')}
             label="Search products"
             placeholder="SKU, barcode, GS1 DataMatrix, or product name"

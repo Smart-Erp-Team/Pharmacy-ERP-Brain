@@ -9,13 +9,15 @@ import {
   MAX_PAGE_SIZE,
 } from '../../../lib/api/pagination';
 import {
-  getInventorySummary,
+  useInventorySummaryLookup,
+  type InventorySummaryQueryParams,
+} from '../../../lib/api/inventorySummary';
+import {
   isInventoryStockStatusFilter,
   listInventoryBalances,
   listInventoryBatches,
   listInventoryLocations,
   listInventoryTransactions,
-  type GetInventorySummaryParams,
   type ListInventoryBalancesParams,
   type ListInventoryBatchesParams,
   type ListInventoryLocationsParams,
@@ -39,10 +41,7 @@ export type InventoryBatchesQueryParams = ListInventoryBatchesParams;
 
 export type InventoryBalancesQueryParams = ListInventoryBalancesParams;
 
-export interface InventorySummaryQueryParams {
-  branch_id?: string | null;
-  product_id?: string | null;
-}
+export type { InventorySummaryQueryParams };
 
 export type InventoryTransactionsQueryParams = ListInventoryTransactionsParams;
 
@@ -208,28 +207,7 @@ export function useInventorySummaryQuery(
   params: InventorySummaryQueryParams,
   options: UseInventoryQueryOptions = {}
 ) {
-  const normalizedBranchId = params.branch_id?.trim() ?? '';
-  const normalizedProductId = params.product_id?.trim() ?? '';
-  const queryParams: GetInventorySummaryParams = {
-    branch_id: normalizedBranchId,
-    product_id: normalizedProductId,
-  };
-
-  return useQuery({
-    queryKey: inventoryKeys.summary(queryParams),
-    queryFn: () => {
-      if (!normalizedBranchId || !normalizedProductId) {
-        return Promise.reject(
-          new Error('Branch ID and Product ID are required.')
-        );
-      }
-      return getInventorySummary(queryParams);
-    },
-    enabled:
-      Boolean(normalizedBranchId) &&
-      Boolean(normalizedProductId) &&
-      (options.enabled ?? true),
-  });
+  return useInventorySummaryLookup(params, options);
 }
 
 export function useInventoryTransactionsQuery(

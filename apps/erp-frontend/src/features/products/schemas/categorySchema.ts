@@ -366,3 +366,54 @@ export function categoryParents(
   nodes.forEach(visit);
   return { parents, ancestors };
 }
+
+export function filterCategoryTree(
+  nodes: readonly CategoryTreeNode[],
+  rawQuery: string
+): {
+  filteredNodes: CategoryTreeNode[];
+  matchedAncestors: Set<string>;
+} {
+  const needle = rawQuery.trim().toLowerCase();
+  if (!needle) {
+    return {
+      filteredNodes: [...nodes],
+      matchedAncestors: new Set<string>(),
+    };
+  }
+
+  const matchedAncestors = new Set<string>();
+
+  function visit(node: CategoryTreeNode): CategoryTreeNode | null {
+    const matchesSelf =
+      node.category.name.toLowerCase().includes(needle) ||
+      node.category.code.toLowerCase().includes(needle);
+    const filteredChildren = node.children
+      .map(visit)
+      .filter((child): child is CategoryTreeNode => child !== null);
+
+    if (filteredChildren.length > 0) {
+      matchedAncestors.add(node.category.category_id);
+      return {
+        ...node,
+        children: filteredChildren,
+      };
+    }
+
+    if (matchesSelf) {
+      return {
+        ...node,
+        children: node.children,
+      };
+    }
+
+    return null;
+  }
+
+  return {
+    filteredNodes: nodes
+      .map(visit)
+      .filter((node): node is CategoryTreeNode => node !== null),
+    matchedAncestors,
+  };
+}

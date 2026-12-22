@@ -11,6 +11,7 @@ import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { Product } from '../../../types/api';
 import { useBranchReorderTab } from '../hooks/useReorderRuleForm';
+import { BranchStockSummaryPill } from './BranchStockSummaryPill';
 import { ReorderRuleForm } from './ReorderRuleForm';
 
 export interface BranchReorderTabProps {
@@ -86,12 +87,20 @@ export function BranchReorderTab({
           />
         ) : (
           <>
-            <div className="max-w-sm">
-              <Select
-                label="Branch"
-                options={options}
-                value={branchId}
-                onChange={(e) => setSelectedId(e.target.value)}
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="min-w-[240px] flex-1 sm:max-w-sm">
+                <Select
+                  label="Branch"
+                  options={options}
+                  value={branchId}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                />
+              </div>
+              <BranchStockSummaryPill
+                branchId={branchId}
+                productId={product.product_id}
+                baseUomCode={product.base_uom_code}
+                enabled={canRead}
               />
             </div>
             {ruleQ.isError ? (

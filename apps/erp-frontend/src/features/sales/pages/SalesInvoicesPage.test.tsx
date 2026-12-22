@@ -1119,4 +1119,35 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       await screen.findByLabelText('Sales financial summary')
     ).toBeTruthy();
   });
+
+  it('hides Create Return and shows Fully refunded badge when payment_status is REFUNDED', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    await signInAs('pharmacist@medcare.test');
+    const baseInvoice = createInitialSalesDataset().invoices.find(
+      (item) => item.invoice_id === MOCK_SALES_IDS.INVOICE_DT_PAID
+    );
+    if (!baseInvoice) throw new Error('Missing INVOICE_DT_PAID fixture');
+
+    server.use(
+      http.get('*/api/v1/sales-invoices/:id', () =>
+        HttpResponse.json({
+          ...baseInvoice,
+          payment_status: 'REFUNDED',
+          refunded_amount: baseInvoice.paid_amount,
+        })
+      )
+    );
+
+    renderInvoicesRoute(
+      <SalesInvoicesPage
+        invoicesPath="/sales-invoices"
+        returnsPath="/sales-returns"
+        buildInvoiceDetailPath={(id) => `/sales-invoices/${id}`}
+      />,
+      `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
+    );
+
+    expect(await screen.findByText('Fully refunded')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Create Return/i })).toBeNull();
+  });
 });

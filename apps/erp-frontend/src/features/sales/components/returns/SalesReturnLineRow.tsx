@@ -25,6 +25,7 @@ export interface SalesReturnLineRowProps {
   index: number;
   soldLine: NormalizedSalesInvoiceLine | undefined;
   remainingReturnableBase: number;
+  isLoadingReturned?: boolean;
   control: Control<SalesReturnFormValues>;
   setValue: UseFormSetValue<SalesReturnFormValues>;
   dirtyUom?: boolean;
@@ -38,6 +39,7 @@ export function SalesReturnLineRow({
   index,
   soldLine,
   remainingReturnableBase,
+  isLoadingReturned = false,
   control,
   setValue,
   dirtyUom,
@@ -119,6 +121,7 @@ export function SalesReturnLineRow({
           {previewCaption ? (
             <span className="text-body-sm text-text-secondary">
               {previewCaption}
+              {isLoadingReturned ? ' · Checking prior returns...' : ''}
             </span>
           ) : null}
         </span>

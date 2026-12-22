@@ -24,6 +24,7 @@ import {
 } from '../../schemas/salesReturnSchema';
 import { PendingSalesReturn } from './PendingSalesReturn';
 import { computeLineReturnability } from './returnDisplay';
+import { ReturnEstimatedRefundBar } from './ReturnEstimatedRefundBar';
 import { ReturnFormMetadataFields } from './ReturnFormMetadataFields';
 import { ReturnInvoiceContextBar } from './ReturnInvoiceContextBar';
 import { SalesReturnLinesFieldList } from './SalesReturnLinesFieldList';
@@ -77,7 +78,7 @@ export function CreateSalesReturnForm({
     Math.round((invoice.paid_amount - invoice.refunded_amount) * 100) / 100 > 0;
   const isReturnBlocked =
     isOutsideReturnWindow ||
-    (!returned.isLoading &&
+    (!returned.isLoadingReturned &&
       !returned.isError &&
       totalRemainingReturnableQtyBase <= 0);
 
@@ -133,7 +134,8 @@ export function CreateSalesReturnForm({
     })
   );
 
-  const submitBlocked = isBusy || isReturnBlocked || returned.isError;
+  const submitBlocked =
+    isBusy || isReturnBlocked || returned.isLoadingReturned || returned.isError;
   return (
     <form onSubmit={onValidSubmit} className="flex flex-col gap-4" noValidate>
       <ReturnInvoiceContextBar
@@ -187,12 +189,18 @@ export function CreateSalesReturnForm({
         fields={fields}
         invoiceLines={invoice.lines}
         returnedBaseByLineId={returnedBaseByLineId}
+        isLoadingReturned={returned.isLoadingReturned}
         control={form.control}
         setValue={form.setValue}
         dirtyLines={dirtyFields.lines}
         errors={errors}
         disabled={isBusy || isReturnBlocked}
         onToggleAll={handleToggleAll}
+      />
+      <ReturnEstimatedRefundBar
+        control={form.control}
+        invoiceLines={invoice.lines}
+        currencyCode={invoice.currency_code}
       />
       <div className="border-border flex flex-wrap items-center justify-end gap-2 border-t pt-4">
         <Button variant="secondary" disabled={isBusy} onClick={onCancel}>
@@ -205,9 +213,11 @@ export function CreateSalesReturnForm({
           title={
             isOutsideReturnWindow
               ? 'Outside the 14-day return window'
-              : isReturnBlocked
-                ? 'No remaining returnable quantity'
-                : undefined
+              : returned.isLoadingReturned
+                ? 'Checking previously returned quantities...'
+                : isReturnBlocked
+                  ? 'No remaining returnable quantity'
+                  : undefined
           }
         >
           Post sales return

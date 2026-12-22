@@ -13,6 +13,7 @@ import { PosStagingQueueRow } from './PosStagingQueueRow';
 
 export interface PosStagingQueueProps {
   items: readonly PosStagedQueueItem[];
+  branchId?: string;
   currencyCode?: string;
   actions: PosStagingQueueActions;
   onAddLine: (line: PickedCatalogLineInput) => void;
@@ -21,14 +22,17 @@ export interface PosStagingQueueProps {
 
 export function PosStagingQueue({
   items,
+  branchId,
   currencyCode,
   actions,
   onAddLine,
   onAfterCommit,
 }: PosStagingQueueProps) {
   const { activeBranchId, branchIds } = useAuth();
+  const resolvedBranchId =
+    branchId?.trim() || activeBranchId || branchIds[0] || '';
   const businessDate = useSalesBusinessDate(
-    activeBranchId ?? branchIds[0] ?? '',
+    resolvedBranchId,
     items.some((item) => item.scanMetadata?.expiresOn)
   );
   if (items.length === 0) {
@@ -97,6 +101,7 @@ export function PosStagingQueue({
           <PosStagingQueueRow
             key={item.queueItemId}
             item={item}
+            branchId={resolvedBranchId}
             businessDate={businessDate}
             currencyCode={currencyCode}
             actions={actions}

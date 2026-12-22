@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import {
   formatApiErrorMessage,
   getServerSupportTraceId,
@@ -6,6 +7,8 @@ import { Plus } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
+import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
+import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import type { useProductsPageState } from '../hooks/useProductsPageState';
 import { CategoryTreePanel } from './CategoryTreePanel';
 import { ProductsFilterBar } from './ProductsFilterBar';
@@ -16,6 +19,19 @@ export interface ProductsCatalogViewProps {
 }
 
 export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
+  const handleBarcodeScan = useCallback(
+    (code: string) => {
+      state.handleSearchChange(extractBarcodeSearchTerm(code) || code.trim());
+    },
+    [state]
+  );
+
+  useBarcodeScanner({
+    enabled:
+      !state.categoryModalState.open && state.productModalState.mode === null,
+    onScan: handleBarcodeScan,
+  });
+
   const productsError = state.productsQuery.isError
     ? formatApiErrorMessage(
         state.productsQuery.error,

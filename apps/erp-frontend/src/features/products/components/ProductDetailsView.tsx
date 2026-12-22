@@ -25,6 +25,7 @@ export interface ProductDetailsViewProps {
   initialProduct?: Product | null;
   categories: readonly ProductCategory[];
   isCategoriesLoading?: boolean;
+  inventoryPath?: string;
   onBack: () => void;
   onEditProduct?: (product: Product) => void;
 }
@@ -33,6 +34,7 @@ export function ProductDetailsView({
   initialProduct,
   categories,
   isCategoriesLoading = false,
+  inventoryPath,
   onBack,
   onEditProduct,
 }: ProductDetailsViewProps) {
@@ -114,6 +116,7 @@ export function ProductDetailsView({
             product={product}
             category={category}
             isCategoriesLoading={isCategoriesLoading}
+            inventoryPath={inventoryPath}
             canWrite={canWrite && !!query.data && !query.isError}
             onEditProduct={onEditProduct}
           />

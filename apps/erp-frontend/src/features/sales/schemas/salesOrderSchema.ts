@@ -243,6 +243,7 @@ export function cartItemsToOrderLineValues(
     product_sku: item.sku,
     uom_code: item.uomName,
     unit_price_preview: item.unitPrice,
+    tax_rate_preview: item.taxRate,
   }));
 }
 
@@ -310,6 +311,7 @@ export function toCartItemSnapshot(picked: PickedCatalogLineInput): CartItem {
     sku: picked.sku ?? '',
     quantity: picked.quantity,
     unitPrice: picked.unitPrice,
+    ...(typeof picked.taxRate === 'number' ? { taxRate: picked.taxRate } : {}),
   };
 }
 

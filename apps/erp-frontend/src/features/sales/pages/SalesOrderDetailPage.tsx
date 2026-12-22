@@ -1,11 +1,11 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import {
   useHistoryBranchLabels,
   useSalesBranches,
 } from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
@@ -25,6 +25,8 @@ export function SalesOrderDetailPage({
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantsAutoCheckout = searchParams.get('checkout') === '1';
   const {
     branches,
     directoryReady,
@@ -46,6 +48,16 @@ export function SalesOrderDetailPage({
     directoryReady,
     orderQuery.data ? [orderQuery.data] : undefined
   );
+
+  const loadedOrderId = orderQuery.data?.sales_order_id;
+  useEffect(() => {
+    if (!wantsAutoCheckout || !loadedOrderId) {
+      return;
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete('checkout');
+    setSearchParams(nextParams, { replace: true });
+  }, [loadedOrderId, searchParams, setSearchParams, wantsAutoCheckout]);
 
   if (!canRead) {
     return <OrderDetailStateView mode="denied" ordersPath={ordersPath} />;
@@ -117,6 +129,7 @@ export function SalesOrderDetailPage({
           order.branch_id === writeBranchId &&
           isOrderBranchActive
         }
+        autoOpenCheckout={wantsAutoCheckout}
         buildInvoiceDetailPath={buildInvoiceDetailPath}
         onRefetchOrder={() => void orderQuery.refetch()}
       />

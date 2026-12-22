@@ -9,6 +9,7 @@ import {
   mapCheckoutFormField,
   sanitizeLineShortageIssue,
 } from './checkoutErrorMapper';
+import { applySalesOrderLinesApiError } from './salesOrderErrorMapper';
 import {
   CHECKOUT_NOTE_OTHER,
   CHECKOUT_NOTE_PRESETS,
@@ -451,4 +452,29 @@ it('generates up to four unique higher EGP tender amounts, never a default 500 n
   expect(quickCashAmounts(20, '   ')).toEqual([]);
   for (const value of [0, -1, NaN, Infinity])
     expect(quickCashAmounts(value, 'EGP')).toEqual([]);
+});
+
+it('surfaces unmapped error.details[].issue strings in salesOrderErrorMapper and checkoutErrorMapper', () => {
+  const err = new ApiClientError(
+    {
+      code: 'VALIDATION_ERROR',
+      message: 'One or more validation errors occurred.',
+      details: [
+        { field: 'branch_id', issue: 'Branch is currently suspended.' },
+        { field: '', issue: 'Terminal shift is closed.' },
+      ],
+      trace_id: 'trace-unmapped-422',
+    },
+    422
+  );
+
+  const checkoutMapped = mapCheckoutApiError(err, vi.fn());
+  expect(checkoutMapped.bannerMessage).toContain(
+    'Branch is currently suspended.'
+  );
+  expect(checkoutMapped.bannerMessage).toContain('Terminal shift is closed.');
+
+  const linesMessage = applySalesOrderLinesApiError(err, vi.fn());
+  expect(linesMessage).toContain('Branch is currently suspended.');
+  expect(linesMessage).toContain('Terminal shift is closed.');
 });

@@ -2,7 +2,7 @@ import {
   type ErrorFeedback,
   errorFeedback,
 } from '../../../../lib/api/errorFormatting';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type BaseSyntheticEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router-dom';
@@ -47,6 +47,9 @@ export function PosCartPanel({
 }: PosCartPanelProps) {
   const navigate = useNavigate();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
+  const [submitIntent, setSubmitIntent] = useState<'draft' | 'checkout'>(
+    'draft'
+  );
   const { addItem, updateQuantity, removeItem, hydrateFromSession, clearCart } =
     useCartStore.getState();
   const createMutation = useCreateSalesOrderMutation();
@@ -89,7 +92,10 @@ export function PosCartPanel({
     else append(toOrderLineFormValue(picked));
   };
 
-  const onSubmit = async (values: SalesOrderLinesFormValues) => {
+  const onSubmit = async (
+    values: SalesOrderLinesFormValues,
+    event?: BaseSyntheticEvent
+  ) => {
     setSubmitError(null);
     flushCartPersistence();
     const submittedSnapshot = values.lines.map((line) => ({
@@ -100,7 +106,15 @@ export function PosCartPanel({
       sku: line.product_sku ?? '',
       quantity: parsePositiveNumber(line.entered_qty) ?? 0,
       unitPrice: line.unit_price_preview ?? null,
+      ...(typeof line.tax_rate_preview === 'number'
+        ? { taxRate: line.tax_rate_preview }
+        : {}),
     }));
+    const shouldOpenCheckout =
+      event?.nativeEvent instanceof SubmitEvent &&
+      event.nativeEvent.submitter instanceof HTMLButtonElement &&
+      event.nativeEvent.submitter.dataset.submitIntent === 'checkout';
+    setSubmitIntent(shouldOpenCheckout ? 'checkout' : 'draft');
     try {
       const created = await createMutation.mutateAsync({
         payload: toCreateSalesOrderPayload(branchId, values),
@@ -114,7 +128,12 @@ export function PosCartPanel({
         return;
       }
       reset({ lines: [] });
-      navigate(buildOrderDetailPath(created.sales_order_id));
+      const detailPath = buildOrderDetailPath(created.sales_order_id);
+      navigate(
+        shouldOpenCheckout && created.estimated_grand_total > 0
+          ? `${detailPath}?checkout=1`
+          : detailPath
+      );
     } catch (error: unknown) {
       setSubmitError(
         errorFeedback(
@@ -144,6 +163,7 @@ export function PosCartPanel({
       )}
       <CatalogPickerCard
         title="Add Catalog Products"
+        branchId={branchId}
         currencyCode={currencyCode}
         scannerEnabled={!pending && isBranchActive}
         description={`Active branch: ${branchLabel}. Only active sellable units with configured sale prices are shown.`}
@@ -157,8 +177,11 @@ export function PosCartPanel({
         submitError={submitError}
         currencyCode={currencyCode}
         pending={pending}
+        submitIntent={submitIntent}
         canSubmit={fields.length > 0 && Boolean(branchId) && isBranchActive}
         onSubmit={handleSubmit(onSubmit)}
+        onSaveDraft={() => setSubmitIntent('draft')}
+        onCreateAndCheckout={() => setSubmitIntent('checkout')}
         onClearCart={() => {
           clearCart();
           reset({ lines: [] });

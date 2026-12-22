@@ -103,6 +103,7 @@ export function OrderLinesEditor({
     <fieldset disabled={pending} className="flex min-w-0 flex-col gap-4">
       <CatalogPickerCard
         title="Add Product to Draft"
+        branchId={order.branch_id}
         currencyCode={order.currency_code}
         scannerEnabled={scannerEnabled && !pending}
         description="Search active catalog items and select a sellable unit to append to this draft."

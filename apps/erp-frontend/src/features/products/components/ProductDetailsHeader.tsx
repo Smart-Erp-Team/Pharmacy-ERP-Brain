@@ -1,7 +1,9 @@
 import { CopyButton } from '../../../components/ui/CopyButton';
-import { Pencil } from 'lucide-react';
+import { Package, Pencil } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
+import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import type { Product, ProductCategory } from '../../../types/api';
 
@@ -9,6 +11,7 @@ export interface ProductDetailsHeaderProps {
   product: Product;
   category: ProductCategory | undefined;
   isCategoriesLoading?: boolean;
+  inventoryPath?: string;
   canWrite: boolean;
   onEditProduct?: (product: Product) => void;
 }
@@ -17,9 +20,14 @@ export function ProductDetailsHeader({
   product,
   category,
   isCategoriesLoading = false,
+  inventoryPath,
   canWrite,
   onEditProduct,
 }: ProductDetailsHeaderProps) {
+  const stockHref = inventoryPath
+    ? `${inventoryPath}?search=${encodeURIComponent(product.sku)}`
+    : null;
+  const hasActions = Boolean(stockHref) || (canWrite && Boolean(onEditProduct));
   return (
     <PageHeading
       eyebrow="Catalog & Inventory · Product Details"
@@ -45,14 +53,27 @@ export function ProductDetailsHeader({
         </div>
       }
       actions={
-        canWrite && onEditProduct ? (
-          <Button
-            variant="primary"
-            leadingIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
-            onClick={() => onEditProduct(product)}
-          >
-            Edit product
-          </Button>
+        hasActions ? (
+          <div className="flex flex-wrap items-center gap-2">
+            {stockHref ? (
+              <Link
+                to={stockHref}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                <Package className="h-4 w-4" aria-hidden="true" />
+                View stock
+              </Link>
+            ) : null}
+            {canWrite && onEditProduct ? (
+              <Button
+                variant="primary"
+                leadingIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
+                onClick={() => onEditProduct(product)}
+              >
+                Edit product
+              </Button>
+            ) : null}
+          </div>
         ) : undefined
       }
     />

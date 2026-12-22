@@ -16,6 +16,7 @@ export interface OrderCheckoutWorkspaceProps {
   runtime: ErpRuntimeMode | null;
   canWrite: boolean;
   isBranchActive?: boolean;
+  autoOpenCheckout?: boolean;
   buildInvoiceDetailPath: (id: string) => string;
   onRefetchOrder: () => void;
 }
@@ -26,6 +27,7 @@ export function OrderCheckoutWorkspace({
   runtime,
   canWrite,
   isBranchActive = true,
+  autoOpenCheckout = false,
   buildInvoiceDetailPath,
   onRefetchOrder,
 }: OrderCheckoutWorkspaceProps) {
@@ -34,7 +36,14 @@ export function OrderCheckoutWorkspace({
   const [lineShortages, setLineShortages] =
     useState<ReadonlyMap<number, string>>(EMPTY_LINE_SHORTAGES);
   const [outOfStockBanner, setOutOfStockBanner] = useState<string | null>(null);
-  const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
+  const [isCheckoutOpen, setIsCheckoutOpen] = useState(
+    () =>
+      autoOpenCheckout &&
+      order.order_status === 'DRAFT' &&
+      canWrite &&
+      isBranchActive &&
+      order.estimated_grand_total > 0
+  );
   const [isCancelOpen, setIsCancelOpen] = useState(false);
 
   const isDraftEditable = order.order_status === 'DRAFT' && canWrite;

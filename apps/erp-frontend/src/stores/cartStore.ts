@@ -237,6 +237,9 @@ export const useCartStore = create<CartState>()((set, get) => ({
                   uomName: item.uomName,
                   sku: item.sku,
                   unitPrice: item.unitPrice,
+                  ...(typeof item.taxRate === 'number'
+                    ? { taxRate: item.taxRate }
+                    : {}),
                   quantity: roundQuantity4(candidate.quantity + item.quantity),
                 }
               : candidate
@@ -251,6 +254,9 @@ export const useCartStore = create<CartState>()((set, get) => ({
               sku: item.sku,
               quantity: item.quantity,
               unitPrice: item.unitPrice,
+              ...(typeof item.taxRate === 'number'
+                ? { taxRate: item.taxRate }
+                : {}),
             },
           ];
 

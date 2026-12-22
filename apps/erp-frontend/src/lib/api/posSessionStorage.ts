@@ -43,6 +43,7 @@ export interface PosCartItemSnapshot {
   readonly sku: string;
   readonly quantity: number;
   readonly unitPrice: number | null;
+  readonly taxRate?: number;
 }
 
 export interface PosCartSnapshot {
@@ -178,6 +179,12 @@ function isValidCartItem(value: unknown): value is PosCartItemSnapshot {
       Number.isFinite(value.unitPrice) &&
       value.unitPrice >= 0);
 
+  const validTaxRate =
+    value.taxRate === undefined ||
+    (typeof value.taxRate === 'number' &&
+      Number.isFinite(value.taxRate) &&
+      value.taxRate >= 0);
+
   return (
     isNonEmptyString(value.productId) &&
     isNonEmptyString(value.productUomId) &&
@@ -187,7 +194,8 @@ function isValidCartItem(value: unknown): value is PosCartItemSnapshot {
     typeof value.quantity === 'number' &&
     Number.isFinite(value.quantity) &&
     value.quantity > 0 &&
-    validUnitPrice
+    validUnitPrice &&
+    validTaxRate
   );
 }
 
@@ -309,6 +317,7 @@ export function readCartSnapshot(
       sku: item.sku,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
+      ...(typeof item.taxRate === 'number' ? { taxRate: item.taxRate } : {}),
     });
   }
 
@@ -341,6 +350,7 @@ export function writeCartSnapshot(
       sku: item.sku,
       quantity: item.quantity,
       unitPrice: item.unitPrice,
+      ...(typeof item.taxRate === 'number' ? { taxRate: item.taxRate } : {}),
     }));
 
   const snapshot: PosCartSnapshot = {

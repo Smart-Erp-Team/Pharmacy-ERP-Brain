@@ -189,7 +189,9 @@ const pages: RouteObject[] = [
           <RoleGate allowedRoles={ALL_ROLES}>
             <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
               <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
-                {withWorkspaceSuspense(<ProductsPage />)}
+                {withWorkspaceSuspense(
+                  <ProductsPage inventoryPath={PATHS.INVENTORY} />
+                )}
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>

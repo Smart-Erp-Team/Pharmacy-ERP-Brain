@@ -11,6 +11,36 @@ import { useInventoryBranchState } from '../hooks/useInventoryBranchState';
  * storage locations, BranchLocal atomic adjustments & opening balances, and
  * append-only ledger history.
  */
+function resolveInventoryTabParam(raw: string | null): string | null {
+  const normalized = raw?.trim().toLowerCase() ?? '';
+  if (!normalized) {
+    return null;
+  }
+  switch (normalized) {
+    case 'overview':
+    case 'stock overview':
+      return 'Stock Overview';
+    case 'balances':
+    case 'stock balances & batches':
+      return 'Stock Balances & Batches';
+    case 'batches':
+    case 'batch-audit':
+    case 'batch audit':
+      return 'Batch Audit';
+    case 'locations':
+    case 'storage locations':
+      return 'Storage Locations';
+    case 'adjustments':
+    case 'stock adjustments & opening balance':
+      return 'Stock Adjustments & Opening Balance';
+    case 'ledger':
+    case 'inventory ledger history':
+      return 'Inventory Ledger History';
+    default:
+      return null;
+  }
+}
+
 export function InventoryPage() {
   const branchState = useInventoryBranchState();
   const [searchParams] = useSearchParams();
@@ -18,17 +48,21 @@ export function InventoryPage() {
   const urlStockStatus = isInventoryStockStatusFilter(rawStockStatus)
     ? rawStockStatus
     : '';
-  const [prevUrlStockStatus, setPrevUrlStockStatus] = useState(urlStockStatus);
-  const [activeTab, setActiveTab] = useState<string>(
-    'Stock Balances & Batches'
-  );
-
-  if (urlStockStatus !== prevUrlStockStatus) {
-    setPrevUrlStockStatus(urlStockStatus);
-    if (urlStockStatus) {
-      setActiveTab('Stock Balances & Batches');
-    }
-  }
+  const urlTab = resolveInventoryTabParam(searchParams.get('tab'));
+  const urlSearch = searchParams.get('search')?.trim() ?? '';
+  const urlKey = `${urlTab ?? ''}|${urlStockStatus}|${urlSearch}`;
+  const defaultTab =
+    urlTab ??
+    (urlStockStatus || urlSearch
+      ? 'Stock Balances & Batches'
+      : 'Stock Balances & Batches');
+  const [tabSelection, setTabSelection] = useState<{
+    urlKey: string;
+    tab: string;
+  }>({ urlKey, tab: defaultTab });
+  const activeTab =
+    tabSelection.urlKey === urlKey ? tabSelection.tab : defaultTab;
+  const setActiveTab = (tab: string) => setTabSelection({ urlKey, tab });
 
   return (
     <div className="flex flex-col gap-6">

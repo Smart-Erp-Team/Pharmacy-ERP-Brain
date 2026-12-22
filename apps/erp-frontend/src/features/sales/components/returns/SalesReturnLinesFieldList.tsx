@@ -17,6 +17,7 @@ export interface SalesReturnLinesFieldListProps {
   fields: readonly FieldArrayWithId<SalesReturnFormValues, 'lines', 'id'>[];
   invoiceLines: readonly NormalizedSalesInvoiceLine[];
   returnedBaseByLineId: ReadonlyMap<string, number>;
+  isLoadingReturned?: boolean;
   control: Control<SalesReturnFormValues>;
   setValue: UseFormSetValue<SalesReturnFormValues>;
   dirtyLines?: readonly (
@@ -34,6 +35,7 @@ export function SalesReturnLinesFieldList({
   fields,
   invoiceLines,
   returnedBaseByLineId,
+  isLoadingReturned = false,
   control,
   setValue,
   dirtyLines,
@@ -72,7 +74,9 @@ export function SalesReturnLinesFieldList({
         <div className="flex items-center gap-3">
           <h3 className="text-card-title text-text">Return lines</h3>
           <span className="text-body-sm text-text-muted">
-            {selectedCount} of {returnableIndices.length} returnable selected
+            {isLoadingReturned
+              ? 'Checking prior returns...'
+              : `${selectedCount} of ${returnableIndices.length} returnable selected`}
           </span>
         </div>
         <label
@@ -107,6 +111,7 @@ export function SalesReturnLinesFieldList({
               index={index}
               soldLine={soldLine}
               remainingReturnableBase={remainingByIndex[index] ?? 0}
+              isLoadingReturned={isLoadingReturned}
               control={control}
               setValue={setValue}
               dirtyUom={Boolean(dirtyEntry?.entered_uom_id)}

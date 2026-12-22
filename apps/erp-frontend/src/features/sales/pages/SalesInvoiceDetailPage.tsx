@@ -87,8 +87,10 @@ export function SalesInvoiceDetailPage({
   const invoice = invoiceQuery.data;
   const branchLabel = resolveBranchLabel(invoice.branch_id, branchNameById);
   const orderDetailPath = buildOrderDetailPath(invoice.sales_order_id);
+  const isFullyRefunded = invoice.payment_status === 'REFUNDED';
   const createReturnPath =
     canCreateReturn &&
+    !isFullyRefunded &&
     Boolean(writeBranchId) &&
     invoice.branch_id === writeBranchId
       ? `${returnsPath}?invoiceId=${encodeURIComponent(invoice.invoice_id)}`

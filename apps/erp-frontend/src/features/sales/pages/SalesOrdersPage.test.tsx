@@ -1467,4 +1467,105 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       quantity: 1,
     });
   });
+
+  it('shows estimated VAT preview, supports Create & Checkout fast path (?checkout=1), and debounced Search order #', async () => {
+    const user = userEvent.setup();
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+
+    // 1. Debounced Search order # filters client-side with page_size=200
+    const observedListQueries: Array<{ pageSize: string | null }> = [];
+    server.use(
+      http.get('*/api/v1/sales-orders', ({ request }) => {
+        const url = new URL(request.url);
+        observedListQueries.push({
+          pageSize: url.searchParams.get('page_size'),
+        });
+        return HttpResponse.json({
+          items: [
+            {
+              sales_order_id: MOCK_SALES_IDS.ORDER_DT_DRAFT,
+              branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+              order_no: 'SO-2026-MATCH',
+              channel: 'POS',
+              order_status: 'DRAFT',
+              currency_code: 'EGP',
+              estimated_grand_total: 100,
+              line_count: 1,
+              created_by_employee_id: ADMIN_MOCK_USER.employee_id,
+              created_at: '2026-12-01T10:00:00Z',
+              completed_at: null,
+            },
+            {
+              sales_order_id: '22222222-8888-4111-8111-000000000099',
+              branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
+              order_no: 'SO-2026-OTHER',
+              channel: 'POS',
+              order_status: 'COMPLETED',
+              currency_code: 'EGP',
+              estimated_grand_total: 50,
+              line_count: 1,
+              created_by_employee_id: ADMIN_MOCK_USER.employee_id,
+              created_at: '2026-12-01T11:00:00Z',
+              completed_at: '2026-12-01T11:05:00Z',
+            },
+          ],
+          page: 1,
+          page_size: Number(url.searchParams.get('page_size') ?? '25'),
+          total_count: 2,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderSalesRoutes('/sales-orders');
+    expect(await screen.findByText('SO-2026-MATCH')).toBeTruthy();
+    expect(screen.getByText('SO-2026-OTHER')).toBeTruthy();
+
+    await user.type(screen.getByLabelText('Search order #'), 'MATCH');
+    await waitFor(() => {
+      expect(observedListQueries.some((q) => q.pageSize === '200')).toBe(true);
+      expect(screen.queryByText('SO-2026-OTHER')).toBeNull();
+    });
+    expect(screen.getByText('SO-2026-MATCH')).toBeTruthy();
+
+    // 2. Cart VAT preview + Create & Checkout auto-opens CashCheckoutModal
+    server.resetHandlers();
+    useCartStore.setState({
+      userId: useAuthStore.getState().currentUser?.user_id ?? null,
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      items: [
+        {
+          productId: MOCK_PRODUCT_IDS.AUGMENTIN_1G,
+          productUomId: MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX,
+          productName: 'Augmentin 1g Film-Coated Tablets',
+          uomName: 'BOX',
+          sku: 'AUG-1G',
+          quantity: 1,
+          unitPrice: 100,
+          taxRate: 0.14,
+        },
+      ],
+    });
+    posSessionStorage.writeCartSnapshot(
+      useAuthStore.getState().currentUser?.user_id ?? '',
+      MOCK_BRANCH_IDS.DOWNTOWN,
+      useCartStore.getState().items
+    );
+
+    await user.click(screen.getByRole('button', { name: 'New Draft' }));
+    expect(await screen.findByText('Estimated Tax')).toBeTruthy();
+    expect(await screen.findByText('EGP 14.00')).toBeTruthy();
+    expect(await screen.findByText('EGP 114.00')).toBeTruthy();
+
+    await user.click(
+      screen.getByRole('button', { name: /Create & Checkout/i })
+    );
+    expect(
+      await screen.findByRole('dialog', { name: /Cash Checkout/i })
+    ).toBeTruthy();
+  });
 });

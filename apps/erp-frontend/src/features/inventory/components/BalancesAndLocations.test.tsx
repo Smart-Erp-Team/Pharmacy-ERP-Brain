@@ -79,6 +79,7 @@ import {
 } from '../api/inventoryApi';
 import { apiClient } from '../../../lib/api/client';
 import { InventoryBranchBar } from './InventoryBranchBar';
+import { BatchAuditTab } from './BatchAuditTab';
 import { StockBalancesTab } from './StockBalancesTab';
 import { StockOverviewTab } from './StockOverviewTab';
 import { StorageLocationsTab } from './StorageLocationsTab';
@@ -2182,6 +2183,97 @@ describe('StockBalancesTab GS1 DataMatrix search', () => {
     await waitFor(() => {
       expect(capturedSearches).toContain('6221001000019');
     });
+    expect(searchInput).toHaveProperty('value', '6221001000019');
+  });
+
+  it('filters BatchAuditTab by quality status and future expiring_before without max attribute', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Pharmacist',
+      scopes: ['inventory:read'],
+      runtimeMode: 'Cloud',
+    });
+    const observedBatchQueries: Array<{
+      status: string | null;
+      expiringBefore: string | null;
+    }> = [];
+    server.use(
+      http.get('*/api/v1/inventory/batches', ({ request }) => {
+        const url = new URL(request.url);
+        observedBatchQueries.push({
+          status: url.searchParams.get('status'),
+          expiringBefore: url.searchParams.get('expiring_before'),
+        });
+        return HttpResponse.json({
+          items: [
+            {
+              batch_id: '11111111-aaaa-4111-8111-000000000099',
+              organization_id: ORGANIZATION_ID,
+              product_id: '11111111-5555-4111-8111-000000000001',
+              batch_number: 'QUAR-LOT-99',
+              manufactured_on: '2026-01-01',
+              expires_on: '2028-06-30',
+              quality_status: 'QUARANTINED',
+              updated_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+          page: 1,
+          page_size: 25,
+          total_count: 1,
+          next_cursor: null,
+        });
+      })
+    );
+
+    renderWithProviders(<BatchAuditTab />);
+    expect(await screen.findByText('QUAR-LOT-99')).toBeDefined();
+
+    const expiringInput = screen.getByLabelText('Expiring before');
+    expect(expiringInput.getAttribute('max')).toBeNull();
+
+    await user.selectOptions(
+      screen.getByLabelText('Batch quality'),
+      'QUARANTINED'
+    );
+    await user.type(expiringInput, '2028-12-31');
+
+    await waitFor(() => {
+      expect(
+        observedBatchQueries.some(
+          (q) => q.status === 'QUARANTINED' && q.expiringBefore === '2028-12-31'
+        )
+      ).toBe(true);
+    });
+  });
+
+  it('updates StockBalancesTab search when receiving a USB barcode scanner burst', async () => {
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['inventory:read', 'inventory:write'],
+      runtimeMode: 'Cloud',
+    });
+    renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
+    const searchInput = await screen.findByLabelText('Search products');
+
+    vi.useFakeTimers();
+    try {
+      for (const ch of '6221001000019') {
+        act(() => {
+          window.dispatchEvent(
+            new KeyboardEvent('keydown', { key: ch, bubbles: true })
+          );
+          vi.advanceTimersByTime(10);
+        });
+      }
+      act(() => {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+        );
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+
     expect(searchInput).toHaveProperty('value', '6221001000019');
   });
 });

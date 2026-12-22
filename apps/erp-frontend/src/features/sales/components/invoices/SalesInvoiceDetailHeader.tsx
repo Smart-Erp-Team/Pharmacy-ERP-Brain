@@ -32,7 +32,9 @@ export function SalesInvoiceDetailHeader({
     Boolean(createReturnPath)
   );
   const isOutsideWindow = Date.parse(invoice.issued_at) < Date.parse(fromDate);
-  const canReturn = Boolean(createReturnPath) && !isOutsideWindow;
+  const isFullyRefunded = invoice.payment_status === 'REFUNDED';
+  const canReturn =
+    Boolean(createReturnPath) && !isOutsideWindow && !isFullyRefunded;
   return (
     <PageHeading
       eyebrow="Sales & POS"
@@ -51,6 +53,9 @@ export function SalesInvoiceDetailHeader({
           >
             {formatPaymentStatusLabel(invoice.payment_status)}
           </Badge>
+          {isFullyRefunded ? (
+            <Badge variant="info">Fully refunded</Badge>
+          ) : null}
         </div>
       }
       actions={

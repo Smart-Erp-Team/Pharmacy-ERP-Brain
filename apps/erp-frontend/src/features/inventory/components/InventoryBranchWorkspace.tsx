@@ -3,6 +3,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { InventoryTxn } from '../../../types/api';
 import type { UseInventoryBranchStateResult } from '../hooks/useInventoryBranchState';
+import { BatchAuditTab } from './BatchAuditTab';
 import { LedgerHistoryTab } from './LedgerHistoryTab';
 import { StockAdjustmentsTab } from './StockAdjustmentsTab';
 import { StockBalancesTab } from './StockBalancesTab';
@@ -45,6 +46,7 @@ export function InventoryBranchWorkspace({
   const visibleTabs: string[] = [
     'Stock Overview',
     'Stock Balances & Batches',
+    'Batch Audit',
     'Storage Locations',
     ...(branchState.canReadLedger
       ? ['Stock Adjustments & Opening Balance']
@@ -88,6 +90,8 @@ export function InventoryBranchWorkspace({
           branchId={branchState.branchId}
           isBranchesLoading={branchState.isBranchesLoading}
         />
+      ) : currentTab === 'Batch Audit' ? (
+        <BatchAuditTab />
       ) : currentTab === 'Storage Locations' ? (
         <StorageLocationsTab
           branchId={branchState.branchId}

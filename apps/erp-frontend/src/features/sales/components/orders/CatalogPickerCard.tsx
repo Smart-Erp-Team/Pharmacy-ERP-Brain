@@ -4,6 +4,7 @@ import { CatalogProductPicker } from './CatalogProductPicker';
 
 export interface CatalogPickerCardProps {
   title: string;
+  branchId?: string;
   currencyCode?: string;
   description: string;
   scannerEnabled?: boolean;
@@ -12,6 +13,7 @@ export interface CatalogPickerCardProps {
 
 export function CatalogPickerCard({
   title,
+  branchId,
   currencyCode,
   description,
   scannerEnabled = true,
@@ -22,6 +24,7 @@ export function CatalogPickerCard({
       <CardHeader title={title} description={description} />
       <div className="p-4">
         <CatalogProductPicker
+          branchId={branchId}
           currencyCode={currencyCode}
           scannerEnabled={scannerEnabled}
           onAddLine={onAddLine}

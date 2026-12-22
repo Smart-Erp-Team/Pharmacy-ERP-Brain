@@ -1998,4 +1998,79 @@ describe('Catalog edge cases and error boundaries', () => {
     expect(toastWarningSpy).not.toHaveBeenCalled();
     expect(toastErrorSpy).not.toHaveBeenCalled();
   });
+
+  it('filters CategoryTreePanel by name/code, auto-expands matched ancestors, and supports USB barcode scan in catalog', async () => {
+    const user = userEvent.setup();
+    const parentCat = makeCategoryFixture({
+      category_id: 'cat-parent-1',
+      code: 'ABX',
+      name: 'Antibiotics',
+      parent_category_id: null,
+    });
+    const childCat = makeCategoryFixture({
+      category_id: 'cat-child-1',
+      code: 'PEN-SUB',
+      name: 'Penicillins',
+      parent_category_id: 'cat-parent-1',
+    });
+    const otherCat = makeCategoryFixture({
+      category_id: 'cat-other-1',
+      code: 'VIT',
+      name: 'Vitamins',
+      parent_category_id: null,
+    });
+
+    server.use(
+      http.get('*/api/v1/product-categories', () =>
+        HttpResponse.json(makePagedResponse([parentCat, childCat, otherCat]))
+      )
+    );
+
+    function Harness() {
+      const state = useProductsPageState();
+      return <ProductsCatalogView state={state} />;
+    }
+
+    renderWithProviders(<Harness />);
+    const categoryTree = await screen.findByRole('list', {
+      name: 'Product categories',
+    });
+    expect(within(categoryTree).getByText('Vitamins')).toBeDefined();
+
+    // Collapse Antibiotics first so we prove search auto-expands it
+    await user.click(
+      within(categoryTree).getByRole('button', {
+        name: 'Collapse Antibiotics',
+      })
+    );
+    expect(within(categoryTree).queryByText('Penicillins')).toBeNull();
+
+    const categorySearch = screen.getByLabelText('Search categories');
+    await user.type(categorySearch, 'PEN-SUB');
+
+    expect(await within(categoryTree).findByText('Penicillins')).toBeDefined();
+    expect(within(categoryTree).getByText('Antibiotics')).toBeDefined();
+    expect(within(categoryTree).queryByText('Vitamins')).toBeNull();
+
+    // USB barcode scanner burst populates catalog search input
+    const catalogSearch = screen.getByLabelText('Search products');
+    vi.useFakeTimers();
+    try {
+      for (const ch of '6221001000019') {
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: ch, bubbles: true })
+        );
+        vi.advanceTimersByTime(10);
+      }
+      window.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+
+    await waitFor(() => {
+      expect(catalogSearch).toHaveProperty('value', '6221001000019');
+    });
+  });
 });

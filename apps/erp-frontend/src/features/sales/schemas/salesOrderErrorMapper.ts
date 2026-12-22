@@ -1,6 +1,7 @@
 import {
   formatApiErrorText,
   formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
@@ -74,11 +75,11 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   }
 
   let mappedFieldError = false;
-  let hasUnmappedDetail = false;
+  const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
     if (!detail.field) {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
       continue;
     }
 
@@ -90,12 +91,20 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
       });
       mappedFieldError = true;
     } else {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
     }
   }
 
-  if (!mappedFieldError || hasUnmappedDetail || requiresTopLevelBanner(error)) {
-    return formatApiErrorMessage(error, fallbackMessage);
+  if (
+    !mappedFieldError ||
+    unmappedIssues.length > 0 ||
+    requiresTopLevelBanner(error)
+  ) {
+    return formatErrorWithUnmappedDetails(
+      error,
+      fallbackMessage,
+      unmappedIssues
+    );
   }
 
   return null;

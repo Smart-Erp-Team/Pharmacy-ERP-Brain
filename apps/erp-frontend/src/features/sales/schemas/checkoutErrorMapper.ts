@@ -1,6 +1,6 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import type { Path, UseFormSetError } from 'react-hook-form';
@@ -165,13 +165,13 @@ export function mapCheckoutApiError(
   }
 
   let mappedFormField = false;
-  let hasUnmappedDetail = false;
+  const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
     const field = detail.field.trim();
     const issue = formatApiErrorText(detail.issue);
     if (!field) {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
       continue;
     }
 
@@ -202,11 +202,16 @@ export function mapCheckoutApiError(
     } else if (formPath) {
       mappedFormField = true;
     } else {
-      hasUnmappedDetail = true;
+      unmappedIssues.push(detail.issue);
     }
   }
 
-  const bannerMessage = formatApiErrorMessage(error, fallbackMessage);
+  const hasUnmappedDetail = unmappedIssues.length > 0;
+  const bannerMessage = formatErrorWithUnmappedDetails(
+    error,
+    fallbackMessage,
+    unmappedIssues
+  );
 
   if (error.code === 'OUT_OF_STOCK') {
     return {

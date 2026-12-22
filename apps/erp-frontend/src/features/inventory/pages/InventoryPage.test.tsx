@@ -118,13 +118,13 @@ afterAll(() => server.close());
 
 describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
   it.each([
-    ['Admin', 'Cloud', true, 5],
-    ['Pharmacist', 'Cloud', true, 5],
-    ['Admin', 'BranchLocal', true, 5],
-    ['Pharmacist', 'BranchLocal', true, 5],
-    ['Pharmacist', 'BranchLocal', false, 5],
-    ['Cashier', 'BranchLocal', true, 3],
-    ['Cashier', 'Cloud', false, 3],
+    ['Admin', 'Cloud', true, 6],
+    ['Pharmacist', 'Cloud', true, 6],
+    ['Admin', 'BranchLocal', true, 6],
+    ['Pharmacist', 'BranchLocal', true, 6],
+    ['Pharmacist', 'BranchLocal', false, 6],
+    ['Cashier', 'BranchLocal', true, 4],
+    ['Cashier', 'Cloud', false, 4],
   ] satisfies [Role, RuntimeMode, boolean, number][])(
     '%s on %s with inventory write %s has %i tabs',
     (role, runtime_mode, write, count) => {
@@ -138,15 +138,18 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       });
       renderWithProviders(<InventoryPage />);
       expect(screen.getAllByRole('tab')).toHaveLength(count);
+      expect(Boolean(screen.queryByRole('tab', { name: 'Batch Audit' }))).toBe(
+        true
+      );
       expect(
         Boolean(screen.queryByRole('tab', { name: /Stock Adjustments/ }))
-      ).toBe(count === 5);
+      ).toBe(count === 6);
       expect(
         Boolean(screen.queryByRole('tab', { name: /Ledger History/ }))
-      ).toBe(count >= 5);
+      ).toBe(count >= 6);
     }
   );
-  it('Admin + Cloud + ALL: renders 5 tabs with Cloud adjustment banner, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location', async () => {
+  it('Admin + Cloud + ALL: renders 6 tabs with Cloud adjustment banner, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
@@ -169,6 +172,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
     const expectedTabs = [
       'Stock Overview',
       'Stock Balances & Batches',
+      'Batch Audit',
       'Storage Locations',
       'Inventory Ledger History',
     ];
@@ -252,7 +256,7 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       expect(screen.queryByText('DT-EXTRA-01')).toBeNull();
     });
 
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
+    expect(screen.getAllByRole('tab')).toHaveLength(6);
     await user.click(
       screen.getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
     );

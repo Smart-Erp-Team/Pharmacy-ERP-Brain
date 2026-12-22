@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -12,6 +13,8 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
+import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { useStockBalancesState } from '../hooks/useInventoryBranchState';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { StockBalanceProductRow } from './StockBalanceProductRow';
@@ -27,6 +30,17 @@ export function StockBalancesTab({
   isBranchesLoading = false,
 }: StockBalancesTabProps) {
   const state = useStockBalancesState(branchId);
+  const handleBarcodeScan = useCallback(
+    (code: string) => {
+      state.setSearch(extractBarcodeSearchTerm(code) || code.trim());
+    },
+    [state]
+  );
+
+  useBarcodeScanner({
+    enabled: !isBranchesLoading && Boolean(branchId.trim()),
+    onScan: handleBarcodeScan,
+  });
 
   if (isBranchesLoading) {
     return (

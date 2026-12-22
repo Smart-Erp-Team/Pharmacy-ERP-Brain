@@ -239,7 +239,14 @@ export function useStockBalancesState(branchId: string) {
     canAccessBranch(branchId);
 
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState('');
+  const urlSearch = searchParams.get('search') ?? '';
+  const [searchState, setSearchState] = useState<{
+    urlSearch: string;
+    value: string;
+  }>({ urlSearch, value: urlSearch });
+  const search =
+    searchState.urlSearch === urlSearch ? searchState.value : urlSearch;
+  const setSearch = (value: string) => setSearchState({ urlSearch, value });
   const debouncedSearch = useDebouncedValue(search, DEFAULT_DEBOUNCE_DELAY_MS);
   const [location, setLocation] = useState({ branchId, id: '' });
   const locationId = location.branchId === branchId ? location.id : '';
@@ -356,9 +363,10 @@ export function useStockBalancesState(branchId: string) {
   const clearFilters = () => {
     setSearch('');
     setLocationId('');
-    if (searchParams.has('stock_status')) {
+    if (searchParams.has('stock_status') || searchParams.has('search')) {
       const nextParams = new URLSearchParams(searchParams);
       nextParams.delete('stock_status');
+      nextParams.delete('search');
       setSearchParams(nextParams, { replace: true });
     }
     setPaging({ scope: '', page: 1 });
