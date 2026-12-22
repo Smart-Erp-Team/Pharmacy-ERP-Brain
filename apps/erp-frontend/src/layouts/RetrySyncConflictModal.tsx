@@ -19,7 +19,7 @@ import type { SyncOperationResultDto } from '../types/api';
 import { RetrySyncOutcomeAlert } from './RetrySyncOutcomeAlert';
 
 const retrySyncSchema = z.object({
-  operation_id: z.string().trim().uuid('Enter a valid operation UUID.'),
+  operation_id: z.string().trim().pipe(z.guid('Enter a valid operation UUID.')),
   reason: z
     .string()
     .trim()

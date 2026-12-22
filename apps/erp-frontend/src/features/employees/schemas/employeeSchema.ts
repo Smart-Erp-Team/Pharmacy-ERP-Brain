@@ -45,7 +45,7 @@ export const employeeFormSchema = z.object({
     .trim()
     .min(1, 'Home branch is required')
     .refine(
-      (value) => value === '' || z.string().uuid().safeParse(value).success,
+      (value) => value === '' || z.guid().safeParse(value).success,
       'Home branch must be a valid UUID'
     ),
   employee_no: z

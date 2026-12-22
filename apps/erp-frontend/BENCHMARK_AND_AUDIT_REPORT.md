@@ -8,7 +8,7 @@
 
 ---
 
-**VERDICT: CLEAN FOR APP CODE (POST-REMEDIATION) — 10/11 findings resolved (P0: 0; P1: 4 resolved, 1 deferred `SEC-001` awaiting dependency-upgrade approval; P2: 5/5 resolved; P3: `PosCartPanel.tsx` split).**
+**VERDICT: CLEAN (POST-REMEDIATION) — All P0/P1/P2 findings resolved (P0: 0, P1: 5/5 resolved including `SEC-001`, P2: 5/5 resolved, P3: `PosCartPanel.tsx` split); `npm audit --omit=dev` reports 0 vulnerabilities.**
 
 ---
 
@@ -195,7 +195,7 @@ Generated evidence files:
 | `PERF-002` | P1 High | **RESOLVED** | `src/routes/LocalNodeBootGuard.tsx` (keep authenticated children mounted while status loads/errors), `src/layouts/NodeRuntimeControl.tsx` (`auth.getIsAuthenticated()` post-switch check). Regression test: `src/routes/LocalNodeBootGuard.test.tsx`. |
 | `PERF-003` | P1 High | **RESOLVED** | `src/features/dashboard/pages/DashboardPage.tsx` (`min-h-[620px]` pre-skeleton container + reserved `min-h-6` status badge slot), `src/features/dashboard/components/DashboardLoadingSkeleton.tsx` (height-matched KPI card skeletons `min-h-[168px]`). |
 | `CONC-001` | P1 High | **RESOLVED** | `src/features/sales/hooks/usePosCartSubmit.ts` (synchronous `submittingRef` mutex), `src/features/sales/components/orders/PosCartPanel.tsx`. Regression test: `src/features/sales/components/orders/PosCartPanel.test.tsx`. |
-| `SEC-001` | P1 High | **DEFERRED / NEEDS APPROVAL** | `npm audit --omit=dev` reports 4 High advisories (`react-router-dom`/`react-router` → `>= 7.18.5`, `zod` → SemVer major `4.6.7`, transitive `follow-redirects` via `axios`). No dependency upgrade run without explicit developer approval. |
+| `SEC-001` | P1 High | **RESOLVED** | Upgraded `react-router-dom` `7.18.4 → ^7.18.8`, `zod` `3.25.76 → ^4.6.7`, and transitive `follow-redirects` `1.16.1 → 1.16.3` (`--legacy-peer-deps`). Migrated Zod v4 `errorMap` → `error` (`inventoryLocationSchema.ts`) and `z.string().uuid()` → `z.guid()` (`employeeSchema.ts`, `inventoryAdjustmentSchema.ts`, `salesReturnSchema.ts`, `RetrySyncConflictModal.tsx`) so non-v4 backend GUIDs remain accepted. Verified `npm audit --omit=dev` → **0 vulnerabilities**. |
 | `SEC-002` | P2 Medium | **RESOLVED** | `src/lib/usersCache.ts` (`useProtectedOrgAdminEmployeeIdsQuery` under `USERS_QUERY_KEY`), `src/features/employees/hooks/useEmployeesPageState.ts`, `src/features/employees/hooks/useEmployeeForm.ts`. Regression test in `src/features/employees/pages/EmployeesPage.test.tsx`. |
 | `SEC-003` | P2 Medium | **RESOLVED** | `vite.config.ts` (`excludeMswInProd` removes generated `dist/mockServiceWorker.js` when `VITE_ENABLE_MSW !== 'true'`). Verified `Test-Path dist\mockServiceWorker.js` → `False`. |
 | `PERF-004` | P2 Medium | **RESOLVED** | `src/layouts/Sidebar.tsx` (in-place `aria-hidden` reserved Stage 2 group placeholder while capabilities load), `src/features/users/components/UsersTable.tsx` (`table-fixed min-w-[880px]` + explicit column widths), `src/features/sales/components/returns/SalesReturnsSummaryBar.tsx` (`min-h-[58px]` value/badge slot). |
@@ -227,15 +227,14 @@ Generated evidence files:
 | Memory soak plateau (cycles 20 → 100, post-GC) | Cold 0→40: +81.4%, +13 listeners | **+14.2% heap, −21 nodes, 0 listener delta** | No leak | PASS |
 | Security probes (XSS / RBAC / 404 / Quota / LS leaks) | All PASS | **All PASS** | All PASS | PASS |
 
-### Deferred Dependency Upgrade Approval (`SEC-001`)
+### Production Dependency Audit (`SEC-001` — Resolved)
 
-To resolve the 4 High `npm audit --omit=dev` advisories (after explicit developer approval):
+All 4 High `npm audit --omit=dev` advisories were resolved with explicit developer approval:
 
-- `react-router-dom` / `react-router` (`7.0.0–7.18.4` → `>= 7.18.5`):
-  - `npm install --legacy-peer-deps react-router-dom@^7.18.5`
-- `axios` (transitive `follow-redirects` `1.16.0–1.16.1`, Node-only):
-  - `npm update axios`
-- `zod` (`< 4.6.6` → SemVer major `zod@4.6.7`, requires dedicated schema migration review):
-  - Evaluate separately before upgrading from Zod v3 to v4.
+- `react-router-dom` (`7.18.4 → ^7.18.8`, `react-router` `7.18.8`): fixes `GHSA-2rq8-3rm6-2w8f` & `GHSA-qhgm-jj2j-75wj`.
+- `follow-redirects` (`1.16.1 → 1.16.3`, transitive via `axios`): fixes `GHSA-mrwp-f3q8-3g9p`.
+- `zod` (`3.25.76 → ^4.6.7`, compatible with `@hookform/resolvers@5.9.1`): fixes `GHSA-mrhx-c7xc-m3w5`.
+- Re-verified `npm audit --omit=dev --json`: **`0` critical, `0` high, `0` moderate, `0` low (`total: 0`)**.
+- Remaining `npm audit` items (14 total: 2 critical, 2 high, 10 moderate) are strictly **devDependencies** (`vite`, `undici`, `parse5`, `cross-spawn`, `minimatch`, `eslint`, etc.) and are not shipped in `dist/`.
 
 > **Benchmark Harness Updates (`scripts/benchmark/`):** Aligned `POST /sales-orders` mock DTO in `mockBackend.mjs` with `normalizeSalesOrder`/`normalizeSalesOrderLine`, added `role` filtering on `GET /users` and `GET /employees/:id`, upgraded the soak probe in `run-targeted-probes.mjs` to a post-warmup plateau check (cycles 20→100), and spaced synthetic barcode keystrokes by 5 ms.

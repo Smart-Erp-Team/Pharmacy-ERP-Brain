@@ -30,10 +30,7 @@ export const createLocationFormSchema = z
       .max(30, 'Location code must be at most 30 characters'),
     name: locationNameSchema,
     location_type: z.enum(LOCATION_TYPES, {
-      errorMap: () => ({
-        message:
-          'Location type must be SELLABLE, QUARANTINE, DAMAGED, or SCRAP',
-      }),
+      error: 'Location type must be SELLABLE, QUARANTINE, DAMAGED, or SCRAP',
     }),
     is_sellable: z.boolean(),
   })

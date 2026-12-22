@@ -98,7 +98,7 @@ export function isValidAdjustmentReasonChoiceForType(
 
 const DECIMAL_INPUT_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const UUID_SCHEMA = z.string().uuid();
+const UUID_SCHEMA = z.guid();
 const MONEY_OR_QTY_MAX_DECIMALS = 4;
 const MONEY_OR_QTY_MAX_INT_DIGITS = 14;
 const MONEY_OR_QTY_MAX_LABEL = '99999999999999.9999';

@@ -13,7 +13,7 @@ export const REASON_CODE_MAX_LENGTH = 40;
 
 const POSITIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d{1,4})?|\.\d{1,4})$/;
 const POSITIVE_INTEGER_PATTERN = /^[1-9]\d*$/;
-const UUID_SCHEMA = z.string().uuid();
+const UUID_SCHEMA = z.guid();
 // The list query binds a Guid and rejects Guid.Empty, regardless of UUID version.
 export const returnInvoiceFilterSchema = UUID_SCHEMA.refine(
   (id) => id !== '00000000-0000-0000-0000-000000000000'
@@ -126,7 +126,7 @@ export const salesReturnLineSchema = z.object({
     .string()
     .trim()
     .min(1, 'Invoice line is required')
-    .uuid('Invoice line ID must be a valid UUID'),
+    .pipe(z.guid('Invoice line ID must be a valid UUID')),
   entered_uom_id: z.string().trim(),
   entered_qty: z.string().trim(),
   conversion_to_base: z.number().finite().positive(),
@@ -142,7 +142,7 @@ export const salesReturnFormSchema = z
       .string()
       .trim()
       .min(1, 'Invoice is required')
-      .uuid('Invoice ID must be a valid UUID'),
+      .pipe(z.guid('Invoice ID must be a valid UUID')),
     reason_code: z.string().trim(),
     custom_reason: z.string(),
     approved_by_employee_id: z.string().trim(),
