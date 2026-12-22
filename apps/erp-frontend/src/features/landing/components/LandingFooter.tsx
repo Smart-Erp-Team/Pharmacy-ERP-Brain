@@ -1,10 +1,15 @@
-import { Link } from 'react-router-dom';
+import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
+import { LANDING_NAV_LINKS } from '../data/landingContent';
+import { LandingSignInLink } from './LandingSignInLink';
 
 export interface LandingFooterProps {
   readonly loginPath: string;
   readonly isActivatingTerminal: boolean;
   readonly onActivateTerminal: () => void;
 }
+
+const FOCUS_RING =
+  'focus-visible:ring-primary/40 rounded-sm focus-visible:ring-2 focus-visible:outline-none';
 
 export function LandingFooter({
   loginPath,
@@ -13,30 +18,70 @@ export function LandingFooter({
 }: LandingFooterProps) {
   return (
     <footer className="border-border bg-surface border-t">
-      <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-3 px-4 py-6 sm:flex-row sm:items-center sm:px-6">
-        <p className="text-body-sm text-text-secondary">
-          ForgeERP · Multi-Tenant Pharmacy Operations Platform
-        </p>
-        <nav aria-label="Footer" className="flex flex-wrap items-center gap-4">
-          <Link
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-10 sm:px-6 md:grid-cols-12">
+        <div className="flex flex-col gap-3 md:col-span-5">
+          <ForgeErpLogo size={32} subtitle="Pharmacy Operations" />
+          <p className="text-text-secondary max-w-sm text-sm leading-relaxed">
+            Built for modern multi-branch pharmacies—unifying central catalog
+            control in Cloud Hub with resilient offline checkout at every branch
+            counter.
+          </p>
+        </div>
+
+        <nav
+          aria-label="Footer sections"
+          className="flex flex-col gap-2.5 md:col-span-4"
+        >
+          <p className="text-text text-xs font-semibold tracking-wider uppercase">
+            Explore
+          </p>
+          <div className="flex flex-wrap gap-x-5 gap-y-2 md:flex-col md:gap-y-2">
+            {LANDING_NAV_LINKS.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                className={`text-text-secondary hover:text-primary w-fit text-sm font-medium transition-colors ${FOCUS_RING}`}
+              >
+                {link.label}
+              </a>
+            ))}
+          </div>
+        </nav>
+
+        <nav
+          aria-label="Footer actions"
+          className="flex flex-col gap-2.5 md:col-span-3"
+        >
+          <p className="text-text text-xs font-semibold tracking-wider uppercase">
+            Get Started
+          </p>
+          <LandingSignInLink
             to={loginPath}
-            aria-disabled={isActivatingTerminal || undefined}
-            onClick={(event) => {
-              if (isActivatingTerminal) event.preventDefault();
-            }}
-            className={`text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none ${isActivatingTerminal ? 'pointer-events-none opacity-60' : ''}`}
+            disabled={isActivatingTerminal}
+            className={`text-text-secondary hover:text-primary w-fit text-sm font-medium transition-colors ${FOCUS_RING} ${isActivatingTerminal ? 'pointer-events-none opacity-60' : ''}`}
           >
             Sign in
-          </Link>
+          </LandingSignInLink>
           <button
             type="button"
             disabled={isActivatingTerminal}
             onClick={onActivateTerminal}
-            className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 cursor-pointer rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+            className={`text-text-secondary hover:text-primary w-fit cursor-pointer text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
           >
             Activate Branch Terminal
           </button>
         </nav>
+      </div>
+
+      <div className="border-border border-t">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
+          <p className="text-text-secondary text-xs sm:text-sm">
+            ForgeERP · Multi-Tenant Pharmacy Operations Platform
+          </p>
+          <p className="text-text-secondary text-xs">
+            Cloud Hub · BranchLocal Offline POS · Canonical API Layer
+          </p>
+        </div>
       </div>
     </footer>
   );

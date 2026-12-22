@@ -179,13 +179,15 @@ async function hydrateSession(
   }
 }
 
+const initialActiveNode = tokenStorage.getActiveNode();
+
 export const useAuthStore = create<AuthState>()((set, get) => ({
-  activeNode: tokenStorage.getActiveNode(),
+  activeNode: initialActiveNode,
   currentUser: null,
   organizationCode: null,
   activeBranchId: null,
   isAuthenticated: false,
-  isInitializing: true,
+  isInitializing: Boolean(tokenStorage.getAccessToken(initialActiveNode)),
   isSwitchingNode: false,
   initSupportRef: undefined,
   initError: null,
@@ -240,12 +242,6 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
     const activeNode = tokenStorage.getActiveNode();
     if (restoring && get().activeNode === activeNode) return restoring;
     configureSessionNode(activeNode);
-    set({
-      activeNode,
-      isInitializing: true,
-      initSupportRef: undefined,
-      initError: null,
-    });
 
     const token = tokenStorage.getAccessToken(activeNode);
 
@@ -262,6 +258,13 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
       });
       return;
     }
+
+    set({
+      activeNode,
+      isInitializing: true,
+      initSupportRef: undefined,
+      initError: null,
+    });
 
     const pending = hydrateSession(set, activeNode)
       .catch((error) => {

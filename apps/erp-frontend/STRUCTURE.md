@@ -46,8 +46,9 @@ src/
 │   └── navItems.ts                the navigation model + the role/scope/runtime rules
 │
 ├── features/                      one folder per domain module
-│   ├── landing/                   public Cloud landing page & onboarding entry
-│   │   ├── components/            `LandingNavbar`, `LandingHeroSection`, `LandingCapabilitiesSection`, `LandingArchitectureSection`, `LandingArchitecturePreviewCard`, `LandingOnboardingModal`, `LandingFooter`
+│   ├── landing/                   public Cloud landing page, step-by-step onboarding guide & real screenshot tour
+│   │   ├── data/landingContent.ts static landing copy, onboarding tracks, tour metadata & ES-imported `.webp` screenshots
+│   │   ├── components/            `LandingNavbar`, `LandingMobileNav`, `LandingSignInLink`, `LandingHeroSection`, `LandingArchitecturePreviewCard`, `LandingGettingStartedSection`, `LandingModuleShowcaseSection`, `LandingScreenshotLightbox`, `LandingCapabilitiesSection`, `LandingAiReadinessBanner`, `LandingArchitectureSection`, `LandingRuntimeComparisonGrid`, `LandingOnboardingModal`, `LandingFooter`
 │   │   └── pages/LandingPage.tsx
 │   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
@@ -206,6 +207,7 @@ src/
 │   └── ui.ts                      frontend-only types
 │
 └── assets/
+    └── landing/                   6 bundled 1280×800 `.webp` screenshots captured via `scripts/capture-landing-screenshots.mjs` (`dashboard-overview`, `branch-activation`, `products-catalog`, `inventory-fefo`, `pos-checkout`, `sales-returns`)
 ```
 
 Anything marked **(planned)** does not exist yet — do not assume the file is there, and create it only when you have the code for it.
@@ -229,9 +231,9 @@ Playwright E2E lives outside `src/`: `tests/e2e/` at the app root (`apps/erp-fro
 | A hook used by one feature only                                  | `features/<feature>/hooks/`                                                                                                                                                                                                        |
 | An API function                                                  | `features/<feature>/api/<feature>Api.ts`                                                                                                                                                                                           |
 | A Zod validation schema                                          | `features/<feature>/schemas/<name>Schema.ts`                                                                                                                                                                                       |
-| Application notifications                                       | `lib/toast.ts` for callers and `components/ui/ToastHost.tsx` for the single mounted host                                                                                                                                           |
-| User-facing API errors and support references                   | `lib/api/errorFormatting.ts` for messages and reference rules. Keep field mappings in feature schemas.                                                                                                                             |
-| Render and routing failures                                     | `components/ui/AppErrorBoundary.tsx` outside the router and `features/errors/pages/RouteErrorPage.tsx` on the root route                                                                                                           |
+| Application notifications                                        | `lib/toast.ts` for callers and `components/ui/ToastHost.tsx` for the single mounted host                                                                                                                                           |
+| User-facing API errors and support references                    | `lib/api/errorFormatting.ts` for messages and reference rules. Keep field mappings in feature schemas.                                                                                                                             |
+| Render and routing failures                                      | `components/ui/AppErrorBoundary.tsx` outside the router and `features/errors/pages/RouteErrorPage.tsx` on the root route                                                                                                           |
 | The Axios instance                                               | `lib/api/client.ts`                                                                                                                                                                                                                |
 | The `Idempotency-Key` helper                                     | `lib/api/idempotency.ts`                                                                                                                                                                                                           |
 | POS unsaved cart & pending idempotency attempt storage           | `lib/api/posSessionStorage.ts` (dedicated `sessionStorage` module; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`)                                                                                                   |
@@ -296,17 +298,17 @@ One component per file. Use named exports unless a file already follows a differ
 
 A folder may import only from the folders listed next to it. No circular imports.
 
-| Folder          | May import from                                                                                                                                                                                                                                      |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `features/<x>`  | `components/ui`, `components/ai`, `hooks`, `lib`, `stores`, `types`. **Never** from another feature, except the exception below                                                                                                                      |
-| `components/ui` | `types`, `lib` (helpers only). **Never** from `features`, `components/ai`, or `stores`                                                                                                                                                               |
-| `components/ai` | `components/ui`, `types`, `lib` (pure formatting helpers only)                                                                                                                                                                                     |
-| `lib`           | `types`, `stores/authStore` (`useLocalNode.ts` active-node key & reset cleanup — documented exception)                                                                                                                                               |
-| `stores`        | `types`, `lib`, `features/auth/api` (auth session actions — documented exception)                                                                                                                                                                    |
-| `hooks`         | `lib`, `stores`, `types`. **Never** from `features` or `components`                                                                                                                                                                                  |
-| `routes`        | `features/*/pages`, `layouts`, `hooks`, `lib/auth`, `lib/api`, `stores`, `components/ui` (guard loading and recovery UI only)                                                                                                                       |
+| Folder          | May import from                                                                                                                                                                                                                                                   |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `features/<x>`  | `components/ui`, `components/ai`, `hooks`, `lib`, `stores`, `types`. **Never** from another feature, except the exception below                                                                                                                                   |
+| `components/ui` | `types`, `lib` (helpers only). **Never** from `features`, `components/ai`, or `stores`                                                                                                                                                                            |
+| `components/ai` | `components/ui`, `types`, `lib` (pure formatting helpers only)                                                                                                                                                                                                    |
+| `lib`           | `types`, `stores/authStore` (`useLocalNode.ts` active-node key & reset cleanup — documented exception)                                                                                                                                                            |
+| `stores`        | `types`, `lib`, `features/auth/api` (auth session actions — documented exception)                                                                                                                                                                                 |
+| `hooks`         | `lib`, `stores`, `types`. **Never** from `features` or `components`                                                                                                                                                                                               |
+| `routes`        | `features/*/pages`, `layouts`, `hooks`, `lib/auth`, `lib/api`, `stores`, `components/ui` (guard loading and recovery UI only)                                                                                                                                     |
 | `layouts`       | `components`, `hooks`, `lib/auth`, `lib/api`, `lib/toast`, `types`, `routes/paths` (the path constants only — never `routes/router.tsx`, which would be a cycle), and read-only `features/branches` barrel (`useBranchesQuery` + types for Topbar branch context) |
-| `types`         | Nothing                                                                                                                                                                                                                                              |
+| `types`         | Nothing                                                                                                                                                                                                                                                           |
 
 **Notifications and API errors.** Only `lib/toast.ts` and `components/ui/ToastHost.tsx` import `sonner`. All callers use `lib/toast.ts`. Layers that consume API errors can import `lib/api/errorFormatting.ts` directly. Use a field error or inline alert for a failed form (`ErrorAlert` pairs the message and support reference with an optional retry action) and keep toasts for success and actions without an inline message. Only HTTP 5xx errors with a trace have a copyable support reference.
 

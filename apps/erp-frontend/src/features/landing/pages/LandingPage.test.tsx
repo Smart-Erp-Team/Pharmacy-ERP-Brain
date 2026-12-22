@@ -59,7 +59,7 @@ afterEach(() => {
 });
 
 describe('LandingPage', () => {
-  it('renders all six sections, verified anchor targets, honest AI labels, and fires zero API calls', () => {
+  it('renders all sections, verified anchor targets, honest AI labels, hero screenshot, and fires zero API calls', () => {
     const requestedPaths: string[] = [];
     const onRequest = ({ request }: { request: Request }) => {
       requestedPaths.push(new URL(request.url).pathname);
@@ -93,13 +93,24 @@ describe('LandingPage', () => {
         screen.getByRole('button', { name: 'Get Started / New Organization' })
       ).toBeDefined();
 
-      // Anchor targets exist on the page
+      // Hero preview screenshot carries explicit dimensions & eager priority
+      const heroImage = screen.getByAltText(
+        /ForgeERP Overview Dashboard showing daily pharmacy sales KPIs/i
+      );
+      expect(heroImage.getAttribute('width')).toBe('1280');
+      expect(heroImage.getAttribute('height')).toBe('800');
+      expect(heroImage.getAttribute('loading')).toBe('eager');
+
+      // All primary navbar anchors exist on the page
+      const primaryNav = screen.getByRole('navigation', { name: 'Primary' });
       for (const [label, targetId] of [
+        ['Getting Started', 'getting-started'],
+        ['Product Tour', 'tour'],
         ['Capabilities', 'capabilities'],
         ['Offline POS', 'offline-pos'],
         ['AI Readiness', 'ai-readiness'],
       ] as const) {
-        const navLink = screen.getByRole('link', { name: label });
+        const navLink = within(primaryNav).getByRole('link', { name: label });
         expect(navLink.getAttribute('href')).toBe(`#${targetId}`);
         expect(document.getElementById(targetId)).not.toBeNull();
       }
@@ -116,18 +127,33 @@ describe('LandingPage', () => {
         expect(screen.getByRole('heading', { name: title })).toBeDefined();
       }
 
-      // All 3 architecture workflow steps
+      // Dual-runtime workflow steps without duplicate numbering
       for (const stepTitle of [
-        '1. Manage in Cloud Hub',
-        '2. Activate Branch Terminals',
-        '3. Sell Offline & Auto-Sync',
+        'Manage in Cloud Hub',
+        'Activate Branch Terminals',
+        'Sell Offline & Auto-Sync',
       ]) {
         expect(screen.getByRole('heading', { name: stepTitle })).toBeDefined();
       }
 
+      // Comparison cards & offline FAQ
+      expect(
+        screen.getByRole('heading', { name: 'When to sign into Cloud Hub' })
+      ).toBeDefined();
+      expect(
+        screen.getByRole('heading', { name: 'When to sign into BranchLocal' })
+      ).toBeDefined();
+      expect(
+        screen.getByRole('heading', {
+          name: 'What happens when the branch Internet goes down?',
+        })
+      ).toBeDefined();
+
       // Honest distinction between live and planned AI
       expect(screen.getByText('Canonical Live · AI Planned')).toBeDefined();
-      expect(screen.getByText('Planned AI')).toBeDefined();
+      expect(screen.getAllByText('Planned AI').length).toBeGreaterThanOrEqual(
+        1
+      );
 
       // Footer
       expect(
@@ -141,7 +167,78 @@ describe('LandingPage', () => {
     }
   });
 
-  it('opens the onboarding modal, focuses its primary link, closes on Escape with focus return, and closes on Close button', async () => {
+  it('switches beginner onboarding guide tabs cleanly', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <LandingPage loginPath="/login" activateBranchPath="/activate-branch" />,
+      { initialEntries: ['/'] }
+    );
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Set up your pharmacy chain in Cloud Hub',
+      })
+    ).toBeDefined();
+
+    await user.click(
+      screen.getByRole('tab', { name: 'Branch PC (Offline POS)' })
+    );
+    const gettingStarted = document.getElementById('getting-started');
+    expect(gettingStarted).not.toBeNull();
+    expect(
+      screen.getByRole('heading', {
+        name: 'Connect a branch counter computer to sell offline',
+      })
+    ).toBeDefined();
+    if (gettingStarted) {
+      expect(
+        within(gettingStarted).getByText(/15-minute single-use code/i)
+      ).toBeDefined();
+    }
+
+    await user.click(screen.getByRole('tab', { name: 'Cashier & Pharmacist' }));
+    expect(
+      screen.getByRole('heading', {
+        name: 'Daily sign-in for pharmacists and cashiers',
+      })
+    ).toBeDefined();
+    expect(screen.getByText(/5-attempt temporary lockout/i)).toBeDefined();
+  });
+
+  it('switches product tour tabs and opens/closes the screenshot lightbox modal', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(
+      <LandingPage loginPath="/login" activateBranchPath="/activate-branch" />,
+      { initialEntries: ['/'] }
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'FEFO Inventory' }));
+    expect(
+      screen.getByRole('heading', {
+        name: 'Sell the earliest-expiring batch first with zero guesswork',
+      })
+    ).toBeDefined();
+
+    const enlargeButton = screen.getByRole('button', {
+      name: 'Click to enlarge FEFO Inventory screenshot',
+    });
+    const tourImg = within(enlargeButton).getByRole('img');
+    expect(tourImg.getAttribute('loading')).toBe('lazy');
+    expect(tourImg.getAttribute('width')).toBe('1280');
+    expect(tourImg.getAttribute('height')).toBe('800');
+
+    await user.click(enlargeButton);
+    const dialog = screen.getByRole('dialog', {
+      name: 'Sell the earliest-expiring batch first with zero guesswork',
+    });
+    expect(dialog).toBeDefined();
+
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(enlargeButton);
+  });
+
+  it('opens the onboarding modal, shows the checklist, focuses its primary link, and closes on Escape', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <LandingPage loginPath="/login" activateBranchPath="/activate-branch" />,
@@ -160,27 +257,27 @@ describe('LandingPage', () => {
     expect(
       within(dialog).getByText(/self-service SaaS subscription/i)
     ).toBeDefined();
+    expect(
+      within(dialog).getByText('Prepare your Organization Code')
+    ).toBeDefined();
     const signInAction = within(dialog).getByRole('link', {
       name: /Already have an Organization Code\? Sign in/i,
     });
     expect(signInAction.getAttribute('href')).toBe('/login');
     expect(document.activeElement).toBe(signInAction);
 
-    // Close with Escape and verify focus restoration
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(document.activeElement).toBe(trigger);
 
-    // Re-open and close with Close button
     await user.click(trigger);
-    expect(screen.getByRole('dialog')).toBeDefined();
     await user.click(
       within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' })
     );
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('toggles mobile navigation menu and dismisses it on Escape', async () => {
+  it('toggles mobile navigation menu and dismisses it on Escape and outside click', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <LandingPage loginPath="/login" activateBranchPath="/activate-branch" />,
@@ -206,6 +303,21 @@ describe('LandingPage', () => {
       screen.queryByRole('navigation', { name: 'Mobile navigation' })
     ).toBeNull();
     expect(document.activeElement).toBe(toggle);
+
+    // Outside click dismisses mobile menu
+    await user.click(toggle);
+    expect(
+      screen.getByRole('navigation', { name: 'Mobile navigation' })
+    ).toBeDefined();
+    await user.click(
+      screen.getByRole('heading', {
+        level: 1,
+        name: 'Run every pharmacy branch smoothly — online or offline.',
+      })
+    );
+    expect(
+      screen.queryByRole('navigation', { name: 'Mobile navigation' })
+    ).toBeNull();
   });
 
   it('activates BranchLocal from the onboarding modal CTA and disables competing transitions while switching', async () => {
@@ -257,6 +369,13 @@ describe('LandingPage', () => {
         .getByRole('button', { name: 'Close' })
         .hasAttribute('disabled')
     ).toBe(true);
+    expect(
+      within(dialog)
+        .getByRole('link', {
+          name: /Already have an Organization Code\? Sign in/i,
+        })
+        .getAttribute('tabindex')
+    ).toBe('-1');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeDefined();
 
@@ -308,8 +427,10 @@ describe('LandingPage', () => {
     expect(switchSpy).toHaveBeenCalledWith('branchLocal');
     expect(activateBtn.hasAttribute('disabled')).toBe(true);
     expect(
-      screen.queryByRole('heading', { name: 'Activate Branch Target' })
-    ).toBeNull();
+      screen
+        .getByRole('link', { name: 'Sign in to Cloud Hub' })
+        .getAttribute('tabindex')
+    ).toBe('-1');
 
     resolveSwitch?.();
 
@@ -319,7 +440,7 @@ describe('LandingPage', () => {
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
   });
 
-  it('handles switchNode failure gracefully with an error notification and allows retry', async () => {
+  it('resets activation state on unmount and handles switchNode failure with retry', async () => {
     const user = userEvent.setup();
     const onActivationStateChange = vi.fn();
     let attempt = 0;
@@ -332,7 +453,7 @@ describe('LandingPage', () => {
     });
     useAuthStore.setState({ switchNode: switchSpy });
 
-    renderWithProviders(
+    const { unmount } = renderWithProviders(
       <Routes>
         <Route
           path="/"
@@ -373,5 +494,8 @@ describe('LandingPage', () => {
         screen.getByRole('heading', { name: 'Activate Branch Target' })
       ).toBeDefined()
     );
+
+    unmount();
+    expect(onActivationStateChange).toHaveBeenLastCalledWith(false);
   });
 });
