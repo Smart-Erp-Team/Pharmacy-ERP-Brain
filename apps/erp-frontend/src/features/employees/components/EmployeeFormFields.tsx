@@ -16,6 +16,7 @@ export interface EmployeeFormFieldsProps {
   isBranchDisabled: boolean;
   branchOptions: readonly SelectOption[];
   initialIsActive: boolean;
+  protectionReason?: string | null;
   disabled: boolean;
   register: UseFormRegister<EmployeeFormValues>;
   control: Control<EmployeeFormValues>;
@@ -33,6 +34,7 @@ export function EmployeeFormFields({
   isBranchDisabled,
   branchOptions,
   initialIsActive,
+  protectionReason = null,
   disabled,
   register,
   control,
@@ -129,6 +131,7 @@ export function EmployeeFormFields({
       {isEdit ? (
         <EmployeeFormStatusSection
           initialIsActive={initialIsActive}
+          protectionReason={protectionReason}
           disabled={disabled}
           control={control}
         />

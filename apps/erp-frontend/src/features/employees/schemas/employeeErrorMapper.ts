@@ -1,6 +1,6 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatErrorWithUnmappedDetails,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -67,6 +67,7 @@ export function applyEmployeeFormApiError(
   }
 
   let mappedFieldError = false;
+  const unmappedIssues: string[] = [];
   for (const detail of error.details) {
     const fieldPath = resolveEmployeeFieldPath(detail.field);
     if (fieldPath) {
@@ -75,6 +76,8 @@ export function applyEmployeeFormApiError(
         message: formatApiErrorText(detail.issue),
       });
       mappedFieldError = true;
+    } else {
+      unmappedIssues.push(detail.issue);
     }
   }
 
@@ -84,14 +87,21 @@ export function applyEmployeeFormApiError(
   const isValidation =
     error.code === 'VALIDATION_ERROR' || error.status === 422;
 
-  if (isValidation && mappedFieldError) {
+  if (isValidation && mappedFieldError && unmappedIssues.length === 0) {
     return null;
   }
 
-  if (!mappedFieldError || isConflict || isMalformed || !isValidation) {
-    return formatApiErrorMessage(
+  if (
+    !mappedFieldError ||
+    unmappedIssues.length > 0 ||
+    isConflict ||
+    isMalformed ||
+    !isValidation
+  ) {
+    return formatErrorWithUnmappedDetails(
       error,
-      'The request failed. Please try again.'
+      'The request failed. Please try again.',
+      unmappedIssues
     );
   }
 

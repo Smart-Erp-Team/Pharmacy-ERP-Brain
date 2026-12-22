@@ -108,6 +108,7 @@ function EmployeeFormModalContent({
           isBranchDisabled={form.isBranchDisabled}
           branchOptions={form.branchOptions}
           initialIsActive={employee?.is_active ?? true}
+          protectionReason={form.protectionReason}
           disabled={form.isPending}
           register={form.register}
           control={form.control}

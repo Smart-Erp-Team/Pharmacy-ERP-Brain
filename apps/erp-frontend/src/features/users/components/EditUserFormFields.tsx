@@ -14,9 +14,12 @@ export interface EditUserFormFieldsProps {
   employeeDisplay: EmployeeDisplay;
   lockedBranchIds?: readonly string[];
   missingHome: boolean;
+  hasInactiveExtraBranch?: boolean;
   username: string;
   values: EditUserFormValues;
   isSelf: boolean;
+  isProtectedOrgAdmin?: boolean;
+  isEmployeeInactive?: boolean;
   isOrgAdmin: boolean;
   allowedBranchIds: readonly string[];
   branches: readonly Branch[];
@@ -31,9 +34,12 @@ export function EditUserFormFields({
   employeeDisplay,
   lockedBranchIds,
   missingHome,
+  hasInactiveExtraBranch = false,
   username,
   values,
   isSelf,
+  isProtectedOrgAdmin = false,
+  isEmployeeInactive = false,
   isOrgAdmin,
   allowedBranchIds,
   branches,
@@ -70,13 +76,17 @@ export function EditUserFormFields({
         branchIdsError={
           missingHome
             ? 'Employee home branch must be active and within your access before saving.'
-            : errors.branch_ids?.message
+            : hasInactiveExtraBranch
+              ? 'Uncheck inactive branch assignments before saving.'
+              : errors.branch_ids?.message
         }
         onAccessChange={onAccessChange}
       />
       <EditUserStatusField
         isActive={values.is_active}
-        disabled={disabled || isSelf}
+        disabled={disabled || isSelf || isProtectedOrgAdmin}
+        isProtectedOrgAdmin={isProtectedOrgAdmin}
+        isEmployeeInactive={isEmployeeInactive}
         error={errors.is_active?.message}
         onChange={onStatusChange}
       />

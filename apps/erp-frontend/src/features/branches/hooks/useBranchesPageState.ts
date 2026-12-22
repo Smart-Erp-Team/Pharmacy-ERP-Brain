@@ -19,7 +19,14 @@ import {
 export const BRANCHES_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 export function useBranchesPageState() {
-  const { runtime, branchScope, hasRole, canAccessBranch } = useAuth();
+  const {
+    runtime,
+    branchScope,
+    activeBranchId,
+    setActiveBranch,
+    hasRole,
+    canAccessBranch,
+  } = useAuth();
   const isAdmin = hasRole('Admin');
   const isCloud = runtime === 'Cloud';
   const canCreateBranch = isAdmin && branchScope === 'ALL' && isCloud;
@@ -59,10 +66,20 @@ export function useBranchesPageState() {
     open: boolean;
     branch: Branch | null;
     tokenData: EnrollmentToken | null;
+    isLoading: boolean;
     errorMessage: string | null;
     supportRef?: string;
-  }>({ open: false, branch: null, tokenData: null, errorMessage: null });
-  const [togglingBranchId, setTogglingBranchId] = useState<string | null>(null);
+  }>({
+    open: false,
+    branch: null,
+    tokenData: null,
+    isLoading: false,
+    errorMessage: null,
+  });
+  const [togglingBranchIds, setTogglingBranchIds] = useState<string[]>([]);
+  const [generatingTokenBranchId, setGeneratingTokenBranchId] = useState<
+    string | null
+  >(null);
 
   const branchesQuery = useBranchesQuery({
     page: effectivePage,
@@ -71,6 +88,39 @@ export function useBranchesPageState() {
     ...(debouncedSearch.length > 0 ? { search: debouncedSearch } : {}),
   });
   const isUpdating = useDelayedLoading(branchesQuery.isPlaceholderData);
+  const branches = branchesQuery.data?.items ?? [];
+  const totalCount = branchesQuery.data?.total_count ?? 0;
+  const pageSize = branchesQuery.data?.page_size ?? BRANCHES_PAGE_SIZE;
+
+  useEffect(() => {
+    if (
+      branchesQuery.isSuccess &&
+      !branchesQuery.isPlaceholderData &&
+      effectivePage > DEFAULT_PAGE &&
+      branches.length === 0 &&
+      totalCount > 0
+    ) {
+      const clampedPage = Math.max(
+        DEFAULT_PAGE,
+        Math.ceil(totalCount / Math.max(1, pageSize))
+      );
+      if (clampedPage < effectivePage) {
+        const timer = window.setTimeout(
+          () => setPaging({ scope: scopeKey, page: clampedPage }),
+          0
+        );
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [
+    branches.length,
+    branchesQuery.isPlaceholderData,
+    branchesQuery.isSuccess,
+    effectivePage,
+    pageSize,
+    scopeKey,
+    totalCount,
+  ]);
   const queryErrorMessage = branchesQuery.isError
     ? formatApiErrorMessage(branchesQuery.error, 'Unable to load branches.')
     : null;
@@ -125,15 +175,21 @@ export function useBranchesPageState() {
   };
 
   const handleToggleActive = async (branch: Branch, nextActive: boolean) => {
-    if (!canToggleBranchStatus) {
+    if (
+      !canToggleBranchStatus ||
+      togglingBranchIds.includes(branch.branch_id)
+    ) {
       return;
     }
-    setTogglingBranchId(branch.branch_id);
+    setTogglingBranchIds((prev) => [...prev, branch.branch_id]);
     try {
       await patchBranchMutation.mutateAsync({
         branchId: branch.branch_id,
         payload: { is_active: nextActive },
       });
+      if (!nextActive && activeBranchId === branch.branch_id) {
+        setActiveBranch(null);
+      }
       toast.success(
         `${branch.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
@@ -143,22 +199,36 @@ export function useBranchesPageState() {
         { supportRef: getServerSupportTraceId(error) }
       );
     } finally {
-      setTogglingBranchId(null);
+      setTogglingBranchIds((prev) =>
+        prev.filter((id) => id !== branch.branch_id)
+      );
     }
   };
 
   const requestEnrollmentToken = async (branch: Branch) => {
-    if (!canIssueEnrollmentToken(branch.branch_id)) {
+    if (
+      !canIssueEnrollmentToken(branch.branch_id) ||
+      generatingTokenBranchId === branch.branch_id
+    ) {
       return;
     }
-    const pending = { open: true, branch, tokenData: null, errorMessage: null };
+    const pending = {
+      open: true,
+      branch,
+      tokenData: null,
+      isLoading: true,
+      errorMessage: null,
+    };
+    setGeneratingTokenBranchId(branch.branch_id);
     setTokenModalState(pending);
     try {
       const tokenData = await enrollmentTokenMutation.mutateAsync({
         branchId: branch.branch_id,
       });
       setTokenModalState((current) =>
-        current === pending ? { ...pending, tokenData } : current
+        current === pending
+          ? { ...pending, isLoading: false, tokenData }
+          : current
       );
     } catch (error: unknown) {
       const message = formatApiErrorMessage(
@@ -169,10 +239,15 @@ export function useBranchesPageState() {
         current === pending
           ? {
               ...pending,
+              isLoading: false,
               errorMessage: message,
               supportRef: getServerSupportTraceId(error),
             }
           : current
+      );
+    } finally {
+      setGeneratingTokenBranchId((current) =>
+        current === branch.branch_id ? null : current
       );
     }
   };
@@ -188,7 +263,7 @@ export function useBranchesPageState() {
     searchTerm,
     statusFilter,
     page: effectivePage,
-    branches: branchesQuery.data?.items ?? [],
+    branches,
     branchesQuery,
     isUpdating,
     queryErrorMessage,
@@ -198,8 +273,8 @@ export function useBranchesPageState() {
     setFormModalState,
     tokenModalState,
     setTokenModalState,
-    togglingBranchId,
-    isGeneratingToken: enrollmentTokenMutation.isPending,
+    togglingBranchIds,
+    generatingTokenBranchId,
     handleSearchChange,
     handleStatusChange,
     resetFilters,

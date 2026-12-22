@@ -58,7 +58,7 @@ export async function listBranches(
 }
 
 export async function getBranch(branchId: string): Promise<Branch> {
-  const endpoint = `/branches/${branchId}`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}`;
   const { data, status } = await apiClient.get<unknown>(endpoint);
   return normalizeContractResponse(normalizeBranch, data, endpoint, status);
 }
@@ -81,7 +81,7 @@ export async function patchBranch(
   payload: UpdateBranchRequest,
   options?: MutationRequestOptions
 ): Promise<Branch> {
-  const endpoint = `/branches/${branchId}`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}`;
   const { data, status } = await apiClient.patch<unknown>(
     endpoint,
     payload,
@@ -94,7 +94,7 @@ export async function createBranchEnrollmentToken(
   branchId: string,
   options?: MutationRequestOptions
 ): Promise<EnrollmentToken> {
-  const endpoint = `/branches/${branchId}/enrollment-tokens`;
+  const endpoint = `/branches/${encodeURIComponent(branchId.trim())}/enrollment-tokens`;
   const { data, status } = await apiClient.post<unknown>(
     endpoint,
     undefined,

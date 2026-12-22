@@ -316,3 +316,25 @@ it('keeps the 503 banner even when a branch field matched', () => {
   );
   expect(applyBranchFormApiError(error, vi.fn())).toBe('Service offline.');
 });
+
+it('maps root address field to address.line1 and surfaces unmapped issues', () => {
+  const setError = vi.fn<UseFormSetError<BranchFormValues>>();
+  const error = new ApiClientError(
+    {
+      code: 'VALIDATION_ERROR',
+      message: 'Validation failed.',
+      details: [
+        { field: 'address', issue: 'Address is required.' },
+        { field: 'custom_field', issue: 'Extra constraint failed.' },
+      ],
+    },
+    422
+  );
+  expect(applyBranchFormApiError(error, setError)).toBe(
+    'Validation failed. Extra constraint failed.'
+  );
+  expect(setError).toHaveBeenCalledWith('address.line1', {
+    type: 'server',
+    message: 'Address is required.',
+  });
+});

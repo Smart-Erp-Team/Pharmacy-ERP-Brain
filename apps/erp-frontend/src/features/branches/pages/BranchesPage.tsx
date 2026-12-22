@@ -73,7 +73,8 @@ export function BranchesPage() {
           isUpdating={state.isUpdating}
           errorMessage={state.queryErrorMessage}
           supportRef={state.querySupportRef}
-          togglingBranchId={state.togglingBranchId}
+          togglingBranchIds={state.togglingBranchIds}
+          generatingTokenBranchId={state.generatingTokenBranchId}
           hasActiveFilters={hasActiveFilters}
           canCreateBranch={state.canCreateBranch}
           canToggleBranchStatus={state.canToggleBranchStatus}
@@ -110,7 +111,13 @@ export function BranchesPage() {
       </Card>
 
       <BranchFormModal
-        open={isCloudAdmin && formModalState.open}
+        open={
+          isCloudAdmin &&
+          formModalState.open &&
+          (formModalState.branch
+            ? state.canEditBranch(formModalState.branch.branch_id)
+            : state.canCreateBranch)
+        }
         branch={formModalState.branch}
         canToggleStatus={state.canToggleBranchStatus}
         onClose={() => state.setFormModalState({ open: false, branch: null })}
@@ -125,19 +132,20 @@ export function BranchesPage() {
         }
         branch={tokenModalState.branch}
         tokenData={tokenModalState.tokenData}
-        isLoading={state.isGeneratingToken}
+        isLoading={tokenModalState.isLoading}
         errorMessage={tokenModalState.errorMessage}
         supportRef={tokenModalState.supportRef}
-        onRetry={() => {
-          if (tokenModalState.branch) {
-            void state.requestEnrollmentToken(tokenModalState.branch);
-          }
-        }}
+        onRetry={() =>
+          tokenModalState.branch &&
+          void state.requestEnrollmentToken(tokenModalState.branch)
+        }
         onClose={() =>
+          !tokenModalState.isLoading &&
           state.setTokenModalState({
             open: false,
             branch: null,
             tokenData: null,
+            isLoading: false,
             errorMessage: null,
           })
         }

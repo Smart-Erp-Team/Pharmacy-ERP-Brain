@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SelectOption } from '../../../../components/ui/Select';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
@@ -7,6 +8,7 @@ import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
 import {
   SALES_ORDERS_PAGE_SIZE,
+  parseOrderStatusFilter,
   type OrderStatusFilter,
 } from '../../schemas/salesOrderSchema';
 import { OrdersFilterBar } from './OrdersFilterBar';
@@ -30,8 +32,11 @@ export function OrdersHistoryPanel({
   buildOrderDetailPath,
   onStartNewDraft,
 }: OrdersHistoryPanelProps) {
+  const [searchParams] = useSearchParams();
   const [branchId, setBranchId] = useState<string>(initialBranchId);
-  const [status, setStatus] = useState<OrderStatusFilter>('ALL');
+  const [status, setStatus] = useState<OrderStatusFilter>(() =>
+    parseOrderStatusFilter(searchParams.get('status') ?? '')
+  );
   const [fromDate, setFromDate] = useState<string>('');
   const [toDate, setToDate] = useState<string>('');
   const [page, setPage] = useState<number>(1);

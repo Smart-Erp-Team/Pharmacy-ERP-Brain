@@ -1,8 +1,11 @@
+import { Eye, EyeOff } from 'lucide-react';
+import { useState } from 'react';
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { CopyButton } from '../../../components/ui/CopyButton';
 import type { RedeemEnrollment } from '../../../types/api';
 
 export interface BranchEnrollmentNavLink {
@@ -17,11 +20,18 @@ export interface BranchEnrollmentSuccessViewProps {
   readonly onReset: () => void;
 }
 
+function maskCredential(value: string): string {
+  if (value.length <= 8) return '••••••••';
+  return `${value.slice(0, 4)}${'•'.repeat(Math.min(20, value.length - 8))}${value.slice(-4)}`;
+}
+
 export function BranchEnrollmentSuccessView({
   result,
   navLink,
   onReset,
 }: BranchEnrollmentSuccessViewProps) {
+  const [showCredential, setShowCredential] = useState(false);
+
   return (
     <div className="flex flex-col gap-4">
       <Alert variant="success" title="Branch terminal enrolled">
@@ -40,10 +50,42 @@ export function BranchEnrollmentSuccessView({
           <dt className="text-text-muted">Branch ID</dt>
           <dd className="text-text font-mono break-all">{result.branch_id}</dd>
         </div>
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col gap-1.5">
           <dt className="text-text-muted">Runtime credential</dt>
-          <dd className="text-text font-mono break-all select-all">
-            {result.runtime_credential}
+          <dd className="flex items-center justify-between gap-2">
+            <span
+              className={`text-text font-mono break-all ${
+                showCredential ? 'select-all' : ''
+              }`}
+            >
+              {showCredential
+                ? result.runtime_credential
+                : maskCredential(result.runtime_credential)}
+            </span>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={
+                  showCredential
+                    ? 'Hide runtime credential'
+                    : 'Show runtime credential'
+                }
+                aria-pressed={showCredential}
+                onClick={() => setShowCredential((prev) => !prev)}
+                leadingIcon={
+                  showCredential ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )
+                }
+              />
+              <CopyButton
+                value={result.runtime_credential}
+                label="Runtime credential"
+              />
+            </div>
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">

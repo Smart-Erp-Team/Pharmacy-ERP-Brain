@@ -43,9 +43,15 @@ export function SalesReturnsHistoryCard({
   });
   const showSkeleton = useDelayedLoading(returnsQuery.isPending);
   const isUpdating = useDelayedLoading(returnsQuery.isPlaceholderData);
-  const items = filters.invalidInvoiceId
+  const rawItems = filters.invalidInvoiceId
     ? []
     : (returnsQuery.data?.items ?? []);
+  const items =
+    filters.refundStatusFilter === 'ALL'
+      ? rawItems
+      : rawItems.filter(
+          (item) => item.refund_status === filters.refundStatusFilter
+        );
   const labels = useHistoryBranchLabels(
     filters.branchLabelsById,
     filters.directoryReady,
@@ -65,6 +71,7 @@ export function SalesReturnsHistoryCard({
   const hasNextPage = hasNextNumberedPage(pageData);
   const showPagination =
     !filters.invalidInvoiceId &&
+    filters.refundStatusFilter === 'ALL' &&
     !returnsQuery.isPending &&
     !returnsQuery.isError &&
     pageData !== undefined &&
@@ -88,12 +95,14 @@ export function SalesReturnsHistoryCard({
           branchId={filters.branchFilter}
           invoiceId={filters.invoiceIdFilter}
           invalidInvoiceId={filters.invalidInvoiceId}
+          refundStatus={filters.refundStatusFilter}
           fromDate={filters.fromDate}
           toDate={filters.toDate}
           activeDatePreset={filters.activeDatePreset}
           hasActiveFilters={filters.hasActiveFilters}
           onBranchChange={filters.setBranchFilter}
           onInvoiceIdChange={filters.setInvoiceIdFilter}
+          onRefundStatusChange={filters.setRefundStatusFilter}
           onFromDateChange={filters.setFromDate}
           onToDateChange={filters.setToDate}
           onDatePresetSelect={filters.applyDatePreset}

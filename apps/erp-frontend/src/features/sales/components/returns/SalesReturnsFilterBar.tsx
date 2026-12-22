@@ -3,6 +3,7 @@ import { historyDateFields } from '../../../../lib/dateUtils';
 import { Input } from '../../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../../components/ui/Select';
 import type { Branch } from '../../../branches';
+import type { ReturnRefundStatusFilter } from '../../hooks/useSalesReturnsHistoryFilters';
 import { SalesDatePresetBar } from '../invoices/SalesDatePresetBar';
 import type { SalesDatePresetId } from '../invoices/salesDatePresets';
 
@@ -14,12 +15,14 @@ export interface SalesReturnsFilterBarProps {
   branchId: string;
   invoiceId: string;
   invalidInvoiceId: boolean;
+  refundStatus?: ReturnRefundStatusFilter;
   fromDate: string;
   toDate: string;
   activeDatePreset: SalesDatePresetId;
   hasActiveFilters: boolean;
   onBranchChange: (value: string) => void;
   onInvoiceIdChange: (value: string) => void;
+  onRefundStatusChange?: (value: ReturnRefundStatusFilter) => void;
   onFromDateChange: (value: string) => void;
   onToDateChange: (value: string) => void;
   onDatePresetSelect: (preset: SalesDatePresetId) => void;
@@ -34,12 +37,14 @@ export function SalesReturnsFilterBar({
   branchId,
   invoiceId,
   invalidInvoiceId,
+  refundStatus = 'ALL',
   fromDate,
   toDate,
   activeDatePreset,
   hasActiveFilters,
   onBranchChange,
   onInvoiceIdChange,
+  onRefundStatusChange,
   onFromDateChange,
   onToDateChange,
   onDatePresetSelect,
@@ -112,6 +117,25 @@ export function SalesReturnsFilterBar({
           type="date"
           {...dates.to}
         />
+
+        {onRefundStatusChange ? (
+          <Select
+            label="Refund status"
+            aria-label="Filter by refund status"
+            value={refundStatus}
+            options={[
+              { value: 'ALL', label: 'All refund statuses' },
+              { value: 'NOT_REFUNDED', label: 'Pending Refund' },
+              { value: 'REFUNDED', label: 'Refunded' },
+            ]}
+            onChange={(event) => {
+              const val = event.target.value;
+              onRefundStatusChange(
+                val === 'NOT_REFUNDED' || val === 'REFUNDED' ? val : 'ALL'
+              );
+            }}
+          />
+        ) : null}
       </div>
 
       {hasActiveFilters ? (

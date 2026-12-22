@@ -17,11 +17,12 @@ import { EmployeesTableEmptyState } from './EmployeesTableEmptyState';
 export interface EmployeesTableProps {
   employees: readonly Employee[];
   getBranchLabel: (branchId: string) => string;
+  getEmployeeProtectionReason: (employee: Employee) => string | null;
   isLoading: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
   supportRef?: string;
-  togglingEmployeeId: string | null;
+  togglingEmployeeIds: readonly string[];
   hasActiveFilters: boolean;
   canWrite: boolean;
   onRetry: () => void;
@@ -45,11 +46,12 @@ const COLUMNS = [
 export function EmployeesTable({
   employees,
   getBranchLabel,
+  getEmployeeProtectionReason,
   isLoading,
   isUpdating = false,
   errorMessage,
   supportRef,
-  togglingEmployeeId,
+  togglingEmployeeIds,
   hasActiveFilters,
   canWrite,
   onRetry,
@@ -129,7 +131,8 @@ export function EmployeesTable({
                 key={employee.employee_id}
                 employee={employee}
                 branchLabel={getBranchLabel(employee.branch_id)}
-                isToggling={togglingEmployeeId === employee.employee_id}
+                protectionReason={getEmployeeProtectionReason(employee)}
+                isToggling={togglingEmployeeIds.includes(employee.employee_id)}
                 canWrite={canWrite}
                 onEdit={onEdit}
                 onToggleActive={onToggleActive}

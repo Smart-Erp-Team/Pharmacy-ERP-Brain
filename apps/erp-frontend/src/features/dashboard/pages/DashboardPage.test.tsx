@@ -205,14 +205,18 @@ describe('DashboardPage', () => {
     const draftOrdersLink = screen.getByRole('link', {
       name: /Open Draft Orders/i,
     });
-    expect(draftOrdersLink.getAttribute('href')).toBe(PATHS.SALES_ORDERS);
+    expect(draftOrdersLink.getAttribute('href')).toBe(
+      `${PATHS.SALES_ORDERS}?status=DRAFT`
+    );
     // One seeded draft per branch in the sales dataset.
     expect(within(draftOrdersLink).getByText('2')).toBeDefined();
 
     const pendingRefundsLink = screen.getByRole('link', {
       name: /Pending Refunds/i,
     });
-    expect(pendingRefundsLink.getAttribute('href')).toBe(PATHS.SALES_RETURNS);
+    expect(pendingRefundsLink.getAttribute('href')).toBe(
+      `${PATHS.SALES_RETURNS}?refund_status=NOT_REFUNDED`
+    );
     expect(within(pendingRefundsLink).getByText('3')).toBeDefined();
 
     const activeProductsLink = screen.getByRole('link', {

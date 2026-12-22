@@ -65,7 +65,7 @@ src/
 │   │   ├── api/branchesApi.ts
 │   │   ├── hooks/                 `branchesKeys.ts`, `useBranches.ts`, `useBranchesPageState.ts`
 │   │   ├── schemas/               `branchSchema.ts`, `branchErrorMapper.ts`, `activateLocalNodeSchema.ts`
-│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
+│   │   ├── components/            `BranchesFilterBar`, `BranchesTable`, `BranchesTableEmptyState`, `BranchTableRow`, `BranchFormFields`, `BranchFormModal`, `EnrollmentTokenDisplay`, `EnrollmentTokenModal`, `BranchEnrollmentForm`, `BranchEnrollmentSuccessView`, `ActivateLocalNodeForm`, `ActivateLocalNodeSuccessCard`, `ActivateLocalNodeEnrolledCard`, `ActivateLocalNodeSwitcher`, `ActivateLocalNodeCloudPrompt`, `ActivateLocalNodeStatusFallback`
 │   │   ├── pages/BranchesPage.tsx
 │   │   ├── pages/BranchEnrollmentPage.tsx
 │   │   └── pages/ActivateBranchPage.tsx
@@ -78,7 +78,7 @@ src/
 │   │   └── pages/EmployeesPage.tsx
 │   ├── users/                     Stage 1: user accounts, roles, branch scope
 │   │   ├── api/usersApi.ts
-│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`
+│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`, `userEditHelpers.ts`
 │   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`
 │   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`
 │   │   └── pages/UsersPage.tsx

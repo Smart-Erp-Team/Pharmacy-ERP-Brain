@@ -877,38 +877,24 @@ describe('UsersPage', () => {
       throw new Error('Expected admin@medcare.test row');
     }
 
-    // 1. Signed in as admin@medcare.test (self): role, branch_scope, and is_active are locked with clear notice
-    await user.click(within(adminRow).getByRole('button', { name: 'Edit' }));
-    const selfDialog = screen.getByRole('dialog');
-
+    // 1. Signed in as admin@medcare.test (self + ALL): Edit, Reset password, and Revoke sessions are disabled
     expect(
-      within(selfDialog).getByText(
-        'You cannot change your own role, branch scope, or active status.'
-      )
-    ).toBeDefined();
-    expect(
-      within(selfDialog).getByLabelText('Role').hasAttribute('disabled')
-    ).toBe(true);
-    expect(
-      within(selfDialog).getByLabelText('Branch scope').hasAttribute('disabled')
-    ).toBe(true);
-    expect(
-      within(selfDialog)
-        .getByRole('switch', { name: 'Active account' })
+      within(adminRow)
+        .getByRole('button', { name: 'Edit' })
         .hasAttribute('disabled')
     ).toBe(true);
     expect(
-      within(selfDialog)
-        .getByRole('button', { name: 'Save changes' })
+      within(adminRow)
+        .getByRole('button', { name: 'Reset password' })
+        .hasAttribute('disabled')
+    ).toBe(true);
+    expect(
+      within(adminRow)
+        .getByRole('button', { name: 'Revoke sessions' })
         .hasAttribute('disabled')
     ).toBe(true);
 
-    await user.click(
-      within(selfDialog).getByRole('button', { name: 'Cancel' })
-    );
-    expect(screen.queryByRole('dialog')).toBeNull();
-
-    // 2. Signed in as a different Admin: editing admin@medcare.test allows ALL <-> ASSIGNED and maps 422 is_active
+    // 2. Signed in as a different Admin: editing admin@medcare.test allows ALL <-> ASSIGNED and protects active Org Admin deactivation
     setSignedInUser({
       ...SELF_ADMIN_CONTEXT,
       user_id: OTHER_ADMIN_USER_ID,
@@ -916,29 +902,6 @@ describe('UsersPage', () => {
     });
 
     const seenBodies: Array<Record<string, unknown>> = [];
-    server.use(
-      http.patch(
-        '*/api/v1/users/:id',
-        () =>
-          HttpResponse.json(
-            {
-              error: {
-                code: 'VALIDATION_ERROR',
-                message: 'Deactivation blocked',
-                trace_id: 'trace-is-active-422',
-                details: [
-                  {
-                    field: 'is_active',
-                    issue: 'Cannot deactivate primary organization admin',
-                  },
-                ],
-              },
-            },
-            { status: 422 }
-          ),
-        { once: true }
-      )
-    );
 
     await user.click(within(adminRow).getByRole('button', { name: 'Edit' }));
     const dialog = screen.getByRole('dialog');
@@ -968,7 +931,7 @@ describe('UsersPage', () => {
     );
     expect(saveButton.hasAttribute('disabled')).toBe(true);
 
-    // Interim selections should survive returning to ASSIGNED.
+    // Switching to ALL clears extra branch selections (prevents privilege creep)
     const scope = within(dialog).getByLabelText('Branch scope');
     await user.selectOptions(scope, 'ASSIGNED');
     const extra = () =>
@@ -976,28 +939,14 @@ describe('UsersPage', () => {
     await user.click(extra());
     await user.selectOptions(scope, 'ALL');
     await user.selectOptions(scope, 'ASSIGNED');
-    expect(extra().getAttribute('aria-pressed')).toBe('true');
-    await user.click(extra());
+    expect(extra().getAttribute('aria-pressed')).toBe('false');
     await user.selectOptions(scope, 'ALL');
-    // Toggle Active account off -> 422 on is_active renders inline and clears when toggled back
+    // Active organization-wide Admin accounts cannot be deactivated.
     const activeSwitch = within(dialog).getByRole('switch', {
       name: 'Active account',
     });
-    await user.click(activeSwitch);
-    await user.click(saveButton);
-    expect(
-      await within(dialog).findByText(
-        'Cannot deactivate primary organization admin'
-      )
-    ).toBeDefined();
-    await user.click(activeSwitch);
-    await waitFor(() => {
-      expect(
-        within(dialog).queryByText(
-          'Cannot deactivate primary organization admin'
-        )
-      ).toBeNull();
-    });
+    expect(activeSwitch.hasAttribute('disabled')).toBe(true);
+    expect(within(dialog).getByText('Protected account')).toBeDefined();
 
     // Switch Admin (ALL) -> Pharmacist (ASSIGNED) with MED-ALX and save
     server.use(
@@ -1645,5 +1594,20 @@ describe('UsersPage', () => {
       branch_scope: 'ASSIGNED',
       branch_ids: [MED_ALX_ID, MED_DT_ID],
     });
+  });
+
+  it('renders No assigned branches empty state instead of infinite skeleton when ASSIGNED Admin has zero branches', async () => {
+    setSignedInUser({
+      ...SELF_ADMIN_CONTEXT,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [],
+    });
+
+    renderWithProviders(<UsersPage />);
+
+    expect(await screen.findByText('No assigned branches')).toBeDefined();
+    expect(
+      screen.queryByRole('status', { name: 'Loading user accounts' })
+    ).toBeNull();
   });
 });

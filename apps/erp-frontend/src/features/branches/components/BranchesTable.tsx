@@ -20,7 +20,8 @@ export interface BranchesTableProps {
   isUpdating?: boolean;
   errorMessage: string | null;
   supportRef?: string;
-  togglingBranchId: string | null;
+  togglingBranchIds: readonly string[];
+  generatingTokenBranchId?: string | null;
   hasActiveFilters: boolean;
   canCreateBranch: boolean;
   canToggleBranchStatus: boolean;
@@ -60,7 +61,12 @@ function renderHeaders(columns: readonly { label: string }[]) {
 export function BranchesTable(props: BranchesTableProps) {
   const { branches, isLoading, isUpdating = false, errorMessage } = props;
   const showInitialSkeleton = useDelayedLoading(isLoading);
-  const { togglingBranchId, hasActiveFilters, canCreateBranch } = props;
+  const {
+    togglingBranchIds,
+    generatingTokenBranchId,
+    hasActiveFilters,
+    canCreateBranch,
+  } = props;
   const { canToggleBranchStatus, canEditBranch, canIssueEnrollmentToken } =
     props;
 
@@ -129,7 +135,8 @@ export function BranchesTable(props: BranchesTableProps) {
               <BranchTableRow
                 key={branch.branch_id}
                 branch={branch}
-                isToggling={togglingBranchId === branch.branch_id}
+                isToggling={togglingBranchIds.includes(branch.branch_id)}
+                isGeneratingToken={generatingTokenBranchId === branch.branch_id}
                 canToggleStatus={canToggleBranchStatus}
                 canEdit={canEditBranch(branch.branch_id)}
                 canIssueToken={canIssueEnrollmentToken(branch.branch_id)}

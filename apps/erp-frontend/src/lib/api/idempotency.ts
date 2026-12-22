@@ -109,6 +109,29 @@ export function getStableAttemptKey(
   return key;
 }
 
+/**
+ * Per-entity variant of `getStableAttemptKey` backed by a `Map` so concurrent
+ * row mutations (e.g., toggling two branches/employees/users at once) never
+ * overwrite each other's in-flight `Idempotency-Key`.
+ */
+export function getStableMapAttemptKey(
+  attemptMap: Map<string, AttemptKeyRecord>,
+  entityKey: string,
+  signature: string,
+  explicitKey?: string
+): string {
+  if (explicitKey) {
+    return explicitKey;
+  }
+  const existing = attemptMap.get(entityKey);
+  if (existing?.signature === signature) {
+    return existing.key;
+  }
+  const key = createIdempotencyKey();
+  attemptMap.set(entityKey, { signature, key });
+  return key;
+}
+
 export function buildMutationConfig(
   options?: MutationRequestOptions
 ): { headers: Record<string, string> } | undefined {

@@ -11,14 +11,18 @@ import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
 import { usePatchUserMutation } from '../hooks/useUsers';
 import {
+  applyUserAccessPatch,
+  getEditBranchIssues,
   hasEffectiveEditChanges,
+  isProtectedOrgAdminAccount,
   resolveEffectiveEditValues,
+} from '../hooks/userEditHelpers';
+import {
   type DirectoryQueryStatus,
   type EmployeeDisplay,
 } from '../hooks/useUsersPageState';
 import { applyEditUserFormApiError } from '../schemas/userErrorMapper';
 import {
-  applyUserAccessPatch,
   ensureRequiredBranchId,
   createEditUserFormSchema,
   toUserPatchPayload,
@@ -51,6 +55,7 @@ export function EditUserFormModal({
   const formId = useId();
   const { currentUser } = useAuth();
   const isSelf = currentUser?.user_id === user.user_id;
+  const isProtectedOrgAdmin = isProtectedOrgAdminAccount(user);
   const patchMutation = usePatchUserMutation();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const form = useForm<EditUserFormValues>({
@@ -63,11 +68,13 @@ export function EditUserFormModal({
   const isPending = patchMutation.isPending;
   const home = employeeDisplay.homeBranchId;
   const assigned = currentValues.branch_scope === 'ASSIGNED';
-  const missingHome =
-    assigned &&
-    (!home ||
-      !branches.some((b) => b.branch_id === home && b.is_active) ||
-      (!isOrgAdmin && !allowedBranchIds.includes(home)));
+  const { missingHome, hasInactiveExtraBranch } = getEditBranchIssues(
+    currentValues,
+    home,
+    branches,
+    isOrgAdmin,
+    allowedBranchIds
+  );
   useEffect(() => {
     if (!assigned || !home || missingHome) return;
     const ids = form.getValues('branch_ids');
@@ -89,7 +96,8 @@ export function EditUserFormModal({
     );
   };
   const canSave = !isSelf && hasEffectiveEditChanges(currentValues, user);
-  const disabled = isPending || missingHome || !canSave;
+  const disabled =
+    isPending || missingHome || hasInactiveExtraBranch || !canSave;
   const onSubmit = form.handleSubmit(async (values) => {
     if (disabled) return;
     setSubmitError(null);
@@ -126,9 +134,12 @@ export function EditUserFormModal({
         employeeDisplay={employeeDisplay}
         lockedBranchIds={assigned && home ? [home] : undefined}
         missingHome={missingHome}
+        hasInactiveExtraBranch={hasInactiveExtraBranch}
         username={user.username}
         values={currentValues}
         isSelf={isSelf}
+        isProtectedOrgAdmin={isProtectedOrgAdmin && user.is_active}
+        isEmployeeInactive={employeeDisplay.isInactive === true}
         isOrgAdmin={isOrgAdmin}
         allowedBranchIds={allowedBranchIds}
         branches={branches}
@@ -137,7 +148,8 @@ export function EditUserFormModal({
         errors={form.formState.errors}
         onAccessChange={handleAccessChange}
         onStatusChange={(nextActive) => {
-          if (isSelf) return;
+          if (isSelf || (isProtectedOrgAdmin && user.is_active && !nextActive))
+            return;
           form.setValue('is_active', nextActive, {
             shouldDirty: true,
             shouldValidate: true,

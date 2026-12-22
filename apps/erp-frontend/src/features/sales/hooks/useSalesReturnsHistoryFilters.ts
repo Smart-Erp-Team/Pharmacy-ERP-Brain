@@ -1,7 +1,12 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { returnInvoiceFilterSchema } from '../schemas/salesReturnSchema';
 import { useSalesHistoryPage } from './useSalesInvoicesFilters';
-import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import {
+  DEFAULT_PAGE,
+  DEFAULT_PAGE_SIZE,
+  MAX_PAGE_SIZE,
+} from '../../../lib/api/pagination';
 import type { SalesInvoicesSummaryQueryParams } from '../../../types/api';
 import { useSalesBranches } from './useSalesBranches';
 import {
@@ -10,7 +15,20 @@ import {
 } from '../components/invoices/salesDatePresets';
 import { buildBranchLabelsMap } from '../components/returns/returnDisplay';
 
+export type ReturnRefundStatusFilter = 'ALL' | 'NOT_REFUNDED' | 'REFUNDED';
+
+function parseRefundStatusParam(
+  value: string | null
+): ReturnRefundStatusFilter {
+  const normalized = value?.trim();
+  if (normalized === 'NOT_REFUNDED' || normalized === 'REFUNDED') {
+    return normalized;
+  }
+  return 'ALL';
+}
+
 export function useSalesReturnsHistoryFilters() {
+  const [searchParams] = useSearchParams();
   const {
     branches,
     all,
@@ -22,6 +40,10 @@ export function useSalesReturnsHistoryFilters() {
   } = useSalesBranches();
   const [branchFilter, setBranchFilter] = useState(all ? '' : initialBranch);
   const [invoiceIdFilter, setInvoiceIdFilter] = useState('');
+  const [refundStatusFilter, setRefundStatusFilter] =
+    useState<ReturnRefundStatusFilter>(() =>
+      parseRefundStatusParam(searchParams.get('refund_status'))
+    );
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [activeDatePreset, setActiveDatePreset] =
@@ -35,6 +57,7 @@ export function useSalesReturnsHistoryFilters() {
   const { page, setPage } = useSalesHistoryPage([
     scopedBranchId,
     invoiceId,
+    refundStatusFilter,
     fromDate.trim(),
     toDate.trim(),
   ]);
@@ -48,6 +71,7 @@ export function useSalesReturnsHistoryFilters() {
     activeDatePreset !== 'ALL_TIME' ||
     (showBranchFilter && scopedBranchId !== (all ? '' : initialBranch)) ||
     invoiceIdFilter.trim() ||
+    refundStatusFilter !== 'ALL' ||
     fromDate.trim() ||
     toDate.trim()
   );
@@ -75,6 +99,7 @@ export function useSalesReturnsHistoryFilters() {
   const handleClearFilters = () => {
     setBranchFilter(all ? '' : initialBranch);
     setInvoiceIdFilter('');
+    setRefundStatusFilter('ALL');
     setFromDate('');
     setToDate('');
     setActiveDatePreset('ALL_TIME');
@@ -98,6 +123,8 @@ export function useSalesReturnsHistoryFilters() {
     invoiceIdFilter,
     invalidInvoiceId,
     setInvoiceIdFilter,
+    refundStatusFilter,
+    setRefundStatusFilter,
     fromDate,
     setFromDate: handleFromDateChange,
     toDate,
@@ -118,8 +145,9 @@ export function useSalesReturnsHistoryFilters() {
       invoice_id: invoiceId,
       from_date: fromDate.trim() || undefined,
       to_date: toDate.trim() || undefined,
-      page,
-      page_size: DEFAULT_PAGE_SIZE,
+      page: refundStatusFilter !== 'ALL' ? DEFAULT_PAGE : page,
+      page_size:
+        refundStatusFilter !== 'ALL' ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE,
     },
   };
 }

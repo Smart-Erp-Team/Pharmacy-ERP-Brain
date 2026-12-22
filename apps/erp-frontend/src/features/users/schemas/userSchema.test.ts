@@ -652,7 +652,7 @@ describe('userErrorMapper', () => {
       400
     );
     expect(applyCreateUserFormApiError(malformedErr, setError)).toBe(
-      'Missing Idempotency-Key header.'
+      'Missing Idempotency-Key header. The idempotency key is required.'
     );
   });
 
@@ -1261,4 +1261,22 @@ it('keeps the server message when a user field also matched', () => {
     503
   );
   expect(applyCreateUserFormApiError(error, vi.fn())).toBe('Service offline.');
+});
+
+it('rejects whitespace-only passwords for create user and password reset', () => {
+  const spaces = ' '.repeat(MIN_PASSWORD_LENGTH);
+  const createRes = createUserFormSchema.safeParse({
+    ...DEFAULT_CREATE_USER_FORM_VALUES,
+    employee_id: UNASSIGNED_EMPLOYEE_ID,
+    username: 'new.user',
+    password: spaces,
+    branch_ids: [BRANCH_1_ID],
+  });
+  expect(createRes.success).toBe(false);
+
+  const resetRes = passwordResetSchema.safeParse({
+    new_password: spaces,
+    confirm_password: spaces,
+  });
+  expect(resetRes.success).toBe(false);
 });

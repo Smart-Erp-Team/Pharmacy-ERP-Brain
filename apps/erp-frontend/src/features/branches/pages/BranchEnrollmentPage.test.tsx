@@ -242,10 +242,14 @@ describe('BranchEnrollmentPage', () => {
     expect(
       screen.getAllByText(MOCK_BRANCH_IDS.DOWNTOWN).length
     ).toBeGreaterThan(0);
+    const expectedCredential = `rc_live_branch_device_credential_${MOCK_BRANCH_IDS.DOWNTOWN}`;
+    expect(screen.queryByText(expectedCredential)).toBeNull();
+    await user.click(
+      screen.getByRole('button', { name: 'Show runtime credential' })
+    );
+    expect(screen.getByText(expectedCredential)).toBeDefined();
     expect(
-      screen.getByText(
-        `rc_live_branch_device_credential_${MOCK_BRANCH_IDS.DOWNTOWN}`
-      )
+      screen.getByRole('button', { name: 'Copy Runtime credential' })
     ).toBeDefined();
     expect(screen.getByText('Initial sync cursor')).toBeDefined();
     expect(screen.getByText('0')).toBeDefined();

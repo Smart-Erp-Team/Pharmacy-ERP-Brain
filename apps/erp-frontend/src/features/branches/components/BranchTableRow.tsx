@@ -8,6 +8,7 @@ import type { Branch } from '../../../types/api';
 export interface BranchTableRowProps {
   branch: Branch;
   isToggling: boolean;
+  isGeneratingToken?: boolean;
   canToggleStatus: boolean;
   canEdit: boolean;
   canIssueToken: boolean;
@@ -20,6 +21,7 @@ export interface BranchTableRowProps {
 export function BranchTableRow({
   branch,
   isToggling,
+  isGeneratingToken = false,
   canToggleStatus,
   canEdit,
   canIssueToken,
@@ -82,7 +84,8 @@ export function BranchTableRow({
                   variant="ghost"
                   size="xs"
                   onClick={() => onGenerateToken(branch)}
-                  disabled={!branch.is_active}
+                  disabled={!branch.is_active || isGeneratingToken}
+                  isLoading={isGeneratingToken}
                   title={
                     branch.is_active
                       ? 'Generate single-use device enrollment token'

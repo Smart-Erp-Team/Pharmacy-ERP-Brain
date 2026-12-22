@@ -517,11 +517,18 @@ describe('EmployeesPage', () => {
   it('toggles employee active status softly after explicit deactivation confirmation without deleting', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EmployeesPage />);
-    await screen.findByText('Omar Khaled');
+    await screen.findByText('Mona Adel');
+
+    // Self employee (Omar Khaled) toggle is disabled.
+    expect(
+      screen
+        .getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+        .hasAttribute('disabled')
+    ).toBe(true);
 
     await user.click(
       screen.getByRole('switch', {
-        name: 'Toggle status for Omar Khaled',
+        name: 'Toggle status for Mona Adel',
       })
     );
 
@@ -537,11 +544,11 @@ describe('EmployeesPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByText('Omar Khaled')).toBeNull();
+      expect(screen.queryByText('Mona Adel')).toBeNull();
     });
 
     await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
-    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
   });
 
   it('supports error retry, Stage 1 page-based pagination with total_count, and resets page to 1 when filters change', async () => {
@@ -1169,9 +1176,9 @@ describe('EmployeesPage', () => {
 
     await screen.findByText('Omar Khaled');
 
-    // Table quick-toggle cancel does NOT send PATCH
+    // Table quick-toggle cancel does NOT send PATCH (using non-self employee Mona Adel)
     await user.click(
-      screen.getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+      screen.getByRole('switch', { name: 'Toggle status for Mona Adel' })
     );
     const tableConfirm = screen.getByRole('dialog');
     expect(

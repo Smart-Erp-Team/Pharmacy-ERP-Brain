@@ -9,6 +9,7 @@ export interface EmployeeTableRowProps {
   employee: Employee;
   branchLabel: string;
   isToggling: boolean;
+  protectionReason?: string | null;
   canWrite: boolean;
   onEdit: (employee: Employee) => void;
   onToggleActive: (employee: Employee, nextActive: boolean) => void;
@@ -18,10 +19,13 @@ export function EmployeeTableRow({
   employee,
   branchLabel,
   isToggling,
+  protectionReason = null,
   canWrite,
   onEdit,
   onToggleActive,
 }: EmployeeTableRowProps) {
+  const isToggleDisabled =
+    isToggling || (employee.is_active && protectionReason !== null);
   return (
     <TableRow>
       <TableCell className="text-text font-mono font-semibold">
@@ -51,14 +55,16 @@ export function EmployeeTableRow({
             {employee.is_active ? 'Active' : 'Inactive'}
           </Badge>
           {canWrite ? (
-            <Toggle
-              hideLabel
-              size="sm"
-              label={`Toggle status for ${employee.full_name}`}
-              checked={employee.is_active}
-              disabled={isToggling}
-              onChange={(nextActive) => onToggleActive(employee, nextActive)}
-            />
+            <span title={protectionReason ?? undefined}>
+              <Toggle
+                hideLabel
+                size="sm"
+                label={`Toggle status for ${employee.full_name}`}
+                checked={employee.is_active}
+                disabled={isToggleDisabled}
+                onChange={(nextActive) => onToggleActive(employee, nextActive)}
+              />
+            </span>
           ) : null}
         </div>
       </TableCell>

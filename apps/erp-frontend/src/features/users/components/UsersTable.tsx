@@ -23,6 +23,7 @@ export interface UsersTableProps {
   currentUserId: string | null;
   canWrite: boolean;
   canManageUser: (user: User) => boolean;
+  hasInactiveAssignedBranch: (user: User) => boolean;
   getEmployeeDisplay: (employeeId: string) => EmployeeDisplay;
   getBranchAccessDisplay: (user: User) => BranchAccessDisplay;
   referenceNowMs: number;
@@ -129,6 +130,7 @@ export function UsersTable(props: UsersTableProps) {
                 isSelf={currentUserId === user.user_id}
                 canWrite={canWrite}
                 canManage={canManageUser(user)}
+                hasInactiveBranch={props.hasInactiveAssignedBranch(user)}
                 isToggling={togglingUserIds.includes(user.user_id)}
                 onEdit={props.onEdit}
                 onResetPassword={props.onResetPassword}

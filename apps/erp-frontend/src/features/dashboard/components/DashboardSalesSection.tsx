@@ -26,7 +26,11 @@ export function DashboardSalesSection({
   canReadSales,
   canReadInventory,
 }: DashboardSalesSectionProps) {
-  const { currency_code: currencyCode } = overview;
+  const { currency_code: currencyCode, as_of_business_date: businessDate } =
+    overview;
+  const monthStart = `${businessDate.slice(0, 7)}-01`;
+  const todayInvoicesLink = `${salesInvoicesPath}?from_date=${encodeURIComponent(businessDate)}&to_date=${encodeURIComponent(businessDate)}&preset=TODAY`;
+  const monthInvoicesLink = `${salesInvoicesPath}?from_date=${encodeURIComponent(monthStart)}&to_date=${encodeURIComponent(businessDate)}&preset=THIS_MONTH`;
 
   const todayBreakdown = `Gross ${formatDashboardCurrency(
     overview.today_gross_sales,
@@ -64,7 +68,7 @@ export function DashboardSalesSection({
           tone="info"
           helper={formatInvoiceCount(overview.today_sales_count)}
           secondaryHelper={todayBreakdown}
-          to={canReadSales ? salesInvoicesPath : undefined}
+          to={canReadSales ? todayInvoicesLink : undefined}
         />
 
         <DashboardKpiTile
@@ -77,7 +81,7 @@ export function DashboardSalesSection({
           tone="neutral"
           helper={formatInvoiceCount(overview.month_sales_count)}
           secondaryHelper={monthBreakdown}
-          to={canReadSales ? salesInvoicesPath : undefined}
+          to={canReadSales ? monthInvoicesLink : undefined}
         />
 
         <DashboardKpiTile

@@ -121,13 +121,17 @@ export function buildPaginationQueryParams(
 export function parsePagedResult<TItem>(
   data: unknown,
   endpoint: string,
-  normalizeItem?: (item: unknown, index: number) => TItem
+  normalizeItem?: (item: unknown, index: number) => TItem,
+  status?: number
 ): PagedResult<TItem> {
   if (!isPlainRecord(data)) {
-    throw new ApiClientError({
-      code: 'INVALID_RESPONSE',
-      message: `Expected a paginated { items, page, page_size, total_count, next_cursor } response from ${endpoint}.`,
-    });
+    throw new ApiClientError(
+      {
+        code: 'INVALID_RESPONSE',
+        message: `Expected a paginated { items, page, page_size, total_count, next_cursor } response from ${endpoint}.`,
+      },
+      status
+    );
   }
 
   const rawItems = data.items;
@@ -145,10 +149,13 @@ export function parsePagedResult<TItem>(
     !hasNextCursor ||
     !isValidNextCursor(nextCursor)
   ) {
-    throw new ApiClientError({
-      code: 'INVALID_RESPONSE',
-      message: `Expected a valid paginated { items, page, page_size, total_count, next_cursor } response from ${endpoint}.`,
-    });
+    throw new ApiClientError(
+      {
+        code: 'INVALID_RESPONSE',
+        message: `Expected a valid paginated { items, page, page_size, total_count, next_cursor } response from ${endpoint}.`,
+      },
+      status
+    );
   }
 
   let items: TItem[];
@@ -159,15 +166,18 @@ export function parsePagedResult<TItem>(
       );
     } catch (error: unknown) {
       if (error instanceof ContractValidationError) {
-        throw toInvalidResponseError(error);
+        throw toInvalidResponseError(error, status);
       }
       if (error instanceof ApiClientError) {
         throw error;
       }
-      throw new ApiClientError({
-        code: 'INVALID_RESPONSE',
-        message: `Failed to normalize paginated items from ${endpoint}.`,
-      });
+      throw new ApiClientError(
+        {
+          code: 'INVALID_RESPONSE',
+          message: `Failed to normalize paginated items from ${endpoint}.`,
+        },
+        status
+      );
     }
   } else {
     items = rawItems;

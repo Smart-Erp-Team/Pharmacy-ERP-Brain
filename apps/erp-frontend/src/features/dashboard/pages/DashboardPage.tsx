@@ -6,6 +6,7 @@ import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useAuth } from '../../../hooks/useAuth';
+import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
 import { canSyncLocalNode as checkCanSyncLocalNode } from '../../../lib/auth/permissions';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
@@ -37,15 +38,18 @@ export function DashboardPage({
   productsPath,
 }: DashboardPageProps) {
   const { activeBranchId, runtime, can, currentUser } = useAuth();
+  const capabilitiesQuery = useCapabilitiesQuery();
   const overviewQuery = useDashboardOverviewQuery(activeBranchId);
 
   const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
   const isBackgroundUpdating = useDelayedLoading(
-    !overviewQuery.isPending && overviewQuery.isFetching
+    overviewQuery.isPlaceholderData ||
+      (!overviewQuery.isPending && overviewQuery.isFetching)
   );
 
   const canReadInventory = can('inventory:read');
-  const canReadSales = can('sales:read');
+  const canReadSales =
+    can('sales:read') && (capabilitiesQuery.data?.stage ?? 0) >= 2;
   const canSyncLocalNode = checkCanSyncLocalNode(runtime, currentUser);
 
   const overview = overviewQuery.data;
@@ -67,9 +71,7 @@ export function DashboardPage({
             {overview ? (
               <>
                 <Badge variant="neutral">{scopeLabel}</Badge>
-                <Badge variant="neutral">
-                  {`As of ${overview.as_of_business_date}`}
-                </Badge>
+                <Badge variant="neutral">{`As of ${overview.as_of_business_date}`}</Badge>
               </>
             ) : null}
           </div>

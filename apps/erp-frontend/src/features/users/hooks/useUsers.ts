@@ -8,6 +8,7 @@ import {
 } from '@tanstack/react-query';
 import {
   getStableAttemptKey,
+  getStableMapAttemptKey,
   type AttemptKeyRecord,
 } from '../../../lib/api/idempotency';
 import { fetchAllPages } from '../../../lib/api/pagination';
@@ -80,17 +81,32 @@ export function useScopedUsersDirectory(
           usersDirectoryOptions({ ...scope, include_inactive: true })
         )
       : [],
-    combine: (results) => ({
-      data:
-        results.length > 0 && results.every((r) => r.isSuccess)
-          ? results.flatMap((r) => r.data ?? [])
-          : undefined,
-      isPending: results.some((r) => r.isPending),
-      isFetching: results.some((r) => r.isFetching),
-      isError: results.some((r) => r.isError),
-      refetch: () =>
-        Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
-    }),
+    combine: (results) => {
+      const allSuccess =
+        results.length > 0 && results.every((r) => r.isSuccess);
+      let data: (typeof results)[number]['data'];
+      if (allSuccess) {
+        const seenIds = new Set<string>();
+        const deduped = [];
+        for (const result of results) {
+          for (const user of result.data ?? []) {
+            if (!seenIds.has(user.user_id)) {
+              seenIds.add(user.user_id);
+              deduped.push(user);
+            }
+          }
+        }
+        data = deduped;
+      }
+      return {
+        data,
+        isPending: results.some((r) => r.isPending),
+        isFetching: results.some((r) => r.isFetching),
+        isError: results.some((r) => r.isError),
+        refetch: () =>
+          Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
+      };
+    },
   });
 }
 
@@ -149,23 +165,27 @@ export interface PatchUserVariables {
 
 export function usePatchUserMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
-    mutationFn: ({ userId, payload, idempotencyKey }: PatchUserVariables) =>
-      patchUser(userId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ userId, payload }),
+    mutationFn: ({ userId, payload, idempotencyKey }: PatchUserVariables) => {
+      const entityKey = userId.trim();
+      return patchUser(userId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ userId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_user, variables) => {
-      attemptRef.current = null;
+      const entityKey = variables.userId.trim();
+      attemptMapRef.current.delete(entityKey);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: usersKeys.lists() }),
         queryClient.invalidateQueries({
-          queryKey: usersKeys.detail(variables.userId.trim()),
+          queryKey: usersKeys.detail(entityKey),
         }),
       ]);
     },
@@ -180,27 +200,31 @@ export interface ResetUserPasswordVariables {
 
 export function useResetUserPasswordMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
     mutationFn: ({
       userId,
       payload,
       idempotencyKey,
-    }: ResetUserPasswordVariables) =>
-      resetUserPassword(userId, payload, {
-        idempotencyKey: getStableAttemptKey(
-          attemptRef,
-          JSON.stringify({ userId, payload }),
+    }: ResetUserPasswordVariables) => {
+      const entityKey = userId.trim();
+      return resetUserPassword(userId, payload, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          JSON.stringify({ userId: entityKey, payload }),
           idempotencyKey
         ),
-      }),
+      });
+    },
     onSuccess: async (_data, variables) => {
-      attemptRef.current = null;
+      const entityKey = variables.userId.trim();
+      attemptMapRef.current.delete(entityKey);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: usersKeys.lists() }),
         queryClient.invalidateQueries({
-          queryKey: usersKeys.detail(variables.userId.trim()),
+          queryKey: usersKeys.detail(entityKey),
         }),
       ]);
     },
@@ -214,19 +238,27 @@ export interface RevokeUserSessionsVariables {
 
 export function useRevokeUserSessionsMutation() {
   const queryClient = useQueryClient();
-  const attemptRef = useRef<AttemptKeyRecord | null>(null);
+  const attemptMapRef = useRef<Map<string, AttemptKeyRecord>>(new Map());
 
   return useMutation({
-    mutationFn: ({ userId, idempotencyKey }: RevokeUserSessionsVariables) =>
-      revokeUserSessions(userId, {
-        idempotencyKey: getStableAttemptKey(attemptRef, userId, idempotencyKey),
-      }),
+    mutationFn: ({ userId, idempotencyKey }: RevokeUserSessionsVariables) => {
+      const entityKey = userId.trim();
+      return revokeUserSessions(userId, {
+        idempotencyKey: getStableMapAttemptKey(
+          attemptMapRef.current,
+          entityKey,
+          entityKey,
+          idempotencyKey
+        ),
+      });
+    },
     onSuccess: async (_data, variables) => {
-      attemptRef.current = null;
+      const entityKey = variables.userId.trim();
+      attemptMapRef.current.delete(entityKey);
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: usersKeys.lists() }),
         queryClient.invalidateQueries({
-          queryKey: usersKeys.detail(variables.userId.trim()),
+          queryKey: usersKeys.detail(entityKey),
         }),
       ]);
     },

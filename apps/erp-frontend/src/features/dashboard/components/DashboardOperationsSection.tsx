@@ -44,6 +44,9 @@ export function DashboardOperationsSection({
     local &&
     !status.isError &&
     canAccessEnrolledBranch(currentUser, status.data);
+  const openDraftsLink = `${salesOrdersPath}?status=DRAFT`;
+  const pendingRefundsLink = `${salesReturnsPath}?refund_status=NOT_REFUNDED`;
+  const isStatusUnavailable = local && status.isError;
   return (
     <section
       aria-labelledby="dashboard-operations-heading"
@@ -69,7 +72,7 @@ export function DashboardOperationsSection({
           icon={ClipboardList}
           tone="neutral"
           helper="Draft POS orders awaiting checkout or cancellation"
-          to={canReadSales ? salesOrdersPath : undefined}
+          to={canReadSales ? openDraftsLink : undefined}
         />
 
         <DashboardKpiTile
@@ -85,7 +88,7 @@ export function DashboardOperationsSection({
               : undefined
           }
           helper="Sales returns waiting for cash refund settlement"
-          to={canReadSales ? salesReturnsPath : undefined}
+          to={canReadSales ? pendingRefundsLink : undefined}
         />
 
         {isBranchLocal ? (
@@ -102,12 +105,23 @@ export function DashboardOperationsSection({
             helper={
               local && status.isLoading
                 ? 'Checking terminal enrollment…'
-                : authorized
-                  ? 'Queued local operations waiting to sync to Cloud.'
-                  : 'Queued local operations waiting to sync (read-only).'
+                : isStatusUnavailable
+                  ? 'Unable to reach terminal status. Retry to verify sync availability.'
+                  : authorized
+                    ? 'Queued local operations waiting to sync to Cloud.'
+                    : 'Queued local operations waiting to sync (read-only).'
             }
             action={
-              authorized ? (
+              isStatusUnavailable ? (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  isLoading={status.isFetching}
+                  onClick={() => void status.refetch()}
+                >
+                  Retry
+                </Button>
+              ) : authorized ? (
                 <Button
                   size="sm"
                   variant="secondary"

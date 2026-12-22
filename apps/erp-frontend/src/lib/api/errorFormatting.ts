@@ -81,3 +81,31 @@ export function errorFeedback(
     ? { message, supportRef: getServerSupportTraceId(error) }
     : null;
 }
+
+/**
+ * Formats an API error message and appends any deduplicated unmapped
+ * `error.details[].issue` messages so server rejection context is never lost.
+ */
+export function formatErrorWithUnmappedDetails(
+  error: unknown,
+  fallback: string,
+  unmappedIssues: readonly string[]
+): string {
+  const baseMessage = formatApiErrorMessage(error, fallback);
+  const unique: string[] = [];
+  const seen = new Set<string>([baseMessage.toLowerCase()]);
+
+  for (const rawIssue of unmappedIssues) {
+    const cleaned = formatApiErrorText(rawIssue, '').trim();
+    if (!cleaned) {
+      continue;
+    }
+    const lower = cleaned.toLowerCase();
+    if (!seen.has(lower) && !baseMessage.toLowerCase().includes(lower)) {
+      seen.add(lower);
+      unique.push(cleaned);
+    }
+  }
+
+  return unique.length > 0 ? `${baseMessage} ${unique.join(' ')}` : baseMessage;
+}

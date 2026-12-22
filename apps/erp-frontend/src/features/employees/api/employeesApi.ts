@@ -39,12 +39,15 @@ export async function listEmployees(
     ...(search ? { search } : {}),
   };
 
-  const { data } = await apiClient.get<unknown>('/employees', {
+  const { data, status } = await apiClient.get<unknown>('/employees', {
     params: queryParams,
   });
 
-  return parsePagedResult<Employee>(data, '/employees', (item, index) =>
-    normalizeEmployee(item, `/employees.items[${index}]`)
+  return parsePagedResult<Employee>(
+    data,
+    '/employees',
+    (item, index) => normalizeEmployee(item, `/employees.items[${index}]`),
+    status
   );
 }
 

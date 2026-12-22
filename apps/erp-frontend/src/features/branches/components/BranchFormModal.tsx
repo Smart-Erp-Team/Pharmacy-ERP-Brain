@@ -7,6 +7,7 @@ import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
+import { useAuth } from '../../../hooks/useAuth';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
@@ -40,6 +41,7 @@ function BranchFormModalContent({
 }: Omit<BranchFormModalProps, 'open'>) {
   const isEdit = branch !== null;
   const formId = useId();
+  const { activeBranchId, setActiveBranch } = useAuth();
   const createMutation = useCreateBranchMutation();
   const patchMutation = usePatchBranchMutation();
   const isPending = createMutation.isPending || patchMutation.isPending;
@@ -71,6 +73,12 @@ function BranchFormModalContent({
           branchId: branch.branch_id,
           payload: toBranchPatchPayload(values, canToggleStatus),
         });
+        if (
+          canToggleStatus &&
+          !values.is_active &&
+          activeBranchId === branch.branch_id
+        )
+          setActiveBranch(null);
         toast.success(`Branch "${values.name.trim()}" updated`);
       } else {
         await createMutation.mutateAsync({
@@ -81,9 +89,7 @@ function BranchFormModalContent({
       onClose();
     } catch (error) {
       const formError = applyBranchFormApiError(error, setError);
-      if (formError) {
-        setSubmitError(errorFeedback(error, formError));
-      }
+      if (formError) setSubmitError(errorFeedback(error, formError));
     }
   };
 

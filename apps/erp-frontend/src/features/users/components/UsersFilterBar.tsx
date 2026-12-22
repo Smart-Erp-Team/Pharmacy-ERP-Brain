@@ -7,6 +7,7 @@ import type {
   UserRoleFilter,
   UserStatusFilter,
 } from '../hooks/useUsersPageState';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { USER_ROLES } from '../schemas/userSchema';
 
 const ROLE_OPTIONS = [
@@ -27,6 +28,7 @@ export interface UsersFilterBarProps {
   roleFilter: UserRoleFilter;
   statusFilter: UserStatusFilter;
   branches: readonly Branch[];
+  isBranchesLoading?: boolean;
   isBranchesError: boolean;
   isOrgAdmin: boolean;
   allowedBranchIds: readonly string[];
@@ -44,6 +46,7 @@ export function UsersFilterBar({
   roleFilter,
   statusFilter,
   branches,
+  isBranchesLoading = false,
   isBranchesError,
   isOrgAdmin,
   allowedBranchIds,
@@ -57,7 +60,7 @@ export function UsersFilterBar({
         { value: '', label: 'All branches' },
         ...branches.map((branch) => ({
           value: branch.branch_id,
-          label: `${branch.branch_code} — ${branch.name}`,
+          label: formatBranchLabel(branch),
         })),
       ]
     : allowedBranchIds.map((branchId) => {
@@ -67,8 +70,10 @@ export function UsersFilterBar({
         return {
           value: branchId,
           label: matched
-            ? `${matched.branch_code} — ${matched.name}`
-            : branchId,
+            ? formatBranchLabel(matched)
+            : isBranchesLoading
+              ? 'Loading branch...'
+              : `Branch ${branchId.slice(0, 8)}`,
         };
       });
 

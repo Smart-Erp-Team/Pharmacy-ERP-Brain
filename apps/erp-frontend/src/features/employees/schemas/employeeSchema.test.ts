@@ -424,7 +424,7 @@ describe('applyEmployeeFormApiError', () => {
     const result = applyEmployeeFormApiError(error, setError);
 
     expect(setError).not.toHaveBeenCalled();
-    expect(result).toBe('Validation failed.');
+    expect(result).toBe('Validation failed. Key exceeds 100 characters.');
   });
 
   it('returns message without a trace on 409 CONFLICT even when details map to employee_no', () => {

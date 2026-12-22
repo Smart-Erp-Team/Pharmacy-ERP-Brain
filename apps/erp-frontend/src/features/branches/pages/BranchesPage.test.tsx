@@ -729,14 +729,22 @@ describe('BranchesPage', () => {
       within(row).getByRole('button', { name: 'Enrollment token' })
     );
     expect(queryClient.isMutating()).toBe(1);
-    await user.click(
-      within(screen.getByRole('dialog')).getByRole('button', { name: 'Done' })
-    );
-    expect(screen.queryByRole('dialog')).toBeNull();
+    const dialog = screen.getByRole('dialog');
+    const doneButton = within(dialog).getByRole('button', { name: 'Done' });
+    expect(doneButton.hasAttribute('disabled')).toBe(true);
+    expect(
+      within(row)
+        .getByRole('button', { name: 'Enrollment token' })
+        .hasAttribute('disabled')
+    ).toBe(true);
     release();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    expect(
+      await within(dialog).findByText('Could not generate enrollment token')
+    ).toBeDefined();
+    expect(doneButton.hasAttribute('disabled')).toBe(false);
+    await user.click(doneButton);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(screen.queryByText('late-503')).toBeNull();
   });
 
   it('supports retrying enrollment token generation and handles clipboard errors', async () => {
