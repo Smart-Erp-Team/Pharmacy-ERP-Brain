@@ -119,6 +119,7 @@ export function CheckoutFormBody({
         <div className="flex flex-wrap items-center gap-2 tabular-nums">
           <Button
             variant="secondary"
+            size="sm"
             disabled={isBusy}
             onClick={() => fillAmount(grandTotal)}
           >
@@ -129,7 +130,7 @@ export function CheckoutFormBody({
             <Button
               key={amount}
               variant="secondary"
-              size="xs"
+              size="sm"
               disabled={isBusy}
               onClick={() => fillAmount(amount)}
             >

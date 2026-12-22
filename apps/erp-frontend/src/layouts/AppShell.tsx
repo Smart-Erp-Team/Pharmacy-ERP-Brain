@@ -1,3 +1,4 @@
+import { useIsFetching, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { isEditableElement } from '../hooks/useBarcodeScanner';
@@ -11,10 +12,18 @@ import { SessionLoading } from '../routes/SessionLoading';
 import { Sidebar } from './Sidebar';
 import { Topbar } from './Topbar';
 
+const MAX_SWITCH_SETTLE_MS = 1800;
+
 export function AppShell() {
   useSearchShortcut();
-  const { logout, isSwitchingNode } = useAuth();
+  const { logout, isSwitchingNode, activeNode } = useAuth();
+  const queryClient = useQueryClient();
+  const isFetching = useIsFetching();
+  const [settledNode, setSettledNode] = useState(activeNode);
+  const isSettlingSwitch = !isSwitchingNode && settledNode !== activeNode;
+  const showSwitchOverlay = isSwitchingNode || isSettlingSwitch;
   const [loggingOut, setLoggingOut] = useState(false);
+
   const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -28,6 +37,40 @@ export function AppShell() {
   const [collapsed, setCollapsed] = useState(readSidebarPreference);
   const previousCollapsed = useRef(collapsed);
   const toggle = () => setCollapsed((previous) => !previous);
+
+  // Keep the switch overlay up after activeNode flips until the new node's active
+  // queries finish hydrating so the shell and page never flash skeletons or jump width.
+  useEffect(() => {
+    if (!isSettlingSwitch) return;
+
+    let rafId: number | null = null;
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      setSettledNode(activeNode);
+    };
+
+    const timerId = window.setTimeout(release, MAX_SWITCH_SETTLE_MS);
+
+    if (isFetching === 0) {
+      rafId = window.requestAnimationFrame(() => {
+        if (queryClient.isFetching() === 0) {
+          rafId = window.requestAnimationFrame(() => {
+            if (queryClient.isFetching() === 0) {
+              window.clearTimeout(timerId);
+              release();
+            }
+          });
+        }
+      });
+    }
+
+    return () => {
+      window.clearTimeout(timerId);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
+  }, [isSettlingSwitch, isFetching, activeNode, queryClient]);
 
   useEffect(() => {
     if (typeof window !== 'undefined')
@@ -44,7 +87,7 @@ export function AppShell() {
     const handleKey = (event: KeyboardEvent) => {
       if (
         loggingOut ||
-        isSwitchingNode ||
+        showSwitchOverlay ||
         !(event.ctrlKey || event.metaKey) ||
         (event.key.toLowerCase() !== 'b' && event.code !== 'KeyB') ||
         event.shiftKey ||
@@ -60,18 +103,18 @@ export function AppShell() {
     };
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
-  }, [loggingOut, isSwitchingNode]);
+  }, [loggingOut, showSwitchOverlay]);
 
-  const isBusy = loggingOut || isSwitchingNode;
+  const isBusy = loggingOut || showSwitchOverlay;
 
   return (
     <>
-      {isSwitchingNode ? (
+      {showSwitchOverlay ? (
         <SessionLoading overlay label="Switching workspace..." />
       ) : loggingOut ? (
         <div
           role="status"
-          className="bg-surface/80 text-title text-text fixed inset-0 z-50 grid place-items-center backdrop-blur-[2px] transition-opacity duration-150 motion-reduce:transition-none"
+          className="bg-background/95 text-title text-text fixed inset-0 z-[60] grid place-items-center backdrop-blur-sm transition-opacity duration-150 motion-reduce:transition-none"
         >
           Signing out…
         </div>

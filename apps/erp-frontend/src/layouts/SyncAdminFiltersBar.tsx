@@ -10,6 +10,7 @@ export interface SyncAdminFiltersBarProps {
   statusOptions: readonly SelectOption[];
   onStatusChange: (status: string) => void;
   isRefreshing: boolean;
+  disabled?: boolean;
   onRefresh: () => void;
 }
 
@@ -21,6 +22,7 @@ export function SyncAdminFiltersBar({
   statusOptions,
   onStatusChange,
   isRefreshing,
+  disabled = false,
   onRefresh,
 }: SyncAdminFiltersBarProps) {
   return (
@@ -29,6 +31,7 @@ export function SyncAdminFiltersBar({
         <Select
           label="Branch"
           value={branchId}
+          disabled={disabled}
           options={branchOptions}
           onChange={(event) => onBranchChange(event.target.value)}
         />
@@ -37,12 +40,14 @@ export function SyncAdminFiltersBar({
         <Select
           label="Status"
           value={statusValue}
+          disabled={disabled}
           options={statusOptions}
           onChange={(event) => onStatusChange(event.target.value)}
         />
       </div>
       <Button
         variant="secondary"
+        disabled={disabled}
         isLoading={isRefreshing}
         leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
         onClick={onRefresh}

@@ -14,7 +14,7 @@ export function SessionLoading({
     return (
       <div
         data-testid="loading-spinner"
-        className="bg-surface/80 text-text fixed inset-0 z-50 flex items-center justify-center backdrop-blur-[2px] transition-opacity duration-150 motion-reduce:transition-none"
+        className="bg-background/95 text-text fixed inset-0 z-[60] flex items-center justify-center backdrop-blur-sm transition-opacity duration-150 motion-reduce:transition-none"
       >
         <div className="flex flex-col items-center gap-3">
           <ForgeErpLogo size={32} />

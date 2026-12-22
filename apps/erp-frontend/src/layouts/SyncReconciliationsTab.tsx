@@ -1,4 +1,5 @@
 import { CheckCircle2 } from 'lucide-react';
+import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 import { Pagination } from '../components/ui/Pagination';
@@ -29,6 +30,7 @@ export interface SyncReconciliationsTabProps {
   onStatusChange: (value: ReconciliationStatusFilter) => void;
   page: number;
   onPageChange: (value: number) => void;
+  isBusy?: boolean;
 }
 
 export function SyncReconciliationsTab({
@@ -39,6 +41,7 @@ export function SyncReconciliationsTab({
   onStatusChange,
   page,
   onPageChange,
+  isBusy = false,
 }: SyncReconciliationsTabProps) {
   const query = useSyncReconciliationsQuery({
     ...(branchId ? { branch_id: branchId } : {}),
@@ -72,6 +75,7 @@ export function SyncReconciliationsTab({
           }
         }}
         isRefreshing={query.isFetching}
+        disabled={isBusy}
         onRefresh={handleRefresh}
       />
 
@@ -101,14 +105,30 @@ export function SyncReconciliationsTab({
             <EmptyState
               icon={<CheckCircle2 className="text-success h-5 w-5" />}
               title={
-                status === 'PENDING_REVIEW'
-                  ? 'No pending reconciliations.'
-                  : 'No reconciliation records found.'
+                page > 1
+                  ? 'No reconciliations on this page.'
+                  : status === 'PENDING_REVIEW'
+                    ? 'No pending reconciliations.'
+                    : 'No reconciliation records found.'
               }
               description={
-                status === 'PENDING_REVIEW'
-                  ? 'All discarded operations have been reviewed and signed off.'
-                  : 'No reconciliation items match the selected filters.'
+                page > 1
+                  ? 'The remaining entries may have moved after an update.'
+                  : status === 'PENDING_REVIEW'
+                    ? 'All discarded operations have been reviewed and signed off.'
+                    : 'No reconciliation items match the selected filters.'
+              }
+              action={
+                page > 1 ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => onPageChange(1)}
+                  >
+                    Back to page 1
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
@@ -125,7 +145,7 @@ export function SyncReconciliationsTab({
                   pageSize={PAGE_SIZE}
                   itemCount={query.data?.total_count}
                   hasNextPage={hasNextNumberedPage(query.data)}
-                  isDisabled={query.isFetching}
+                  isDisabled={query.isFetching || isBusy}
                   onPageChange={onPageChange}
                 />
               </div>

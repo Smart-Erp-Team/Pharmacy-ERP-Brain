@@ -431,6 +431,25 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
           .getByRole('tab', { name: 'Reconciliations' })
           .hasAttribute('disabled')
       ).toBe(true);
+      expect(screen.getByLabelText('Branch').hasAttribute('disabled')).toBe(
+        true
+      );
+      expect(screen.getByLabelText('Status').hasAttribute('disabled')).toBe(
+        true
+      );
+      expect(
+        screen.getByRole('button', { name: 'Refresh' }).hasAttribute('disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: /Seq #11/i })
+          .hasAttribute('disabled')
+      ).toBe(true);
+      expect(
+        screen
+          .getByRole('button', { name: 'Discard & Unblock Queue' })
+          .hasAttribute('disabled')
+      ).toBe(true);
     });
 
     releaseRetry();

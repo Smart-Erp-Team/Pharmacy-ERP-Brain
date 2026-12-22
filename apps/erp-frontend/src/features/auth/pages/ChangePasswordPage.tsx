@@ -15,11 +15,19 @@ export interface ChangePasswordPageProps {
 }
 
 export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
-  const { runtime, activeNode, switchNode, resetSession, getIsAuthenticated } =
-    useAuth();
+  const {
+    runtime,
+    activeNode,
+    isSwitchingNode: isAuthSwitchingNode,
+    switchNode,
+    resetSession,
+    hasNodeSession,
+    getIsAuthenticated,
+  } = useAuth();
   const navigate = useNavigate();
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
 
+  const isSwitchBusy = isSwitchingNode || isAuthSwitchingNode;
   const isBranchLocal =
     runtime === 'BranchLocal' || activeNode === 'branchLocal';
 
@@ -32,13 +40,16 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
   };
 
   const handleSwitchToCloud = async () => {
-    if (isSwitchingNode) {
+    if (isSwitchBusy) {
       return;
     }
     setIsSwitchingNode(true);
     try {
+      if (!hasNodeSession('cloud')) {
+        navigate(loginPath, { replace: true });
+      }
       await switchNode('cloud');
-      if (!getIsAuthenticated()) {
+      if (!getIsAuthenticated() || !hasNodeSession('cloud')) {
         navigate(loginPath, { replace: true });
       }
     } finally {
@@ -73,8 +84,8 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
                     leadingIcon={
                       <Cloud className="h-4 w-4" aria-hidden="true" />
                     }
-                    isLoading={isSwitchingNode}
-                    disabled={isSwitchingNode}
+                    isLoading={isSwitchBusy}
+                    disabled={isSwitchBusy}
                     onClick={() => void handleSwitchToCloud()}
                   >
                     Switch to Cloud Hub

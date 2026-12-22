@@ -127,6 +127,7 @@ export function RetrySyncConflictModal({
             onLastRetryChange={setLastRetry}
             lastDiscard={lastDiscard}
             onLastDiscardChange={setLastDiscard}
+            isBusy={isBusy}
             onOpenReconciliations={() => setActiveTab('Reconciliations')}
           />
         ) : (
@@ -138,6 +139,7 @@ export function RetrySyncConflictModal({
             onStatusChange={setRecStatus}
             page={recPage}
             onPageChange={setRecPage}
+            isBusy={isBusy}
           />
         )}
       </div>

@@ -53,7 +53,13 @@ export function RetrySyncOutcomeAlert({ result }: RetrySyncOutcomeAlertProps) {
           <ul className="list-disc pl-4">
             {result.details.map((detail, index) => (
               <li key={`${detail.field}-${index}`}>
-                <code>{detail.field}</code>: {detail.issue}
+                {detail.field ? (
+                  <>
+                    <code>{detail.field}</code>: {detail.issue}
+                  </>
+                ) : (
+                  detail.issue
+                )}
               </li>
             ))}
           </ul>

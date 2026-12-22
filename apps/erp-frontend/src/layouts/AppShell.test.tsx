@@ -1202,3 +1202,85 @@ it('locks workspace actions while a logout request is pending', async () => {
     });
   }
 });
+
+it('keeps Switching workspace overlay visible when switching BranchLocal to Cloud until Cloud shell queries settle', async () => {
+  const user = userEvent.setup();
+  let releaseBranches!: () => void;
+  const branchesGate = new Promise<void>((resolve) => {
+    releaseBranches = resolve;
+  });
+  let branchesRequested!: () => void;
+  const branchesSeen = new Promise<void>((resolve) => {
+    branchesRequested = resolve;
+  });
+
+  setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+  tokenStorage.setTokens('local-token', 'local-refresh', 'branchLocal');
+  tokenStorage.setTokens('cloud-token', 'cloud-refresh', 'cloud');
+  tokenStorage.setOrganizationCode('MEDCARE', 'branchLocal');
+  tokenStorage.setOrganizationCode('MEDCARE', 'cloud');
+  tokenStorage.setActiveNode('branchLocal');
+
+  useAuthStore.setState({
+    activeNode: 'branchLocal',
+    currentUser: buildUser({
+      runtime_mode: 'BranchLocal',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [BRANCH_DT_ID],
+    }),
+    organizationCode: 'MEDCARE',
+    activeBranchId: BRANCH_DT_ID,
+    isAuthenticated: true,
+    isInitializing: false,
+    isSwitchingNode: false,
+  });
+
+  server.use(
+    http.get('*/api/v1/auth/me', () =>
+      HttpResponse.json(
+        buildUser({
+          runtime_mode: 'Cloud',
+          branch_scope: 'ALL',
+          branch_ids: [],
+        })
+      )
+    ),
+    http.get('*/api/v1/branches', async () => {
+      branchesRequested();
+      await branchesGate;
+      const address = {
+        line1: '10 Tahrir Square',
+        line2: null,
+        city: 'Cairo',
+        region: 'Cairo',
+        postal_code: '11511',
+        country_code: 'EG',
+      };
+      return HttpResponse.json({
+        items: STAGE1_BRANCHES.map((branch) => ({ ...branch, address })),
+        page: 1,
+        page_size: 100,
+        total_count: STAGE1_BRANCHES.length,
+        next_cursor: null,
+      });
+    })
+  );
+
+  renderShell({ seedBranches: [] });
+
+  await user.click(screen.getByRole('button', { name: 'Switch to Cloud' }));
+  await branchesSeen;
+
+  // Auth already switched to Cloud, but overlay MUST stay up until Cloud queries finish.
+  expect(useAuthStore.getState().activeNode).toBe('cloud');
+  expect(useAuthStore.getState().isSwitchingNode).toBe(false);
+  expect(screen.getByText('Switching workspace...')).toBeDefined();
+
+  releaseBranches();
+
+  await vi.waitFor(() => {
+    expect(screen.queryByText('Switching workspace...')).toBeNull();
+  });
+  expect(screen.getByText('Cloud Hub')).toBeDefined();
+  expect(screen.getByLabelText('Active branch')).toBeDefined();
+});

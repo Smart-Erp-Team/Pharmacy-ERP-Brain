@@ -17,12 +17,14 @@ import {
 export interface SyncConflictRowProps {
   item: NormalizedSyncConflictItem;
   isSelected: boolean;
+  disabled?: boolean;
   onSelect: (operationId: string) => void;
 }
 
 export function SyncConflictRow({
   item,
   isSelected,
+  disabled = false,
   onSelect,
 }: SyncConflictRowProps) {
   const statusMeta = getEnumLabelMeta(item.processing_status);
@@ -37,24 +39,31 @@ export function SyncConflictRow({
     branch_id: item.branch_id,
   });
 
+  const handleSelect = () => {
+    if (!disabled) onSelect(item.operation_id);
+  };
+
   return (
     <TableRow
-      onClick={() => onSelect(item.operation_id)}
+      onClick={handleSelect}
       className={
         isSelected
-          ? 'bg-primary-soft/60 hover:bg-primary-soft/70 cursor-pointer'
-          : 'cursor-pointer'
+          ? `bg-primary-soft/60 hover:bg-primary-soft/70 ${disabled ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'}`
+          : disabled
+            ? 'cursor-not-allowed opacity-70'
+            : 'cursor-pointer'
       }
     >
       <TableCell>
         <button
           type="button"
+          disabled={disabled}
           onClick={(event) => {
             event.stopPropagation();
-            onSelect(item.operation_id);
+            handleSelect();
           }}
           aria-pressed={isSelected}
-          className="focus-visible:ring-primary/40 flex w-full cursor-pointer flex-col items-start gap-1 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
+          className="focus-visible:ring-primary/40 flex w-full cursor-pointer flex-col items-start gap-1 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
         >
           <span className="text-text font-semibold">{branchLabel}</span>
           <div className="flex flex-wrap items-center gap-1.5">

@@ -1,4 +1,5 @@
 import { CheckCircle2 } from 'lucide-react';
+import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorAlert } from '../components/ui/ErrorAlert';
 import { Pagination } from '../components/ui/Pagination';
@@ -56,6 +57,7 @@ export interface SyncConflictsTabProps {
   onLastDiscardChange: (
     value: NormalizedSyncDiscardOperationResponse | null
   ) => void;
+  isBusy?: boolean;
   onOpenReconciliations: () => void;
 }
 
@@ -75,6 +77,7 @@ export function SyncConflictsTab({
   onLastRetryChange,
   lastDiscard,
   onLastDiscardChange,
+  isBusy = false,
   onOpenReconciliations,
 }: SyncConflictsTabProps) {
   const query = useSyncConflictsQuery({
@@ -121,6 +124,7 @@ export function SyncConflictsTab({
           }
         }}
         isRefreshing={query.isFetching}
+        disabled={isBusy}
         onRefresh={() => void query.refetch()}
       />
       {query.isError ? (
@@ -147,11 +151,29 @@ export function SyncConflictsTab({
           {items.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="text-success h-5 w-5" />}
-              title="All branch queues are clear — no conflicted operations."
+              title={
+                page > 1
+                  ? 'No operations on this page.'
+                  : 'All branch queues are clear — no conflicted operations.'
+              }
               description={
-                status === 'CONFLICT'
-                  ? 'Offline branch transactions are syncing normally.'
-                  : 'No operations match the selected filters.'
+                page > 1
+                  ? 'The remaining entries may have moved after an update.'
+                  : status === 'CONFLICT'
+                    ? 'Offline branch transactions are syncing normally.'
+                    : 'No operations match the selected filters.'
+              }
+              action={
+                page > 1 ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => onPageChange(1)}
+                  >
+                    Back to page 1
+                  </Button>
+                ) : undefined
               }
             />
           ) : (
@@ -170,6 +192,7 @@ export function SyncConflictsTab({
                     <SyncConflictRow
                       key={item.operation_id}
                       item={item}
+                      disabled={isBusy}
                       isSelected={
                         selectedConflict?.operation_id === item.operation_id
                       }
@@ -188,7 +211,7 @@ export function SyncConflictsTab({
                   pageSize={PAGE_SIZE}
                   itemCount={query.data?.total_count}
                   hasNextPage={hasNextNumberedPage(query.data)}
-                  isDisabled={query.isFetching}
+                  isDisabled={query.isFetching || isBusy}
                   onPageChange={(nextPage) => {
                     onPageChange(nextPage);
                     onSelectedIdChange(null);
@@ -210,6 +233,7 @@ export function SyncConflictsTab({
         <SyncConflictActionPanel
           conflict={selectedConflict}
           actionMode={actionMode}
+          disabled={isBusy}
           onActionModeChange={(mode) => {
             onActionModeChange(mode);
             clearFeedback();

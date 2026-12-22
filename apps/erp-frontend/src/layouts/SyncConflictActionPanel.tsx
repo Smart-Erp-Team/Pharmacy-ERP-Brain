@@ -20,6 +20,7 @@ export type SyncConflictActionMode = 'retry' | 'discard';
 export interface SyncConflictActionPanelProps {
   conflict: NormalizedSyncConflictItem;
   actionMode: SyncConflictActionMode;
+  disabled?: boolean;
   onActionModeChange: (mode: SyncConflictActionMode) => void;
   onRetried: (result: SyncOperationResultDto) => void;
   onDiscarded: (outcome: NormalizedSyncDiscardOperationResponse) => void;
@@ -28,6 +29,7 @@ export interface SyncConflictActionPanelProps {
 export function SyncConflictActionPanel({
   conflict,
   actionMode,
+  disabled = false,
   onActionModeChange,
   onRetried,
   onDiscarded,
@@ -73,6 +75,7 @@ export function SyncConflictActionPanel({
           >
             <Button
               size="sm"
+              disabled={disabled}
               variant={actionMode === 'retry' ? 'primary' : 'secondary'}
               onClick={() => onActionModeChange('retry')}
             >
@@ -80,6 +83,7 @@ export function SyncConflictActionPanel({
             </Button>
             <Button
               size="sm"
+              disabled={disabled}
               variant={actionMode === 'discard' ? 'danger' : 'secondary'}
               onClick={() => onActionModeChange('discard')}
             >
