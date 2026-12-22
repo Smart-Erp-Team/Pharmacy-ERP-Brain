@@ -496,13 +496,21 @@ export function normalizeInventoryBatch(
     );
   }
 
+  const manufacturedOn = requireNullableString(
+    raw,
+    'manufactured_on',
+    endpoint
+  );
   const expiry = requireNullableString(raw, 'expires_on', endpoint);
   return {
     batch_id: requireString(raw, 'batch_id', endpoint),
     organization_id: requireString(raw, 'organization_id', endpoint),
     product_id: requireString(raw, 'product_id', endpoint),
     batch_number: requireString(raw, 'batch_number', endpoint),
-    manufactured_on: requireNullableString(raw, 'manufactured_on', endpoint),
+    manufactured_on:
+      manufacturedOn === null
+        ? null
+        : validateCalendarDay(manufacturedOn, 'manufactured_on', endpoint),
     expires_on:
       expiry === null
         ? null
@@ -536,6 +544,11 @@ export function normalizeStockBalance(
     );
   }
 
+  const manufacturedOn = requireNullableString(
+    raw,
+    'manufactured_on',
+    endpoint
+  );
   const expiresOn = requireNullableString(raw, 'expires_on', endpoint);
   return {
     organization_id: requireString(raw, 'organization_id', endpoint),
@@ -550,7 +563,10 @@ export function normalizeStockBalance(
     is_location_sellable: requireBoolean(raw, 'is_location_sellable', endpoint),
     batch_id: requireString(raw, 'batch_id', endpoint),
     batch_number: requireString(raw, 'batch_number', endpoint),
-    manufactured_on: requireNullableString(raw, 'manufactured_on', endpoint),
+    manufactured_on:
+      manufacturedOn === null
+        ? null
+        : validateCalendarDay(manufacturedOn, 'manufactured_on', endpoint),
     expires_on:
       expiresOn === null
         ? null

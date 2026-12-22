@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { FolderTree, Plus } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
@@ -42,7 +42,10 @@ export function CategoryTreePanel({
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
     new Set()
   );
-  const { parents, ancestors } = categoryParents(nodes, selectedCategoryId);
+  const { parents, ancestors } = useMemo(
+    () => categoryParents(nodes, selectedCategoryId),
+    [nodes, selectedCategoryId]
+  );
   const collapsed = new Set(
     [...collapsedIds].filter((id) => parents.has(id) && !ancestors.has(id))
   );

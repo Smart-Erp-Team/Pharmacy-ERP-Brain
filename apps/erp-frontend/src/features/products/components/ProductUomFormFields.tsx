@@ -5,6 +5,7 @@ import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { ProductUom } from '../../../types/api';
 import type { UomBoolField, UomFormValues } from '../hooks/useProductUomForm';
+import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
 
 export interface ProductUomFormFieldsProps {
   uom: ProductUom | null;
@@ -18,9 +19,6 @@ export interface ProductUomFormFieldsProps {
   register: UseFormRegister<UomFormValues>;
   onToggleBool: (field: UomBoolField, next: boolean) => void;
 }
-
-const fmtFactor = (value: number): string =>
-  Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '—';
 
 export function ProductUomFormFields({
   uom,
@@ -83,7 +81,7 @@ export function ProductUomFormFields({
               </Badge>
             </div>
             <span className="text-body-sm text-text-secondary font-mono">
-              Factor: {fmtFactor(uom.conversion_to_base)}
+              Factor: {formatConversionFactor(uom.conversion_to_base)}
             </span>
           </div>
           <Alert variant="info">
@@ -105,7 +103,7 @@ export function ProductUomFormFields({
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Input
             label="UOM code"
-            placeholder="strip"
+            placeholder="STRIP"
             maxLength={20}
             disabled={isPending}
             error={errors.uom_code?.message}

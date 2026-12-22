@@ -200,10 +200,16 @@ describe('catalogApi and productHandlers Stage 1 integration', () => {
           next_cursor: null,
         });
       }),
-      http.get('*/api/v1/product-categories/:categoryId', ({ request }) => {
-        requestedUrls.push(request.url);
-        return HttpResponse.json(INITIAL_CATEGORIES[0]);
-      }),
+      http.get(
+        '*/api/v1/product-categories/:categoryId',
+        ({ params, request }) => {
+          requestedUrls.push(request.url);
+          return HttpResponse.json({
+            ...INITIAL_CATEGORIES[0],
+            category_id: decodeURIComponent(String(params.categoryId)),
+          });
+        }
+      ),
       http.get('*/api/v1/products/:productId/uoms', ({ request }) => {
         requestedUrls.push(request.url);
         return HttpResponse.json([]);

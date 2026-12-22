@@ -398,8 +398,12 @@ describe('ProductsPage integration', () => {
     ).toBeDefined();
 
     await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
-    expect(screen.getByText('Model: Unavailable')).toBeDefined();
-    expect(screen.getByText('Seasonal indicator: Unavailable')).toBeDefined();
+    expect(screen.getByText('Forecast unavailable')).toBeDefined();
+    expect(
+      screen.getByText(
+        /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i
+      )
+    ).toBeDefined();
   });
 
   it('creates a new category and a new product from the list screen', async () => {

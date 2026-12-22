@@ -99,8 +99,8 @@ src/
 │   ├── products/                  Stage 1 + Phase 6: catalog, categories, pricing, GS1 barcode resolution, UOMs, reorder rules
 │   │   ├── index.ts               public read-only barrel (`useProductCategoriesQuery`, `useAllProductCategoriesQuery`, `useProductsQuery`, `useAllProductsQuery`, `useProductQuery`, `useProductUomsQuery`, `useReorderRuleQuery`, `useResolveBarcodeQuery`, `useResolveBarcodeLookup`)
 │   │   ├── api/catalogApi.ts
-│   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
-│   │   ├── schemas/               `categorySchema.ts`, `productSchema.ts`, `uomReorderSchema.ts`, `catalogErrorMapper.ts`
+│   │   ├── hooks/                 `productsKeys.ts`, `useCatalogQueries.ts`, `useCatalogMutations.ts`, `useCategoryForm.ts`, `useProductForms.ts`, `useProductsPageState.ts`, `useProductUomsTab.ts`, `useProductUomForm.ts`, `useReorderRuleForm.ts`
+│   │   ├── schemas/               `catalogDecimalUtils.ts`, `categorySchema.ts`, `productSchema.ts`, `uomReorderSchema.ts`, `catalogErrorMapper.ts`
 │   │   ├── components/            `ProductsCatalogView`, `ProductsFilterBar`, `ProductsTable`, `ProductsTableEmptyState`, `ProductTableRow`, `CategoryTreePanel`, `CategoryTreeNode`, `CategoryFormModal`, `CreateProductModal`, `CreateProductFormFields`, `ProductBaseUomFields`, `ProductSubUnitsFields`, `EditProductModal`, `EditProductFormFields`, `ProductDetailsView`, `ProductDetailsHeader`, `ProductInfoTab`, `ProductUomsTab`, `ProductUomTableRow`, `ProductUomFormModal`, `ProductUomFormBody`, `ProductUomFormFields`, `BranchReorderTab`, `ReorderRuleForm`, `ProductForecastTab`
 │   │   └── pages/ProductsPage.tsx
 │   ├── inventory/                 Stage 1 + Phase 6: inventory ledger, batch tracking (FEFO), balances, locations, GS1 barcode adjustments

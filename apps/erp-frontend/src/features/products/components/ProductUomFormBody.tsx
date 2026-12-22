@@ -1,4 +1,4 @@
-import { Alert } from '../../../components/ui/Alert';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import type { ProductUom } from '../../../types/api';
@@ -8,6 +8,8 @@ import { ProductUomFormFields } from './ProductUomFormFields';
 export interface ProductUomFormBodyProps {
   productId: string;
   uom: ProductUom | null;
+  existingUoms?: readonly ProductUom[];
+  canWrite?: boolean;
   hasBaseUom: boolean;
   onClose: () => void;
 }
@@ -15,6 +17,8 @@ export interface ProductUomFormBodyProps {
 export function ProductUomFormBody({
   productId,
   uom,
+  existingUoms = [],
+  canWrite = true,
   hasBaseUom,
   onClose,
 }: ProductUomFormBodyProps) {
@@ -33,7 +37,7 @@ export function ProductUomFormBody({
     setBool,
     onSubmit,
     closeIfIdle,
-  } = useProductUomForm(productId, uom, onClose);
+  } = useProductUomForm(productId, uom, onClose, { existingUoms, canWrite });
 
   return (
     <Modal
@@ -68,15 +72,10 @@ export function ProductUomFormBody({
         className="flex flex-col gap-4"
         noValidate
       >
-        {submitError && (
-          <Alert
-            supportRef={submitError.supportRef}
-            variant="danger"
-            title={isEdit ? 'Could not update UOM' : 'Could not add UOM'}
-          >
-            {submitError.message}
-          </Alert>
-        )}
+        <ErrorAlert
+          title={isEdit ? 'Could not update UOM' : 'Could not add UOM'}
+          error={submitError}
+        />
         <ProductUomFormFields
           uom={uom}
           hasBaseUom={hasBaseUom}

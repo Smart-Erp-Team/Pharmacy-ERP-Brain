@@ -2,7 +2,7 @@ import {
   type ErrorFeedback,
   errorFeedback,
 } from '../../../lib/api/errorFormatting';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
@@ -23,12 +23,13 @@ import {
 const optVal = (o: SelectOption | undefined) =>
   typeof o === 'string' ? o : (o?.value ?? '');
 
-export function useBranchReorderTab(productId: string) {
+export function useBranchReorderTab(productId: string, parentCanWrite = true) {
   const { hasAnyRole, can, runtime, activeBranchId, canAccessBranch } =
     useAuth();
   const canRead =
     hasAnyRole(['Admin', 'Pharmacist', 'Cashier']) && can('inventory:read');
   const canWrite =
+    parentCanWrite &&
     hasAnyRole(['Admin', 'Pharmacist']) &&
     can('inventory:read') &&
     can('inventory:write') &&
@@ -87,6 +88,13 @@ export function useReorderRuleForm(
     defaultValues: reorderRuleDtoToFormValues(rule),
   });
   const isActive = useWatch({ control, name: 'is_active' });
+  const ruleUpdatedAt = rule?.updated_at ?? null;
+
+  useEffect(() => {
+    if (!isDirty) {
+      reset(reorderRuleDtoToFormValues(rule));
+    }
+  }, [isDirty, reset, rule, ruleUpdatedAt]);
 
   const setActive = (next: boolean) => {
     setValue('is_active', next, {

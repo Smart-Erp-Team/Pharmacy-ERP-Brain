@@ -1,5 +1,6 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Product, ReorderRule, RuntimeMode } from '../../../types/api';
@@ -60,15 +61,7 @@ export function ReorderRuleForm({
           No reorder rule configured yet for this branch
         </Alert>
       )}
-      {submitError && (
-        <Alert
-          supportRef={submitError.supportRef}
-          variant="danger"
-          title="Could not save reorder rule"
-        >
-          {submitError.message}
-        </Alert>
-      )}
+      <ErrorAlert title="Could not save reorder rule" error={submitError} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {FIELDS.map((f) => (
           <Input

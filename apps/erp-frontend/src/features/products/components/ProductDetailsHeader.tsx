@@ -8,6 +8,7 @@ import type { Product, ProductCategory } from '../../../types/api';
 export interface ProductDetailsHeaderProps {
   product: Product;
   category: ProductCategory | undefined;
+  isCategoriesLoading?: boolean;
   canWrite: boolean;
   onEditProduct?: (product: Product) => void;
 }
@@ -15,6 +16,7 @@ export interface ProductDetailsHeaderProps {
 export function ProductDetailsHeader({
   product,
   category,
+  isCategoriesLoading = false,
   canWrite,
   onEditProduct,
 }: ProductDetailsHeaderProps) {
@@ -29,8 +31,16 @@ export function ProductDetailsHeader({
           <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
             {product.is_active ? 'Active' : 'Inactive'}
           </Badge>
-          <Badge variant={category ? 'info' : 'warning'}>
-            {category ? category.name : 'Category unavailable'}
+          <Badge
+            variant={
+              category ? 'info' : isCategoriesLoading ? 'neutral' : 'warning'
+            }
+          >
+            {category
+              ? category.name
+              : isCategoriesLoading
+                ? 'Loading category...'
+                : 'Category unavailable'}
           </Badge>
         </div>
       }

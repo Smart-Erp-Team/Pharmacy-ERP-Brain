@@ -7,6 +7,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
@@ -22,9 +23,13 @@ import { ProductUomTableRow } from './ProductUomTableRow';
 
 export interface ProductUomsTabProps {
   product: Product;
+  canWriteOverride?: boolean;
 }
 
-export function ProductUomsTab({ product }: ProductUomsTabProps) {
+export function ProductUomsTab({
+  product,
+  canWriteOverride = true,
+}: ProductUomsTabProps) {
   const {
     runtime,
     canWrite,
@@ -37,7 +42,7 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
     openEditModal,
     closeModal,
     toggleActive,
-  } = useProductUomsTab(product);
+  } = useProductUomsTab(product, canWriteOverride);
 
   const addBtn = (
     <Button
@@ -67,27 +72,18 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
       )}
       {uomsQuery.isError ? (
         <div className="p-4">
-          <Alert
-            variant="danger"
-            supportRef={getServerSupportTraceId(uomsQuery.error)}
+          <ErrorAlert
             title="Could not load units of measure"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>
-                {formatApiErrorMessage(
-                  uomsQuery.error,
-                  'Unable to load units of measure.'
-                )}
-              </span>
-              <Button
-                variant="secondary"
-                isLoading={uomsQuery.isFetching}
-                onClick={() => void uomsQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
-          </Alert>
+            error={{
+              message: formatApiErrorMessage(
+                uomsQuery.error,
+                'Unable to load units of measure.'
+              ),
+              supportRef: getServerSupportTraceId(uomsQuery.error),
+            }}
+            isRetrying={uomsQuery.isFetching}
+            onRetry={() => void uomsQuery.refetch()}
+          />
         </div>
       ) : uomsQuery.isLoading ? (
         <div
@@ -138,6 +134,8 @@ export function ProductUomsTab({ product }: ProductUomsTabProps) {
         open={canWrite && modal.open}
         productId={product.product_id}
         uom={modal.uom}
+        existingUoms={uoms}
+        canWrite={canWrite}
         hasBaseUom={hasBaseUom}
         onClose={closeModal}
       />

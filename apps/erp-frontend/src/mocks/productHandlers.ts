@@ -2005,7 +2005,16 @@ export const productHandlers = [
     }
 
     const baseUomCodeChanged = nextBaseUomCode !== current.base_uom_code;
-    if (baseUomCodeChanged) {
+    const promotedUom = baseUomCodeChanged
+      ? current.uoms.find(
+          (uom) =>
+            !uom.is_base &&
+            uom.is_active &&
+            uom.conversion_to_base === 1 &&
+            uom.uom_code.trim().toUpperCase() === nextBaseUomCode.toUpperCase()
+        )
+      : undefined;
+    if (baseUomCodeChanged && !promotedUom) {
       const conflictingUom = current.uoms.some(
         (uom) =>
           !uom.is_base &&
@@ -2026,11 +2035,21 @@ export const productHandlers = [
 
     const now = new Date().toISOString();
     const nextUoms = baseUomCodeChanged
-      ? current.uoms.map((uom) =>
-          uom.is_base
-            ? { ...uom, uom_code: nextBaseUomCode, updated_at: now }
-            : uom
-        )
+      ? promotedUom
+        ? current.uoms.map((uom) => {
+            if (uom.product_uom_id === promotedUom.product_uom_id) {
+              return { ...uom, is_base: true, updated_at: now };
+            }
+            if (uom.is_base) {
+              return { ...uom, is_base: false, updated_at: now };
+            }
+            return uom;
+          })
+        : current.uoms.map((uom) =>
+            uom.is_base
+              ? { ...uom, uom_code: nextBaseUomCode, updated_at: now }
+              : uom
+          )
       : current.uoms;
 
     const updated: Product = {

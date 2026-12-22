@@ -12,6 +12,7 @@ import type {
   ProductUom,
   ReorderRule,
 } from '../../../types/api';
+import { formatConversionFactor } from './catalogDecimalUtils';
 import {
   applyCategoryFormApiError,
   applyCreateProductFormApiError,
@@ -211,19 +212,30 @@ describe('categorySchema and tree helpers', () => {
     expect(getDescendantCategoryIds('c-self', cyclic)).toEqual(new Set());
   });
 
-  it('filters self and descendants out of eligible parent options with deterministic sorting', () => {
+  it('filters self, descendants, and inactive categories out of eligible parent options while preserving an existing inactive parent', () => {
     const eligibleForRootA = getEligibleParentCategories(
       'cat-root-a',
       SAMPLE_CATEGORIES
     );
     expect(eligibleForRootA.map((c) => c.category_id)).toEqual([
       'cat-active-under-inactive',
-      'cat-inactive',
       'cat-root-b',
     ]);
 
+    const eligiblePreservingInactive = getEligibleParentCategories(
+      'cat-active-under-inactive',
+      SAMPLE_CATEGORIES,
+      'cat-inactive'
+    );
+    expect(eligiblePreservingInactive.map((c) => c.category_id)).toContain(
+      'cat-inactive'
+    );
+
     const eligibleForNew = getEligibleParentCategories(null, SAMPLE_CATEGORIES);
-    expect(eligibleForNew).toHaveLength(SAMPLE_CATEGORIES.length);
+    expect(eligibleForNew.every((c) => c.is_active)).toBe(true);
+    expect(eligibleForNew.map((c) => c.category_id)).not.toContain(
+      'cat-inactive'
+    );
   });
 
   it('builds a deterministically sorted tree and promotes active children when inactive parents are filtered out', () => {
@@ -1119,9 +1131,17 @@ describe('uomReorderSchema', () => {
       100
     );
 
-    const invalidMax = reorderRuleFormSchema.safeParse({
+    const zeroQty = reorderRuleFormSchema.safeParse({
       reorder_point_base: '100',
       reorder_quantity_base: '0',
+      max_quantity_base: '100',
+      is_active: true,
+    });
+    expect(zeroQty.success).toBe(true);
+
+    const invalidMax = reorderRuleFormSchema.safeParse({
+      reorder_point_base: '100',
+      reorder_quantity_base: '-1',
       max_quantity_base: '99.5',
       is_active: true,
     });
@@ -1360,7 +1380,7 @@ describe('catalogErrorMapper', () => {
     );
     expect(
       applyCreateProductFormApiError(unmapped422, createProductSetError)
-    ).toBe('Product validation failed.');
+    ).toBe('Product validation failed. Exactly one base UOM required');
 
     const editProductSetError = vi.fn<UseFormSetError<EditProductFormValues>>();
     const editConflict = new ApiClientError(
@@ -1473,5 +1493,119 @@ describe('catalogErrorMapper', () => {
     expect(
       applyReorderRuleFormApiError(new Error('network'), reorderSetError)
     ).toBe('Unable to save reorder rule. Please try again.');
+  });
+});
+
+describe('Task 4 catalog precision, bounds, and diff-only PATCH', () => {
+  it('omits unchanged parent_category_id in toCategoryPatchPayload including inactive parents', () => {
+    const existing: ProductCategory = {
+      category_id: 'cat-child',
+      organization_id: ORG_ID,
+      parent_category_id: 'cat-inactive',
+      code: 'CAT-C',
+      name: 'Child',
+      description: 'Desc',
+      is_active: true,
+      created_at: TIMESTAMP,
+      updated_at: TIMESTAMP,
+    };
+
+    const unchangedParent = toCategoryPatchPayload(
+      {
+        parent_category_id: 'cat-inactive',
+        code: 'CAT-C',
+        name: 'Child Renamed',
+        description: 'Desc',
+        is_active: true,
+      },
+      existing
+    );
+    expect(unchangedParent).toEqual({
+      name: 'Child Renamed',
+      description: 'Desc',
+      is_active: true,
+    });
+    expect('parent_category_id' in unchangedParent).toBe(false);
+
+    const changedParent = toCategoryPatchPayload(
+      {
+        parent_category_id: '',
+        code: 'CAT-C',
+        name: 'Child Renamed',
+        description: 'Desc',
+        is_active: true,
+      },
+      existing
+    );
+    expect(changedParent.parent_category_id).toBeNull();
+  });
+
+  it('sends only changed fields in toPatchProductPayload when existingProduct is provided', () => {
+    const existing = normalizeProduct(productFixture, '/products');
+    const defaults = productDtoToEditFormValues(existing);
+
+    expect(toPatchProductPayload(defaults, existing)).toEqual({});
+    expect(
+      toPatchProductPayload(
+        {
+          ...defaults,
+          name: 'Updated Name',
+          tax_percent: '14',
+        },
+        existing
+      )
+    ).toEqual({
+      name: 'Updated Name',
+      tax_rate: 0.14,
+    });
+  });
+
+  it('formats conversion factors without scientific notation or float noise', () => {
+    expect(formatConversionFactor(0.000001)).toBe('0.000001');
+    expect(formatConversionFactor(12.5)).toBe('12.5');
+    expect(formatConversionFactor(-0)).toBe('0');
+    expect(formatConversionFactor(Number.NaN)).toBe('—');
+  });
+
+  it('enforces PostgreSQL decimal scale and range bounds', () => {
+    const existing = normalizeProduct(productFixture, '/products');
+    const defaults = productDtoToEditFormValues(existing);
+
+    expect(
+      editProductFormSchema.safeParse({
+        ...defaults,
+        tax_percent: '14.123',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createUomFormSchema.safeParse({
+        ...DEFAULT_CREATE_UOM_FORM_VALUES,
+        uom_code: 'MICRO',
+        display_name: 'Micro Unit',
+        conversion_to_base: '0.0000001',
+        sale_unit_price: '1',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createUomFormSchema.safeParse({
+        ...DEFAULT_CREATE_UOM_FORM_VALUES,
+        uom_code: 'PREC',
+        display_name: 'Too Precise',
+        conversion_to_base: '1.1234567',
+        sale_unit_price: '1',
+      }).success
+    ).toBe(false);
+
+    expect(
+      createUomFormSchema.safeParse({
+        ...DEFAULT_CREATE_UOM_FORM_VALUES,
+        uom_code: 'HUGE',
+        display_name: 'Overflow Factor',
+        conversion_to_base: '1000000000000',
+        sale_unit_price: '1',
+      }).success
+    ).toBe(false);
   });
 });

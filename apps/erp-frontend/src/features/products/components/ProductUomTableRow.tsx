@@ -1,3 +1,4 @@
+import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
 import { formatProductUnitPrice } from '../schemas/productSchema';
 import { Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
@@ -13,9 +14,6 @@ export interface ProductUomTableRowProps {
   onToggleActive: (uom: ProductUom, next: boolean) => void;
   onEdit: (uom: ProductUom) => void;
 }
-
-const fmtFactor = (value: number): string =>
-  Number.isFinite(value) ? String(Number(value.toPrecision(12))) : '—';
 
 export function ProductUomTableRow({
   uom,
@@ -40,7 +38,7 @@ export function ProductUomTableRow({
         )}
       </TableCell>
       <TableCell numeric className="font-mono">
-        {fmtFactor(uom.conversion_to_base)}
+        {formatConversionFactor(uom.conversion_to_base)}
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1.5">

@@ -24,9 +24,10 @@ export function ProductTableRow(props: ProductTableRowProps) {
     .join(' · ');
 
   const barcodeText = product.barcode?.trim() ?? '';
-  const baseUom = product.uoms.find(
-    (uom) => uom.is_base || uom.uom_code === product.base_uom_code
-  );
+  const baseUom =
+    product.uoms.find((uom) => uom.is_base && uom.is_active) ??
+    product.uoms.find((uom) => uom.is_base) ??
+    product.uoms.find((uom) => uom.uom_code === product.base_uom_code);
   const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
   const taxPercent = `${taxRateDtoToPercentString(product.tax_rate)}%`;
   const isUnavailableCategory = categoryName === 'Category unavailable';

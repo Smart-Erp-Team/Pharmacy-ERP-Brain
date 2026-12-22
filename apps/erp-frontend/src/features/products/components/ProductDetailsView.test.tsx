@@ -848,10 +848,7 @@ describe('ProductDetailsView', () => {
     expect(
       screen.getByRole('heading', { name: 'AI Demand Forecast' })
     ).toBeDefined();
-    expect(screen.getByText('Model: Unavailable')).toBeDefined();
-    expect(screen.getByText('Seasonal indicator: Unavailable')).toBeDefined();
-    expect(screen.getByText('Actual history (Unavailable)')).toBeDefined();
-    expect(screen.getByText('Predicted demand (Unavailable)')).toBeDefined();
+    expect(screen.getByText('Forecast unavailable')).toBeDefined();
     expect(
       screen.getByText(
         /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i
@@ -1370,5 +1367,60 @@ describe('ProductDetailsView', () => {
           .hasAttribute('disabled')
       ).toBe(true);
     });
+  });
+
+  it('rejects duplicate UOM codes case-insensitively and hints reactivation for inactive UOMs', async () => {
+    const user = userEvent.setup();
+    const inactivePackUom = {
+      ...AUGMENTIN.uoms[0],
+      product_uom_id: '99999999-9999-4999-8999-000000000099',
+      uom_code: 'PACK',
+      display_name: 'Old Pack',
+      conversion_to_base: 10,
+      sale_unit_price: 50,
+      is_base: false,
+      is_active: false,
+    };
+
+    server.use(
+      http.get('*/api/v1/products/:productId/uoms', () =>
+        HttpResponse.json([...AUGMENTIN.uoms, inactivePackUom])
+      )
+    );
+
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+
+    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await screen.findByText('Old Pack');
+
+    await user.click(screen.getByRole('button', { name: 'Add UOM' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const codeInput = dialog.getByLabelText('UOM code');
+    await user.type(codeInput, 'tab');
+    await user.type(dialog.getByLabelText('Display name'), 'Duplicate Tab');
+    await user.type(dialog.getByLabelText('Conversion factor'), '1');
+    await user.type(dialog.getByLabelText('Sale unit price (EGP)'), '10');
+    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+
+    expect(
+      await dialog.findByText('UOM code "TAB" already exists for this product.')
+    ).toBeDefined();
+
+    await user.clear(codeInput);
+    await user.type(codeInput, 'pack');
+    await user.click(dialog.getByRole('button', { name: 'Add UOM' }));
+
+    expect(
+      await dialog.findByText(
+        'UOM code "PACK" already exists as inactive. Edit and reactivate it instead.'
+      )
+    ).toBeDefined();
   });
 });

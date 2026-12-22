@@ -10,6 +10,7 @@ import {
 export interface ProductInfoTabProps {
   product: Product;
   categories: readonly ProductCategory[];
+  isCategoriesLoading?: boolean;
 }
 
 function formatTimestamp(value: string | undefined): string | null {
@@ -29,11 +30,16 @@ function renderOptionalText(value: string | null | undefined, mono = false) {
   );
 }
 
-export function ProductInfoTab({ product, categories }: ProductInfoTabProps) {
+export function ProductInfoTab({
+  product,
+  categories,
+  isCategoriesLoading = false,
+}: ProductInfoTabProps) {
   const category = categories.find(
     (item) => item.category_id === product.category_id
   );
   const baseUom =
+    product.uoms.find((u) => u.is_base && u.is_active) ??
     product.uoms.find((u) => u.is_base) ??
     product.uoms.find((u) => u.uom_code === product.base_uom_code);
   const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
@@ -61,7 +67,9 @@ export function ProductInfoTab({ product, categories }: ProductInfoTabProps) {
       value: category ? (
         <span className="text-text">{category.name}</span>
       ) : (
-        <span className="text-text-muted italic">Category unavailable</span>
+        <span className="text-text-muted italic">
+          {isCategoriesLoading ? 'Loading category...' : 'Category unavailable'}
+        </span>
       ),
     },
     {

@@ -6,27 +6,17 @@ import type {
   Product,
   UpdateProductRequest,
 } from '../../../types/api';
-
-const NON_NEGATIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
-const SIGNED_DECIMAL_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
-
-function parseNonNegativeDecimal(value: string): number | null {
-  const trimmed = value.trim();
-  if (!NON_NEGATIVE_DECIMAL_PATTERN.test(trimmed)) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
-}
-
-function parseSignedDecimal(value: string): number | null {
-  const trimmed = value.trim();
-  if (!SIGNED_DECIMAL_PATTERN.test(trimmed)) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
+import {
+  CONVERSION_FACTOR_MAX_INT,
+  countDecimalPlaces,
+  exceedsMaxIntegerDigits,
+  MONEY_OR_QTY_MAX_DECIMALS,
+  MONEY_OR_QTY_MAX_INT_DIGITS,
+  MONEY_OR_QTY_MAX_LABEL,
+  parseNonNegativeDecimal,
+  parseSignedDecimal,
+  TAX_PERCENT_MAX_DECIMALS,
+} from './catalogDecimalUtils';
 
 function isValidHttpUrl(value: string): boolean {
   try {
@@ -48,7 +38,11 @@ function parsePositiveIntegerFactor(value: string): number | null {
     return null;
   }
   const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) && parsed > 1 ? parsed : null;
+  return Number.isSafeInteger(parsed) &&
+    parsed > 1 &&
+    parsed <= CONVERSION_FACTOR_MAX_INT
+    ? parsed
+    : null;
 }
 
 function validateSellablePrice(
@@ -75,6 +69,22 @@ function validateSellablePrice(
       code: z.ZodIssueCode.custom,
       path,
       message: 'Sale unit price must be a non-negative number',
+    });
+    return;
+  }
+  if (countDecimalPlaces(trimmed) > MONEY_OR_QTY_MAX_DECIMALS) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: `Sale unit price supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
+    });
+    return;
+  }
+  if (exceedsMaxIntegerDigits(trimmed, MONEY_OR_QTY_MAX_INT_DIGITS)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: `Sale unit price must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
     });
   }
 }
@@ -129,6 +139,13 @@ const taxPercentSchema = z
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message: 'Tax rate must be between 0 and 100',
+      });
+      return;
+    }
+    if (countDecimalPlaces(value) > TAX_PERCENT_MAX_DECIMALS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `Tax rate supports at most ${TAX_PERCENT_MAX_DECIMALS} decimal places`,
       });
     }
   });
@@ -490,9 +507,10 @@ export function productDtoToEditFormValues(
 }
 
 export function toPatchProductPayload(
-  values: EditProductFormValues
+  values: EditProductFormValues,
+  existingProduct?: Product
 ): UpdateProductRequest {
-  return {
+  const full: UpdateProductRequest = {
     category_id: values.category_id.trim(),
     sku: values.sku.trim(),
     base_uom_code: values.base_uom_code.trim(),
@@ -506,6 +524,49 @@ export function toPatchProductPayload(
     expiry_alert_days: Number(values.expiry_alert_days.trim()),
     is_active: values.is_active,
   };
+
+  if (!existingProduct) {
+    return full;
+  }
+
+  const diff: UpdateProductRequest = {};
+  if (full.category_id !== existingProduct.category_id) {
+    diff.category_id = full.category_id;
+  }
+  if (full.sku !== existingProduct.sku) {
+    diff.sku = full.sku;
+  }
+  if (full.base_uom_code !== existingProduct.base_uom_code) {
+    diff.base_uom_code = full.base_uom_code;
+  }
+  if (full.barcode !== (existingProduct.barcode ?? null)) {
+    diff.barcode = full.barcode;
+  }
+  if (full.name !== existingProduct.name) {
+    diff.name = full.name;
+  }
+  if (full.generic_name !== (existingProduct.generic_name ?? null)) {
+    diff.generic_name = full.generic_name;
+  }
+  if (full.brand_name !== (existingProduct.brand_name ?? null)) {
+    diff.brand_name = full.brand_name;
+  }
+  if (full.tax_rate !== existingProduct.tax_rate) {
+    diff.tax_rate = full.tax_rate;
+  }
+  if (full.image_url !== (existingProduct.image_url ?? null)) {
+    diff.image_url = full.image_url;
+  }
+  if (full.lot_tracking_required !== existingProduct.lot_tracking_required) {
+    diff.lot_tracking_required = full.lot_tracking_required;
+  }
+  if (full.expiry_alert_days !== existingProduct.expiry_alert_days) {
+    diff.expiry_alert_days = full.expiry_alert_days;
+  }
+  if (full.is_active !== existingProduct.is_active) {
+    diff.is_active = full.is_active;
+  }
+  return diff;
 }
 
 export const toProductPatchPayload = toPatchProductPayload;

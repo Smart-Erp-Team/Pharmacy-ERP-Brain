@@ -578,7 +578,7 @@ describe('normalizeInventoryLocation', () => {
 });
 
 describe('normalizeInventoryBatch', () => {
-  it('rejects impossible batch expiry dates before comparison with a scan', () => {
+  it('rejects impossible batch expiry and manufacture dates before comparison with a scan', () => {
     expectInvalidResponse(
       () =>
         normalizeInventoryBatch(
@@ -586,6 +586,14 @@ describe('normalizeInventoryBatch', () => {
           '/products/resolve-barcode'
         ),
       '/products/resolve-barcode'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeInventoryBatch(
+          { ...VALID_BATCH_PAYLOAD, manufactured_on: '2026-02-30' },
+          '/inventory/batches'
+        ),
+      '/inventory/batches'
     );
   });
   it('accepts valid InventoryBatchDto with explicit null dates and rejects missing nullable date keys', () => {
@@ -691,6 +699,14 @@ describe('normalizeStockBalance', () => {
       () =>
         normalizeStockBalance(
           { ...inventoryBalanceFixture, expires_on: undefined },
+          '/inventory/balances'
+        ),
+      '/inventory/balances'
+    );
+    expectInvalidResponse(
+      () =>
+        normalizeStockBalance(
+          { ...inventoryBalanceFixture, manufactured_on: '2026-02-30' },
           '/inventory/balances'
         ),
       '/inventory/balances'

@@ -8,15 +8,18 @@ import {
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
-import type { ProductCategory } from '../../../types/api';
+import type { ProductCategory, ProductUom } from '../../../types/api';
 import {
+  buildEligibleBaseUomOptions,
   buildProductCategoryOptions,
   EDIT_PRODUCT_TEXT_FIELDS,
-} from '../hooks/useProductsPageState';
+} from '../hooks/useProductForms';
 import type { EditProductFormValues } from '../schemas/productSchema';
 
 export interface EditProductFormFieldsProps {
   currentCategoryId: string;
+  currentBaseUomCode: string;
+  productUoms: readonly ProductUom[];
   categories: readonly ProductCategory[];
   disabled: boolean;
   register: UseFormRegister<EditProductFormValues>;
@@ -38,8 +41,16 @@ const TOGGLE_FIELDS = [
 ] as const;
 
 export function EditProductFormFields(props: EditProductFormFieldsProps) {
-  const { currentCategoryId, categories, disabled, register, control, errors } =
-    props;
+  const {
+    currentCategoryId,
+    currentBaseUomCode,
+    productUoms,
+    categories,
+    disabled,
+    register,
+    control,
+    errors,
+  } = props;
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -48,6 +59,11 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
       }),
     [categories, currentCategoryId]
   );
+  const baseUomOptions = useMemo(
+    () => buildEligibleBaseUomOptions(productUoms, currentBaseUomCode),
+    [productUoms, currentBaseUomCode]
+  );
+  const isBaseUomLocked = baseUomOptions.length <= 1;
 
   return (
     <>
@@ -61,12 +77,15 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           error={errors.sku?.message}
           {...register('sku')}
         />
-        <Input
+        <Select
           label="Base UOM"
-          placeholder="TAB"
-          maxLength={20}
-          hint="The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links."
-          disabled={disabled}
+          options={baseUomOptions}
+          hint={
+            isBaseUomLocked
+              ? 'Only one active 1:1 unit is eligible. Add another active 1:1 UOM under UOMs & Pricing to change the base unit.'
+              : 'The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links.'
+          }
+          disabled={disabled || isBaseUomLocked}
           error={errors.base_uom_code?.message}
           {...register('base_uom_code')}
         />

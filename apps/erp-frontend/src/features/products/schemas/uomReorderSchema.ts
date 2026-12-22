@@ -6,26 +6,58 @@ import type {
   UpdateProductUomRequest,
   UpsertReorderRuleRequest,
 } from '../../../types/api';
+import {
+  CONVERSION_FACTOR_MAX_DECIMALS,
+  CONVERSION_FACTOR_MAX_INT_DIGITS,
+  CONVERSION_FACTOR_MAX_LABEL,
+  CONVERSION_FACTOR_MIN,
+  countDecimalPlaces,
+  exceedsMaxIntegerDigits,
+  formatConversionFactor,
+  MONEY_OR_QTY_MAX_DECIMALS,
+  MONEY_OR_QTY_MAX_INT_DIGITS,
+  MONEY_OR_QTY_MAX_LABEL,
+  parseNonNegativeDecimal,
+  parseSignedDecimal,
+} from './catalogDecimalUtils';
 
-const NON_NEGATIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
-const SIGNED_DECIMAL_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
-
-function parseSignedDecimal(value: string): number | null {
-  const trimmed = value.trim();
-  if (!SIGNED_DECIMAL_PATTERN.test(trimmed)) {
-    return null;
+function validateBoundedDecimal(
+  raw: string,
+  parsed: number | null,
+  label: string,
+  min: number,
+  maxIntDigits: number,
+  maxLabel: string,
+  maxDecimals: number,
+  ctx: z.RefinementCtx,
+  path: (string | number)[],
+  minMessage: string
+): boolean {
+  if (raw.startsWith('-') || parsed === null || parsed < min) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: minMessage,
+    });
+    return false;
   }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) ? parsed : null;
-}
-
-function parseNonNegativeDecimal(value: string): number | null {
-  const trimmed = value.trim();
-  if (!NON_NEGATIVE_DECIMAL_PATTERN.test(trimmed)) {
-    return null;
+  if (countDecimalPlaces(raw) > maxDecimals) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: `${label} supports at most ${maxDecimals} decimal places`,
+    });
+    return false;
   }
-  const parsed = Number(trimmed);
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : null;
+  if (exceedsMaxIntegerDigits(raw, maxIntDigits)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path,
+      message: `${label} must not exceed ${maxLabel}`,
+    });
+    return false;
+  }
+  return true;
 }
 
 function validateSellablePrice(
@@ -46,13 +78,18 @@ function validateSellablePrice(
     return;
   }
   const parsed = parseSignedDecimal(trimmed);
-  if (trimmed.startsWith('-') || parsed === null || parsed < 0) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['sale_unit_price'],
-      message: 'Sale unit price must be a non-negative number',
-    });
-  }
+  validateBoundedDecimal(
+    trimmed,
+    parsed,
+    'Sale unit price',
+    0,
+    MONEY_OR_QTY_MAX_INT_DIGITS,
+    MONEY_OR_QTY_MAX_LABEL,
+    MONEY_OR_QTY_MAX_DECIMALS,
+    ctx,
+    ['sale_unit_price'],
+    'Sale unit price must be a non-negative number'
+  );
 }
 
 function validateConversionToBase(
@@ -81,7 +118,28 @@ function validateConversionToBase(
       path: ['conversion_to_base'],
       message: 'Conversion factor must be greater than 0',
     });
-  } else if (isBase && parsedConversion !== 1) {
+    return;
+  }
+  if (
+    parsedConversion < CONVERSION_FACTOR_MIN ||
+    exceedsMaxIntegerDigits(rawConversion, CONVERSION_FACTOR_MAX_INT_DIGITS)
+  ) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['conversion_to_base'],
+      message: `Conversion factor must be between ${CONVERSION_FACTOR_MIN} and ${CONVERSION_FACTOR_MAX_LABEL}`,
+    });
+    return;
+  }
+  if (countDecimalPlaces(rawConversion) > CONVERSION_FACTOR_MAX_DECIMALS) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['conversion_to_base'],
+      message: `Conversion factor supports at most ${CONVERSION_FACTOR_MAX_DECIMALS} decimal places`,
+    });
+    return;
+  }
+  if (isBase && parsedConversion !== 1) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
@@ -175,7 +233,9 @@ export type EditUomFormValues = z.infer<typeof editUomFormSchema>;
 export function uomDtoToEditFormValues(uom: ProductUom): EditUomFormValues {
   return {
     display_name: uom.display_name,
-    conversion_to_base: uom.is_base ? '1' : String(uom.conversion_to_base),
+    conversion_to_base: uom.is_base
+      ? '1'
+      : formatConversionFactor(uom.conversion_to_base),
     is_base: uom.is_base,
     is_sellable: uom.is_sellable,
     is_purchasable: uom.is_purchasable,
@@ -225,16 +285,19 @@ export const reorderRuleFormSchema = z
     } else {
       const parsedPoint = parseSignedDecimal(values.reorder_point_base);
       if (
-        values.reorder_point_base.startsWith('-') ||
-        parsedPoint === null ||
-        parsedPoint < 0
+        validateBoundedDecimal(
+          values.reorder_point_base,
+          parsedPoint,
+          'Reorder point',
+          0,
+          MONEY_OR_QTY_MAX_INT_DIGITS,
+          MONEY_OR_QTY_MAX_LABEL,
+          MONEY_OR_QTY_MAX_DECIMALS,
+          ctx,
+          ['reorder_point_base'],
+          'Reorder point must be 0 or greater'
+        )
       ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['reorder_point_base'],
-          message: 'Reorder point must be 0 or greater',
-        });
-      } else {
         validPoint = parsedPoint;
       }
     }
@@ -247,32 +310,40 @@ export const reorderRuleFormSchema = z
       });
     } else {
       const parsedQty = parseSignedDecimal(values.reorder_quantity_base);
-      if (
-        values.reorder_quantity_base.startsWith('-') ||
-        parsedQty === null ||
-        parsedQty <= 0
-      ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['reorder_quantity_base'],
-          message: 'Reorder quantity must be greater than 0',
-        });
-      }
+      validateBoundedDecimal(
+        values.reorder_quantity_base,
+        parsedQty,
+        'Reorder quantity',
+        0,
+        MONEY_OR_QTY_MAX_INT_DIGITS,
+        MONEY_OR_QTY_MAX_LABEL,
+        MONEY_OR_QTY_MAX_DECIMALS,
+        ctx,
+        ['reorder_quantity_base'],
+        'Reorder quantity must be 0 or greater'
+      );
     }
 
     if (values.max_quantity_base) {
       const parsedMax = parseSignedDecimal(values.max_quantity_base);
+      const validMax = validateBoundedDecimal(
+        values.max_quantity_base,
+        parsedMax,
+        'Maximum stock quantity',
+        0,
+        MONEY_OR_QTY_MAX_INT_DIGITS,
+        MONEY_OR_QTY_MAX_LABEL,
+        MONEY_OR_QTY_MAX_DECIMALS,
+        ctx,
+        ['max_quantity_base'],
+        'Maximum stock quantity must be 0 or greater'
+      );
       if (
-        values.max_quantity_base.startsWith('-') ||
-        parsedMax === null ||
-        parsedMax < 0
+        validMax &&
+        parsedMax !== null &&
+        validPoint !== null &&
+        parsedMax < validPoint
       ) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['max_quantity_base'],
-          message: 'Maximum stock quantity must be 0 or greater',
-        });
-      } else if (validPoint !== null && parsedMax < validPoint) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['max_quantity_base'],

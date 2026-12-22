@@ -98,6 +98,8 @@ function EditProductModalContent({
 
         <EditProductFormFields
           currentCategoryId={product.category_id}
+          currentBaseUomCode={product.base_uom_code}
+          productUoms={product.uoms}
           categories={categories}
           disabled={isPending}
           register={register}

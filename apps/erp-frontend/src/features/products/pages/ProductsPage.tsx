@@ -40,6 +40,7 @@ export function ProductsPage() {
           productId={state.selectedProductId}
           initialProduct={selectedProduct}
           categories={state.categories}
+          isCategoriesLoading={state.categoriesQuery.isPending}
           onBack={() => state.setSelectedProductId(null)}
           onEditProduct={state.openEditProductModal}
         />
