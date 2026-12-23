@@ -261,7 +261,7 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
     if (!row) throw Error('Missing product row');
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog'));
-    expect(dialog.getByText(/non-cancelled purchase orders/i)).toBeDefined();
+    expect(dialog.getByText(/open supplier orders/i)).toBeDefined();
     const base = expectSelectElement(dialog.getByLabelText('Base UOM'));
     await user.selectOptions(base, 'CAP');
     const save = dialog.getByRole('button', { name: 'Save changes' });
@@ -854,20 +854,19 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       within(dialog).getByLabelText('Category'),
       MOCK_CATEGORY_IDS.ANALGESICS
     );
-    await user.type(within(dialog).getByLabelText('SKU'), 'MED-BULK-001');
     await user.type(
-      within(dialog).getByLabelText('Product name'),
+      within(dialog).getByLabelText('Medicine Name'),
       'Bulk Paracetamol'
     );
-    const baseCodeInput = within(dialog).getByLabelText('Base UOM code');
-    await user.clear(baseCodeInput);
-    await user.type(baseCodeInput, 'TAB');
-    const baseNameInput = within(dialog).getByLabelText('Display name');
-    await user.clear(baseNameInput);
-    await user.type(baseNameInput, 'Tablet (bulk base)');
+    const skuInput = within(dialog).getByLabelText('Item Code (SKU)');
+    await user.clear(skuInput);
+    await user.type(skuInput, 'MED-BULK-001');
+    await user.click(
+      within(dialog).getByRole('button', { name: /More Details/i })
+    );
     await user.click(within(dialog).getByRole('switch', { name: 'Sellable' }));
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create product' })
+      within(dialog).getByRole('button', { name: 'Add medicine' })
     );
 
     await waitFor(() => {
@@ -877,9 +876,11 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(postedBodies[0]).toMatchObject({
       sku: 'MED-BULK-001',
       tax_rate: 0,
+      lot_tracking_required: true,
+      expiry_alert_days: 30,
       uoms: [
         {
-          uom_code: 'TAB',
+          uom_code: 'BOX',
           conversion_to_base: 1,
           is_base: true,
           is_sellable: false,
@@ -913,12 +914,17 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     // No uncontracted Primary Supplier field
     expect(within(dialog).queryByLabelText(/supplier/i)).toBeNull();
 
-    // Toggling Sellable off disables and clears Sale unit price
+    // Open More Details drawer so Sellable toggle and tax/expiry fields are visible
+    await user.click(
+      within(dialog).getByRole('button', { name: /More Details/i })
+    );
+
+    // Toggling Sellable off disables and clears Selling Price (EGP)
     const sellableToggle = within(dialog).getByRole('switch', {
       name: 'Sellable',
     });
     const priceInput = expectInputElement(
-      within(dialog).getByLabelText('Sale unit price')
+      within(dialog).getByLabelText('Selling Price (EGP)')
     );
     await user.type(priceInput, '15.5');
     await user.click(sellableToggle);
@@ -929,11 +935,11 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     await user.click(sellableToggle);
     expect(priceInput.disabled).toBe(false);
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create product' })
+      within(dialog).getByRole('button', { name: 'Add medicine' })
     );
     expect(
       await within(dialog).findByText(
-        'Sale unit price is required when UOM is sellable'
+        'Selling price is required when sold at POS'
       )
     ).toBeDefined();
 
@@ -942,28 +948,23 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       within(dialog).getByLabelText('Category'),
       MOCK_CATEGORY_IDS.ANALGESICS
     );
-    await user.type(within(dialog).getByLabelText('SKU'), 'MED-AUG-1000');
     await user.type(
-      within(dialog).getByLabelText('Product name'),
+      within(dialog).getByLabelText('Medicine Name'),
       'Brufen 400mg'
     );
+    const skuInput = within(dialog).getByLabelText('Item Code (SKU)');
+    await user.clear(skuInput);
+    await user.type(skuInput, 'MED-AUG-1000');
     const taxInput = within(dialog).getByLabelText('Tax rate (%)');
     await user.clear(taxInput);
     await user.type(taxInput, '14');
     const expiryInput = within(dialog).getByLabelText('Expiry alert days');
     await user.clear(expiryInput);
     await user.type(expiryInput, '45');
-
-    const baseCodeInput = within(dialog).getByLabelText('Base UOM code');
-    await user.clear(baseCodeInput);
-    await user.type(baseCodeInput, 'TAB');
-    const baseNameInput = within(dialog).getByLabelText('Display name');
-    await user.clear(baseNameInput);
-    await user.type(baseNameInput, 'Tablet (base)');
     await user.type(priceInput, '25.5');
 
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create product' })
+      within(dialog).getByRole('button', { name: 'Add medicine' })
     );
     expect(
       await within(dialog).findByText(/SKU "MED-AUG-1000" already exists/i)
@@ -971,11 +972,10 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(within(dialog).getByText('SKU must be unique.')).toBeDefined();
 
     // Change to unique SKU -> succeeds with native numeric tax_rate 0.14
-    const skuInput = within(dialog).getByLabelText('SKU');
     await user.clear(skuInput);
     await user.type(skuInput, 'MED-BRU-400');
     await user.click(
-      within(dialog).getByRole('button', { name: 'Create product' })
+      within(dialog).getByRole('button', { name: 'Add medicine' })
     );
 
     await waitFor(() => {
@@ -988,11 +988,11 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       name: 'Brufen 400mg',
       tax_rate: 0.14,
       expiry_alert_days: 45,
-      base_uom_code: 'TAB',
+      base_uom_code: 'BOX',
       uoms: [
         {
-          uom_code: 'TAB',
-          display_name: 'Tablet (base)',
+          uom_code: 'BOX',
+          display_name: 'Box',
           conversion_to_base: 1,
           sale_unit_price: 25.5,
           is_base: true,
@@ -1572,27 +1572,22 @@ describe('Catalog edge cases and error boundaries', () => {
       within(createDialog).getByLabelText('Category'),
       MOCK_CATEGORY_IDS.ANALGESICS
     );
-    await user.type(within(createDialog).getByLabelText('SKU'), 'MED-422-TEST');
     await user.type(
-      within(createDialog).getByLabelText('Product name'),
+      within(createDialog).getByLabelText('Medicine Name'),
       '422 Test Product'
     );
-    const createBaseCodeInput =
-      within(createDialog).getByLabelText('Base UOM code');
-    await user.clear(createBaseCodeInput);
-    await user.type(createBaseCodeInput, 'TAB');
-    const createBaseNameInput =
-      within(createDialog).getByLabelText('Display name');
-    await user.clear(createBaseNameInput);
-    await user.type(createBaseNameInput, 'Tablet');
+    const skuInput = within(createDialog).getByLabelText('Item Code (SKU)');
+    await user.clear(skuInput);
+    await user.type(skuInput, 'MED-422-TEST');
     await user.type(
-      within(createDialog).getByLabelText('Sale unit price'),
+      within(createDialog).getByLabelText('Selling Price (EGP)'),
       '5'
     );
 
     await user.click(
-      within(createDialog).getByRole('button', { name: 'Create product' })
+      within(createDialog).getByRole('button', { name: 'Add medicine' })
     );
+    // Drawer 2 auto-expands so mapped server tax_rate error is visible
     expect(
       await within(createDialog).findByText(
         'Tax rate is unsupported in this region.'
@@ -1604,7 +1599,7 @@ describe('Catalog edge cases and error boundaries', () => {
 
     createMode = 'pending';
     await user.click(
-      within(createDialog).getByRole('button', { name: 'Create product' })
+      within(createDialog).getByRole('button', { name: 'Add medicine' })
     );
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeDefined();
@@ -1658,7 +1653,7 @@ describe('Catalog edge cases and error boundaries', () => {
     expect(prevBtn.hasAttribute('disabled')).toBe(true);
   });
 
-  it('pre-fills single-unit BOX preset by default and submits 1-UOM CreateProductRequest', async () => {
+  it('pre-fills single-unit BOX preset with lot tracking ON and submits 1-UOM CreateProductRequest', async () => {
     const user = userEvent.setup();
     const postedBodies: Array<Record<string, unknown>> = [];
 
@@ -1679,40 +1674,38 @@ describe('Catalog edge cases and error boundaries', () => {
     await user.click(screen.getByRole('button', { name: 'Add product' }));
     const boxDialog = screen.getByRole('dialog');
 
-    const subUnitsSwitch = within(boxDialog).getByRole('switch', {
-      name: 'Sold in smaller sub-units (Strip / Tablet)?',
-    });
-    expect(subUnitsSwitch.getAttribute('aria-checked')).toBe('false');
     expect(
-      expectInputElement(within(boxDialog).getByLabelText('Base UOM code'))
-        .value
+      within(boxDialog)
+        .getByRole('switch', { name: 'Track batch & expiry dates' })
+        .getAttribute('aria-checked')
+    ).toBe('true');
+    expect(
+      expectSelectElement(within(boxDialog).getByLabelText('Main Unit')).value
     ).toBe('BOX');
-    expect(
-      expectInputElement(within(boxDialog).getByLabelText('Display name')).value
-    ).toBe('Box');
-    expect(
-      within(boxDialog)
-        .getByRole('switch', { name: 'Sellable' })
-        .getAttribute('aria-checked')
-    ).toBe('true');
-    expect(
-      within(boxDialog)
-        .getByRole('switch', { name: 'Purchasable' })
-        .getAttribute('aria-checked')
-    ).toBe('true');
 
     await user.selectOptions(
       within(boxDialog).getByLabelText('Category'),
       MOCK_CATEGORY_IDS.VITAMINS
     );
-    await user.type(within(boxDialog).getByLabelText('SKU'), 'MED-BOX-01');
     await user.type(
-      within(boxDialog).getByLabelText('Product name'),
+      within(boxDialog).getByLabelText('Medicine Name'),
       'Vitamin C Box'
     );
-    await user.type(within(boxDialog).getByLabelText('Sale unit price'), '85');
+    expect(
+      expectInputElement(within(boxDialog).getByLabelText('Item Code (SKU)'))
+        .value
+    ).toBe('VITAMIN-C-BOX');
+    await user.clear(within(boxDialog).getByLabelText('Item Code (SKU)'));
+    await user.type(
+      within(boxDialog).getByLabelText('Item Code (SKU)'),
+      'MED-BOX-01'
+    );
+    await user.type(
+      within(boxDialog).getByLabelText('Selling Price (EGP)'),
+      '85'
+    );
     await user.click(
-      within(boxDialog).getByRole('button', { name: 'Create product' })
+      within(boxDialog).getByRole('button', { name: 'Add medicine' })
     );
 
     await waitFor(() => {
@@ -1722,6 +1715,8 @@ describe('Catalog edge cases and error boundaries', () => {
     expect(postedBodies[0]).toMatchObject({
       sku: 'MED-BOX-01',
       base_uom_code: 'BOX',
+      lot_tracking_required: true,
+      expiry_alert_days: 30,
       uoms: [
         {
           uom_code: 'BOX',
@@ -1737,7 +1732,7 @@ describe('Catalog edge cases and error boundaries', () => {
   });
 
   it(
-    'supports multi-unit sub-units toggle (ON/OFF restore, custom base preservation, 3-UOM validation, and submission)',
+    'supports top-down smaller units drawer (Case D 3-UOM base-first submission and live preview)',
     { timeout: 15_000 },
     async () => {
       const user = userEvent.setup();
@@ -1759,115 +1754,57 @@ describe('Catalog edge cases and error boundaries', () => {
 
       await user.click(screen.getByRole('button', { name: 'Add product' }));
       const subDialog = screen.getByRole('dialog');
-      const toggleSubUnits = within(subDialog).getByRole('switch', {
-        name: 'Sold in smaller sub-units (Strip / Tablet)?',
-      });
-
-      await user.click(toggleSubUnits);
-      expect(toggleSubUnits.getAttribute('aria-checked')).toBe('true');
-      expect(
-        expectInputElement(within(subDialog).getByLabelText('Base UOM code'))
-          .value
-      ).toBe('TAB');
-      expect(
-        expectInputElement(within(subDialog).getByLabelText('Display name'))
-          .value
-      ).toBe('Tablet');
-      expect(
-        within(subDialog)
-          .getByRole('switch', { name: 'Include middle strip unit?' })
-          .getAttribute('aria-checked')
-      ).toBe('false');
-      expect(
-        expectInputElement(within(subDialog).getByLabelText('Box UOM code'))
-          .value
-      ).toBe('BOX');
-
-      // Toggle back OFF -> restores BOX / Box and hides sub-unit fields
-      await user.click(toggleSubUnits);
-      expect(
-        expectInputElement(within(subDialog).getByLabelText('Base UOM code'))
-          .value
-      ).toBe('BOX');
-      expect(
-        expectInputElement(within(subDialog).getByLabelText('Display name'))
-          .value
-      ).toBe('Box');
-      expect(
-        within(subDialog).queryByRole('switch', {
-          name: 'Include middle strip unit?',
-        })
-      ).toBeNull();
-
-      // Custom base UOM is preserved across toggle ON
-      const customCodeInput = within(subDialog).getByLabelText('Base UOM code');
-      const customNameInput = within(subDialog).getByLabelText('Display name');
-      await user.clear(customCodeInput);
-      await user.type(customCodeInput, 'CAPS');
-      await user.clear(customNameInput);
-      await user.type(customNameInput, 'Capsule');
-      await user.click(toggleSubUnits);
-      expect(expectInputElement(customCodeInput).value).toBe('CAPS');
-      expect(expectInputElement(customNameInput).value).toBe('Capsule');
-
-      // Switch back to TAB / Tablet via manual edit and enable middle strip
-      await user.clear(customCodeInput);
-      await user.type(customCodeInput, 'TAB');
-      await user.clear(customNameInput);
-      await user.type(customNameInput, 'Tablet');
 
       await user.selectOptions(
         within(subDialog).getByLabelText('Category'),
         MOCK_CATEGORY_IDS.ANALGESICS
       );
-      await user.type(within(subDialog).getByLabelText('SKU'), 'MED-3UOM-01');
       await user.type(
-        within(subDialog).getByLabelText('Product name'),
+        within(subDialog).getByLabelText('Medicine Name'),
         'Cataflam 50mg'
       );
+      const skuInput = within(subDialog).getByLabelText('Item Code (SKU)');
+      await user.clear(skuInput);
+      await user.type(skuInput, 'MED-3UOM-01');
       await user.type(
-        within(subDialog).getByLabelText('Sale unit price'),
-        '2.5'
-      );
-
-      await user.click(
-        within(subDialog).getByRole('switch', {
-          name: 'Include middle strip unit?',
-        })
-      );
-      await user.type(
-        within(subDialog).getByLabelText('Base units per strip'),
-        '10'
-      );
-      await user.type(
-        within(subDialog).getByLabelText('Strip sale unit price'),
-        '25'
-      );
-      await user.type(
-        within(subDialog).getByLabelText('Total base units per box'),
-        '10'
-      );
-      await user.type(
-        within(subDialog).getByLabelText('Box sale unit price'),
+        within(subDialog).getByLabelText('Selling Price (EGP)'),
         '48'
       );
 
       await user.click(
-        within(subDialog).getByRole('button', { name: 'Create product' })
+        within(subDialog).getByRole('button', {
+          name: /Sell in Smaller Units\?/i,
+        })
       );
-      expect(
-        await within(subDialog).findByText(
-          'Total base units per box must be greater than base units per strip'
-        )
-      ).toBeDefined();
-
-      const boxFactorInput = within(subDialog).getByLabelText(
-        'Total base units per box'
-      );
-      await user.clear(boxFactorInput);
-      await user.type(boxFactorInput, '20');
       await user.click(
-        within(subDialog).getByRole('button', { name: 'Create product' })
+        within(subDialog).getByRole('checkbox', { name: 'Also sell by Strip' })
+      );
+      await user.type(within(subDialog).getByLabelText('Strips in 1 Box'), '2');
+      await user.type(
+        within(subDialog).getByLabelText('Strip Price (EGP)'),
+        '25'
+      );
+
+      await user.click(
+        within(subDialog).getByRole('checkbox', {
+          name: 'Also sell by Tablet / Piece',
+        })
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Tablets in 1 Strip'),
+        '10'
+      );
+      await user.type(
+        within(subDialog).getByLabelText('Tablet Price (EGP)'),
+        '2.5'
+      );
+
+      expect(
+        within(subDialog).getAllByText('1 Box = 2 Strips = 20 Tablets').length
+      ).toBeGreaterThan(0);
+
+      await user.click(
+        within(subDialog).getByRole('button', { name: 'Add medicine' })
       );
 
       await waitFor(() => {
@@ -1885,7 +1822,7 @@ describe('Catalog edge cases and error boundaries', () => {
             sale_unit_price: 2.5,
             is_base: true,
             is_sellable: true,
-            is_purchasable: true,
+            is_purchasable: false,
           },
           {
             uom_code: 'STRIP',
@@ -1972,11 +1909,11 @@ describe('Catalog edge cases and error boundaries', () => {
       '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
     );
 
-    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(await dialog.findByText('Barcode already in use')).toBeDefined();
     expect(barcodeInput).toHaveProperty('value', '6221001000019');
     expect(
       dialog
-        .getByRole('switch', { name: /lot tracking required/i })
+        .getByRole('switch', { name: /Track batch & expiry dates/i })
         .getAttribute('aria-checked')
     ).toBe('true');
     expect(toastWarningSpy).not.toHaveBeenCalled();
@@ -1991,9 +1928,9 @@ describe('Catalog edge cases and error boundaries', () => {
       barcodeInput,
       '(01)06229998887776(17)280630(10)OFFLINE-LOT-1'
     );
-    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+    await user.click(dialog.getByRole('button', { name: 'Look up' }));
 
-    expect(await dialog.findByText('Parsed offline')).toBeDefined();
+    expect(await dialog.findByText('Read offline')).toBeDefined();
     expect(barcodeInput).toHaveProperty('value', '6229998887776');
     expect(toastWarningSpy).not.toHaveBeenCalled();
     expect(toastErrorSpy).not.toHaveBeenCalled();

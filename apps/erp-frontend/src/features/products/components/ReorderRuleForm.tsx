@@ -5,6 +5,7 @@ import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Product, ReorderRule, RuntimeMode } from '../../../types/api';
 import { useReorderRuleForm } from '../hooks/useReorderRuleForm';
+import { formatReorderEquivalent } from '../schemas/productUnitMath';
 
 export interface ReorderRuleFormProps {
   branchId: string;
@@ -41,6 +42,7 @@ export function ReorderRuleForm({
     submitError,
     errors,
     isActive,
+    watchedValues,
     register,
     setActive,
     onSubmit,
@@ -65,23 +67,29 @@ export function ReorderRuleForm({
       ) : null}
       <ErrorAlert title="Could not save reorder rule" error={submitError} />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {FIELDS.map((f) => (
-          <Input
-            key={f.name}
-            label={f.label}
-            type="text"
-            inputMode="decimal"
-            placeholder={f.placeholder}
-            disabled={disabled}
-            hint={
-              f.name === 'max_quantity_base'
-                ? `Optional cap in ${product.base_uom_code}`
-                : `Base unit (${product.base_uom_code})`
-            }
-            error={errors[f.name]?.message}
-            {...register(f.name)}
-          />
-        ))}
+        {FIELDS.map((f) => {
+          const equivalent = formatReorderEquivalent(
+            watchedValues[f.name],
+            product
+          );
+          const baseHint =
+            f.name === 'max_quantity_base'
+              ? `Optional cap in ${product.base_uom_code}`
+              : `Base unit (${product.base_uom_code})`;
+          return (
+            <Input
+              key={f.name}
+              label={f.label}
+              type="text"
+              inputMode="decimal"
+              placeholder={f.placeholder}
+              disabled={disabled}
+              hint={equivalent ? `${baseHint} · ${equivalent}` : baseHint}
+              error={errors[f.name]?.message}
+              {...register(f.name)}
+            />
+          );
+        })}
       </div>
       <div className="border-border bg-background/50 flex flex-col gap-1 rounded-md border p-3">
         <Toggle

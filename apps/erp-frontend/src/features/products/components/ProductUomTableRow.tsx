@@ -45,7 +45,7 @@ export function ProductUomTableRow({
           {uom.is_sellable && <Badge variant="info">Sellable</Badge>}
           {uom.is_purchasable && <Badge variant="neutral">Purchasable</Badge>}
           {!uom.is_sellable && !uom.is_purchasable && (
-            <Badge variant="neutral">Inactive flags</Badge>
+            <Badge variant="neutral">Not sellable or purchasable</Badge>
           )}
         </div>
       </TableCell>

@@ -10,17 +10,15 @@ import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { ProductCategory } from '../../../types/api';
-import {
-  buildProductCategoryOptions,
-  EDIT_PRODUCT_TEXT_FIELDS,
-} from '../hooks/useProductsPageState';
+import { buildProductCategoryOptions } from '../hooks/useProductsPageState';
 import type { CreateProductFormValues } from '../schemas/productSchema';
+import { MAIN_UNIT_SELECT_OPTIONS } from '../schemas/productUnitMath';
 import {
   ProductBarcodeField,
   type ProductBarcodeControllerState,
 } from './ProductBarcodeField';
-import { ProductBaseUomFields } from './ProductBaseUomFields';
-import { ProductSubUnitsFields } from './ProductSubUnitsFields';
+import { ProductMoreDetailsDrawer } from './ProductMoreDetailsDrawer';
+import { ProductSubUnitsDrawer } from './ProductSubUnitsDrawer';
 
 export interface CreateProductFormFieldsProps {
   categories: readonly ProductCategory[];
@@ -29,11 +27,13 @@ export interface CreateProductFormFieldsProps {
   control: Control<CreateProductFormValues>;
   errors: FieldErrors<CreateProductFormValues>;
   barcodeField: ProductBarcodeControllerState;
-  onSellableChange: (nextSellable: boolean) => void;
-  onSubUnitsToggle: (nextSoldInSubUnits: boolean) => void;
-  onIncludeStripToggle: (nextIncludeStrip: boolean) => void;
-  onSubUnitSellableChange: (
-    uomKey: 'strip_uom' | 'box_uom',
+  onNameChange: (nextName: string) => void;
+  onSkuManualEdit: () => void;
+  onMainUnitChange: (nextCode: string) => void;
+  onHasStripToggle: (next: boolean) => void;
+  onHasTabletToggle: (next: boolean) => void;
+  onSellableForUnit: (
+    uomKey: 'main_uom' | 'strip_uom' | 'tablet_uom',
     nextSellable: boolean
   ) => void;
 }
@@ -45,12 +45,15 @@ export function CreateProductFormFields({
   control,
   errors,
   barcodeField,
-  onSellableChange,
-  onSubUnitsToggle,
-  onIncludeStripToggle,
-  onSubUnitSellableChange,
+  onNameChange,
+  onSkuManualEdit,
+  onMainUnitChange,
+  onHasStripToggle,
+  onHasTabletToggle,
+  onSellableForUnit,
 }: CreateProductFormFieldsProps) {
-  const soldInSubUnits = useWatch({ control, name: 'sold_in_sub_units' });
+  const mainSellable = useWatch({ control, name: 'main_uom.is_sellable' });
+  const mainCode = useWatch({ control, name: 'main_uom.uom_code' });
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -59,24 +62,12 @@ export function CreateProductFormFields({
     [categories]
   );
 
+  const nameReg = register('name');
+  const skuReg = register('sku');
+
   return (
     <>
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Select
-          label="Category"
-          options={categoryOptions}
-          disabled={disabled}
-          error={errors.category_id?.message}
-          {...register('category_id')}
-        />
-        <Input
-          label="SKU"
-          placeholder="ANA-PCM-500-TAB"
-          maxLength={40}
-          disabled={disabled}
-          error={errors.sku?.message}
-          {...register('sku')}
-        />
         <Controller
           name="barcode"
           control={control}
@@ -92,29 +83,66 @@ export function CreateProductFormFields({
             />
           )}
         />
-        {EDIT_PRODUCT_TEXT_FIELDS.map((field) => (
+        <Input
+          label="Medicine Name"
+          placeholder="Panadol 500mg Tablets"
+          maxLength={180}
+          disabled={disabled}
+          error={errors.name?.message}
+          {...nameReg}
+          onChange={(e) => {
+            void nameReg.onChange(e);
+            onNameChange(e.target.value);
+          }}
+        />
+        <Select
+          label="Category"
+          options={categoryOptions}
+          disabled={disabled}
+          error={errors.category_id?.message}
+          {...register('category_id')}
+        />
+        <Input
+          type="text"
+          inputMode="decimal"
+          label="Selling Price (EGP)"
+          placeholder={mainSellable ? '0.00' : 'Not sold at POS'}
+          disabled={disabled || !mainSellable}
+          error={errors.main_uom?.sale_unit_price?.message}
+          {...register('main_uom.sale_unit_price')}
+        />
+        <Select
+          label="Main Unit"
+          options={MAIN_UNIT_SELECT_OPTIONS}
+          value={mainCode}
+          disabled={disabled}
+          error={errors.main_uom?.uom_code?.message}
+          onChange={(e) => onMainUnitChange(e.target.value)}
+        />
+        <div className="sm:col-span-2">
           <Input
-            key={field.name}
-            type={field.type}
-            inputMode={'inputMode' in field ? field.inputMode : undefined}
-            label={field.label}
-            placeholder={field.placeholder}
-            maxLength={'maxLength' in field ? field.maxLength : undefined}
-            hint={'hint' in field ? field.hint : undefined}
+            label="Item Code (SKU)"
+            placeholder="Auto-filled from medicine name"
+            maxLength={40}
             disabled={disabled}
-            error={errors[field.name]?.message}
-            {...register(field.name)}
+            error={errors.sku?.message}
+            {...skuReg}
+            onChange={(e) => {
+              onSkuManualEdit();
+              void skuReg.onChange(e);
+            }}
           />
-        ))}
+        </div>
       </div>
-      <div className="flex flex-col gap-1.5">
+
+      <div className="flex flex-col gap-1">
         <Controller
           name="lot_tracking_required"
           control={control}
           render={({ field }) => (
             <Toggle
-              label="Lot tracking required"
-              description="Require batch numbers and expiry dates on stock movements."
+              label="Track batch & expiry dates"
+              description="Recommended for medicines. Turn off for non-expiring items."
               checked={field.value}
               onChange={field.onChange}
               disabled={disabled}
@@ -127,26 +155,24 @@ export function CreateProductFormFields({
           </p>
         ) : null}
       </div>
-      <ProductBaseUomFields
+
+      <ProductSubUnitsDrawer
         disabled={disabled}
-        soldInSubUnits={soldInSubUnits}
         register={register}
         control={control}
-        errors={errors.base_uom}
-        soldInSubUnitsError={errors.sold_in_sub_units?.message}
-        onSubUnitsToggle={onSubUnitsToggle}
-        onSellableChange={onSellableChange}
+        errors={errors}
+        onHasStripToggle={onHasStripToggle}
+        onHasTabletToggle={onHasTabletToggle}
+        onSellableChange={(uomKey, next) => onSellableForUnit(uomKey, next)}
       />
-      {soldInSubUnits ? (
-        <ProductSubUnitsFields
-          disabled={disabled}
-          register={register}
-          control={control}
-          errors={errors}
-          onIncludeStripChange={onIncludeStripToggle}
-          onSubUnitSellableChange={onSubUnitSellableChange}
-        />
-      ) : null}
+
+      <ProductMoreDetailsDrawer
+        disabled={disabled}
+        register={register}
+        control={control}
+        errors={errors}
+        onMainSellableChange={(next) => onSellableForUnit('main_uom', next)}
+      />
     </>
   );
 }

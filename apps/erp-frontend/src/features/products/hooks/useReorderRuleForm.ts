@@ -88,6 +88,9 @@ export function useReorderRuleForm(
     defaultValues: reorderRuleDtoToFormValues(rule),
   });
   const isActive = useWatch({ control, name: 'is_active' });
+  const reorderPoint = useWatch({ control, name: 'reorder_point_base' });
+  const reorderQty = useWatch({ control, name: 'reorder_quantity_base' });
+  const maxQty = useWatch({ control, name: 'max_quantity_base' });
   const ruleUpdatedAt = rule?.updated_at ?? null;
 
   useEffect(() => {
@@ -129,6 +132,11 @@ export function useReorderRuleForm(
     submitError,
     errors,
     isActive,
+    watchedValues: {
+      reorder_point_base: reorderPoint,
+      reorder_quantity_base: reorderQty,
+      max_quantity_base: maxQty,
+    },
     register,
     setActive,
     onSubmit,

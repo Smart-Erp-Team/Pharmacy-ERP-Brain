@@ -70,8 +70,8 @@ export function ProductBarcodeField({
         <div className="flex-1">
           <Input
             label="Barcode (optional)"
-            placeholder="Scan or enter product barcode"
-            hint="Paste or scan a barcode to fill in product details automatically."
+            placeholder="Scan or enter barcode"
+            hint="Scan or paste a box barcode to look it up automatically."
             maxLength={256}
             disabled={disabled}
             error={error}
@@ -92,7 +92,7 @@ export function ProductBarcodeField({
             void resolveCode(value);
           }}
         >
-          Resolve
+          Look up
         </Button>
       </div>
       {feedback ? (

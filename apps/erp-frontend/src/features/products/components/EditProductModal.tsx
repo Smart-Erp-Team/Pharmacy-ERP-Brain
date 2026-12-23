@@ -48,6 +48,7 @@ function EditProductModalContent({
     <Modal
       size="lg"
       open
+      closeDisabled={isPending}
       onClose={handleClose}
       eyebrow="Product catalog"
       title={`Edit ${product.name}`}

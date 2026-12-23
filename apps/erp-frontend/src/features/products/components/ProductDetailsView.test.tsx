@@ -186,7 +186,7 @@ describe('ProductDetailsView', () => {
     // Product Information fields (Augmentin: tax_rate 0, base price 10.5 -> EGP 10.50, lot_tracking true, 90 days)
     expect(screen.getByText('EGP 10.50')).toBeDefined();
     expect(screen.getByText('0%')).toBeDefined();
-    expect(screen.getByText('(0)')).toBeDefined();
+    expect(screen.queryByText('(0)')).toBeNull();
     expect(screen.getByText('Required')).toBeDefined();
     expect(screen.getByText('90 days')).toBeDefined();
     expect(screen.getByText('6221001000019')).toBeDefined();
@@ -210,7 +210,7 @@ describe('ProductDetailsView', () => {
       screen.getByRole('heading', { name: 'Vitamin D3 5000 IU' })
     ).toBeDefined();
     expect(screen.getByText('14%')).toBeDefined();
-    expect(screen.getByText('(0.14)')).toBeDefined();
+    expect(screen.queryByText('(0.14)')).toBeNull();
     expect(screen.getByText('EGP 120.00')).toBeDefined();
     expect(screen.getByText('Not required')).toBeDefined();
     expect(screen.getByText('30 days')).toBeDefined();
@@ -304,7 +304,7 @@ describe('ProductDetailsView', () => {
         onBack={() => undefined}
       />
     );
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     const row = (await screen.findByText('Box of 24')).closest('tr');
     if (!row) throw Error('Missing UOM row');
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
@@ -342,7 +342,7 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
 
     // Augmentin seeded UOMs: TAB (1, EGP 10.50), STRIP (7, EGP 70.00), BOX (14, EGP 138.00)
     expect(await screen.findByText('Strip of 7')).toBeDefined();
@@ -386,9 +386,7 @@ describe('ProductDetailsView', () => {
     expect(
       within(addDialog).getByText('Display name is required')
     ).toBeDefined();
-    expect(
-      within(addDialog).getByText('Conversion factor is required')
-    ).toBeDefined();
+    expect(within(addDialog).getByText('Pack size is required')).toBeDefined();
 
     await user.type(within(addDialog).getByLabelText('UOM code'), 'BOX');
     await user.type(
@@ -623,9 +621,7 @@ describe('ProductDetailsView', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
-    await user.click(
-      screen.getByRole('tab', { name: 'Branch Reorder Settings' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Reorder Levels' }));
 
     const cashierBranchSelect = requireSelect(
       await screen.findByLabelText('Branch')
@@ -774,6 +770,7 @@ describe('ProductDetailsView', () => {
     expect(
       screen.queryByRole('tab', { name: 'Branch Reorder Settings' })
     ).toBeNull();
+    expect(screen.queryByRole('tab', { name: 'Reorder Levels' })).toBeNull();
     expect(
       screen.getByRole('heading', { name: 'Product Information' })
     ).toBeDefined();
@@ -802,9 +799,7 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(
-      screen.getByRole('tab', { name: 'Branch Reorder Settings' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Reorder Levels' }));
 
     await waitFor(() => {
       expect(requireInput(screen.getByLabelText('Reorder point')).value).toBe(
@@ -832,8 +827,7 @@ describe('ProductDetailsView', () => {
     });
   });
 
-  it('renders AI Demand Forecast with explicit Unavailable status and zero invented numbers', async () => {
-    const user = userEvent.setup();
+  it('hides the AI Demand Forecast tab from ProductDetailsView', () => {
     renderWithProviders(
       <ProductDetailsView
         productId={AUGMENTIN.product_id}
@@ -843,21 +837,14 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
-
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: 'AI Demand Forecast' },
-        { timeout: 5000 }
-      )
-    ).toBeDefined();
-    expect(screen.getByText('Forecast unavailable')).toBeDefined();
+      screen.queryByRole('tab', { name: 'AI Demand Forecast' })
+    ).toBeNull();
     expect(
-      screen.getByText(
-        /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i
-      )
+      screen.getByRole('tab', { name: 'Product Information' })
     ).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Units & Pricing' })).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Reorder Levels' })).toBeDefined();
   });
 
   it('handles UOM query retry, base UOM edit restrictions, and BranchReorder error retry + 422 mapping', async () => {
@@ -929,7 +916,7 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText(/UOM fetch error/i)).toBeDefined();
     expect(screen.getByText('tr-uom-500').parentElement?.textContent).toBe(
       'Support ref: tr-uom-500'
@@ -970,9 +957,7 @@ describe('ProductDetailsView', () => {
     );
 
     // Branch Reorder error + Retry for both branches and reorder-rule, plus 422 field error
-    await user.click(
-      screen.getByRole('tab', { name: 'Branch Reorder Settings' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Reorder Levels' }));
     expect(await screen.findByText(/Branches down/i)).toBeDefined();
     expect(screen.getByText('tr-br-500').parentElement?.textContent).toBe(
       'Support ref: tr-br-500'
@@ -1109,7 +1094,7 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText('No units of measure found')).toBeDefined();
 
     await user.click(screen.getAllByRole('button', { name: 'Add UOM' })[0]);
@@ -1247,12 +1232,14 @@ describe('ProductDetailsView', () => {
         onBack={() => undefined}
       />
     );
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText('EGP 0.00')).toBeDefined();
     expect(screen.getByText('EGP 0.50')).toBeDefined();
     const bulkRow = screen.getByText('Bulk Drum').closest('tr');
     if (!bulkRow) throw new Error('Expected Bulk Drum row');
-    expect(within(bulkRow).getByText('Inactive flags')).toBeDefined();
+    expect(
+      within(bulkRow).getByText('Not sellable or purchasable')
+    ).toBeDefined();
     expect(within(bulkRow).getByText('Unavailable')).toBeDefined();
 
     const boxRow = screen.getByText('Box of 24').closest('tr');
@@ -1401,7 +1388,7 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     await screen.findByText('Old Pack');
 
     await user.click(screen.getByRole('button', { name: 'Add UOM' }));
@@ -1475,9 +1462,9 @@ describe('ProductDetailsView', () => {
       barcodeInput,
       '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
     );
-    await user.click(dialog.getByRole('button', { name: 'Resolve' }));
+    await user.click(dialog.getByRole('button', { name: 'Look up' }));
 
-    expect(await dialog.findByText('Barcode already assigned')).toBeDefined();
+    expect(await dialog.findByText('Barcode already in use')).toBeDefined();
     expect(barcodeInput).toHaveProperty('value', '6221001000019');
 
     const lotToggle = dialog.getByRole('switch', {
@@ -1523,9 +1510,7 @@ describe('ProductDetailsView', () => {
       `/inventory?search=${encodeURIComponent(AUGMENTIN.sku)}`
     );
 
-    await user.click(
-      screen.getByRole('tab', { name: /Branch Reorder Settings/i })
-    );
+    await user.click(screen.getByRole('tab', { name: /Reorder Levels/i }));
     expect(
       await screen.findByText(
         new RegExp(

@@ -9,6 +9,7 @@ import type {
 } from '../../../types/api';
 import {
   CONVERSION_FACTOR_MAX_INT,
+  CONVERSION_FACTOR_MAX_LABEL,
   countDecimalPlaces,
   exceedsMaxIntegerDigits,
   MONEY_OR_QTY_MAX_DECIMALS,
@@ -18,30 +19,22 @@ import {
   parseSignedDecimal,
   TAX_PERCENT_MAX_DECIMALS,
 } from './catalogDecimalUtils';
+import {
+  computeTopDownUnitFactors,
+  parseWholeCountAtLeastTwo,
+} from './productUnitMath';
 
 function normalizeOptionalString(value: string): string | null {
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
 
-function parsePositiveIntegerFactor(value: string): number | null {
-  const trimmed = value.trim();
-  if (!/^\d+$/.test(trimmed)) {
-    return null;
-  }
-  const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) &&
-    parsed > 1 &&
-    parsed <= CONVERSION_FACTOR_MAX_INT
-    ? parsed
-    : null;
-}
-
 function validateSellablePrice(
   isSellable: boolean,
   rawPrice: string,
   ctx: z.RefinementCtx,
-  path: (string | number)[]
+  path: (string | number)[],
+  label = 'Selling price'
 ): void {
   if (!isSellable) {
     return;
@@ -51,7 +44,7 @@ function validateSellablePrice(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: 'Sale unit price is required when UOM is sellable',
+      message: `${label} is required when sold at POS`,
     });
     return;
   }
@@ -60,7 +53,7 @@ function validateSellablePrice(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: 'Sale unit price must be a non-negative number',
+      message: 'Selling price must be 0 or higher',
     });
     return;
   }
@@ -68,7 +61,7 @@ function validateSellablePrice(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: `Sale unit price supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
+      message: `${label} supports at most ${MONEY_OR_QTY_MAX_DECIMALS} decimal places`,
     });
     return;
   }
@@ -76,7 +69,7 @@ function validateSellablePrice(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path,
-      message: `Sale unit price must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
+      message: `${label} must not exceed ${MONEY_OR_QTY_MAX_LABEL}`,
     });
   }
 }
@@ -159,18 +152,18 @@ const expiryAlertDaysSchema = z
     }
   });
 
-const baseUomFormSchema = z
+const mainUomFormSchema = z
   .object({
     uom_code: z
       .string()
       .trim()
-      .min(1, 'Base UOM code is required')
-      .max(20, 'Base UOM code must be at most 20 characters'),
+      .min(1, 'Main unit code is required')
+      .max(20, 'Unit code must be at most 20 characters'),
     display_name: z
       .string()
       .trim()
-      .min(1, 'Display name is required')
-      .max(50, 'Display name must be at most 50 characters'),
+      .min(1, 'Main unit name is required')
+      .max(50, 'Unit name must be at most 50 characters'),
     is_sellable: z.boolean(),
     is_purchasable: z.boolean(),
     sale_unit_price: z.string().trim(),
@@ -181,35 +174,34 @@ const baseUomFormSchema = z
     ]);
   });
 
-const subUnitUomFormSchema = z.object({
+const subUnitEntrySchema = z.object({
   uom_code: z.string().trim(),
   display_name: z.string().trim(),
-  conversion_to_base: z.string().trim(),
   is_sellable: z.boolean(),
   is_purchasable: z.boolean(),
   sale_unit_price: z.string().trim(),
 });
 
-type SubUnitUomFormValues = z.infer<typeof subUnitUomFormSchema>;
+type SubUnitEntryValues = z.infer<typeof subUnitEntrySchema>;
 
-function validateActiveSubUnit(
-  uom: SubUnitUomFormValues,
-  fieldKey: 'strip_uom' | 'box_uom',
-  label: 'Strip' | 'Box',
+function validateActiveSubUnitEntry(
+  uom: SubUnitEntryValues,
+  fieldKey: 'strip_uom' | 'tablet_uom',
+  label: 'Strip' | 'Tablet',
   ctx: z.RefinementCtx
-): number | null {
+): void {
   const code = uom.uom_code.trim();
   if (!code) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: [fieldKey, 'uom_code'],
-      message: `${label} UOM code is required`,
+      message: `${label} unit code is required`,
     });
   } else if (code.length > 20) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: [fieldKey, 'uom_code'],
-      message: `${label} UOM code must be at most 20 characters`,
+      message: `${label} unit code must be at most 20 characters`,
     });
   }
 
@@ -218,41 +210,23 @@ function validateActiveSubUnit(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: [fieldKey, 'display_name'],
-      message: 'Display name is required',
+      message: `${label} unit name is required`,
     });
   } else if (displayName.length > 50) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: [fieldKey, 'display_name'],
-      message: 'Display name must be at most 50 characters',
+      message: `${label} unit name must be at most 50 characters`,
     });
   }
 
-  let parsedConversion: number | null = null;
-  const rawConversion = uom.conversion_to_base.trim();
-  if (!rawConversion) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: [fieldKey, 'conversion_to_base'],
-      message: `Base units per ${label.toLowerCase()} is required`,
-    });
-  } else {
-    parsedConversion = parsePositiveIntegerFactor(rawConversion);
-    if (parsedConversion === null) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: [fieldKey, 'conversion_to_base'],
-        message: 'Conversion factor must be a whole number greater than 1',
-      });
-    }
-  }
-
-  validateSellablePrice(uom.is_sellable, uom.sale_unit_price, ctx, [
-    fieldKey,
-    'sale_unit_price',
-  ]);
-
-  return parsedConversion;
+  validateSellablePrice(
+    uom.is_sellable,
+    uom.sale_unit_price,
+    ctx,
+    [fieldKey, 'sale_unit_price'],
+    `${label} price`
+  );
 }
 
 const productCoreFields = {
@@ -260,14 +234,20 @@ const productCoreFields = {
   sku: z
     .string()
     .trim()
-    .min(1, 'SKU is required')
-    .max(40, 'SKU must be at most 40 characters'),
+    .min(1, 'Item code (SKU) is required')
+    .max(40, 'Item code (SKU) must be at most 40 characters'),
   name: z
     .string()
     .trim()
-    .min(1, 'Product name is required')
-    .max(180, 'Product name must be at most 180 characters'),
-  barcode: z.string().trim().max(80, 'Barcode must be at most 80 characters'),
+    .min(1, 'Medicine name is required')
+    .max(180, 'Medicine name must be at most 180 characters'),
+  barcode: z
+    .string()
+    .trim()
+    .refine(
+      (value) => normalizeCatalogBarcodeInput(value).length <= 80,
+      'Barcode must be at most 80 characters'
+    ),
   generic_name: z
     .string()
     .trim()
@@ -284,61 +264,102 @@ const productCoreFields = {
 export const createProductFormSchema = z
   .object({
     ...productCoreFields,
-    sold_in_sub_units: z.boolean(),
-    base_uom: baseUomFormSchema,
-    include_strip: z.boolean(),
-    strip_uom: subUnitUomFormSchema,
-    box_uom: subUnitUomFormSchema,
+    main_uom: mainUomFormSchema,
+    has_strip: z.boolean(),
+    strips_per_main: z.string().trim(),
+    strip_uom: subUnitEntrySchema,
+    has_tablet: z.boolean(),
+    tablets_per_parent: z.string().trim(),
+    tablet_uom: subUnitEntrySchema,
   })
   .superRefine((values, ctx) => {
-    if (!values.sold_in_sub_units) {
+    const mainName = values.main_uom.display_name.trim() || 'Box';
+    if (values.has_strip) {
+      validateActiveSubUnitEntry(values.strip_uom, 'strip_uom', 'Strip', ctx);
+      if (!values.strips_per_main.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['strips_per_main'],
+          message: `Strips in 1 ${mainName} is required`,
+        });
+      } else if (parseWholeCountAtLeastTwo(values.strips_per_main) === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['strips_per_main'],
+          message: 'Must be a whole number of 2 or more',
+        });
+      }
+    }
+
+    if (values.has_tablet) {
+      validateActiveSubUnitEntry(
+        values.tablet_uom,
+        'tablet_uom',
+        'Tablet',
+        ctx
+      );
+      const parentName = values.has_strip
+        ? values.strip_uom.display_name.trim() || 'Strip'
+        : mainName;
+      if (!values.tablets_per_parent.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tablets_per_parent'],
+          message: `Tablets in 1 ${parentName} is required`,
+        });
+      } else if (
+        parseWholeCountAtLeastTwo(values.tablets_per_parent) === null
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tablets_per_parent'],
+          message: 'Must be a whole number of 2 or more',
+        });
+      }
+    }
+
+    if (values.has_strip && values.has_tablet) {
+      const factors = computeTopDownUnitFactors({
+        hasStrip: values.has_strip,
+        stripsPerMain: values.strips_per_main,
+        hasTablet: values.has_tablet,
+        tabletsPerParent: values.tablets_per_parent,
+      });
+      if (factors.overflows) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['tablets_per_parent'],
+          message: `Total units per ${mainName} must not exceed ${CONVERSION_FACTOR_MAX_INT.toLocaleString()} (max ${CONVERSION_FACTOR_MAX_LABEL})`,
+        });
+      }
+    }
+
+    if (!values.has_strip && !values.has_tablet) {
       return;
     }
 
-    const stripConversion = values.include_strip
-      ? validateActiveSubUnit(values.strip_uom, 'strip_uom', 'Strip', ctx)
-      : null;
-    const boxConversion = validateActiveSubUnit(
-      values.box_uom,
-      'box_uom',
-      'Box',
-      ctx
-    );
-
-    if (
-      values.include_strip &&
-      stripConversion !== null &&
-      boxConversion !== null &&
-      boxConversion <= stripConversion
-    ) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['box_uom', 'conversion_to_base'],
-        message:
-          'Total base units per box must be greater than base units per strip',
-      });
-    }
-
     const seenCodes = new Set<string>();
-    const baseCode = values.base_uom.uom_code.trim().toLowerCase();
-    if (baseCode) {
-      seenCodes.add(baseCode);
+    const mainCode = values.main_uom.uom_code.trim().toLowerCase();
+    if (mainCode) {
+      seenCodes.add(mainCode);
     }
 
     const activeSubUnits: Array<{
-      fieldKey: 'strip_uom' | 'box_uom';
+      fieldKey: 'strip_uom' | 'tablet_uom';
       code: string;
     }> = [];
-    if (values.include_strip) {
+    if (values.has_strip) {
       activeSubUnits.push({
         fieldKey: 'strip_uom',
         code: values.strip_uom.uom_code.trim(),
       });
     }
-    activeSubUnits.push({
-      fieldKey: 'box_uom',
-      code: values.box_uom.uom_code.trim(),
-    });
+    if (values.has_tablet) {
+      activeSubUnits.push({
+        fieldKey: 'tablet_uom',
+        code: values.tablet_uom.uom_code.trim(),
+      });
+    }
 
     for (const unit of activeSubUnits) {
       if (!unit.code) {
@@ -349,7 +370,7 @@ export const createProductFormSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [unit.fieldKey, 'uom_code'],
-          message: 'UOM codes must be unique across all product units',
+          message: 'Unit codes must be unique across all units',
         });
       } else {
         seenCodes.add(normalized);
@@ -367,48 +388,65 @@ export const DEFAULT_CREATE_PRODUCT_FORM_VALUES: CreateProductFormValues = {
   generic_name: '',
   brand_name: '',
   tax_percent: '0',
-  lot_tracking_required: false,
-  expiry_alert_days: '0',
-  sold_in_sub_units: false,
-  base_uom: {
+  lot_tracking_required: true,
+  expiry_alert_days: '30',
+  main_uom: {
     uom_code: 'BOX',
     display_name: 'Box',
     is_sellable: true,
     is_purchasable: true,
     sale_unit_price: '',
   },
-  include_strip: false,
+  has_strip: false,
+  strips_per_main: '',
   strip_uom: {
     uom_code: 'STRIP',
     display_name: 'Strip',
-    conversion_to_base: '',
     is_sellable: true,
     is_purchasable: false,
     sale_unit_price: '',
   },
-  box_uom: {
-    uom_code: 'BOX',
-    display_name: 'Box',
-    conversion_to_base: '',
+  has_tablet: false,
+  tablets_per_parent: '',
+  tablet_uom: {
+    uom_code: 'TAB',
+    display_name: 'Tablet',
     is_sellable: true,
-    is_purchasable: true,
+    is_purchasable: false,
     sale_unit_price: '',
   },
 };
 
 export const DEFAULT_CREATE_PRODUCT_VALUES = DEFAULT_CREATE_PRODUCT_FORM_VALUES;
 
-function toSubUnitUomPayload(
-  uom: SubUnitUomFormValues
+function requireSellablePriceNumber(rawPrice: string, label: string): number {
+  const parsed = parseNonNegativeDecimal(rawPrice);
+  if (parsed === null) {
+    throw new Error(`${label} must be a valid non-negative price.`);
+  }
+  return parsed;
+}
+
+function buildCreateUomItem(
+  uom: {
+    uom_code: string;
+    display_name: string;
+    is_sellable: boolean;
+    is_purchasable: boolean;
+    sale_unit_price: string;
+  },
+  conversionToBase: number,
+  isBase: boolean,
+  label: string
 ): CreateProductUomItemRequest {
   return {
     uom_code: uom.uom_code.trim(),
     display_name: uom.display_name.trim(),
-    conversion_to_base: Number(uom.conversion_to_base.trim()),
+    conversion_to_base: conversionToBase,
     sale_unit_price: uom.is_sellable
-      ? (parseNonNegativeDecimal(uom.sale_unit_price) ?? 0)
+      ? requireSellablePriceNumber(uom.sale_unit_price, label)
       : null,
-    is_base: false,
+    is_base: isBase,
     is_sellable: uom.is_sellable,
     is_purchasable: uom.is_purchasable,
   };
@@ -417,28 +455,71 @@ function toSubUnitUomPayload(
 export function toCreateProductPayload(
   values: CreateProductFormValues
 ): CreateProductRequest {
-  const baseUomCode = values.base_uom.uom_code.trim();
-  const baseUom: CreateProductUomItemRequest = {
-    uom_code: baseUomCode,
-    display_name: values.base_uom.display_name.trim(),
-    conversion_to_base: 1,
-    sale_unit_price: values.base_uom.is_sellable
-      ? (parseNonNegativeDecimal(values.base_uom.sale_unit_price) ?? 0)
-      : null,
-    is_base: true,
-    is_sellable: values.base_uom.is_sellable,
-    is_purchasable: values.base_uom.is_purchasable,
-  };
+  const factors = computeTopDownUnitFactors({
+    hasStrip: values.has_strip,
+    stripsPerMain: values.strips_per_main,
+    hasTablet: values.has_tablet,
+    tabletsPerParent: values.tablets_per_parent,
+  });
+  let baseUomCode: string;
+  let uoms: CreateProductUomItemRequest[];
 
-  const uoms: CreateProductUomItemRequest[] = values.sold_in_sub_units
-    ? [
-        baseUom,
-        ...(values.include_strip
-          ? [toSubUnitUomPayload(values.strip_uom)]
-          : []),
-        toSubUnitUomPayload(values.box_uom),
-      ]
-    : [baseUom];
+  if (factors.caseKind === 'A') {
+    baseUomCode = values.main_uom.uom_code.trim();
+    uoms = [buildCreateUomItem(values.main_uom, 1, true, 'Selling price')];
+  } else if (factors.caseKind === 'B') {
+    if (factors.mainFactor === null) {
+      throw new Error('Strips per main unit must be a whole number >= 2.');
+    }
+    baseUomCode = values.strip_uom.uom_code.trim();
+    uoms = [
+      buildCreateUomItem(values.strip_uom, 1, true, 'Strip price'),
+      buildCreateUomItem(
+        values.main_uom,
+        factors.mainFactor,
+        false,
+        'Selling price'
+      ),
+    ];
+  } else if (factors.caseKind === 'C') {
+    if (factors.mainFactor === null) {
+      throw new Error('Tablets per main unit must be a whole number >= 2.');
+    }
+    baseUomCode = values.tablet_uom.uom_code.trim();
+    uoms = [
+      buildCreateUomItem(values.tablet_uom, 1, true, 'Tablet price'),
+      buildCreateUomItem(
+        values.main_uom,
+        factors.mainFactor,
+        false,
+        'Selling price'
+      ),
+    ];
+  } else {
+    if (
+      factors.overflows ||
+      factors.stripFactor === null ||
+      factors.mainFactor === null
+    ) {
+      throw new Error('Invalid unit pack quantities.');
+    }
+    baseUomCode = values.tablet_uom.uom_code.trim();
+    uoms = [
+      buildCreateUomItem(values.tablet_uom, 1, true, 'Tablet price'),
+      buildCreateUomItem(
+        values.strip_uom,
+        factors.stripFactor,
+        false,
+        'Strip price'
+      ),
+      buildCreateUomItem(
+        values.main_uom,
+        factors.mainFactor,
+        false,
+        'Selling price'
+      ),
+    ];
+  }
 
   return {
     category_id: values.category_id.trim(),

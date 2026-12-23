@@ -69,7 +69,7 @@ export function useProductsPageState(
   options: UseProductsPageStateOptions = {}
 ) {
   const pageSize = options.pageSize ?? PRODUCTS_PAGE_SIZE;
-  const { runtime, currentUser, activeNode } = useAuth();
+  const { runtime, currentUser, activeNode, isInitializing } = useAuth();
   const scope = JSON.stringify([
     activeNode,
     runtime,
@@ -215,6 +215,34 @@ export function useProductsPageState(
   const setProductModalState = (next: ProductModalState) => {
     setProductModalEntry({ ...next, scope: modalScope });
   };
+
+  const actionParam = params.get('action');
+  useEffect(() => {
+    if (actionParam !== 'create' || isInitializing) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (canWriteCatalog && selectedProductId === null) {
+        setProductModalEntry({
+          mode: 'create',
+          product: null,
+          scope: modalScope,
+        });
+      }
+      const next = new URLSearchParams(params);
+      next.delete('action');
+      setParams(next, { replace: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [
+    actionParam,
+    canWriteCatalog,
+    isInitializing,
+    modalScope,
+    params,
+    selectedProductId,
+    setParams,
+  ]);
 
   const categoriesQuery = useAllProductCategoriesQuery(
     { include_inactive: true },

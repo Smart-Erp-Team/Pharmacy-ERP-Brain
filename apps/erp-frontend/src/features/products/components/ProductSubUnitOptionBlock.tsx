@@ -1,0 +1,83 @@
+import type { UseFormRegisterReturn } from 'react-hook-form';
+import { Input } from '../../../components/ui/Input';
+import { Toggle } from '../../../components/ui/Toggle';
+
+export interface ProductSubUnitOptionBlockProps {
+  checkboxLabel: string;
+  checked: boolean;
+  disabled: boolean;
+  onToggleChecked: (next: boolean) => void;
+  countLabel: string;
+  countPlaceholder: string;
+  countError?: string;
+  countRegistration: UseFormRegisterReturn;
+  priceLabel: string;
+  priceError?: string;
+  priceRegistration: UseFormRegisterReturn;
+  sellableLabel: string;
+  isSellable: boolean;
+  onToggleSellable: (next: boolean) => void;
+}
+
+export function ProductSubUnitOptionBlock({
+  checkboxLabel,
+  checked,
+  disabled,
+  onToggleChecked,
+  countLabel,
+  countPlaceholder,
+  countError,
+  countRegistration,
+  priceLabel,
+  priceError,
+  priceRegistration,
+  sellableLabel,
+  isSellable,
+  onToggleSellable,
+}: ProductSubUnitOptionBlockProps) {
+  return (
+    <div className="flex flex-col gap-3">
+      <label className="text-body text-text flex cursor-pointer items-center gap-2 font-medium">
+        <input
+          type="checkbox"
+          className="accent-primary h-4 w-4 rounded-sm"
+          checked={checked}
+          disabled={disabled}
+          onChange={(e) => onToggleChecked(e.target.checked)}
+        />
+        {checkboxLabel}
+      </label>
+      {checked ? (
+        <div className="grid grid-cols-1 gap-3 pl-6 sm:grid-cols-2">
+          <Input
+            type="text"
+            inputMode="numeric"
+            label={countLabel}
+            placeholder={countPlaceholder}
+            disabled={disabled}
+            error={countError}
+            {...countRegistration}
+          />
+          <Input
+            type="text"
+            inputMode="decimal"
+            label={priceLabel}
+            placeholder={isSellable ? '0.00' : 'Not sold at POS'}
+            disabled={disabled || !isSellable}
+            error={priceError}
+            {...priceRegistration}
+          />
+          <div className="sm:col-span-2">
+            <Toggle
+              size="sm"
+              label={sellableLabel}
+              checked={isSellable}
+              disabled={disabled}
+              onChange={onToggleSellable}
+            />
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

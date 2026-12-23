@@ -1,4 +1,4 @@
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import {
@@ -21,6 +21,10 @@ import {
   type CreateProductFormValues,
   type EditProductFormValues,
 } from '../schemas/productSchema';
+import {
+  resolveMainUnitPresetName,
+  suggestSkuFromName,
+} from '../schemas/productUnitMath';
 import {
   useCreateProductMutation,
   usePatchProductMutation,
@@ -55,7 +59,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: '14',
     type: 'text',
     inputMode: 'decimal' as const,
-    hint: 'Percentage 0–100 (stored as 0–1 decimal, e.g. 14 → 0.14)',
+    hint: 'Percentage 0–100 (e.g. 14 for 14% VAT)',
   },
   {
     name: 'expiry_alert_days',
@@ -159,6 +163,7 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
   const createMutation = useCreateProductMutation();
   const isPending = createMutation.isPending;
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
+  const skuManuallyEditedRef = useRef(false);
 
   const {
     register,
@@ -182,16 +187,33 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
         shouldDirty: true,
         shouldValidate: true,
       });
+      if (!skuManuallyEditedRef.current) {
+        const currentName = getValues('name');
+        const currentSku = getValues('sku').trim();
+        if (
+          currentName.trim() &&
+          (!currentSku || currentSku.startsWith('MED-'))
+        ) {
+          const suggested = suggestSkuFromName(currentName, nextBarcode);
+          if (suggested) {
+            setValue('sku', suggested, { shouldDirty: true });
+          }
+        }
+      }
     },
-    [setValue]
+    [getValues, setValue]
   );
 
-  const handleLotTrackingDetected = useCallback(() => {
+  const handleLotTrackingDetected = useCallback((): boolean => {
+    if (getValues('lot_tracking_required')) {
+      return false;
+    }
     setValue('lot_tracking_required', true, {
       shouldDirty: true,
       shouldValidate: true,
     });
-  }, [setValue]);
+    return true;
+  }, [getValues, setValue]);
 
   const barcodeField = useProductBarcodeField({
     mode: 'create',
@@ -201,14 +223,39 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
 
   const handleClose = () => {
     if (isPending) return;
+    skuManuallyEditedRef.current = false;
     barcodeField.clearFeedback();
     reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
     setSubmitError(null);
     onClose();
   };
 
+  const handleNameChange = (nextName: string) => {
+    if (skuManuallyEditedRef.current) return;
+    const suggested = suggestSkuFromName(nextName, getValues('barcode'));
+    setValue('sku', suggested, { shouldDirty: Boolean(suggested) });
+    if (suggested) {
+      clearErrors('sku');
+    }
+  };
+
+  const handleSkuManualEdit = () => {
+    skuManuallyEditedRef.current = true;
+  };
+
+  const handleMainUnitChange = (nextCode: string) => {
+    setValue('main_uom.uom_code', nextCode, {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+    setValue('main_uom.display_name', resolveMainUnitPresetName(nextCode), {
+      shouldDirty: true,
+      shouldValidate: true,
+    });
+  };
+
   const handleSellableForUnit = (
-    uomKey: 'base_uom' | 'strip_uom' | 'box_uom',
+    uomKey: 'main_uom' | 'strip_uom' | 'tablet_uom',
     nextSellable: boolean
   ) => {
     setValue(`${uomKey}.is_sellable`, nextSellable, {
@@ -221,80 +268,51 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     }
   };
 
-  const handleSellableChange = (nextSellable: boolean) => {
-    handleSellableForUnit('base_uom', nextSellable);
-  };
-
-  const handleSubUnitSellableChange = (
-    uomKey: 'strip_uom' | 'box_uom',
-    nextSellable: boolean
-  ) => {
-    handleSellableForUnit(uomKey, nextSellable);
-  };
-
-  const handleSubUnitsToggle = (nextSoldInSubUnits: boolean) => {
-    setValue('sold_in_sub_units', nextSoldInSubUnits, {
+  const handleHasStripToggle = (nextHasStrip: boolean) => {
+    setValue('has_strip', nextHasStrip, {
       shouldDirty: true,
       shouldValidate: false,
     });
-    const currentCode = getValues('base_uom.uom_code').trim();
-    const currentDisplayName = getValues('base_uom.display_name').trim();
+    if (!nextHasStrip) {
+      clearErrors(['strips_per_main', 'strip_uom']);
+    }
+  };
 
-    if (nextSoldInSubUnits) {
-      if (currentCode === '' || currentCode.toUpperCase() === 'BOX') {
-        setValue('base_uom.uom_code', 'TAB', { shouldDirty: true });
-        if (
-          currentDisplayName === '' ||
-          currentDisplayName.toLowerCase() === 'box'
-        ) {
-          setValue('base_uom.display_name', 'Tablet', { shouldDirty: true });
+  const handleHasTabletToggle = (nextHasTablet: boolean) => {
+    setValue('has_tablet', nextHasTablet, {
+      shouldDirty: true,
+      shouldValidate: false,
+    });
+    if (!nextHasTablet) {
+      clearErrors(['tablets_per_parent', 'tablet_uom']);
+    }
+  };
+
+  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+    void handleSubmit(async (values) => {
+      if (isPending) return;
+      setSubmitError(null);
+      try {
+        await createMutation.mutateAsync({
+          payload: toCreateProductPayload(values),
+        });
+        toast.success(`Medicine "${values.name.trim()}" added`);
+        barcodeField.clearFeedback();
+        reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
+        setSubmitError(null);
+        skuManuallyEditedRef.current = false;
+        onClose();
+      } catch (error) {
+        const formError = applyCreateProductFormApiError(error, setError, {
+          includeStrip: values.has_strip,
+          includeTablet: values.has_tablet,
+        });
+        if (formError) {
+          setSubmitError(errorFeedback(error, formError));
         }
       }
-      return;
-    }
-
-    if (currentCode === '' || currentCode.toUpperCase() === 'TAB') {
-      setValue('base_uom.uom_code', 'BOX', { shouldDirty: true });
-      if (
-        currentDisplayName === '' ||
-        currentDisplayName.toLowerCase() === 'tablet'
-      ) {
-        setValue('base_uom.display_name', 'Box', { shouldDirty: true });
-      }
-    }
-    clearErrors(['strip_uom', 'box_uom']);
+    })(event);
   };
-
-  const handleIncludeStripToggle = (nextIncludeStrip: boolean) => {
-    setValue('include_strip', nextIncludeStrip, {
-      shouldDirty: true,
-      shouldValidate: false,
-    });
-    if (!nextIncludeStrip) {
-      clearErrors('strip_uom');
-    }
-  };
-
-  const handleFormSubmit = handleSubmit(async (values) => {
-    if (isPending) return;
-    setSubmitError(null);
-    try {
-      await createMutation.mutateAsync({
-        payload: toCreateProductPayload(values),
-      });
-      toast.success(`Product "${values.name.trim()}" created`);
-      barcodeField.clearFeedback();
-      reset(DEFAULT_CREATE_PRODUCT_FORM_VALUES);
-      onClose();
-    } catch (error) {
-      const formError = applyCreateProductFormApiError(error, setError, {
-        includeStrip: values.sold_in_sub_units && values.include_strip,
-      });
-      if (formError) {
-        setSubmitError(errorFeedback(error, formError));
-      }
-    }
-  });
 
   return {
     formId,
@@ -304,10 +322,12 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
     control,
     errors,
     handleClose,
-    handleSellableChange,
-    handleSubUnitSellableChange,
-    handleSubUnitsToggle,
-    handleIncludeStripToggle,
+    handleNameChange,
+    handleSkuManualEdit,
+    handleMainUnitChange,
+    handleSellableForUnit,
+    handleHasStripToggle,
+    handleHasTabletToggle,
     handleFormSubmit,
     barcodeField,
   };

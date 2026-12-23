@@ -41,20 +41,36 @@ function mapCategoryField(field: string): Path<CategoryFormValues> | null {
   }
 }
 
-type SubUnitErrorProp =
+type UnitErrorKey = 'main_uom' | 'strip_uom' | 'tablet_uom';
+
+type UnitErrorProp =
   | 'uom_code'
   | 'display_name'
-  | 'conversion_to_base'
   | 'is_sellable'
   | 'is_purchasable'
   | 'sale_unit_price';
 
+interface CreateUomMapOptions {
+  readonly includeStrip?: boolean;
+  readonly includeTablet?: boolean;
+}
+
+function getBaseUnitKey(options: CreateUomMapOptions): UnitErrorKey {
+  if (options.includeTablet) {
+    return 'tablet_uom';
+  }
+  if (options.includeStrip) {
+    return 'strip_uom';
+  }
+  return 'main_uom';
+}
+
 function mapIndexedUomField(
   normalizedField: string,
-  includeStrip: boolean
+  options: CreateUomMapOptions
 ): Path<CreateProductFormValues> | null {
   const match =
-    /^(?:uoms(?:\[(\d+)\]|\.(\d+))|(base_uom|strip_uom|box_uom))\.(.+)$/.exec(
+    /^(?:uoms(?:\[(\d+)\]|\.(\d+))|(main_uom|strip_uom|tablet_uom))\.(.+)$/.exec(
       normalizedField
     );
   if (!match) {
@@ -64,53 +80,60 @@ function mapIndexedUomField(
   const indexRaw = match[1] ?? match[2];
   const explicitPrefix = match[3];
   const prop = match[4] ?? '';
+  const hasStrip = Boolean(options.includeStrip);
+  const hasTablet = Boolean(options.includeTablet);
 
-  let targetPrefix: 'base_uom' | 'strip_uom' | 'box_uom' | null = null;
-  if (explicitPrefix === 'base_uom' || indexRaw === '0') {
-    targetPrefix = 'base_uom';
-  } else if (explicitPrefix === 'strip_uom') {
-    targetPrefix = 'strip_uom';
-  } else if (explicitPrefix === 'box_uom') {
-    targetPrefix = 'box_uom';
+  let targetPrefix: UnitErrorKey | null = null;
+  if (
+    explicitPrefix === 'main_uom' ||
+    explicitPrefix === 'strip_uom' ||
+    explicitPrefix === 'tablet_uom'
+  ) {
+    targetPrefix = explicitPrefix;
+  } else if (indexRaw === '0') {
+    targetPrefix = getBaseUnitKey(options);
   } else if (indexRaw === '1') {
-    targetPrefix = includeStrip ? 'strip_uom' : 'box_uom';
-  } else if (indexRaw === '2' && includeStrip) {
-    targetPrefix = 'box_uom';
+    if (hasTablet && hasStrip) {
+      targetPrefix = 'strip_uom';
+    } else if (hasTablet || hasStrip) {
+      targetPrefix = 'main_uom';
+    }
+  } else if (indexRaw === '2' && hasTablet && hasStrip) {
+    targetPrefix = 'main_uom';
   }
 
   if (!targetPrefix) {
     return null;
   }
 
-  if (targetPrefix === 'base_uom') {
-    switch (prop) {
-      case 'uom_code':
-      case 'display_name':
-      case 'is_sellable':
-      case 'is_purchasable':
-      case 'sale_unit_price':
-        return `base_uom.${prop}`;
-      default:
-        return null;
+  if (prop === 'conversion_to_base') {
+    if (targetPrefix === 'main_uom' && hasStrip) {
+      return 'strips_per_main';
     }
+    if (
+      (targetPrefix === 'strip_uom' && hasTablet) ||
+      (targetPrefix === 'main_uom' && !hasStrip && hasTablet)
+    ) {
+      return 'tablets_per_parent';
+    }
+    return null;
   }
 
-  const subUnitProp: SubUnitErrorProp | null =
+  const unitProp: UnitErrorProp | null =
     prop === 'uom_code' ||
     prop === 'display_name' ||
-    prop === 'conversion_to_base' ||
     prop === 'is_sellable' ||
     prop === 'is_purchasable' ||
     prop === 'sale_unit_price'
       ? prop
       : null;
 
-  return subUnitProp ? `${targetPrefix}.${subUnitProp}` : null;
+  return unitProp ? `${targetPrefix}.${unitProp}` : null;
 }
 
 function mapCreateProductField(
   field: string,
-  includeStrip = false
+  options: CreateUomMapOptions = {}
 ): Path<CreateProductFormValues> | null {
   const normalized = normalizeWireFieldPath(field);
   switch (normalized) {
@@ -134,9 +157,9 @@ function mapCreateProductField(
     case 'tax_percent':
       return 'tax_percent';
     case 'base_uom_code':
-      return 'base_uom.uom_code';
+      return `${getBaseUnitKey(options)}.uom_code`;
     default:
-      return mapIndexedUomField(normalized, includeStrip);
+      return mapIndexedUomField(normalized, options);
   }
 }
 
@@ -328,13 +351,13 @@ export function applyCategoryFormApiError(
 export function applyCreateProductFormApiError(
   error: unknown,
   setError: UseFormSetError<CreateProductFormValues>,
-  options?: { readonly includeStrip?: boolean }
+  options?: CreateUomMapOptions
 ): string | null {
   return applyMappedApiError(
     error,
-    'Unable to create product. Please try again.',
+    'Unable to add medicine. Please try again.',
     setError,
-    (field) => mapCreateProductField(field, options?.includeStrip ?? false)
+    (field) => mapCreateProductField(field, options)
   );
 }
 

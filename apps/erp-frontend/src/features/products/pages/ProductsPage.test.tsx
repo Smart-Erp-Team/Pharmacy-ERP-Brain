@@ -272,7 +272,7 @@ describe('ProductsPage integration', () => {
       renderWithProviders(<ProductsPage />, {
         initialEntries: ['/products?productId=' + id],
       });
-      expect(screen.getByText('Invalid product ID')).toBeDefined();
+      expect(screen.getByText('Invalid medicine link.')).toBeDefined();
       await user.click(
         screen.getByRole('button', { name: /Back to products/i })
       );
@@ -350,7 +350,7 @@ describe('ProductsPage integration', () => {
       await screen.findByRole('button', { name: AUGMENTIN.name })
     );
 
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText('Strip of 7')).toBeDefined();
     expect(screen.getByText('Box of 14')).toBeDefined();
 
@@ -378,9 +378,7 @@ describe('ProductsPage integration', () => {
 
     expect(await screen.findByText('Carton of 140')).toBeDefined();
 
-    await user.click(
-      screen.getByRole('tab', { name: 'Branch Reorder Settings' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Reorder Levels' }));
     const maxInput = requireInput(
       await screen.findByLabelText('Maximum stock quantity')
     );
@@ -397,17 +395,49 @@ describe('ProductsPage integration', () => {
       await screen.findByText(`Reorder rule saved for ${AUGMENTIN.name}`)
     ).toBeDefined();
 
-    await user.click(screen.getByRole('tab', { name: 'AI Demand Forecast' }));
     expect(
-      await screen.findByText('Forecast unavailable', undefined, {
-        timeout: 5000,
-      })
-    ).toBeDefined();
+      screen.queryByRole('tab', { name: 'AI Demand Forecast' })
+    ).toBeNull();
+  });
+
+  it('opens Quick Add Medicine modal from ?action=create when authorized and strips action param', async () => {
+    function QueryWatcher() {
+      const location = useLocation();
+      return (
+        <>
+          <output data-testid="search">{location.search}</output>
+          <ProductsPage />
+        </>
+      );
+    }
+
+    renderWithProviders(<QueryWatcher />, {
+      initialEntries: ['/products?action=create&keep=1'],
+    });
+
     expect(
-      screen.getByText(
-        /Awaiting Brain telemetry — forecast series and seasonal indicators \(flu\/Ramadan\) remain Unavailable until connected/i
-      )
+      await screen.findByRole('dialog', { name: /Add medicine/i })
     ).toBeDefined();
+    await waitFor(() => {
+      expect(screen.getByTestId('search').textContent).toBe('?keep=1');
+    });
+
+    cleanup();
+
+    seedAuth({
+      role: 'Cashier',
+      scopes: ['inventory:read', 'sales:read'],
+      runtime_mode: 'Cloud',
+    });
+    renderWithProviders(<QueryWatcher />, {
+      initialEntries: ['/products?action=create&keep=1'],
+    });
+
+    await screen.findByRole('button', { name: AUGMENTIN.name });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => {
+      expect(screen.getByTestId('search').textContent).toBe('?keep=1');
+    });
   });
 
   it('creates a new category and a new product from the list screen', async () => {
@@ -444,23 +474,22 @@ describe('ProductsPage integration', () => {
       within(prodDialog).getByLabelText('Category'),
       INITIAL_CATEGORIES[2].category_id
     );
-    await user.type(within(prodDialog).getByLabelText('SKU'), 'MED-IBP-400');
     await user.type(
-      within(prodDialog).getByLabelText('Product name'),
+      within(prodDialog).getByLabelText('Medicine Name'),
       'Brufen 400mg Tablets'
     );
-    const baseCodeInput = within(prodDialog).getByLabelText('Base UOM code');
-    await user.clear(baseCodeInput);
-    await user.type(baseCodeInput, 'TAB');
-    const baseNameInput = within(prodDialog).getByLabelText('Display name');
-    await user.clear(baseNameInput);
-    await user.type(baseNameInput, 'Tablet');
+    const skuInput = requireInput(
+      within(prodDialog).getByLabelText('Item Code (SKU)')
+    );
+    expect(skuInput.value).toBe('BRUFEN-400MG-TABLETS');
+    await user.clear(skuInput);
+    await user.type(skuInput, 'MED-IBP-400');
     await user.type(
-      within(prodDialog).getByLabelText('Sale unit price'),
+      within(prodDialog).getByLabelText('Selling Price (EGP)'),
       '2.50'
     );
     await user.click(
-      within(prodDialog).getByRole('button', { name: /Create product/i })
+      within(prodDialog).getByRole('button', { name: /Add medicine/i })
     );
 
     await waitFor(() => {
@@ -471,7 +500,7 @@ describe('ProductsPage integration', () => {
     ).toBeDefined();
   });
 
-  it('creates a 2-UOM (TAB + BOX) product through MSW when sub-units toggle is enabled', async () => {
+  it('creates a 2-UOM (TAB + BOX) product through MSW using top-down smaller units drawer', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ProductsPage />);
 
@@ -484,27 +513,35 @@ describe('ProductsPage integration', () => {
       within(dialog).getByLabelText('Category'),
       INITIAL_CATEGORIES[2].category_id
     );
-    await user.type(within(dialog).getByLabelText('SKU'), 'MED-2UOM-24');
     await user.type(
-      within(dialog).getByLabelText('Product name'),
+      within(dialog).getByLabelText('Medicine Name'),
       'Ibuprofen 200mg Pack'
     );
-    await user.click(
-      within(dialog).getByRole('switch', {
-        name: 'Sold in smaller sub-units (Strip / Tablet)?',
-      })
-    );
-    await user.type(within(dialog).getByLabelText('Sale unit price'), '2.00');
+    const skuInput = within(dialog).getByLabelText('Item Code (SKU)');
+    await user.clear(skuInput);
+    await user.type(skuInput, 'MED-2UOM-24');
     await user.type(
-      within(dialog).getByLabelText('Total base units per box'),
-      '24'
-    );
-    await user.type(
-      within(dialog).getByLabelText('Box sale unit price'),
+      within(dialog).getByLabelText('Selling Price (EGP)'),
       '45.00'
     );
     await user.click(
-      within(dialog).getByRole('button', { name: /Create product/i })
+      within(dialog).getByRole('button', { name: /Sell in Smaller Units\?/i })
+    );
+    await user.click(
+      within(dialog).getByRole('checkbox', {
+        name: 'Also sell by Tablet / Piece',
+      })
+    );
+    await user.type(within(dialog).getByLabelText('Tablets in 1 Box'), '24');
+    await user.type(
+      within(dialog).getByLabelText('Tablet Price (EGP)'),
+      '2.00'
+    );
+    expect(
+      within(dialog).getAllByText('1 Box = 24 Tablets').length
+    ).toBeGreaterThan(0);
+    await user.click(
+      within(dialog).getByRole('button', { name: /Add medicine/i })
     );
 
     await waitFor(() => {
@@ -515,7 +552,7 @@ describe('ProductsPage integration', () => {
       name: 'Ibuprofen 200mg Pack',
     });
     await user.click(createdButton);
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(await screen.findByText('Tablet')).toBeDefined();
     expect(screen.getByText('Box')).toBeDefined();
   });
@@ -536,7 +573,7 @@ describe('ProductsPage integration', () => {
       await screen.findByRole('button', { name: AUGMENTIN.name })
     );
     expect(screen.queryByRole('button', { name: /Edit product/i })).toBeNull();
-    await user.click(screen.getByRole('tab', { name: 'UOMs & Pricing' }));
+    await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(
       await screen.findByText(/UOM changes require the Cloud deployment/i)
     ).toBeDefined();
@@ -559,9 +596,7 @@ describe('ProductsPage integration', () => {
     );
     expect(screen.queryByRole('button', { name: /Edit product/i })).toBeNull();
 
-    await user.click(
-      screen.getByRole('tab', { name: 'Branch Reorder Settings' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Reorder Levels' }));
     await waitFor(() => {
       expect(requireInput(screen.getByLabelText('Reorder point')).value).toBe(
         '50'

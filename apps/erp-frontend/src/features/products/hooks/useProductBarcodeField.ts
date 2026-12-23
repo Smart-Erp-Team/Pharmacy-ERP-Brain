@@ -13,7 +13,7 @@ export interface UseProductBarcodeFieldOptions {
   readonly mode: 'create' | 'edit';
   readonly currentProductId?: string;
   readonly setBarcodeValue: (value: string) => void;
-  readonly onLotTrackingDetected?: () => void;
+  readonly onLotTrackingDetected?: () => boolean;
 }
 
 function buildParsedDetails(parts: {
@@ -24,9 +24,9 @@ function buildParsedDetails(parts: {
 }): string {
   const segments: string[] = [];
   if (parts.ean13) {
-    segments.push(`EAN-13 ${parts.ean13}`);
+    segments.push(`barcode ${parts.ean13}`);
   } else if (parts.gtin14) {
-    segments.push(`GTIN-14 ${parts.gtin14}`);
+    segments.push(`barcode ${parts.gtin14}`);
   }
   if (parts.batchNumber) {
     segments.push(`batch ${parts.batchNumber}`);
@@ -84,23 +84,24 @@ export function useProductBarcodeField({
         const hasBatchOrExpiry = Boolean(
           resolved.batch_number || resolved.expires_on
         );
-        if (mode === 'create' && hasBatchOrExpiry) {
-          onLotTrackingDetected?.();
-        }
+        const lotTurnedOn =
+          mode === 'create' && hasBatchOrExpiry
+            ? Boolean(onLotTrackingDetected?.())
+            : false;
 
         if (resolved.product !== null) {
           if (resolved.product.product_id === currentProductId) {
             setFeedback({
               variant: 'info',
-              title: 'Matches this product',
-              message: `Barcode resolves to "${resolved.product.name}" (SKU: ${resolved.product.sku}).`,
+              title: 'Matches this medicine',
+              message: `This barcode matches "${resolved.product.name}" (${resolved.product.sku}).`,
             });
             return;
           }
           setFeedback({
             variant: 'warning',
-            title: 'Barcode already assigned',
-            message: `This barcode matches existing product "${resolved.product.name}" (SKU: ${resolved.product.sku}).`,
+            title: 'Barcode already in use',
+            message: `This barcode is already assigned to "${resolved.product.name}" (${resolved.product.sku}).`,
           });
           return;
         }
@@ -112,14 +113,13 @@ export function useProductBarcodeField({
           expiresOn: resolved.expires_on,
         });
         if (details) {
-          const lotNote =
-            mode === 'create' && hasBatchOrExpiry
-              ? ' Lot tracking was enabled automatically.'
-              : '';
+          const lotNote = lotTurnedOn
+            ? ' Batch & expiry tracking turned on.'
+            : '';
           setFeedback({
             variant: 'info',
-            title: 'Barcode parsed',
-            message: `Resolved ${details}. Saved barcode set to ${nextBarcode}.${lotNote}`,
+            title: 'Barcode recognized',
+            message: `Found ${details}. Saved barcode set to ${nextBarcode}.${lotNote}`,
           });
         }
       } catch (error) {
@@ -150,21 +150,21 @@ export function useProductBarcodeField({
         const hasBatchOrExpiry = Boolean(
           parsed.batchNumber || parsed.expiresOn
         );
-        if (mode === 'create' && hasBatchOrExpiry) {
-          onLotTrackingDetected?.();
-        }
+        const lotTurnedOn =
+          mode === 'create' && hasBatchOrExpiry
+            ? Boolean(onLotTrackingDetected?.())
+            : false;
 
         const details = buildParsedDetails(parsed);
-        const lotNote =
-          mode === 'create' && hasBatchOrExpiry
-            ? ' Lot tracking was enabled automatically.'
-            : '';
+        const lotNote = lotTurnedOn
+          ? ' Batch & expiry tracking turned on.'
+          : '';
         setFeedback({
           variant: 'info',
-          title: isOfflineOrServerFailure ? 'Parsed offline' : 'Parsed locally',
+          title: isOfflineOrServerFailure ? 'Read offline' : 'Read locally',
           message: isOfflineOrServerFailure
-            ? `Parsed ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Duplicate check is unavailable offline.`
-            : `Parsed ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Could not check duplicates against the server.`,
+            ? `Read ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Duplicate check is unavailable while offline.`
+            : `Read ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Could not check for duplicates right now.`,
         });
       }
     },

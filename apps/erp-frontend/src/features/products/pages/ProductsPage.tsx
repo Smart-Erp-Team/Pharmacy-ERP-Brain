@@ -19,8 +19,8 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
   const state = useProductsPageState();
   if (state.selectedProductId === '') {
     return (
-      <Alert variant="warning" title="Invalid product ID">
-        Open a product using its full UUID.{' '}
+      <Alert variant="warning" title="Invalid medicine link.">
+        Open a medicine from the list to view its details.{' '}
         <Button
           variant="secondary"
           onClick={() => state.setSelectedProductId(null)}
