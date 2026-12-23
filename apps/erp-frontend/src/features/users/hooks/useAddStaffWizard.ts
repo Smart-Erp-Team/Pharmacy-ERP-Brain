@@ -33,6 +33,7 @@ export interface UseAddStaffWizardOptions {
   readonly isOrgAdmin: boolean;
   readonly allowedBranchIds: readonly string[];
   readonly initialEmployee: Employee | null;
+  readonly onEmployeeAlreadyLinked?: (employeeId: string) => void;
   readonly onClose: () => void;
 }
 
@@ -41,6 +42,7 @@ export function useAddStaffWizard({
   isOrgAdmin,
   allowedBranchIds,
   initialEmployee,
+  onEmployeeAlreadyLinked,
   onClose,
 }: UseAddStaffWizardOptions) {
   const createEmployee = useCreateEmployeeMutation();
@@ -176,6 +178,7 @@ export function useAddStaffWizard({
       if (error instanceof ApiClientError && error.status === 409) {
         if (isEmployeeAlreadyLinkedConflict(error.message)) {
           setAlreadyLinkedError(true);
+          onEmployeeAlreadyLinked?.(createdTarget.employee_id);
           return;
         }
         loginForm.setError('username', {

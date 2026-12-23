@@ -89,7 +89,7 @@ export function BatchAuditTab() {
         ) : (
           <UpdatingSurface
             isUpdating={state.isUpdating}
-            className="flex flex-col gap-4"
+            className="flex min-h-[260px] flex-col gap-4"
           >
             {state.items.length === 0 ? (
               <EmptyState

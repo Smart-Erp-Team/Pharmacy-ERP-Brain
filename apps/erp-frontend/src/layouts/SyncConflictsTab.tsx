@@ -147,7 +147,7 @@ export function SyncConflictsTab({
           <Skeleton className="h-12 w-full" />
         </div>
       ) : (
-        <UpdatingSurface isUpdating={isUpdating}>
+        <UpdatingSurface isUpdating={isUpdating} className="min-h-[260px]">
           {items.length === 0 ? (
             <EmptyState
               icon={<CheckCircle2 className="text-success h-5 w-5" />}

@@ -17,12 +17,14 @@ import type { Employee } from '../../../types/api';
 
 export interface EmployeesPageProps {
   readonly embedded?: boolean;
+  readonly linkedEmployeeIds?: ReadonlySet<string>;
   readonly onCreateLogin?: (employee: Employee) => void;
   readonly onGoToLoginAccounts?: () => void;
 }
 
 export function EmployeesPage({
   embedded = false,
+  linkedEmployeeIds,
   onCreateLogin,
   onGoToLoginAccounts,
 }: EmployeesPageProps = {}) {
@@ -112,6 +114,7 @@ export function EmployeesPage({
           onEdit={(employee) =>
             state.setFormModalState({ open: true, employee })
           }
+          linkedEmployeeIds={linkedEmployeeIds}
           onCreateLogin={onCreateLogin}
           onToggleActive={(employee, nextActive) =>
             void state.handleToggleActive(employee, nextActive)

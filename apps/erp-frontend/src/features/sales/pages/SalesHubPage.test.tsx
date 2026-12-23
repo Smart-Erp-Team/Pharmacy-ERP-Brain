@@ -122,6 +122,13 @@ describe('SalesHubPage', () => {
       await screen.findByRole('heading', { name: 'Held & Cancelled Sales' })
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Held' })).toBeDefined();
+    const heldOrderLink = (
+      await screen.findAllByRole('link', { name: /^POS-/ })
+    )[0];
+    expect(heldOrderLink?.getAttribute('href')).toMatch(/^\/sales-orders\//);
+    expect(
+      screen.getAllByRole('link', { name: 'View details' }).length
+    ).toBeGreaterThanOrEqual(1);
     await user.click(screen.getByRole('button', { name: 'Cancelled' }));
     expect(
       screen
@@ -131,6 +138,9 @@ describe('SalesHubPage', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Returns & Refunds' }));
     expect(await screen.findByText('Returns history')).toBeDefined();
+    expect(
+      (await screen.findAllByRole('link', { name: 'View details' })).length
+    ).toBeGreaterThanOrEqual(1);
   });
 
   it('opens directly on Returns & Refunds when navigated to /sales-returns', async () => {

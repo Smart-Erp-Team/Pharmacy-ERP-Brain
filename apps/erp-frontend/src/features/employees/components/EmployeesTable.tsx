@@ -29,6 +29,7 @@ export interface EmployeesTableProps {
   onResetFilters: () => void;
   onAddEmployee: () => void;
   onEdit: (employee: Employee) => void;
+  linkedEmployeeIds?: ReadonlySet<string>;
   onCreateLogin?: (employee: Employee) => void;
   onToggleActive: (employee: Employee, nextActive: boolean) => void;
 }
@@ -59,6 +60,7 @@ export function EmployeesTable({
   onResetFilters,
   onAddEmployee,
   onEdit,
+  linkedEmployeeIds,
   onCreateLogin,
   onToggleActive,
 }: EmployeesTableProps) {
@@ -136,6 +138,7 @@ export function EmployeesTable({
                 protectionReason={getEmployeeProtectionReason(employee)}
                 isToggling={togglingEmployeeIds.includes(employee.employee_id)}
                 canWrite={canWrite}
+                hasLogin={linkedEmployeeIds?.has(employee.employee_id) ?? false}
                 onEdit={onEdit}
                 onCreateLogin={onCreateLogin}
                 onToggleActive={onToggleActive}

@@ -198,7 +198,9 @@ describe('LandingPage', () => {
     ).toBeDefined();
     if (gettingStarted) {
       expect(
-        within(gettingStarted).getByText(/15-minute single-use code/i)
+        within(gettingStarted).getByText(
+          /15-minute single-use activation code/i
+        )
       ).toBeDefined();
     }
 

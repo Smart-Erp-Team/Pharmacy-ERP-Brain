@@ -260,6 +260,12 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
         .getByRole('tab', { name: 'Adjust Stock' })
         .getAttribute('aria-selected')
     ).toBe('true');
+    // Note field is collapsed by default behind "+ Add note"
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByLabelText('Note (optional)')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Hide note' }));
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
 
     await user.click(
       screen.getByRole('button', { name: 'View Stock History' })
@@ -452,6 +458,12 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
         .getByRole('tab', { name: 'Adjust Stock' })
         .getAttribute('aria-selected')
     ).toBe('true');
+    // Note field is collapsed by default behind "+ Add note"
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Add note' }));
+    expect(screen.getByLabelText('Note (optional)')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Hide note' }));
+    expect(screen.queryByLabelText('Note (optional)')).toBeNull();
     act(() => syncCurrentUser({ ...currentUser, scopes: ['inventory:read'] }));
     expect(screen.queryByRole('tab', { name: 'Adjust Stock' })).toBeNull();
     expect(

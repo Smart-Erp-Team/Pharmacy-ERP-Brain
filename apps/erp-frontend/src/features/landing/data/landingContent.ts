@@ -107,7 +107,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
         number: '3',
         title: 'Create branches and staff roles',
         description:
-          'Add each pharmacy location under Branches, register staff in Employees, and grant Admin, Pharmacist, or Cashier access in Users.',
+          'Open Team & Branches to add each pharmacy location, register staff, and grant Admin, Pharmacist, or Cashier login access with our 2-step wizard.',
       },
       {
         number: '4',
@@ -131,7 +131,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
         number: '1',
         title: 'Generate a Device Activation Code',
         description:
-          'On Central Office, open Branches, find the pharmacy location, and click Get Activation Code to issue a 15-minute single-use code.',
+          'On Central Office, open Team & Branches → Branches, find the pharmacy location, and issue a 15-minute single-use activation code.',
       },
       {
         number: '2',
@@ -185,7 +185,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
         number: '4',
         title: 'Ask an Admin if you forgot your password',
         description:
-          'Branch or Org Admins can issue a fresh password from Users, or you can update your own password anytime from Change Password.',
+          'Admins can issue a fresh password from Team & Branches → Login Accounts, or you can update your own password anytime from Change password.',
       },
     ],
   },
@@ -211,27 +211,27 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
     badgeVariant: 'info',
     headline: 'Spot daily sales, shortages, and sync health in seconds',
     summary:
-      'The Overview Dashboard opens right after sign-in, turning today’s sales, low-stock items, and expiring medicines into clickable shortcuts.',
+      'The calm Home screen opens right after sign-in with four clear hero KPI cards, a conditional Needs Attention strip, and one-click shortcuts.',
     image: dashboardOverviewShot,
     alt: 'ForgeERP Overview Dashboard displaying daily sales metrics, low-stock alerts, expiry notices, and quick action buttons',
     callouts: [
       {
         number: '1',
-        title: 'Click any KPI card to drill in',
+        title: 'Four calm daily KPI cards',
         description:
-          'Jump straight to today’s invoices, open draft orders, or pending cash refunds with filters already applied.',
+          'See today’s sales, monthly revenue, low stock, and expiring batches with direct links straight to filtered views.',
       },
       {
         number: '2',
-        title: 'Low-stock & near-expiry alerts',
+        title: 'Needs Attention strip',
         description:
-          'Catch medicines that need restocking or shelf inspection before patients ask for them.',
+          'Highlights held sales and pending refunds only when action is actually needed—zero clutter on quiet shifts.',
       },
       {
         number: '3',
-        title: 'Role-aware Quick Actions',
+        title: 'Calm status menu & Quick Actions',
         description:
-          'Launch New POS Sale, Stock Adjustments, or Manage Products directly from the top bar.',
+          'One compact status pill keeps connection and sync details handy while role-aware buttons launch your next task.',
       },
     ],
   },
@@ -279,9 +279,9 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
     callouts: [
       {
         number: '1',
-        title: 'Searchable category tree',
+        title: '15-second medicine setup',
         description:
-          'Filter medicines quickly by therapeutic group and auto-expand matching parent categories.',
+          'Add medicines fast with six essentials, expiry tracking on by default, and top-down Box → Strip → Tablet unit math.',
       },
       {
         number: '2',
@@ -291,91 +291,91 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
       },
       {
         number: '3',
-        title: 'Clear Base Unit & Sale Price columns',
+        title: 'Searchable category tree',
         description:
-          'Review each product’s base dispensing unit, tax rate, and branch reorder rules side by side.',
+          'Filter medicines quickly by therapeutic group with smooth instant search and auto-expanding parent categories.',
       },
     ],
   },
   {
     id: 'inventory',
     tabLabel: 'Expiry Inventory',
-    badgeLabel: 'Stock & Ledger',
+    badgeLabel: 'Stock & Adjust',
     badgeVariant: 'success',
     headline: 'Sell the earliest-expiring batch first with zero guesswork',
     summary:
-      'Expand any product to inspect every shelf batch sorted by earliest expiry first, separate sellable from quarantined stock, and audit every movement.',
+      'Built around two simple daily tabs—Stock & Batches with quick alert filters, and task-first Adjust Stock—while deeper audit tools stay neatly in Audit & Settings.',
     image: inventoryFefoShot,
-    alt: 'ForgeERP Inventory Stock Balances table expanded to show batch expiry dates, storage locations, and on-hand quantities',
+    alt: 'ForgeERP Stock & Batches screen expanded to show batch expiry dates, alert filters, and on-hand quantities',
     callouts: [
       {
         number: '1',
         title: 'Earliest-expiry-first sorting',
         description:
-          'Lots appear in earliest-expiry order so older sellable stock moves out first.',
+          'Expand any medicine to inspect batches ordered by earliest expiry so older sellable stock moves out first.',
       },
       {
         number: '2',
-        title: 'Clean zero-qty lot hiding',
+        title: 'Two focused daily tabs',
         description:
-          'Depleted batches stay tucked away behind a toggle so pharmacists focus on real on-hand stock.',
+          'Switch cleanly between Stock & Batches and task-first Adjust Stock with three guided action cards.',
       },
       {
         number: '3',
-        title: 'Preset adjustment reasons & lot picker',
+        title: 'Batch-first lot picker & barcode fill',
         description:
-          'Adjust stock with barcode auto-fill, existing-lot selection, and full ledger traceability.',
+          'Adjust stock with searchable medicine lookup, optional collapsed note, and full movement history in Central Office.',
       },
     ],
   },
   {
     id: 'pos',
     tabLabel: 'POS & Offline Sync',
-    badgeLabel: 'Branch Terminal POS',
+    badgeLabel: '1-Screen Quick POS',
     badgeVariant: 'success',
     headline:
-      'Ring up customers fast with split-screen cart & live stock checks',
+      'Ring up customers in seconds on a single-screen POS built for speed',
     summary:
-      'Cashiers scan medicines on the left, review estimated VAT and totals on the right, and complete cash checkouts even without Internet.',
+      'Scan barcodes directly into the cart, pause sales with Hold Sale, and finish with Pay & Print using pre-filled exact cash and Egyptian bill shortcuts.',
     image: posCheckoutShot,
-    alt: 'ForgeERP split-screen POS screen showing searchable catalog picker, live stock badges, and sticky draft cart',
+    alt: 'ForgeERP 1-screen Quick POS showing direct-to-cart medicine lookup, live cart totals, Hold Sale, and Pay & Print actions',
     callouts: [
       {
         number: '1',
-        title: 'Live available stock badges',
+        title: 'Direct-to-cart barcode scanning',
         description:
-          'See exact on-hand units and get warned immediately before adding more than the shelf holds.',
+          'Every scan or click adds straight to the live sale with instant stock warnings—no extra staging queue step.',
       },
       {
         number: '2',
-        title: 'Split-screen draft cart & VAT preview',
+        title: 'Hold Sale & Held Sales Drawer',
         description:
-          'Keep quantities, Box / Strip units, and estimated grand total visible while scanning.',
+          'Park a customer’s basket with one click and resume it anytime while keeping the counter moving.',
       },
       {
         number: '3',
-        title: 'Create & Checkout fast path',
+        title: 'Pay & Print thermal receipts',
         description:
-          'Jump straight from cart to cash tendered, quick-cash buttons, and printable receipt.',
+          'Exact cash comes pre-filled alongside Egyptian quick-cash buttons and crisp 80mm / 58mm thermal receipts.',
       },
     ],
   },
   {
     id: 'returns',
     tabLabel: 'Sales Returns',
-    badgeLabel: 'Refund Controls',
+    badgeLabel: 'Sales & Returns Hub',
     badgeVariant: 'warning',
     headline: 'Process invoice-linked returns with safe restock decisions',
     summary:
-      'Search returns by invoice number or return code, inspect every returned line’s disposition (Restock, Quarantine, or Scrap), and track cash refunds.',
+      'Manage Completed Sales, Held & Cancelled orders, and Returns & Refunds in one unified hub with safe Restock, Quarantine, or Scrap decisions.',
     image: salesReturnsShot,
-    alt: 'ForgeERP Sales Returns screen showing invoice-linked return history, refund status badges, and search filters',
+    alt: 'ForgeERP unified Sales & Returns hub showing the Returns & Refunds tab, refund status badges, and search filters',
     callouts: [
       {
         number: '1',
-        title: 'Instant invoice lookup',
+        title: 'One unified Sales & Returns hub',
         description:
-          'Find returns instantly by typing a return number or searching by invoice number.',
+          'Jump cleanly between Completed Sales, Held & Cancelled, and Returns & Refunds with consistent blue document links.',
       },
       {
         number: '2',

@@ -376,6 +376,18 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       if (!postedRow) {
         throw new Error('Expected posted ledger row');
       }
+      // Transaction number itself is also clickable
+      await user.click(
+        within(postedRow).getByRole('button', { name: 'TXN-2026-000002' })
+      );
+      const txnDialog = await screen.findByRole('dialog');
+      expect(
+        within(txnDialog).getByText('Completed stock entry')
+      ).toBeDefined();
+      await user.click(
+        within(txnDialog).getByRole('button', { name: 'Close' })
+      );
+
       await user.click(
         within(postedRow).getByRole('button', { name: 'View details' })
       );

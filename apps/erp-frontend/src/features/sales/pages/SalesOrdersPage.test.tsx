@@ -59,6 +59,7 @@ const initialCartState = useCartStore.getState();
 
 const ORDERS_PROPS = {
   ordersPath: '/sales-orders',
+  invoicesPath: '/sales-invoices',
   buildOrderDetailPath: (id: string) => `/sales-orders/${id}`,
   buildInvoiceDetailPath: (id: string) => `/sales-invoices/${id}`,
 };
@@ -1427,5 +1428,32 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(
       await screen.findByRole('dialog', { name: /Cash Checkout/i })
     ).toBeTruthy();
+  });
+
+  it('shows Back to Sales & Returns linking to ?tab=held on Cloud and Back to POS on BranchLocal', async () => {
+    await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
+    renderSalesRoutes(
+      `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID}`
+    );
+
+    const cloudBackLink = await screen.findByRole('link', {
+      name: 'Back to Sales & Returns',
+    });
+    expect(cloudBackLink.getAttribute('href')).toBe('/sales-invoices?tab=held');
+    cleanup();
+
+    await seedUserSession(
+      CASHIER_MOCK_USER,
+      'BranchLocal',
+      MOCK_BRANCH_IDS.DOWNTOWN
+    );
+    renderSalesRoutes(
+      `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID}`
+    );
+
+    const localBackLink = await screen.findByRole('link', {
+      name: 'Back to POS',
+    });
+    expect(localBackLink.getAttribute('href')).toBe('/sales-orders');
   });
 });

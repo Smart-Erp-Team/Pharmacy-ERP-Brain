@@ -28,8 +28,10 @@ export function SalesInvoiceRow({
 }: SalesInvoiceRowProps) {
   return (
     <TableRow>
-      <TableCell className="text-text font-mono font-semibold">
-        {invoice.invoice_no}
+      <TableCell className="font-mono font-semibold">
+        <Link to={detailPath} className="text-primary hover:underline">
+          {invoice.invoice_no}
+        </Link>
       </TableCell>
       <TableCell className="text-text-secondary">
         {formatUtcTimestamp(invoice.issued_at)}
@@ -67,7 +69,7 @@ export function SalesInvoiceRow({
             className={buttonVariants({ variant: 'ghost', size: 'xs' })}
           >
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View
+            View details
           </Link>
           {onReturn ? (
             <button

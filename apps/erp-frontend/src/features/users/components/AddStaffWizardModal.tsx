@@ -15,6 +15,7 @@ export interface AddStaffWizardModalProps {
   readonly isOrgAdmin: boolean;
   readonly allowedBranchIds: readonly string[];
   readonly initialEmployee?: Employee | null;
+  readonly onEmployeeAlreadyLinked?: (employeeId: string) => void;
   readonly onGoToLoginAccounts?: () => void;
   readonly onClose: () => void;
 }
@@ -24,6 +25,7 @@ function AddStaffWizardContent({
   isOrgAdmin,
   allowedBranchIds,
   initialEmployee = null,
+  onEmployeeAlreadyLinked,
   onGoToLoginAccounts,
   onClose,
 }: Omit<AddStaffWizardModalProps, 'open'>) {
@@ -33,6 +35,7 @@ function AddStaffWizardContent({
     isOrgAdmin,
     allowedBranchIds,
     initialEmployee,
+    onEmployeeAlreadyLinked,
     onClose,
   });
 

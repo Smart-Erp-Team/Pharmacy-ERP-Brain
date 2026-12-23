@@ -6,6 +6,7 @@ import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import { Skeleton } from '../../../components/ui/Skeleton';
+import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
 import type { ProductCategory } from '../../../types/api';
 import {
   categoryParents,
@@ -42,12 +43,13 @@ export function CategoryTreePanel({
   onEditCategory,
 }: CategoryTreePanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 150);
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
     new Set()
   );
   const { filteredNodes, matchedAncestors } = useMemo(
-    () => filterCategoryTree(nodes, searchQuery),
-    [nodes, searchQuery]
+    () => filterCategoryTree(nodes, debouncedSearchQuery),
+    [nodes, debouncedSearchQuery]
   );
   const { parents, ancestors: selectedAncestors } = useMemo(
     () => categoryParents(filteredNodes, selectedCategoryId),
@@ -61,7 +63,7 @@ export function CategoryTreePanel({
     [...collapsedIds].filter((id) => parents.has(id) && !ancestors.has(id))
   );
   const foldable = new Set([...parents].filter((id) => !ancestors.has(id)));
-  const hasSearch = searchQuery.trim().length > 0;
+  const hasSearch = debouncedSearchQuery.trim().length > 0;
   function toggle(id: string) {
     const next = new Set(collapsed);
     if (!next.delete(id)) next.add(id);
@@ -156,7 +158,7 @@ export function CategoryTreePanel({
               title="No matching categories"
               description={
                 hasSearch
-                  ? `No categories match "${searchQuery.trim()}".`
+                  ? `No categories match "${debouncedSearchQuery.trim()}".`
                   : 'Try adjusting your search.'
               }
               action={

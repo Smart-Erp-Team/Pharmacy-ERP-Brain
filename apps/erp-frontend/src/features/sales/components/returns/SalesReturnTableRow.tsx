@@ -1,3 +1,4 @@
+import { Eye } from 'lucide-react';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link } from 'react-router-dom';
@@ -107,6 +108,7 @@ export function SalesReturnTableRow({
             to={detailHref}
             className={buttonVariants({ variant: 'ghost', size: 'xs' })}
           >
+            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             View details
           </Link>
         </div>

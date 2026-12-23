@@ -1,9 +1,9 @@
-import { Controller, type Control, type FieldErrors } from 'react-hook-form';
+import type { Control, FieldErrors } from 'react-hook-form';
 import { Select, type SelectOption } from '../../../components/ui/Select';
-import { Textarea } from '../../../components/ui/Textarea';
 import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
 import type { AdjustmentsTxnType, InventoryTxn } from '../../../types/api';
 import type { InventoryAdjustmentFormValues } from '../schemas/inventoryAdjustmentSchema';
+import { AdjustmentNoteField } from './AdjustmentNoteField';
 import { AdjustmentReasonField } from './AdjustmentReasonField';
 import {
   AdjustmentTaskSelector,
@@ -82,7 +82,7 @@ export function AdjustmentFormHeader({
         />
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2">
         <AdjustmentReasonField
           transactionType={transactionType}
           taskMode={taskMode}
@@ -92,23 +92,10 @@ export function AdjustmentFormHeader({
           onReasonChoiceChange={onReasonChoiceChange}
         />
 
-        <Controller
-          name="note"
+        <AdjustmentNoteField
           control={control}
-          render={({ field }) => (
-            <Textarea
-              label="Note (optional)"
-              name={field.name}
-              placeholder="Add any helpful context..."
-              maxLength={500}
-              rows={2}
-              value={field.value}
-              onBlur={field.onBlur}
-              onChange={(event) => field.onChange(event.target.value)}
-              disabled={disabled}
-              error={errors.note?.message}
-            />
-          )}
+          errors={errors}
+          disabled={disabled}
         />
       </div>
     </div>

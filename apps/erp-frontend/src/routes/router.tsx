@@ -272,6 +272,7 @@ const pages: RouteObject[] = [
                   {withWorkspaceSuspense(
                     <SalesOrderDetailPage
                       ordersPath={PATHS.SALES_ORDERS}
+                      invoicesPath={PATHS.SALES_INVOICES}
                       buildOrderDetailPath={buildSalesOrderDetailPath}
                       buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
                     />

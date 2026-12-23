@@ -9,6 +9,7 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
 import { OrderStatusBadge } from '../components/orders/OrderStatusBadge';
@@ -17,12 +18,14 @@ import { buildBranchLookup } from '../schemas/salesOrderSchema';
 
 export interface SalesOrderDetailPageProps {
   ordersPath: string;
+  invoicesPath?: string;
   buildOrderDetailPath: (id: string) => string;
   buildInvoiceDetailPath: (id: string) => string;
 }
 
 export function SalesOrderDetailPage({
   ordersPath,
+  invoicesPath,
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
@@ -96,7 +99,12 @@ export function SalesOrderDetailPage({
     branchLookup.active.some((branch) => branch.branch_id === order.branch_id);
   const branchLabel =
     branchNameById.get(order.branch_id) ??
-    `Branch ${order.branch_id.slice(0, 8)}`;
+    formatFallbackEntityLabel('branch', order.branch_id).label;
+  const isCloud = runtime === 'Cloud';
+  const backToPath = isCloud
+    ? `${invoicesPath ?? ordersPath}?tab=held`
+    : ordersPath;
+  const backLabel = isCloud ? 'Back to Sales & Returns' : 'Back to POS';
 
   return (
     <div className="flex flex-col gap-6">
@@ -117,11 +125,11 @@ export function SalesOrderDetailPage({
               </Link>
             ) : null}
             <Link
-              to={ordersPath}
+              to={backToPath}
               className={buttonVariants({ variant: 'secondary' })}
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Back to POS
+              {backLabel}
             </Link>
           </div>
         }

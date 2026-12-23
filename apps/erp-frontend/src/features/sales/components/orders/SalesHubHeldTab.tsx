@@ -1,3 +1,4 @@
+import { Eye } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
@@ -153,8 +154,13 @@ export function SalesHubHeldTab({
                     branchNameById.get(order.branch_id) ?? fallback.label;
                   return (
                     <TableRow key={order.sales_order_id}>
-                      <TableCell className="font-semibold">
-                        {order.order_no}
+                      <TableCell className="font-mono font-semibold">
+                        <Link
+                          to={buildOrderDetailPath(order.sales_order_id)}
+                          className="text-primary hover:underline"
+                        >
+                          {order.order_no}
+                        </Link>
                       </TableCell>
                       <TableCell className="text-text-secondary">
                         {branchLabel}
@@ -194,7 +200,8 @@ export function SalesHubHeldTab({
                               size: 'xs',
                             })}
                           >
-                            View
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                            View details
                           </Link>
                         </div>
                       </TableCell>

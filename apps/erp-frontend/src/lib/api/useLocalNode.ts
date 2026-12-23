@@ -146,6 +146,20 @@ function syncNotice(result: LocalNodeSyncNowResult): {
       level: 'warning',
       message: 'Sync did not run. ' + result.pending_outbox_count + ' pending.',
     };
+  if (result.pending_outbox_count > 0)
+    return {
+      level: 'warning',
+      message:
+        result.synced_operations_count === 0
+          ? 'Could not sync yet. ' +
+            result.pending_outbox_count +
+            ' pending update(s) remain queued. Check connection or terminal sign-in.'
+          : 'Synced ' +
+            result.synced_operations_count +
+            ' update(s); ' +
+            result.pending_outbox_count +
+            ' still pending.',
+    };
   return {
     level: 'success',
     message:

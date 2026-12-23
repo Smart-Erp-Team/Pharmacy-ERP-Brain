@@ -11,6 +11,7 @@ export interface EmployeeTableRowProps {
   isToggling: boolean;
   protectionReason?: string | null;
   canWrite: boolean;
+  hasLogin?: boolean;
   onEdit: (employee: Employee) => void;
   onCreateLogin?: (employee: Employee) => void;
   onToggleActive: (employee: Employee, nextActive: boolean) => void;
@@ -22,6 +23,7 @@ export function EmployeeTableRow({
   isToggling,
   protectionReason = null,
   canWrite,
+  hasLogin = false,
   onEdit,
   onCreateLogin,
   onToggleActive,
@@ -86,14 +88,20 @@ export function EmployeeTableRow({
         <TableCell>
           <div className="flex items-center justify-end gap-1 whitespace-nowrap">
             {onCreateLogin && employee.is_active ? (
-              <Button
-                variant="ghost"
-                size="xs"
-                onClick={() => onCreateLogin(employee)}
-                leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
-              >
-                Create Login
-              </Button>
+              hasLogin ? (
+                <span title="This employee already has a login account. Manage it in Login Accounts.">
+                  <Badge variant="neutral">Has login</Badge>
+                </span>
+              ) : (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => onCreateLogin(employee)}
+                  leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
+                >
+                  Create Login
+                </Button>
+              )
             ) : null}
             <Button
               variant="ghost"

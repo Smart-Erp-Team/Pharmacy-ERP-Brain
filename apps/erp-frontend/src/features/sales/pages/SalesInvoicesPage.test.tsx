@@ -245,6 +245,14 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
 
     expect(await screen.findByText('INV-MED-DT-0001')).toBeTruthy();
     expect(screen.getByText('INV-MED-ALX-0001')).toBeTruthy();
+    expect(
+      screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
+    ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`);
+    expect(
+      screen
+        .getByRole('link', { name: 'View invoice INV-MED-DT-0001' })
+        .textContent?.trim()
+    ).toBe('View details');
 
     const invoiceInput = screen.getByLabelText(/invoice number/i);
     await user.type(invoiceInput, 'INV-MED-DT-0001');

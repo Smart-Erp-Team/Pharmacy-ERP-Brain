@@ -79,14 +79,27 @@ describe('TeamAndBranchesPage', () => {
       await screen.findByRole('heading', { name: 'Add staff member' })
     ).toBeDefined();
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(
+      screen.getByRole('button', { name: 'Add Staff Member' })
+    ).toBeDefined();
+
+    // Linked employees show a muted "Has login" badge instead of clickable "Create Login"
+    const hasLoginPills = await screen.findAllByText('Has login');
+    expect(hasLoginPills.length).toBeGreaterThanOrEqual(1);
 
     await user.click(screen.getByRole('tab', { name: 'Login Accounts' }));
     expect(await screen.findByText('admin@medcare.test')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Add Staff Member' })
+    ).toBeDefined();
 
     await user.click(screen.getByRole('tab', { name: 'Branches' }));
     expect(
       await screen.findByRole('button', { name: 'Add branch' })
     ).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: 'Add Staff Member' })
+    ).toBeNull();
   });
 
   it('does not trigger forbidden employee or user requests for Cashier', async () => {

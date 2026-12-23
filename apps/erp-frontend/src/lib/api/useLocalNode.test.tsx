@@ -20,6 +20,7 @@ import { posSessionStorage } from './posSessionStorage';
 import { useAuthStore } from '../../stores/authStore';
 import { capabilitiesKeys } from '../auth/capabilities';
 import { tokenStorage } from '../auth/tokenStorage';
+import { toast } from '../toast';
 import { AxiosError } from 'axios';
 import { apiClient, syncApiClientBaseUrl } from './client';
 import { normalizeCurrentUser } from './normalizers';
@@ -502,4 +503,123 @@ it('does not replay a timed out sync and allows a manual retry', async () => {
   } finally {
     apiClient.interceptors.request.eject(interceptor);
   }
+});
+
+describe('syncNotice toast severity', () => {
+  it.each([
+    {
+      name: 'conflict_halted returns warning',
+      payload: {
+        executed: true,
+        synced_operations_count: 0,
+        conflict_halted: true,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 2,
+      },
+      expectedLevel: 'warning' as const,
+      expectedMessage:
+        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.',
+    },
+    {
+      name: 'had_transient_failure returns warning',
+      payload: {
+        executed: true,
+        synced_operations_count: 0,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: true,
+        pending_outbox_count: 3,
+      },
+      expectedLevel: 'warning' as const,
+      expectedMessage:
+        'Cloud temporarily unreachable; pending items remain queued.',
+    },
+    {
+      name: 'not executed returns warning',
+      payload: {
+        executed: false,
+        synced_operations_count: 0,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 4,
+      },
+      expectedLevel: 'warning' as const,
+      expectedMessage: 'Sync did not run. 4 pending.',
+    },
+    {
+      name: 'executed with 0 synced and pending > 0 returns warning (e.g. 401 rejection)',
+      payload: {
+        executed: true,
+        synced_operations_count: 0,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 1,
+      },
+      expectedLevel: 'warning' as const,
+      expectedMessage:
+        'Could not sync yet. 1 pending update(s) remain queued. Check connection or terminal sign-in.',
+    },
+    {
+      name: 'executed with partial sync and pending > 0 returns warning',
+      payload: {
+        executed: true,
+        synced_operations_count: 2,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 3,
+      },
+      expectedLevel: 'warning' as const,
+      expectedMessage: 'Synced 2 update(s); 3 still pending.',
+    },
+    {
+      name: 'executed with pending === 0 returns success',
+      payload: {
+        executed: true,
+        synced_operations_count: 2,
+        conflict_halted: false,
+        pull_pages_applied: 0,
+        bootstrap_applied: false,
+        had_transient_failure: false,
+        pending_outbox_count: 0,
+      },
+      expectedLevel: 'success' as const,
+      expectedMessage: 'Synced 2 operation(s); 0 pending.',
+    },
+  ])('$name', async ({ payload, expectedLevel, expectedMessage }) => {
+    const client = createTestQueryClient();
+    const warningSpy = vi
+      .spyOn(toast, 'warning')
+      .mockImplementation(() => 'warn-id');
+    const successSpy = vi
+      .spyOn(toast, 'success')
+      .mockImplementation(() => 'ok-id');
+    server.use(
+      http.post('*/api/v1/local-node/sync-now', () =>
+        HttpResponse.json(payload)
+      )
+    );
+
+    const { result } = renderHook(() => useSyncLocalNodeMutation(), {
+      wrapper: createWrapper(client),
+    });
+    act(() => result.current.syncNow());
+
+    await waitFor(() => expect(result.current.isSuccess).toBe(true));
+    if (expectedLevel === 'warning') {
+      expect(warningSpy).toHaveBeenCalledWith(expectedMessage);
+      expect(successSpy).not.toHaveBeenCalled();
+    } else {
+      expect(successSpy).toHaveBeenCalledWith(expectedMessage);
+      expect(warningSpy).not.toHaveBeenCalled();
+    }
+  });
 });

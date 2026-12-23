@@ -247,28 +247,29 @@ async function main() {
       .getByRole('heading', { name: 'Activate Branch Terminal' })
       .waitFor({ state: 'visible', timeout: 20_000 });
     await activationPage
-      .getByLabel(/enrollment token/i)
+      .getByLabel(/device activation code/i)
       .fill('ENRL-MED-DT-8F4K-92QX');
     await settle(activationPage, 600);
     await capture(activationPage, 'branch-activation');
     await activationCtx.close();
 
-    // 2. Cloud Admin: Dashboard, Products, Inventory FEFO
+    // 2. Cloud Admin: Home Dashboard, Medicines, Stock & Batches
     const cloudCtx = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
     });
     const cloudPage = await cloudCtx.newPage();
+    cloudPage.on('pageerror', (err) => console.error('[cloud pageerror]', err));
     await configureMockContext(cloudPage, { node: 'cloud', isEnrolled: true });
     await login(cloudPage, 'admin', 'MedCareAdmin!2026');
     await cloudPage
-      .getByRole('heading', { name: 'Overview' })
+      .getByRole('heading', { name: 'Home' })
       .waitFor({ state: 'visible', timeout: 20_000 });
     await settle(cloudPage, 1000);
     await capture(cloudPage, 'dashboard-overview');
 
     await cloudPage
-      .getByRole('link', { name: 'Products', exact: true })
+      .getByRole('link', { name: 'Medicines', exact: true })
       .click();
     await cloudPage
       .getByRole('heading', { name: 'Products' })
@@ -280,26 +281,25 @@ async function main() {
     await settle(cloudPage, 800);
     await capture(cloudPage, 'products-catalog');
 
+    await cloudPage.getByRole('link', { name: 'Stock', exact: true }).click();
+    await cloudPage.waitForURL('**/inventory');
     await cloudPage
-      .getByRole('link', { name: 'Inventory', exact: true })
-      .click();
-    await cloudPage
-      .getByRole('heading', { name: 'Inventory' })
+      .getByRole('heading', { name: 'Stock', exact: true })
       .waitFor({ state: 'visible', timeout: 20_000 });
     await settle(cloudPage, 900);
     const firstExpand = cloudPage
-      .locator('button[aria-expanded="false"]')
+      .locator('button[aria-label^="Toggle batch breakdown"]')
       .first();
     if (await firstExpand.isVisible().catch(() => false)) {
       await firstExpand.click();
       await settle(cloudPage, 900);
-      await cloudPage.evaluate(() => window.scrollBy(0, 180));
+      await cloudPage.evaluate(() => window.scrollBy(0, 120));
       await settle(cloudPage, 300);
     }
     await capture(cloudPage, 'inventory-fefo');
     await cloudCtx.close();
 
-    // 3. BranchLocal: POS Checkout & Sales Returns
+    // 3. BranchLocal: 1-Screen Quick POS & Sales & Returns Hub
     const localCtx = await browser.newContext({
       viewport: VIEWPORT,
       deviceScaleFactor: 2,
@@ -315,32 +315,20 @@ async function main() {
       waitUntil: 'domcontentloaded',
     });
     await localPage
-      .getByRole('heading', { name: /Sales Orders|POS/i })
+      .getByRole('heading', { name: /^POS$/i })
       .first()
       .waitFor({ state: 'visible', timeout: 20_000 });
     await settle(localPage, 1000);
 
-    // Switch to the split-screen New Draft / POS Cart tab and stage 2 items.
-    const posCartTab = localPage.getByRole('tab', {
-      name: /New Draft \/ POS Cart/i,
-    });
-    if (await posCartTab.isVisible().catch(() => false)) {
-      await posCartTab.click();
-      await settle(localPage, 800);
-    }
-    const selectButtons = localPage.getByRole('button', { name: /^Select$/i });
-    const selectCount = await selectButtons.count();
-    if (selectCount > 0) {
-      await selectButtons.nth(0).click();
+    // Add 2 medicines directly into the 1-screen Quick POS cart.
+    const addButtons = localPage.getByRole('button', { name: /^Add$/i });
+    const addCount = await addButtons.count();
+    if (addCount > 0) {
+      await addButtons.nth(0).click();
       await settle(localPage, 400);
-      if (selectCount > 1) {
-        await selectButtons.nth(1).click();
+      if (addCount > 1) {
+        await addButtons.nth(1).click();
         await settle(localPage, 400);
-      }
-      const addAllBtn = localPage.getByRole('button', { name: /Add all/i });
-      if (await addAllBtn.isVisible().catch(() => false)) {
-        await addAllBtn.click();
-        await settle(localPage, 700);
       }
     }
     await localPage.evaluate(() => window.scrollTo(0, 0));
@@ -351,8 +339,17 @@ async function main() {
       waitUntil: 'domcontentloaded',
     });
     await localPage
-      .getByRole('heading', { name: /Sales Returns/i })
+      .getByRole('heading', { name: /Sales & Returns/i })
       .first()
+      .waitFor({ state: 'visible', timeout: 20_000 });
+    const returnsTab = localPage.getByRole('tab', {
+      name: 'Returns & Refunds',
+    });
+    if (await returnsTab.isVisible().catch(() => false)) {
+      await returnsTab.click();
+    }
+    await localPage
+      .getByText('Returns history')
       .waitFor({ state: 'visible', timeout: 20_000 });
     await settle(localPage, 1000);
     await capture(localPage, 'sales-returns');

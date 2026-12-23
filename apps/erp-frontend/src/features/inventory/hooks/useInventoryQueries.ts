@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
 import type { InventoryTxn } from '../../../types/api';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   DEFAULT_MAX_PAGES,
   fetchAllPages,
@@ -184,6 +184,7 @@ export function useInventoryBatchesQuery(
   return useQuery({
     queryKey: inventoryKeys.batchList(queryParams),
     queryFn: () => listInventoryBatches(queryParams),
+    placeholderData: keepPreviousData,
     enabled: options.enabled ?? true,
   });
 }

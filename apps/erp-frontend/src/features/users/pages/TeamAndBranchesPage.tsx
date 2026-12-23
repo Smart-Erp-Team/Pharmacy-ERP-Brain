@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
@@ -8,6 +8,7 @@ import { BranchesPage, useAllBranchesQuery } from '../../../features/branches';
 import { EmployeesPage, type Employee } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
 import { AddStaffWizardModal } from '../components/AddStaffWizardModal';
+import { useAllUsersQuery } from '../hooks/useUsers';
 import { UsersPage } from './UsersPage';
 
 const PRIMARY_TABS = ['Staff & Access', 'Branches'] as const;
@@ -47,6 +48,34 @@ export function TeamAndBranchesPage() {
     { include_inactive: true },
     { enabled: isWizardOpen && canWrite }
   );
+  const usersQuery = useAllUsersQuery(
+    { include_inactive: true },
+    {
+      enabled:
+        canManageStaff &&
+        runtime === 'Cloud' &&
+        activeTab === 'Staff & Access' &&
+        activeSubTab === 'Employees',
+    }
+  );
+  const [discoveredLinkedIds, setDiscoveredLinkedIds] = useState<
+    ReadonlySet<string>
+  >(() => new Set());
+  const linkedEmployeeIds = useMemo(() => {
+    const ids = new Set(discoveredLinkedIds);
+    for (const user of usersQuery.data ?? []) {
+      ids.add(user.employee_id);
+    }
+    return ids;
+  }, [discoveredLinkedIds, usersQuery.data]);
+  const handleEmployeeAlreadyLinked = (employeeId: string) => {
+    setDiscoveredLinkedIds((prev) => {
+      if (prev.has(employeeId)) return prev;
+      const next = new Set(prev);
+      next.add(employeeId);
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (isInitializing || !hasAddStaffAction) return;
@@ -94,7 +123,7 @@ export function TeamAndBranchesPage() {
         title="Team & Branches"
         description="Manage your pharmacy staff, login accounts, branches, and terminal activation codes."
         actions={
-          canWrite ? (
+          canWrite && activeTab === 'Staff & Access' ? (
             <Button
               variant="primary"
               leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
@@ -126,6 +155,7 @@ export function TeamAndBranchesPage() {
           {activeSubTab === 'Employees' ? (
             <EmployeesPage
               embedded
+              linkedEmployeeIds={linkedEmployeeIds}
               onCreateLogin={(employee) =>
                 setWizardState({ open: true, initialEmployee: employee })
               }
@@ -144,6 +174,7 @@ export function TeamAndBranchesPage() {
           isOrgAdmin={isOrgAdmin}
           allowedBranchIds={branchIds}
           initialEmployee={wizardState.initialEmployee}
+          onEmployeeAlreadyLinked={handleEmployeeAlreadyLinked}
           onGoToLoginAccounts={goToLoginAccounts}
           onClose={() => setWizardState({ open: false, initialEmployee: null })}
         />

@@ -7,6 +7,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
 import type { SalesOrderSummary } from '../../../../types/api';
 import { SALES_ORDERS_PAGE_SIZE } from '../../schemas/salesOrderSchema';
 import { OrdersTableRow } from './OrdersTableRow';
@@ -58,7 +59,7 @@ export function OrdersHistoryTable({
                 order={order}
                 branchLabel={
                   branchNameById.get(order.branch_id) ??
-                  `Branch ${order.branch_id.slice(0, 8)}`
+                  formatFallbackEntityLabel('branch', order.branch_id).label
                 }
                 detailPath={buildOrderDetailPath(order.sales_order_id)}
               />
