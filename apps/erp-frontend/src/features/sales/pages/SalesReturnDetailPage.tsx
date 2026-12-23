@@ -13,6 +13,7 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { SalesPrintButton } from '../components/SalesPrintButton';
 import { ThermalReceiptLayout } from '../components/ThermalReceiptLayout';
 import { buildReturnThermalReceiptProps } from '../components/thermalReceiptBuilders';
+import { humanizeEnumCode } from '../../../lib/formatters/enumLabels';
 import {
   buildBranchLabelsMap,
   formatReturnBranch,
@@ -126,7 +127,7 @@ export function SalesReturnDetailPage({
           status={
             detail ? (
               <Badge variant={getReturnStatusBadgeVariant(detail.status)} dot>
-                {detail.status}
+                {humanizeEnumCode(detail.status)}
               </Badge>
             ) : undefined
           }
@@ -189,14 +190,21 @@ export function SalesReturnDetailPage({
                   lines={detail.lines}
                   currencyCode={invoiceQuery.data?.currency_code}
                 />
-                <SalesReturnStockMovementsCard
-                  movements={detail.stock_movements}
-                />
                 <SalesReturnRefundsCard
                   refundStatus={detail.refund_status}
                   refunds={detail.refunds}
                   currencyCode={invoiceQuery.data?.currency_code}
                 />
+                <details className="border-border bg-surface rounded-lg border">
+                  <summary className="text-body text-text-secondary cursor-pointer px-4 py-3 font-semibold">
+                    Stock movement details
+                  </summary>
+                  <div className="border-border border-t p-2">
+                    <SalesReturnStockMovementsCard
+                      movements={detail.stock_movements}
+                    />
+                  </div>
+                </details>
               </div>
               <aside className="xl:sticky xl:top-[84px]">
                 <SalesReturnHeaderCard

@@ -638,7 +638,7 @@ describe('PosStagingQueue & CatalogProductPicker Wave 6B-1', () => {
       />
     );
 
-    expect(await screen.findByText('Available: 12 TAB')).toBeTruthy();
+    expect(await screen.findByText('12 TAB in stock')).toBeTruthy();
     expect(await screen.findByText('Out of stock')).toBeTruthy();
     expect(
       await screen.findByText(/No sellable stock available in this branch/i)

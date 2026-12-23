@@ -1036,11 +1036,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       await screen.findByLabelText('Sales financial summary')
     ).toBeTruthy();
-    expect(screen.getByText('Gross Sales')).toBeTruthy();
+    expect(screen.getByText('Total Sales')).toBeTruthy();
     expect(screen.getByText('Net Sales')).toBeTruthy();
-    expect(screen.getByText('Total Paid')).toBeTruthy();
-    expect(screen.getByText('Total Refunded')).toBeTruthy();
-    expect(screen.getByText('Invoice Count')).toBeTruthy();
+    expect(screen.getAllByText('Refunded').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Pending Refunds')).toBeTruthy();
 
     // Default active preset is All Time; summary never sends pagination params
@@ -1166,7 +1164,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
     );
 
-    expect(await screen.findByText('Fully refunded')).toBeTruthy();
+    expect(
+      (await screen.findAllByText('Refunded')).length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('link', { name: /Create Return/i })).toBeNull();
   });
 });

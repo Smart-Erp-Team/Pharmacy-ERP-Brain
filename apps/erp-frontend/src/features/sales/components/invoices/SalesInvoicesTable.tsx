@@ -29,6 +29,8 @@ export interface SalesInvoicesTableProps {
   totalCount: number | null;
   hasNextPage: boolean;
   buildInvoiceDetailPath: (id: string) => string;
+  canReturnInvoice?: (invoice: NormalizedSalesInvoiceSummary) => boolean;
+  onReturnInvoice?: (invoice: NormalizedSalesInvoiceSummary) => void;
   onPageChange: (page: number) => void;
   onRetry: () => void;
   onClearFilters: () => void;
@@ -115,6 +117,11 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
                     branchNameById
                   )}
                   detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
+                  onReturn={
+                    props.onReturnInvoice && props.canReturnInvoice?.(invoice)
+                      ? () => props.onReturnInvoice?.(invoice)
+                      : undefined
+                  }
                 />
               ))}
             </TableBody>

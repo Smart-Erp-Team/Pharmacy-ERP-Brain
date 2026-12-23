@@ -59,7 +59,7 @@ export function CashCheckoutModal({
   const schema = useMemo(() => createCashCheckoutSchema(total), [total]);
   const form = useForm<CashCheckoutFormValues>({
     resolver: zodResolver(schema),
-    defaultValues: buildDefaultCheckoutFormValues(pendingAttempt),
+    defaultValues: buildDefaultCheckoutFormValues(pendingAttempt, total),
     mode: 'onTouched',
   });
   const submitting = useRef(false);
@@ -153,7 +153,10 @@ export function CashCheckoutModal({
           pendingAttempt={pendingAttempt}
           errorBanner={errorBanner}
           onRestore={() => {
-            const original = buildDefaultCheckoutFormValues(pendingAttempt);
+            const original = buildDefaultCheckoutFormValues(
+              pendingAttempt,
+              total
+            );
             const options = { shouldValidate: true, shouldDirty: true };
             form.setValue('paid_amount', original.paid_amount, options);
             form.setValue('note_choice', original.note_choice, options);

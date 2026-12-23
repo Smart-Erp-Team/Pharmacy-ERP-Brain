@@ -62,6 +62,11 @@ export const SalesOrderDetailPage = lazy(() =>
     default: m.SalesOrderDetailPage,
   }))
 );
+export const SalesHubPage = lazy(() =>
+  import('../features/sales/pages/SalesHubPage').then((m) => ({
+    default: m.SalesHubPage,
+  }))
+);
 export const SalesInvoicesPage = lazy(() =>
   import('../features/sales/pages/SalesInvoicesPage').then((m) => ({
     default: m.SalesInvoicesPage,

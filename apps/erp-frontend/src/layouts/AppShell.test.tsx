@@ -547,9 +547,8 @@ describe('AppShell', () => {
       renderShell();
 
       expect(
-        await screen.findByRole('link', { name: 'Sales Invoices' })
+        await screen.findByRole('link', { name: 'Sales & Returns' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
       if (runtimeMode === 'BranchLocal') {
         expect(screen.getByRole('link', { name: 'POS' })).toBeDefined();
       } else {
@@ -598,11 +597,11 @@ describe('AppShell', () => {
       },
       {
         path: buildSalesInvoiceDetailPath('invoice-456'),
-        expectedLabel: 'Sales Invoices',
+        expectedLabel: 'Sales & Returns',
       },
       {
         path: buildSalesReturnDetailPath('return-789'),
-        expectedLabel: 'Sales Returns',
+        expectedLabel: 'Sales & Returns',
       },
     ];
 

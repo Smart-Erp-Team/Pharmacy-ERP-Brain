@@ -43,7 +43,7 @@ export interface UsePosBarcodeLookupOptions {
   readonly enqueueProduct: (
     product: Product,
     scanMetadata?: PosScanMetadata | null
-  ) => void;
+  ) => boolean | 'pending' | void;
   readonly onResetSearch: () => void;
 }
 
@@ -75,7 +75,7 @@ export function usePosBarcodeLookup({
           searchInputRef.current?.focus();
           return;
         }
-        enqueueProduct(resolved.product, {
+        const result = enqueueProduct(resolved.product, {
           format: resolved.format,
           batchNumber:
             resolved.matched_batch?.batch_number ?? resolved.batch_number,
@@ -85,7 +85,9 @@ export function usePosBarcodeLookup({
               .filter((date): date is string => Boolean(date))
               .sort()[0] ?? null,
         });
-        toast.success(`Added ${resolved.product.name} to queue`);
+        if (result !== false && result !== 'pending') {
+          toast.success(`Added ${resolved.product.name}`);
+        }
         searchInputRef.current?.focus();
       } catch (error: unknown) {
         if (input !== searchInputRef.current) return;

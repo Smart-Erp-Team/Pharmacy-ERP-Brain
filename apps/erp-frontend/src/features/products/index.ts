@@ -4,6 +4,7 @@ export {
   useProductCategoriesQuery,
   useProductQuery,
   useProductsQuery,
+  useProductUomsLookup,
   useProductUomsQuery,
   useReorderRuleQuery,
   useResolveBarcodeLookup,
@@ -11,6 +12,7 @@ export {
 } from './hooks/useCatalogQueries';
 export type {
   UseCatalogQueryOptions,
+  UseProductUomsLookupResult,
   UseResolveBarcodeLookupResult,
 } from './hooks/useCatalogQueries';
 export type {

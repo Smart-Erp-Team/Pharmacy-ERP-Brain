@@ -54,9 +54,6 @@ export function SalesInvoiceDetailHeader({
           >
             {formatPaymentStatusLabel(invoice.payment_status)}
           </Badge>
-          {isFullyRefunded ? (
-            <Badge variant="info">Fully refunded</Badge>
-          ) : null}
         </div>
       }
       actions={

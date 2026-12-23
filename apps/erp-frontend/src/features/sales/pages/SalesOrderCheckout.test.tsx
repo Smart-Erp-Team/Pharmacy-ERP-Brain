@@ -183,9 +183,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       0
     );
 
-    const paidInput = within(dialog).getByLabelText(
-      /Cash Tendered \(Paid Amount\)/i
-    );
+    const paidInput = within(dialog).getByLabelText(/Amount Received/i);
     expect(document.activeElement).toBe(paidInput);
     await user.click(
       within(dialog).getByRole('button', { name: 'EGP 350.00' })
@@ -239,11 +237,12 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     ).toBeTruthy();
     expect(within(thermalReceipt).queryByText(/TXN-2026-/i)).toBeNull();
     expect(within(receiptView).getByText(/TXN-2026-/i)).toBeTruthy();
+    await user.click(within(receiptView).getByText('Technical reference'));
     const txn = within(receiptView).getByTitle(/22222222-dddd-4111/i);
     expect(within(receiptView).queryByText(/22222222-dddd-4111/i)).toBeNull();
     await user.click(
       within(receiptView).getByRole('button', {
-        name: 'Copy inventory transaction number',
+        name: 'Copy stock entry number',
       })
     );
     expect(await navigator.clipboard.readText()).toBe(txn.textContent);
@@ -279,14 +278,13 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const dialog = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
-    const paidInput = within(dialog).getByLabelText(
-      /Cash Tendered \(Paid Amount\)/i
-    );
+    const paidInput = within(dialog).getByLabelText(/Amount Received/i);
     const submitBtn = within(dialog).getByRole('button', {
       name: /Complete Cash Checkout/i,
     });
 
     // 1. Underpayment (< 274.80)
+    await user.clear(paidInput);
     await user.type(paidInput, '200');
     await user.click(submitBtn);
     expect(
@@ -557,7 +555,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
       await screen.findByRole('button', { name: /Proceed to Cash Checkout/i })
     );
     await user.click(screen.getByRole('button', { name: 'EGP 280.00' }));
-    const form = screen.getByLabelText(/Cash Tendered/).closest('form');
+    const form = screen.getByLabelText(/Amount Received/).closest('form');
     if (!form) throw new Error('Missing checkout form');
     await act(async () => {
       form.requestSubmit();
@@ -610,10 +608,9 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const modal1 = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
-    await user.type(
-      within(modal1).getByLabelText(/Cash Tendered \(Paid Amount\)/i),
-      '300'
-    );
+    const modal1PaidInput = within(modal1).getByLabelText(/Amount Received/i);
+    await user.clear(modal1PaidInput);
+    await user.type(modal1PaidInput, '300');
     await user.click(
       within(modal1).getByRole('button', { name: /Complete Cash Checkout/i })
     );
@@ -653,13 +650,14 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const modal2 = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
-    const hydratedInput = within(modal2).getByLabelText(
-      /Cash Tendered \(Paid Amount\)/i
-    );
+    const hydratedInput = within(modal2).getByLabelText(/Amount Received/i);
     expect(
       hydratedInput instanceof HTMLInputElement && hydratedInput.value
     ).toBe('300.00');
 
+    await user.click(
+      within(modal2).getByRole('button', { name: /\+ Add receipt note/i })
+    );
     const noteSelect = within(modal2).getByLabelText(/Payment Note/);
     const retry = within(modal2).getByRole('button', {
       name: /Complete Cash Checkout/i,
@@ -785,7 +783,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     ).toBeTruthy();
 
     expect(document.activeElement).toBe(
-      screen.getByLabelText('Cash Tendered (Paid Amount)')
+      screen.getByLabelText('Amount Received')
     );
     // 4. Escape dismisses Cash Checkout cleanly
     await user.keyboard('{Escape}');
@@ -813,6 +811,9 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     const dialog = await screen.findByRole('dialog', {
       name: /Cash Checkout/i,
     });
+    await user.click(
+      within(dialog).getByRole('button', { name: /\+ Add receipt note/i })
+    );
     const noteSelect = within(dialog).getByLabelText(/Payment Note/);
     expect(noteSelect).toHaveProperty('value', '');
     await user.selectOptions(noteSelect, 'OTHER');

@@ -34,8 +34,9 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
         item.path === pathname ||
         (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
     )?.label ??
-    (pathname === PATHS.SALES_RETURNS
-      ? 'Sales Returns'
+    (pathname === PATHS.SALES_RETURNS ||
+    pathname.startsWith(PATHS.SALES_RETURNS + '/')
+      ? 'Sales & Returns'
       : pathname === PATHS.CHANGE_PASSWORD
         ? 'Change password'
         : 'Workspace');

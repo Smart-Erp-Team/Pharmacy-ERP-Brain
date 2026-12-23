@@ -6,7 +6,7 @@ import { NAV_GROUPS } from './navItems';
 
 const titles = [
   ...NAV_GROUPS.flatMap((group) => group.items),
-  { path: PATHS.SALES_RETURNS, label: 'Sales Returns' },
+  { path: PATHS.SALES_RETURNS, label: 'Sales & Returns' },
   { path: PATHS.TEAM, label: 'Team & Branches' },
   { path: PATHS.AUDIT, label: 'Audit & Settings' },
   { path: PATHS.LOGIN, label: 'Sign in' },

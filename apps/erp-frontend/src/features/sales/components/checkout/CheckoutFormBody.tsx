@@ -107,7 +107,7 @@ export function CheckoutFormBody({
       <div className="flex flex-col gap-2">
         <Input
           data-autofocus
-          label="Cash Tendered (Paid Amount)"
+          label="Amount Received"
           type="number"
           step="0.01"
           min="0.01"
@@ -146,7 +146,12 @@ export function CheckoutFormBody({
         currencyCode={order.currency_code}
       />
 
-      <CheckoutNoteFields form={form} noteChoice={noteChoice} isBusy={isBusy} />
+      <CheckoutNoteFields
+        form={form}
+        noteChoice={noteChoice}
+        isBusy={isBusy}
+        defaultExpanded={Boolean(noteChoice) || Boolean(pendingPayload?.note)}
+      />
     </form>
   );
 }

@@ -113,8 +113,8 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
       open={open && Boolean(target)}
       closeDisabled={isBusy}
       onClose={handleClose}
-      eyebrow="Deferred Cash Refund"
-      title="Settle Cash Refund"
+      eyebrow="Pending Cash Refund"
+      title="Pay Cash Refund"
       icon={<Banknote className="h-5 w-5" aria-hidden="true" />}
       footer={footer}
     >
@@ -144,7 +144,7 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
         </dl>
         <div className="flex flex-col gap-1">
           <Textarea
-            label="Settlement note (optional)"
+            label="Note (optional)"
             readOnly={savedNote !== null}
             placeholder="Add an optional refund note..."
             maxLength={NOTE_MAX_LENGTH}

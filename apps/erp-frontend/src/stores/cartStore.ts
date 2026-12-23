@@ -35,6 +35,15 @@ export interface CartPreview {
   readonly hasUnavailablePrices: boolean;
 }
 
+export interface CartPreviewTotals {
+  readonly lineCount: number;
+  readonly totalQuantity: number;
+  readonly subtotal: number | null;
+  readonly taxTotal: number | null;
+  readonly grandTotal: number | null;
+  readonly hasUnavailablePrices: boolean;
+}
+
 export interface CartState {
   readonly userId: Uuid | null;
   readonly branchId: Uuid | null;
@@ -45,6 +54,18 @@ export interface CartState {
     productId: Uuid,
     productUomId: Uuid,
     quantity: number
+  ) => boolean;
+  replaceItems: (
+    userId: Uuid,
+    branchId: Uuid,
+    nextItems: readonly CartItem[]
+  ) => boolean;
+  replaceItemUom: (
+    userId: Uuid,
+    branchId: Uuid,
+    productId: Uuid,
+    oldUomId: Uuid,
+    newItem: CartItem
   ) => boolean;
   removeItem: (productId: Uuid, productUomId: Uuid) => void;
   hydrateFromSession: (userId: Uuid, branchId: Uuid) => boolean;
@@ -180,6 +201,71 @@ export function calculateCartPreview(items: readonly CartItem[]): CartPreview {
   };
 }
 
+/**
+ * Pure helper computing display preview subtotal, per-line tax, and grand total
+ * using `item.taxRate ?? 0` so VAT-taxed items align with backend totals.
+ */
+export function calculateCartPreviewTotals(
+  items: readonly CartItem[]
+): CartPreviewTotals {
+  let totalQuantity = 0;
+  let subtotal = 0;
+  let taxTotal = 0;
+  let hasUnavailablePrices = false;
+
+  for (const item of items) {
+    totalQuantity = roundQuantity4(totalQuantity + item.quantity);
+    if (item.unitPrice === null) {
+      hasUnavailablePrices = true;
+    } else {
+      const lineSub = roundMoney2(item.quantity * item.unitPrice);
+      const rate =
+        typeof item.taxRate === 'number' && Number.isFinite(item.taxRate)
+          ? item.taxRate
+          : 0;
+      const lineTax = roundMoney2(lineSub * rate);
+      subtotal += lineSub;
+      taxTotal += lineTax;
+    }
+  }
+
+  const roundedSubtotal = hasUnavailablePrices ? null : roundMoney2(subtotal);
+  const roundedTax = hasUnavailablePrices ? null : roundMoney2(taxTotal);
+
+  return {
+    lineCount: items.length,
+    totalQuantity,
+    subtotal: roundedSubtotal,
+    taxTotal: roundedTax,
+    grandTotal:
+      roundedSubtotal !== null && roundedTax !== null
+        ? roundMoney2(roundedSubtotal + roundedTax)
+        : null,
+    hasUnavailablePrices,
+  };
+}
+
+function normalizeCartItem(item: CartItem): CartItem | null {
+  if (
+    item.productId.trim().length === 0 ||
+    item.productUomId.trim().length === 0 ||
+    !isValidPositiveQuantity(item.quantity) ||
+    !isValidUnitPrice(item.unitPrice)
+  ) {
+    return null;
+  }
+  return {
+    productId: item.productId,
+    productUomId: item.productUomId,
+    productName: item.productName,
+    uomName: item.uomName,
+    sku: item.sku,
+    quantity: roundQuantity4(item.quantity),
+    unitPrice: item.unitPrice,
+    ...(typeof item.taxRate === 'number' ? { taxRate: item.taxRate } : {}),
+  };
+}
+
 export const useCartStore = create<CartState>()((set, get) => ({
   userId: null,
   branchId: null,
@@ -290,6 +376,98 @@ export const useCartStore = create<CartState>()((set, get) => ({
 
     set({ items: nextItems });
     persistDebouncedIfScoped(userId, branchId, nextItems);
+    return true;
+  },
+
+  replaceItems: (
+    rawUserId: Uuid,
+    rawBranchId: Uuid,
+    nextItems: readonly CartItem[]
+  ): boolean => {
+    const userId = normalizeScopeId(rawUserId);
+    const branchId = normalizeScopeId(rawBranchId);
+    if (!userId || !branchId) {
+      return false;
+    }
+    const merged: CartItem[] = [];
+    for (const candidate of nextItems) {
+      const normalized = normalizeCartItem(candidate);
+      if (!normalized) {
+        return false;
+      }
+      const existingIndex = merged.findIndex((entry) =>
+        isSameCartLine(entry, normalized.productId, normalized.productUomId)
+      );
+      if (existingIndex >= 0) {
+        const existing = merged[existingIndex];
+        merged[existingIndex] = {
+          ...existing,
+          ...normalized,
+          quantity: roundQuantity4(existing.quantity + normalized.quantity),
+        };
+      } else {
+        merged.push(normalized);
+      }
+    }
+    set({ userId, branchId, items: merged });
+    persistIfScoped(userId, branchId, merged);
+    return true;
+  },
+
+  replaceItemUom: (
+    rawUserId: Uuid,
+    rawBranchId: Uuid,
+    productId: Uuid,
+    oldUomId: Uuid,
+    newItem: CartItem
+  ): boolean => {
+    const userId = normalizeScopeId(rawUserId);
+    const branchId = normalizeScopeId(rawBranchId);
+    const normalized = normalizeCartItem(newItem);
+    if (!userId || !branchId || !normalized) {
+      return false;
+    }
+    const current = get();
+    if (current.userId !== userId || current.branchId !== branchId) {
+      return false;
+    }
+    const oldIndex = current.items.findIndex((entry) =>
+      isSameCartLine(entry, productId, oldUomId)
+    );
+    if (oldIndex < 0) {
+      return false;
+    }
+    if (oldUomId === normalized.productUomId) {
+      const nextItems = current.items.map((entry, idx) =>
+        idx === oldIndex ? normalized : entry
+      );
+      set({ items: nextItems });
+      persistIfScoped(userId, branchId, nextItems);
+      return true;
+    }
+    const targetIndex = current.items.findIndex((entry) =>
+      isSameCartLine(entry, normalized.productId, normalized.productUomId)
+    );
+    const nextItems: CartItem[] = [];
+    current.items.forEach((entry, idx) => {
+      if (idx === oldIndex) {
+        if (targetIndex < 0) {
+          nextItems.push(normalized);
+        }
+        return;
+      }
+      if (idx === targetIndex) {
+        nextItems.push({
+          ...entry,
+          ...normalized,
+          quantity: roundQuantity4(entry.quantity + normalized.quantity),
+        });
+        return;
+      }
+      nextItems.push(entry);
+    });
+    set({ items: nextItems });
+    persistIfScoped(userId, branchId, nextItems);
     return true;
   },
 

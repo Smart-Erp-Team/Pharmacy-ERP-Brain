@@ -33,12 +33,11 @@ import {
   InventoryPage,
   LoginPage,
   ProductsPage,
+  SalesHubPage,
   SalesInvoiceDetailPage,
-  SalesInvoicesPage,
   SalesOrderDetailPage,
   SalesOrdersPage,
   SalesReturnDetailPage,
-  SalesReturnsPage,
   UsersPage,
 } from './lazyPages';
 import { LocalNodeBootGuard } from './LocalNodeBootGuard';
@@ -262,10 +261,14 @@ const pages: RouteObject[] = [
               <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
                 <ScopeGate requiredScopes={SALES_READ_SCOPE}>
                   {withWorkspaceSuspense(
-                    <SalesInvoicesPage
+                    <SalesHubPage
+                      defaultTab="completed"
+                      ordersPath={PATHS.SALES_ORDERS}
                       invoicesPath={PATHS.SALES_INVOICES}
-                      buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
                       returnsPath={PATHS.SALES_RETURNS}
+                      buildOrderDetailPath={buildSalesOrderDetailPath}
+                      buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                      buildReturnDetailPath={buildSalesReturnDetailPath}
                     />
                   )}
                 </ScopeGate>
@@ -302,11 +305,14 @@ const pages: RouteObject[] = [
               <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
                 <ScopeGate requiredScopes={SALES_READ_SCOPE}>
                   {withWorkspaceSuspense(
-                    <SalesReturnsPage
-                      returnsPath={PATHS.SALES_RETURNS}
-                      buildReturnDetailPath={buildSalesReturnDetailPath}
+                    <SalesHubPage
+                      defaultTab="returns"
+                      ordersPath={PATHS.SALES_ORDERS}
                       invoicesPath={PATHS.SALES_INVOICES}
+                      returnsPath={PATHS.SALES_RETURNS}
+                      buildOrderDetailPath={buildSalesOrderDetailPath}
                       buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                      buildReturnDetailPath={buildSalesReturnDetailPath}
                     />
                   )}
                 </ScopeGate>

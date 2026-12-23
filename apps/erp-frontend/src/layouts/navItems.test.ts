@@ -21,8 +21,7 @@ const homeItem = findItem('Home');
 const posItem = findItem('POS');
 const branchesItem = findItem('Branches');
 const employeesItem = findItem('Employees');
-const salesInvoicesItem = findItem('Sales Invoices');
-const salesReturnsItem = findItem('Sales Returns');
+const salesAndReturnsItem = findItem('Sales & Returns');
 
 const ADMIN_SCOPES: readonly PermissionScope[] = [
   'user:admin',
@@ -62,7 +61,7 @@ describe('Navigation visibility', () => {
       'Stock & Catalog',
       'Management',
     ]);
-    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(9);
+    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(8);
     for (const stage of [2, 3] as const) {
       expect(
         getVisibleLabels(
@@ -86,38 +85,30 @@ describe('Navigation visibility', () => {
   it('enforces the exact Role x Runtime sidebar matrix at Stage 2', () => {
     expect(
       getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', 2)
-    ).toEqual(['POS', 'Sales Invoices', 'Sales Returns', 'Stock']);
+    ).toEqual(['POS', 'Sales & Returns', 'Stock']);
 
     expect(
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'BranchLocal', 2)
-    ).toEqual(['POS', 'Sales Invoices', 'Sales Returns', 'Stock', 'Medicines']);
+    ).toEqual(['POS', 'Sales & Returns', 'Stock', 'Medicines']);
 
     expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'BranchLocal', 2)).toEqual(
-      ['Home', 'POS', 'Sales Invoices', 'Sales Returns', 'Stock', 'Medicines']
+      ['Home', 'POS', 'Sales & Returns', 'Stock', 'Medicines']
     );
 
     expect(getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'Cloud', 2)).toEqual([
       'Home',
-      'Sales Invoices',
-      'Sales Returns',
+      'Sales & Returns',
       'Stock',
       'Medicines',
     ]);
 
     expect(
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud', 2)
-    ).toEqual([
-      'Home',
-      'Sales Invoices',
-      'Sales Returns',
-      'Stock',
-      'Medicines',
-    ]);
+    ).toEqual(['Home', 'Sales & Returns', 'Stock', 'Medicines']);
 
     expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
       'Home',
-      'Sales Invoices',
-      'Sales Returns',
+      'Sales & Returns',
       'Stock',
       'Medicines',
       'Branches',
@@ -157,7 +148,7 @@ describe('Navigation visibility', () => {
   });
 
   it('hides Stage 2 sales nav items when stage is omitted, null, or 1', () => {
-    for (const item of [posItem, salesInvoicesItem, salesReturnsItem]) {
+    for (const item of [posItem, salesAndReturnsItem]) {
       expect(
         isNavItemVisible(item, {
           roles: ['Admin'],

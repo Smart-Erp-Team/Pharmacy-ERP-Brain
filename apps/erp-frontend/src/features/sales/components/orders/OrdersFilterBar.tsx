@@ -94,11 +94,11 @@ export function OrdersFilterBar({
         ) : null}
 
         <div className="min-w-0">
-          <Input type="date" label="From date (UTC)" {...dates.from} />
+          <Input type="date" label="From date" {...dates.from} />
         </div>
 
         <div className="min-w-0">
-          <Input type="date" label="To date (UTC)" {...dates.to} />
+          <Input type="date" label="To date" {...dates.to} />
         </div>
 
         <div className="min-w-0">

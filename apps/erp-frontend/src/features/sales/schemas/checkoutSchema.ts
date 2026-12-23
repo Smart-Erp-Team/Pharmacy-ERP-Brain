@@ -436,14 +436,22 @@ export function clearExplicitAttemptIfDefinitiveError(
 }
 
 export function buildDefaultCheckoutFormValues(
-  pendingAttempt: PosPendingAttemptRecord | null
+  pendingAttempt: PosPendingAttemptRecord | null,
+  grandTotal?: number
 ): CashCheckoutFormValues {
   const parsed = pendingAttempt
     ? parsePendingCheckoutSignature(pendingAttempt.signature)
     : null;
   const noteFields = noteToCheckoutFormFields(parsed?.note);
+  const prefillAmount = parsed
+    ? parsed.cash_tendered_amount.toFixed(2)
+    : typeof grandTotal === 'number' &&
+        Number.isFinite(grandTotal) &&
+        grandTotal > 0
+      ? grandTotal.toFixed(2)
+      : '';
   return {
-    paid_amount: parsed ? parsed.cash_tendered_amount.toFixed(2) : '',
+    paid_amount: prefillAmount,
     ...noteFields,
   };
 }

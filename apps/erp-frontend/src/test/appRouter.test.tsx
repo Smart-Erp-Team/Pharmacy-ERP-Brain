@@ -930,21 +930,18 @@ describe('Application router', () => {
 
       renderRouter(PATHS.SALES_ORDERS);
       await waitFor(() => expect(document.title).toBe('POS · ForgeERP'));
-      expect(
-        await screen.findByRole('heading', { name: 'Sales Orders' })
-      ).toBeDefined();
+      expect(await screen.findByRole('heading', { name: 'POS' })).toBeDefined();
       expect(screen.getByRole('link', { name: 'POS' })).toBeDefined();
       expect(
-        screen.getByRole('link', { name: 'Sales Invoices' })
+        screen.getByRole('link', { name: 'Sales & Returns' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
       cleanup();
 
       renderRouter(
         buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
       );
       expect(
-        await screen.findByRole('link', { name: /Back to Sales Orders/i })
+        await screen.findByRole('link', { name: /Back to POS/i })
       ).toBeDefined();
       expect(within(getTopbar()).getByText('POS')).toBeDefined();
       expect(document.title).toBe('Sales Order Details · ForgeERP');
@@ -955,10 +952,10 @@ describe('Application router', () => {
 
       renderRouter(PATHS.SALES_INVOICES);
       await waitFor(() =>
-        expect(document.title).toBe('Sales Invoices · ForgeERP')
+        expect(document.title).toBe('Sales & Returns · ForgeERP')
       );
       expect(
-        await screen.findByRole('heading', { name: 'Sales Invoices' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
       cleanup();
 
@@ -968,7 +965,7 @@ describe('Application router', () => {
       expect(
         await screen.findByRole('link', { name: /Back to invoices/i })
       ).toBeDefined();
-      expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
       expect(document.title).toBe('Sales Invoice Details · ForgeERP');
       expect(
         await screen.findByRole('button', { name: 'Copy invoice number' })
@@ -977,10 +974,10 @@ describe('Application router', () => {
 
       renderRouter(PATHS.SALES_RETURNS);
       await waitFor(() =>
-        expect(document.title).toBe('Sales Returns · ForgeERP')
+        expect(document.title).toBe('Sales & Returns · ForgeERP')
       );
       expect(
-        await screen.findByRole('heading', { name: 'Sales Returns' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
       cleanup();
 
@@ -990,7 +987,7 @@ describe('Application router', () => {
       expect(
         await screen.findByRole('link', { name: /Back to returns/i })
       ).toBeDefined();
-      expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
       expect(document.title).toBe('Sales Return Details · ForgeERP');
       expect(
         await screen.findByRole('button', { name: 'Copy return number' })
@@ -1018,9 +1015,8 @@ describe('Application router', () => {
       ).toBeDefined();
       expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
       expect(
-        screen.getByRole('link', { name: 'Sales Invoices' })
+        screen.getByRole('link', { name: 'Sales & Returns' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
     }
   );
 

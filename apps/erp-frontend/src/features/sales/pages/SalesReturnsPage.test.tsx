@@ -262,9 +262,11 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
 
-    await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
+    expect(
+      screen
+        .getByRole('switch', { name: /Issue cash refund/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -279,6 +281,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       1
     );
     expect(screen.getByText('Return to Shelf')).toBeDefined();
+    await user.click(screen.getByText('Stock movement details'));
     expect(screen.getByText('Customer Return')).toBeDefined();
     expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
     expect(
@@ -313,9 +316,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
-    await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -387,9 +387,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
 
     await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
-    await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
 
@@ -398,6 +395,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     ).toBeDefined();
     expect(screen.getByText('Return to Shelf')).toBeDefined();
     expect(screen.getByText('Damaged / Dispose')).toBeDefined();
+    await user.click(screen.getByText('Stock movement details'));
     expect(screen.getByText('Customer Return')).toBeDefined();
     expect(screen.getByText('Disposed')).toBeDefined();
     expect(screen.getByText(/Disposed stock entry/i)).toBeDefined();
@@ -430,8 +428,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const refundToggle = screen.getByRole('switch', {
       name: /Issue cash refund/i,
     });
+    expect(refundToggle.getAttribute('aria-checked')).toBe('true');
+    await user.click(refundToggle);
     expect(refundToggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('No cash refund will be issued')).toBeDefined();
+    expect(screen.getByText('Cash refund will stay pending')).toBeDefined();
 
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
@@ -1173,8 +1173,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     });
 
     // Manual date edit switches preset indicator to Custom Date Range
-    const fromInput = screen.getByLabelText(/From date \(UTC\)/i);
-    expect(screen.getByLabelText(/To date \(UTC\)/i)).toHaveProperty(
+    const fromInput = screen.getByLabelText(/^From date$/i);
+    expect(screen.getByLabelText(/^To date$/i)).toHaveProperty(
       'max',
       getTodayLocalIsoDate()
     );
@@ -1276,7 +1276,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
     expect(await screen.findByRole('dialog')).toBeDefined();
     await user.type(
-      screen.getByLabelText(/Settlement note/i),
+      screen.getByLabelText(/Note \(optional\)/i),
       'Settled from list'
     );
     await user.click(

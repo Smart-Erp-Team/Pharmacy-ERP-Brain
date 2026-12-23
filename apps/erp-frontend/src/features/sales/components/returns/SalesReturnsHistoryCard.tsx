@@ -30,13 +30,16 @@ export function SalesReturnsHistoryCard({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnsHistoryCardProps) {
-  const { runtime, scopes, canAccessBranch, writeBranchId } = useSalesAccess();
+  const { runtime, scopes, canAccessBranch, writeBranchId, canRead } =
+    useSalesAccess();
   const [settlingId, setSettlingId] = useState<string | null>(null);
   const isBranchLocal = runtime === 'BranchLocal';
   const canSettleRefund =
     isBranchLocal && hasPermission(scopes, 'return:write');
   const filters = useSalesReturnsHistoryFilters();
-  const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams);
+  const summaryQuery = useSalesInvoicesSummaryQuery(filters.summaryParams, {
+    enabled: canRead,
+  });
   const list = useSalesReturnsHistoryList(filters);
   const { returnsQuery, pageData, items } = list;
   const labels = useHistoryBranchLabels(

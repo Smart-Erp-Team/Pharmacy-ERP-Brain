@@ -18,7 +18,6 @@ import {
   formatCurrencyAmount,
   formatDateTime,
   getRefundStatusBadgeVariant,
-  getReturnStatusBadgeVariant,
 } from './returnDisplay';
 
 export interface SalesReturnHeaderCardProps {
@@ -62,9 +61,6 @@ export function SalesReturnHeaderCard({
         description={`Return ${detail.return_no} linked to original invoice ${invoiceLabel}.`}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={getReturnStatusBadgeVariant(detail.status)} dot>
-              {humanizeEnumCode(detail.status)}
-            </Badge>
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
               {humanizeEnumCode(detail.refund_status)}
             </Badge>
