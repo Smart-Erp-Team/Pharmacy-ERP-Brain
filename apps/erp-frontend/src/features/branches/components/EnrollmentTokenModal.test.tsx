@@ -56,7 +56,7 @@ describe('EnrollmentTokenModal', () => {
     ).toBe(true);
 
     const regenerateButtons = screen.getAllByRole('button', {
-      name: 'Generate new token',
+      name: 'Generate new code',
     });
     await user.click(regenerateButtons[0]);
     expect(onRetry).toHaveBeenCalledTimes(1);
@@ -100,10 +100,8 @@ describe('EnrollmentTokenModal', () => {
       />
     );
 
-    expect(screen.getByText('No enrollment token available')).toBeDefined();
-    await user.click(
-      screen.getByRole('button', { name: 'Generate new token' })
-    );
+    expect(screen.getByText('No activation code available')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Generate new code' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

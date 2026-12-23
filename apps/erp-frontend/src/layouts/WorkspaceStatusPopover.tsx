@@ -1,6 +1,5 @@
 import { ChevronDown } from 'lucide-react';
 import { useId, useRef } from 'react';
-import { RetrySyncConflictModal } from './RetrySyncConflictModal';
 import { TerminalSettings } from './TerminalSettings';
 import { useWorkspaceStatusPopover } from './useWorkspaceStatusPopover';
 import { WorkspaceStatusPanel } from './WorkspaceStatusPanel';
@@ -63,10 +62,6 @@ export function WorkspaceStatusPopover() {
           onSync={state.onSyncNow}
           syncing={state.isSyncing}
         />
-      ) : null}
-
-      {state.isRetryOpen ? (
-        <RetrySyncConflictModal open onClose={state.onCloseRetry} />
       ) : null}
     </div>
   );

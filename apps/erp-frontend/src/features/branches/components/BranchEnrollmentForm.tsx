@@ -54,7 +54,7 @@ export function BranchEnrollmentForm({
       const result = await redeemMutation.mutateAsync({
         payload: toRedeemBranchEnrollmentPayload(values),
       });
-      toast.success('Branch device enrolled successfully');
+      toast.success('Branch Terminal activated successfully');
       onEnrolled(result);
     } catch (error: unknown) {
       setErrorState(applyBranchEnrollmentApiError(error, setError));
@@ -78,15 +78,14 @@ export function BranchEnrollmentForm({
       ) : null}
 
       {isBusy ? (
-        <Alert variant="info" title="Activating branch terminal">
-          Validating your enrollment token and provisioning the local runtime
-          credential...
+        <Alert variant="info" title="Activating Branch Terminal">
+          Validating your activation code and preparing this device...
         </Alert>
       ) : null}
 
       <Input
-        label="Enrollment token"
-        placeholder="Paste single-use enrollment token"
+        label="Device activation code"
+        placeholder="Paste one-time device activation code"
         leadingIcon={<KeyRound className="h-4 w-4" />}
         disabled={disabled || isBusy}
         error={errors.token?.message}
@@ -100,7 +99,7 @@ export function BranchEnrollmentForm({
         disabled={disabled || isBusy}
         isLoading={isBusy}
       >
-        {isBusy ? 'Activating branch terminal...' : 'Activate branch terminal'}
+        {isBusy ? 'Activating Branch Terminal...' : 'Activate Branch Terminal'}
       </Button>
     </form>
   );

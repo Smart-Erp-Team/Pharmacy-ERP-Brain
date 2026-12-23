@@ -60,8 +60,8 @@ export function LedgerHistoryTab({
   return (
     <Card>
       <CardHeader
-        title="Inventory Ledger History"
-        description="Read-only append-only ledger of all stock movements for the selected branch."
+        title="Stock Movement Log"
+        description="Read-only history of all stock movements for the selected branch."
       />
       <div className="border-border grid grid-cols-1 gap-3 border-b p-4 md:grid-cols-2 lg:grid-cols-5">
         {ledger.filterSelects.map((f) => (

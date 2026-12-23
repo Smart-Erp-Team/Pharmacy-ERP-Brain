@@ -3,6 +3,7 @@ export {
   useBranchQuery,
   useBranchesQuery,
 } from './hooks/useBranches';
+export { BranchesPage, type BranchesPageProps } from './pages/BranchesPage';
 export type { AllBranchesKeyParams } from './hooks/branchesKeys';
 export type { ListBranchesParams } from './api/branchesApi';
 export type {

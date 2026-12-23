@@ -23,7 +23,6 @@ export function useWorkspaceStatusPopover(
   const [open, setOpen] = useState(false);
   const [isSwitching, setIsSwitching] = useState(false);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
-  const [retryModalFor, setRetryModalFor] = useState<string | null>(null);
 
   const statusQuery = useLocalNodeStatusQuery({
     enabled: isLocal,
@@ -59,7 +58,6 @@ export function useWorkspaceStatusPopover(
   const conflictCount = retrySyncKey ? (countQuery.data?.total_count ?? 0) : 0;
 
   useEffect(() => () => setSettingsFor(null), [terminalKey]);
-  useEffect(() => () => setRetryModalFor(null), [retrySyncKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -129,7 +127,6 @@ export function useWorkspaceStatusPopover(
     isSyncing: syncMutation.isSyncing,
     isSwitching: isSwitching || auth.isSwitchingNode,
     isSettingsOpen: settingsFor !== null && settingsFor === terminalKey,
-    isRetryOpen: retryModalFor !== null && retryModalFor === retrySyncKey,
     onSyncNow: () => syncMutation.syncNow(),
     onOpenSettings: () => {
       setOpen(false);
@@ -138,9 +135,8 @@ export function useWorkspaceStatusPopover(
     onCloseSettings: () => setSettingsFor(null),
     onReviewSyncIssues: () => {
       setOpen(false);
-      if (retrySyncKey) setRetryModalFor(retrySyncKey);
+      if (retrySyncKey) navigate(`${PATHS.AUDIT}?tab=sync`);
     },
-    onCloseRetry: () => setRetryModalFor(null),
     onSwitchWorkspace: () => void handleSwitchNode(),
   };
 }

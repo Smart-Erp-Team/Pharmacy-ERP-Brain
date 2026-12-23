@@ -1,6 +1,10 @@
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
+import {
+  getInventoryTxnTypeLabel,
+  humanizeEnumCode,
+} from '../../../lib/formatters/enumLabels';
 import type { InventoryTxn } from '../../../types/api';
 import {
   formatUtcTimestamp,
@@ -26,16 +30,20 @@ export function LedgerTxnTableRow({
       </TableCell>
       <TableCell>
         <Badge variant={getTxnTypeBadgeVariant(txn.transaction_type)}>
-          {txn.transaction_type}
+          {getInventoryTxnTypeLabel(txn.transaction_type)}
         </Badge>
       </TableCell>
       <TableCell>
         <Badge variant={getTxnStatusBadgeVariant(txn.status)} dot>
-          {txn.status}
+          {humanizeEnumCode(txn.status)}
         </Badge>
       </TableCell>
       <TableCell>
-        {txn.reason_code?.trim() || <span className="text-text-muted">—</span>}
+        {txn.reason_code?.trim() ? (
+          humanizeEnumCode(txn.reason_code)
+        ) : (
+          <span className="text-text-muted">—</span>
+        )}
       </TableCell>
       <TableCell>
         {txn.posted_at ? (

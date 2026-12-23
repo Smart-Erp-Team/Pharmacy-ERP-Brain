@@ -18,13 +18,13 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export const activateLocalNodeSchema = z.object({
-  token: z.string().trim().min(1, 'Enrollment token is required'),
+  token: z.string().trim().min(1, 'Device activation code is required'),
   cloud_base_url: z
     .string()
     .trim()
     .refine(
       (value) => value.length === 0 || isValidHttpUrl(value),
-      'Cloud base URL must be a valid http:// or https:// URL'
+      'Server address must be a valid http:// or https:// URL'
     ),
 });
 
@@ -70,7 +70,7 @@ export function applyActivateLocalNodeServerErrors(
     return {
       title: 'Activation failed',
       message:
-        'Unable to reach the BranchLocal node. Check that the local terminal service is running and try again.',
+        'Unable to reach the Branch Terminal. Check that the local terminal service is running and try again.',
       isRetryable: true,
     };
   }
@@ -97,9 +97,9 @@ export function applyActivateLocalNodeServerErrors(
 
   if (error.status === 401 || error.code === 'UNAUTHORIZED') {
     return {
-      title: 'Invalid or expired enrollment token',
+      title: 'Invalid or expired activation code',
       message:
-        'This enrollment token is invalid, expired, or has already been redeemed. Issue a fresh single-use token from Cloud Hub and try again.',
+        'This activation code is invalid, expired, or has already been activated. Get a fresh one-time code from Central Office and try again.',
       isRetryable: false,
     };
   }
@@ -117,16 +117,16 @@ export function applyActivateLocalNodeServerErrors(
 
   if (error.status === 404 || error.code === 'NOT_FOUND') {
     return {
-      title: 'BranchLocal endpoint unavailable',
+      title: 'Branch Terminal unavailable',
       message:
-        'Local-node activation is only available on a BranchLocal node. Switch to the BranchLocal API endpoint and try again.',
+        'Device activation is only available on a Branch Terminal. Switch to Branch Terminal mode and try again.',
       isRetryable: false,
     };
   }
 
   if (error.status === 409 || error.code === 'CONFLICT') {
     return {
-      title: 'Could not reach Cloud Hub',
+      title: 'Could not reach Central Office',
       message: formatApiErrorMessage(
         error,
         'The request failed. Please try again.'

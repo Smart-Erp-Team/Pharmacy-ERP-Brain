@@ -58,17 +58,18 @@ export function EnrollmentTokenModal({
   return (
     <Modal
       open={open}
+      closeDisabled={isLoading}
       onClose={handleClose}
       eyebrow={
         branch ? `${branch.branch_code} · ${branch.name}` : 'Branch device'
       }
-      title="Branch enrollment token"
+      title="Device activation code"
       icon={<KeyRound className="h-4 w-4" />}
       footer={
         <>
           {errorMessage || isExpired ? (
             <Button variant="secondary" onClick={onRetry} isLoading={isLoading}>
-              {isExpired ? 'Generate new token' : 'Retry'}
+              {isExpired ? 'Generate new code' : 'Retry'}
             </Button>
           ) : null}
           <Button variant="primary" onClick={handleClose} disabled={isLoading}>
@@ -87,7 +88,7 @@ export function EnrollmentTokenModal({
           <Alert
             supportRef={supportRef}
             variant="danger"
-            title="Could not generate enrollment token"
+            title="Could not generate activation code"
           >
             {errorMessage}
           </Alert>
@@ -100,11 +101,11 @@ export function EnrollmentTokenModal({
             onRetry={onRetry}
           />
         ) : (
-          <Alert variant="warning" title="No enrollment token available">
+          <Alert variant="warning" title="No activation code available">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>No enrollment token is currently loaded.</span>
+              <span>No activation code is currently loaded.</span>
               <Button size="sm" variant="secondary" onClick={onRetry}>
-                Generate new token
+                Generate new code
               </Button>
             </div>
           </Alert>

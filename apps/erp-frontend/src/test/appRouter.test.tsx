@@ -508,7 +508,7 @@ describe('Application router', () => {
     renderRouter('/branch-enrollment');
 
     expect(
-      await screen.findByRole('heading', { name: 'Branch Enrollment' })
+      await screen.findByRole('heading', { name: 'Branch Activation' })
     ).toBeDefined();
   });
 

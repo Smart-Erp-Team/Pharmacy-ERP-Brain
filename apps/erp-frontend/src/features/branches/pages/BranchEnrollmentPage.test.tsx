@@ -87,10 +87,10 @@ describe('BranchEnrollmentPage', () => {
     expect(
       screen.queryByRole('link', { name: 'Back to workspace' })
     ).toBeNull();
-    expect(screen.queryByText('Wrong deployment')).toBeNull();
+    expect(screen.queryByText('Wrong mode')).toBeNull();
     expect(
       screen
-        .getByRole('button', { name: 'Activate branch terminal' })
+        .getByRole('button', { name: 'Activate Branch Terminal' })
         .hasAttribute('disabled')
     ).toBe(false);
   });
@@ -113,10 +113,10 @@ describe('BranchEnrollmentPage', () => {
         .getAttribute('href')
     ).toBe('/');
     expect(screen.queryByRole('link', { name: 'Go to sign in' })).toBeNull();
-    expect(screen.queryByText('Wrong deployment')).toBeNull();
+    expect(screen.queryByText('Wrong mode')).toBeNull();
     expect(
       screen
-        .getByRole('button', { name: 'Activate branch terminal' })
+        .getByRole('button', { name: 'Activate Branch Terminal' })
         .hasAttribute('disabled')
     ).toBe(false);
   });
@@ -170,13 +170,13 @@ describe('BranchEnrollmentPage', () => {
       { initialEntries: ['/branch-enrollment'] }
     );
 
-    expect(await screen.findByText('Wrong deployment')).toBeDefined();
+    expect(await screen.findByText('Wrong mode')).toBeDefined();
     expect(
-      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+      screen.getByRole('button', { name: 'Switch to Central Office' })
     ).toBeDefined();
     expect(
       screen
-        .getByRole('button', { name: 'Activate branch terminal' })
+        .getByRole('button', { name: 'Activate Branch Terminal' })
         .hasAttribute('disabled')
     ).toBe(true);
     cleanup();
@@ -203,39 +203,45 @@ describe('BranchEnrollmentPage', () => {
     );
 
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
     expect(
       await screen.findByText('Enrollment token is required')
     ).toBeDefined();
 
-    await user.type(screen.getByLabelText('Enrollment token'), 'expired-token');
-    await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
-    );
-    expect(
-      await screen.findByText('Invalid or expired enrollment token')
-    ).toBeDefined();
-
-    await user.clear(screen.getByLabelText('Enrollment token'));
-    await user.type(screen.getByLabelText('Enrollment token'), 'invalid-token');
-    await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
-    );
-    expect(
-      await screen.findByText('Invalid or expired enrollment token')
-    ).toBeDefined();
-
-    await user.clear(screen.getByLabelText('Enrollment token'));
     await user.type(
-      screen.getByLabelText('Enrollment token'),
+      screen.getByLabelText('Device activation code'),
+      'expired-token'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
+    );
+    expect(
+      await screen.findByText('Invalid or expired enrollment token')
+    ).toBeDefined();
+
+    await user.clear(screen.getByLabelText('Device activation code'));
+    await user.type(
+      screen.getByLabelText('Device activation code'),
+      'invalid-token'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
+    );
+    expect(
+      await screen.findByText('Invalid or expired enrollment token')
+    ).toBeDefined();
+
+    await user.clear(screen.getByLabelText('Device activation code'));
+    await user.type(
+      screen.getByLabelText('Device activation code'),
       MOCK_VALID_ENROLLMENT_TOKEN
     );
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
 
-    expect(await screen.findByText('Branch terminal enrolled')).toBeDefined();
+    expect(await screen.findByText('Branch Terminal activated')).toBeDefined();
     expect(
       screen.getByText(currentUserContextFixture.organization_id)
     ).toBeDefined();
@@ -245,15 +251,15 @@ describe('BranchEnrollmentPage', () => {
     const expectedCredential = `rc_live_branch_device_credential_${MOCK_BRANCH_IDS.DOWNTOWN}`;
     expect(screen.queryByText(expectedCredential)).toBeNull();
     await user.click(
-      screen.getByRole('button', { name: 'Show runtime credential' })
+      screen.getByRole('button', { name: 'Show terminal access key' })
     );
     expect(screen.getByText(expectedCredential)).toBeDefined();
     expect(
-      screen.getByRole('button', { name: 'Copy Runtime credential' })
+      screen.getByRole('button', { name: 'Copy Terminal access key' })
     ).toBeDefined();
-    expect(screen.getByText('Initial sync cursor')).toBeDefined();
+    expect(screen.getByText('Sync start point')).toBeDefined();
     expect(screen.getByText('0')).toBeDefined();
-    expect(screen.getByText('Credential expiry')).toBeDefined();
+    expect(screen.getByText('Access key expiry')).toBeDefined();
     expect(
       screen
         .getByRole('link', { name: 'Continue to sign in' })
@@ -263,14 +269,14 @@ describe('BranchEnrollmentPage', () => {
 
     // Single-use token: second redemption attempt is rejected with 401
     await user.click(
-      screen.getByRole('button', { name: 'Enroll another token' })
+      screen.getByRole('button', { name: 'Activate another code' })
     );
     await user.type(
-      screen.getByLabelText('Enrollment token'),
+      screen.getByLabelText('Device activation code'),
       MOCK_VALID_ENROLLMENT_TOKEN
     );
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
     expect(
       await screen.findByText('Invalid or expired enrollment token')
@@ -332,26 +338,32 @@ describe('BranchEnrollmentPage', () => {
       <BranchEnrollmentPage homePath="/" loginPath="/login" />
     );
 
-    await user.type(screen.getByLabelText('Enrollment token'), 'tok_first');
+    await user.type(
+      screen.getByLabelText('Device activation code'),
+      'tok_first'
+    );
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
     expect(
       await screen.findByText('Invalid or expired enrollment token')
     ).toBeDefined();
     expect(sessionEndHandler).not.toHaveBeenCalled();
 
-    await user.clear(screen.getByLabelText('Enrollment token'));
-    await user.type(screen.getByLabelText('Enrollment token'), 'tok_retry');
+    await user.clear(screen.getByLabelText('Device activation code'));
+    await user.type(
+      screen.getByLabelText('Device activation code'),
+      'tok_retry'
+    );
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
     expect(await screen.findByText(/Transient server error/)).toBeDefined();
 
     await user.click(
-      screen.getByRole('button', { name: 'Activate branch terminal' })
+      screen.getByRole('button', { name: 'Activate Branch Terminal' })
     );
-    expect(await screen.findByText('Branch terminal enrolled')).toBeDefined();
+    expect(await screen.findByText('Branch Terminal activated')).toBeDefined();
     expect(screen.getByText('42')).toBeDefined();
 
     expect(seenKeys).toEqual([null, null, null]);

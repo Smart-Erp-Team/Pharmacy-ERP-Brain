@@ -40,6 +40,8 @@ src/
 │   ├── CloudRetrySyncAction.tsx   Cloud-only topbar trigger & lifecycle wrapper for `RetrySyncConflictModal`
 │   ├── NodeStatusBadges.tsx       compact runtime/sync status badges for the topbar
 │   ├── RetrySyncConflictModal.tsx Cloud-only Org Admin `POST /sync/operations/{operationId}/retry` modal
+│   ├── SyncAdminPanel.tsx         shared Sync Issues & Reviews panel (modal + Audit page)
+│   ├── useSyncAdminState.ts       shared controlled state hook for Sync Issues & Reviews
 │   ├── RetrySyncOutcomeAlert.tsx  inline `SyncOperationResultDto` outcome badge/details alert
 │   ├── TerminalSettings.tsx       BranchLocal unlink/reset & sync settings dialog
 │   ├── terminalMessages.ts        BranchLocal reset summary/error formatting helpers
@@ -77,12 +79,15 @@ src/
 │   │   ├── schemas/               `employeeSchema.ts`, `employeeErrorMapper.ts`
 │   │   ├── components/            `EmployeesFilterBar`, `EmployeesTable`, `EmployeesTableEmptyState`, `EmployeeTableRow`, `EmployeeFormFields`, `EmployeeFormStatusSection`, `EmployeeFormModal`, `EmployeeDeactivateConfirmModal`
 │   │   └── pages/EmployeesPage.tsx
-│   ├── users/                     Stage 1: user accounts, roles, branch scope
+│   ├── users/                     Stage 1: user accounts, roles, branch scope, unified Team & Branches + 2-step staff wizard
 │   │   ├── api/usersApi.ts
-│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`, `userEditHelpers.ts`
-│   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`
-│   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`
-│   │   └── pages/UsersPage.tsx
+│   │   ├── hooks/                 `usersKeys.ts`, `useUsers.ts`, `useUsersPageState.ts`, `userEditHelpers.ts`, `useAddStaffWizard.ts`
+│   │   ├── schemas/               `userSchema.ts`, `userErrorMapper.ts`, `staffWizardSchema.ts`
+│   │   ├── components/            `UsersFilterBar`, `UsersTable`, `UsersTableEmptyState`, `UserTableRow`, `BranchAccessSelector`, `UserFormFields`, `UserDirectoryAlerts`, `UserFormModalShell`, `CreateUserIdentityFields`, `CreateUserFormModal`, `EditUserIdentityFields`, `EditUserStatusField`, `EditUserFormFields`, `EditUserFormModal`, `UserFormModal`, `ResetPasswordModal`, `RevokeSessionsModal`, `AddStaffWizardModal`, `AddStaffProfileStep`, `AddStaffAddressSection`, `AddStaffLoginStep`, `AddStaffPasswordField`
+│   │   └── pages/                 `UsersPage.tsx`, `TeamAndBranchesPage.tsx`
+│   ├── audit/                     Cloud-only Audit & Settings power room
+│   │   ├── components/            `SyncAuditTabPanel.tsx`
+│   │   └── pages/                 `AuditAndSettingsPage.tsx`
 │   ├── errors/                    403, 404, stage-status and route error recovery screens
 │   │   └── pages/ForbiddenPage.tsx, NotFoundPage.tsx, RouteErrorPage.tsx, StageStatusPage.tsx
 │   ├── sales/                     Stage 2: POS cashier checkout, invoices, sales returns & refunds
@@ -327,6 +332,7 @@ A feature may import from another feature ONLY through that feature's public bar
 | `employees`       | `branches`      |
 | `users`           | `employees`     |
 | `users`           | `branches`      |
+| `audit`           | `branches`, `inventory`, `layouts` (`SyncAdminPanel`, `useSyncAdminState`) — page-level Cloud power-room composition |
 | `products`        | `branches`      |
 | `inventory`       | `branches`      |
 | `inventory`       | `products`      |
@@ -336,6 +342,10 @@ A feature may import from another feature ONLY through that feature's public bar
 | `purchasing`      | `products`      |
 
 Any other pair needs the developer's approval and a new row in this table.
+
+**Page-level shell composition exceptions:**
+- `features/users/pages/TeamAndBranchesPage.tsx` composes `BranchesPage` (`features/branches` barrel) and `EmployeesPage` (`features/employees` barrel), and `features/users/hooks/useAddStaffWizard.ts` reuses `useCreateEmployeeMutation` (`features/employees` barrel) so employee creation stays owned by `features/employees`.
+- `features/audit/pages/AuditAndSettingsPage.tsx` and `features/audit/components/SyncAuditTabPanel.tsx` compose `BatchAuditTab`, `LedgerHistoryTab`, and `StorageLocationsTab` (`features/inventory` barrel) plus `SyncAdminPanel` / `useSyncAdminState` (`layouts/`).
 
 Apart from this exception, hooks and API files inside a feature are imported by that feature's own pages and components only.
 If two features need the same piece and it is not covered by the exception, do not import across features and do not copy it. Ask the developer how to share it.

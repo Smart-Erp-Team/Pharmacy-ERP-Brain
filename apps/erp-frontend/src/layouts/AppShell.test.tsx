@@ -245,9 +245,10 @@ describe('AppShell', () => {
 
     renderShell();
 
-    expect(screen.getByRole('link', { name: 'Branches' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Employees' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'User Accounts' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Team & Branches' })).toBeDefined();
+    expect(
+      screen.getByRole('link', { name: 'Audit & Settings' })
+    ).toBeDefined();
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();

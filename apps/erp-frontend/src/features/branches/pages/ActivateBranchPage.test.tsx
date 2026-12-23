@@ -87,11 +87,11 @@ describe('ActivateBranchPage', () => {
       }
     );
 
-    const tokenInput = await screen.findByLabelText('Enrollment token');
+    const tokenInput = await screen.findByLabelText('Device activation code');
     await user.click(
-      screen.getByRole('button', { name: 'Advanced connection settings' })
+      screen.getByRole('button', { name: 'Advanced server address' })
     );
-    const urlInput = screen.getByLabelText('Cloud Hub URL (optional)');
+    const urlInput = screen.getByLabelText('Server address (optional)');
 
     await user.type(tokenInput, 'enr_live_fresh_001');
     await user.type(urlInput, 'http://localhost:5001');
@@ -99,12 +99,19 @@ describe('ActivateBranchPage', () => {
       screen.getByRole('button', { name: 'Activate & Start Sync' })
     );
 
-    expect(await screen.findByText('Branch terminal activated')).toBeDefined();
+    expect(await screen.findByText('Branch Terminal activated')).toBeDefined();
+    expect(
+      screen.getByText(
+        /Synced 91 medicines · 42 stock batches · 12 staff accounts/i
+      )
+    ).toBeDefined();
     expect(screen.getByText('MEDCARE')).toBeDefined();
     expect(
       screen.getByText('MED-DT · MedCare - Downtown Flagship')
     ).toBeDefined();
     expect(screen.getByText('http://localhost:5001')).toBeDefined();
+
+    await user.click(screen.getByText('Show technical sync summary'));
     for (const [name, count] of Object.entries({
       Employees: 13,
       Locations: 5,
@@ -161,37 +168,42 @@ describe('ActivateBranchPage', () => {
 
     // Client-side validation: blank token + invalid URL
     await user.click(
-      screen.getByRole('button', { name: 'Advanced connection settings' })
+      screen.getByRole('button', { name: 'Advanced server address' })
     );
     await user.type(
-      screen.getByLabelText('Cloud Hub URL (optional)'),
+      screen.getByLabelText('Server address (optional)'),
       'ftp://invalid-url'
     );
     await user.click(submitButton);
     expect(
-      await screen.findByText('Enrollment token is required')
+      await screen.findByText('Device activation code is required')
     ).toBeDefined();
     expect(
-      screen.getByText('Cloud base URL must be a valid http:// or https:// URL')
+      screen.getByText('Server address must be a valid http:// or https:// URL')
     ).toBeDefined();
 
     // 401 UNAUTHORIZED (invalid-token)
-    await user.clear(screen.getByLabelText('Cloud Hub URL (optional)'));
-    await user.type(screen.getByLabelText('Enrollment token'), 'invalid-token');
+    await user.clear(screen.getByLabelText('Server address (optional)'));
+    await user.type(
+      screen.getByLabelText('Device activation code'),
+      'invalid-token'
+    );
     await user.click(submitButton);
     expect(
-      await screen.findByText('Invalid or expired enrollment token')
+      await screen.findByText('Invalid or expired activation code')
     ).toBeDefined();
     expect(sessionEndHandler).not.toHaveBeenCalled();
 
     // 409 CONFLICT (cloud-unreachable) with diagnostic message + Retry button
-    await user.clear(screen.getByLabelText('Enrollment token'));
+    await user.clear(screen.getByLabelText('Device activation code'));
     await user.type(
-      screen.getByLabelText('Enrollment token'),
+      screen.getByLabelText('Device activation code'),
       'cloud-unreachable'
     );
     await user.click(submitButton);
-    expect(await screen.findByText('Could not reach Cloud Hub')).toBeDefined();
+    expect(
+      await screen.findByText('Could not reach Central Office')
+    ).toBeDefined();
     expect(
       screen.getByText(/Unable to reach Cloud API to redeem enrollment token/i)
     ).toBeDefined();
@@ -255,13 +267,13 @@ describe('ActivateBranchPage', () => {
     );
 
     expect(
-      await screen.findByText('Branch node already enrolled')
+      await screen.findByText('Branch Terminal already activated')
     ).toBeDefined();
     expect(
       screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
     ).toBeGreaterThan(0);
     expect(
-      screen.getByText('Pending outbox').nextElementSibling?.textContent
+      screen.getByText('Pending updates').nextElementSibling?.textContent
     ).toBe('3');
     expect(
       screen
@@ -270,7 +282,7 @@ describe('ActivateBranchPage', () => {
     ).toBe('/login');
 
     expect(screen.queryByRole('button', { name: /reset|unlink/i })).toBeNull();
-    expect(screen.getByText('Local Node & Sync Settings')).toBeDefined();
+    expect(screen.getByText('Branch Terminal Settings')).toBeDefined();
   });
 
   it('redirects direct visits to /activate-branch when BranchLocal is already enrolled', async () => {
@@ -322,15 +334,15 @@ describe('ActivateBranchPage', () => {
     renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
 
     await user.type(
-      await screen.findByLabelText('Enrollment token'),
+      await screen.findByLabelText('Device activation code'),
       'enr_live_fresh_001'
     );
     await user.click(
       screen.getByRole('button', { name: 'Activate & Start Sync' })
     );
 
-    expect(await screen.findByText('Branch terminal activated')).toBeDefined();
-    expect(screen.queryByLabelText('Enrollment token')).toBeNull();
+    expect(await screen.findByText('Branch Terminal activated')).toBeDefined();
+    expect(screen.queryByLabelText('Device activation code')).toBeNull();
   });
 
   it('shows informational notice in Cloud mode, switches to BranchLocal, and navigates to login when switching back to Cloud Hub', async () => {
@@ -353,14 +365,18 @@ describe('ActivateBranchPage', () => {
       { initialEntries: ['/activate-branch'] }
     );
 
-    expect(screen.getByText('Switch to BranchLocal to activate')).toBeDefined();
+    expect(
+      screen.getByText('Switch to Branch Terminal to activate')
+    ).toBeDefined();
     await user.click(
-      screen.getByRole('button', { name: 'Switch to BranchLocal' })
+      screen.getByRole('button', { name: 'Switch to Branch Terminal' })
     );
 
-    expect(await screen.findByLabelText('Enrollment token')).toBeDefined();
+    expect(
+      await screen.findByLabelText('Device activation code')
+    ).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Cloud Hub' }));
+    await user.click(screen.getByRole('button', { name: 'Central Office' }));
     await waitFor(() => {
       expect(screen.getByText('Login Screen')).toBeDefined();
     });
@@ -422,12 +438,12 @@ describe('ActivateBranchPage', () => {
     await user.click(screen.getByRole('button', { name: 'Retry' }));
     await user.click(
       await screen.findByRole('button', {
-        name: 'Advanced connection settings',
+        name: 'Advanced server address',
       })
     );
-    const urlInput = await screen.findByLabelText('Cloud Hub URL (optional)');
+    const urlInput = await screen.findByLabelText('Server address (optional)');
     if (!(urlInput instanceof HTMLInputElement)) {
-      throw new Error('Expected Cloud Hub URL input');
+      throw new Error('Expected Server address input');
     }
     expect(urlInput.value).toBe('http://localhost:5001');
   });
@@ -460,14 +476,14 @@ it('prevents switching runtime and duplicate submissions during full-history act
   );
   renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
   await user.type(
-    await screen.findByLabelText('Enrollment token'),
+    await screen.findByLabelText('Device activation code'),
     'msw-activation'
   );
   await user.dblClick(
     screen.getByRole('button', { name: 'Activate & Start Sync' })
   );
   try {
-    const cloud = screen.getByRole('button', { name: 'Cloud Hub' });
+    const cloud = screen.getByRole('button', { name: 'Central Office' });
     expect(cloud.hasAttribute('disabled')).toBe(true);
     await user.click(cloud);
     expect(tokenStorage.getActiveNode()).toBe('branchLocal');

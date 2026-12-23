@@ -49,28 +49,33 @@ export function ActivateLocalNodeSuccessCard({
     <div className="flex flex-col gap-4">
       <Alert
         variant={result.bootstrap_applied ? 'success' : 'warning'}
-        title="Branch terminal activated"
+        title="Branch Terminal activated"
       >
-        This BranchLocal node is bound to{' '}
+        This Branch Terminal is connected to{' '}
         <span className="text-text font-semibold">
           {result.branch_code} — {result.branch_name}
         </span>{' '}
         and{' '}
         {result.bootstrap_applied
-          ? 'the inventory and sales history snapshot was applied.'
+          ? 'the stock and sales history snapshot was applied.'
           : 'the snapshot was not applied.'}{' '}
-        Counts describe the snapshot. Pending operations can affect local
-        totals.
+        Counts describe the snapshot. Pending updates can affect local totals.
       </Alert>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-body-sm text-text-secondary font-semibold">
-          Node binding
+          Terminal status
         </span>
         <Badge variant="success" dot>
-          Enrolled
+          Activated
         </Badge>
       </div>
+
+      <p className="border-border bg-primary-soft/40 text-body-sm text-text rounded-md border px-3 py-2.5 font-medium">
+        Synced {result.products_synced} medicines ·{' '}
+        {result.inventory_batches_synced} stock batches · {result.users_synced}{' '}
+        staff accounts
+      </p>
 
       <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
         <div className="flex items-center justify-between gap-3">
@@ -86,7 +91,7 @@ export function ActivateLocalNodeSuccessCard({
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Cloud Hub URL</dt>
+          <dt className="text-text-muted">Central Office address</dt>
           <dd className="text-text font-mono break-all">
             {result.cloud_base_url}
           </dd>
@@ -99,11 +104,11 @@ export function ActivateLocalNodeSuccessCard({
         </div>
       </dl>
 
-      <div className="flex flex-col gap-2">
-        <h2 className="text-body-sm text-text-secondary font-semibold">
-          Bootstrap snapshot counts
-        </h2>
-        <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <details className="border-border rounded-md border p-3">
+        <summary className="text-body-sm text-text-secondary hover:text-text cursor-pointer font-semibold">
+          Show technical sync summary
+        </summary>
+        <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {syncedMetrics.map((metric) => (
             <div
               key={metric.label}
@@ -116,7 +121,7 @@ export function ActivateLocalNodeSuccessCard({
             </div>
           ))}
         </dl>
-      </div>
+      </details>
 
       <Link
         to={destination.to}

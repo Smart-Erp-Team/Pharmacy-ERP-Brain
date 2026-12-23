@@ -175,7 +175,7 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
       initialEntries: ['/inventory?tab=batches'],
     });
     expect(
-      await screen.findByText('Batch Audit & Expiry Filter')
+      await screen.findByText('Batch Expiry & Recall Audit')
     ).toBeDefined();
     expect(
       screen.getByRole('button', { name: /Back to Stock & Batches/i })

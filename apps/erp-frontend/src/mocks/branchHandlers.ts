@@ -29,7 +29,7 @@ export const MOCK_BRANCH_IDS = {
 
 export const MOCK_VALID_ENROLLMENT_TOKEN = 'enr_valid_token_01';
 
-const INITIAL_BRANCHES: readonly Branch[] = [
+export const INITIAL_BRANCHES: readonly Branch[] = [
   {
     ...branchFixture,
     branch_id: MOCK_BRANCH_IDS.DOWNTOWN,

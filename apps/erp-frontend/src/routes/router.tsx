@@ -25,6 +25,7 @@ import {
 } from 'react-router-dom';
 import {
   ActivateBranchPage,
+  AuditAndSettingsPage,
   BranchEnrollmentPage,
   BranchesPage,
   ChangePasswordPage,
@@ -38,6 +39,7 @@ import {
   SalesOrderDetailPage,
   SalesOrdersPage,
   SalesReturnDetailPage,
+  TeamAndBranchesPage,
   UsersPage,
 } from './lazyPages';
 import { LocalNodeBootGuard } from './LocalNodeBootGuard';
@@ -81,7 +83,9 @@ const withWorkspaceSuspense = (element: ReactNode): ReactNode => (
 );
 
 const ADMIN_ONLY: readonly Role[] = ['Admin'];
+const ADMIN_AND_PHARMACIST: readonly Role[] = ['Admin', 'Pharmacist'];
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
+const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
 const USER_ADMIN_SCOPE: readonly PermissionScope[] = ['user:admin'];
 const INVENTORY_READ_SCOPE: readonly PermissionScope[] = ['inventory:read'];
@@ -138,7 +142,7 @@ const pages: RouteObject[] = [
             salesReturnsPath={PATHS.SALES_RETURNS}
             salesInvoicesPath={PATHS.SALES_INVOICES}
             productsPath={PATHS.PRODUCTS}
-            employeesPath={PATHS.EMPLOYEES}
+            employeesPath={`${PATHS.TEAM}?action=add-staff`}
           />
         ),
       },
@@ -183,6 +187,30 @@ const pages: RouteObject[] = [
             <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
               <ScopeGate requiredScopes={USER_ADMIN_SCOPE}>
                 {withWorkspaceSuspense(<UsersPage />)}
+              </ScopeGate>
+            </RuntimeGate>
+          </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.TEAM,
+        element: (
+          <RoleGate allowedRoles={ADMIN_ONLY}>
+            <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
+              <ScopeGate requiredScopes={USER_ADMIN_SCOPE}>
+                {withWorkspaceSuspense(<TeamAndBranchesPage />)}
+              </ScopeGate>
+            </RuntimeGate>
+          </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.AUDIT,
+        element: (
+          <RoleGate allowedRoles={ADMIN_AND_PHARMACIST}>
+            <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
+              <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
+                {withWorkspaceSuspense(<AuditAndSettingsPage />)}
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>

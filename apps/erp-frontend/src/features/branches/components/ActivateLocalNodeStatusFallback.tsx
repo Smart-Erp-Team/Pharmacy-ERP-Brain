@@ -25,8 +25,8 @@ export function ActivateLocalNodeStatusFallback({
   }
 
   return (
-    <Alert variant="danger" title="Unable to reach BranchLocal node">
-      <p>{errorMessage ?? 'Unable to load BranchLocal status.'}</p>
+    <Alert variant="danger" title="Unable to reach Branch Terminal">
+      <p>{errorMessage ?? 'Unable to load Branch Terminal status.'}</p>
       <Button
         variant="secondary"
         className="mt-2"

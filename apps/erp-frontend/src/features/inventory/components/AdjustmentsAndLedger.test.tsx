@@ -185,11 +185,11 @@ async function pickMedicine(
 
 function getLedgerSection(): HTMLElement {
   const heading = screen.getByRole('heading', {
-    name: 'Inventory Ledger History',
+    name: 'Stock Movement Log',
   });
   const section = heading.closest('section');
   if (!section) {
-    throw new Error('Expected Inventory Ledger History card');
+    throw new Error('Expected Stock Movement Log card');
   }
   return section;
 }
@@ -424,7 +424,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     renderWithProviders(<LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />);
 
     expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
-    expect(screen.getAllByText('Employee 11111111').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Staff member').length).toBeGreaterThan(0);
     expect(employeeRequests).toHaveLength(0);
   });
 

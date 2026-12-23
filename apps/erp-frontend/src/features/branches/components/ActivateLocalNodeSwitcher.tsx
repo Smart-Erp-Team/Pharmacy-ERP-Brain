@@ -33,7 +33,7 @@ export function ActivateLocalNodeSwitcher({
         className={`${baseClasses} ${isCloud ? activeClasses : inactiveClasses}`}
       >
         <Cloud className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-        Cloud Hub
+        Central Office
       </button>
       <button
         type="button"
@@ -43,7 +43,7 @@ export function ActivateLocalNodeSwitcher({
         className={`${baseClasses} ${isBranchLocal ? activeClasses : inactiveClasses}`}
       >
         <Server className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
-        BranchLocal
+        Branch Terminal
       </button>
     </div>
   );

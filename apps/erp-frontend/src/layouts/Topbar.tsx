@@ -37,9 +37,15 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
     (pathname === PATHS.SALES_RETURNS ||
     pathname.startsWith(PATHS.SALES_RETURNS + '/')
       ? 'Sales & Returns'
-      : pathname === PATHS.CHANGE_PASSWORD
-        ? 'Change password'
-        : 'Workspace');
+      : pathname === PATHS.BRANCHES
+        ? 'Branches'
+        : pathname === PATHS.EMPLOYEES
+          ? 'Employees'
+          : pathname === PATHS.USERS
+            ? 'User Accounts'
+            : pathname === PATHS.CHANGE_PASSWORD
+              ? 'Change password'
+              : 'Workspace');
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const showBranchContext =
     activeNode === 'cloud' && isBranchScopedPath(pathname);

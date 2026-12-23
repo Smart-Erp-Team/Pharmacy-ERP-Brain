@@ -14,7 +14,11 @@ import {
   useBranchesPageState,
 } from '../hooks/useBranchesPageState';
 
-export function BranchesPage() {
+export interface BranchesPageProps {
+  readonly embedded?: boolean;
+}
+
+export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
   const state = useBranchesPageState();
   const { branches, branchesQuery, page, formModalState, tokenModalState } =
     state;
@@ -32,24 +36,38 @@ export function BranchesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        eyebrow="Organization & Identity"
-        title="Branches"
-        description="Manage pharmacy branches, status, and single-use local terminal enrollment tokens."
-        actions={
-          state.canCreateBranch ? (
-            <Button
-              variant="primary"
-              leadingIcon={<Plus className="h-4 w-4" />}
-              onClick={() =>
-                state.setFormModalState({ open: true, branch: null })
-              }
-            >
-              Add branch
-            </Button>
-          ) : undefined
-        }
-      />
+      {!embedded ? (
+        <PageHeading
+          eyebrow="Management"
+          title="Branches"
+          description="Manage pharmacy branches, status, and one-time device activation codes."
+          actions={
+            state.canCreateBranch ? (
+              <Button
+                variant="primary"
+                leadingIcon={<Plus className="h-4 w-4" />}
+                onClick={() =>
+                  state.setFormModalState({ open: true, branch: null })
+                }
+              >
+                Add branch
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : state.canCreateBranch ? (
+        <div className="flex justify-end">
+          <Button
+            variant="primary"
+            leadingIcon={<Plus className="h-4 w-4" />}
+            onClick={() =>
+              state.setFormModalState({ open: true, branch: null })
+            }
+          >
+            Add branch
+          </Button>
+        </div>
+      ) : null}
 
       {state.accessNotice ? (
         <Alert variant="info" title={state.accessNotice.title}>

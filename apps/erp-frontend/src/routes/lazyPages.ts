@@ -42,6 +42,16 @@ export const UsersPage = lazy(() =>
     default: m.UsersPage,
   }))
 );
+export const TeamAndBranchesPage = lazy(() =>
+  import('../features/users/pages/TeamAndBranchesPage').then((m) => ({
+    default: m.TeamAndBranchesPage,
+  }))
+);
+export const AuditAndSettingsPage = lazy(() =>
+  import('../features/audit/pages/AuditAndSettingsPage').then((m) => ({
+    default: m.AuditAndSettingsPage,
+  }))
+);
 export const ProductsPage = lazy(() =>
   import('../features/products/pages/ProductsPage').then((m) => ({
     default: m.ProductsPage,

@@ -86,10 +86,10 @@ export function ActivateLocalNodeForm({
       className="flex flex-col gap-4"
       noValidate
     >
-      <Alert variant="warning" title="One-time enrollment token">
-        Paste the single-use token generated in Cloud Hub (valid for 15
-        minutes). Activating binds this terminal to its branch and runs the
-        catalog, staff, inventory and sales history sync.
+      <Alert variant="warning" title="One-Time Device Activation Code">
+        Paste the one-time activation code generated in Central Office (valid
+        for 15 minutes). Activating connects this terminal to its branch and
+        downloads your catalog, staff, stock, and sales history.
       </Alert>
 
       {serverError ? (
@@ -116,15 +116,15 @@ export function ActivateLocalNodeForm({
       ) : null}
 
       {isBusy ? (
-        <Alert variant="info" title="Activating branch node">
-          Redeeming enrollment token with Cloud Hub and downloading inventory
-          and sales history...
+        <Alert variant="info" title="Activating Branch Terminal">
+          Activating your code with Central Office and downloading stock and
+          sales history...
         </Alert>
       ) : null}
 
       <Input
-        label="Enrollment token"
-        placeholder="Paste single-use enrollment token"
+        label="Device activation code"
+        placeholder="Paste one-time device activation code"
         autoComplete="off"
         leadingIcon={<KeyRound className="h-4 w-4" />}
         disabled={isBusy}
@@ -144,18 +144,18 @@ export function ActivateLocalNodeForm({
           ) : (
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           )}
-          Advanced connection settings
+          Advanced server address
         </button>
         {advancedExpanded ? (
           <div className="mt-3">
             <Input
-              label="Cloud Hub URL (optional)"
+              label="Server address (optional)"
               type="url"
               placeholder="http://localhost:5001"
               autoComplete="off"
               leadingIcon={<Globe className="h-4 w-4" />}
               disabled={isBusy}
-              hint="Optional override. Leave blank to use the local node's configured Cloud API URL."
+              hint="Optional override. Leave blank to use the terminal's configured Central Office address."
               error={errors.cloud_base_url?.message}
               {...register('cloud_base_url')}
             />

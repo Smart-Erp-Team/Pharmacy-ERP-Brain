@@ -98,12 +98,12 @@ export function BranchTableRow({
                   isLoading={isGeneratingToken}
                   title={
                     branch.is_active
-                      ? 'Generate single-use device enrollment token'
-                      : 'Activate branch before issuing an enrollment token'
+                      ? 'Generate one-time device activation code'
+                      : 'Activate branch before getting an activation code'
                   }
                   leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
                 >
-                  Enrollment token
+                  Get Activation Code
                 </Button>
               ) : null}
             </div>

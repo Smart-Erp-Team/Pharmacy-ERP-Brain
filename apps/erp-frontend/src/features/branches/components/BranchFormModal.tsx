@@ -97,6 +97,7 @@ function BranchFormModalContent({
     <Modal
       size="lg"
       open
+      closeDisabled={isPending}
       onClose={handleClose}
       eyebrow={isEdit ? 'Branch directory' : 'New branch'}
       title={isEdit ? `Edit ${branch.name}` : 'Add branch'}
@@ -130,8 +131,8 @@ function BranchFormModalContent({
 
         {!isEdit ? (
           <Alert variant="info">
-            Creating a branch automatically initializes SELLABLE, QUARANTINE,
-            and SCRAP inventory locations.
+            Automatically sets up default shelf and storage areas for this
+            branch.
           </Alert>
         ) : null}
 

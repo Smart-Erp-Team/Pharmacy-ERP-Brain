@@ -18,6 +18,7 @@ export interface UserFormModalProps {
   branchesDirectory: DirectoryQueryStatus;
   isOrgAdmin: boolean;
   allowedBranchIds: readonly string[];
+  onAddNewStaff?: () => void;
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export function UserFormModal({
   branchesDirectory,
   isOrgAdmin,
   allowedBranchIds,
+  onAddNewStaff,
   onClose,
 }: UserFormModalProps) {
   if (!open) {
@@ -61,6 +63,7 @@ export function UserFormModal({
       branchesDirectory={branchesDirectory}
       isOrgAdmin={isOrgAdmin}
       allowedBranchIds={allowedBranchIds}
+      onAddNewStaff={onAddNewStaff}
       onClose={onClose}
     />
   );

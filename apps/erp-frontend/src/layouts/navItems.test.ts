@@ -19,8 +19,8 @@ const findItem = (label: string) => {
 
 const homeItem = findItem('Home');
 const posItem = findItem('POS');
-const branchesItem = findItem('Branches');
-const employeesItem = findItem('Employees');
+const teamItem = findItem('Team & Branches');
+const auditItem = findItem('Audit & Settings');
 const salesAndReturnsItem = findItem('Sales & Returns');
 
 const ADMIN_SCOPES: readonly PermissionScope[] = [
@@ -61,7 +61,7 @@ describe('Navigation visibility', () => {
       'Stock & Catalog',
       'Management',
     ]);
-    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(8);
+    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(7);
     for (const stage of [2, 3] as const) {
       expect(
         getVisibleLabels(
@@ -70,7 +70,7 @@ describe('Navigation visibility', () => {
           'Cloud',
           stage
         )
-      ).toEqual(['Home', 'Branches']);
+      ).toEqual(['Home']);
       expect(
         getVisibleLabels(
           ['Cashier'],
@@ -104,16 +104,21 @@ describe('Navigation visibility', () => {
 
     expect(
       getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud', 2)
-    ).toEqual(['Home', 'Sales & Returns', 'Stock', 'Medicines']);
+    ).toEqual([
+      'Home',
+      'Sales & Returns',
+      'Stock',
+      'Medicines',
+      'Audit & Settings',
+    ]);
 
     expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
       'Home',
       'Sales & Returns',
       'Stock',
       'Medicines',
-      'Branches',
-      'Employees',
-      'User Accounts',
+      'Team & Branches',
+      'Audit & Settings',
     ]);
   });
 
@@ -125,7 +130,7 @@ describe('Navigation visibility', () => {
 
   it('hides entries when required scope is missing or runtime is unknown', () => {
     expect(
-      isNavItemVisible(employeesItem, {
+      isNavItemVisible(teamItem, {
         roles: ['Admin'],
         scopes: ['inventory:read'],
         runtime: 'Cloud',
@@ -139,9 +144,9 @@ describe('Navigation visibility', () => {
       })
     ).toBe(false);
     expect(
-      isNavItemVisible(branchesItem, {
-        roles: ['Pharmacist'],
-        scopes: PHARMACIST_SCOPES,
+      isNavItemVisible(auditItem, {
+        roles: ['Cashier'],
+        scopes: CASHIER_SCOPES,
         runtime: 'Cloud',
       })
     ).toBe(false);

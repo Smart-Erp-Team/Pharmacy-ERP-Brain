@@ -1,4 +1,4 @@
-import { Pencil } from 'lucide-react';
+import { KeyRound, Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
@@ -12,6 +12,7 @@ export interface EmployeeTableRowProps {
   protectionReason?: string | null;
   canWrite: boolean;
   onEdit: (employee: Employee) => void;
+  onCreateLogin?: (employee: Employee) => void;
   onToggleActive: (employee: Employee, nextActive: boolean) => void;
 }
 
@@ -22,6 +23,7 @@ export function EmployeeTableRow({
   protectionReason = null,
   canWrite,
   onEdit,
+  onCreateLogin,
   onToggleActive,
 }: EmployeeTableRowProps) {
   const isToggleDisabled =
@@ -83,6 +85,16 @@ export function EmployeeTableRow({
       {canWrite ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+            {onCreateLogin && employee.is_active ? (
+              <Button
+                variant="ghost"
+                size="xs"
+                onClick={() => onCreateLogin(employee)}
+                leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
+              >
+                Create Login
+              </Button>
+            ) : null}
             <Button
               variant="ghost"
               size="xs"
