@@ -145,19 +145,19 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
     });
 
     expect(await screen.findByText('INV-1001')).toBeDefined();
-    expect(screen.getByText('Next in queue')).toBeDefined();
-    expect(screen.getByText('Corrupt payload')).toBeDefined();
+    expect(screen.getByText('Needs attention first')).toBeDefined();
+    expect(screen.getByText('Unreadable offline record')).toBeDefined();
 
     // Selecting non-head-of-line operation disables actions with clear copy.
-    await user.click(screen.getByRole('button', { name: /Seq #11/i }));
+    await user.click(screen.getByRole('button', { name: /Item #11/i }));
     expect(
       screen.getByText(
-        'Only the first blocked operation in a branch queue can be retried or discarded.'
+        'Resolve the earliest blocked update for this branch first.'
       )
     ).toBeDefined();
 
     // Switch back to head-of-line and test Other custom reason validation.
-    await user.click(screen.getByRole('button', { name: /Seq #10/i }));
+    await user.click(screen.getByRole('button', { name: /Item #10/i }));
     await user.selectOptions(screen.getByLabelText('Retry reason'), 'OTHER');
     const customTextarea = screen.getByLabelText('Custom retry reason');
     await user.type(customTextarea, 'hi');
@@ -193,7 +193,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     expect(await screen.findByText('INV-1001')).toBeDefined();
     await user.click(
-      screen.getByRole('button', { name: 'Discard & Unblock Queue' })
+      screen.getByRole('button', { name: 'Skip & Flag for Review' })
     );
 
     // Test OTHER validation first
@@ -205,10 +205,10 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
       name: 'Selected operation actions',
     });
     const discardSubmit = within(actionPanel)
-      .getAllByRole('button', { name: 'Discard & Unblock Queue' })
+      .getAllByRole('button', { name: 'Skip & Flag for Review' })
       .at(-1);
     if (!discardSubmit)
-      throw new Error('Expected Discard & Unblock Queue submit button');
+      throw new Error('Expected Skip & Flag for Review submit button');
     await user.click(discardSubmit);
     expect(
       await screen.findByText(
@@ -233,9 +233,11 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
     await user.click(discardSubmit);
 
     expect(
-      await screen.findByText('Operation discarded & queue unblocked')
+      await screen.findByText('Skipped & flagged for review')
     ).toBeDefined();
-    expect(screen.getByText(/Queue advanced past sequence #10/i)).toBeDefined();
+    expect(
+      screen.getByText(/Remaining branch updates can now sync/i)
+    ).toBeDefined();
 
     // Switch directly to Reconciliations tab and resolve item.
     await user.click(
@@ -305,26 +307,24 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     expect(await screen.findByText('INV-1001')).toBeDefined();
 
-    // Click inside a non-first cell ("Corrupt payload" badge in column 2)
-    await user.click(screen.getByText('Corrupt payload'));
+    // Click inside a non-first cell ("Unreadable offline record" badge in column 2)
+    await user.click(screen.getByText('Unreadable offline record'));
     expect(
       screen.getByText(
-        'Only the first blocked operation in a branch queue can be retried or discarded.'
+        'Resolve the earliest blocked update for this branch first.'
       )
     ).toBeDefined();
 
     // Change filter, switch tabs, switch back — filter and selection remain intact.
     await user.selectOptions(screen.getByLabelText('Status'), 'ALL');
-    expect(await screen.findByText('Corrupt payload')).toBeDefined();
+    expect(await screen.findByText('Unreadable offline record')).toBeDefined();
 
     await user.click(screen.getByRole('tab', { name: 'Reconciliations' }));
     expect(
       await screen.findByText('No pending reconciliations.')
     ).toBeDefined();
 
-    await user.click(
-      screen.getByRole('tab', { name: 'Conflicted Operations' })
-    );
+    await user.click(screen.getByRole('tab', { name: 'Blocked Updates' }));
     const statusSelect = screen.getByLabelText('Status');
     expect(
       statusSelect instanceof HTMLSelectElement ? statusSelect.value : ''
@@ -442,12 +442,12 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
       ).toBe(true);
       expect(
         screen
-          .getByRole('button', { name: /Seq #11/i })
+          .getByRole('button', { name: /Item #11/i })
           .hasAttribute('disabled')
       ).toBe(true);
       expect(
         screen
-          .getByRole('button', { name: 'Discard & Unblock Queue' })
+          .getByRole('button', { name: 'Skip & Flag for Review' })
           .hasAttribute('disabled')
       ).toBe(true);
     });

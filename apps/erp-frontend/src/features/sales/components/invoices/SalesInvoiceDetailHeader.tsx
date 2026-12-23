@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
+import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import {
   formatPaymentStatusLabel,
   getInvoiceStatusBadgeVariant,
@@ -45,7 +46,7 @@ export function SalesInvoiceDetailHeader({
         <div className="flex flex-wrap items-center gap-2">
           <ReturnWindowHint issuedAt={invoice.issued_at} fromDate={fromDate} />
           <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
-            {invoice.status}
+            {humanizeEnumCode(invoice.status)}
           </Badge>
           <Badge
             variant={getPaymentStatusBadgeVariant(invoice.payment_status)}

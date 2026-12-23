@@ -48,6 +48,7 @@ const LEGACY_CLOUD_KEYS: NodeTokenKeys = {
 };
 
 const ACTIVE_NODE_KEY = 'erp_active_node';
+const LAST_ORG_CODE_KEY = 'erp_last_org_code';
 const DEFAULT_ACTIVE_NODE: ApiNodeTarget = 'cloud';
 
 // Authoritative write-failure overlays (also used in environments without browser storage).
@@ -260,6 +261,20 @@ export const tokenStorage = {
   setActiveNode(node: ApiNodeTarget): void {
     writeSessionValue(ACTIVE_NODE_KEY, node);
     writeLocalValue(ACTIVE_NODE_KEY, node);
+  },
+
+  getLastOrganizationCode(): string | null {
+    const value = readLocalValue(LAST_ORG_CODE_KEY);
+    return value && value.trim().length > 0 ? value.trim() : null;
+  },
+
+  setLastOrganizationCode(code: string | null): void {
+    const normalized = code?.trim() ?? '';
+    if (normalized.length > 0) {
+      writeLocalValue(LAST_ORG_CODE_KEY, normalized);
+    } else {
+      removeLocalValue(LAST_ORG_CODE_KEY);
+    }
   },
 
   resetActiveNode(): void {

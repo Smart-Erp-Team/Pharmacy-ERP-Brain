@@ -55,6 +55,7 @@ import {
   buildSalesInvoiceDetailPath,
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
+  resolvePostLoginPath,
   resolveRedirectPath,
 } from './paths';
 import { RouteTitle } from '../layouts/RouteTitle';
@@ -103,7 +104,11 @@ const pages: RouteObject[] = [
             <LoginPage
               activateBranchPath={PATHS.ACTIVATE_BRANCH}
               homePath={PATHS.HOME}
-              resolveDestination={resolveRedirectPath}
+              resolveDestination={(state, context) =>
+                context
+                  ? resolvePostLoginPath(state, context)
+                  : resolveRedirectPath(state)
+              }
             />
           )}
         </PublicOnlyRoute>

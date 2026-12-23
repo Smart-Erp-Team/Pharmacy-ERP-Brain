@@ -47,9 +47,9 @@ export function LandingHeroSection({
           </h1>
 
           <p className="text-text-secondary max-w-2xl text-sm leading-relaxed sm:text-[15px]">
-            Centralized medicine catalog, FEFO batch &amp; expiry tracking, fast
-            cashier POS, safe returns, and automatic branch-to-cloud sync built
-            so pharmacy owners, pharmacists, and cashiers can start in minutes.
+            Centralized medicine catalog, batch &amp; expiry tracking, fast
+            cashier POS, safe returns, and automatic branch sync built so
+            pharmacy owners, pharmacists, and cashiers can start in minutes.
           </p>
 
           <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
@@ -64,7 +64,7 @@ export function LandingHeroSection({
                   : 'h-10 px-4',
               })}
             >
-              Sign in to Cloud Hub
+              Sign in
             </LandingSignInLink>
             <Button
               variant="secondary"
@@ -73,7 +73,7 @@ export function LandingHeroSection({
               className="h-10 px-4"
               onClick={onOpenOnboarding}
             >
-              Get Started / New Organization
+              See how it works
             </Button>
           </div>
 

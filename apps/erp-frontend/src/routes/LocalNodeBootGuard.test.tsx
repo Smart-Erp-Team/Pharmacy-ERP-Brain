@@ -74,7 +74,7 @@ describe('LocalNodeBootGuard (PERF-002)', () => {
     );
 
     expect(screen.getByText('Persistent AppShell')).toBeDefined();
-    expect(screen.queryByText(/Checking BranchLocal node status/i)).toBeNull();
+    expect(screen.queryByText(/Connecting to branch terminal/i)).toBeNull();
   });
 
   it('shows SessionLoading while status is pending for an unauthenticated BranchLocal boot', () => {
@@ -93,7 +93,7 @@ describe('LocalNodeBootGuard (PERF-002)', () => {
       </LocalNodeBootGuard>
     );
 
-    expect(screen.getByText(/Checking BranchLocal node status/i)).toBeDefined();
+    expect(screen.getByText(/Connecting to branch terminal/i)).toBeDefined();
     expect(screen.queryByText('Protected Content')).toBeNull();
   });
 
@@ -111,6 +111,6 @@ describe('LocalNodeBootGuard (PERF-002)', () => {
     );
 
     expect(screen.getByText('Current Workspace')).toBeDefined();
-    expect(screen.queryByText(/Checking BranchLocal node status/i)).toBeNull();
+    expect(screen.queryByText(/Connecting to branch terminal/i)).toBeNull();
   });
 });

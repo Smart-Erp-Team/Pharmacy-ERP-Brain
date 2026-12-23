@@ -1,27 +1,43 @@
 import type { BadgeVariant } from '../../components/ui/Badge';
-import type { PaymentStatus, SalesRefundStatus } from '../../types/api';
+import type {
+  PaymentMethod,
+  PaymentStatus,
+  SalesRefundStatus,
+} from '../../types/api';
 
 const EXPLICIT_ENUM_LABELS: Readonly<Record<string, string>> = {
   NOT_REFUNDED: 'Pending Refund',
   PARTIALLY_REFUNDED: 'Partially Refunded',
   REFUNDED: 'Refunded',
   PAID: 'Paid',
-  ISSUED: 'Issued',
+  ISSUED: 'Completed',
   DRAFT: 'Draft',
-  POSTED: 'Posted',
+  POSTED: 'Completed',
   COMPLETED: 'Completed',
   CANCELLED: 'Cancelled',
   CASH: 'Cash',
-  OPENING_BALANCE: 'Opening Balance',
-  ADJUSTMENT_IN: 'Adjustment In',
-  ADJUSTMENT_OUT: 'Adjustment Out',
-  SALE_ISSUE: 'Sale Issue',
-  SALES_RETURN_IN: 'Sales Return In',
+  OPENING_BALANCE: 'Opening Stock',
+  ADJUSTMENT_IN: 'Stock Added',
+  ADJUSTMENT_OUT: 'Stock Removed',
+  SALE_ISSUE: 'Sale',
+  SALES_RETURN_IN: 'Customer Return',
   PURCHASE_RECEIPT: 'Purchase Receipt',
-  VENDOR_RETURN_OUT: 'Vendor Return Out',
-  SCRAP_OUT: 'Scrap Out',
+  VENDOR_RETURN_OUT: 'Supplier Return',
+  SCRAP_OUT: 'Disposed',
   REVERSAL: 'Reversal',
+  RESTOCK: 'Return to Shelf',
+  QUARANTINE: 'Hold for Inspection',
+  SCRAP: 'Damaged / Dispose',
+  SELLABLE: 'Sellable Shelf',
+  DAMAGED: 'Damaged Area',
+  AVAILABLE: 'Available',
+  QUARANTINED: 'Quarantined',
+  EXPIRED: 'Expired',
+  RECALLED: 'Recalled',
+  DAMAGED_PACKAGING: 'Damaged Packaging',
   CUSTOMER_EXCHANGE: 'Customer Exchange',
+  CYCLE_COUNT_SURPLUS: 'Stock Count Surplus',
+  CYCLE_COUNT_SHORTAGE: 'Stock Count Shortage',
 };
 
 function titleCaseToken(token: string): string {
@@ -72,6 +88,61 @@ export function getEnumLabelMeta(
   }
   const label = humanizeEnumCode(trimmed, fallback);
   return label === trimmed ? { label } : { label, title: trimmed };
+}
+
+/** Returns a plain-language label for sales order statuses (`DRAFT` → `Held`). */
+export function getSalesOrderStatusLabel(
+  status: string | null | undefined
+): string {
+  const key = status?.trim().toUpperCase();
+  switch (key) {
+    case 'DRAFT':
+      return 'Held';
+    case 'COMPLETED':
+      return 'Completed';
+    case 'CANCELLED':
+      return 'Cancelled';
+    default:
+      return humanizeEnumCode(status);
+  }
+}
+
+/** Returns a plain-language label for sales return line dispositions. */
+export function getReturnDispositionLabel(
+  disposition: string | null | undefined
+): string {
+  return humanizeEnumCode(disposition);
+}
+
+/** Returns a plain-language label for storage location types. */
+export function getLocationTypeLabel(
+  locationType: string | null | undefined
+): string {
+  return humanizeEnumCode(locationType);
+}
+
+/** Returns a plain-language label for batch quality statuses. */
+export function getBatchQualityLabel(
+  status: string | null | undefined
+): string {
+  return humanizeEnumCode(status);
+}
+
+/** Returns a plain-language label for inventory ledger transaction types. */
+export function getInventoryTxnTypeLabel(
+  transactionType: string | null | undefined
+): string {
+  return humanizeEnumCode(transactionType);
+}
+
+/** Returns a plain-language label for payment/refund methods. */
+export function getPaymentMethodLabel(
+  method: PaymentMethod | string | null | undefined
+): string {
+  if (method === 'CASH') {
+    return 'Cash';
+  }
+  return humanizeEnumCode(method);
 }
 
 /** Unified semantic badge tone for invoice payment statuses. */

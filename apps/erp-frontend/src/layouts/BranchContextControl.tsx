@@ -3,6 +3,7 @@ import { Badge } from '../components/ui/Badge';
 import { Select } from '../components/ui/Select';
 import { useAllBranchesQuery } from '../features/branches';
 import { useAuth } from '../hooks/useAuth';
+import { formatFallbackEntityLabel } from '../lib/formatters/copyHelpers';
 import type { Branch } from '../types/api';
 
 function formatBranchLabel(branch: Branch): string {
@@ -67,7 +68,7 @@ export function BranchContextControl() {
     );
     return matched
       ? formatBranchLabel(matched)
-      : `Branch ${branchId.slice(0, 8)}`;
+      : formatFallbackEntityLabel('branch', branchId).label;
   };
 
   if (branchScope === 'ALL') {

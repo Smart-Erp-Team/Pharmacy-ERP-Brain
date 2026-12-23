@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
+import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import {
   formatCurrencyAmount,
   formatPaymentStatusLabel,
@@ -36,7 +37,7 @@ export function SalesInvoiceRow({
         <div className="flex flex-wrap items-center gap-1.5">
           {invoice.status !== 'ISSUED' ? (
             <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
-              {invoice.status}
+              {humanizeEnumCode(invoice.status)}
             </Badge>
           ) : null}
           <Badge

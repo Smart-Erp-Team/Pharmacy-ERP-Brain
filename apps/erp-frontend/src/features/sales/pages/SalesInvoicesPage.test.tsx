@@ -677,7 +677,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
 
     expect(await screen.findByTestId('invoice-forbidden-error')).toBeTruthy();
     expect(
-      screen.getByText(/403 Forbidden — Branch access restricted/i)
+      screen.getByText(
+        /Access restricted — you do not have permission for this branch\./i
+      )
     ).toBeTruthy();
     expect(
       screen
@@ -697,7 +699,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     );
 
     expect(await screen.findByTestId('invoice-not-found-error')).toBeTruthy();
-    expect(screen.getByText(/404 — Sales invoice not found/i)).toBeTruthy();
+    expect(screen.getByText(/Invoice not found/i)).toBeTruthy();
     expect(
       screen
         .getByRole('link', { name: /back to invoices/i })

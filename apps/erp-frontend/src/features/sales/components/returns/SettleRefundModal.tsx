@@ -92,7 +92,7 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
   });
   const metadata = [
     { label: 'Return No', node: target?.returnNo ?? 'Unavailable' },
-    { label: 'Refund Method', node: <Badge variant="neutral">CASH</Badge> },
+    { label: 'Refund Method', node: <Badge variant="neutral">Cash</Badge> },
     {
       label: 'Amount to Settle',
       node: formatSettleAmountDisplay(target, formatMoney),

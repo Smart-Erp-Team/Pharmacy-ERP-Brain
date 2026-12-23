@@ -32,6 +32,8 @@ import type {
 
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
+const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
+const LOCAL_ONLY: readonly RuntimeMode[] = ['BranchLocal'];
 
 export interface NavItem {
   icon: LucideIcon;
@@ -41,6 +43,7 @@ export interface NavItem {
   runtimes: readonly RuntimeMode[];
   scopes: readonly PermissionScope[];
   minStage?: ErpStage;
+  visibleWhen?: (context: NavContext) => boolean;
 }
 
 export interface NavGroup {
@@ -50,48 +53,29 @@ export interface NavGroup {
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
-    title: 'Workspace',
+    title: 'Main',
     items: [
       {
-        label: 'Overview',
+        label: 'Home',
         icon: LayoutDashboard,
         path: PATHS.HOME,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
         scopes: [],
+        visibleWhen: (context) =>
+          context.runtime === 'Cloud' || hasAnyRole(context.roles, ['Admin']),
       },
     ],
   },
   {
-    title: 'Catalog & Inventory',
+    title: 'Sales',
     items: [
       {
-        label: 'Products',
-        icon: Package,
-        path: PATHS.PRODUCTS,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
-        scopes: ['inventory:read'],
-      },
-      {
-        label: 'Inventory',
-        icon: Boxes,
-        path: PATHS.INVENTORY,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
-        scopes: ['inventory:read'],
-      },
-    ],
-  },
-  {
-    title: 'Sales & POS',
-    items: [
-      {
-        label: 'Sales Orders',
+        label: 'POS',
         icon: ShoppingCart,
         path: PATHS.SALES_ORDERS,
         roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
+        runtimes: LOCAL_ONLY,
         scopes: ['sales:read'],
         minStage: 2,
       },
@@ -116,14 +100,38 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     ],
   },
   {
-    title: 'Organization & Identity',
+    title: 'Stock & Catalog',
+    items: [
+      {
+        label: 'Stock',
+        icon: Boxes,
+        path: PATHS.INVENTORY,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['inventory:read'],
+      },
+      {
+        label: 'Medicines',
+        icon: Package,
+        path: PATHS.PRODUCTS,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['inventory:read'],
+        visibleWhen: (context) =>
+          context.runtime === 'Cloud' ||
+          hasAnyRole(context.roles, ['Admin', 'Pharmacist']),
+      },
+    ],
+  },
+  {
+    title: 'Management',
     items: [
       {
         label: 'Branches',
         icon: Building2,
         path: PATHS.BRANCHES,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
+        roles: ['Admin'],
+        runtimes: CLOUD_ONLY,
         scopes: [],
       },
       {
@@ -131,7 +139,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: Users,
         path: PATHS.EMPLOYEES,
         roles: ['Admin'],
-        runtimes: BOTH_RUNTIMES,
+        runtimes: CLOUD_ONLY,
         scopes: ['user:admin'],
       },
       {
@@ -139,7 +147,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         icon: ShieldCheck,
         path: PATHS.USERS,
         roles: ['Admin'],
-        runtimes: BOTH_RUNTIMES,
+        runtimes: CLOUD_ONLY,
         scopes: ['user:admin'],
       },
     ],
@@ -185,7 +193,11 @@ export const isNavItemVisible = (
     return false;
   }
 
-  return hasAllPermissions(context.scopes, item.scopes);
+  if (!hasAllPermissions(context.scopes, item.scopes)) {
+    return false;
+  }
+
+  return item.visibleWhen ? item.visibleWhen(context) : true;
 };
 
 /**

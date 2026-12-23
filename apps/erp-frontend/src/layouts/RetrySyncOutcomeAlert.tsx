@@ -1,6 +1,9 @@
 import { Alert } from '../components/ui/Alert';
 import { Badge, type BadgeVariant } from '../components/ui/Badge';
-import { getEnumLabelMeta } from '../lib/formatters/enumLabels';
+import {
+  getEnumLabelMeta,
+  humanizeEnumCode,
+} from '../lib/formatters/enumLabels';
 import type { SyncDeliveryOutcome, SyncOperationResultDto } from '../types/api';
 
 function outcomeBadgeVariant(status?: SyncDeliveryOutcome): BadgeVariant {
@@ -42,10 +45,12 @@ export function RetrySyncOutcomeAlert({ result }: RetrySyncOutcomeAlertProps) {
             </Badge>
           </span>
           {result.branch_sequence !== undefined ? (
-            <span className="font-mono">Seq #{result.branch_sequence}</span>
+            <span className="tabular-nums">Item #{result.branch_sequence}</span>
           ) : null}
           {result.conflict_code ? (
-            <span className="font-mono">{result.conflict_code}</span>
+            <span className="text-text-secondary" title={result.conflict_code}>
+              {humanizeEnumCode(result.conflict_code)}
+            </span>
           ) : null}
         </div>
         {result.message ? <p>{result.message}</p> : null}
@@ -55,7 +60,10 @@ export function RetrySyncOutcomeAlert({ result }: RetrySyncOutcomeAlertProps) {
               <li key={`${detail.field}-${index}`}>
                 {detail.field ? (
                   <>
-                    <code>{detail.field}</code>: {detail.issue}
+                    <span className="font-semibold">
+                      {humanizeEnumCode(detail.field.replace(/\./g, '_'))}
+                    </span>
+                    : {detail.issue}
                   </>
                 ) : (
                   detail.issue

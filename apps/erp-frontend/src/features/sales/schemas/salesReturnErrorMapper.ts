@@ -122,7 +122,7 @@ export function applySalesReturnFormApiError(
   context: SalesReturnErrorMappingContext = {}
 ): string | null {
   if (!(error instanceof ApiClientError)) {
-    return 'Unable to submit sales return. Check your connection and retry — your idempotency key is preserved to prevent duplicate refunds.';
+    return 'Unable to submit sales return. Check your connection and retry. Your request is protected against duplicate submission.';
   }
 
   let mappedFieldError = false;

@@ -304,7 +304,7 @@ describe('DashboardPage', () => {
 
     expect(
       await screen.findByText(
-        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
+        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.'
       )
     ).toBeDefined();
 

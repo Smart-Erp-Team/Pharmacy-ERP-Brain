@@ -15,6 +15,11 @@ import type {
   NormalizedSalesReturnRefundSummary,
   SalesRefundStatus,
 } from '../../../../types/api';
+import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
+import {
+  getPaymentMethodLabel,
+  humanizeEnumCode,
+} from '../../../../lib/formatters/enumLabels';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatCurrencyAmount,
@@ -46,11 +51,11 @@ export function SalesReturnRefundsCard({
     <Card>
       <CardHeader
         title="Refunds"
-        description="Cash refund disbursements recorded for this sales return."
+        description="Cash refunds recorded for this sales return."
         action={
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant={getRefundStatusBadgeVariant(refundStatus)}>
-              {refundStatus}
+              {humanizeEnumCode(refundStatus)}
             </Badge>
             {showSettleRefund ? (
               <span
@@ -75,8 +80,8 @@ export function SalesReturnRefundsCard({
       {showNoRefundNotice ? (
         <div className="p-4">
           <Alert variant="info" title="No cash refund issued">
-            This sales return was posted with refund status {refundStatus} and
-            has no cash refund disbursements.
+            This sales return was recorded with refund status{' '}
+            {humanizeEnumCode(refundStatus)} and has no cash refunds.
           </Alert>
         </div>
       ) : (
@@ -102,11 +107,20 @@ export function SalesReturnRefundsCard({
                   </div>
                 </TableCell>
                 <TableCell printLabel="Method">
-                  <Badge variant="neutral">{refund.method}</Badge>
+                  <Badge variant="neutral">
+                    {getPaymentMethodLabel(refund.method)}
+                  </Badge>
                 </TableCell>
                 <TableCell printLabel="Processed By">
-                  {refund.processed_by_employee_name?.trim() ||
-                    `Employee ${refund.processed_by_employee_id.slice(0, 8)}`}
+                  {(() => {
+                    const name = refund.processed_by_employee_name?.trim();
+                    if (name) return name;
+                    const fallback = formatFallbackEntityLabel(
+                      'employee',
+                      refund.processed_by_employee_id
+                    );
+                    return <span title={fallback.title}>{fallback.label}</span>;
+                  })()}
                 </TableCell>
                 <TableCell printLabel="Refunded At">
                   {formatDateTime(refund.refunded_at)}

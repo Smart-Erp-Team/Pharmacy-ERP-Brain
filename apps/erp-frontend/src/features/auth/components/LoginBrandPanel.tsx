@@ -22,14 +22,14 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
       <div className="my-auto flex flex-col gap-6 py-10">
         <div className="flex flex-col gap-2">
           <span className="text-caption text-primary-soft/80 font-semibold tracking-widest uppercase">
-            {isLocal ? 'BranchLocal Counter Node' : 'Cloud Hub Workspace'}
+            {isLocal ? 'Branch Terminal' : 'Central Office'}
           </span>
           <h2 className="text-[28px] leading-tight font-bold tracking-tight text-white">
             Every pharmacy branch, fast online and resilient offline.
           </h2>
           <p className="text-body text-sidebar-muted max-w-md leading-relaxed">
-            Unified catalog pricing, FEFO batch inventory, POS checkout, and
-            role-scoped audit controls built for busy dispensary teams.
+            Unified catalog pricing, expiry tracking, POS checkout, and
+            role-based staff permissions built for busy dispensary teams.
           </p>
         </div>
 
@@ -45,7 +45,9 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
               />
             </span>
             <div>
-              <p className="text-body-sm font-semibold text-white">Cloud Hub</p>
+              <p className="text-body-sm font-semibold text-white">
+                Central Office
+              </p>
               <p className="text-caption text-sidebar-muted mt-0.5 leading-relaxed">
                 Manage branches, staff accounts, master catalog, pricing, and
                 cross-branch reporting.
@@ -65,11 +67,11 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
             </span>
             <div>
               <p className="text-body-sm font-semibold text-white">
-                BranchLocal Terminal
+                Branch Terminal
               </p>
               <p className="text-caption text-sidebar-muted mt-0.5 leading-relaxed">
                 Keep dispensing, selling, and adjusting branch stock when the
-                internet drops — syncs automatically to Cloud Hub.
+                internet drops — syncs automatically to Central Office.
               </p>
             </div>
           </div>
@@ -83,7 +85,7 @@ export function LoginBrandPanel({ activeNode }: LoginBrandPanelProps) {
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          Role-based security
+          Role-based staff permissions
         </span>
         <span className="inline-flex items-center gap-1.5">
           <WifiOff

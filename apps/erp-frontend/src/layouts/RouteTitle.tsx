@@ -6,6 +6,9 @@ import { NAV_GROUPS } from './navItems';
 
 const titles = [
   ...NAV_GROUPS.flatMap((group) => group.items),
+  { path: PATHS.SALES_RETURNS, label: 'Sales Returns' },
+  { path: PATHS.TEAM, label: 'Team & Branches' },
+  { path: PATHS.AUDIT, label: 'Audit & Settings' },
   { path: PATHS.LOGIN, label: 'Sign in' },
   { path: PATHS.ACTIVATE_BRANCH, label: 'Activate Branch' },
   { path: PATHS.BRANCH_ENROLLMENT, label: 'Branch Enrollment' },
@@ -29,12 +32,14 @@ export function RouteTitle() {
   let title: string;
   if (pathname === PATHS.HOME && !isAuthenticated) {
     if (initError) {
-      title = 'Session Recovery';
+      title = 'Connection Issue';
     } else if (isInitializing && !isSwitchingNode) {
       title = 'Loading';
     } else {
       title =
-        activeNode === 'cloud' ? 'Pharmacy Operations' : 'BranchLocal Setup';
+        activeNode === 'cloud'
+          ? 'Pharmacy Operations'
+          : 'Branch Terminal Setup';
     }
   } else {
     title =

@@ -235,7 +235,7 @@ export function mapCheckoutApiError(
 
   if (error.code === 'IDEMPOTENCY_MISMATCH') {
     return {
-      bannerTitle: 'Idempotency key conflict',
+      bannerTitle: 'Payment already being processed',
       bannerMessage,
       lineErrors,
       isOutOfStock: false,

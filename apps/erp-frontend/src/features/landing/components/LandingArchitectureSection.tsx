@@ -12,7 +12,7 @@ export function LandingArchitectureSection() {
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
           <p className="text-primary text-xs font-semibold tracking-wider uppercase">
-            Cloud Hub vs. BranchLocal Offline POS
+            Central Office &amp; Branch Terminal Offline POS
           </p>
           <h2
             id="offline-pos-heading"
@@ -22,8 +22,8 @@ export function LandingArchitectureSection() {
           </h2>
           <p className="text-text-secondary mt-2 text-sm leading-relaxed sm:text-[15px]">
             Every pharmacy branch gets its own local checkout workspace so sales
-            never wait on your Internet connection, while Cloud Hub keeps every
-            branch in sync.
+            never wait on your Internet connection, while Central Office keeps
+            every branch in sync.
           </p>
         </div>
 

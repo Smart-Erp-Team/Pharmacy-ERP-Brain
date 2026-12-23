@@ -154,7 +154,7 @@ export function SyncConflictsTab({
               title={
                 page > 1
                   ? 'No operations on this page.'
-                  : 'All branch queues are clear — no conflicted operations.'
+                  : 'Everything is synced — no blocked updates.'
               }
               description={
                 page > 1
@@ -181,8 +181,8 @@ export function SyncConflictsTab({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Branch &amp; Sequence</TableHead>
-                    <TableHead>Operation &amp; Summary</TableHead>
+                    <TableHead>Branch &amp; Order</TableHead>
+                    <TableHead>Action &amp; Summary</TableHead>
                     <TableHead>Status &amp; Error</TableHead>
                     <TableHead alignRight>Selection</TableHead>
                   </TableRow>

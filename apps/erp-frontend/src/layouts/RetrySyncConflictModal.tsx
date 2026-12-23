@@ -19,7 +19,7 @@ import type { SyncConflictActionMode } from './SyncConflictActionPanel';
 import { SyncConflictsTab } from './SyncConflictsTab';
 import { SyncReconciliationsTab } from './SyncReconciliationsTab';
 
-const SYNC_ADMIN_TABS = ['Conflicted Operations', 'Reconciliations'] as const;
+const SYNC_ADMIN_TABS = ['Blocked Updates', 'Reconciliations'] as const;
 type SyncAdminTab = (typeof SYNC_ADMIN_TABS)[number];
 
 export interface RetrySyncConflictModalProps {
@@ -33,9 +33,7 @@ export function RetrySyncConflictModal({
 }: RetrySyncConflictModalProps) {
   const { currentUser } = useAuth();
   const isBusy = useIsMutating({ mutationKey: syncAdminKeys.mutations() }) > 0;
-  const [activeTab, setActiveTab] = useState<SyncAdminTab>(
-    'Conflicted Operations'
-  );
+  const [activeTab, setActiveTab] = useState<SyncAdminTab>('Blocked Updates');
 
   // Lifted tab state so switching tabs never loses filters, page, selection, or outcomes.
   const [conflictBranchId, setConflictBranchId] = useState('');
@@ -87,8 +85,8 @@ export function RetrySyncConflictModal({
       size="xl"
       closeDisabled={isBusy}
       onClose={onClose}
-      eyebrow="Cloud Sync Admin"
-      title="Sync Conflicts & Reconciliations"
+      eyebrow="Sync Review"
+      title="Sync Issues & Reviews"
       icon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
       footer={
         <Button variant="secondary" disabled={isBusy} onClick={onClose}>
@@ -102,15 +100,12 @@ export function RetrySyncConflictModal({
           activeLabel={activeTab}
           disabled={isBusy}
           onChange={(label) => {
-            if (
-              label === 'Conflicted Operations' ||
-              label === 'Reconciliations'
-            ) {
+            if (label === 'Blocked Updates' || label === 'Reconciliations') {
               setActiveTab(label);
             }
           }}
         />
-        {activeTab === 'Conflicted Operations' ? (
+        {activeTab === 'Blocked Updates' ? (
           <SyncConflictsTab
             branchOptions={branchOptions}
             branchId={conflictBranchId}

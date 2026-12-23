@@ -5,6 +5,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
+import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatReturnInvoiceLabel,
@@ -73,15 +74,15 @@ export function SalesReturnTableRow({
       </TableCell>
       <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
       <TableCell>{formatReturnBranch(branchLabel, item.branch_id)}</TableCell>
-      <TableCell>{item.reason_code}</TableCell>
+      <TableCell>{humanizeEnumCode(item.reason_code)}</TableCell>
       <TableCell>
         <Badge variant={getReturnStatusBadgeVariant(item.status)} dot>
-          {item.status}
+          {humanizeEnumCode(item.status)}
         </Badge>
       </TableCell>
       <TableCell>
         <Badge variant={getRefundStatusBadgeVariant(item.refund_status)}>
-          {item.refund_status}
+          {humanizeEnumCode(item.refund_status)}
         </Badge>
       </TableCell>
       <TableCell numeric className="font-semibold tabular-nums">

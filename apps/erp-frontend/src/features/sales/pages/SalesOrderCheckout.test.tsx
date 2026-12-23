@@ -620,7 +620,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
 
     // Pending attempt banner appears inside modal & persists in sessionStorage
     expect(
-      await within(modal1).findByText(/Pending checkout attempt detected/i)
+      await within(modal1).findByText(/Previous payment still processing/i)
     ).toBeTruthy();
     expect(seenCompleteKeys).toHaveLength(1);
     const savedAttempt = posSessionStorage.getPendingAttempt({
@@ -645,7 +645,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     ).toBeTruthy();
 
     // Page-level recovery banner surfaces immediately after Refresh
-    expect(screen.getByText(/Pending checkout attempt detected/i)).toBeTruthy();
+    expect(screen.getByText(/Previous payment still processing/i)).toBeTruthy();
     await user.click(
       screen.getByRole('button', { name: /Resume Cash Checkout/i })
     );

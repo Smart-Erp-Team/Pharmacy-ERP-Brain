@@ -4,6 +4,10 @@ import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { useAuth } from '../../../../hooks/useAuth';
 import { formatBranchLabel } from '../../../../lib/formatCurrencyAmount';
+import {
+  getPaymentMethodLabel,
+  humanizeEnumCode,
+} from '../../../../lib/formatters/enumLabels';
 import { useSalesBranches } from '../../hooks/useSalesBranches';
 import { SalesPrintButton } from '../SalesPrintButton';
 import { ThermalReceiptLayout } from '../ThermalReceiptLayout';
@@ -64,7 +68,9 @@ export function CheckoutReceiptView({
             <dt className="text-text-secondary">Invoice Number</dt>
             <dd className="text-text flex items-center gap-2 font-semibold">
               <span>{result.invoice_no}</span>
-              <Badge variant="success">{result.payment_status}</Badge>
+              <Badge variant="success">
+                {humanizeEnumCode(result.payment_status)}
+              </Badge>
             </dd>
           </div>
           <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
@@ -87,7 +93,9 @@ export function CheckoutReceiptView({
           </div>
           <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
             <dt className="text-text-secondary">Payment Method</dt>
-            <dd className="text-text font-semibold">{payment.method}</dd>
+            <dd className="text-text font-semibold">
+              {getPaymentMethodLabel(payment.method)}
+            </dd>
           </div>
           <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
             <dt className="text-text-secondary">Inventory Transaction</dt>

@@ -45,10 +45,10 @@ export function LandingOnboardingModal({
       }
     >
       <div className="flex flex-col gap-4">
-        <Alert variant="info" title="Self-service onboarding is coming soon">
-          Self-service SaaS subscription &amp; instant pharmacy provisioning is
-          coming soon. New pharmacy organizations are currently provisioned by
-          platform onboarding.
+        <Alert variant="info" title="Welcome to ForgeERP">
+          Getting your pharmacy set up takes just a few minutes. Have your
+          Organization Code ready, or follow the quick checklist below to sign
+          in and connect your first branch computer.
         </Alert>
 
         <ol className="border-border bg-background/60 flex flex-col gap-3 rounded-lg border p-4">

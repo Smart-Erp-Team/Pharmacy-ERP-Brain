@@ -12,11 +12,9 @@ export function SyncDiscardOutcomeAlert({
   onOpenReconciliations,
 }: SyncDiscardOutcomeAlertProps) {
   return (
-    <Alert variant="success" title="Operation discarded & queue unblocked">
+    <Alert variant="success" title="Skipped & flagged for review">
       <div className="flex flex-col gap-2">
-        <p className="tabular-nums">
-          Queue advanced past sequence #{outcome.new_last_applied_sequence}.
-        </p>
+        <p className="tabular-nums">Remaining branch updates can now sync.</p>
         {outcome.reconciliation_status === 'PENDING_REVIEW' ? (
           <div className="flex flex-wrap items-center gap-2">
             <span>A reconciliation task is waiting for review.</span>

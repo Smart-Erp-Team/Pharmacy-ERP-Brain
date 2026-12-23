@@ -4,6 +4,14 @@ import { matchPath } from 'react-router-dom';
  * Pharmacy ERP — Central Route Path Constants
  */
 
+import { hasAllPermissions, hasAnyRole } from '../lib/auth/permissions';
+import type {
+  ErpStage,
+  PermissionScope,
+  Role,
+  RuntimeMode,
+} from '../types/api';
+
 export const PATHS = {
   HOME: '/',
   LOGIN: '/login',
@@ -13,6 +21,8 @@ export const PATHS = {
   BRANCH_ENROLLMENT: '/branch-enrollment',
   EMPLOYEES: '/employees',
   USERS: '/users',
+  TEAM: '/team',
+  AUDIT: '/audit',
   PRODUCTS: '/products',
   INVENTORY: '/inventory',
   SALES_ORDERS: '/sales-orders',
@@ -49,6 +59,8 @@ const REDIRECTABLE_ROUTE_PATTERNS: readonly string[] = [
   PATHS.BRANCHES,
   PATHS.EMPLOYEES,
   PATHS.USERS,
+  PATHS.TEAM,
+  PATHS.AUDIT,
   PATHS.PRODUCTS,
   PATHS.INVENTORY,
   PATHS.SALES_ORDERS,
@@ -124,4 +136,90 @@ export const resolveRedirectPath = (state: unknown): string => {
   const safeHash = typeof hash === 'string' ? hash : '';
 
   return `${normalizedPathname}${safeSearch}${safeHash}`;
+};
+
+export interface PostLoginRouteContext {
+  readonly runtime: RuntimeMode | null;
+  readonly roles: readonly Role[];
+  readonly scopes: readonly PermissionScope[];
+  readonly stage?: ErpStage | null;
+}
+
+const matchesPattern = (pathname: string, pattern: string): boolean =>
+  Boolean(matchPath({ path: pattern, end: true }, pathname));
+
+const canOpenPath = (
+  fullPath: string,
+  context: PostLoginRouteContext
+): boolean => {
+  const pathname = normalizePathname(fullPath.split(/[?#]/)[0] ?? '/');
+  const { runtime, roles, scopes, stage } = context;
+
+  if (pathname === PATHS.HOME || pathname === PATHS.CHANGE_PASSWORD) {
+    return true;
+  }
+  if (pathname === PATHS.BRANCHES) {
+    return true;
+  }
+  if (pathname === PATHS.EMPLOYEES || pathname === PATHS.USERS) {
+    return (
+      hasAnyRole(roles, ['Admin']) && hasAllPermissions(scopes, ['user:admin'])
+    );
+  }
+  if (pathname === PATHS.TEAM) {
+    return (
+      runtime === 'Cloud' &&
+      hasAnyRole(roles, ['Admin']) &&
+      hasAllPermissions(scopes, ['user:admin'])
+    );
+  }
+  if (pathname === PATHS.AUDIT) {
+    return (
+      runtime === 'Cloud' &&
+      hasAnyRole(roles, ['Admin', 'Pharmacist']) &&
+      hasAllPermissions(scopes, ['inventory:read'])
+    );
+  }
+  if (pathname === PATHS.PRODUCTS || pathname === PATHS.INVENTORY) {
+    return hasAllPermissions(scopes, ['inventory:read']);
+  }
+  if (
+    matchesPattern(pathname, PATHS.SALES_ORDERS) ||
+    matchesPattern(pathname, PATHS.SALES_ORDER_DETAIL) ||
+    matchesPattern(pathname, PATHS.SALES_INVOICES) ||
+    matchesPattern(pathname, PATHS.SALES_INVOICE_DETAIL) ||
+    matchesPattern(pathname, PATHS.SALES_RETURNS) ||
+    matchesPattern(pathname, PATHS.SALES_RETURN_DETAIL)
+  ) {
+    if (stage !== undefined && stage !== null && stage < 2) {
+      return false;
+    }
+    return hasAllPermissions(scopes, ['sales:read']);
+  }
+  return false;
+};
+
+/**
+ * Resolves the post-login landing path while respecting open-redirect guards,
+ * route permissions, and role-first BranchLocal POS routing.
+ */
+export const resolvePostLoginPath = (
+  state: unknown,
+  context: PostLoginRouteContext
+): string => {
+  const candidate = resolveRedirectPath(state);
+  if (candidate !== PATHS.HOME && canOpenPath(candidate, context)) {
+    return candidate;
+  }
+
+  if (
+    context.runtime === 'BranchLocal' &&
+    hasAnyRole(context.roles, ['Cashier', 'Pharmacist']) &&
+    hasAllPermissions(context.scopes, ['sales:read', 'sales:write']) &&
+    (context.stage ?? 0) >= 2
+  ) {
+    return PATHS.SALES_ORDERS;
+  }
+
+  return PATHS.HOME;
 };

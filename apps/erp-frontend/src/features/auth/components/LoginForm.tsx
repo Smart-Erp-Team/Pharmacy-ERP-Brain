@@ -12,6 +12,7 @@ interface LoginFormProps {
 export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
   const {
     register,
+    hasPrefilledOrgCode,
     errors,
     isBusy,
     isSubmitDisabled,
@@ -38,7 +39,7 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
         label="Organization code"
         placeholder="Enter organization code"
         autoComplete="organization"
-        autoFocus
+        autoFocus={!hasPrefilledOrgCode}
         disabled={isBusy}
         leadingIcon={<Building2 className="h-4 w-4" aria-hidden="true" />}
         error={errors.organization_code?.message}
@@ -48,6 +49,7 @@ export function LoginForm({ onSuccess, cooldownMs }: LoginFormProps) {
         label="Username"
         placeholder="Enter username"
         autoComplete="username"
+        autoFocus={hasPrefilledOrgCode}
         disabled={isBusy}
         leadingIcon={<User className="h-4 w-4" aria-hidden="true" />}
         error={errors.username?.message}

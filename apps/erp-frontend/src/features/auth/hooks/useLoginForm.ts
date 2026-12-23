@@ -8,6 +8,7 @@ import { isAxiosError, isCancel } from 'axios';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useForm, useWatch, type UseFormRegister } from 'react-hook-form';
 import { toast } from '../../../lib/toast';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { ApiClientError } from '../../../lib/api/client';
 import { useAuth } from '../../../hooks/useAuth';
 import type { LoginRequest } from '../../../types/api';
@@ -126,6 +127,8 @@ export function useLoginForm({
     null
   );
 
+  const initialOrgCode = tokenStorage.getLastOrganizationCode() ?? '';
+
   const {
     register,
     handleSubmit,
@@ -135,7 +138,11 @@ export function useLoginForm({
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
     mode: 'onTouched',
-    defaultValues: { organization_code: '', username: '', password: '' },
+    defaultValues: {
+      organization_code: initialOrgCode,
+      username: '',
+      password: '',
+    },
   });
 
   const watchedValues = useWatch({ control });
@@ -288,6 +295,7 @@ export function useLoginForm({
         password: values.password,
       };
       await login(payload);
+      tokenStorage.setLastOrganizationCode(values.organization_code);
       clearCooldownTimer();
       clearLockoutTimer();
       lockedAccountKeyRef.current = null;
@@ -393,6 +401,7 @@ export function useLoginForm({
 
   return {
     register: registerField,
+    hasPrefilledOrgCode: initialOrgCode.length > 0,
     errors,
     isBusy,
     isSubmitDisabled,

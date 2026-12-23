@@ -4,6 +4,7 @@ import {
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
   PATHS,
+  resolvePostLoginPath,
   resolveRedirectPath,
 } from './paths';
 
@@ -99,5 +100,73 @@ describe('resolveRedirectPath', () => {
     expect(resolveRedirectPath({ from: { pathname: PATHS.LOGIN } })).toBe(
       PATHS.HOME
     );
+  });
+});
+
+describe('resolvePostLoginPath', () => {
+  it('routes BranchLocal Cashier/Pharmacist with sales write access straight to POS', () => {
+    expect(
+      resolvePostLoginPath(undefined, {
+        runtime: 'BranchLocal',
+        roles: ['Cashier'],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        stage: 2,
+      })
+    ).toBe(PATHS.SALES_ORDERS);
+
+    expect(
+      resolvePostLoginPath(undefined, {
+        runtime: 'BranchLocal',
+        roles: ['Pharmacist'],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        stage: 2,
+      })
+    ).toBe(PATHS.SALES_ORDERS);
+  });
+
+  it('routes Admin and Cloud sessions to Home by default', () => {
+    expect(
+      resolvePostLoginPath(undefined, {
+        runtime: 'BranchLocal',
+        roles: ['Admin'],
+        scopes: ['user:admin', 'inventory:read', 'sales:read', 'sales:write'],
+        stage: 2,
+      })
+    ).toBe(PATHS.HOME);
+
+    expect(
+      resolvePostLoginPath(undefined, {
+        runtime: 'Cloud',
+        roles: ['Cashier'],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        stage: 2,
+      })
+    ).toBe(PATHS.HOME);
+  });
+
+  it('rejects unauthorized redirect targets and falls back safely', () => {
+    expect(
+      resolvePostLoginPath(
+        { from: { pathname: PATHS.USERS } },
+        {
+          runtime: 'BranchLocal',
+          roles: ['Cashier'],
+          scopes: ['inventory:read', 'sales:read', 'sales:write'],
+          stage: 2,
+        }
+      )
+    ).toBe(PATHS.SALES_ORDERS);
+
+    expect(
+      resolvePostLoginPath(
+        { from: { pathname: PATHS.SALES_INVOICES, search: '?page=2' } },
+        {
+          runtime: 'Cloud',
+          roles: ['Admin'],
+          scopes: ['user:admin', 'inventory:read', 'sales:read'],
+          stage: 2,
+        }
+      )
+    ).toBe('/sales-invoices?page=2');
   });
 });

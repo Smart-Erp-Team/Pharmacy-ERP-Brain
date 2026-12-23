@@ -216,7 +216,7 @@ beforeEach(() => {
 });
 
 describe('AppShell', () => {
-  it('shows the flat username in Sidebar and organizationCode + runtime_mode in Topbar', () => {
+  it('shows the flat username in Sidebar and organizationCode + Central Office in Topbar', () => {
     useAuthStore.setState({
       currentUser: buildUser(),
       organizationCode: 'MEDCARE',
@@ -227,11 +227,12 @@ describe('AppShell', () => {
     renderShell();
 
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
-    expect(screen.getByText('Cloud Hub')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /MEDCARE · Central Office/i })
+    ).toBeDefined();
     expect(
       within(screen.getByRole('complementary')).queryByText('Cloud')
     ).toBeNull();
-    expect(screen.getByText('MEDCARE')).toBeDefined();
   });
 
   it('shows the organization screens to an Admin on the Cloud runtime without Branch Enrollment', () => {
@@ -250,11 +251,11 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
-    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Inventory' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Stock' })).toBeDefined();
   });
 
-  it('shows Branches to Pharmacist on Cloud while hiding Employees, User Accounts, and Branch Enrollment', () => {
+  it('hides Management links from Pharmacist on Cloud', () => {
     useAuthStore.setState({
       currentUser: buildUser({
         user_id: '11111111-4444-4111-8111-000000000005',
@@ -274,16 +275,16 @@ describe('AppShell', () => {
     renderShell();
 
     expect(screen.getByText('sarah.pharm@medcare.test')).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Branches' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Branches' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'User Accounts' })).toBeNull();
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
-    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
   });
 
-  it('hides Cloud-only Branch Enrollment on BranchLocal while keeping readable organization screens for Admin', () => {
+  it('hides Management links on BranchLocal while keeping Stock and Medicines for Admin', () => {
     useAuthStore.setState({
       currentUser: buildUser({
         runtime_mode: 'BranchLocal',
@@ -301,11 +302,11 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
-    expect(screen.getByRole('link', { name: 'Branches' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Employees' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'User Accounts' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
-    expect(screen.getByRole('link', { name: 'Inventory' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Branches' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'User Accounts' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Stock' })).toBeDefined();
   });
 
   it('logs the operator out from the sidebar and clears organizationCode', async () => {
@@ -492,8 +493,8 @@ describe('AppShell', () => {
 
     renderShell();
 
-    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
 
@@ -516,8 +517,10 @@ describe('AppShell', () => {
     );
 
     renderShell();
-    expect(await screen.findByRole('link', { name: 'Products' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(
+      await screen.findByRole('link', { name: 'Medicines' })
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
   });
@@ -544,18 +547,21 @@ describe('AppShell', () => {
       renderShell();
 
       expect(
-        await screen.findByRole('link', { name: 'Sales Orders' })
-      ).toBeDefined();
-      expect(await screen.findByText('Stage 2')).toBeDefined();
-      expect(
-        screen.getByRole('link', { name: 'Sales Invoices' })
+        await screen.findByRole('link', { name: 'Sales Invoices' })
       ).toBeDefined();
       expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
+      if (runtimeMode === 'BranchLocal') {
+        expect(screen.getByRole('link', { name: 'POS' })).toBeDefined();
+      } else {
+        expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
+      }
+      expect(screen.queryByText(/Stage [123]/)).toBeNull();
       cleanup();
     }
 
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     useAuthStore.setState({
+      activeNode: 'branchLocal',
       currentUser: buildUser({
         runtime_mode: 'BranchLocal',
         branch_scope: 'ASSIGNED',
@@ -569,9 +575,10 @@ describe('AppShell', () => {
     });
 
     renderShell();
-    await screen.findByText('Stage 2');
-    expect(screen.getByRole('link', { name: 'Products' })).toBeDefined();
-    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(
+      await screen.findByRole('link', { name: 'Medicines' })
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Invoices' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Sales Returns' })).toBeNull();
   });
@@ -587,7 +594,7 @@ describe('AppShell', () => {
     const cases: readonly { path: string; expectedLabel: string }[] = [
       {
         path: buildSalesOrderDetailPath('order-123'),
-        expectedLabel: 'Sales Orders',
+        expectedLabel: 'POS',
       },
       {
         path: buildSalesInvoiceDetailPath('invoice-456'),
@@ -609,7 +616,7 @@ describe('AppShell', () => {
   });
 
   it.each([2, 3] as const)(
-    'renders Cloud Hub and the actual Stage %i',
+    'renders calm Central Office pill without dev Stage %i badge',
     async (stage) => {
       setMockCapabilities({ stage, runtime_mode: 'Cloud' });
       useAuthStore.setState({
@@ -623,12 +630,16 @@ describe('AppShell', () => {
       renderShell();
 
       const banner = screen.getByRole('banner');
-      expect(within(banner).getByText('Cloud Hub')).toBeDefined();
-      expect(await within(banner).findByText('Stage ' + stage)).toBeDefined();
+      expect(
+        await within(banner).findByRole('button', {
+          name: /MEDCARE · Central Office/i,
+        })
+      ).toBeDefined();
+      expect(within(banner).queryByText('Stage ' + stage)).toBeNull();
     }
   );
 
-  it('renders BranchLocal branch badge + Pending Sync count and allows Sync Now for Admin and Pharmacist', async () => {
+  it('renders BranchLocal status pill with pending count and allows Sync Now inside popover for Admin and Pharmacist', async () => {
     const user = userEvent.setup();
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     setMockLocalNodeState({ pending_outbox_count: 3 });
@@ -642,18 +653,19 @@ describe('AppShell', () => {
     renderShell();
 
     const banner = screen.getByRole('banner');
-    expect(
-      await within(banner).findByText(
-        'BranchLocal: MED-DT - MedCare - Downtown Flagship'
-      )
-    ).toBeDefined();
-    expect(await within(banner).findByText('Pending Sync: 3')).toBeDefined();
-
+    const pill = await within(banner).findByRole('button', {
+      name: /MedCare - Downtown Flagship · 3 pending/i,
+    });
+    await user.click(pill);
     await user.click(within(banner).getByRole('button', { name: 'Sync Now' }));
     expect(
       await screen.findByText('Synced 3 operation(s); 0 pending.')
     ).toBeDefined();
-    expect(await within(banner).findByText('Pending Sync: 0')).toBeDefined();
+    expect(
+      await within(banner).findByRole('button', {
+        name: /MedCare - Downtown Flagship · Synced/i,
+      })
+    ).toBeDefined();
 
     cleanup();
     toast.dismiss();
@@ -671,16 +683,21 @@ describe('AppShell', () => {
 
     renderShell();
 
+    const pharmBanner = screen.getByRole('banner');
+    await user.click(
+      await within(pharmBanner).findByRole('button', {
+        name: /MedCare - Downtown Flagship · 2 pending/i,
+      })
+    );
     expect(
       screen.queryByRole('button', { name: 'Terminal Settings' })
     ).toBeNull();
-    const pharmBanner = screen.getByRole('banner');
     await user.click(
       await within(pharmBanner).findByRole('button', { name: 'Sync Now' })
     );
     expect(
       await screen.findByText(
-        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
+        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.'
       )
     ).toBeDefined();
 
@@ -697,6 +714,11 @@ describe('AppShell', () => {
 
     const retryBanner = screen.getByRole('banner');
     await user.click(
+      await within(retryBanner).findByRole('button', {
+        name: /MedCare - Downtown Flagship · 2 pending/i,
+      })
+    );
+    await user.click(
       await within(retryBanner).findByRole('button', { name: 'Sync Now' })
     );
     expect(
@@ -707,6 +729,7 @@ describe('AppShell', () => {
   });
 
   it('hides Sync Now button for Cashier on BranchLocal', async () => {
+    const user = userEvent.setup();
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     setMockLocalNodeState({ pending_outbox_count: 3 });
     tokenStorage.setActiveNode('branchLocal');
@@ -729,11 +752,10 @@ describe('AppShell', () => {
     renderShell();
 
     const banner = screen.getByRole('banner');
-    expect(
-      await within(banner).findByText(
-        'BranchLocal: MED-DT - MedCare - Downtown Flagship'
-      )
-    ).toBeDefined();
+    const pill = await within(banner).findByRole('button', {
+      name: /MedCare - Downtown Flagship · 3 pending/i,
+    });
+    await user.click(pill);
     expect(
       screen.queryByRole('button', { name: 'Terminal Settings' })
     ).toBeNull();
@@ -742,7 +764,7 @@ describe('AppShell', () => {
     ).toBeNull();
   });
 
-  it('switches active node cleanly via Topbar Switch Node button', async () => {
+  it('switches active node cleanly via Topbar status popover', async () => {
     const user = userEvent.setup();
     useAuthStore.setState({
       activeNode: 'cloud',
@@ -756,7 +778,12 @@ describe('AppShell', () => {
 
     const banner = screen.getByRole('banner');
     await user.click(
-      within(banner).getByRole('button', { name: 'Switch to BranchLocal' })
+      within(banner).getByRole('button', {
+        name: /MEDCARE · Central Office/i,
+      })
+    );
+    await user.click(
+      within(banner).getByRole('button', { name: 'Switch to Branch Terminal' })
     );
 
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
@@ -831,6 +858,10 @@ async function openSettings() {
     password: 'password123',
   });
   renderShell();
+  const pill = await screen.findByRole('button', {
+    name: /MedCare - Downtown Flagship ·/i,
+  });
+  await user.click(pill);
   await user.click(
     await screen.findByRole('button', { name: 'Terminal Settings' })
   );
@@ -924,6 +955,7 @@ it('locks the dialog, sends one authorized empty request and checks status after
 });
 
 it('hides settings from an Admin assigned to a different branch', async () => {
+  const user = userEvent.setup();
   setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
   tokenStorage.setActiveNode('branchLocal');
   useAuthStore.setState({
@@ -938,7 +970,10 @@ it('hides settings from an Admin assigned to a different branch', async () => {
     isInitializing: false,
   });
   renderShell();
-  expect(await screen.findByText(/BranchLocal: MED-DT/)).toBeDefined();
+  const pill = await screen.findByRole('button', {
+    name: /Branch Terminal · Synced/i,
+  });
+  await user.click(pill);
   expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
   expect(
     screen.queryByRole('button', { name: 'Terminal Settings' })
@@ -978,6 +1013,10 @@ it('verifies the bound code again when opening settings and fails closed if it d
     password: 'password123',
   });
   renderShell();
+  const pill = await screen.findByRole('button', {
+    name: /MedCare - Downtown Flagship ·/i,
+  });
+  await user.click(pill);
   const open = await screen.findByRole('button', { name: 'Terminal Settings' });
   setMockLocalNodeState({ branch_code: '' });
   await user.click(open);
@@ -988,7 +1027,7 @@ it('verifies the bound code again when opening settings and fails closed if it d
       .hasAttribute('disabled')
   ).toBe(true);
   await user.keyboard('{Escape}');
-  expect(document.activeElement).toBe(open);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 it('does not sign out or report success for incomplete clearance', async () => {
   const { user, confirm } = await openSettings();
@@ -1031,7 +1070,7 @@ it('keeps accessible links, keyboard control, scroll reset and preference across
   const rail = screen.getByRole('complementary');
   expect(
     within(rail)
-      .getByRole('link', { name: 'Overview' })
+      .getByRole('link', { name: 'Home' })
       .getAttribute('aria-current')
   ).toBe('page');
   expect(within(rail).getByRole('button', { name: 'Logout' }).title).toBe(
@@ -1061,6 +1100,7 @@ it('remains usable if preference storage is denied', async () => {
 it.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
   'refreshes %s navigation without mounting the branch selector on sales routes',
   async (role) => {
+    const user = userEvent.setup();
     vi.stubEnv('DEV', false);
     tokenStorage.setActiveNode('branchLocal');
     setMockCapabilities({ stage: 3, runtime_mode: 'BranchLocal' });
@@ -1079,13 +1119,14 @@ it.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
       isAuthenticated: true,
     });
     renderShell({ initialPath: PATHS.SALES_ORDERS, seedBranches: [] });
-    expect(
-      await screen.findByRole('link', { name: 'Sales Orders' })
-    ).toBeDefined();
-    expect(await screen.findByText('Pending Sync: 3')).toBeDefined();
+    expect(await screen.findByRole('link', { name: 'POS' })).toBeDefined();
+    const pill = await screen.findByRole('button', {
+      name: /MedCare - Downtown Flagship · 3 pending/i,
+    });
     expect(screen.queryByText(/Stage [123]/)).toBeNull();
     expect(screen.queryByRole('link', { name: 'Change password' })).toBeNull();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
+    await user.click(pill);
     expect(Boolean(screen.queryByRole('button', { name: 'Sync Now' }))).toBe(
       role !== 'Cashier'
     );
@@ -1099,7 +1140,7 @@ it.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
         branch_ids: [BRANCH_NS_ID],
       })
     );
-    expect(screen.queryByRole('link', { name: 'Sales Orders' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
     expect(
       screen.queryByRole('link', { name: /purchas|supplier/i })
     ).toBeNull();
@@ -1111,16 +1152,19 @@ it.each(['Admin', 'Pharmacist', 'Cashier'] as const)(
 );
 
 it('discards an open terminal dialog when access is revoked and then restored', async () => {
-  await openSettings();
+  const { user } = await openSettings();
   const { currentUser, syncCurrentUser } = useAuthStore.getState();
   if (!currentUser) throw Error('Expected a local session');
   act(() => syncCurrentUser({ ...currentUser, role: 'Cashier' }));
   expect(screen.queryByRole('dialog')).toBeNull();
   act(() => syncCurrentUser(currentUser));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(
+    screen.getByRole('button', { name: /MedCare - Downtown Flagship ·/i })
+  );
   expect(
     screen.getByRole('button', { name: 'Terminal Settings' })
   ).toBeDefined();
-  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('keeps the terminal code when the status has no branch name', async () => {
@@ -1138,8 +1182,9 @@ it('keeps the terminal code when the status has no branch name', async () => {
     activeBranchId: BRANCH_DT_ID,
   });
   renderShell();
-  await screen.findByText('Pending Sync: 0');
-  expect(screen.getByText('BranchLocal: MED-DT')).toBeDefined();
+  expect(
+    await screen.findByRole('button', { name: /MED-DT · Synced/i })
+  ).toBeDefined();
 });
 
 it('supports the physical Ctrl+B key on Arabic keyboards and ignores repeats and dialogs', () => {
@@ -1190,7 +1235,7 @@ it('locks workspace actions while a logout request is pending', async () => {
     expect(button.closest('[inert]')).not.toBeNull();
     expect(
       screen
-        .getByRole('button', { name: 'Switch to BranchLocal' })
+        .getByRole('button', { name: /Workspace · Central Office/i })
         .closest('[inert]')
     ).not.toBeNull();
   } finally {
@@ -1268,7 +1313,14 @@ it('keeps Switching workspace overlay visible when switching BranchLocal to Clou
 
   renderShell({ seedBranches: [] });
 
-  await user.click(screen.getByRole('button', { name: 'Switch to Cloud' }));
+  await user.click(
+    await screen.findByRole('button', {
+      name: /Branch Terminal · Offline/i,
+    })
+  );
+  await user.click(
+    screen.getByRole('button', { name: 'Switch to Central Office' })
+  );
   await branchesSeen;
 
   // Auth already switched to Cloud, but overlay MUST stay up until Cloud queries finish.
@@ -1281,6 +1333,8 @@ it('keeps Switching workspace overlay visible when switching BranchLocal to Clou
   await vi.waitFor(() => {
     expect(screen.queryByText('Switching workspace...')).toBeNull();
   });
-  expect(screen.getByText('Cloud Hub')).toBeDefined();
+  expect(
+    screen.getByRole('button', { name: /MEDCARE · Central Office/i })
+  ).toBeDefined();
   expect(screen.getByLabelText('Active branch')).toBeDefined();
 });

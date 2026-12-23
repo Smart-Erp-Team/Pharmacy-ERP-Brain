@@ -178,7 +178,7 @@ describe('SettleRefundModal', () => {
     );
 
     expect(screen.getByText(created.return_no)).toBeTruthy();
-    expect(screen.getByText('CASH')).toBeTruthy();
+    expect(screen.getByText('Cash')).toBeTruthy();
     expect(screen.getByText('EGP 138.00')).toBeTruthy();
     expect(screen.getByText('0/500')).toBeTruthy();
 

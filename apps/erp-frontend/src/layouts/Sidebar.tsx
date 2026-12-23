@@ -40,9 +40,9 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
         })
       )
     : groups.map((group) => ({ group, isPlaceholder: false }));
-  const username = currentUser?.username ?? 'Unavailable';
+  const username = currentUser?.username?.trim() || 'User';
   const role = currentUser?.role ?? 'Unavailable';
-  const initials = username.slice(0, 2).toUpperCase();
+  const initials = (username.slice(0, 2) || 'U').toUpperCase();
   const row = collapsed
     ? 'mx-auto h-10 w-10 justify-center'
     : 'gap-2.5 px-2.5 py-2';

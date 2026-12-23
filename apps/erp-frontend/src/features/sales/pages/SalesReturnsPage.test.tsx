@@ -273,13 +273,13 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
     expect(
-      screen.getAllByText('PATIENT_PARTIAL').length
+      screen.getAllByText('Patient Partial').length
     ).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('14 base units').length).toBeGreaterThanOrEqual(
       1
     );
-    expect(screen.getByText('RESTOCK')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
+    expect(screen.getByText('Return to Shelf')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
     expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0002' }).getAttribute('href')
@@ -396,12 +396,12 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getByText('RESTOCK')).toBeDefined();
-    expect(screen.getByText('SCRAP')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getByText('SCRAP_OUT')).toBeDefined();
-    expect(screen.getByText(/Dual scrap ledger posting/i)).toBeDefined();
-    expect(screen.getByText('CASH')).toBeDefined();
+    expect(screen.getByText('Return to Shelf')).toBeDefined();
+    expect(screen.getByText('Damaged / Dispose')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
+    expect(screen.getByText('Disposed')).toBeDefined();
+    expect(screen.getByText(/Disposed stock entry/i)).toBeDefined();
+    expect(screen.getByText('Cash')).toBeDefined();
   });
 
   it('handles issue_cash_refund: false in both the create form and detail view', async () => {
@@ -440,11 +440,11 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getAllByText('NOT_REFUNDED').length).toBeGreaterThanOrEqual(
+    expect(screen.getAllByText('Pending Refund').length).toBeGreaterThanOrEqual(
       1
     );
     expect(screen.getByText('No cash refund issued')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
   });
 
   it('maps over-return validation, server 403 approver errors, and 14-day window alert', async () => {
@@ -791,8 +791,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'RET-MED-ALX-0001' })
     ).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getByText('SCRAP_OUT')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
+    expect(screen.getByText('Disposed')).toBeDefined();
     expect(screen.getAllByText('Omar Khaled').length).toBeGreaterThanOrEqual(2);
 
     cleanup();
@@ -1258,7 +1258,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     if (!listRow) {
       throw new Error('Expected row for deferred list return');
     }
-    expect(within(listRow).getByText('NOT_REFUNDED')).toBeDefined();
+    expect(within(listRow).getByText('Pending Refund')).toBeDefined();
 
     // Already refunded return RET-MED-DT-0001 must NOT render Settle Cash Refund
     const refundedRow = screen.getByText('RET-MED-DT-0001').closest('tr');
@@ -1285,7 +1285,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(within(listRow).getByText('REFUNDED')).toBeDefined();
+      expect(within(listRow).getByText('Refunded')).toBeDefined();
     });
 
     cleanup();
@@ -1341,9 +1341,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(screen.getAllByText('REFUNDED').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('Refunded').length).toBeGreaterThanOrEqual(2);
     });
-    expect(screen.getByText('CASH')).toBeDefined();
+    expect(screen.getByText('Cash')).toBeDefined();
     expect(
       screen.queryByRole('button', { name: /Settle Cash Refund/i })
     ).toBeNull();
