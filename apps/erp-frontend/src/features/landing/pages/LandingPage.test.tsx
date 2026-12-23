@@ -84,13 +84,15 @@ describe('LandingPage', () => {
           name: 'Run every pharmacy branch smoothly — online or offline.',
         })
       ).toBeDefined();
+      const heroSection = document.getElementById('top');
+      if (!heroSection) throw new Error('Missing hero section');
       expect(
-        screen
-          .getByRole('link', { name: 'Sign in to Cloud Hub' })
+        within(heroSection)
+          .getByRole('link', { name: 'Sign in' })
           .getAttribute('href')
       ).toBe('/login');
       expect(
-        screen.getByRole('button', { name: 'Get Started / New Organization' })
+        screen.getByRole('button', { name: 'See how it works' })
       ).toBeDefined();
 
       // Hero preview screenshot carries explicit dimensions & eager priority
@@ -117,19 +119,19 @@ describe('LandingPage', () => {
 
       // All 6 capability cards
       for (const title of [
-        'FEFO Batch & Expiry Control',
+        'Batch & Expiry Control',
         'Offline-First Cashier POS',
-        'Multi-UOM Catalog & Pricing',
-        'Multi-Branch & Role Governance',
-        'Immutable Audit & Stock Ledger',
-        'AI-Ready Canonical Layer',
+        'Multi-Unit Catalog & Pricing',
+        'Multi-Branch & Staff Permissions',
+        'Complete Stock History',
+        'Smart Forecasting & Suggestions',
       ]) {
         expect(screen.getByRole('heading', { name: title })).toBeDefined();
       }
 
       // Dual-runtime workflow steps without duplicate numbering
       for (const stepTitle of [
-        'Manage in Cloud Hub',
+        'Manage in Central Office',
         'Activate Branch Terminals',
         'Sell Offline & Auto-Sync',
       ]) {
@@ -138,10 +140,14 @@ describe('LandingPage', () => {
 
       // Comparison cards & offline FAQ
       expect(
-        screen.getByRole('heading', { name: 'When to sign into Cloud Hub' })
+        screen.getByRole('heading', {
+          name: 'When to sign into Central Office',
+        })
       ).toBeDefined();
       expect(
-        screen.getByRole('heading', { name: 'When to sign into BranchLocal' })
+        screen.getByRole('heading', {
+          name: 'When to sign into Branch Terminal',
+        })
       ).toBeDefined();
       expect(
         screen.getByRole('heading', {
@@ -150,14 +156,14 @@ describe('LandingPage', () => {
       ).toBeDefined();
 
       // Honest distinction between live and planned AI
-      expect(screen.getByText('Canonical Live · AI Planned')).toBeDefined();
+      expect(screen.getByText('Coming soon')).toBeDefined();
       expect(screen.getAllByText('Planned AI').length).toBeGreaterThanOrEqual(
         1
       );
 
       // Footer
       expect(
-        screen.getByText('ForgeERP · Multi-Tenant Pharmacy Operations Platform')
+        screen.getByText('ForgeERP · Pharmacy Management Platform')
       ).toBeDefined();
 
       // Zero prohibited public API requests
@@ -176,7 +182,7 @@ describe('LandingPage', () => {
 
     expect(
       screen.getByRole('heading', {
-        name: 'Set up your pharmacy chain in Cloud Hub',
+        name: 'Set up your pharmacy chain in Central Office',
       })
     ).toBeDefined();
 
@@ -212,7 +218,7 @@ describe('LandingPage', () => {
       { initialEntries: ['/'] }
     );
 
-    await user.click(screen.getByRole('tab', { name: 'FEFO Inventory' }));
+    await user.click(screen.getByRole('tab', { name: 'Expiry Inventory' }));
     expect(
       screen.getByRole('heading', {
         name: 'Sell the earliest-expiring batch first with zero guesswork',
@@ -220,7 +226,7 @@ describe('LandingPage', () => {
     ).toBeDefined();
 
     const enlargeButton = screen.getByRole('button', {
-      name: 'Click to enlarge FEFO Inventory screenshot',
+      name: 'Click to enlarge Expiry Inventory screenshot',
     });
     const tourImg = within(enlargeButton).getByRole('img');
     expect(tourImg.getAttribute('loading')).toBe('lazy');
@@ -246,7 +252,7 @@ describe('LandingPage', () => {
     );
 
     const trigger = screen.getByRole('button', {
-      name: 'Get Started / New Organization',
+      name: 'See how it works',
     });
     await user.click(trigger);
 
@@ -254,9 +260,7 @@ describe('LandingPage', () => {
       name: 'Get Started with ForgeERP',
     });
     expect(dialog).toBeDefined();
-    expect(
-      within(dialog).getByText(/self-service SaaS subscription/i)
-    ).toBeDefined();
+    expect(within(dialog).getByText(/Welcome to ForgeERP/i)).toBeDefined();
     expect(
       within(dialog).getByText('Prepare your Organization Code')
     ).toBeDefined();
@@ -354,9 +358,7 @@ describe('LandingPage', () => {
       { initialEntries: ['/'] }
     );
 
-    await user.click(
-      screen.getByRole('button', { name: 'Get Started / New Organization' })
-    );
+    await user.click(screen.getByRole('button', { name: 'See how it works' }));
     const dialog = screen.getByRole('dialog');
     await user.click(
       within(dialog).getByRole('button', {
@@ -426,9 +428,11 @@ describe('LandingPage', () => {
     expect(switchSpy).toHaveBeenCalledTimes(1);
     expect(switchSpy).toHaveBeenCalledWith('branchLocal');
     expect(activateBtn.hasAttribute('disabled')).toBe(true);
+    const heroSection = document.getElementById('top');
+    if (!heroSection) throw new Error('Missing hero section');
     expect(
-      screen
-        .getByRole('link', { name: 'Sign in to Cloud Hub' })
+      within(heroSection)
+        .getByRole('link', { name: 'Sign in' })
         .getAttribute('tabindex')
     ).toBe('-1');
 

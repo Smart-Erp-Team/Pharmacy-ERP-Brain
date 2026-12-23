@@ -11,11 +11,14 @@ import {
   ADJUSTMENT_REASON_CODE_MAX_LENGTH,
   ADJUSTMENT_REASON_OTHER,
   getAdjustmentReasonSelectOptions,
+  WRITE_OFF_REASON_VALUES,
   type InventoryAdjustmentFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
+import type { AdjustmentTaskMode } from './AdjustmentTaskSelector';
 
 export interface AdjustmentReasonFieldProps {
   transactionType: AdjustmentsTxnType;
+  taskMode?: AdjustmentTaskMode;
   disabled: boolean;
   control: Control<InventoryAdjustmentFormValues>;
   errors: FieldErrors<InventoryAdjustmentFormValues>;
@@ -24,6 +27,7 @@ export interface AdjustmentReasonFieldProps {
 
 export function AdjustmentReasonField({
   transactionType,
+  taskMode,
   disabled,
   control,
   errors,
@@ -35,7 +39,14 @@ export function AdjustmentReasonField({
   });
   const isOtherReason = reasonChoice === ADJUSTMENT_REASON_OTHER;
   const customReasonLength = (customReason ?? '').length;
-  const reasonOptions = getAdjustmentReasonSelectOptions(transactionType);
+  const baseOptions = getAdjustmentReasonSelectOptions(transactionType);
+  const reasonOptions =
+    taskMode === 'write_off' && transactionType === 'ADJUSTMENT_OUT'
+      ? baseOptions.filter(
+          (option) =>
+            option.value === '' || WRITE_OFF_REASON_VALUES.has(option.value)
+        )
+      : baseOptions;
 
   return (
     <div className="flex flex-col gap-2">
@@ -44,7 +55,7 @@ export function AdjustmentReasonField({
         control={control}
         render={({ field }) => (
           <Select
-            label="Reason code"
+            label="Reason"
             name={field.name}
             options={reasonOptions}
             value={field.value}
@@ -53,8 +64,8 @@ export function AdjustmentReasonField({
             disabled={disabled}
             hint={
               transactionType === 'REVERSAL'
-                ? 'Optional for reversal transactions.'
-                : 'Required. Choose a standard reason or Other.'
+                ? 'Optional when undoing an entry.'
+                : 'Choose a reason or select Other.'
             }
             error={errors.reason_code?.message}
           />
@@ -67,9 +78,9 @@ export function AdjustmentReasonField({
             control={control}
             render={({ field }) => (
               <Input
-                label="Custom reason code"
+                label="Custom reason"
                 name={field.name}
-                placeholder="Enter custom reason code..."
+                placeholder="Describe the reason..."
                 maxLength={ADJUSTMENT_REASON_CODE_MAX_LENGTH}
                 required
                 value={field.value ?? ''}

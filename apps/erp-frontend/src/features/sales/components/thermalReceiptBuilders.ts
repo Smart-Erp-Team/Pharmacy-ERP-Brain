@@ -1,14 +1,15 @@
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  getPaymentMethodLabel,
+  humanizeEnumCode,
+} from '../../../lib/formatters/enumLabels';
 import type {
   NormalizedCompleteSalesOrderResult,
   NormalizedSalesInvoice,
   NormalizedSalesReturnDetail,
   SalesOrder,
 } from '../../../types/api';
-import {
-  formatNumericQty,
-  getPaymentMethodLabel,
-} from './invoices/invoiceFormatters';
+import { formatNumericQty } from './invoices/invoiceFormatters';
 import {
   formatDateTime,
   formatQuantityValue,
@@ -103,7 +104,7 @@ export function buildCheckoutThermalReceiptProps(
       currency
     ),
     metaRows: [
-      { label: 'Payment Method', value: payment.method },
+      { label: 'Payment Method', value: getPaymentMethodLabel(payment.method) },
       {
         label: 'Cash Paid',
         value: formatCurrencyAmount(payment.cash_tendered_amount, currency),
@@ -214,7 +215,7 @@ export function buildReturnThermalReceiptProps(
     items: detail.lines.map((line) => ({
       key: line.return_line_id,
       name: line.product_name?.trim() || line.product_sku?.trim() || 'Item',
-      qtyText: `${formatQuantityValue(line.quantity_base)} base units`,
+      qtyText: `${formatQuantityValue(line.quantity_base)} units`,
       lineTotalText: formatCurrencyAmount(line.refund_amount, currency),
     })),
     totals: [
@@ -225,8 +226,8 @@ export function buildReturnThermalReceiptProps(
       },
     ],
     metaRows: [
-      { label: 'Return Reason', value: detail.reason_code },
-      { label: 'Refund Status', value: detail.refund_status },
+      { label: 'Return Reason', value: humanizeEnumCode(detail.reason_code) },
+      { label: 'Refund Status', value: humanizeEnumCode(detail.refund_status) },
       ...(settledRefund
         ? [
             {

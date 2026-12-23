@@ -8,6 +8,8 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesReturnDetail } from '../../../../types/api';
+import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
+import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   buildBranchLabelsMap,
@@ -16,7 +18,6 @@ import {
   formatCurrencyAmount,
   formatDateTime,
   getRefundStatusBadgeVariant,
-  getReturnStatusBadgeVariant,
 } from './returnDisplay';
 
 export interface SalesReturnHeaderCardProps {
@@ -43,14 +44,15 @@ export function SalesReturnHeaderCard({
   );
   const labels = useHistoryBranchLabels(activeLabels, directoryReady, [detail]);
   const invoiceLabel = formatReturnInvoiceLabel(detail);
-  const receiverDisplay =
-    detail.received_by_employee_name?.trim() ||
-    `Employee ${detail.received_by_employee_id.slice(0, 8)}`;
-  const approverDisplay =
-    detail.approved_by_employee_name?.trim() ||
-    (detail.approved_by_employee_id
-      ? `Employee ${detail.approved_by_employee_id.slice(0, 8)}`
-      : 'Not specified');
+  const receiverFallback = formatFallbackEntityLabel(
+    'employee',
+    detail.received_by_employee_id
+  );
+  const receiverName = detail.received_by_employee_name?.trim();
+  const approverFallback = detail.approved_by_employee_id
+    ? formatFallbackEntityLabel('employee', detail.approved_by_employee_id)
+    : null;
+  const approverName = detail.approved_by_employee_name?.trim();
 
   return (
     <Card>
@@ -59,11 +61,8 @@ export function SalesReturnHeaderCard({
         description={`Return ${detail.return_no} linked to original invoice ${invoiceLabel}.`}
         action={
           <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={getReturnStatusBadgeVariant(detail.status)} dot>
-              {detail.status}
-            </Badge>
             <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
-              {detail.refund_status}
+              {humanizeEnumCode(detail.refund_status)}
             </Badge>
             {showSettleRefund ? (
               <span
@@ -99,9 +98,9 @@ export function SalesReturnHeaderCard({
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-secondary">Reason Code</dt>
+          <dt className="text-text-secondary">Reason</dt>
           <dd className="text-text text-right font-semibold">
-            {detail.reason_code}
+            {humanizeEnumCode(detail.reason_code)}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
@@ -118,11 +117,21 @@ export function SalesReturnHeaderCard({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Received By</dt>
-          <dd className="text-text text-right">{receiverDisplay}</dd>
+          <dd
+            className="text-text text-right"
+            title={receiverName ? undefined : receiverFallback.title}
+          >
+            {receiverName || receiverFallback.label}
+          </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Approved By</dt>
-          <dd className="text-text text-right">{approverDisplay}</dd>
+          <dd
+            className="text-text text-right"
+            title={approverName ? undefined : approverFallback?.title}
+          >
+            {approverName || approverFallback?.label || 'Not specified'}
+          </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Branch</dt>

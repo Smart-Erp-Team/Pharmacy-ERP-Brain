@@ -26,7 +26,6 @@ import {
   MOCK_BRANCH_IDS,
   INITIAL_TRANSACTIONS,
   MOCK_LOCATION_IDS,
-  MOCK_PRODUCT_IDS,
   MOCK_PRODUCT_UOM_IDS,
   MOCK_TRANSACTION_IDS,
   resetMockInventory,
@@ -157,22 +156,40 @@ function getSelect(
 
 function getAdjustmentsFormSection(): HTMLElement {
   const heading = screen.getByRole('heading', {
-    name: 'Stock Adjustments & Opening Balance',
+    name: 'Adjust Stock',
   });
   const section = heading.closest('section');
   if (!section) {
-    throw new Error('Expected Stock Adjustments & Opening Balance card');
+    throw new Error('Expected Adjust Stock card');
   }
   return section;
 }
 
+async function pickMedicine(
+  user: ReturnType<typeof userEvent.setup>,
+  container: HTMLElement,
+  query: string,
+  optionLabel: RegExp | string
+) {
+  const input = within(container).getByRole('combobox', { name: 'Medicine' });
+  await user.click(input);
+  if (query) {
+    await user.clear(input);
+    await user.type(input, query);
+  }
+  const option = await within(container).findByRole('option', {
+    name: optionLabel,
+  });
+  await user.click(option);
+}
+
 function getLedgerSection(): HTMLElement {
   const heading = screen.getByRole('heading', {
-    name: 'Inventory Ledger History',
+    name: 'Stock Movement Log',
   });
   const section = heading.closest('section');
   if (!section) {
-    throw new Error('Expected Inventory Ledger History card');
+    throw new Error('Expected Stock Movement Log card');
   }
   return section;
 }
@@ -320,28 +337,26 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         </>
       );
 
-      expect(
-        await screen.findByText('BranchLocal runtime required')
-      ).toBeDefined();
+      expect(await screen.findByText('Branch Terminal required')).toBeDefined();
       expect(
         screen.getByText(
-          'Stock adjustments & opening balances can only be posted on a BranchLocal node.'
+          'Stock updates can only be made from a Branch Terminal. Switch modes to continue.'
         )
       ).toBeDefined();
       expect(
-        screen.queryByRole('button', { name: 'Submit adjustment' })
+        screen.queryByRole('button', { name: 'Save Stock Update' })
       ).toBeNull();
       expect(screen.queryByText('Draft adjustments')).toBeNull();
 
       const adjSection = getAdjustmentsFormSection();
       expect(
-        within(adjSection).queryByLabelText('Transaction type')
+        within(adjSection).queryByRole('radio', { name: /Add Stock/i })
       ).toBeNull();
-      expect(within(adjSection).queryByLabelText('Reason code')).toBeNull();
+      expect(within(adjSection).queryByLabelText('Reason')).toBeNull();
 
       await user.click(
         within(adjSection).getByRole('button', {
-          name: 'Switch to BranchLocal',
+          name: 'Switch to Branch Terminal',
         })
       );
       expect(switchNodeMock).toHaveBeenCalledTimes(1);
@@ -366,12 +381,12 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
 
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByText('Immutable posted record')).toBeDefined();
+      expect(within(dialog).getByText('Completed stock entry')).toBeDefined();
       expect(within(dialog).getByText('MEDCARE-PAN-01')).toBeDefined();
       expect(within(dialog).getByText('+48')).toBeDefined();
       expect(within(dialog).getByText('+70')).toBeDefined();
       expect(
-        within(dialog).queryByRole('button', { name: 'Reverse transaction' })
+        within(dialog).queryByRole('button', { name: 'Undo Entry' })
       ).toBeNull();
       expect(detailRequests).toEqual([]);
     } finally {
@@ -409,7 +424,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     renderWithProviders(<LedgerHistoryTab branchId={DOWNTOWN_BRANCH_ID} />);
 
     expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
-    expect(screen.getAllByText('Employee 11111111').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Staff member').length).toBeGreaterThan(0);
     expect(employeeRequests).toHaveLength(0);
   });
 
@@ -432,34 +447,29 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(removeLine1.hasAttribute('disabled')).toBe(true);
 
     // 1. Atomic OPENING_BALANCE with Line 1 = Vitamin D3 (non-lot) in QUAR-01 and Line 2 = Augmentin Box UOM
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'OPENING_BALANCE'
+    await user.click(
+      within(adjSection).getByLabelText('This is initial opening stock')
     );
-    await user.selectOptions(
-      getSelect(adjSection, 'Reason code'),
-      'INITIAL_COUNT'
-    );
+    expect(getSelect(adjSection, 'Reason').value).toBe('INITIAL_COUNT');
 
     const line1 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 1',
     });
-    await user.selectOptions(
-      getSelect(line1, 'Product'),
-      MOCK_PRODUCT_IDS.VITAMIN_D3
-    );
+    await pickMedicine(user, line1, 'Vitamin D3', /Vitamin D3 5000 IU/);
 
-    expect(getSelect(line1, 'Unit of measure').value).toBe(
+    expect(getSelect(line1, 'Unit').value).toBe(
       MOCK_PRODUCT_UOM_IDS.VITAMIN_D3_BOTTLE
     );
-    expect(getInput(line1, 'Batch number').hasAttribute('disabled')).toBe(true);
-    expect(getInput(line1, 'Expiry date').hasAttribute('disabled')).toBe(true);
+    expect(within(line1).queryByLabelText('Batch number')).toBeNull();
+    expect(within(line1).queryByLabelText('Expiry date')).toBeNull();
     expect(
-      within(line1).getByText('Non-lot product (automatic NON-LOT batch)')
+      within(line1).getByText(
+        'No batch or expiry tracking needed for this medicine.'
+      )
     ).toBeDefined();
 
     await user.selectOptions(
-      getSelect(line1, 'Location'),
+      getSelect(line1, 'Shelf / Location'),
       MOCK_LOCATION_IDS.QUAR_01
     );
     await user.type(getInput(line1, 'Quantity'), '25');
@@ -487,59 +497,52 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     const line2 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 2',
     });
+    await pickMedicine(user, line2, 'Augmentin', /Augmentin 1g/);
     await user.selectOptions(
-      getSelect(line2, 'Product'),
-      MOCK_PRODUCT_IDS.AUGMENTIN_1G
-    );
-    await user.selectOptions(
-      getSelect(line2, 'Unit of measure'),
+      getSelect(line2, 'Unit'),
       MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
     );
     await user.selectOptions(
-      getSelect(line2, 'Location'),
+      getSelect(line2, 'Shelf / Location'),
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(line2, 'Batch number'), 'MEDCARE-LOT-2801');
-    expect(getInput(line2, 'Manufactured date').max).toBe(
+    await user.click(
+      within(line2).getByRole('button', { name: '+ Add manufacture date' })
+    );
+    expect(getInput(line2, 'Manufacture date').max).toBe(
       getTodayLocalIsoDate()
     );
     expect(getInput(line2, 'Expiry date').max).toBe('');
-    await user.type(getInput(line2, 'Manufactured date'), '2026-06-01');
+    await user.type(getInput(line2, 'Manufacture date'), '2026-06-01');
     await user.type(getInput(line2, 'Expiry date'), '2028-05-31');
     await user.type(getInput(line2, 'Quantity'), '2');
     await user.type(getInput(line2, 'Unit cost'), '100.8');
 
     await user.click(
-      within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+      within(adjSection).getByRole('button', { name: 'Save Stock Update' })
     );
 
     expect(
       await within(ledgerSection).findByText('TXN-2026-000004')
     ).toBeDefined();
 
-    // 2. Atomic ADJUSTMENT_IN for Panadol Extra using Box of 24 UOM
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'ADJUSTMENT_IN'
+    // 2. Atomic ADJUSTMENT_IN for Panadol Extra using Count Correction (+ Found Extra)
+    await user.click(
+      within(adjSection).getByRole('radio', { name: /Count Correction/i })
     );
-    await user.selectOptions(
-      getSelect(adjSection, 'Reason code'),
-      'CYCLE_COUNT_SURPLUS'
-    );
+    expect(getSelect(adjSection, 'Reason').value).toBe('CYCLE_COUNT_SURPLUS');
 
     const nextLine1 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 1',
     });
+    await pickMedicine(user, nextLine1, 'Panadol', /Panadol Extra 500mg/);
     await user.selectOptions(
-      getSelect(nextLine1, 'Product'),
-      MOCK_PRODUCT_IDS.PANADOL_EXTRA
-    );
-    await user.selectOptions(
-      getSelect(nextLine1, 'Unit of measure'),
+      getSelect(nextLine1, 'Unit'),
       MOCK_PRODUCT_UOM_IDS.PANADOL_BOX
     );
     await user.selectOptions(
-      getSelect(nextLine1, 'Location'),
+      getSelect(nextLine1, 'Shelf / Location'),
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(nextLine1, 'Batch number'), 'MEDCARE-PAN-01');
@@ -548,7 +551,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.type(getInput(nextLine1, 'Unit cost'), '36');
 
     await user.click(
-      within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+      within(adjSection).getByRole('button', { name: 'Save Stock Update' })
     );
 
     expect(
@@ -583,26 +586,15 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         name: 'Adjustment line 1',
       });
 
-      await user.selectOptions(getSelect(adjSection, 'Reason code'), 'OTHER');
+      await user.selectOptions(getSelect(adjSection, 'Reason'), 'OTHER');
       await user.type(
-        getInput(adjSection, 'Custom reason code'),
+        getInput(adjSection, 'Custom reason'),
         'LOT_REQUIRED_TEST'
       );
-      await user.selectOptions(
-        getSelect(line1, 'Product'),
-        MOCK_PRODUCT_IDS.AUGMENTIN_1G
-      );
-      expect(
-        within(line1).getByText(
-          'Required for lot-tracked product (cannot be NON-LOT)'
-        )
-      ).toBeDefined();
-      expect(
-        within(line1).getByText('Required for lot-tracked product')
-      ).toBeDefined();
+      await pickMedicine(user, line1, 'Augmentin', /Augmentin 1g/);
 
       await user.selectOptions(
-        getSelect(line1, 'Location'),
+        getSelect(line1, 'Shelf / Location'),
         MOCK_LOCATION_IDS.MAIN_SELLABLE
       );
       await user.type(getInput(line1, 'Quantity'), '10');
@@ -610,7 +602,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
       // 1. Missing batch_number and expires_on fails client-side without hitting API
       await user.click(
-        within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+        within(adjSection).getByRole('button', { name: 'Save Stock Update' })
       );
       expect(
         await within(line1).findByText(
@@ -627,7 +619,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       // 2. Reserved NON-LOT batch_number is also rejected client-side
       await user.type(getInput(line1, 'Batch number'), 'non-lot');
       await user.click(
-        within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+        within(adjSection).getByRole('button', { name: 'Save Stock Update' })
       );
       expect(
         await within(line1).findByText(
@@ -643,7 +635,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       await user.type(getInput(line1, 'Expiry date'), '2027-07-31');
 
       await user.click(
-        within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+        within(adjSection).getByRole('button', { name: 'Save Stock Update' })
       );
 
       expect(
@@ -664,17 +656,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     });
 
     // 1. Test 422 EXPIRY_POLICY_VIOLATION when placing expired MEDCARE-LOT-EXP into sellable MAIN-SELLABLE
-    await user.selectOptions(getSelect(document.body, 'Reason code'), 'OTHER');
-    await user.type(
-      screen.getByLabelText('Custom reason code'),
-      'EXPIRED_CHECK'
-    );
+    await user.selectOptions(getSelect(document.body, 'Reason'), 'OTHER');
+    await user.type(screen.getByLabelText('Custom reason'), 'EXPIRED_CHECK');
+    await pickMedicine(user, line1, 'Augmentin', /Augmentin 1g/);
     await user.selectOptions(
-      getSelect(line1, 'Product'),
-      MOCK_PRODUCT_IDS.AUGMENTIN_1G
-    );
-    await user.selectOptions(
-      getSelect(line1, 'Location'),
+      getSelect(line1, 'Shelf / Location'),
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(line1, 'Batch number'), 'MEDCARE-LOT-EXP');
@@ -682,7 +668,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.type(getInput(line1, 'Quantity'), '5');
     await user.type(getInput(line1, 'Unit cost'), '7.2');
 
-    await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
+    await user.click(screen.getByRole('button', { name: 'Save Stock Update' }));
 
     expect(
       await within(line1).findByText(
@@ -696,23 +682,14 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       screen.queryByText(/mock-trace-inventory-expiry-policy|Support ref:/i)
     ).toBeNull();
 
-    // 2. Switch to ADJUSTMENT_OUT -> hides and clears Unit cost
-    await user.selectOptions(
-      screen.getByLabelText('Transaction type'),
-      'ADJUSTMENT_OUT'
-    );
+    // 2. Switch to Write Off (ADJUSTMENT_OUT) -> hides and clears Unit cost
+    await user.click(screen.getByRole('radio', { name: /Write Off/i }));
     expect(within(line1).queryByLabelText('Unit cost')).toBeNull();
 
-    // Switch back briefly to confirm Unit cost was cleared to empty string, then back to ADJUSTMENT_OUT
-    await user.selectOptions(
-      screen.getByLabelText('Transaction type'),
-      'ADJUSTMENT_IN'
-    );
+    // Switch back briefly to confirm Unit cost was cleared to empty string, then back to Write Off
+    await user.click(screen.getByRole('radio', { name: /Add Stock/i }));
     expect(getInput(line1, 'Unit cost').value).toBe('');
-    await user.selectOptions(
-      screen.getByLabelText('Transaction type'),
-      'ADJUSTMENT_OUT'
-    );
+    await user.click(screen.getByRole('radio', { name: /Write Off/i }));
 
     const batchInput = getInput(line1, 'Batch number');
     await user.clear(batchInput);
@@ -724,7 +701,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.clear(qtyInput);
     await user.type(qtyInput, '9999');
 
-    await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
+    await user.click(screen.getByRole('button', { name: 'Save Stock Update' }));
 
     expect(
       await within(line1).findByText(/Available on-hand quantity is 280\./i)
@@ -755,13 +732,13 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     if (!row) throw new Error('Missing opening balance');
     await user.click(within(row).getByRole('button', { name: 'View details' }));
     const dialog = within(await screen.findByRole('dialog'));
-    expect(
-      dialog.queryByRole('button', { name: 'Reverse transaction' })
-    ).toBeNull();
+    expect(dialog.queryByRole('button', { name: 'Undo Entry' })).toBeNull();
     await user.click(dialog.getByRole('button', { name: 'Close' }));
     await user.click(screen.getByRole('button', { name: 'Adjustments View' }));
-    await screen.findByLabelText('Transaction type');
-    expect(getSelect(document.body, 'Transaction type').disabled).toBe(true);
+    const addStockBtn = await screen.findByRole('radio', {
+      name: /Add Stock/i,
+    });
+    expect(addStockBtn.hasAttribute('disabled')).toBe(true);
     expect(reversalChecks).toEqual([]);
   });
 
@@ -784,21 +761,22 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         );
       })
     );
-    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
-    await user.selectOptions(
-      await screen.findByLabelText('Transaction type'),
-      'REVERSAL'
+    renderWithProviders(
+      <StockAdjustmentsTab
+        branchId={DOWNTOWN_BRANCH_ID}
+        initialReversalTxn={INITIAL_TRANSACTIONS[0] ?? null}
+      />
     );
     await screen.findByText(/History unavailable/);
-    expect(
-      screen.queryByRole('button', { name: 'Submit adjustment' })
-    ).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm Undo' })).toBeNull();
     await user.click(
       screen.getByRole('button', { name: 'Back to adjustments' })
     );
-    expect(getSelect(document.body, 'Transaction type').value).toBe(
-      'ADJUSTMENT_IN'
-    );
+    expect(
+      screen
+        .getByRole('radio', { name: /Add Stock/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
     expect(screen.queryByText(/History unavailable/)).toBeNull();
   });
 
@@ -857,15 +835,13 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         );
       })
     );
-    renderWithProviders(<StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />);
-    const type = await screen.findByLabelText('Transaction type');
-    expect(getSelect(document.body, 'Transaction type').value).toBe(
-      'ADJUSTMENT_IN'
+    renderWithProviders(
+      <StockAdjustmentsTab
+        branchId={DOWNTOWN_BRANCH_ID}
+        initialReversalTxn={original}
+      />
     );
-    await user.selectOptions(type, 'ADJUSTMENT_OUT');
-    expect(calls).toEqual([]);
-    await user.selectOptions(type, 'REVERSAL');
-    const label = 'Original transaction to reverse';
+    const label = 'Entry to undo';
     await user.selectOptions(
       await screen.findByLabelText(label),
       original.inventory_txn_id
@@ -876,8 +852,8 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       'OPENING_BALANCE',
       'REVERSAL',
     ]);
-    await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
-    await screen.findByText('Adjustment submission failed');
+    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
+    await screen.findByText('Could not save stock update');
     expect(
       within(getAdjustmentsFormSection()).getByText(
         /Another user already reversed/
@@ -986,24 +962,31 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         within(row).getByRole('button', { name: 'View details' })
       );
       const dialog = within(await screen.findByRole('dialog'));
-      const action = { name: 'Reverse transaction' };
+      const action = { name: 'Undo Entry' };
       if (allowed.includes(txn))
         expect(await dialog.findByRole('button', action)).toBeDefined();
       else {
-        if (txn === reversed) await dialog.findByText(/already been reversed/);
+        if (txn === reversed) await dialog.findByText(/already been undone/);
         expect(dialog.queryByRole('button', action)).toBeNull();
         if (txn.transaction_type === 'SALE_ISSUE')
           expect(dialog.getByText(/Sales Returns/)).toBeDefined();
       }
       await user.click(dialog.getByRole('button', { name: 'Close' }));
     }
-    await user.click(screen.getByRole('button', { name: 'Adjustments View' }));
-    await user.selectOptions(
-      await screen.findByLabelText('Transaction type'),
-      'REVERSAL'
+    const openingRow = screen
+      .getByText(allowed[0].transaction_no)
+      .closest('tr');
+    if (!openingRow) throw new Error('Missing allowed row');
+    await user.click(
+      within(openingRow).getByRole('button', { name: 'View details' })
     );
-    await screen.findByLabelText('Original transaction to reverse');
-    const select = getSelect(document.body, 'Original transaction to reverse');
+    await user.click(
+      await within(await screen.findByRole('dialog')).findByRole('button', {
+        name: 'Undo Entry',
+      })
+    );
+    await screen.findByLabelText('Entry to undo');
+    const select = getSelect(document.body, 'Entry to undo');
     expect(reversalPages).toContain(2);
     expect(document.activeElement).toBe(select);
     expect(Array.from(select.options, (o) => o.value)).toEqual([
@@ -1107,22 +1090,21 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(within(dialog).getByText('+70')).toBeDefined();
 
     await user.click(
-      await within(dialog).findByRole('button', { name: 'Reverse transaction' })
+      await within(dialog).findByRole('button', { name: 'Undo Entry' })
     );
 
     // Switched to StockAdjustmentsTab with REVERSAL selected and lines hidden
-    await screen.findByLabelText('Transaction type');
-    expect(getSelect(document.body, 'Transaction type').value).toBe('REVERSAL');
-    expect(
-      getSelect(document.body, 'Original transaction to reverse').value
-    ).toBe(MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN);
-    expect(screen.queryByText('Adjustment lines')).toBeNull();
+    await screen.findByLabelText('Entry to undo');
+    expect(getSelect(document.body, 'Entry to undo').value).toBe(
+      MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN
+    );
+    expect(screen.queryByText('Items')).toBeNull();
 
     await user.selectOptions(
-      getSelect(document.body, 'Reason code'),
+      getSelect(document.body, 'Reason'),
       'AUDIT_CORRECTION'
     );
-    await user.click(screen.getByRole('button', { name: 'Submit adjustment' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
 
     // Switch back to Ledger View and inspect the posted REVERSAL transaction
     await user.click(screen.getByRole('button', { name: 'Ledger View' }));
@@ -1141,7 +1123,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     // Cannot reverse a REVERSAL transaction
     expect(
       within(reversalDialog).queryByRole('button', {
-        name: 'Reverse transaction',
+        name: 'Undo Entry',
       })
     ).toBeNull();
   }, 15_000);
@@ -1290,10 +1272,10 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         'Matched existing batch MEDCARE-LOT-2601 (AVAILABLE, expires 2027-07-31) for Augmentin 1g Film-Coated Tablets.'
       )
     ).toBeDefined();
-    expect(getSelect(line1, 'Product').value).toBe(
-      MOCK_PRODUCT_IDS.AUGMENTIN_1G
-    );
-    expect(getSelect(line1, 'Unit of measure').value).toBe(
+    expect(
+      within(line1).getByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
+    expect(getSelect(line1, 'Unit').value).toBe(
       MOCK_PRODUCT_UOM_IDS.AUGMENTIN_BOX
     );
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
@@ -1315,16 +1297,14 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     const line2 = await within(adjSection).findByRole('group', {
       name: 'Adjustment line 2',
     });
-    expect(getSelect(line2, 'Product').value).toBe(
-      MOCK_PRODUCT_IDS.PANADOL_EXTRA
-    );
-    expect(getSelect(line2, 'Unit of measure').value).toBe(
+    expect(within(line2).getByText('Panadol Extra 500mg')).toBeDefined();
+    expect(getSelect(line2, 'Unit').value).toBe(
       MOCK_PRODUCT_UOM_IDS.PANADOL_BOX
     );
     expect(getInput(line2, 'Batch number').value).toBe('PAN-NEW-2712');
     expect(getInput(line2, 'Expiry date').value).toBe('2027-12-31');
 
-    // 3. Manual barcode input + Scan / Resolve for non-lot Vitamin D3 clears batch/expiry and appends line 3
+    // 3. Manual barcode input + Look up for non-lot Vitamin D3 clears batch/expiry and appends line 3
     const barcodeInput = getInput(adjSection, 'Barcode');
     expect(barcodeInput.getAttribute('data-barcode-input')).toBe('true');
     await user.type(barcodeInput, 'ABC');
@@ -1335,7 +1315,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(barcodeInput.value).toBe('');
     await user.type(barcodeInput, '6221001000033');
     await user.click(
-      within(adjSection).getByRole('button', { name: 'Scan / Resolve' })
+      within(adjSection).getByRole('button', { name: 'Look up' })
     );
 
     expect(
@@ -1346,12 +1326,12 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     const line3 = await within(adjSection).findByRole('group', {
       name: 'Adjustment line 3',
     });
-    expect(getSelect(line3, 'Product').value).toBe(MOCK_PRODUCT_IDS.VITAMIN_D3);
-    expect(getSelect(line3, 'Unit of measure').value).toBe(
+    expect(within(line3).getByText('Vitamin D3 5000 IU')).toBeDefined();
+    expect(getSelect(line3, 'Unit').value).toBe(
       MOCK_PRODUCT_UOM_IDS.VITAMIN_D3_BOTTLE
     );
-    expect(getInput(line3, 'Batch number').value).toBe('');
-    expect(getInput(line3, 'Expiry date').value).toBe('');
+    expect(within(line3).queryByLabelText('Batch number')).toBeNull();
+    expect(within(line3).queryByLabelText('Expiry date')).toBeNull();
     expect(barcodeInput.value).toBe('');
 
     // Dismiss feedback status banner
@@ -1397,21 +1377,20 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
     expect(
       await within(adjSection).findByText(
-        'No catalog product matched the scanned barcode (parsed GS1 EAN-13 6229999999999, batch GHOST-LOT-99, expires 2027-12-31). Add this product under Products (on Cloud) first.'
+        'No medicine matched that barcode. Add it under Medicines on Central Office first.'
       )
     ).toBeDefined();
     expect(warnSpy).not.toHaveBeenCalled();
     expect(
       within(adjSection).queryByRole('group', { name: 'Adjustment line 2' })
     ).toBeNull();
-    expect(getSelect(line1, 'Product').value).toBe(
-      MOCK_PRODUCT_IDS.AUGMENTIN_1G
-    );
+    expect(
+      within(line1).getByText('Augmentin 1g Film-Coated Tablets')
+    ).toBeDefined();
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
   });
 
   it('never fires barcode resolution on Cloud runtime or in REVERSAL mode', async () => {
-    const user = userEvent.setup();
     const barcodeRequests: string[] = [];
     const recordBarcodeRequest = ({ request }: { request: Request }) => {
       if (
@@ -1434,10 +1413,8 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       const cloudView = renderWithProviders(
         <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
       );
-      expect(
-        await screen.findByText('BranchLocal runtime required')
-      ).toBeDefined();
-      expect(screen.queryByText('GS1 Scanner Ready')).toBeNull();
+      expect(await screen.findByText('Branch Terminal required')).toBeDefined();
+      expect(screen.queryByText('Scanner Ready')).toBeNull();
 
       act(() => {
         emitBarcodeBurst(
@@ -1457,16 +1434,14 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         runtime_mode: 'BranchLocal',
       });
       renderWithProviders(
-        <StockAdjustmentsTab branchId={DOWNTOWN_BRANCH_ID} />
+        <StockAdjustmentsTab
+          branchId={DOWNTOWN_BRANCH_ID}
+          initialReversalTxn={INITIAL_TRANSACTIONS[0] ?? null}
+        />
       );
 
       const adjSection = getAdjustmentsFormSection();
-      await within(adjSection).findByText('Scanner Ready');
-
-      await user.selectOptions(
-        getSelect(adjSection, 'Transaction type'),
-        'REVERSAL'
-      );
+      await within(adjSection).findByLabelText('Entry to undo');
       expect(within(adjSection).queryByText('Scanner Ready')).toBeNull();
 
       act(() => {
@@ -1499,14 +1474,15 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       name: 'Adjustment line 1',
     });
 
-    const typeSelect = getSelect(adjSection, 'Transaction type');
-    const reasonSelect = getSelect(adjSection, 'Reason code');
+    const reasonSelect = getSelect(adjSection, 'Reason');
 
     await user.selectOptions(reasonSelect, 'CYCLE_COUNT_SURPLUS');
     expect(reasonSelect.value).toBe('CYCLE_COUNT_SURPLUS');
 
-    // Switching to ADJUSTMENT_OUT resets invalid ADJUSTMENT_IN preset
-    await user.selectOptions(typeSelect, 'ADJUSTMENT_OUT');
+    // Switching to Write Off resets invalid ADJUSTMENT_IN preset and filters to write-off reasons
+    await user.click(
+      within(adjSection).getByRole('radio', { name: /Write Off/i })
+    );
     expect(reasonSelect.value).toBe('');
     expect(
       Array.from(reasonSelect.options, (option) => option.value)
@@ -1515,27 +1491,26 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       Array.from(reasonSelect.options, (option) => option.value)
     ).not.toContain('CYCLE_COUNT_SURPLUS');
 
-    // Select OTHER -> reveals Custom reason code input, submits trimmed text
+    // Select OTHER -> reveals Custom reason input, submits trimmed text
     await user.selectOptions(reasonSelect, 'OTHER');
-    const customInput = getInput(adjSection, 'Custom reason code');
+    const customInput = getInput(adjSection, 'Custom reason');
     await user.type(customInput, '  PHARMACY_AUDIT_01  ');
 
-    await user.selectOptions(typeSelect, 'ADJUSTMENT_IN');
+    await user.click(
+      within(adjSection).getByRole('radio', { name: /Add Stock/i })
+    );
     const line1 = within(adjSection).getByRole('group', {
       name: 'Adjustment line 1',
     });
+    await pickMedicine(user, line1, 'Vitamin D3', /Vitamin D3 5000 IU/);
     await user.selectOptions(
-      getSelect(line1, 'Product'),
-      MOCK_PRODUCT_IDS.VITAMIN_D3
-    );
-    await user.selectOptions(
-      getSelect(line1, 'Location'),
+      getSelect(line1, 'Shelf / Location'),
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(line1, 'Quantity'), '3');
     await user.type(getInput(line1, 'Unit cost'), '65');
     await user.click(
-      within(adjSection).getByRole('button', { name: 'Submit adjustment' })
+      within(adjSection).getByRole('button', { name: 'Save Stock Update' })
     );
 
     await waitFor(() => {
@@ -1555,10 +1530,9 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       name: 'Adjustment line 1',
     });
 
-    // 1. OPENING_BALANCE scan auto-selects MAIN-SELLABLE + manufactured_on from matched_batch
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'OPENING_BALANCE'
+    // 1. OPENING_BALANCE scan auto-selects MAIN-SELLABLE + manufacture date from matched_batch
+    await user.click(
+      within(adjSection).getByLabelText('This is initial opening stock')
     );
     act(() => {
       emitBarcodeBurst(
@@ -1568,34 +1542,28 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     });
 
     await waitFor(() => {
-      expect(getSelect(line1, 'Location').value).toBe(
+      expect(getSelect(line1, 'Shelf / Location').value).toBe(
         MOCK_LOCATION_IDS.MAIN_SELLABLE
       );
     });
-    expect(getInput(line1, 'Manufactured date').value).toBe('2026-01-10');
+    expect(getInput(line1, 'Manufacture date').value).toBe('2026-01-10');
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
 
     // 2. ADJUSTMENT_IN linear EAN-13 scan auto-fills unit cost scaled by BOX conversion
-    await user.click(
-      within(adjSection).getByRole('button', { name: 'Reset form' })
-    );
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'ADJUSTMENT_IN'
-    );
+    await user.click(within(adjSection).getByRole('button', { name: 'Reset' }));
     const barcodeInput = getInput(adjSection, 'Barcode');
     await user.type(barcodeInput, '6221001000026');
     await user.click(
-      within(adjSection).getByRole('button', { name: 'Scan / Resolve' })
+      within(adjSection).getByRole('button', { name: 'Look up' })
     );
 
     const refreshedLine1 = await within(adjSection).findByRole('group', {
       name: 'Adjustment line 1',
     });
     await waitFor(() => {
-      expect(getSelect(refreshedLine1, 'Product').value).toBe(
-        MOCK_PRODUCT_IDS.PANADOL_EXTRA
-      );
+      expect(
+        within(refreshedLine1).getByText('Panadol Extra 500mg')
+      ).toBeDefined();
       expect(getInput(refreshedLine1, 'Unit cost').value).toBe('36');
     });
   });
@@ -1609,45 +1577,40 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       name: 'Adjustment line 1',
     });
 
-    // 1. ADJUSTMENT_OUT with Panadol (1 stocked lot: 480 TAB) auto-selects it
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'ADJUSTMENT_OUT'
+    // 1. ADJUSTMENT_OUT (Write Off) with Panadol (1 stocked lot: 480 TAB) auto-selects it
+    await user.click(
+      within(adjSection).getByRole('radio', { name: /Write Off/i })
     );
-    await user.selectOptions(
-      getSelect(line1, 'Product'),
-      MOCK_PRODUCT_IDS.PANADOL_EXTRA
-    );
+    await pickMedicine(user, line1, 'Panadol', /Panadol Extra 500mg/);
 
-    await within(line1).findByLabelText('Existing batch / lot');
+    await within(line1).findByLabelText('Existing batch');
     await waitFor(() => {
-      expect(getSelect(line1, 'Existing batch / lot').value).toBe(
+      expect(getSelect(line1, 'Existing batch').value).toBe(
         `${MOCK_LOCATION_IDS.MAIN_SELLABLE}::11111111-aaaa-4111-8111-000000000004`
       );
     });
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-PAN-01');
-    expect(getInput(line1, 'Manufactured date').value).toBe('2026-03-01');
+    expect(getInput(line1, 'Manufacture date').value).toBe('2026-03-01');
     expect(getInput(line1, 'Expiry date').value).toBe('2027-03-31');
     expect(within(line1).queryByLabelText('Unit cost')).toBeNull();
 
     // Enter qty in BOX (24 TAB/box): 25 boxes = 600 TAB > 480 TAB on-hand -> inline warning
     await user.type(getInput(line1, 'Quantity'), '25');
     expect(
-      await within(line1).findByText('Quantity exceeds lot on-hand balance')
+      await within(line1).findByText('Quantity exceeds batch stock')
     ).toBeDefined();
 
-    // 2. Switch to ADJUSTMENT_IN -> includes "New batch (enter manually)" & pre-fills unit cost on lot select
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'ADJUSTMENT_IN'
+    // 2. Switch to Add Stock (ADJUSTMENT_IN) -> includes "New batch (enter manually)" & pre-fills unit cost on lot select
+    await user.click(
+      within(adjSection).getByRole('radio', { name: /Add Stock/i })
     );
-    await user.selectOptions(
-      getSelect(line1, 'Product'),
-      MOCK_PRODUCT_IDS.AUGMENTIN_1G
+    await user.click(
+      within(line1).getByRole('button', { name: 'Clear medicine' })
     );
+    await pickMedicine(user, line1, 'Augmentin', /Augmentin 1g/);
 
-    await within(line1).findByLabelText('Existing batch / lot');
-    const inLotSelect = getSelect(line1, 'Existing batch / lot');
+    await within(line1).findByLabelText('Existing batch');
+    const inLotSelect = getSelect(line1, 'Existing batch');
     await waitFor(() => {
       expect(inLotSelect.options.length).toBeGreaterThan(1);
     });
@@ -1660,17 +1623,8 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       `${MOCK_LOCATION_IDS.MAIN_SELLABLE}::7a8b9c0d-1e2f-5a3b-8c4d-5e6f7a8b9c0d`
     );
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
-    expect(getInput(line1, 'Manufactured date').value).toBe('2026-01-10');
+    expect(getInput(line1, 'Manufacture date').value).toBe('2026-01-10');
     expect(getInput(line1, 'Expiry date').value).toBe('2027-07-31');
     expect(getInput(line1, 'Unit cost').value).toBe('100.8');
-
-    // Switching to REVERSAL hides lot picker cleanly
-    await user.selectOptions(
-      getSelect(adjSection, 'Transaction type'),
-      'REVERSAL'
-    );
-    expect(
-      within(adjSection).queryByLabelText('Existing batch / lot')
-    ).toBeNull();
   });
 });

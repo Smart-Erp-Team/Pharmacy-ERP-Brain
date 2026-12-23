@@ -34,10 +34,7 @@ export function CheckoutChangePreviewBox({
     >
       <div className="flex flex-col gap-0.5">
         <span className="text-body text-text font-semibold">
-          {shortfallPreview !== null ? 'Remaining Due' : 'Change Due (Preview)'}
-        </span>
-        <span className="text-caption text-text-muted">
-          Preview only — final figures come from the server receipt.
+          {shortfallPreview !== null ? 'Remaining Due' : 'Change to Return'}
         </span>
       </div>
       <span

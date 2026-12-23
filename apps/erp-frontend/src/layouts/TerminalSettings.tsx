@@ -56,7 +56,7 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
     <Modal
       size="lg"
       open
-      title="Local Node & Sync Settings"
+      title="Branch Terminal Settings"
       closeDisabled={busy}
       onClose={() => {
         if (!busy && !lock.current) onClose();
@@ -67,9 +67,12 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
           <h3 className="font-semibold">
             {status.branch_code} — {status.branch_name}
           </h3>
-          <p>Cloud URL: {status.cloud_base_url ?? 'Unavailable'}</p>
-          <p>Last bootstrap: {formatUtcTimestamp(status.last_bootstrap_at)}</p>
-          <p>Pending Sync: {status.pending_outbox_count}</p>
+          <p>
+            Connected to Central Office:{' '}
+            {status.cloud_base_url ?? 'Unavailable'}
+          </p>
+          <p>Last full sync: {formatUtcTimestamp(status.last_bootstrap_at)}</p>
+          <p>Pending updates: {status.pending_outbox_count}</p>
           <Button
             variant="secondary"
             disabled={busy}
@@ -81,15 +84,15 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
         </section>
         <section className="border-danger text-body flex flex-col gap-3 rounded-md border p-4">
           <h3 className="text-danger font-semibold">
-            Unlink &amp; Wipe Branch Terminal
+            Disconnect &amp; Reset This Terminal
           </h3>
           <p>
-            Pending offline operations will be synced to Cloud first. If Cloud
-            cannot be reached or a sync conflict exists, reset will be blocked
-            and no local data will be lost.
+            Pending updates will be synced to Central Office first. If Central
+            Office cannot be reached or a sync conflict exists, reset will be
+            blocked and no local data will be lost.
           </p>
           <p>
-            Once synced, all local branch data on this terminal will be wiped
+            Once synced, all local branch data on this terminal will be cleared
             and all users will be signed out. This includes local purchasing
             data.
           </p>

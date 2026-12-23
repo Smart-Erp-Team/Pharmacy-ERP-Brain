@@ -1,5 +1,6 @@
 import { useCallback } from 'react';
 import { Alert } from '../../../components/ui/Alert';
+import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
@@ -50,8 +51,13 @@ export function BatchAuditTab() {
   return (
     <Card>
       <CardHeader
-        title="Batch Audit & Expiry Filter"
-        description="Organization-wide lot registry. Filter by quality status (Available, Quarantined, Expired, Recalled) or upcoming expiry cutoff date."
+        title="Batch Expiry & Recall Audit"
+        description="Filter by quality status (Available, Quarantined, Expired, Recalled) or upcoming expiry cutoff date."
+        action={
+          <Badge variant="info">
+            All Branches — Expiry &amp; Recall Registry
+          </Badge>
+        }
       />
       <div className="flex flex-col gap-4 p-4">
         <BatchAuditFilterBar
@@ -110,7 +116,7 @@ export function BatchAuditTab() {
                     <TableHead>Manufactured</TableHead>
                     <TableHead>Expires</TableHead>
                     <TableHead>Quality status</TableHead>
-                    <TableHead>Updated (UTC)</TableHead>
+                    <TableHead>Last updated</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -347,7 +347,8 @@ describe('categorySchema and tree helpers', () => {
     if (!descendantParent.success) {
       expect(descendantParent.error.issues[0]).toMatchObject({
         path: ['parent_category_id'],
-        message: 'Parent category cannot be a descendant of this category',
+        message:
+          'Cannot place a category inside one of its own sub-categories.',
       });
     }
 
@@ -449,13 +450,15 @@ describe('productSchema and tax conversion helpers', () => {
     expect(percentToTaxRateDto('5')).toBe(0.05);
   });
 
-  it('defaults to single-unit BOX preset and emits CreateProductRequest with native numbers', () => {
+  it('defaults to single-unit BOX preset with lot tracking ON and expiry alert 30 days, and emits CreateProductRequest', () => {
     expect(DEFAULT_CREATE_PRODUCT_VALUES).toBe(
       DEFAULT_CREATE_PRODUCT_FORM_VALUES
     );
-    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.sold_in_sub_units).toBe(false);
-    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.include_strip).toBe(false);
-    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.base_uom).toEqual({
+    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.has_strip).toBe(false);
+    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.has_tablet).toBe(false);
+    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.lot_tracking_required).toBe(true);
+    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.expiry_alert_days).toBe('30');
+    expect(DEFAULT_CREATE_PRODUCT_FORM_VALUES.main_uom).toEqual({
       uom_code: 'BOX',
       display_name: 'Box',
       is_sellable: true,
@@ -468,13 +471,15 @@ describe('productSchema and tax conversion helpers', () => {
       category_id: '11111111-5555-4111-8111-000000000003',
       sku: 'BOX-PRESET-01',
       name: 'Single Box Syrup',
-      base_uom: {
-        ...DEFAULT_CREATE_PRODUCT_FORM_VALUES.base_uom,
+      main_uom: {
+        ...DEFAULT_CREATE_PRODUCT_FORM_VALUES.main_uom,
         sale_unit_price: '85',
       },
     });
     expect(toCreateProductPayload(boxPresetParsed)).toMatchObject({
       base_uom_code: 'BOX',
+      lot_tracking_required: true,
+      expiry_alert_days: 30,
       uoms: [
         {
           uom_code: 'BOX',
@@ -499,7 +504,7 @@ describe('productSchema and tax conversion helpers', () => {
       tax_percent: '14.5',
       lot_tracking_required: true,
       expiry_alert_days: '60',
-      base_uom: {
+      main_uom: {
         uom_code: ' TAB ',
         display_name: ' Tablet ',
         is_sellable: true,
@@ -544,31 +549,76 @@ describe('productSchema and tax conversion helpers', () => {
     expect('image_url' in gs1Payload).toBe(false);
   });
 
-  it('validates multi-unit sub-unit hierarchy (2-UOM & 3-UOM), unique UOM codes, integer conversions, and box > strip > 1', () => {
-    const twoUnitParsed = createProductFormSchema.parse({
+  it('validates top-down unit hierarchy (Cases B, C, D), base-first ordering, overflow, and unique unit codes', () => {
+    // Case B: Strip only -> [strip(base=1), main(stripsPerMain)]
+    const caseB = createProductFormSchema.parse({
       ...DEFAULT_CREATE_PRODUCT_FORM_VALUES,
       category_id: 'cat-1',
-      sku: 'SKU-2UOM',
+      sku: 'SKU-CASE-B',
+      name: 'Strip Only Med',
+      main_uom: {
+        uom_code: 'BOX',
+        display_name: 'Box',
+        is_sellable: true,
+        is_purchasable: true,
+        sale_unit_price: '60',
+      },
+      has_strip: true,
+      strips_per_main: '3',
+      strip_uom: {
+        uom_code: 'STRIP',
+        display_name: 'Strip',
+        is_sellable: true,
+        is_purchasable: false,
+        sale_unit_price: '21',
+      },
+    });
+    expect(toCreateProductPayload(caseB)).toMatchObject({
+      base_uom_code: 'STRIP',
+      uoms: [
+        {
+          uom_code: 'STRIP',
+          conversion_to_base: 1,
+          is_base: true,
+          is_sellable: true,
+          is_purchasable: false,
+          sale_unit_price: 21,
+        },
+        {
+          uom_code: 'BOX',
+          conversion_to_base: 3,
+          is_base: false,
+          is_sellable: true,
+          is_purchasable: true,
+          sale_unit_price: 60,
+        },
+      ],
+    });
+
+    // Case C: Tablet only -> [tablet(base=1), main(tabletsPerMain)]
+    const caseC = createProductFormSchema.parse({
+      ...DEFAULT_CREATE_PRODUCT_FORM_VALUES,
+      category_id: 'cat-1',
+      sku: 'SKU-CASE-C',
       name: 'Two Unit Tabs',
-      sold_in_sub_units: true,
-      include_strip: false,
-      base_uom: {
+      main_uom: {
+        uom_code: 'BOX',
+        display_name: 'Box',
+        is_sellable: true,
+        is_purchasable: true,
+        sale_unit_price: '55',
+      },
+      has_tablet: true,
+      tablets_per_parent: '24',
+      tablet_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: true,
         is_purchasable: false,
         sale_unit_price: '2.5',
       },
-      box_uom: {
-        uom_code: 'BOX',
-        display_name: 'Box of 24',
-        conversion_to_base: '24',
-        is_sellable: true,
-        is_purchasable: true,
-        sale_unit_price: '55',
-      },
     });
-    expect(toCreateProductPayload(twoUnitParsed)).toMatchObject({
+    expect(toCreateProductPayload(caseC)).toMatchObject({
       base_uom_code: 'TAB',
       uoms: [
         {
@@ -588,38 +638,40 @@ describe('productSchema and tax conversion helpers', () => {
       ],
     });
 
-    const threeUnitParsed = createProductFormSchema.parse({
+    // Case D: Strip + Tablet -> [tablet(base=1), strip(tabletsPerStrip), main(strips*tablets)]
+    const caseD = createProductFormSchema.parse({
       ...DEFAULT_CREATE_PRODUCT_FORM_VALUES,
       category_id: 'cat-1',
-      sku: 'SKU-3UOM',
+      sku: 'SKU-CASE-D',
       name: 'Three Unit Tabs',
-      sold_in_sub_units: true,
-      include_strip: true,
-      base_uom: {
+      main_uom: {
+        uom_code: 'BOX',
+        display_name: 'Box',
+        is_sellable: true,
+        is_purchasable: true,
+        sale_unit_price: '48',
+      },
+      has_strip: true,
+      strips_per_main: '2',
+      strip_uom: {
+        uom_code: 'STRIP',
+        display_name: 'Strip',
+        is_sellable: true,
+        is_purchasable: false,
+        sale_unit_price: '25',
+      },
+      has_tablet: true,
+      tablets_per_parent: '10',
+      tablet_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: false,
         is_purchasable: false,
         sale_unit_price: '',
       },
-      strip_uom: {
-        uom_code: 'STRIP',
-        display_name: 'Strip of 10',
-        conversion_to_base: '10',
-        is_sellable: true,
-        is_purchasable: false,
-        sale_unit_price: '25',
-      },
-      box_uom: {
-        uom_code: 'BOX',
-        display_name: 'Box of 20',
-        conversion_to_base: '20',
-        is_sellable: true,
-        is_purchasable: true,
-        sale_unit_price: '48',
-      },
     });
-    expect(toCreateProductPayload(threeUnitParsed).uoms).toEqual([
+    expect(toCreateProductPayload(caseD).base_uom_code).toBe('TAB');
+    expect(toCreateProductPayload(caseD).uoms).toEqual([
       {
         uom_code: 'TAB',
         display_name: 'Tablet',
@@ -631,7 +683,7 @@ describe('productSchema and tax conversion helpers', () => {
       },
       {
         uom_code: 'STRIP',
-        display_name: 'Strip of 10',
+        display_name: 'Strip',
         conversion_to_base: 10,
         sale_unit_price: 25,
         is_base: false,
@@ -640,7 +692,7 @@ describe('productSchema and tax conversion helpers', () => {
       },
       {
         uom_code: 'BOX',
-        display_name: 'Box of 20',
+        display_name: 'Box',
         conversion_to_base: 20,
         sale_unit_price: 48,
         is_base: false,
@@ -654,90 +706,89 @@ describe('productSchema and tax conversion helpers', () => {
       category_id: 'cat-1',
       sku: 'SKU-BAD',
       name: 'Invalid Hierarchy',
-      sold_in_sub_units: true,
-      include_strip: true,
-      base_uom: {
-        uom_code: 'TAB',
-        display_name: 'Tablet',
+      main_uom: {
+        uom_code: 'BOX',
+        display_name: 'Box',
         is_sellable: true,
-        is_purchasable: false,
-        sale_unit_price: '2',
+        is_purchasable: true,
+        sale_unit_price: '-5',
       },
+      has_strip: true,
+      strips_per_main: '1',
       strip_uom: {
-        uom_code: 'tab',
+        uom_code: 'box',
         display_name: 'Strip',
-        conversion_to_base: '10',
         is_sellable: true,
         is_purchasable: false,
         sale_unit_price: '',
       },
-      box_uom: {
-        uom_code: 'TAB',
-        display_name: 'Box',
-        conversion_to_base: '10',
+      has_tablet: true,
+      tablets_per_parent: '10.5',
+      tablet_uom: {
+        uom_code: 'BOX',
+        display_name: 'Tablet',
         is_sellable: true,
-        is_purchasable: true,
-        sale_unit_price: '-5',
+        is_purchasable: false,
+        sale_unit_price: '2',
       },
     });
     expect(invalidHierarchy.success).toBe(false);
     if (!invalidHierarchy.success) {
       const paths = invalidHierarchy.error.issues.map((i) => i.path.join('.'));
+      expect(paths).toContain('main_uom.sale_unit_price');
+      expect(paths).toContain('strips_per_main');
       expect(paths).toContain('strip_uom.uom_code');
       expect(paths).toContain('strip_uom.sale_unit_price');
-      expect(paths).toContain('box_uom.uom_code');
-      expect(paths).toContain('box_uom.conversion_to_base');
-      expect(paths).toContain('box_uom.sale_unit_price');
+      expect(paths).toContain('tablets_per_parent');
+      expect(paths).toContain('tablet_uom.uom_code');
     }
 
-    const nonIntegerConversion = createProductFormSchema.safeParse({
+    const overflow = createProductFormSchema.safeParse({
       ...DEFAULT_CREATE_PRODUCT_FORM_VALUES,
       category_id: 'cat-1',
-      sku: 'SKU-DEC',
-      name: 'Decimal Conversion',
-      sold_in_sub_units: true,
-      include_strip: true,
-      base_uom: {
-        uom_code: 'TAB',
-        display_name: 'Tablet',
+      sku: 'SKU-OVF',
+      name: 'Overflow Med',
+      main_uom: {
+        uom_code: 'BOX',
+        display_name: 'Box',
         is_sellable: true,
-        is_purchasable: false,
-        sale_unit_price: '2',
+        is_purchasable: true,
+        sale_unit_price: '100',
       },
+      has_strip: true,
+      strips_per_main: '1000000',
       strip_uom: {
         uom_code: 'STRIP',
         display_name: 'Strip',
-        conversion_to_base: '1',
         is_sellable: false,
         is_purchasable: false,
         sale_unit_price: '',
       },
-      box_uom: {
-        uom_code: 'BOX',
-        display_name: 'Box',
-        conversion_to_base: '10.5',
+      has_tablet: true,
+      tablets_per_parent: '1000000',
+      tablet_uom: {
+        uom_code: 'TAB',
+        display_name: 'Tablet',
         is_sellable: false,
-        is_purchasable: true,
+        is_purchasable: false,
         sale_unit_price: '',
       },
     });
-    expect(nonIntegerConversion.success).toBe(false);
-    if (!nonIntegerConversion.success) {
-      const paths = nonIntegerConversion.error.issues.map((i) =>
-        i.path.join('.')
+    expect(overflow.success).toBe(false);
+    if (!overflow.success) {
+      expect(overflow.error.issues.map((i) => i.path.join('.'))).toContain(
+        'tablets_per_parent'
       );
-      expect(paths).toContain('strip_uom.conversion_to_base');
-      expect(paths).toContain('box_uom.conversion_to_base');
     }
   });
 
-  it('enforces sellable base UOM price, non-sellable null price, URL protocol, tax bounds, and integer expiry days', () => {
+  it('enforces sellable price, non-sellable null price, tax bounds, and integer expiry days', () => {
     const missingSellablePrice = createProductFormSchema.safeParse({
       ...DEFAULT_CREATE_PRODUCT_FORM_VALUES,
       category_id: 'cat-1',
       sku: 'SKU-1',
       name: 'Product 1',
-      base_uom: {
+      main_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: true,
@@ -748,7 +799,7 @@ describe('productSchema and tax conversion helpers', () => {
     expect(missingSellablePrice.success).toBe(false);
     if (!missingSellablePrice.success) {
       expect(missingSellablePrice.error.issues[0]?.path).toEqual([
-        'base_uom',
+        'main_uom',
         'sale_unit_price',
       ]);
     }
@@ -758,7 +809,7 @@ describe('productSchema and tax conversion helpers', () => {
       category_id: 'cat-1',
       sku: 'SKU-2',
       name: 'Product 2',
-      base_uom: {
+      main_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: false,
@@ -775,7 +826,7 @@ describe('productSchema and tax conversion helpers', () => {
       category_id: 'cat-1',
       sku: 'SKU-ZERO',
       name: 'Zero Price Sample',
-      base_uom: {
+      main_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: true,
@@ -794,7 +845,7 @@ describe('productSchema and tax conversion helpers', () => {
       name: 'N'.repeat(181),
       tax_percent: '101',
       expiry_alert_days: '12.5',
-      base_uom: {
+      main_uom: {
         uom_code: 'U'.repeat(21),
         display_name: 'D'.repeat(51),
         is_sellable: true,
@@ -811,9 +862,9 @@ describe('productSchema and tax conversion helpers', () => {
       expect(paths).toContain('name');
       expect(paths).toContain('tax_percent');
       expect(paths).toContain('expiry_alert_days');
-      expect(paths).toContain('base_uom.uom_code');
-      expect(paths).toContain('base_uom.display_name');
-      expect(paths).toContain('base_uom.sale_unit_price');
+      expect(paths).toContain('main_uom.uom_code');
+      expect(paths).toContain('main_uom.display_name');
+      expect(paths).toContain('main_uom.sale_unit_price');
     }
 
     const negZero = createProductFormSchema.safeParse({
@@ -823,7 +874,7 @@ describe('productSchema and tax conversion helpers', () => {
       name: 'Product 4',
       tax_percent: '-0',
       expiry_alert_days: '-0',
-      base_uom: {
+      main_uom: {
         uom_code: 'TAB',
         display_name: 'Tablet',
         is_sellable: true,
@@ -834,7 +885,7 @@ describe('productSchema and tax conversion helpers', () => {
     expect(negZero.success).toBe(false);
   });
 
-  it('integrates createProductFormSchema with React Hook Form zodResolver including nested base_uom paths', async () => {
+  it('integrates createProductFormSchema with React Hook Form zodResolver including nested main_uom paths', async () => {
     const { result } = renderHook(() => {
       const form = useForm<CreateProductFormValues>({
         resolver: zodResolver(createProductFormSchema),
@@ -843,7 +894,7 @@ describe('productSchema and tax conversion helpers', () => {
           category_id: 'cat-1',
           sku: 'SKU-RHF',
           name: 'RHF Product',
-          base_uom: {
+          main_uom: {
             uom_code: 'TAB',
             display_name: 'Tablet',
             is_sellable: true,
@@ -854,7 +905,7 @@ describe('productSchema and tax conversion helpers', () => {
       });
       return {
         trigger: form.trigger,
-        priceError: form.formState.errors.base_uom?.sale_unit_price?.message,
+        priceError: form.formState.errors.main_uom?.sale_unit_price?.message,
       };
     });
 
@@ -865,7 +916,7 @@ describe('productSchema and tax conversion helpers', () => {
     expect(valid).toBe(false);
     await waitFor(() => {
       expect(result.current.priceError).toBe(
-        'Sale unit price is required when UOM is sellable'
+        'Selling price is required when sold at POS'
       );
     });
   });
@@ -967,7 +1018,7 @@ describe('uomReorderSchema', () => {
     if (!invalidBaseFactor.success) {
       expect(invalidBaseFactor.error.issues[0]).toMatchObject({
         path: ['conversion_to_base'],
-        message: 'Base UOM conversion factor must equal 1',
+        message: 'Base unit size must equal 1',
       });
     }
 
@@ -1073,7 +1124,7 @@ describe('uomReorderSchema', () => {
     if (!baseInvalid.success) {
       expect(baseInvalid.error.issues[0]).toMatchObject({
         path: ['conversion_to_base'],
-        message: 'Base UOM conversion factor must equal 1',
+        message: 'Base unit size must equal 1',
       });
     }
     expect(
@@ -1293,12 +1344,12 @@ describe('catalogErrorMapper', () => {
     expect(
       applyCreateProductFormApiError(createErr, createProductSetError)
     ).toBeNull();
-    expect(createProductSetError).toHaveBeenCalledWith('base_uom.uom_code', {
+    expect(createProductSetError).toHaveBeenCalledWith('main_uom.uom_code', {
       type: 'server',
       message: 'Invalid UOM code',
     });
     expect(createProductSetError).toHaveBeenCalledWith(
-      'base_uom.sale_unit_price',
+      'main_uom.sale_unit_price',
       {
         type: 'server',
         message: 'Price required',
@@ -1309,9 +1360,9 @@ describe('catalogErrorMapper', () => {
       message: 'Invalid tax',
     });
 
-    // Multi-unit UOM index error mapping (2-UOM vs 3-UOM)
+    // Multi-unit UOM index error mapping (Case B strip-only, Case C tablet-only, Case D strip+tablet)
     createProductSetError.mockClear();
-    const twoUnitErr = new ApiClientError(
+    const caseBErr = new ApiClientError(
       {
         code: 'VALIDATION_ERROR',
         message: 'Invalid box conversion',
@@ -1320,29 +1371,63 @@ describe('catalogErrorMapper', () => {
             field: 'uoms[1].conversion_to_base',
             issue: 'Box factor must exceed 1',
           },
+          { field: 'base_uom_code', issue: 'Invalid strip code' },
         ],
       },
       422
     );
     expect(
-      applyCreateProductFormApiError(twoUnitErr, createProductSetError, {
-        includeStrip: false,
+      applyCreateProductFormApiError(caseBErr, createProductSetError, {
+        includeStrip: true,
+        includeTablet: false,
       })
     ).toBeNull();
-    expect(createProductSetError).toHaveBeenCalledWith(
-      'box_uom.conversion_to_base',
-      {
-        type: 'server',
-        message: 'Box factor must exceed 1',
-      }
-    );
+    expect(createProductSetError).toHaveBeenCalledWith('strips_per_main', {
+      type: 'server',
+      message: 'Box factor must exceed 1',
+    });
+    expect(createProductSetError).toHaveBeenCalledWith('strip_uom.uom_code', {
+      type: 'server',
+      message: 'Invalid strip code',
+    });
 
     createProductSetError.mockClear();
-    const threeUnitErr = new ApiClientError(
+    const caseCErr = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid box conversion',
+        details: [
+          {
+            field: 'uoms[1].conversion_to_base',
+            issue: 'Box factor must exceed 1',
+          },
+          { field: 'uoms[0].uom_code', issue: 'Invalid tablet code' },
+        ],
+      },
+      422
+    );
+    expect(
+      applyCreateProductFormApiError(caseCErr, createProductSetError, {
+        includeStrip: false,
+        includeTablet: true,
+      })
+    ).toBeNull();
+    expect(createProductSetError).toHaveBeenCalledWith('tablets_per_parent', {
+      type: 'server',
+      message: 'Box factor must exceed 1',
+    });
+    expect(createProductSetError).toHaveBeenCalledWith('tablet_uom.uom_code', {
+      type: 'server',
+      message: 'Invalid tablet code',
+    });
+
+    createProductSetError.mockClear();
+    const caseDErr = new ApiClientError(
       {
         code: 'VALIDATION_ERROR',
         message: 'Invalid strip and box fields',
         details: [
+          { field: 'uoms[0].uom_code', issue: 'Bad tablet code' },
           { field: 'uoms[1].uom_code', issue: 'Duplicate strip code' },
           { field: 'uoms[2].sale_unit_price', issue: 'Invalid box price' },
         ],
@@ -1350,16 +1435,21 @@ describe('catalogErrorMapper', () => {
       422
     );
     expect(
-      applyCreateProductFormApiError(threeUnitErr, createProductSetError, {
+      applyCreateProductFormApiError(caseDErr, createProductSetError, {
         includeStrip: true,
+        includeTablet: true,
       })
     ).toBeNull();
+    expect(createProductSetError).toHaveBeenCalledWith('tablet_uom.uom_code', {
+      type: 'server',
+      message: 'Bad tablet code',
+    });
     expect(createProductSetError).toHaveBeenCalledWith('strip_uom.uom_code', {
       type: 'server',
       message: 'Duplicate strip code',
     });
     expect(createProductSetError).toHaveBeenCalledWith(
-      'box_uom.sale_unit_price',
+      'main_uom.sale_unit_price',
       {
         type: 'server',
         message: 'Invalid box price',

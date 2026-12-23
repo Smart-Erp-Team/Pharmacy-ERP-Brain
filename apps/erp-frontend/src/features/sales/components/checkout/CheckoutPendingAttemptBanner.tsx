@@ -20,30 +20,27 @@ export function CheckoutPendingAttemptBanner({
   onAction,
 }: CheckoutPendingAttemptBannerProps) {
   const parsedPayload = parsePendingCheckoutSignature(attempt.signature);
-  const keyPreview = attempt.idempotencyKey.slice(0, 16);
 
   return (
-    <Alert variant="warning" title="Pending checkout attempt detected">
+    <Alert variant="warning" title="Previous payment still processing">
       <div className="flex flex-col gap-2">
         <p>
-          An earlier cash checkout attempt (key:{' '}
-          <code className="text-text font-mono font-semibold">
-            {keyPreview}...
-          </code>
+          A previous payment attempt
           {parsedPayload ? (
             <>
-              , tendered{' '}
+              {' '}
+              (tendered{' '}
               <strong className="text-text">
                 {formatCurrencyAmount(
                   parsedPayload.cash_tendered_amount,
                   currencyCode
                 )}
               </strong>
+              )
             </>
-          ) : null}
-          ) did not receive a final response. Retrying with the same payment
-          amount and note safely replays the stored Idempotency-Key without
-          creating a duplicate invoice.
+          ) : null}{' '}
+          may still be processing. Click Retry Payment to safely finish it
+          without charging twice.
         </p>
         {onAction && actionLabel ? (
           <div>

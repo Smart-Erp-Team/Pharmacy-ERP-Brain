@@ -57,7 +57,7 @@ export function BranchReorderTab({
   return (
     <Card>
       <CardHeader
-        title="Branch Reorder Settings"
+        title="Reorder Levels"
         description="Branch-specific stock thresholds measured in the product base unit."
         action={
           <Badge variant="info">Base unit: {product.base_uom_code}</Badge>

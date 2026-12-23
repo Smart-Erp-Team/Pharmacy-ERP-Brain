@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
@@ -8,15 +9,19 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
-import { canSyncLocalNode as checkCanSyncLocalNode } from '../../../lib/auth/permissions';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { useBranchesQuery } from '../../branches';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
-import { DashboardOperationsSection } from '../components/DashboardOperationsSection';
+import { DashboardNeedsAttentionStrip } from '../components/DashboardNeedsAttentionStrip';
 import { DashboardQuickActions } from '../components/DashboardQuickActions';
 import { DashboardSalesSection } from '../components/DashboardSalesSection';
-import { DashboardStockAlertsSection } from '../components/DashboardStockAlertsSection';
-import { extractDashboardErrorMessage } from '../components/dashboardFormatters';
+import { TrialQuickStartCard } from '../components/TrialQuickStartCard';
+import {
+  extractDashboardErrorMessage,
+  formatBusinessDateLabel,
+} from '../components/dashboardFormatters';
 import { useDashboardOverviewQuery } from '../hooks/useDashboardOverview';
 
 export interface DashboardPageProps {
@@ -25,11 +30,12 @@ export interface DashboardPageProps {
   readonly salesReturnsPath: string;
   readonly salesInvoicesPath: string;
   readonly productsPath: string;
+  readonly employeesPath: string;
 }
 
 /**
- * Live Workspace Dashboard Overview (`DESIGN.md` §5.1).
- * Consumes `GET /api/v1/dashboard/overview` scoped to the active branch.
+ * Calm Workspace Dashboard Overview with 4 hero cards, conditional Needs
+ * Attention strip, and per-org Admin quick-start checklist.
  */
 export function DashboardPage({
   inventoryPath,
@@ -37,8 +43,10 @@ export function DashboardPage({
   salesReturnsPath,
   salesInvoicesPath,
   productsPath,
+  employeesPath,
 }: DashboardPageProps) {
-  const { activeBranchId, runtime, can, currentUser, activeNode } = useAuth();
+  const { activeBranchId, runtime, can, hasRole, currentUser, activeNode } =
+    useAuth();
   const capabilitiesQuery = useCapabilitiesQuery();
   const overviewQuery = useDashboardOverviewQuery(activeBranchId);
   const branchesQuery = useBranchesQuery(
@@ -49,22 +57,35 @@ export function DashboardPage({
     enabled: activeNode === 'branchLocal',
   });
 
+  const orgId = currentUser?.organization_id ?? null;
+  const [dismissedForOrg, setDismissedForOrg] = useState<string | null>(null);
+  const isChecklistDismissed =
+    (orgId !== null && dismissedForOrg === orgId) ||
+    tokenStorage.isTrialChecklistDismissed(orgId);
+
   const showInitialSkeleton = useDelayedLoading(overviewQuery.isPending);
   const isBackgroundUpdating = useDelayedLoading(
     overviewQuery.isPlaceholderData ||
       (!overviewQuery.isPending && overviewQuery.isFetching)
   );
 
+  const isAdmin = hasRole('Admin');
+  const isCashier =
+    hasRole('Cashier') && !hasRole('Admin') && !hasRole('Pharmacist');
   const canReadInventory = can('inventory:read');
+  const canWriteInventory = can('inventory:write');
   const canReadSales =
     can('sales:read') && (capabilitiesQuery.data?.stage ?? 0) >= 2;
-  const canSyncLocalNode = checkCanSyncLocalNode(runtime, currentUser);
 
   const overview = overviewQuery.data;
   const effectiveRuntime = overview?.runtime_mode ?? runtime;
   const resolvedBranch = overview?.branch_id
     ? branchesQuery.data?.items.find((b) => b.branch_id === overview.branch_id)
     : undefined;
+  const fallbackBranch = formatFallbackEntityLabel(
+    'branch',
+    overview?.branch_id
+  );
   const scopeLabel = !overview?.branch_id
     ? 'All Branches'
     : resolvedBranch
@@ -74,22 +95,44 @@ export function DashboardPage({
             branch_code: localNodeStatus.data.branch_code,
             name: localNodeStatus.data.branch_name,
           })
-        : `Branch ${overview.branch_id.slice(0, 8)}`;
+        : fallbackBranch.label;
+  const scopeTitle =
+    !resolvedBranch &&
+    localNodeStatus.data?.branch_id !== overview?.branch_id &&
+    overview?.branch_id
+      ? fallbackBranch.title
+      : undefined;
+
+  const showTrialChecklist =
+    Boolean(overview) &&
+    isAdmin &&
+    !isChecklistDismissed &&
+    (overview?.active_products_count === 0 ||
+      overview?.month_sales_count === 0);
+
+  const handleDismissChecklist = () => {
+    tokenStorage.setTrialChecklistDismissed(orgId, true);
+    setDismissedForOrg(orgId);
+  };
 
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Workspace"
-        title="Overview"
-        description="Live sales revenue, stock health alerts, and operational queue."
+        eyebrow="Main"
+        title="Home"
+        description="Today's sales, stock alerts, and items that need your attention."
         status={
           <div className="flex min-h-6 flex-wrap items-center gap-2">
             {overview ? (
               <>
-                <Badge variant="info" dot>
-                  {scopeLabel}
+                <span title={scopeTitle}>
+                  <Badge variant="info" dot>
+                    {scopeLabel}
+                  </Badge>
+                </span>
+                <Badge variant="neutral">
+                  {formatBusinessDateLabel(overview.as_of_business_date)}
                 </Badge>
-                <Badge variant="neutral">{`As of ${overview.as_of_business_date}`}</Badge>
               </>
             ) : null}
           </div>
@@ -97,8 +140,10 @@ export function DashboardPage({
         actions={
           <DashboardQuickActions
             runtime={effectiveRuntime}
+            isAdmin={isAdmin}
             canReadSales={canReadSales}
             canReadInventory={canReadInventory}
+            canWriteInventory={canWriteInventory}
             salesOrdersPath={salesOrdersPath}
             inventoryPath={inventoryPath}
             productsPath={productsPath}
@@ -113,7 +158,7 @@ export function DashboardPage({
         showInitialSkeleton ? (
           <DashboardLoadingSkeleton />
         ) : (
-          <div aria-busy="true" className="min-h-[620px]" />
+          <div aria-busy="true" className="min-h-[280px]" />
         )
       ) : overviewQuery.isError ? (
         <Alert
@@ -139,26 +184,34 @@ export function DashboardPage({
       ) : overview ? (
         <UpdatingSurface
           isUpdating={isBackgroundUpdating}
-          className="flex flex-col gap-6"
+          className="flex flex-col gap-5"
         >
+          {showTrialChecklist ? (
+            <TrialQuickStartCard
+              overview={overview}
+              runtime={effectiveRuntime}
+              productsPath={productsPath}
+              inventoryPath={inventoryPath}
+              salesOrdersPath={salesOrdersPath}
+              employeesPath={employeesPath}
+              onDismiss={handleDismissChecklist}
+            />
+          ) : null}
+
           <DashboardSalesSection
             overview={overview}
             salesInvoicesPath={salesInvoicesPath}
-            productsPath={productsPath}
+            inventoryPath={inventoryPath}
             canReadSales={canReadSales}
             canReadInventory={canReadInventory}
+            isCashier={isCashier}
           />
-          <DashboardStockAlertsSection
-            overview={overview}
-            inventoryPath={inventoryPath}
-            canReadInventory={canReadInventory}
-          />
-          <DashboardOperationsSection
+
+          <DashboardNeedsAttentionStrip
             overview={overview}
             salesOrdersPath={salesOrdersPath}
             salesReturnsPath={salesReturnsPath}
             canReadSales={canReadSales}
-            canSyncLocalNode={canSyncLocalNode}
           />
         </UpdatingSurface>
       ) : null}

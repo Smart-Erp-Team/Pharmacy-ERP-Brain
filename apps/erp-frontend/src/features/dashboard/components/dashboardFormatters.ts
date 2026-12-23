@@ -7,7 +7,52 @@ const INTEGER_FORMATTER = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
 });
 
+const BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
+  month: 'short',
+  day: 'numeric',
+  year: 'numeric',
+});
+
 export { formatCurrencyAmount as formatDashboardCurrency } from '../../../lib/formatCurrencyAmount';
+
+/**
+ * Parses a `YYYY-MM-DD` business date strictly in local calendar time
+ * (never `new Date('YYYY-MM-DD')` which shifts a day back in negative-UTC zones).
+ */
+export function parseLocalBusinessDate(
+  isoDate: string | null | undefined
+): Date | null {
+  const trimmed = isoDate?.trim() ?? '';
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    return null;
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+}
+
+/**
+ * Formats a `YYYY-MM-DD` business date for display using local calendar parsing.
+ */
+export function formatBusinessDateLabel(
+  isoDate: string | null | undefined
+): string {
+  const parsed = parseLocalBusinessDate(isoDate);
+  if (!parsed) {
+    return isoDate?.trim() || 'Unavailable';
+  }
+  return BUSINESS_DATE_FORMATTER.format(parsed);
+}
 
 /**
  * Formats a non-negative integer count supplied by the dashboard overview API.

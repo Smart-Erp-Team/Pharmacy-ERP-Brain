@@ -233,7 +233,7 @@ describe('BranchesPage', () => {
     await screen.findByText('MedCare - Downtown Flagship');
 
     const tokenButtons = screen.getAllByRole('button', {
-      name: 'Enrollment token',
+      name: 'Get Activation Code',
     });
     await user.click(tokenButtons[0]);
 
@@ -726,7 +726,7 @@ describe('BranchesPage', () => {
     ).closest('tr');
     if (!row) throw new Error('Missing branch');
     await user.click(
-      within(row).getByRole('button', { name: 'Enrollment token' })
+      within(row).getByRole('button', { name: 'Get Activation Code' })
     );
     expect(queryClient.isMutating()).toBe(1);
     const dialog = screen.getByRole('dialog');
@@ -734,13 +734,13 @@ describe('BranchesPage', () => {
     expect(doneButton.hasAttribute('disabled')).toBe(true);
     expect(
       within(row)
-        .getByRole('button', { name: 'Enrollment token' })
+        .getByRole('button', { name: 'Get Activation Code' })
         .hasAttribute('disabled')
     ).toBe(true);
     release();
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(
-      await within(dialog).findByText('Could not generate enrollment token')
+      await within(dialog).findByText('Could not generate activation code')
     ).toBeDefined();
     expect(doneButton.hasAttribute('disabled')).toBe(false);
     await user.click(doneButton);
@@ -791,7 +791,7 @@ describe('BranchesPage', () => {
       throw new Error('Expected MedCare - Downtown Flagship row');
     }
     await user.click(
-      within(row).getByRole('button', { name: 'Enrollment token' })
+      within(row).getByRole('button', { name: 'Get Activation Code' })
     );
 
     const dialog = screen.getByRole('dialog');
@@ -877,13 +877,13 @@ describe('BranchesPage', () => {
       within(downtownRow).getByRole('button', { name: 'Edit' })
     ).toBeDefined();
     expect(
-      within(downtownRow).getByRole('button', { name: 'Enrollment token' })
+      within(downtownRow).getByRole('button', { name: 'Get Activation Code' })
     ).toBeDefined();
 
     // Unassigned branch blocks Edit & Enrollment token
     expect(within(alexRow).queryByRole('button', { name: 'Edit' })).toBeNull();
     expect(
-      within(alexRow).queryByRole('button', { name: 'Enrollment token' })
+      within(alexRow).queryByRole('button', { name: 'Get Activation Code' })
     ).toBeNull();
 
     // Edit modal hides Active branch toggle and omits is_active from PATCH payload
@@ -951,7 +951,7 @@ describe('BranchesPage', () => {
       expect(screen.queryByRole('switch')).toBeNull();
       expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
       expect(
-        screen.queryByRole('button', { name: 'Enrollment token' })
+        screen.queryByRole('button', { name: 'Get Activation Code' })
       ).toBeNull();
       expect(
         screen.queryByRole('columnheader', { name: 'Actions' })

@@ -36,6 +36,7 @@ afterEach(() => {
   resetMockAuth();
   toast.dismiss();
   tokenStorage.clearTokens();
+  tokenStorage.setLastOrganizationCode(null);
 });
 afterAll(() => server.close());
 
@@ -60,6 +61,7 @@ const getFormControls = () => ({
 });
 
 beforeEach(() => {
+  tokenStorage.setLastOrganizationCode(null);
   useAuthStore.setState({
     currentUser: null,
     organizationCode: null,

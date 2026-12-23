@@ -76,8 +76,8 @@ export function EditProductFormFields(props: EditProductFormFieldsProps) {
           options={baseUomOptions}
           hint={
             isBaseUomLocked
-              ? 'Only one active 1:1 unit is eligible. Add another active 1:1 UOM under UOMs & Pricing to change the base unit.'
-              : 'The server may lock the base UOM and lot tracking for inventory or sales history, non-cancelled purchase orders or vendor returns, or active supplier catalog links.'
+              ? 'Only one active single unit is available. Add another unit under Units & Pricing to change the base unit.'
+              : 'Cannot be changed once this medicine has stock, sales, or open supplier orders.'
           }
           disabled={disabled || isBaseUomLocked}
           error={errors.base_uom_code?.message}

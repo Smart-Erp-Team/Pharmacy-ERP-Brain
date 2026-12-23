@@ -48,6 +48,8 @@ const LEGACY_CLOUD_KEYS: NodeTokenKeys = {
 };
 
 const ACTIVE_NODE_KEY = 'erp_active_node';
+const LAST_ORG_CODE_KEY = 'erp_last_org_code';
+const TRIAL_CHECKLIST_DISMISSED_PREFIX = 'erp_trial_checklist_dismissed:';
 const DEFAULT_ACTIVE_NODE: ApiNodeTarget = 'cloud';
 
 // Authoritative write-failure overlays (also used in environments without browser storage).
@@ -260,6 +262,49 @@ export const tokenStorage = {
   setActiveNode(node: ApiNodeTarget): void {
     writeSessionValue(ACTIVE_NODE_KEY, node);
     writeLocalValue(ACTIVE_NODE_KEY, node);
+  },
+
+  getLastOrganizationCode(): string | null {
+    const value = readLocalValue(LAST_ORG_CODE_KEY);
+    return value && value.trim().length > 0 ? value.trim() : null;
+  },
+
+  setLastOrganizationCode(code: string | null): void {
+    const normalized = code?.trim() ?? '';
+    if (normalized.length > 0) {
+      writeLocalValue(LAST_ORG_CODE_KEY, normalized);
+    } else {
+      removeLocalValue(LAST_ORG_CODE_KEY);
+    }
+  },
+
+  isTrialChecklistDismissed(
+    organizationId: string | null | undefined
+  ): boolean {
+    const normalized = organizationId?.trim() ?? '';
+    if (!normalized) {
+      return false;
+    }
+    return (
+      readLocalValue(`${TRIAL_CHECKLIST_DISMISSED_PREFIX}${normalized}`) ===
+      'true'
+    );
+  },
+
+  setTrialChecklistDismissed(
+    organizationId: string | null | undefined,
+    dismissed: boolean
+  ): void {
+    const normalized = organizationId?.trim() ?? '';
+    if (!normalized) {
+      return;
+    }
+    const key = `${TRIAL_CHECKLIST_DISMISSED_PREFIX}${normalized}`;
+    if (dismissed) {
+      writeLocalValue(key, 'true');
+    } else {
+      removeLocalValue(key);
+    }
   },
 
   resetActiveNode(): void {

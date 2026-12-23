@@ -50,21 +50,20 @@ export interface DispositionOption {
 export const RETURN_DISPOSITION_OPTIONS: readonly DispositionOption[] = [
   {
     value: 'RESTOCK',
-    label: 'RESTOCK — Return to sellable inventory',
-    description:
-      'Returns units to sellable branch inventory at the original sale cost.',
+    label: 'Return to shelf (Sellable)',
+    description: 'Returns items to sellable branch stock at the original cost.',
   },
   {
     value: 'QUARANTINE',
-    label: 'QUARANTINE — Hold in non-sellable quarantine',
+    label: 'Hold for inspection (Quarantine)',
     description:
-      'Receives units into quarantine; does not increase sellable availability.',
+      'Holds items aside for inspection; does not add to sellable stock.',
   },
   {
     value: 'SCRAP',
-    label: 'SCRAP — Damaged / scrap (SALES_RETURN_IN + SCRAP_OUT)',
+    label: 'Damaged / Dispose',
     description:
-      'Records SALES_RETURN_IN followed immediately by SCRAP_OUT (ending scrap balance 0).',
+      'Records returned items as damaged and removes them from shelf stock.',
   },
 ] as const;
 
@@ -335,14 +334,19 @@ export function createDefaultSalesReturnLine(
 }
 
 export function createDefaultSalesReturnFormValues(
-  invoice: NormalizedSalesInvoice
+  invoice: NormalizedSalesInvoice,
+  canIssueCashRefund = Math.round(
+    (invoice.paid_amount - invoice.refunded_amount) * 100
+  ) /
+    100 >
+    0
 ): SalesReturnFormValues {
   return {
     invoice_id: invoice.invoice_id,
     reason_code: '',
     custom_reason: '',
     approved_by_employee_id: '',
-    issue_cash_refund: false,
+    issue_cash_refund: canIssueCashRefund,
     lines: invoice.lines.map((line) => createDefaultSalesReturnLine(line)),
   };
 }

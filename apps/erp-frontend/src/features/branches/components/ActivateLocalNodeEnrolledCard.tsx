@@ -25,8 +25,8 @@ export function ActivateLocalNodeEnrolledCard({
 
   return (
     <div className="flex flex-col gap-4">
-      <Alert variant="success" title="Branch node already enrolled">
-        This BranchLocal node is bound to{' '}
+      <Alert variant="success" title="Branch Terminal already activated">
+        This Branch Terminal is connected to{' '}
         <span className="text-text font-semibold">{branchSummary}</span>.
       </Alert>
 
@@ -35,25 +35,25 @@ export function ActivateLocalNodeEnrolledCard({
           Sync status
         </span>
         <Badge variant="success" dot>
-          Enrolled
+          Activated
         </Badge>
       </div>
 
       <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Bound branch</dt>
+          <dt className="text-text-muted">Connected branch</dt>
           <dd className="text-text text-right font-semibold">
             {branchSummary}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Pending outbox</dt>
+          <dt className="text-text-muted">Pending updates</dt>
           <dd className="text-text font-sans font-semibold tabular-nums">
             {status.pending_outbox_count}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Last bootstrap</dt>
+          <dt className="text-text-muted">Last full sync</dt>
           <dd className="text-text tabular-nums">
             {formatUtcTimestamp(status.last_bootstrap_at)}
           </dd>
@@ -67,10 +67,10 @@ export function ActivateLocalNodeEnrolledCard({
         {destination.label}
       </Link>
       <p className="border-border bg-background/60 text-caption text-text-secondary rounded-md border p-3 leading-relaxed">
-        To unlink or move this terminal to another branch, sign in as an Admin
-        and open{' '}
-        <strong className="text-text">Local Node &amp; Sync Settings</strong>{' '}
-        from Terminal Settings.
+        To disconnect or move this terminal to another branch, sign in as an
+        Admin and open{' '}
+        <strong className="text-text">Branch Terminal Settings</strong> from the
+        workspace status menu.
       </p>
     </div>
   );

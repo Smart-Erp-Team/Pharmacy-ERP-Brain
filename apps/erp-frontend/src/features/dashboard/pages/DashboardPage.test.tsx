@@ -20,14 +20,12 @@ import {
   ADMIN_MOCK_USER,
   CASHIER_MOCK_USER,
   handlers,
-  PHARMACIST_MOCK_USER,
   resetMockAuth,
   resetMockCapabilities,
   resetMockDashboard,
   resetMockLocalNode,
   setMockCapabilities,
   setMockDashboardOverviewOverride,
-  setMockLocalNodeState,
 } from '../../../mocks/handlers';
 import { MOCK_BRANCH_IDS } from '../../../mocks/salesSeed';
 import { PATHS } from '../../../routes/paths';
@@ -44,6 +42,7 @@ const DASHBOARD_PATH_PROPS = {
   salesReturnsPath: PATHS.SALES_RETURNS,
   salesInvoicesPath: PATHS.SALES_INVOICES,
   productsPath: PATHS.PRODUCTS,
+  employeesPath: PATHS.EMPLOYEES,
 } as const;
 
 const activeQueryClients: Array<{ clear: () => void }> = [];
@@ -114,7 +113,7 @@ afterEach(() => {
 });
 
 describe('DashboardPage', () => {
-  it('renders live Cloud org-wide KPI values, hides Pending Sync Outbox, and removes the placeholder notice', async () => {
+  it('renders calm 4 hero cards on Cloud, hides Pending Sync Outbox, and shows formatted local business date', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
 
@@ -122,22 +121,23 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByText('EGP 6,665.00')).toBeDefined();
     expect(screen.getByText('EGP 149,400.50')).toBeDefined();
+    expect(screen.getByText("Today's Sales")).toBeDefined();
+    expect(screen.getByText("This Month's Sales")).toBeDefined();
+    expect(screen.getByText('Stock to Reorder')).toBeDefined();
+    expect(screen.getByText('Expiry Watch')).toBeDefined();
     expect(screen.getByText('23 invoices')).toBeDefined();
     expect(screen.getByText('510 invoices')).toBeDefined();
-    expect(
-      screen.getByText('Gross EGP 6,925.50 · Refunded EGP 260.50')
-    ).toBeDefined();
-    expect(
-      screen.getByText('Gross EGP 153,130.75 · Refunded EGP 3,730.25')
-    ).toBeDefined();
 
     expect(screen.getByText('All Branches')).toBeDefined();
-    expect(screen.getByText(/^As of \d{4}-\d{2}-\d{2}$/)).toBeDefined();
-    expect(screen.queryByText('Cloud')).toBeNull();
-
-    expect(screen.queryByText('Awaiting connected data')).toBeNull();
+    expect(screen.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)).toBeDefined();
     expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+    expect(
+      screen.getByRole('link', { name: /Add Medicine/i }).getAttribute('href')
+    ).toBe(`${PATHS.PRODUCTS}?action=create`);
+    expect(
+      screen.getByRole('link', { name: /View Stock/i }).getAttribute('href')
+    ).toBe(PATHS.INVENTORY);
   });
 
   it('scopes dashboard KPIs to the active branch and refetches on Refresh click', async () => {
@@ -163,12 +163,11 @@ describe('DashboardPage', () => {
     expect(screen.getByText('18 invoices')).toBeDefined();
   });
 
-  it('renders all 6 operational & stock-alert deep links plus Active Catalog Products link', async () => {
+  it('links Stock to Reorder and Expiry Watch pills using uppercase stock_status and shows Needs Attention strip with query params', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
 
     setMockDashboardOverviewOverride({
-      active_products_count: 91,
       low_stock_count: 8,
       out_of_stock_count: 3,
       near_expiry_batches_count: 6,
@@ -178,172 +177,89 @@ describe('DashboardPage', () => {
 
     await screen.findByText('EGP 6,665.00');
 
-    const lowStockLink = screen.getByRole('link', { name: /Low Stock/i });
+    const lowStockLink = screen.getByRole('link', { name: /Low stock/i });
     expect(lowStockLink.getAttribute('href')).toBe(
       `${PATHS.INVENTORY}?stock_status=LOW_STOCK`
     );
     expect(within(lowStockLink).getByText('8')).toBeDefined();
 
-    const outOfStockLink = screen.getByRole('link', { name: /Out of Stock/i });
+    const outOfStockLink = screen.getByRole('link', { name: /Out of stock/i });
     expect(outOfStockLink.getAttribute('href')).toBe(
       `${PATHS.INVENTORY}?stock_status=OUT_OF_STOCK`
     );
     expect(within(outOfStockLink).getByText('3')).toBeDefined();
 
-    const nearExpiryLink = screen.getByRole('link', { name: /Near Expiry/i });
+    const nearExpiryLink = screen.getByRole('link', { name: /Expiring soon/i });
     expect(nearExpiryLink.getAttribute('href')).toBe(
       `${PATHS.INVENTORY}?stock_status=NEAR_EXPIRY`
     );
     expect(within(nearExpiryLink).getByText('6')).toBeDefined();
 
-    const expiredLink = screen.getByRole('link', { name: /Expired Batches/i });
+    const expiredLink = screen.getByRole('link', { name: /Expired/i });
     expect(expiredLink.getAttribute('href')).toBe(
       `${PATHS.INVENTORY}?stock_status=EXPIRED`
     );
     expect(within(expiredLink).getByText('2')).toBeDefined();
 
-    const draftOrdersLink = screen.getByRole('link', {
-      name: /Open Draft Orders/i,
-    });
-    expect(draftOrdersLink.getAttribute('href')).toBe(
+    expect(screen.getByText('Needs Attention')).toBeDefined();
+    const heldLink = screen.getByRole('link', { name: /held orders?/i });
+    expect(heldLink.getAttribute('href')).toBe(
       `${PATHS.SALES_ORDERS}?status=DRAFT`
     );
-    // One seeded draft per branch in the sales dataset.
-    expect(within(draftOrdersLink).getByText('2')).toBeDefined();
-
-    const pendingRefundsLink = screen.getByRole('link', {
-      name: /Pending Refunds/i,
-    });
-    expect(pendingRefundsLink.getAttribute('href')).toBe(
+    const refundsLink = screen.getByRole('link', { name: /pending refunds?/i });
+    expect(refundsLink.getAttribute('href')).toBe(
       `${PATHS.SALES_RETURNS}?refund_status=NOT_REFUNDED`
     );
-    expect(within(pendingRefundsLink).getByText('3')).toBeDefined();
-
-    const activeProductsLink = screen.getByRole('link', {
-      name: /Active Catalog Products/i,
-    });
-    expect(activeProductsLink.getAttribute('href')).toBe(PATHS.PRODUCTS);
-    expect(within(activeProductsLink).getByText('91')).toBeDefined();
   });
 
-  it('omits the products link when inventory:read scope is absent', async () => {
+  it('hides Needs Attention strip when held orders and pending refunds are both zero', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
-    const currentUser = useAuthStore.getState().currentUser;
-    if (currentUser) {
-      useAuthStore.setState({
-        currentUser: {
-          ...currentUser,
-          scopes: ['sales:read'],
-        },
-      });
-    }
+    setMockDashboardOverviewOverride({
+      open_draft_orders_count: 0,
+      pending_refund_returns_count: 0,
+    });
 
     renderDashboard();
 
     await screen.findByText('EGP 6,665.00');
-    expect(screen.getByText('Active Catalog Products')).toBeDefined();
-    expect(
-      screen.queryByRole('link', { name: /Active Catalog Products/i })
-    ).toBeNull();
+    expect(screen.queryByText('Needs Attention')).toBeNull();
   });
 
-  it('shows BranchLocal Pending Sync Outbox with Sync Now for Admin and refreshes after sync', async () => {
-    const user = userEvent.setup();
+  it('hides This Month Sales and Add Stock (without inventory:write) for Cashiers on BranchLocal', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-    setMockLocalNodeState({ pending_outbox_count: 4 });
-    await loginAs(ADMIN_MOCK_USER.username, 'branchLocal');
-    useAuthStore.setState({ activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN });
-
-    let syncCalls = 0;
-    server.use(
-      http.post('http://localhost:5002/api/v1/local-node/sync-now', () => {
-        syncCalls += 1;
-        setMockLocalNodeState({ pending_outbox_count: 0 });
-        return HttpResponse.json({
-          executed: true,
-          synced_operations_count: 4,
-          conflict_halted: false,
-          pull_pages_applied: 1,
-          bootstrap_applied: false,
-          had_transient_failure: false,
-          pending_outbox_count: 0,
-        });
-      })
-    );
-
-    renderDashboard();
-
-    expect(await screen.findByText('Pending Sync Outbox')).toBeDefined();
-    expect(screen.queryByText('BranchLocal')).toBeNull();
-    expect(screen.getByText('Queued')).toBeDefined();
-
-    await user.click(await screen.findByRole('button', { name: 'Sync Now' }));
-
-    expect(syncCalls).toBe(1);
-    expect(
-      await screen.findByText('Synced 4 operation(s); 0 pending.')
-    ).toBeDefined();
-    expect(await screen.findByText('Up to date')).toBeDefined();
-  });
-
-  it('allows Pharmacist to trigger Sync Now on BranchLocal and surfaces warning/error toasts', async () => {
-    const user = userEvent.setup();
-    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-    setMockLocalNodeState({
-      pending_outbox_count: 2,
-      conflict_halted: true,
-      had_transient_failure: false,
-    });
-    await loginAs(PHARMACIST_MOCK_USER.username, 'branchLocal');
-
-    renderDashboard();
-
-    const syncButton = await screen.findByRole('button', { name: 'Sync Now' });
-    await user.click(syncButton);
-
-    expect(
-      await screen.findByText(
-        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.'
-      )
-    ).toBeDefined();
-
-    toast.dismiss();
-    server.use(
-      http.post('http://localhost:5002/api/v1/local-node/sync-now', () =>
-        HttpResponse.json(
-          {
-            error: {
-              code: 'INTERNAL_SERVER_ERROR',
-              message: 'Local sync engine unavailable.',
-              details: [],
-              trace_id: 'trace-dashboard-sync-500',
-            },
-          },
-          { status: 500 }
-        )
-      )
-    );
-
-    await user.click(screen.getByRole('button', { name: 'Sync Now' }));
-    expect(
-      await screen.findByText('Local sync engine unavailable.')
-    ).toBeDefined();
-  });
-
-  it('shows BranchLocal Pending Sync Outbox count read-only without Sync Now for Cashier', async () => {
-    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-    setMockLocalNodeState({ pending_outbox_count: 5 });
     await loginAs(CASHIER_MOCK_USER.username, 'branchLocal');
 
     renderDashboard();
 
-    expect(await screen.findByText('Pending Sync Outbox')).toBeDefined();
-    expect(screen.getByText('Queued')).toBeDefined();
+    await screen.findByText("Today's Sales");
+    expect(screen.queryByText("This Month's Sales")).toBeNull();
+    expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
+    expect(screen.queryByRole('link', { name: /Add Stock/i })).toBeNull();
     expect(
-      screen.getByText('Queued local operations waiting to sync (read-only).')
-    ).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
+      screen.getByRole('link', { name: /Open POS/i }).getAttribute('href')
+    ).toBe(PATHS.SALES_ORDERS);
+  });
+
+  it('shows and persists dismissal of TrialQuickStartCard per organization when catalog is empty', async () => {
+    const user = userEvent.setup();
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await loginAs(ADMIN_MOCK_USER.username, 'cloud');
+    setMockDashboardOverviewOverride({
+      active_products_count: 0,
+      month_sales_count: 0,
+    });
+
+    const { unmount } = renderDashboard();
+
+    expect(await screen.findByText('Quick start checklist')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Quick start checklist')).toBeNull();
+
+    unmount();
+    renderDashboard();
+    await screen.findByText("Today's Sales");
+    expect(screen.queryByText('Quick start checklist')).toBeNull();
   });
 
   it('renders error alert without fabricated zeros and recovers on Retry', async () => {
@@ -404,7 +320,7 @@ describe('DashboardPage', () => {
     expect(
       screen.getByText('Dashboard metrics service temporarily offline.')
     ).toBeDefined();
-    expect(screen.queryByText('Sales Today')).toBeNull();
+    expect(screen.queryByText("Today's Sales")).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Retry' }));
 
@@ -454,18 +370,15 @@ describe('DashboardPage', () => {
 
     renderDashboard();
 
-    // Suppressed immediately on mount (< 150ms)
     expect(
       screen.queryByRole('status', { name: 'Loading workspace overview' })
     ).toBeNull();
 
-    // Appears once the 150ms delayed-loading threshold elapses
     const skeleton = await screen.findByRole('status', {
       name: 'Loading workspace overview',
     });
     expect(skeleton.getAttribute('aria-busy')).toBe('true');
 
-    // Release the pending request and verify skeleton clears
     releaseOverview();
 
     expect(await screen.findByText('EGP 900.00')).toBeDefined();
@@ -473,43 +386,6 @@ describe('DashboardPage', () => {
       screen.queryByRole('status', { name: 'Loading workspace overview' })
     ).toBeNull();
   });
-});
-
-it('refuses to offer sync for a terminal belonging to another organization', async () => {
-  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-  setMockLocalNodeState({
-    organization_id: '22222222-1111-4111-8111-111111111101',
-  });
-  await loginAs(ADMIN_MOCK_USER.username, 'branchLocal');
-  renderDashboard();
-  await screen.findByText(
-    'Queued local operations waiting to sync (read-only).'
-  );
-  expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
-});
-it('warns when sync did not run even if the HTTP result was 200', async () => {
-  setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
-  setMockLocalNodeState({ pending_outbox_count: 2 });
-  await loginAs(ADMIN_MOCK_USER.username, 'branchLocal');
-  server.use(
-    http.post('*/api/v1/local-node/sync-now', () =>
-      HttpResponse.json({
-        executed: false,
-        synced_operations_count: 0,
-        conflict_halted: false,
-        pull_pages_applied: 0,
-        bootstrap_applied: false,
-        had_transient_failure: false,
-        pending_outbox_count: 2,
-      })
-    )
-  );
-  renderDashboard();
-  await userEvent
-    .setup()
-    .click(await screen.findByRole('button', { name: 'Sync Now' }));
-  await screen.findByText('Sync did not run. 2 pending.');
-  expect(screen.getByText('Queued')).toBeDefined();
 });
 
 it('groups money, respects the sign, and keeps unit-price precision independent of totals', () => {

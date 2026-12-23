@@ -134,7 +134,7 @@ function syncNotice(result: LocalNodeSyncNowResult): {
     return {
       level: 'warning',
       message:
-        'Sync halted on conflict; resolve head-of-line operation from Cloud Sync Admin.',
+        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.',
     };
   if (result.had_transient_failure)
     return {

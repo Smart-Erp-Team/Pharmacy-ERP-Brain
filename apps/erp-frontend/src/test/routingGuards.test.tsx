@@ -536,11 +536,11 @@ describe('RootEntryRoute', () => {
       { initialEntries: ['/'] }
     );
     expect(
-      await screen.findByText('Cannot reach BranchLocal service')
+      await screen.findByText('Branch terminal service offline')
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
     expect(
-      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+      screen.getByRole('button', { name: 'Switch to Central Office' })
     ).toBeDefined();
   });
 

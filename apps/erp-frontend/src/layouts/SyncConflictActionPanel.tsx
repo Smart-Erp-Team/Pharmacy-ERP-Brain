@@ -55,7 +55,7 @@ export function SyncConflictActionPanel({
           </span>
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-body text-text font-semibold">
-              {branchLabel} · Seq #{conflict.branch_sequence}
+              {branchLabel} · Item #{conflict.branch_sequence}
             </span>
             <span className="text-body-sm text-text-secondary">
               {formatSyncOperationType(conflict.operation_type)}
@@ -87,7 +87,7 @@ export function SyncConflictActionPanel({
               variant={actionMode === 'discard' ? 'danger' : 'secondary'}
               onClick={() => onActionModeChange('discard')}
             >
-              Discard &amp; Unblock Queue
+              Skip &amp; Flag for Review
             </Button>
           </div>
         ) : null}
@@ -96,7 +96,7 @@ export function SyncConflictActionPanel({
       {!canAct ? (
         <Alert variant="info" title="Actions unavailable for this entry">
           {conflict.processing_status === 'CONFLICT'
-            ? 'Only the first blocked operation in a branch queue can be retried or discarded.'
+            ? 'Resolve the earliest blocked update for this branch first.'
             : `This operation is already marked as ${statusMeta.label.toLowerCase()} and cannot be retried or discarded.`}
         </Alert>
       ) : actionMode === 'retry' ? (

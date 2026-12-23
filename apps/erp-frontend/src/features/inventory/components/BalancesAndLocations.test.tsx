@@ -378,7 +378,7 @@ describe('StockOverviewTab', () => {
       await waitFor(() => expect(activeQueryClient?.isFetching()).toBe(0), {
         timeout: 15000,
       });
-      expect(urls).toHaveLength(overview ? 6 : 2);
+      expect(urls).toHaveLength(overview ? 6 : 4);
       expect(details()).toBe(0);
       expect(summary()).toBe(0);
       if (overview) {
@@ -410,7 +410,7 @@ describe('StockOverviewTab', () => {
         expect(
           urls.filter((u) => u.pathname.endsWith('/products')).length
         ).toBe(1);
-        expect(urls).toHaveLength(6);
+        expect(urls).toHaveLength(7);
       }
     },
     25000
@@ -516,7 +516,9 @@ describe('StockOverviewTab', () => {
       .click(
         await screen.findByRole('button', { name: /Toggle batch breakdown/ })
       );
-    expect(await screen.findByText('Expiring soon')).toBeDefined();
+    expect(
+      await within(screen.getAllByRole('table')[1]).findByText('Expiring soon')
+    ).toBeDefined();
     const lot = (index: number) =>
       screen.getByText('Boundary ' + index).closest('tr')?.textContent;
     expect(lot(0)).toContain('Expired');
@@ -662,7 +664,7 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('350')).toBeDefined();
     expect(screen.getByText('7.13')).toBeDefined();
 
-    const statusSelect = screen.getByLabelText('Stock Status');
+    const statusSelect = screen.getByLabelText('Status');
     expect(statusSelect).toBeInstanceOf(HTMLSelectElement);
     if (statusSelect instanceof HTMLSelectElement) {
       const optionValues = Array.from(statusSelect.options).map((o) => o.value);
@@ -692,21 +694,23 @@ describe('StockBalancesTab', () => {
       'MEDCARE-LOT-2601',
     ]);
     expect(screen.getByText('DMG-01')).toBeDefined();
-    expect(await screen.findByText('Expiring soon')).toBeDefined();
-    expect(screen.getByText('EXPIRED')).toBeDefined();
+    const batchTable = within(screen.getAllByRole('table')[1]);
+    expect(await batchTable.findByText('Expiring soon')).toBeDefined();
+    const expiredBadges = batchTable.getAllByText('Expired');
+    expect(expiredBadges.length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText('v3')).toBeNull();
-    expect(screen.getByText('EXPIRED').closest('tr')?.className).toContain(
+    expect(expiredBadges[0]?.closest('tr')?.className).toContain(
       'bg-danger-soft/40'
     );
     expect(
-      screen.getByText('Expiring soon').closest('tr')?.className
+      batchTable.getByText('Expiring soon').closest('tr')?.className
     ).toContain('bg-warning-soft/40');
 
     const expandVitD = screen.getByRole('button', {
       name: 'Toggle batch breakdown for Vitamin D3 5000 IU',
     });
     await user.click(expandVitD);
-    expect(screen.getAllByText('NON-LOT').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('No batch').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 
@@ -726,7 +730,7 @@ describe('StockBalancesTab', () => {
     });
     expect(screen.queryByText(/filter the current page/i)).toBeNull();
 
-    await user.type(screen.getByLabelText('Search products'), '6221001000019');
+    await user.type(screen.getByLabelText('Search medicines'), '6221001000019');
     await waitFor(() => {
       expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
     });
@@ -747,7 +751,7 @@ describe('StockBalancesTab', () => {
     await user.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
 
-    await user.selectOptions(screen.getByLabelText('Stock Status'), 'EXPIRED');
+    await user.selectOptions(screen.getByLabelText('Status'), 'EXPIRED');
     await waitFor(() => {
       expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
     });
@@ -878,7 +882,7 @@ describe('StockBalancesTab', () => {
     expect(screen.getByText('Augmentin 1g Film-Coated Tablets')).toBeDefined();
     expect(screen.getByText('MEDCARE-LOT-2602')).toBeDefined();
     await user.click(retry);
-    await screen.findByText('Expiring soon');
+    await within(screen.getAllByRole('table')[1]).findByText('Expiring soon');
     expect(screen.queryByText('Retry expiry alert rule')).toBeNull();
     // Single cached catalog page read; falls back to /products/:id when missing from page 1
     expect(directoryReads).toBe(1);
@@ -1027,7 +1031,9 @@ describe('StockBalancesTab', () => {
       (await screen.findByText('Total On-Hand')).nextElementSibling?.textContent
     ).toContain('20');
     expect(
-      screen.getByRole('columnheader', { name: 'On-hand (shown rows)' })
+      within(screen.getAllByRole('rowgroup')[0]).getByRole('columnheader', {
+        name: 'On-hand',
+      })
     ).toBeDefined();
     await user.selectOptions(
       screen.getByLabelText('Storage location'),
@@ -1158,9 +1164,13 @@ describe('StockBalancesTab', () => {
     );
     expect(screen.getByText('LOT-SAME-DAY')).toBeDefined();
     expect(screen.getByText('LOT-TZ-SYNC')).toBeDefined();
-    await waitFor(() => expect(screen.getAllByText('Expired')).toHaveLength(2));
+    await waitFor(() =>
+      expect(
+        within(screen.getAllByRole('table')[1]).getAllByText('Expired')
+      ).toHaveLength(1)
+    );
 
-    await user.selectOptions(screen.getByLabelText('Stock Status'), 'EXPIRED');
+    await user.selectOptions(screen.getByLabelText('Status'), 'EXPIRED');
     await waitFor(() => {
       expect(screen.queryByText('LOT-TZ-SYNC')).toBeNull();
     });
@@ -1228,7 +1238,7 @@ describe('StockBalancesTab', () => {
     await screen.findByText('Panadol Extra 500mg');
     expect(screen.queryByText(/filter the current page/i)).toBeNull();
 
-    const searchInput = screen.getByLabelText('Search products');
+    const searchInput = screen.getByLabelText('Search medicines');
     const requestCountBeforeTyping = balanceRequests.length;
     await user.type(searchInput, 'panadol');
 
@@ -1263,11 +1273,8 @@ describe('StockBalancesTab', () => {
     renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
     await screen.findByText('Showing 1–25 of 50');
 
-    await user.type(screen.getByLabelText('Search products'), 'amoxicillin');
-    await user.selectOptions(
-      screen.getByLabelText('Stock Status'),
-      'LOW_STOCK'
-    );
+    await user.type(screen.getByLabelText('Search medicines'), 'amoxicillin');
+    await user.selectOptions(screen.getByLabelText('Status'), 'LOW_STOCK');
 
     await waitFor(() => {
       expect(screen.getByText('Showing 1–25 of 30')).toBeDefined();
@@ -2174,7 +2181,7 @@ describe('StockBalancesTab GS1 DataMatrix search', () => {
     );
 
     renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
-    const searchInput = await screen.findByLabelText('Search products');
+    const searchInput = await screen.findByLabelText('Search medicines');
     await user.click(searchInput);
     await user.paste(
       '(01)06221001000019(17)271231(10)MEDCARE-LOT-2601(21)SER1001'
@@ -2253,7 +2260,7 @@ describe('StockBalancesTab GS1 DataMatrix search', () => {
       runtimeMode: 'Cloud',
     });
     renderWithProviders(<StockBalancesTab branchId={DOWNTOWN_BRANCH_ID} />);
-    const searchInput = await screen.findByLabelText('Search products');
+    const searchInput = await screen.findByLabelText('Search medicines');
 
     vi.useFakeTimers();
     try {

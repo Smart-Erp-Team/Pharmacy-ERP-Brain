@@ -1,7 +1,7 @@
 import { useSalesAccess } from '../hooks/useSalesBranches';
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { PageHeading } from '../../../components/ui/PageHeading';
@@ -17,7 +17,6 @@ export interface SalesReturnsPageProps {
 }
 
 export function SalesReturnsPage({
-  returnsPath,
   buildReturnDetailPath,
   invoicesPath,
   buildInvoiceDetailPath,
@@ -28,13 +27,24 @@ export function SalesReturnsPage({
     writeBranchId: effectiveBranchId,
     canRead,
   } = useSalesAccess();
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [manualCreateOpen, setManualCreateOpen] = useState(false);
 
   const canCreate = canCreateSalesReturn(runtime, scopes);
   const urlInvoiceId = searchParams.get('invoiceId')?.trim() ?? '';
   const isCreateOpen = canCreate && (Boolean(urlInvoiceId) || manualCreateOpen);
+
+  const clearInvoiceId = () => {
+    setSearchParams(
+      (prev) => {
+        if (!prev.has('invoiceId')) return prev;
+        const next = new URLSearchParams(prev);
+        next.delete('invoiceId');
+        return next;
+      },
+      { replace: true }
+    );
+  };
 
   const handleSelectInvoice = (invoiceId: string) => {
     const nextParams = new URLSearchParams(searchParams);
@@ -45,7 +55,7 @@ export function SalesReturnsPage({
 
   const handleClearInvoice = () => {
     if (urlInvoiceId) {
-      navigate(returnsPath, { replace: true });
+      clearInvoiceId();
     }
     setManualCreateOpen(true);
   };
@@ -53,7 +63,7 @@ export function SalesReturnsPage({
   const handleCloseCreate = () => {
     setManualCreateOpen(false);
     if (urlInvoiceId) {
-      navigate(returnsPath, { replace: true });
+      clearInvoiceId();
     }
   };
 

@@ -1,26 +1,23 @@
 import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
+import { useAuth } from '../hooks/useAuth';
 import { PATHS } from '../routes/paths';
 import { BranchContextControl } from './BranchContextControl';
-import { NodeRuntimeControl } from './NodeRuntimeControl';
 import { NAV_GROUPS } from './navItems';
+import { WorkspaceStatusPopover } from './WorkspaceStatusPopover';
 
 const links = NAV_GROUPS.flatMap((group) => group.items);
 
-const BRANCH_SCOPED_PREFIXES = [
+const BRANCH_SCOPED_EXACT_PATHS: ReadonlySet<string> = new Set([
+  PATHS.HOME,
   PATHS.SALES_ORDERS,
   PATHS.SALES_INVOICES,
   PATHS.SALES_RETURNS,
-] as const;
+]);
 
 function isBranchScopedPath(pathname: string): boolean {
-  return (
-    pathname === PATHS.HOME ||
-    BRANCH_SCOPED_PREFIXES.some(
-      (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
-    )
-  );
+  return BRANCH_SCOPED_EXACT_PATHS.has(pathname);
 }
 
 interface TopbarProps {
@@ -30,14 +27,28 @@ interface TopbarProps {
 
 export function Topbar({ collapsed, onToggle }: TopbarProps) {
   const { pathname } = useLocation();
+  const { activeNode } = useAuth();
   const title =
     links.find(
       (item) =>
         item.path === pathname ||
         (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
     )?.label ??
-    (pathname === PATHS.CHANGE_PASSWORD ? 'Change password' : 'Workspace');
+    (pathname === PATHS.SALES_RETURNS ||
+    pathname.startsWith(PATHS.SALES_RETURNS + '/')
+      ? 'Sales & Returns'
+      : pathname === PATHS.BRANCHES
+        ? 'Branches'
+        : pathname === PATHS.EMPLOYEES
+          ? 'Employees'
+          : pathname === PATHS.USERS
+            ? 'User Accounts'
+            : pathname === PATHS.CHANGE_PASSWORD
+              ? 'Change password'
+              : 'Workspace');
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
+  const showBranchContext =
+    activeNode === 'cloud' && isBranchScopedPath(pathname);
 
   return (
     <header className="border-border bg-surface/95 @container sticky top-0 z-10 flex h-[64px] shrink-0 items-center justify-between gap-3 border-b px-6 backdrop-blur-sm select-none">
@@ -58,8 +69,8 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
         <span className="text-title text-text">{title}</span>
       </div>
       <div className="flex min-w-0 items-center gap-2">
-        {isBranchScopedPath(pathname) && <BranchContextControl />}
-        <NodeRuntimeControl />
+        {showBranchContext && <BranchContextControl />}
+        <WorkspaceStatusPopover />
       </div>
     </header>
   );

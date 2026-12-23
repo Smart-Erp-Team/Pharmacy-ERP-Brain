@@ -18,7 +18,7 @@ export function LandingArchitecturePreviewCard() {
             <span className="bg-success/70 h-2.5 w-2.5 rounded-full" />
           </span>
           <p className="text-sidebar-muted truncate text-xs font-medium sm:text-[13px]">
-            Cloud Hub · BranchLocal Offline Sync
+            Central Office · Offline-Ready Branch Sync
           </p>
         </div>
         <Badge variant="info" dot className="shrink-0">

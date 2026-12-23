@@ -6,12 +6,14 @@ export interface CatalogProductListProps {
   products: readonly Product[];
   selectedProductId: string | null;
   onSelectProduct: (product: Product) => void;
+  actionLabel?: string;
 }
 
 export function CatalogProductList({
   products,
   selectedProductId,
   onSelectProduct,
+  actionLabel = 'Select',
 }: CatalogProductListProps) {
   if (products.length === 0) {
     return (
@@ -47,7 +49,7 @@ export function CatalogProductList({
               variant={isSelected ? 'primary' : 'secondary'}
               onClick={() => onSelectProduct(product)}
             >
-              {isSelected ? 'Selected' : 'Select'}
+              {isSelected ? 'Selected' : actionLabel}
             </Button>
           </li>
         );

@@ -1,9 +1,9 @@
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { Plus } from 'lucide-react';
+import { History, Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
@@ -11,10 +11,12 @@ import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
+
 export interface StockAdjustmentsTabProps {
   branchId: string;
   initialReversalTxn?: InventoryTxn | null;
   onClearReversal?: () => void;
+  onViewHistory?: () => void;
 }
 
 export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
@@ -25,18 +27,17 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
   if (!form.canAccessTab || !props.branchId.trim()) {
     return (
       <Card>
-        <CardHeader title="Stock Adjustments & Opening Balance" />
+        <CardHeader title="Adjust Stock" />
         {!form.canAccessTab ? (
           <div className="p-4">
             <Alert variant="warning" title="Access restricted">
-              Stock adjustments and opening balances are available to Admin and
-              Pharmacist roles with inventory read access only.
+              Adjusting stock is available to Admin and Pharmacist roles only.
             </Alert>
           </div>
         ) : (
           <EmptyState
             title="Select a branch"
-            description="Choose an active branch to post stock adjustments or reversals."
+            description="Choose an active branch to update stock quantities."
           />
         )}
       </Card>
@@ -51,26 +52,39 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
       ) : null}
       <Card>
         <CardHeader
-          title="Stock Adjustments & Opening Balance"
-          description="Post atomic opening balances, stock adjustments, or reversals of eligible manual entries."
+          title="Adjust Stock"
+          description="Add opening or new stock, fix a shelf count difference, or write off damaged or expired items."
+          action={
+            props.onViewHistory ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                leadingIcon={<History className="h-4 w-4" aria-hidden="true" />}
+                onClick={props.onViewHistory}
+              >
+                View Stock History
+              </Button>
+            ) : undefined
+          }
         />
         <div className="p-4">
           {form.hasLookupsError ? (
             <Alert
               variant="danger"
               supportRef={form.lookupSupportRef}
-              title="Could not load adjustment options"
+              title="Could not load shelf locations"
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{form.lookupsErrorMessage}</span>
                 <Button variant="secondary" onClick={form.retryLookups}>
                   Retry
                 </Button>
-                {form.backToAdjustments && (
+                {form.backToAdjustments ? (
                   <Button variant="secondary" onClick={form.backToAdjustments}>
                     Back to adjustments
                   </Button>
-                )}
+                ) : null}
               </div>
             </Alert>
           ) : form.isLoadingLookups ? (
@@ -90,7 +104,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
               noValidate
             >
               <ErrorAlert
-                title="Adjustment submission failed"
+                title="Could not save stock update"
                 error={form.submitError}
               />
               <AdjustmentFormHeader {...form.headerProps} />
@@ -100,9 +114,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                     <AdjustmentBarcodeScanBar {...form.scanBarProps} />
                   ) : null}
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-card-title text-text">
-                      Adjustment lines
-                    </h3>
+                    <h3 className="text-card-title text-text">Items</h3>
                     <Button
                       variant="secondary"
                       disabled={form.isFormDisabled}
@@ -134,7 +146,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                   {form.isDirty ? (
                     <span className="text-body-sm text-warning font-medium">
                       Unsaved changes — switching tabs or branches will discard
-                      this draft.
+                      this entry.
                     </span>
                   ) : (
                     <span />
@@ -148,7 +160,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                       }
                       onClick={form.resetForm}
                     >
-                      Reset form
+                      Reset
                     </Button>
                     <Button
                       type="submit"
@@ -157,7 +169,9 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                       }
                       isLoading={form.isSubmittingForm}
                     >
-                      Submit adjustment
+                      {form.transactionType === 'REVERSAL'
+                        ? 'Confirm Undo'
+                        : 'Save Stock Update'}
                     </Button>
                   </div>
                 </div>

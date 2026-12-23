@@ -34,24 +34,24 @@ export function BranchEnrollmentSuccessView({
 
   return (
     <div className="flex flex-col gap-4">
-      <Alert variant="success" title="Branch terminal enrolled">
-        This device is now linked to branch{' '}
+      <Alert variant="success" title="Branch Terminal activated">
+        This device is now connected to branch{' '}
         <span className="font-mono font-semibold">{result.branch_id}</span> and
-        ready for initial sync.
+        ready for its first full sync.
       </Alert>
       <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Organization ID</dt>
+          <dt className="text-text-muted">Organization</dt>
           <dd className="text-text font-mono break-all">
             {result.organization_id}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Branch ID</dt>
+          <dt className="text-text-muted">Branch</dt>
           <dd className="text-text font-mono break-all">{result.branch_id}</dd>
         </div>
         <div className="flex flex-col gap-1.5">
-          <dt className="text-text-muted">Runtime credential</dt>
+          <dt className="text-text-muted">Terminal access key</dt>
           <dd className="flex items-center justify-between gap-2">
             <span
               className={`text-text font-mono break-all ${
@@ -68,8 +68,8 @@ export function BranchEnrollmentSuccessView({
                 size="icon"
                 aria-label={
                   showCredential
-                    ? 'Hide runtime credential'
-                    : 'Show runtime credential'
+                    ? 'Hide terminal access key'
+                    : 'Show terminal access key'
                 }
                 aria-pressed={showCredential}
                 onClick={() => setShowCredential((prev) => !prev)}
@@ -83,19 +83,19 @@ export function BranchEnrollmentSuccessView({
               />
               <CopyButton
                 value={result.runtime_credential}
-                label="Runtime credential"
+                label="Terminal access key"
               />
             </div>
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Initial sync cursor</dt>
+          <dt className="text-text-muted">Sync start point</dt>
           <dd className="text-text font-sans tabular-nums">
             {result.initial_sync_cursor}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Credential expiry</dt>
+          <dt className="text-text-muted">Access key expiry</dt>
           <dd className="text-text">
             {formatUtcTimestamp(result.credential_expiry)}
           </dd>
@@ -114,7 +114,7 @@ export function BranchEnrollmentSuccessView({
           </Link>
         ) : null}
         <Button variant="secondary" fullWidth onClick={onReset}>
-          Enroll another token
+          Activate another code
         </Button>
       </div>
     </div>

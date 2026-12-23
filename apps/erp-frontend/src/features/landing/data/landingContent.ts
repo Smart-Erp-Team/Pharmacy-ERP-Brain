@@ -37,7 +37,7 @@ export const LANDING_NAV_LINKS: readonly LandingNavLink[] = [
 
 export const HERO_PREVIEW = {
   image: dashboardOverviewShot,
-  alt: 'ForgeERP Overview Dashboard showing daily pharmacy sales KPIs, low-stock and expiry alerts, and BranchLocal sync status',
+  alt: 'ForgeERP Overview Dashboard showing daily pharmacy sales KPIs, low-stock and expiry alerts, and branch sync status',
   width: 1280,
   height: 800,
   highlights: [
@@ -54,9 +54,9 @@ export const HERO_PREVIEW = {
       iconTone: 'bg-success-soft text-success',
     },
     {
-      title: 'AI Brain Ready',
+      title: 'Smart Reporting Ready',
       description:
-        'Live canonical feeds today; forecasting & approvals planned.',
+        'Clean sales and stock history today; smart forecasts coming soon.',
       icon: Sparkles,
       iconTone: 'bg-ai-soft text-ai',
     },
@@ -84,10 +84,10 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
   {
     id: 'owner',
     tabLabel: 'Owner / Admin (Cloud)',
-    title: 'Set up your pharmacy chain in Cloud Hub',
+    title: 'Set up your pharmacy chain in Central Office',
     subtitle:
       'Start here as a pharmacy owner or administrator to configure branches, staff accounts, and your shared medicine catalog.',
-    targetNodeLabel: 'Sign in on Cloud Hub',
+    targetNodeLabel: 'Sign in on Central Office',
     targetBadgeVariant: 'info',
     icon: CloudCog,
     steps: [
@@ -99,9 +99,9 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
       },
       {
         number: '2',
-        title: 'Sign into Cloud Hub',
+        title: 'Sign into Central Office',
         description:
-          'Click Sign in, make sure Cloud Hub is selected, and enter your Organization Code, username, and password.',
+          'Click Sign in, make sure Central Office is selected, and enter your Organization Code, username, and password.',
       },
       {
         number: '3',
@@ -123,21 +123,21 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
     title: 'Connect a branch counter computer to sell offline',
     subtitle:
       'Link each pharmacy branch PC once so cashiers can check out customers at full speed—even when the branch Internet goes down.',
-    targetNodeLabel: 'Run on BranchLocal PC',
+    targetNodeLabel: 'Run on Branch Computer',
     targetBadgeVariant: 'success',
     icon: KeyRound,
     steps: [
       {
         number: '1',
-        title: 'Generate a branch Enrollment Token',
+        title: 'Generate a Device Activation Code',
         description:
-          'On Cloud Hub, open Branches, find the pharmacy location, and click Enrollment Token to issue a 15-minute single-use code.',
+          'On Central Office, open Branches, find the pharmacy location, and click Get Activation Code to issue a 15-minute single-use code.',
       },
       {
         number: '2',
         title: 'Open Activate Branch Terminal',
         description:
-          'On the branch counter PC, click Activate Terminal on this homepage or on the sign-in screen to switch to BranchLocal.',
+          'On the branch counter computer, click Activate Terminal on this homepage or on the sign-in screen to switch to Branch Terminal.',
       },
       {
         number: '3',
@@ -159,7 +159,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
     title: 'Daily sign-in for pharmacists and cashiers',
     subtitle:
       'Know which workspace to pick at the start of every shift and what to do if an account gets temporarily locked.',
-    targetNodeLabel: 'Cloud or BranchLocal',
+    targetNodeLabel: 'Central Office or Branch Terminal',
     targetBadgeVariant: 'neutral',
     icon: UserCheck,
     steps: [
@@ -167,7 +167,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
         number: '1',
         title: 'Pick the right node on the sign-in page',
         description:
-          'Choose BranchLocal at the pharmacy counter for sales, returns, and stock adjustments. Choose Cloud Hub for multi-branch review and catalog work.',
+          'Choose Branch Terminal at the pharmacy counter for sales, returns, and stock adjustments. Choose Central Office for multi-branch review and catalog work.',
       },
       {
         number: '2',
@@ -207,7 +207,7 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
   {
     id: 'dashboard',
     tabLabel: 'Overview Dashboard',
-    badgeLabel: 'Cloud & BranchLocal',
+    badgeLabel: 'Central Office & Branch Terminal',
     badgeVariant: 'info',
     headline: 'Spot daily sales, shortages, and sync health in seconds',
     summary:
@@ -242,34 +242,34 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
     badgeVariant: 'success',
     headline: 'Bind a branch PC with a single 15-minute code',
     summary:
-      'No complicated installers or IT scripts. Paste the one-time token generated in Cloud Hub to prepare a branch terminal for offline selling.',
+      'No complicated installers or IT scripts. Paste the one-time activation code generated in Central Office to prepare a branch terminal for offline selling.',
     image: branchActivationShot,
-    alt: 'ForgeERP Activate Branch Terminal screen showing the 3-step setup guide and enrollment token input field',
+    alt: 'ForgeERP Activate Branch Terminal screen showing the 3-step setup guide and device activation code input field',
     callouts: [
       {
         number: '1',
         title: 'Guided 3-step setup strip',
         description:
-          'Clearly shows progress from generating the token in Cloud Hub to signing in offline.',
+          'Clearly shows progress from generating the activation code in Central Office to signing in offline.',
       },
       {
         number: '2',
-        title: 'Single-use encrypted token',
+        title: 'Single-use encrypted activation code',
         description:
-          'Tokens expire after 15 minutes and can only be redeemed once to keep branch data safe.',
+          'Codes expire after 15 minutes and can only be activated once to keep branch data safe.',
       },
       {
         number: '3',
-        title: 'Optional advanced URL settings',
+        title: 'Optional advanced server settings',
         description:
-          'Custom Cloud Hub addresses stay neatly collapsed unless your IT team needs to change them.',
+          'Custom server addresses stay neatly collapsed unless your IT team needs to change them.',
       },
     ],
   },
   {
     id: 'catalog',
     tabLabel: 'Catalog & GS1 Barcodes',
-    badgeLabel: 'Cloud Hub',
+    badgeLabel: 'Central Office',
     badgeVariant: 'info',
     headline: 'Organize medicines by Box, Strip, and Tablet prices',
     summary:
@@ -299,18 +299,18 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
   },
   {
     id: 'inventory',
-    tabLabel: 'FEFO Inventory',
+    tabLabel: 'Expiry Inventory',
     badgeLabel: 'Stock & Ledger',
     badgeVariant: 'success',
     headline: 'Sell the earliest-expiring batch first with zero guesswork',
     summary:
-      'Expand any product to inspect every shelf batch sorted by expiry date (FEFO), separate sellable from quarantined stock, and audit every movement.',
+      'Expand any product to inspect every shelf batch sorted by earliest expiry first, separate sellable from quarantined stock, and audit every movement.',
     image: inventoryFefoShot,
-    alt: 'ForgeERP Inventory Stock Balances table expanded to show FEFO batch expiry dates, storage locations, and on-hand quantities',
+    alt: 'ForgeERP Inventory Stock Balances table expanded to show batch expiry dates, storage locations, and on-hand quantities',
     callouts: [
       {
         number: '1',
-        title: 'FEFO batch sorting',
+        title: 'Earliest-expiry-first sorting',
         description:
           'Lots appear in earliest-expiry order so older sellable stock moves out first.',
       },
@@ -331,7 +331,7 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
   {
     id: 'pos',
     tabLabel: 'POS & Offline Sync',
-    badgeLabel: 'BranchLocal POS',
+    badgeLabel: 'Branch Terminal POS',
     badgeVariant: 'success',
     headline:
       'Ring up customers fast with split-screen cart & live stock checks',
@@ -373,9 +373,9 @@ export const MODULE_TOUR_ITEMS: readonly ModuleTourItem[] = [
     callouts: [
       {
         number: '1',
-        title: 'Debounced prefix search',
+        title: 'Instant invoice lookup',
         description:
-          'Find returns instantly by typing a return number, invoice number, or pasting a UUID.',
+          'Find returns instantly by typing a return number or searching by invoice number.',
       },
       {
         number: '2',
@@ -404,7 +404,7 @@ export interface CapabilityItem {
 
 export const LANDING_CAPABILITIES: readonly CapabilityItem[] = [
   {
-    title: 'FEFO Batch & Expiry Control',
+    title: 'Batch & Expiry Control',
     description:
       'Lot-level tracking, near-expiry alerts, quarantine/scrap dispositions, and non-lot support.',
     statusLabel: 'Live',
@@ -422,37 +422,37 @@ export const LANDING_CAPABILITIES: readonly CapabilityItem[] = [
     iconTone: 'bg-primary-soft text-primary',
   },
   {
-    title: 'Multi-UOM Catalog & Pricing',
+    title: 'Multi-Unit Catalog & Pricing',
     description:
-      'Seamless Box / Strip / Tablet conversions with server-authoritative pricing and tax snapshots.',
+      'Sell by Box, Strip, or Tablet with automatic unit pricing and tax snapshots.',
     statusLabel: 'Live',
     statusVariant: 'success',
     icon: Layers,
     iconTone: 'bg-primary-soft text-primary',
   },
   {
-    title: 'Multi-Branch & Role Governance',
+    title: 'Multi-Branch & Staff Permissions',
     description:
-      'Strict Admin, Pharmacist, and Cashier RBAC with branch-scoped access and instant session revocation.',
+      'Role-based staff permissions for Admin, Pharmacist, and Cashier with branch access control and instant sign-out.',
     statusLabel: 'Live',
     statusVariant: 'success',
     icon: ShieldCheck,
     iconTone: 'bg-primary-soft text-primary',
   },
   {
-    title: 'Immutable Audit & Stock Ledger',
+    title: 'Complete Stock History',
     description:
-      'Append-only inventory transactions, weighted-average costing, and tamper-resistant audit logs.',
+      'Complete, tamper-proof stock history with weighted-average costing and clear audit logs.',
     statusLabel: 'Live',
     statusVariant: 'success',
     icon: FileCheck2,
     iconTone: 'bg-primary-soft text-primary',
   },
   {
-    title: 'AI-Ready Canonical Layer',
+    title: 'Smart Forecasting & Suggestions',
     description:
-      'Built-in canonical API feeds are live today; AI demand forecasting and human-approved recommendation boundaries are planned.',
-    statusLabel: 'Canonical Live · AI Planned',
+      'Smart reporting ready today; demand forecasting and human-approved reorder suggestions are coming soon.',
+    statusLabel: 'Coming soon',
     statusVariant: 'ai',
     icon: Sparkles,
     iconTone: 'bg-ai-soft text-ai',
@@ -469,7 +469,7 @@ export interface WorkflowStepItem {
 export const DUAL_RUNTIME_STEPS: readonly WorkflowStepItem[] = [
   {
     stepNumber: '1',
-    heading: 'Manage in Cloud Hub',
+    heading: 'Manage in Central Office',
     description:
       'Add branches, staff accounts, medicines, Box / Strip / Tablet prices, and low-stock rules from one central dashboard.',
     icon: CloudCog,
@@ -485,14 +485,14 @@ export const DUAL_RUNTIME_STEPS: readonly WorkflowStepItem[] = [
     stepNumber: '3',
     heading: 'Sell Offline & Auto-Sync',
     description:
-      'Ring up sales and process returns locally at full speed. Completed records sync safely back to Cloud Hub as soon as you reconnect.',
+      'Ring up sales and process returns locally at full speed. Completed records sync safely back to Central Office as soon as you reconnect.',
     icon: RefreshCw,
   },
 ] as const;
 
 export const RUNTIME_COMPARISON = [
   {
-    title: 'When to sign into Cloud Hub',
+    title: 'When to sign into Central Office',
     subtitle: 'Best for owners, admins, and multi-branch managers',
     badgeLabel: 'Central Office',
     badgeVariant: 'info' as BadgeVariant,
@@ -502,11 +502,11 @@ export const RUNTIME_COMPARISON = [
       'Creating new branches, employees, and user accounts.',
       'Adding or updating medicines, barcodes, units, and selling prices.',
       'Comparing sales, stock alerts, and returns across all branches.',
-      'Issuing enrollment tokens to connect new counter computers.',
+      'Issuing device activation codes to connect new counter computers.',
     ],
   },
   {
-    title: 'When to sign into BranchLocal',
+    title: 'When to sign into Branch Terminal',
     subtitle: 'Best for cashiers and pharmacists working at a branch counter',
     badgeLabel: 'At the Counter',
     badgeVariant: 'success' as BadgeVariant,
@@ -525,13 +525,13 @@ export const OFFLINE_RESILIENCE_FAQ = {
   icon: WifiOff,
   title: 'What happens when the branch Internet goes down?',
   description:
-    'Nothing stops at the counter. Cashiers keep scanning barcodes, printing receipts, and processing returns on BranchLocal using the branch’s local database. Every saved sale is stored safely with duplicate-protection and syncs back to Cloud Hub automatically once the connection returns.',
+    'Nothing stops at the counter. Cashiers keep scanning barcodes, printing receipts, and processing returns on the Branch Terminal using the branch’s local database. Every saved sale is stored safely with duplicate protection and syncs back to Central Office automatically once the connection returns.',
 } as const;
 
 export const AI_READINESS_HIGHLIGHTS = [
   {
     label: 'Live today',
-    text: 'Standardized canonical API feeds for sales, inventory, and product history.',
+    text: 'Smart reporting ready with clean sales, inventory, and product history.',
     icon: ArrowLeftRight,
   },
   {
@@ -552,7 +552,7 @@ export const ONBOARDING_CHECKLIST = [
     number: '2',
     title: 'Sign in or activate your first counter PC',
     description:
-      'Admins start on Cloud Hub; branch counter PCs use a 15-minute enrollment token on BranchLocal.',
+      'Admins start on Central Office; branch counter computers use a 15-minute Device Activation Code on Branch Terminal.',
   },
   {
     number: '3',

@@ -88,7 +88,7 @@ function validateSellablePrice(
     MONEY_OR_QTY_MAX_DECIMALS,
     ctx,
     ['sale_unit_price'],
-    'Sale unit price must be a non-negative number'
+    'Selling price must be 0 or higher'
   );
 }
 
@@ -102,7 +102,7 @@ function validateConversionToBase(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
-      message: 'Conversion factor is required',
+      message: 'Pack size is required',
     });
     return;
   }
@@ -116,7 +116,7 @@ function validateConversionToBase(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
-      message: 'Conversion factor must be greater than 0',
+      message: 'Pack size must be greater than 0',
     });
     return;
   }
@@ -127,7 +127,7 @@ function validateConversionToBase(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
-      message: `Conversion factor must be between ${CONVERSION_FACTOR_MIN} and ${CONVERSION_FACTOR_MAX_LABEL}`,
+      message: `Pack size must be between ${CONVERSION_FACTOR_MIN} and ${CONVERSION_FACTOR_MAX_LABEL}`,
     });
     return;
   }
@@ -135,7 +135,7 @@ function validateConversionToBase(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
-      message: `Conversion factor supports at most ${CONVERSION_FACTOR_MAX_DECIMALS} decimal places`,
+      message: `Pack size supports at most ${CONVERSION_FACTOR_MAX_DECIMALS} decimal places`,
     });
     return;
   }
@@ -143,7 +143,7 @@ function validateConversionToBase(
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['conversion_to_base'],
-      message: 'Base UOM conversion factor must equal 1',
+      message: 'Base unit size must equal 1',
     });
   }
 }

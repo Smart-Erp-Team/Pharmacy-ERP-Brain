@@ -70,8 +70,8 @@ export function ReturnEstimatedRefundBar({
         </span>
         <span className="text-body-sm text-text-muted">
           {selectedCount === 0
-            ? 'Select return lines to estimate the refund amount.'
-            : `Proportional estimate across ${selectedCount} selected ${selectedCount === 1 ? 'line' : 'lines'}. Authoritative total is computed on submit.`}
+            ? 'Select items to estimate the refund amount.'
+            : `Estimate for ${selectedCount} selected item${selectedCount === 1 ? '' : 's'}. Final amount is confirmed on submit.`}
         </span>
       </div>
       <span className="text-title text-text font-bold">

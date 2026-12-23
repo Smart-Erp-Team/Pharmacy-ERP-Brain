@@ -25,7 +25,13 @@ import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
 import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
-export function useEmployeesPageState() {
+export interface UseEmployeesPageStateOptions {
+  readonly onGoToLoginAccounts?: () => void;
+}
+
+export function useEmployeesPageState(
+  options: UseEmployeesPageStateOptions = {}
+) {
   const queryClient = useQueryClient();
   const { currentUser, runtime, can } = useAuth();
   const canWrite = runtime === 'Cloud';
@@ -230,7 +236,15 @@ export function useEmployeesPageState() {
       });
       if (!employee.is_active && nextActive) {
         toast.success(
-          `${employee.full_name} marked active. Linked login account is not automatically re-enabled — re-enable it on User Accounts.`
+          'Employee reactivated. Re-enable their login in Login Accounts if needed.',
+          options.onGoToLoginAccounts
+            ? {
+                action: {
+                  label: 'Login Accounts',
+                  onClick: options.onGoToLoginAccounts,
+                },
+              }
+            : undefined
         );
       } else {
         toast.success(`${employee.full_name} marked inactive`);

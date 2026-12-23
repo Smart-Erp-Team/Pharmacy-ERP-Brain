@@ -16,8 +16,6 @@ import {
   Boxes,
   ShoppingCart,
   Receipt,
-  RotateCcw,
-  Building2,
   Users,
   ShieldCheck,
 } from 'lucide-react';
@@ -32,6 +30,8 @@ import type {
 
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
+const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
+const LOCAL_ONLY: readonly RuntimeMode[] = ['BranchLocal'];
 
 export interface NavItem {
   icon: LucideIcon;
@@ -41,6 +41,7 @@ export interface NavItem {
   runtimes: readonly RuntimeMode[];
   scopes: readonly PermissionScope[];
   minStage?: ErpStage;
+  visibleWhen?: (context: NavContext) => boolean;
 }
 
 export interface NavGroup {
@@ -50,53 +51,34 @@ export interface NavGroup {
 
 export const NAV_GROUPS: readonly NavGroup[] = [
   {
-    title: 'Workspace',
+    title: 'Main',
     items: [
       {
-        label: 'Overview',
+        label: 'Home',
         icon: LayoutDashboard,
         path: PATHS.HOME,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
         scopes: [],
+        visibleWhen: (context) =>
+          context.runtime === 'Cloud' || hasAnyRole(context.roles, ['Admin']),
       },
     ],
   },
   {
-    title: 'Catalog & Inventory',
+    title: 'Sales',
     items: [
       {
-        label: 'Products',
-        icon: Package,
-        path: PATHS.PRODUCTS,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
-        scopes: ['inventory:read'],
-      },
-      {
-        label: 'Inventory',
-        icon: Boxes,
-        path: PATHS.INVENTORY,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
-        scopes: ['inventory:read'],
-      },
-    ],
-  },
-  {
-    title: 'Sales & POS',
-    items: [
-      {
-        label: 'Sales Orders',
+        label: 'POS',
         icon: ShoppingCart,
         path: PATHS.SALES_ORDERS,
         roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
+        runtimes: LOCAL_ONLY,
         scopes: ['sales:read'],
         minStage: 2,
       },
       {
-        label: 'Sales Invoices',
+        label: 'Sales & Returns',
         icon: Receipt,
         path: PATHS.SALES_INVOICES,
         roles: ALL_ROLES,
@@ -104,43 +86,50 @@ export const NAV_GROUPS: readonly NavGroup[] = [
         scopes: ['sales:read'],
         minStage: 2,
       },
+    ],
+  },
+  {
+    title: 'Stock & Catalog',
+    items: [
       {
-        label: 'Sales Returns',
-        icon: RotateCcw,
-        path: PATHS.SALES_RETURNS,
+        label: 'Stock',
+        icon: Boxes,
+        path: PATHS.INVENTORY,
         roles: ALL_ROLES,
         runtimes: BOTH_RUNTIMES,
-        scopes: ['sales:read'],
-        minStage: 2,
+        scopes: ['inventory:read'],
+      },
+      {
+        label: 'Medicines',
+        icon: Package,
+        path: PATHS.PRODUCTS,
+        roles: ALL_ROLES,
+        runtimes: BOTH_RUNTIMES,
+        scopes: ['inventory:read'],
+        visibleWhen: (context) =>
+          context.runtime === 'Cloud' ||
+          hasAnyRole(context.roles, ['Admin', 'Pharmacist']),
       },
     ],
   },
   {
-    title: 'Organization & Identity',
+    title: 'Management',
     items: [
       {
-        label: 'Branches',
-        icon: Building2,
-        path: PATHS.BRANCHES,
-        roles: ALL_ROLES,
-        runtimes: BOTH_RUNTIMES,
-        scopes: [],
-      },
-      {
-        label: 'Employees',
+        label: 'Team & Branches',
         icon: Users,
-        path: PATHS.EMPLOYEES,
+        path: PATHS.TEAM,
         roles: ['Admin'],
-        runtimes: BOTH_RUNTIMES,
+        runtimes: CLOUD_ONLY,
         scopes: ['user:admin'],
       },
       {
-        label: 'User Accounts',
+        label: 'Audit & Settings',
         icon: ShieldCheck,
-        path: PATHS.USERS,
-        roles: ['Admin'],
-        runtimes: BOTH_RUNTIMES,
-        scopes: ['user:admin'],
+        path: PATHS.AUDIT,
+        roles: ['Admin', 'Pharmacist'],
+        runtimes: CLOUD_ONLY,
+        scopes: ['inventory:read'],
       },
     ],
   },
@@ -185,7 +174,11 @@ export const isNavItemVisible = (
     return false;
   }
 
-  return hasAllPermissions(context.scopes, item.scopes);
+  if (!hasAllPermissions(context.scopes, item.scopes)) {
+    return false;
+  }
+
+  return item.visibleWhen ? item.visibleWhen(context) : true;
 };
 
 /**

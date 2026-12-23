@@ -13,6 +13,10 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
+import {
+  getInventoryTxnTypeLabel,
+  humanizeEnumCode,
+} from '../../../lib/formatters/enumLabels';
 import type { InventoryTxn } from '../../../types/api';
 import { useReversalEligibility } from '../hooks/useInventoryQueries';
 import {
@@ -81,7 +85,7 @@ export function LedgerTxnDetailModal({
           </Button>
           {txn && canReverse(txn) ? (
             <Button variant="primary" onClick={() => onReverseTransaction(txn)}>
-              Reverse transaction
+              Undo Entry
             </Button>
           ) : null}
         </>
@@ -95,14 +99,14 @@ export function LedgerTxnDetailModal({
       ) : (
         <div className="flex flex-col gap-4">
           {txn.status === 'POSTED' ? (
-            <Alert variant="info" title="Immutable posted record">
+            <Alert variant="info" title="Completed stock entry">
               {reversed.has(txn.inventory_txn_id)
-                ? 'This entry has already been reversed.'
+                ? 'This entry has already been undone.'
                 : manual
-                  ? 'Posted ledger transactions are append-only. Only unreversed manual entries can be reversed.'
+                  ? 'Completed entries stay in history. Manual stock entries can be undone to cancel their effect.'
                   : nonManualGuidance}
               {manual && canWriteAdjustments && query.isError && (
-                <Button onClick={retry}>Retry reversal check</Button>
+                <Button onClick={retry}>Retry check</Button>
               )}
             </Alert>
           ) : null}
@@ -111,7 +115,7 @@ export function LedgerTxnDetailModal({
               <dt className="text-caption text-text-muted uppercase">Type</dt>
               <dd className="mt-1">
                 <Badge variant={getTxnTypeBadgeVariant(txn.transaction_type)}>
-                  {txn.transaction_type}
+                  {getInventoryTxnTypeLabel(txn.transaction_type)}
                 </Badge>
               </dd>
             </div>
@@ -119,7 +123,7 @@ export function LedgerTxnDetailModal({
               <dt className="text-caption text-text-muted uppercase">Status</dt>
               <dd className="mt-1">
                 <Badge variant={getTxnStatusBadgeVariant(txn.status)} dot>
-                  {txn.status}
+                  {humanizeEnumCode(txn.status)}
                 </Badge>
               </dd>
             </div>

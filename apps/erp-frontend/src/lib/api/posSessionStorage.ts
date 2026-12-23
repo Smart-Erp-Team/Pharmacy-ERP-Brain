@@ -22,6 +22,7 @@ import {
 
 const CART_KEY_PREFIX = 'erp_pos_cart_v1:';
 const ATTEMPT_KEY_PREFIX = 'erp_pos_idempotency_v1:';
+const ACTIVE_DRAFT_KEY_PREFIX = 'erp_pos_active_draft_v1:';
 const POS_OWNER_KEY = 'erp_pos_owner_v1';
 const UNSCOPED_OWNER_SEGMENT = '_unscoped_';
 const ATTEMPT_OPERATION_SEGMENT_INDEX = 3;
@@ -70,6 +71,13 @@ export interface PosPendingAttemptRecord {
   readonly entityId: string | null;
   readonly ownerKey?: string;
   readonly createdAt: string;
+}
+
+export interface PosActiveDraftRecord {
+  readonly orderId: Uuid;
+  readonly branchId: Uuid;
+  readonly signature: string;
+  readonly updatedAt: string;
 }
 
 interface StorageLike {
@@ -260,7 +268,89 @@ function isPosSessionKey(key: string): boolean {
   return (
     key === POS_OWNER_KEY ||
     key.startsWith(CART_KEY_PREFIX) ||
-    key.startsWith(ATTEMPT_KEY_PREFIX)
+    key.startsWith(ATTEMPT_KEY_PREFIX) ||
+    key.startsWith(ACTIVE_DRAFT_KEY_PREFIX)
+  );
+}
+
+function buildActiveDraftStorageKey(
+  branchId: Uuid,
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
+): string {
+  const ownerSegment = resolveOwnerSegment(userId, organizationId);
+  return `${ACTIVE_DRAFT_KEY_PREFIX}${ownerSegment}:${encodeURIComponent(branchId.trim())}`;
+}
+
+export function readActiveDraft(
+  branchId: Uuid,
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
+): PosActiveDraftRecord | null {
+  const trimmedBranchId = branchId.trim();
+  if (!trimmedBranchId) return null;
+  const key = buildActiveDraftStorageKey(
+    trimmedBranchId,
+    userId,
+    organizationId
+  );
+  const raw = readRaw(key);
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    removeRaw(key);
+    return null;
+  }
+  if (
+    !isPlainRecord(parsed) ||
+    !isNonEmptyString(parsed.orderId) ||
+    parsed.branchId !== trimmedBranchId ||
+    typeof parsed.signature !== 'string' ||
+    !isNonEmptyString(parsed.updatedAt)
+  ) {
+    removeRaw(key);
+    return null;
+  }
+  return {
+    orderId: parsed.orderId,
+    branchId: trimmedBranchId,
+    signature: parsed.signature,
+    updatedAt: parsed.updatedAt,
+  };
+}
+
+export function writeActiveDraft(
+  draft: Omit<PosActiveDraftRecord, 'updatedAt'>,
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
+): PosActiveDraftRecord | null {
+  const trimmedBranchId = draft.branchId.trim();
+  const trimmedOrderId = draft.orderId.trim();
+  if (!trimmedBranchId || !trimmedOrderId) return null;
+  const record: PosActiveDraftRecord = {
+    orderId: trimmedOrderId,
+    branchId: trimmedBranchId,
+    signature: draft.signature,
+    updatedAt: new Date().toISOString(),
+  };
+  writeRaw(
+    buildActiveDraftStorageKey(trimmedBranchId, userId, organizationId),
+    JSON.stringify(record)
+  );
+  return record;
+}
+
+export function clearActiveDraft(
+  branchId: Uuid,
+  userId?: Uuid | null,
+  organizationId?: Uuid | null
+): void {
+  const trimmedBranchId = branchId.trim();
+  if (!trimmedBranchId) return;
+  removeRaw(
+    buildActiveDraftStorageKey(trimmedBranchId, userId, organizationId)
   );
 }
 
@@ -638,6 +728,9 @@ export const posSessionStorage = {
   readCartSnapshot,
   writeCartSnapshot,
   clearCartSnapshot,
+  readActiveDraft,
+  writeActiveDraft,
+  clearActiveDraft,
   getPendingAttempt,
   setPendingAttempt,
   clearPendingAttempt,

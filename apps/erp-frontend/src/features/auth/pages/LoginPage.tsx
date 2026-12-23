@@ -1,8 +1,16 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, MonitorCheck } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  capabilitiesKeys,
+  useCapabilitiesQuery,
+} from '../../../lib/auth/capabilities';
 import { SessionLoading } from '../../../routes/SessionLoading';
+import type { PostLoginRouteContext } from '../../../routes/paths';
+import { useAuthStore } from '../../../stores/authStore';
+import type { NormalizedCanonicalCapabilities } from '../../../types/api';
 import { LoginBrandPanel } from '../components/LoginBrandPanel';
 import { LoginForm } from '../components/LoginForm';
 import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
@@ -10,7 +18,10 @@ import { LoginNodeSwitcher } from '../components/LoginNodeSwitcher';
 export interface LoginPageProps {
   activateBranchPath?: string;
   homePath?: string;
-  resolveDestination?: (state: unknown) => string;
+  resolveDestination?: (
+    state: unknown,
+    context?: PostLoginRouteContext
+  ) => string;
 }
 
 export function LoginPage({
@@ -19,12 +30,31 @@ export function LoginPage({
   resolveDestination,
 }: LoginPageProps) {
   const { activeNode, isSwitchingNode } = useAuth();
+  const queryClient = useQueryClient();
+  const capabilitiesQuery = useCapabilitiesQuery({
+    enabled: activeNode === 'branchLocal',
+  });
   const location = useLocation();
   const navigate = useNavigate();
 
   const handleSuccess = () => {
+    const user = useAuthStore.getState().currentUser;
+    const cachedCaps =
+      queryClient.getQueryData<NormalizedCanonicalCapabilities>(
+        capabilitiesKeys.all
+      );
+    const stage =
+      cachedCaps?.stage ??
+      (capabilitiesQuery.isError
+        ? null
+        : (capabilitiesQuery.data?.stage ?? null));
     const destination = resolveDestination
-      ? resolveDestination(location.state)
+      ? resolveDestination(location.state, {
+          runtime: user?.runtime_mode ?? null,
+          roles: user ? [user.role] : [],
+          scopes: user?.scopes ?? [],
+          stage,
+        })
       : homePath;
     navigate(destination, { replace: true });
   };
@@ -56,13 +86,13 @@ export function LoginPage({
                 </div>
               </div>
 
-              <LoginNodeSwitcher />
               <LoginForm onSuccess={handleSuccess} />
+              <LoginNodeSwitcher />
 
               {activeNode === 'branchLocal' && activateBranchPath ? (
                 <div className="border-border mt-5 flex items-center justify-between gap-2 border-t pt-4">
                   <span className="text-caption text-text-secondary">
-                    New branch terminal?
+                    Setting up a new branch computer?
                   </span>
                   <Link
                     to={activateBranchPath}
@@ -73,7 +103,7 @@ export function LoginPage({
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
-                    Activate branch device
+                    Activate it here.
                   </Link>
                 </div>
               ) : null}

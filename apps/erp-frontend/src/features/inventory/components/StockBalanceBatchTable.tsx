@@ -10,6 +10,10 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import {
+  getBatchQualityLabel,
+  getLocationTypeLabel,
+} from '../../../lib/formatters/enumLabels';
+import {
   BATCH_QUALITY_BADGE_VARIANT,
   isBalanceExpired,
   isNonLotBatchNumber,
@@ -102,13 +106,16 @@ export function StockBalanceBatchTable({
                           LOCATION_TYPE_BADGE_VARIANT[balance.location_type]
                         }
                       >
-                        {balance.location_type}
+                        {getLocationTypeLabel(balance.location_type)}
                       </Badge>
                     </div>
                   </TableCell>
                   <TableCell>
-                    <span className="font-mono">{balance.batch_number}</span>{' '}
-                    {isNonLot && <Badge variant="neutral">NON-LOT</Badge>}
+                    {isNonLot ? (
+                      <Badge variant="neutral">No batch</Badge>
+                    ) : (
+                      <span className="font-mono">{balance.batch_number}</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     {balance.manufactured_on ?? (
@@ -136,7 +143,7 @@ export function StockBalanceBatchTable({
                         BATCH_QUALITY_BADGE_VARIANT[balance.quality_status]
                       }
                     >
-                      {balance.quality_status}
+                      {getBatchQualityLabel(balance.quality_status)}
                     </Badge>
                   </TableCell>
                   <TableCell numeric>

@@ -7,13 +7,32 @@ import {
 } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
-import type { CreateProductFormValues } from '../schemas/productSchema';
+
+export interface LegacySubUnitFieldsValues {
+  include_strip: boolean;
+  strip_uom: {
+    uom_code: string;
+    display_name: string;
+    conversion_to_base: string;
+    is_sellable: boolean;
+    is_purchasable: boolean;
+    sale_unit_price: string;
+  };
+  box_uom: {
+    uom_code: string;
+    display_name: string;
+    conversion_to_base: string;
+    is_sellable: boolean;
+    is_purchasable: boolean;
+    sale_unit_price: string;
+  };
+}
 
 export interface ProductSubUnitsFieldsProps {
   disabled: boolean;
-  register: UseFormRegister<CreateProductFormValues>;
-  control: Control<CreateProductFormValues>;
-  errors: FieldErrors<CreateProductFormValues>;
+  register: UseFormRegister<LegacySubUnitFieldsValues>;
+  control: Control<LegacySubUnitFieldsValues>;
+  errors: FieldErrors<LegacySubUnitFieldsValues>;
   onIncludeStripChange: (nextIncludeStrip: boolean) => void;
   onSubUnitSellableChange: (
     uomKey: 'strip_uom' | 'box_uom',
@@ -68,7 +87,7 @@ export function ProductSubUnitsFields({
             </legend>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Input
-                label={`${prefix} UOM code`}
+                label={`${prefix} unit code`}
                 placeholder={isStrip ? 'STRIP' : 'BOX'}
                 maxLength={20}
                 disabled={disabled}
@@ -92,8 +111,8 @@ export function ProductSubUnitsFields({
                 placeholder={isStrip ? '10' : '20'}
                 hint={
                   isStrip
-                    ? 'Whole number > 1 (e.g. tablets per strip).'
-                    : 'Whole number > 1 (must exceed strip factor if enabled).'
+                    ? 'Whole number of 2 or more.'
+                    : 'Whole number of 2 or more.'
                 }
                 disabled={disabled}
                 error={unitErrors?.conversion_to_base?.message}
@@ -102,13 +121,13 @@ export function ProductSubUnitsFields({
               <Input
                 type="text"
                 inputMode="decimal"
-                label={`${prefix} sale unit price`}
+                label={`${prefix} selling price`}
                 placeholder="0.00"
                 disabled={disabled || !isSellable}
                 hint={
                   isSellable
-                    ? 'Required non-negative POS sale price.'
-                    : 'Disabled while not sellable (saved as null).'
+                    ? 'Required selling price (0 or higher).'
+                    : 'Disabled while not sold at POS.'
                 }
                 error={unitErrors?.sale_unit_price?.message}
                 {...register(`${key}.sale_unit_price`)}
@@ -116,11 +135,7 @@ export function ProductSubUnitsFields({
             </div>
             <Toggle
               label={`${prefix} sellable`}
-              description={
-                isStrip
-                  ? 'Allow selling individual strips in POS checkout.'
-                  : 'Allow selling full boxes in POS checkout.'
-              }
+              description={`Allow selling ${isStrip ? 'individual strips' : 'full boxes'} at POS.`}
               checked={isSellable}
               onChange={(next) => onSubUnitSellableChange(key, next)}
               disabled={disabled}
@@ -131,11 +146,7 @@ export function ProductSubUnitsFields({
               render={({ field }) => (
                 <Toggle
                   label={`${prefix} purchasable`}
-                  description={
-                    isStrip
-                      ? 'Allow ordering strips directly from suppliers.'
-                      : 'Allow ordering full boxes from suppliers.'
-                  }
+                  description={`Allow ordering ${isStrip ? 'strips' : 'full boxes'} from suppliers.`}
                   checked={field.value}
                   onChange={field.onChange}
                   disabled={disabled}

@@ -13,9 +13,20 @@ import { EmployeeFormModal } from '../components/EmployeeFormModal';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
 import { EmployeesTable } from '../components/EmployeesTable';
 import { useEmployeesPageState } from '../hooks/useEmployeesPageState';
+import type { Employee } from '../../../types/api';
 
-export function EmployeesPage() {
-  const state = useEmployeesPageState();
+export interface EmployeesPageProps {
+  readonly embedded?: boolean;
+  readonly onCreateLogin?: (employee: Employee) => void;
+  readonly onGoToLoginAccounts?: () => void;
+}
+
+export function EmployeesPage({
+  embedded = false,
+  onCreateLogin,
+  onGoToLoginAccounts,
+}: EmployeesPageProps = {}) {
+  const state = useEmployeesPageState({ onGoToLoginAccounts });
   const queryErrorMessage = state.employeesQuery.isError
     ? formatApiErrorMessage(
         state.employeesQuery.error,
@@ -41,24 +52,26 @@ export function EmployeesPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        eyebrow="Organization & Identity"
-        title="Employees"
-        description="Manage employees, home branch assignments, job roles, and account status."
-        actions={
-          state.canWrite ? (
-            <Button
-              variant="primary"
-              leadingIcon={<Plus className="h-4 w-4" />}
-              onClick={() =>
-                state.setFormModalState({ open: true, employee: null })
-              }
-            >
-              Add employee
-            </Button>
-          ) : undefined
-        }
-      />
+      {!embedded ? (
+        <PageHeading
+          eyebrow="Management"
+          title="Employees"
+          description="Manage employees, home branch assignments, job roles, and account status."
+          actions={
+            state.canWrite ? (
+              <Button
+                variant="primary"
+                leadingIcon={<Plus className="h-4 w-4" />}
+                onClick={() =>
+                  state.setFormModalState({ open: true, employee: null })
+                }
+              >
+                Add employee
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
 
       {!state.canWrite ? (
         <Alert variant="info" title="Read-only mode">
@@ -99,6 +112,7 @@ export function EmployeesPage() {
           onEdit={(employee) =>
             state.setFormModalState({ open: true, employee })
           }
+          onCreateLogin={onCreateLogin}
           onToggleActive={(employee, nextActive) =>
             void state.handleToggleActive(employee, nextActive)
           }

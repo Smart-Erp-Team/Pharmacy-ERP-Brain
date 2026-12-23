@@ -9,7 +9,7 @@ import {
   it,
 } from 'vitest';
 import { setupServer } from 'msw/node';
-import { cleanup, screen } from '@testing-library/react';
+import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router-dom';
 import { toast } from '../../../lib/toast';
@@ -31,12 +31,14 @@ afterEach(() => {
   toast.dismiss();
   tokenStorage.clearAllNodes();
   tokenStorage.resetActiveNode();
+  tokenStorage.setLastOrganizationCode(null);
 });
 afterAll(() => server.close());
 
 beforeEach(() => {
   tokenStorage.clearAllNodes();
   tokenStorage.resetActiveNode();
+  tokenStorage.setLastOrganizationCode(null);
   useAuthStore.setState({
     activeNode: 'cloud',
     currentUser: null,
@@ -98,7 +100,7 @@ describe('LoginPage', () => {
     expect(await screen.findByText('Home Target')).toBeDefined();
   });
 
-  it('toggles between Cloud Hub and BranchLocal and shows activation link on BranchLocal', async () => {
+  it('toggles between Central Office and Branch Terminal and shows activation link on Branch Terminal', async () => {
     const user = userEvent.setup();
     renderWithProviders(
       <LoginPage activateBranchPath="/activate-branch" homePath="/" />,
@@ -107,16 +109,17 @@ describe('LoginPage', () => {
       }
     );
 
-    const cloudButton = screen.getByRole('button', { name: 'Cloud Hub' });
-    const localButton = screen.getByRole('button', { name: 'BranchLocal' });
+    const switchButton = screen.getByRole('button', { name: 'Switch mode' });
 
-    expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
-    expect(localButton.getAttribute('aria-pressed')).toBe('false');
+    const nodeGroup = screen.getByRole('group', {
+      name: 'Target deployment node',
+    });
+    expect(within(nodeGroup).getByText('Central Office')).toBeDefined();
     expect(
       screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')
     ).toBe('/');
     expect(
-      screen.queryByRole('link', { name: 'Activate branch device' })
+      screen.queryByRole('link', { name: 'Activate it here.' })
     ).toBeNull();
     expect(
       screen.getByText(
@@ -125,25 +128,24 @@ describe('LoginPage', () => {
     ).toBeDefined();
     expect(screen.queryByRole('link', { name: /forgot password/i })).toBeNull();
 
-    await user.click(localButton);
+    await user.click(switchButton);
 
     expect(useAuthStore.getState().activeNode).toBe('branchLocal');
-    expect(cloudButton.getAttribute('aria-pressed')).toBe('false');
-    expect(localButton.getAttribute('aria-pressed')).toBe('true');
+    expect(within(nodeGroup).getByText('Branch Terminal')).toBeDefined();
     expect(screen.queryByRole('link', { name: 'Back to home' })).toBeNull();
     const activateLink = screen.getByRole('link', {
-      name: 'Activate branch device',
+      name: 'Activate it here.',
     });
     expect(activateLink.getAttribute('href')).toBe('/activate-branch');
 
-    await user.click(cloudButton);
+    await user.click(switchButton);
     expect(useAuthStore.getState().activeNode).toBe('cloud');
-    expect(cloudButton.getAttribute('aria-pressed')).toBe('true');
+    expect(within(nodeGroup).getByText('Central Office')).toBeDefined();
     expect(
       screen.getByRole('link', { name: 'Back to home' }).getAttribute('href')
     ).toBe('/');
     expect(
-      screen.queryByRole('link', { name: 'Activate branch device' })
+      screen.queryByRole('link', { name: 'Activate it here.' })
     ).toBeNull();
   });
 
@@ -204,7 +206,7 @@ describe('LoginPage', () => {
         .length
     ).toBeGreaterThan(0);
 
-    await user.click(screen.getByRole('button', { name: 'BranchLocal' }));
+    await user.click(screen.getByRole('button', { name: 'Switch mode' }));
 
     const submitButton = screen.getByRole('button', { name: 'Sign in' });
     expect(submitButton.hasAttribute('disabled')).toBe(false);
@@ -231,7 +233,20 @@ describe('PublicOnlyRoute', () => {
   });
 
   it('redirects authenticated users to the resolved destination', () => {
-    useAuthStore.setState({ isAuthenticated: true });
+    useAuthStore.setState({
+      isAuthenticated: true,
+      currentUser: {
+        user_id: 'u-1',
+        employee_id: 'e-1',
+        organization_id: 'o-1',
+        username: 'fa.pharmacist',
+        role: 'Pharmacist',
+        branch_scope: 'ASSIGNED',
+        branch_ids: ['b-1'],
+        scopes: ['inventory:read'],
+        runtime_mode: 'Cloud',
+      },
+    });
 
     renderWithProviders(
       <Routes>

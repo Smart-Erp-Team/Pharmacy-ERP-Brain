@@ -49,7 +49,7 @@ export function CheckoutTotalsSummary({
                 order.currency_code
               )}
             </span>
-            <Badge variant="info">CASH</Badge>
+            <Badge variant="info">Cash</Badge>
           </div>
         </div>
       </div>

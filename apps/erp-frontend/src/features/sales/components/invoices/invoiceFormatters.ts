@@ -4,12 +4,14 @@ import {
   formatBranchLabel,
   formatCurrencyAmount,
 } from '../../../../lib/formatCurrencyAmount';
-import { getPaymentStatusBadgeVariant } from '../../../../lib/formatters/enumLabels';
+import {
+  getPaymentMethodLabel,
+  getPaymentStatusBadgeVariant,
+} from '../../../../lib/formatters/enumLabels';
 import type { BadgeVariant } from '../../../../components/ui/Badge';
 import type { SelectOption } from '../../../../components/ui/Select';
 import type {
   Branch,
-  PaymentMethod,
   PaymentStatus,
   SalesInvoiceStatus,
 } from '../../../../types/api';
@@ -17,6 +19,7 @@ import type {
 export {
   formatCurrencyAmount,
   formatUtcTimestamp,
+  getPaymentMethodLabel,
   getPaymentStatusBadgeVariant,
 };
 
@@ -39,7 +42,7 @@ export function formatPaymentStatusLabel(status: PaymentStatus): string {
     case 'PAID':
       return 'Paid';
     case 'PARTIALLY_REFUNDED':
-      return 'Partially refunded';
+      return 'Partially Refunded';
     case 'REFUNDED':
       return 'Refunded';
     default: {
@@ -57,17 +60,6 @@ export function getInvoiceStatusBadgeVariant(
       return 'neutral';
     default: {
       const exhaustive: never = status;
-      return exhaustive;
-    }
-  }
-}
-
-export function getPaymentMethodLabel(method: PaymentMethod): string {
-  switch (method) {
-    case 'CASH':
-      return 'Cash';
-    default: {
-      const exhaustive: never = method;
       return exhaustive;
     }
   }

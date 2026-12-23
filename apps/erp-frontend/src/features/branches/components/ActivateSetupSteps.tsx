@@ -1,5 +1,5 @@
 const SETUP_STEPS = [
-  { step: '1', label: 'Generate token in Cloud Hub' },
+  { step: '1', label: 'Get activation code in Central Office' },
   { step: '2', label: 'Activate terminal' },
   { step: '3', label: 'Sign in offline' },
 ] as const;

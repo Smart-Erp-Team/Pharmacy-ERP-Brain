@@ -29,7 +29,8 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
       return {
         testId: 'invoice-forbidden-error',
         variant: 'danger',
-        title: '403 Forbidden — Branch access restricted',
+        title:
+          'Access restricted — you do not have permission for this branch.',
         message: formatApiErrorMessage(
           error,
           'You do not have access to view invoices for this branch.'
@@ -42,7 +43,7 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
       return {
         testId: 'invoice-not-found-error',
         variant: 'warning',
-        title: '404 — Sales invoice not found',
+        title: 'Invoice not found',
         message: formatApiErrorMessage(
           error,
           'The requested sales invoice could not be found or is unavailable in this environment.'

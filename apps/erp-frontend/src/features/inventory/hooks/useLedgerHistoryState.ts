@@ -21,6 +21,8 @@ import {
   hasNextNumberedPage,
   DEFAULT_PAGE_SIZE,
 } from '../../../lib/api/pagination';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
+import { humanizeEnumCode } from '../../../lib/formatters/enumLabels';
 import type {
   InventoryLocation,
   InventoryTransactionStatus,
@@ -42,7 +44,7 @@ export const LEDGER_HEADERS = [
   'Transaction No',
   'Type',
   'Status',
-  'Reason code',
+  'Reason',
   'Posted at',
   'Created by',
 ] as const;
@@ -56,14 +58,14 @@ export const NUMERIC_LINE_HEADERS = [
 
 export const LEDGER_TXN_TYPE_OPTIONS = [
   { value: '', label: 'All types' },
-  { value: 'OPENING_BALANCE', label: 'Opening balance' },
-  { value: 'ADJUSTMENT_IN', label: 'Adjustment in' },
-  { value: 'ADJUSTMENT_OUT', label: 'Adjustment out' },
-  { value: 'SALE_ISSUE', label: 'Sale issue' },
-  { value: 'SALES_RETURN_IN', label: 'Sales return in' },
-  { value: 'PURCHASE_RECEIPT', label: 'Purchase receipt' },
-  { value: 'VENDOR_RETURN_OUT', label: 'Vendor return out' },
-  { value: 'SCRAP_OUT', label: 'Scrap out' },
+  { value: 'OPENING_BALANCE', label: 'Opening Stock' },
+  { value: 'ADJUSTMENT_IN', label: 'Stock Added' },
+  { value: 'ADJUSTMENT_OUT', label: 'Stock Removed' },
+  { value: 'SALE_ISSUE', label: 'Sale' },
+  { value: 'SALES_RETURN_IN', label: 'Customer Return' },
+  { value: 'PURCHASE_RECEIPT', label: 'Purchase Receipt' },
+  { value: 'VENDOR_RETURN_OUT', label: 'Supplier Return' },
+  { value: 'SCRAP_OUT', label: 'Disposed' },
   { value: 'REVERSAL', label: 'Reversal' },
 ] as const;
 
@@ -146,8 +148,8 @@ export function buildLedgerTxnMetaRows(
     valueClass: string;
   }> = [
     {
-      label: 'Reason code',
-      value: txn.reason_code?.trim() || '—',
+      label: 'Reason',
+      value: txn.reason_code?.trim() ? humanizeEnumCode(txn.reason_code) : '—',
       valueClass: 'text-body-sm text-text mt-1',
     },
     {
@@ -171,8 +173,8 @@ export function buildLedgerTxnMetaRows(
     const targetId = txn.reverses_inventory_txn_id;
     const resolvedNo = txnNumbersById?.get(targetId);
     rows.push({
-      label: 'Reverses transaction',
-      value: resolvedNo ?? `#${targetId.slice(0, 8).toUpperCase()}`,
+      label: 'Undoes entry',
+      value: resolvedNo ?? 'Previous entry',
       title: targetId,
       wrapClass: 'col-span-2',
       valueClass: 'text-body-sm text-text mt-1 font-mono',
@@ -329,7 +331,7 @@ export function useLedgerHistoryState({
           return employee.full_name;
         }
       }
-      return `Employee ${trimmed.slice(0, 8)}`;
+      return formatFallbackEntityLabel('employee', trimmed).label;
     },
     [employeesById, isAdmin]
   );

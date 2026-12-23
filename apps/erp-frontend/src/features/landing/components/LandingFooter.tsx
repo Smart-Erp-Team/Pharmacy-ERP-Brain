@@ -23,8 +23,8 @@ export function LandingFooter({
           <ForgeErpLogo size={32} subtitle="Pharmacy Operations" />
           <p className="text-text-secondary max-w-sm text-sm leading-relaxed">
             Built for modern multi-branch pharmacies—unifying central catalog
-            control in Cloud Hub with resilient offline checkout at every branch
-            counter.
+            control in Central Office with resilient offline checkout at every
+            branch counter.
           </p>
         </div>
 
@@ -76,10 +76,10 @@ export function LandingFooter({
       <div className="border-border border-t">
         <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-2 px-4 py-4 sm:flex-row sm:items-center sm:px-6">
           <p className="text-text-secondary text-xs sm:text-sm">
-            ForgeERP · Multi-Tenant Pharmacy Operations Platform
+            ForgeERP · Pharmacy Management Platform
           </p>
           <p className="text-text-secondary text-xs">
-            Cloud Hub · BranchLocal Offline POS · Canonical API Layer
+            Central Office · Offline-Ready Branch POS
           </p>
         </div>
       </div>

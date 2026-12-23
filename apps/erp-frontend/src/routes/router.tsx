@@ -25,6 +25,7 @@ import {
 } from 'react-router-dom';
 import {
   ActivateBranchPage,
+  AuditAndSettingsPage,
   BranchEnrollmentPage,
   BranchesPage,
   ChangePasswordPage,
@@ -33,12 +34,12 @@ import {
   InventoryPage,
   LoginPage,
   ProductsPage,
+  SalesHubPage,
   SalesInvoiceDetailPage,
-  SalesInvoicesPage,
   SalesOrderDetailPage,
   SalesOrdersPage,
   SalesReturnDetailPage,
-  SalesReturnsPage,
+  TeamAndBranchesPage,
   UsersPage,
 } from './lazyPages';
 import { LocalNodeBootGuard } from './LocalNodeBootGuard';
@@ -55,6 +56,7 @@ import {
   buildSalesInvoiceDetailPath,
   buildSalesOrderDetailPath,
   buildSalesReturnDetailPath,
+  resolvePostLoginPath,
   resolveRedirectPath,
 } from './paths';
 import { RouteTitle } from '../layouts/RouteTitle';
@@ -81,7 +83,9 @@ const withWorkspaceSuspense = (element: ReactNode): ReactNode => (
 );
 
 const ADMIN_ONLY: readonly Role[] = ['Admin'];
+const ADMIN_AND_PHARMACIST: readonly Role[] = ['Admin', 'Pharmacist'];
 const ALL_ROLES: readonly Role[] = ['Admin', 'Pharmacist', 'Cashier'];
+const CLOUD_ONLY: readonly RuntimeMode[] = ['Cloud'];
 const BOTH_RUNTIMES: readonly RuntimeMode[] = ['Cloud', 'BranchLocal'];
 const USER_ADMIN_SCOPE: readonly PermissionScope[] = ['user:admin'];
 const INVENTORY_READ_SCOPE: readonly PermissionScope[] = ['inventory:read'];
@@ -103,7 +107,11 @@ const pages: RouteObject[] = [
             <LoginPage
               activateBranchPath={PATHS.ACTIVATE_BRANCH}
               homePath={PATHS.HOME}
-              resolveDestination={resolveRedirectPath}
+              resolveDestination={(state, context) =>
+                context
+                  ? resolvePostLoginPath(state, context)
+                  : resolveRedirectPath(state)
+              }
             />
           )}
         </PublicOnlyRoute>
@@ -134,6 +142,7 @@ const pages: RouteObject[] = [
             salesReturnsPath={PATHS.SALES_RETURNS}
             salesInvoicesPath={PATHS.SALES_INVOICES}
             productsPath={PATHS.PRODUCTS}
+            employeesPath={`${PATHS.TEAM}?action=add-staff`}
           />
         ),
       },
@@ -178,6 +187,30 @@ const pages: RouteObject[] = [
             <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
               <ScopeGate requiredScopes={USER_ADMIN_SCOPE}>
                 {withWorkspaceSuspense(<UsersPage />)}
+              </ScopeGate>
+            </RuntimeGate>
+          </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.TEAM,
+        element: (
+          <RoleGate allowedRoles={ADMIN_ONLY}>
+            <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
+              <ScopeGate requiredScopes={USER_ADMIN_SCOPE}>
+                {withWorkspaceSuspense(<TeamAndBranchesPage />)}
+              </ScopeGate>
+            </RuntimeGate>
+          </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.AUDIT,
+        element: (
+          <RoleGate allowedRoles={ADMIN_AND_PHARMACIST}>
+            <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
+              <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
+                {withWorkspaceSuspense(<AuditAndSettingsPage />)}
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>
@@ -257,10 +290,14 @@ const pages: RouteObject[] = [
               <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
                 <ScopeGate requiredScopes={SALES_READ_SCOPE}>
                   {withWorkspaceSuspense(
-                    <SalesInvoicesPage
+                    <SalesHubPage
+                      defaultTab="completed"
+                      ordersPath={PATHS.SALES_ORDERS}
                       invoicesPath={PATHS.SALES_INVOICES}
-                      buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
                       returnsPath={PATHS.SALES_RETURNS}
+                      buildOrderDetailPath={buildSalesOrderDetailPath}
+                      buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                      buildReturnDetailPath={buildSalesReturnDetailPath}
                     />
                   )}
                 </ScopeGate>
@@ -297,11 +334,14 @@ const pages: RouteObject[] = [
               <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
                 <ScopeGate requiredScopes={SALES_READ_SCOPE}>
                   {withWorkspaceSuspense(
-                    <SalesReturnsPage
-                      returnsPath={PATHS.SALES_RETURNS}
-                      buildReturnDetailPath={buildSalesReturnDetailPath}
+                    <SalesHubPage
+                      defaultTab="returns"
+                      ordersPath={PATHS.SALES_ORDERS}
                       invoicesPath={PATHS.SALES_INVOICES}
+                      returnsPath={PATHS.SALES_RETURNS}
+                      buildOrderDetailPath={buildSalesOrderDetailPath}
                       buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
+                      buildReturnDetailPath={buildSalesReturnDetailPath}
                     />
                   )}
                 </ScopeGate>

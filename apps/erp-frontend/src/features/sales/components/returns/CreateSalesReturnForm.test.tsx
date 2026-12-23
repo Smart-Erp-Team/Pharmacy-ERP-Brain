@@ -614,8 +614,6 @@ describe('CreateSalesReturnForm', () => {
 
     const line1Group = screen.getByRole('group', { name: 'Return line 1' });
     await user.click(within(line1Group).getByRole('checkbox'));
-    expect(
-      screen.getByText(/Proportional estimate across 1 selected line/i)
-    ).toBeDefined();
+    expect(screen.getByText(/Estimate for 1 selected item/i)).toBeDefined();
   });
 });

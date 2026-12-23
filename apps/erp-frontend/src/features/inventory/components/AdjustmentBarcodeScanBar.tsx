@@ -39,11 +39,11 @@ export function AdjustmentBarcodeScanBar({
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={isResolving ? 'info' : 'success'} dot>
             <ScanBarcode className="h-3.5 w-3.5" aria-hidden="true" />
-            {isResolving ? 'Resolving barcode...' : 'Scanner Ready'}
+            {isResolving ? 'Looking up barcode...' : 'Scanner Ready'}
           </Badge>
           <span className="text-body-sm text-text-secondary">
-            Scan a barcode anywhere on this tab to auto-fill product, default
-            unit, batch, and expiry.
+            Scan a barcode anywhere on this tab to fill in the medicine, unit,
+            batch, and expiry date.
           </span>
         </div>
       </div>
@@ -75,7 +75,7 @@ export function AdjustmentBarcodeScanBar({
           isLoading={isResolving}
           onClick={onSubmitCode}
         >
-          {isResolving ? 'Resolving...' : 'Scan / Resolve'}
+          {isResolving ? 'Looking up...' : 'Look up'}
         </Button>
       </div>
 

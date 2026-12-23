@@ -1,6 +1,8 @@
 import { Badge } from '../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
+import { getBatchQualityLabel } from '../../../lib/formatters/enumLabels';
 import type { InventoryBatch, Product } from '../../../types/api';
 import {
   BATCH_QUALITY_BADGE_VARIANT,
@@ -19,8 +21,12 @@ export function BatchAuditTableRow({
 }: BatchAuditTableRowProps) {
   const isNonLot = isNonLotBatchNumber(batch.batch_number);
   const expired = isBatchExpired(batch);
-  const productName =
-    product?.name ?? `Product ${batch.product_id.slice(0, 8)}`;
+  const fallbackProduct = formatFallbackEntityLabel(
+    'product',
+    batch.product_id
+  );
+  const productName = product?.name ?? fallbackProduct.label;
+  const productTitle = product ? undefined : fallbackProduct.title;
 
   return (
     <TableRow className={expired ? 'bg-danger-soft/40' : undefined}>
@@ -29,7 +35,9 @@ export function BatchAuditTableRow({
       </TableCell>
       <TableCell>
         <div className="flex flex-col gap-0.5">
-          <span className="text-text font-medium">{productName}</span>
+          <span className="text-text font-medium" title={productTitle}>
+            {productName}
+          </span>
           {product?.sku ? (
             <span className="text-caption text-text-muted font-mono">
               {product.sku}
@@ -53,7 +61,7 @@ export function BatchAuditTableRow({
       </TableCell>
       <TableCell>
         <Badge variant={BATCH_QUALITY_BADGE_VARIANT[batch.quality_status]}>
-          {batch.quality_status}
+          {getBatchQualityLabel(batch.quality_status)}
         </Badge>
       </TableCell>
       <TableCell className="text-text-secondary tabular-nums">

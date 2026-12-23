@@ -122,10 +122,9 @@ export function SyncDiscardForm({
       onSubmit={(e) => void handleSubmit(onSubmit)(e)}
       noValidate
     >
-      <Alert variant="warning" title="Quarantine & unblock branch queue">
-        Discarding moves this blocked operation out of the active queue so later
-        branch transactions can resume syncing. The audit trail is permanently
-        preserved.
+      <Alert variant="warning" title="Skip & flag for review">
+        This update will be moved aside so remaining branch updates can sync.
+        The audit trail is permanently preserved.
       </Alert>
       {error ? (
         <Alert
@@ -154,7 +153,7 @@ export function SyncDiscardForm({
           disabled={busy}
           leadingIcon={<ArchiveX className="h-3.5 w-3.5" aria-hidden="true" />}
         >
-          Discard &amp; Unblock Queue
+          Skip &amp; Flag for Review
         </Button>
       </div>
     </form>

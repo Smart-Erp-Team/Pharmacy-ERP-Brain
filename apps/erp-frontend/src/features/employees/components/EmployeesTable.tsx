@@ -29,6 +29,7 @@ export interface EmployeesTableProps {
   onResetFilters: () => void;
   onAddEmployee: () => void;
   onEdit: (employee: Employee) => void;
+  onCreateLogin?: (employee: Employee) => void;
   onToggleActive: (employee: Employee, nextActive: boolean) => void;
 }
 
@@ -58,6 +59,7 @@ export function EmployeesTable({
   onResetFilters,
   onAddEmployee,
   onEdit,
+  onCreateLogin,
   onToggleActive,
 }: EmployeesTableProps) {
   const showInitialSkeleton = useDelayedLoading(isLoading);
@@ -135,6 +137,7 @@ export function EmployeesTable({
                 isToggling={togglingEmployeeIds.includes(employee.employee_id)}
                 canWrite={canWrite}
                 onEdit={onEdit}
+                onCreateLogin={onCreateLogin}
                 onToggleActive={onToggleActive}
               />
             ))}

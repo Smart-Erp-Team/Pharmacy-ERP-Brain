@@ -63,19 +63,21 @@ export function SalesInvoicesSummaryBar({
     v !== undefined ? formatCurrencyAmount(v, code) : '';
 
   const cards = [
-    ['Gross Sales', money(data?.gross_sales), 'Total invoiced grand total'],
-    ['Net Sales', money(data?.net_sales), 'Gross sales minus cash refunds'],
-    ['Total Paid', money(data?.total_paid), 'Collected cash payments'],
-    ['Total Refunded', money(data?.total_refunded), 'Disbursed cash refunds'],
     [
-      'Invoice Count',
-      data ? String(data.invoice_count) : '',
-      `${returns} posted return${returns === 1 ? '' : 's'}`,
+      'Total Sales',
+      money(data?.gross_sales),
+      `${data ? data.invoice_count : 0} completed sale${data?.invoice_count === 1 ? '' : 's'}`,
+    ],
+    ['Net Sales', money(data?.net_sales), 'Total sales after refunds'],
+    [
+      'Refunded',
+      money(data?.total_refunded),
+      `${returns} return${returns === 1 ? '' : 's'}`,
     ],
     [
       'Pending Refunds',
       money(data?.pending_refund_amount),
-      `${pending} unsettled return${pending === 1 ? '' : 's'}`,
+      `${pending} awaiting cash refund`,
     ],
   ] as const;
 
@@ -91,11 +93,11 @@ export function SalesInvoicesSummaryBar({
             ? 'Loading sales financial summary'
             : 'Sales financial summary'
         }
-        className="grid grid-cols-2 gap-4 lg:grid-cols-3"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
       >
         {cards.map(([label, value, helper], idx) => {
           const Icon = KPI_ICONS[idx];
-          const warn = idx === 5 && pending > 0;
+          const warn = idx === 3 && pending > 0;
           const tone = warn
             ? 'bg-warning-soft text-warning'
             : 'bg-background text-text-muted';

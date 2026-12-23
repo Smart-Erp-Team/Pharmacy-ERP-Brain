@@ -12,7 +12,15 @@ import { UsersFilterBar } from '../components/UsersFilterBar';
 import { UsersTable } from '../components/UsersTable';
 import { useUsersPageState } from '../hooks/useUsersPageState';
 
-export function UsersPage() {
+export interface UsersPageProps {
+  readonly embedded?: boolean;
+  readonly onAddNewStaff?: () => void;
+}
+
+export function UsersPage({
+  embedded = false,
+  onAddNewStaff,
+}: UsersPageProps = {}) {
   const state = useUsersPageState();
   const { usersQuery, filteredUsers, page, pageSize, totalCount, hasNextPage } =
     state;
@@ -32,22 +40,24 @@ export function UsersPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading
-        eyebrow="Organization & Identity"
-        title="User Accounts"
-        description="Manage user accounts, roles, branch access scope, and session security."
-        actions={
-          state.canWrite ? (
-            <Button
-              variant="primary"
-              leadingIcon={<Plus className="h-4 w-4" />}
-              onClick={openCreateModal}
-            >
-              Add user
-            </Button>
-          ) : undefined
-        }
-      />
+      {!embedded ? (
+        <PageHeading
+          eyebrow="Management"
+          title="User Accounts"
+          description="Manage user accounts, roles, branch access scope, and session security."
+          actions={
+            state.canWrite ? (
+              <Button
+                variant="primary"
+                leadingIcon={<Plus className="h-4 w-4" />}
+                onClick={openCreateModal}
+              >
+                Add user
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : null}
       {!state.canWrite ? (
         <Alert variant="info" title="Read-only mode">
           User account changes require the Cloud deployment.
@@ -144,6 +154,7 @@ export function UsersPage() {
         branchesDirectory={state.branchesDirectory}
         isOrgAdmin={state.isOrgAdmin}
         allowedBranchIds={state.allowedBranchIds}
+        onAddNewStaff={onAddNewStaff}
         onClose={() => state.setFormModalState({ open: false, user: null })}
       />
 

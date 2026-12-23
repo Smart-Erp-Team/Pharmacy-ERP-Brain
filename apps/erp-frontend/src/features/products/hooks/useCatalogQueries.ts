@@ -7,6 +7,7 @@ import {
 import { fetchAllPages } from '../../../lib/api/pagination';
 import type {
   NormalizedResolvedBarcode,
+  ProductUom,
   ResolveBarcodeQueryParams,
 } from '../../../types/api';
 import {
@@ -178,6 +179,46 @@ export function useResolveBarcodeQuery(
     },
     enabled: normalizedCode.length > 0 && (options.enabled ?? true),
   });
+}
+
+export interface UseProductUomsLookupResult {
+  readonly fetchUoms: (
+    productId: string,
+    params?: ListProductUomsParams
+  ) => Promise<ProductUom[]>;
+  readonly isLoading: boolean;
+}
+
+export function useProductUomsLookup(): UseProductUomsLookupResult {
+  const queryClient = useQueryClient();
+  const [pendingCount, setPendingCount] = useState(0);
+
+  const fetchUoms = useCallback(
+    async (
+      productId: string,
+      params: ListProductUomsParams = { include_inactive: false }
+    ): Promise<ProductUom[]> => {
+      const normalizedProductId = productId.trim();
+      if (!normalizedProductId) {
+        return Promise.reject(new Error('Product ID is required.'));
+      }
+      setPendingCount((count) => count + 1);
+      try {
+        return await queryClient.fetchQuery({
+          queryKey: productsKeys.uoms(normalizedProductId, params),
+          queryFn: () => listProductUoms(normalizedProductId, params),
+        });
+      } finally {
+        setPendingCount((count) => Math.max(0, count - 1));
+      }
+    },
+    [queryClient]
+  );
+
+  return {
+    fetchUoms,
+    isLoading: pendingCount > 0,
+  };
 }
 
 export interface UseResolveBarcodeLookupResult {

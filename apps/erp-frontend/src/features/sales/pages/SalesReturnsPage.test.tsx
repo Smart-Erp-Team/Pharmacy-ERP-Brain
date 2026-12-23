@@ -262,9 +262,11 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
 
-    await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
+    expect(
+      screen
+        .getByRole('switch', { name: /Issue cash refund/i })
+        .getAttribute('aria-checked')
+    ).toBe('true');
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -273,13 +275,14 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
     expect(
-      screen.getAllByText('PATIENT_PARTIAL').length
+      screen.getAllByText('Patient Partial').length
     ).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('14 base units').length).toBeGreaterThanOrEqual(
       1
     );
-    expect(screen.getByText('RESTOCK')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
+    expect(screen.getByText('Return to Shelf')).toBeDefined();
+    await user.click(screen.getByText('Stock movement details'));
+    expect(screen.getByText('Customer Return')).toBeDefined();
     expect(screen.getAllByText('EGP 138.00').length).toBeGreaterThanOrEqual(1);
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0002' }).getAttribute('href')
@@ -313,9 +316,6 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.selectOptions(reasonSelect, 'CUSTOMER_EXCHANGE');
     const line2 = screen.getByRole('group', { name: 'Return line 2' });
     await user.click(within(line2).getByRole('checkbox'));
-    await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
@@ -387,21 +387,19 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
 
     await user.click(
-      screen.getByRole('switch', { name: /Issue cash refund/i })
-    );
-    await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
     );
 
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getByText('RESTOCK')).toBeDefined();
-    expect(screen.getByText('SCRAP')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getByText('SCRAP_OUT')).toBeDefined();
-    expect(screen.getByText(/Dual scrap ledger posting/i)).toBeDefined();
-    expect(screen.getByText('CASH')).toBeDefined();
+    expect(screen.getByText('Return to Shelf')).toBeDefined();
+    expect(screen.getByText('Damaged / Dispose')).toBeDefined();
+    await user.click(screen.getByText('Stock movement details'));
+    expect(screen.getByText('Customer Return')).toBeDefined();
+    expect(screen.getByText('Disposed')).toBeDefined();
+    expect(screen.getByText(/Disposed stock entry/i)).toBeDefined();
+    expect(screen.getByText('Cash')).toBeDefined();
   });
 
   it('handles issue_cash_refund: false in both the create form and detail view', async () => {
@@ -430,8 +428,10 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     const refundToggle = screen.getByRole('switch', {
       name: /Issue cash refund/i,
     });
+    expect(refundToggle.getAttribute('aria-checked')).toBe('true');
+    await user.click(refundToggle);
     expect(refundToggle.getAttribute('aria-checked')).toBe('false');
-    expect(screen.getByText('No cash refund will be issued')).toBeDefined();
+    expect(screen.getByText('Cash refund will stay pending')).toBeDefined();
 
     await user.click(
       screen.getByRole('button', { name: /Post sales return/i })
@@ -440,11 +440,11 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: /RET-MED-DT-/i })
     ).toBeDefined();
-    expect(screen.getAllByText('NOT_REFUNDED').length).toBeGreaterThanOrEqual(
+    expect(screen.getAllByText('Pending Refund').length).toBeGreaterThanOrEqual(
       1
     );
     expect(screen.getByText('No cash refund issued')).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
   });
 
   it('maps over-return validation, server 403 approver errors, and 14-day window alert', async () => {
@@ -791,8 +791,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'RET-MED-ALX-0001' })
     ).toBeDefined();
-    expect(screen.getByText('SALES_RETURN_IN')).toBeDefined();
-    expect(screen.getByText('SCRAP_OUT')).toBeDefined();
+    expect(screen.getByText('Customer Return')).toBeDefined();
+    expect(screen.getByText('Disposed')).toBeDefined();
     expect(screen.getAllByText('Omar Khaled').length).toBeGreaterThanOrEqual(2);
 
     cleanup();
@@ -1173,8 +1173,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     });
 
     // Manual date edit switches preset indicator to Custom Date Range
-    const fromInput = screen.getByLabelText(/From date \(UTC\)/i);
-    expect(screen.getByLabelText(/To date \(UTC\)/i)).toHaveProperty(
+    const fromInput = screen.getByLabelText(/^From date$/i);
+    expect(screen.getByLabelText(/^To date$/i)).toHaveProperty(
       'max',
       getTodayLocalIsoDate()
     );
@@ -1258,7 +1258,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     if (!listRow) {
       throw new Error('Expected row for deferred list return');
     }
-    expect(within(listRow).getByText('NOT_REFUNDED')).toBeDefined();
+    expect(within(listRow).getByText('Pending Refund')).toBeDefined();
 
     // Already refunded return RET-MED-DT-0001 must NOT render Settle Cash Refund
     const refundedRow = screen.getByText('RET-MED-DT-0001').closest('tr');
@@ -1276,7 +1276,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
     expect(await screen.findByRole('dialog')).toBeDefined();
     await user.type(
-      screen.getByLabelText(/Settlement note/i),
+      screen.getByLabelText(/Note \(optional\)/i),
       'Settled from list'
     );
     await user.click(
@@ -1285,7 +1285,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(within(listRow).getByText('REFUNDED')).toBeDefined();
+      expect(within(listRow).getByText('Refunded')).toBeDefined();
     });
 
     cleanup();
@@ -1341,9 +1341,9 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
-      expect(screen.getAllByText('REFUNDED').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getAllByText('Refunded').length).toBeGreaterThanOrEqual(2);
     });
-    expect(screen.getByText('CASH')).toBeDefined();
+    expect(screen.getByText('Cash')).toBeDefined();
     expect(
       screen.queryByRole('button', { name: /Settle Cash Refund/i })
     ).toBeNull();

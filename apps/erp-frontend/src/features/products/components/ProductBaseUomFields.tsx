@@ -7,14 +7,24 @@ import {
 } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Toggle } from '../../../components/ui/Toggle';
-import type { CreateProductFormValues } from '../schemas/productSchema';
+
+export interface LegacyBaseUomFieldsValues {
+  sold_in_sub_units: boolean;
+  base_uom: {
+    uom_code: string;
+    display_name: string;
+    is_sellable: boolean;
+    is_purchasable: boolean;
+    sale_unit_price: string;
+  };
+}
 
 export interface ProductBaseUomFieldsProps {
   disabled: boolean;
   soldInSubUnits: boolean;
-  register: UseFormRegister<CreateProductFormValues>;
-  control: Control<CreateProductFormValues>;
-  errors: FieldErrors<CreateProductFormValues>['base_uom'];
+  register: UseFormRegister<LegacyBaseUomFieldsValues>;
+  control: Control<LegacyBaseUomFieldsValues>;
+  errors: FieldErrors<LegacyBaseUomFieldsValues>['base_uom'];
   soldInSubUnitsError?: string;
   onSubUnitsToggle: (nextSoldInSubUnits: boolean) => void;
   onSellableChange: (nextSellable: boolean) => void;
@@ -42,8 +52,8 @@ export function ProductBaseUomFields({
       </legend>
       <p className="text-body-sm text-text-muted -mt-1">
         {soldInSubUnits
-          ? 'Smallest base unit of measure with conversion factor fixed at 1.'
-          : 'Single-unit product preset with conversion factor fixed at 1.'}
+          ? 'Smallest selling unit (equals 1).'
+          : 'Single-unit medicine (equals 1).'}
       </p>
 
       <div className="flex flex-col gap-1">
@@ -63,11 +73,11 @@ export function ProductBaseUomFields({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <Input
-          label="Base UOM code"
+          label="Base unit code"
           placeholder={soldInSubUnits ? 'TAB' : 'BOX'}
           hint={
             soldInSubUnits
-              ? 'Base unit (e.g. TAB, STRIP, CAPS) with factor fixed at 1.'
+              ? 'Base unit (e.g. TAB, STRIP, CAPS) equals 1.'
               : undefined
           }
           maxLength={20}
@@ -89,7 +99,7 @@ export function ProductBaseUomFields({
         <div className="flex flex-col gap-1">
           <Toggle
             label="Sellable"
-            description="Allow selling this base unit in POS checkout."
+            description="Allow selling this unit at POS."
             checked={isSellable}
             onChange={onSellableChange}
             disabled={disabled}
@@ -108,7 +118,7 @@ export function ProductBaseUomFields({
             render={({ field }) => (
               <Toggle
                 label="Purchasable"
-                description="Allow ordering this base unit from suppliers."
+                description="Allow ordering this unit from suppliers."
                 checked={field.value}
                 onChange={field.onChange}
                 disabled={disabled}
@@ -126,13 +136,13 @@ export function ProductBaseUomFields({
       <Input
         type="text"
         inputMode="decimal"
-        label="Sale unit price"
+        label="Selling price"
         placeholder="0.00"
         disabled={disabled || !isSellable}
         hint={
           isSellable
-            ? 'Required non-negative POS sale price for the base unit.'
-            : 'Disabled while Base UOM is not sellable (saved as null).'
+            ? 'Required selling price for this unit (0 or higher).'
+            : 'Disabled while not sold at POS.'
         }
         error={errors?.sale_unit_price?.message}
         {...register('base_uom.sale_unit_price')}

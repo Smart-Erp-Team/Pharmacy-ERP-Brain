@@ -10,6 +10,10 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import {
+  getInventoryTxnTypeLabel,
+  humanizeEnumCode,
+} from '../../../../lib/formatters/enumLabels';
 import type { NormalizedSalesReturnStockMovement } from '../../../../types/api';
 import {
   formatDateTime,
@@ -32,13 +36,13 @@ export function SalesReturnStockMovementsCard({
     <Card>
       <CardHeader
         title="Stock movements"
-        description="Inventory ledger transactions posted by this return (SALES_RETURN_IN and SCRAP_OUT when scrapped)."
+        description="Stock movements recorded for this customer return."
       />
       {hasScrapOut ? (
         <div className="px-4 pt-3">
-          <Alert variant="info" title="Dual scrap ledger posting">
-            SCRAP disposition posts SALES_RETURN_IN followed by SCRAP_OUT so the
-            scrap destination balance returns to 0.
+          <Alert variant="info" title="Disposed stock entry">
+            Returned items marked as damaged are received and immediately
+            disposed so shelf stock stays at 0.
           </Alert>
         </div>
       ) : null}
@@ -73,14 +77,14 @@ export function SalesReturnStockMovementsCard({
                     )}
                     dot
                   >
-                    {movement.transaction_type}
+                    {getInventoryTxnTypeLabel(movement.transaction_type)}
                   </Badge>
                 </TableCell>
                 <TableCell printLabel="Status">
                   <Badge
                     variant={getMovementStatusBadgeVariant(movement.status)}
                   >
-                    {movement.status}
+                    {humanizeEnumCode(movement.status)}
                   </Badge>
                 </TableCell>
                 <TableCell printLabel="Posted At">

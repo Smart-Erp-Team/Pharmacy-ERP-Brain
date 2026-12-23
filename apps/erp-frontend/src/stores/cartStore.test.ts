@@ -1,7 +1,12 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it } from 'vitest';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
-import { calculateCartPreview, useCartStore, type CartItem } from './cartStore';
+import {
+  calculateCartPreview,
+  calculateCartPreviewTotals,
+  useCartStore,
+  type CartItem,
+} from './cartStore';
 
 const USER_ID = '11111111-4444-4111-8111-000000000005';
 const OTHER_USER_ID = '11111111-4444-4111-8111-000000000006';
@@ -190,6 +195,44 @@ describe('useCartStore', () => {
       totalQuantity: 3,
       estimatedSubtotal: null,
       hasUnavailablePrices: true,
+    });
+  });
+
+  it('replaces items atomically and merges quantities on replaceItemUom', () => {
+    const cart = useCartStore.getState();
+    cart.setScope(USER_ID, BRANCH_DT);
+    expect(cart.replaceItems(USER_ID, BRANCH_DT, [AMOX_BOX, AMOX_STRIP])).toBe(
+      true
+    );
+    expect(useCartStore.getState().items).toHaveLength(2);
+
+    // Switching AMOX_STRIP to AMOX_BOX merges quantities into one row
+    expect(
+      cart.replaceItemUom(
+        USER_ID,
+        BRANCH_DT,
+        AMOX_STRIP.productId,
+        AMOX_STRIP.productUomId,
+        { ...AMOX_BOX, quantity: AMOX_STRIP.quantity }
+      )
+    ).toBe(true);
+    expect(useCartStore.getState().items).toHaveLength(1);
+    expect(useCartStore.getState().items[0]?.quantity).toBe(3);
+  });
+
+  it('calculates per-line tax and grand total in calculateCartPreviewTotals', () => {
+    expect(
+      calculateCartPreviewTotals([
+        { ...AMOX_BOX, quantity: 1, unitPrice: 100, taxRate: 0.14 },
+        { ...AMOX_STRIP, quantity: 2, unitPrice: 25, taxRate: 0 },
+      ])
+    ).toEqual({
+      lineCount: 2,
+      totalQuantity: 3,
+      subtotal: 150,
+      taxTotal: 14,
+      grandTotal: 164,
+      hasUnavailablePrices: false,
     });
   });
 });

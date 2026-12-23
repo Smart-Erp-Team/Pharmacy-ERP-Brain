@@ -32,16 +32,16 @@ export function AdjustmentExistingLotPicker(
   return (
     <div className="flex flex-col gap-2">
       <Select
-        label="Existing batch / lot"
+        label="Existing batch"
         options={options}
         value={selectedValue}
         disabled={props.disabled || summaryQuery.isLoading}
         hint={
           summaryQuery.isLoading
-            ? 'Loading existing stock lots...'
+            ? 'Loading existing batches...'
             : props.transactionType === 'ADJUSTMENT_OUT'
-              ? 'Showing stocked lots (on-hand > 0) for this branch.'
-              : 'Choose an existing lot to auto-fill details, or enter a new batch.'
+              ? 'Showing batches currently in stock.'
+              : 'Pick an existing batch to fill its details, or enter a new one below.'
         }
         onChange={(event) => handleLotChange(event.target.value)}
       />
@@ -65,11 +65,11 @@ export function AdjustmentExistingLotPicker(
         </Alert>
       ) : null}
       {exceedsOnHand && selectedLot && requestedBase !== null ? (
-        <Alert variant="warning" title="Quantity exceeds lot on-hand balance">
-          Requested {formatQuantity(requestedBase)} {baseUom} exceeds available
-          on-hand balance ({formatQuantity(selectedLot.on_hand_qty_base)}{' '}
-          {baseUom}) for {selectedLot.batch_number} at{' '}
-          {selectedLot.location_code}. Reduce quantity before submitting.
+        <Alert variant="warning" title="Quantity exceeds batch stock">
+          Requested {formatQuantity(requestedBase)} {baseUom} is more than what
+          is on hand ({formatQuantity(selectedLot.on_hand_qty_base)} {baseUom})
+          for {selectedLot.batch_number} at {selectedLot.location_code}. Reduce
+          the quantity before saving.
         </Alert>
       ) : null}
     </div>

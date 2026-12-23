@@ -42,6 +42,16 @@ export const UsersPage = lazy(() =>
     default: m.UsersPage,
   }))
 );
+export const TeamAndBranchesPage = lazy(() =>
+  import('../features/users/pages/TeamAndBranchesPage').then((m) => ({
+    default: m.TeamAndBranchesPage,
+  }))
+);
+export const AuditAndSettingsPage = lazy(() =>
+  import('../features/audit/pages/AuditAndSettingsPage').then((m) => ({
+    default: m.AuditAndSettingsPage,
+  }))
+);
 export const ProductsPage = lazy(() =>
   import('../features/products/pages/ProductsPage').then((m) => ({
     default: m.ProductsPage,
@@ -60,6 +70,11 @@ export const SalesOrdersPage = lazy(() =>
 export const SalesOrderDetailPage = lazy(() =>
   import('../features/sales/pages/SalesOrderDetailPage').then((m) => ({
     default: m.SalesOrderDetailPage,
+  }))
+);
+export const SalesHubPage = lazy(() =>
+  import('../features/sales/pages/SalesHubPage').then((m) => ({
+    default: m.SalesHubPage,
   }))
 );
 export const SalesInvoicesPage = lazy(() =>

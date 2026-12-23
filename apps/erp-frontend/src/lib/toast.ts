@@ -1,10 +1,16 @@
 import { toast as sonner } from 'sonner';
 import { formatShortSupportRef } from './api/errorFormatting';
 
+interface ToastAction {
+  readonly label: string;
+  readonly onClick: () => void;
+}
+
 interface ToastOptions {
   id?: string;
   description?: string;
   supportRef?: string;
+  action?: ToastAction;
 }
 const durations = { success: 3500, info: 4000, warning: 5000, error: 6000 };
 
@@ -23,9 +29,25 @@ async function copyReference(ref: string): Promise<void> {
 function notify(level: keyof typeof durations) {
   return (
     message: string,
-    { id, description, supportRef }: ToastOptions = {}
+    { id, description, supportRef, action }: ToastOptions = {}
   ): string | number => {
     const ref = supportRef?.trim() ? supportRef : undefined;
+    const resolvedAction = ref
+      ? {
+          label: 'Copy ref',
+          onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+            event.preventDefault();
+            void copyReference(ref);
+          },
+        }
+      : action
+        ? {
+            label: action.label,
+            onClick: () => {
+              action.onClick();
+            },
+          }
+        : undefined;
     return sonner[level](message, {
       id,
       duration: durations[level],
@@ -34,15 +56,7 @@ function notify(level: keyof typeof durations) {
             .filter(Boolean)
             .join(' · ')
         : description,
-      action: ref
-        ? {
-            label: 'Copy ref',
-            onClick: (event) => {
-              event.preventDefault();
-              void copyReference(ref);
-            },
-          }
-        : undefined,
+      action: resolvedAction,
     });
   };
 }

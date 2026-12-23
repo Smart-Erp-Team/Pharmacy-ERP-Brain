@@ -3,7 +3,7 @@ import {
   formatApiErrorMessage,
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
-import { Suspense, lazy, useState } from 'react';
+import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
@@ -20,11 +20,6 @@ import { ProductDetailsHeader } from './ProductDetailsHeader';
 import { ProductInfoTab } from './ProductInfoTab';
 import { ProductUomsTab } from './ProductUomsTab';
 
-const ProductForecastTab = lazy(() =>
-  import('./ProductForecastTab').then((mod) => ({
-    default: mod.ProductForecastTab,
-  }))
-);
 export interface ProductDetailsViewProps {
   productId: string;
   initialProduct?: Product | null;
@@ -61,9 +56,8 @@ export function ProductDetailsView({
   useDocumentTitle(product ? `${product.name} · Products` : 'Product Details');
   const tabs = [
     'Product Information',
-    'UOMs & Pricing',
-    ...(canReadReorder ? ['Branch Reorder Settings'] : []),
-    'AI Demand Forecast',
+    'Units & Pricing',
+    ...(canReadReorder ? ['Reorder Levels'] : []),
   ];
   const currentTab = tabs.includes(activeTab) ? activeTab : tabs[0];
   const category = product
@@ -141,37 +135,19 @@ export function ProductDetailsView({
               isCategoriesLoading={isCategoriesLoading}
             />
           )}
-          {currentTab === 'UOMs & Pricing' && (
+          {currentTab === 'Units & Pricing' && (
             <ProductUomsTab
               key={product.product_id}
               product={product}
               canWriteOverride={!query.isError}
             />
           )}
-          {currentTab === 'Branch Reorder Settings' && (
+          {currentTab === 'Reorder Levels' && (
             <BranchReorderTab
               key={product.product_id}
               product={product}
               canWriteOverride={!query.isError}
             />
-          )}
-          {currentTab === 'AI Demand Forecast' && (
-            <Suspense
-              fallback={
-                <Card>
-                  <div
-                    role="status"
-                    aria-busy="true"
-                    aria-label="Loading demand forecast"
-                    className="p-6"
-                  >
-                    <Skeleton className="h-64 w-full" />
-                  </div>
-                </Card>
-              }
-            >
-              <ProductForecastTab product={product} />
-            </Suspense>
           )}
         </>
       )}

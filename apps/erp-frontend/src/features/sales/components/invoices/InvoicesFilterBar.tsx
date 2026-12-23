@@ -96,10 +96,10 @@ export function InvoicesFilterBar({
           />
         </div>
         <div className="min-w-0">
-          <Input label="From date (UTC)" type="date" {...dates.from} />
+          <Input label="From date" type="date" {...dates.from} />
         </div>
         <div className="min-w-0">
-          <Input label="To date (UTC)" type="date" {...dates.to} />
+          <Input label="To date" type="date" {...dates.to} />
         </div>
         <div className="min-w-0">
           <Select

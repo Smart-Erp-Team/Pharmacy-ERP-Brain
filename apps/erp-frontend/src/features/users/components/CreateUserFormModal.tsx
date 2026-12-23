@@ -31,6 +31,7 @@ export interface CreateUserFormModalProps {
   branchesDirectory: DirectoryQueryStatus;
   isOrgAdmin: boolean;
   allowedBranchIds: readonly string[];
+  onAddNewStaff?: () => void;
   onClose: () => void;
 }
 
@@ -41,6 +42,7 @@ export function CreateUserFormModal({
   branchesDirectory,
   isOrgAdmin,
   allowedBranchIds,
+  onAddNewStaff,
   onClose,
 }: CreateUserFormModalProps) {
   const formId = useId();
@@ -128,6 +130,14 @@ export function CreateUserFormModal({
         disabled={isPending}
         register={form.register}
         errors={errors}
+        onAddNewStaff={
+          onAddNewStaff
+            ? () => {
+                onClose();
+                onAddNewStaff();
+              }
+            : undefined
+        }
       />
       <UserFormFields
         role={role}

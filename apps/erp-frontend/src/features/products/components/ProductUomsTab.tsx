@@ -57,8 +57,8 @@ export function ProductUomsTab({
   return (
     <Card>
       <CardHeader
-        title="UOMs & Pricing"
-        description="Authoritative unit conversions and POS sale prices. Deactivate unused units instead of deleting."
+        title="Units & Pricing"
+        description="Selling units, pack sizes, and POS prices. Deactivate unused units instead of deleting."
         action={canWrite ? addBtn : undefined}
       />
       {!canWrite && (
@@ -109,7 +109,7 @@ export function ProductUomsTab({
               <TableHead>Unit code</TableHead>
               <TableHead>Display name</TableHead>
               <TableHead>Base unit</TableHead>
-              <TableHead numeric>Conversion factor</TableHead>
+              <TableHead numeric>Units inside</TableHead>
               <TableHead>Settings</TableHead>
               <TableHead numeric>Sale unit price</TableHead>
               <TableHead>Status</TableHead>

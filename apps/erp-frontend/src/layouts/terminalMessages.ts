@@ -12,7 +12,7 @@ export function resetSummary(result: LocalNodeResetResult): string {
       result.message +
       (result.message.includes('ENROLLED_BRANCH_ID')
         ? ''
-        : ' ENROLLED_BRANCH_ID keeps this terminal linked.') +
+        : ' This terminal remains linked to its configured branch.') +
       (count ? ' Synced ' + count + ' operation(s).' : '')
     );
   return count
@@ -31,7 +31,7 @@ export function resetFailure(error: Error | null) {
       api.code === 'FORBIDDEN_BRANCH'
         ? 'Branch access denied'
         : 'Admin access required';
-  if (api?.status === 409) title = 'Pending operations block reset';
+  if (api?.status === 409) title = 'Pending updates must sync before resetting';
   return {
     title,
     message: api

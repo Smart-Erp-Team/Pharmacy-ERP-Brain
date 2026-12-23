@@ -22,9 +22,9 @@ export function LandingCapabilitiesSection() {
             Built for multi-branch pharmacy operations
           </h2>
           <p className="text-text-secondary mt-2 text-sm leading-relaxed sm:text-[15px]">
-            Verified operational controls live across Cloud Hub and BranchLocal
-            POS, paired with a canonical integration layer for planned AI
-            workflows.
+            Everyday pharmacy tools working smoothly across Central Office and
+            Branch Terminals, ready for smart forecasting and reorder
+            suggestions.
           </p>
         </div>
 

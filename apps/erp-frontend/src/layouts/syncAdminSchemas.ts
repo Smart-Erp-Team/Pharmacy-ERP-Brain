@@ -61,7 +61,7 @@ export const DISCARD_REASON_CODE_OPTIONS: readonly SelectOption[] = [
   },
   {
     value: 'CORRUPT_OR_STALE_PAYLOAD',
-    label: 'Corrupt or outdated offline payload',
+    label: 'Unreadable or outdated offline record',
   },
   {
     value: 'SUPERSEDED_BY_MANUAL_ENTRY',
@@ -82,10 +82,8 @@ export const DISCARD_REASON_DETAIL_OPTIONS: readonly SelectOption[] = [
     label: 'Branch stock conflict cannot be replayed automatically',
   },
   {
-    value:
-      'Outdated or unreadable offline payload quarantined to unblock queue',
-    label:
-      'Outdated or unreadable offline payload quarantined to unblock queue',
+    value: 'Skipped and flagged for manual review',
+    label: 'Skipped and flagged for manual review',
   },
   {
     value: 'Transaction was entered manually in Cloud and verified',

@@ -112,8 +112,8 @@ export function SalesReturnsFilterBar({
 
         <div className="min-w-0">
           <Input
-            label="From date (UTC)"
-            aria-label="From date (UTC)"
+            label="From date"
+            aria-label="From date"
             type="date"
             {...dates.from}
           />
@@ -121,8 +121,8 @@ export function SalesReturnsFilterBar({
 
         <div className="min-w-0">
           <Input
-            label="To date (UTC)"
-            aria-label="To date (UTC)"
+            label="To date"
+            aria-label="To date"
             type="date"
             {...dates.to}
           />

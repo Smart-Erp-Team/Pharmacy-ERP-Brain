@@ -17,12 +17,11 @@ const findItem = (label: string) => {
   return item;
 };
 
-const overviewItem = findItem('Overview');
-const branchesItem = findItem('Branches');
-const employeesItem = findItem('Employees');
-const salesOrdersItem = findItem('Sales Orders');
-const salesInvoicesItem = findItem('Sales Invoices');
-const salesReturnsItem = findItem('Sales Returns');
+const homeItem = findItem('Home');
+const posItem = findItem('POS');
+const teamItem = findItem('Team & Branches');
+const auditItem = findItem('Audit & Settings');
+const salesAndReturnsItem = findItem('Sales & Returns');
 
 const ADMIN_SCOPES: readonly PermissionScope[] = [
   'user:admin',
@@ -57,42 +56,70 @@ const getVisibleLabels = (
 describe('Navigation visibility', () => {
   it('keeps domain groups ordered and unrelated grants cannot unlock sales or identity', () => {
     expect(NAV_GROUPS.map((g) => g.title)).toEqual([
-      'Workspace',
-      'Catalog & Inventory',
-      'Sales & POS',
-      'Organization & Identity',
+      'Main',
+      'Sales',
+      'Stock & Catalog',
+      'Management',
     ]);
-    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(9);
+    expect(new Set(ALL_ITEMS.map((item) => item.icon)).size).toBe(7);
     for (const stage of [2, 3] as const) {
-      for (const runtime of ['Cloud', 'BranchLocal'] as const) {
-        for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
-          expect(
-            getVisibleLabels(
-              [role],
-              ['purchasing:read', 'purchasing:write', 'purchasing:admin'],
-              runtime,
-              stage
-            )
-          ).toEqual(['Overview', 'Branches']);
-        }
-      }
+      expect(
+        getVisibleLabels(
+          ['Admin'],
+          ['purchasing:read', 'purchasing:write', 'purchasing:admin'],
+          'Cloud',
+          stage
+        )
+      ).toEqual(['Home']);
+      expect(
+        getVisibleLabels(
+          ['Cashier'],
+          ['purchasing:read', 'purchasing:write', 'purchasing:admin'],
+          'BranchLocal',
+          stage
+        )
+      ).toEqual([]);
     }
   });
-  it('shows an entry whose required scopes are empty', () => {
+
+  it('enforces the exact Role x Runtime sidebar matrix at Stage 2', () => {
     expect(
-      isNavItemVisible(overviewItem, {
-        roles: ['Cashier'],
-        scopes: CASHIER_SCOPES,
-        runtime: 'Cloud',
-      })
-    ).toBe(true);
+      getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', 2)
+    ).toEqual(['POS', 'Sales & Returns', 'Stock']);
+
     expect(
-      isNavItemVisible(branchesItem, {
-        roles: ['Admin'],
-        scopes: ['inventory:read'],
-        runtime: 'Cloud',
-      })
-    ).toBe(true);
+      getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'BranchLocal', 2)
+    ).toEqual(['POS', 'Sales & Returns', 'Stock', 'Medicines']);
+
+    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'BranchLocal', 2)).toEqual(
+      ['Home', 'POS', 'Sales & Returns', 'Stock', 'Medicines']
+    );
+
+    expect(getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'Cloud', 2)).toEqual([
+      'Home',
+      'Sales & Returns',
+      'Stock',
+      'Medicines',
+    ]);
+
+    expect(
+      getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud', 2)
+    ).toEqual([
+      'Home',
+      'Sales & Returns',
+      'Stock',
+      'Medicines',
+      'Audit & Settings',
+    ]);
+
+    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', 2)).toEqual([
+      'Home',
+      'Sales & Returns',
+      'Stock',
+      'Medicines',
+      'Team & Branches',
+      'Audit & Settings',
+    ]);
   });
 
   it('omits Branch Enrollment from authenticated Sidebar NAV_GROUPS', () => {
@@ -101,105 +128,37 @@ describe('Navigation visibility', () => {
     );
   });
 
-  it('hides an entry whose required scope is missing', () => {
+  it('hides entries when required scope is missing or runtime is unknown', () => {
     expect(
-      isNavItemVisible(employeesItem, {
+      isNavItemVisible(teamItem, {
         roles: ['Admin'],
         scopes: ['inventory:read'],
         runtime: 'Cloud',
       })
     ).toBe(false);
-  });
-
-  it('hides an entry when the runtime is unknown', () => {
     expect(
-      isNavItemVisible(overviewItem, {
+      isNavItemVisible(homeItem, {
         roles: ['Admin'],
         scopes: ADMIN_SCOPES,
         runtime: null,
       })
     ).toBe(false);
-  });
-
-  it('shows all Stage 1 items for Admin across Cloud and BranchLocal without Branch Enrollment', () => {
-    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud')).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Branches',
-      'Employees',
-      'User Accounts',
-    ]);
-
-    expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'BranchLocal')).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Branches',
-      'Employees',
-      'User Accounts',
-    ]);
-  });
-
-  it('computes exact Stage 1 nav items for Pharmacist and Cashier across Cloud and BranchLocal', () => {
     expect(
-      getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'Cloud')
-    ).toEqual(['Overview', 'Products', 'Inventory', 'Branches']);
-    expect(
-      getVisibleLabels(['Pharmacist'], PHARMACIST_SCOPES, 'BranchLocal')
-    ).toEqual(['Overview', 'Products', 'Inventory', 'Branches']);
-
-    expect(getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'Cloud')).toEqual([
-      'Overview',
-      'Products',
-      'Inventory',
-      'Branches',
-    ]);
-    expect(
-      getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal')
-    ).toEqual(['Overview', 'Products', 'Inventory', 'Branches']);
-  });
-
-  it('keeps Organization & Identity for Branches and drops groups with no visible entry', () => {
-    const pharmacistGroups = getVisibleNavGroups(NAV_GROUPS, {
-      roles: ['Pharmacist'],
-      scopes: PHARMACIST_SCOPES,
-      runtime: 'BranchLocal',
-    });
-
-    expect(pharmacistGroups.map((group) => group.title)).toEqual([
-      'Workspace',
-      'Catalog & Inventory',
-      'Organization & Identity',
-    ]);
-
-    const scopedOutGroups = getVisibleNavGroups(NAV_GROUPS, {
-      roles: ['Cashier'],
-      scopes: [],
-      runtime: 'BranchLocal',
-    });
-
-    expect(scopedOutGroups.map((group) => group.title)).toEqual([
-      'Workspace',
-      'Organization & Identity',
-    ]);
+      isNavItemVisible(auditItem, {
+        roles: ['Cashier'],
+        scopes: CASHIER_SCOPES,
+        runtime: 'Cloud',
+      })
+    ).toBe(false);
   });
 
   it('hides Stage 2 sales nav items when stage is omitted, null, or 1', () => {
-    for (const item of [salesOrdersItem, salesInvoicesItem, salesReturnsItem]) {
-      expect(
-        isNavItemVisible(item, {
-          roles: ['Admin'],
-          scopes: ADMIN_SCOPES,
-          runtime: 'Cloud',
-        })
-      ).toBe(false);
+    for (const item of [posItem, salesAndReturnsItem]) {
       expect(
         isNavItemVisible(item, {
           roles: ['Admin'],
           scopes: ADMIN_SCOPES,
           runtime: 'BranchLocal',
-          stage: null,
         })
       ).toBe(false);
       expect(
@@ -213,61 +172,32 @@ describe('Navigation visibility', () => {
     }
   });
 
-  it.each([2, 3] as const)(
-    'shows sales nav items when stage is %i with sales:read across roles and runtimes, and hides them without sales:read',
-    (stage) => {
-      for (const runtime of ['Cloud', 'BranchLocal'] as const) {
-        for (const role of ['Admin', 'Pharmacist', 'Cashier'] as const) {
-          for (const item of [
-            salesOrdersItem,
-            salesInvoicesItem,
-            salesReturnsItem,
-          ]) {
-            expect(
-              isNavItemVisible(item, {
-                roles: [role],
-                scopes: ['sales:read'],
-                runtime,
-                stage,
-              })
-            ).toBe(true);
-            expect(
-              isNavItemVisible(item, {
-                roles: [role],
-                scopes: ['inventory:read'],
-                runtime,
-                stage,
-              })
-            ).toBe(false);
-          }
-        }
-      }
+  it('shows POS only on BranchLocal and drops empty groups', () => {
+    expect(
+      isNavItemVisible(posItem, {
+        roles: ['Admin'],
+        scopes: ADMIN_SCOPES,
+        runtime: 'Cloud',
+        stage: 2,
+      })
+    ).toBe(false);
+    expect(
+      isNavItemVisible(posItem, {
+        roles: ['Cashier'],
+        scopes: CASHIER_SCOPES,
+        runtime: 'BranchLocal',
+        stage: 2,
+      })
+    ).toBe(true);
 
-      expect(getVisibleLabels(['Admin'], ADMIN_SCOPES, 'Cloud', stage)).toEqual(
-        [
-          'Overview',
-          'Products',
-          'Inventory',
-          'Sales Orders',
-          'Sales Invoices',
-          'Sales Returns',
-          'Branches',
-          'Employees',
-          'User Accounts',
-        ]
-      );
-
-      expect(
-        getVisibleLabels(['Cashier'], CASHIER_SCOPES, 'BranchLocal', stage)
-      ).toEqual([
-        'Overview',
-        'Products',
-        'Inventory',
-        'Sales Orders',
-        'Sales Invoices',
-        'Sales Returns',
-        'Branches',
-      ]);
-    }
-  );
+    const pharmacistLocalGroups = getVisibleNavGroups(NAV_GROUPS, {
+      roles: ['Pharmacist'],
+      scopes: PHARMACIST_SCOPES,
+      runtime: 'BranchLocal',
+      stage: 1,
+    });
+    expect(pharmacistLocalGroups.map((group) => group.title)).toEqual([
+      'Stock & Catalog',
+    ]);
+  });
 });

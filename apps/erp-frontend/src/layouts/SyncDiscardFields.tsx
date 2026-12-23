@@ -52,7 +52,7 @@ export function SyncDiscardFields({
       {isCustomCode ? (
         <Input
           label="Custom reason code"
-          placeholder="e.g. BATCH_RECALLED_BY_VENDOR"
+          placeholder="e.g. Duplicate sale"
           maxLength={SYNC_MAX_REASON_CODE_LENGTH}
           disabled={busy}
           error={customReasonCodeError}
@@ -62,7 +62,7 @@ export function SyncDiscardFields({
       {isCustomReason ? (
         <Textarea
           label="Custom reason explanation"
-          placeholder="Explain why this operation is being quarantined (3–500 characters)."
+          placeholder="Explain why this update is being moved aside so remaining branch updates can sync (3–500 characters)."
           rows={3}
           maxLength={SYNC_MAX_REASON_LENGTH}
           disabled={busy}

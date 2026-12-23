@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import { getReturnDispositionLabel } from '../../../../lib/formatters/enumLabels';
 import type { NormalizedSalesReturnLineDetail } from '../../../../types/api';
 import {
   formatCurrencyAmount,
@@ -73,7 +74,7 @@ export function SalesReturnLinesTable({
                     variant={getDispositionBadgeVariant(line.disposition)}
                     dot
                   >
-                    {line.disposition}
+                    {getReturnDispositionLabel(line.disposition)}
                   </Badge>
                 </TableCell>
                 <TableCell

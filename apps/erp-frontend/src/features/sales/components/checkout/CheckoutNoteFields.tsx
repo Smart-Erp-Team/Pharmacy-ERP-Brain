@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import type { UseFormReturn } from 'react-hook-form';
+import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
 import { Select } from '../../../../components/ui/Select';
 import {
@@ -12,20 +14,41 @@ export interface CheckoutNoteFieldsProps {
   form: UseFormReturn<CashCheckoutFormValues>;
   noteChoice: string;
   isBusy: boolean;
+  defaultExpanded?: boolean;
 }
 
 export function CheckoutNoteFields({
   form,
   noteChoice,
   isBusy,
+  defaultExpanded = false,
 }: CheckoutNoteFieldsProps) {
   const { register, setValue, formState } = form;
+  const [manualExpanded, setManualExpanded] = useState(defaultExpanded);
+  const isExpanded =
+    manualExpanded || Boolean(noteChoice) || Boolean(formState.errors.note);
   const isCustomNote = noteChoice === CHECKOUT_NOTE_OTHER;
+
+  if (!isExpanded) {
+    return (
+      <div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={isBusy}
+          onClick={() => setManualExpanded(true)}
+        >
+          + Add receipt note
+        </Button>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-3">
       <Select
-        label="Payment Note (optional)"
+        label="Receipt note (optional)"
         aria-label="Payment Note (optional)"
         options={CHECKOUT_NOTE_OPTIONS}
         disabled={isBusy}

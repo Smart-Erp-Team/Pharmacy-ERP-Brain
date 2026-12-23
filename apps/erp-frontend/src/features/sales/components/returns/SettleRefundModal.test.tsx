@@ -178,11 +178,11 @@ describe('SettleRefundModal', () => {
     );
 
     expect(screen.getByText(created.return_no)).toBeTruthy();
-    expect(screen.getByText('CASH')).toBeTruthy();
+    expect(screen.getByText('Cash')).toBeTruthy();
     expect(screen.getByText('EGP 138.00')).toBeTruthy();
     expect(screen.getByText('0/500')).toBeTruthy();
 
-    const noteInput = screen.getByLabelText(/Settlement note/i);
+    const noteInput = screen.getByLabelText(/Note \(optional\)/i);
     await user.type(noteInput, 'Paid at desk 2');
     expect(screen.getByText('14/500')).toBeTruthy();
 
@@ -260,7 +260,7 @@ describe('SettleRefundModal', () => {
           <SettleRefundModal open target={target} onClose={onClose} />
         );
         const first = renderWithProviders(modal);
-        await user.type(screen.getByLabelText(/Settlement note/i), 'Desk 2');
+        await user.type(screen.getByLabelText(/Note \(optional\)/i), 'Desk 2');
         const submit = () =>
           user.click(
             screen.getByRole('button', { name: 'Confirm Cash Refund' })
@@ -269,7 +269,7 @@ describe('SettleRefundModal', () => {
         await screen.findByText('Settlement unconfirmed');
         await waitFor(() =>
           expect(document.activeElement).toBe(
-            screen.getByLabelText('Settlement note (optional)')
+            screen.getByLabelText('Note (optional)')
           )
         );
         expect(onClose).not.toHaveBeenCalled();
@@ -397,7 +397,7 @@ describe('SettleRefundModal', () => {
     );
 
     expect(screen.getByText(/Calculated at settlement \(EGP\)/i)).toBeTruthy();
-    await user.type(screen.getByLabelText(/Settlement note/i), 'Bad note');
+    await user.type(screen.getByLabelText(/Note \(optional\)/i), 'Bad note');
     await user.click(
       screen.getByRole('button', { name: /Confirm Cash Refund/i })
     );

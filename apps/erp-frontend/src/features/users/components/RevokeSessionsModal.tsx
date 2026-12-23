@@ -64,9 +64,10 @@ export function RevokeSessionsModal({
     <Modal
       size="sm"
       open
+      closeDisabled={isPending}
       onClose={handleClose}
       eyebrow="Security action"
-      title={`Revoke sessions for ${user.username}`}
+      title={`Sign out ${user.username} on all devices`}
       icon={<ShieldAlert className="h-4 w-4" />}
       footer={
         <>
@@ -93,10 +94,8 @@ export function RevokeSessionsModal({
       <div className="flex flex-col gap-4">
         <ErrorAlert title="Could not revoke sessions" error={submitError} />
 
-        <Alert variant="warning" title="Force sign-out across devices">
-          Revoking active sessions immediately invalidates all refresh tokens
-          for <span className="font-sans font-semibold">{user.username}</span>{' '}
-          and forces sign-out across all signed-in devices.
+        <Alert variant="warning" title="Sign out all devices">
+          Immediately signs this person out on all devices.
         </Alert>
       </div>
     </Modal>

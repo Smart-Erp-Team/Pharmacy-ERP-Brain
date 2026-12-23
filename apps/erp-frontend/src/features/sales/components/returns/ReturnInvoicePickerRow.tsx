@@ -1,3 +1,4 @@
+import { formatPaymentStatusLabel } from '../invoices/invoiceFormatters';
 import { ReturnWindowHint } from '../invoices/ReturnWindowHint';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
@@ -55,7 +56,7 @@ export function ReturnInvoicePickerRow({
         <Badge
           variant={getInvoicePaymentStatusBadgeVariant(invoice.payment_status)}
         >
-          {invoice.payment_status}
+          {formatPaymentStatusLabel(invoice.payment_status)}
         </Badge>
       </TableCell>
       <TableCell numeric className="tabular-nums">

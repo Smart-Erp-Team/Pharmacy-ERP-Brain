@@ -30,10 +30,12 @@ function CreateProductModalContent({
     control,
     errors,
     handleClose,
-    handleSellableChange,
-    handleSubUnitSellableChange,
-    handleSubUnitsToggle,
-    handleIncludeStripToggle,
+    handleNameChange,
+    handleSkuManualEdit,
+    handleMainUnitChange,
+    handleSellableForUnit,
+    handleHasStripToggle,
+    handleHasTabletToggle,
     handleFormSubmit,
     barcodeField,
   } = useCreateProductForm({ onClose });
@@ -42,9 +44,10 @@ function CreateProductModalContent({
     <Modal
       size="lg"
       open
+      closeDisabled={isPending}
       onClose={handleClose}
-      eyebrow="Product catalog"
-      title="Add product"
+      eyebrow="Medicines"
+      title="Add medicine"
       footer={
         <>
           <Button
@@ -60,7 +63,7 @@ function CreateProductModalContent({
             disabled={isPending}
             isLoading={isPending}
           >
-            Create product
+            Add medicine
           </Button>
         </>
       }
@@ -71,7 +74,7 @@ function CreateProductModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not create product" error={submitError} />
+        <ErrorAlert title="Could not add medicine" error={submitError} />
 
         {isCategoriesError ? (
           <Alert variant="warning" title="Categories unavailable">
@@ -98,10 +101,12 @@ function CreateProductModalContent({
           control={control}
           errors={errors}
           barcodeField={barcodeField}
-          onSellableChange={handleSellableChange}
-          onSubUnitsToggle={handleSubUnitsToggle}
-          onIncludeStripToggle={handleIncludeStripToggle}
-          onSubUnitSellableChange={handleSubUnitSellableChange}
+          onNameChange={handleNameChange}
+          onSkuManualEdit={handleSkuManualEdit}
+          onMainUnitChange={handleMainUnitChange}
+          onHasStripToggle={handleHasStripToggle}
+          onHasTabletToggle={handleHasTabletToggle}
+          onSellableForUnit={handleSellableForUnit}
         />
       </form>
     </Modal>

@@ -1149,7 +1149,9 @@ describe('UsersPage', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(
-      within(dialog).getByText(/invalidates all refresh tokens/i)
+      within(dialog).getByText(
+        /Immediately signs this person out on all devices/i
+      )
     ).toBeDefined();
 
     const revokeButton = within(dialog).getByRole('button', {

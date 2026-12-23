@@ -12,13 +12,13 @@ const POLICY_ITEMS = [
     icon: RefreshCw,
     title: 'Active session invalidation',
     description:
-      'After updating your password, all existing tokens are revoked and you will be prompted to sign in again.',
+      'You will be signed out on other devices after changing your password.',
   },
   {
     icon: CheckCircle2,
-    title: 'Cloud-to-branch synchronization',
+    title: 'Automatic branch sync',
     description:
-      'Credentials updated on Cloud Hub sync automatically to enrolled BranchLocal terminals on next sync.',
+      'Your updated password syncs automatically to enrolled Branch Terminals on next sync.',
   },
 ] as const;
 

@@ -126,6 +126,7 @@ describe('products read-only barrel', () => {
       'useAllProductsQuery',
       'useProductCategoriesQuery',
       'useProductQuery',
+      'useProductUomsLookup',
       'useProductUomsQuery',
       'useProductsQuery',
       'useReorderRuleQuery',

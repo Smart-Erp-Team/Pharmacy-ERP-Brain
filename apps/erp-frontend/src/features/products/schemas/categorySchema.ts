@@ -268,7 +268,8 @@ export function createCategoryFormSchema(
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['parent_category_id'],
-        message: 'Parent category cannot be a descendant of this category',
+        message:
+          'Cannot place a category inside one of its own sub-categories.',
       });
     }
   });

@@ -130,6 +130,11 @@ describe('checkoutSchema & cent-rounding helpers', () => {
       note_choice: 'Home delivery cash collection',
       note: '',
     });
+    expect(buildDefaultCheckoutFormValues(null, 336)).toEqual({
+      paid_amount: '336.00',
+      note_choice: '',
+      note: '',
+    });
 
     // Rejects underpayment (< grandTotal)
     expect(

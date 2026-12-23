@@ -677,7 +677,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
 
     expect(await screen.findByTestId('invoice-forbidden-error')).toBeTruthy();
     expect(
-      screen.getByText(/403 Forbidden — Branch access restricted/i)
+      screen.getByText(
+        /Access restricted — you do not have permission for this branch\./i
+      )
     ).toBeTruthy();
     expect(
       screen
@@ -697,7 +699,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     );
 
     expect(await screen.findByTestId('invoice-not-found-error')).toBeTruthy();
-    expect(screen.getByText(/404 — Sales invoice not found/i)).toBeTruthy();
+    expect(screen.getByText(/Invoice not found/i)).toBeTruthy();
     expect(
       screen
         .getByRole('link', { name: /back to invoices/i })
@@ -1034,11 +1036,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       await screen.findByLabelText('Sales financial summary')
     ).toBeTruthy();
-    expect(screen.getByText('Gross Sales')).toBeTruthy();
+    expect(screen.getByText('Total Sales')).toBeTruthy();
     expect(screen.getByText('Net Sales')).toBeTruthy();
-    expect(screen.getByText('Total Paid')).toBeTruthy();
-    expect(screen.getByText('Total Refunded')).toBeTruthy();
-    expect(screen.getByText('Invoice Count')).toBeTruthy();
+    expect(screen.getAllByText('Refunded').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('Pending Refunds')).toBeTruthy();
 
     // Default active preset is All Time; summary never sends pagination params
@@ -1164,7 +1164,9 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
       `/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PAID}`
     );
 
-    expect(await screen.findByText('Fully refunded')).toBeTruthy();
+    expect(
+      (await screen.findAllByText('Refunded')).length
+    ).toBeGreaterThanOrEqual(1);
     expect(screen.queryByRole('link', { name: /Create Return/i })).toBeNull();
   });
 });

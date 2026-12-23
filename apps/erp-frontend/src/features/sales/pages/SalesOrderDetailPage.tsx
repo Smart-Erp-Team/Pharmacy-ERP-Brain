@@ -101,19 +101,29 @@ export function SalesOrderDetailPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales & POS"
+        eyebrow="Sales"
         title={order.order_no}
         copyLabel="order number"
         status={<OrderStatusBadge status={order.order_status} />}
-        description={`Channel: ${order.channel} · Currency: ${order.currency_code}`}
+        description={`Currency: ${order.currency_code}`}
         actions={
-          <Link
-            to={ordersPath}
-            className={buttonVariants({ variant: 'secondary' })}
-          >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-            Back to Sales Orders
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && order.order_status === 'COMPLETED' ? (
+              <Link
+                to={ordersPath}
+                className={buttonVariants({ variant: 'primary' })}
+              >
+                New Sale
+              </Link>
+            ) : null}
+            <Link
+              to={ordersPath}
+              className={buttonVariants({ variant: 'secondary' })}
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Back to POS
+            </Link>
+          </div>
         }
       />
 

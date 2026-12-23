@@ -12,10 +12,10 @@ export function ActivateLocalNodeCloudPrompt({
 }: ActivateLocalNodeCloudPromptProps) {
   return (
     <>
-      <Alert variant="info" title="Switch to BranchLocal to activate">
-        Local-node activation targets a BranchLocal terminal runtime. Switch
-        from Cloud Hub to BranchLocal to check enrollment status or redeem a
-        single-use enrollment token.
+      <Alert variant="info" title="Switch to Branch Terminal to activate">
+        Device activation runs on a Branch Terminal. Switch from Central Office
+        to Branch Terminal to check status or activate with a one-time device
+        activation code.
       </Alert>
       <Button
         variant="primary"
@@ -24,7 +24,7 @@ export function ActivateLocalNodeCloudPrompt({
         disabled={isSwitching}
         onClick={onSwitchToBranchLocal}
       >
-        Switch to BranchLocal
+        Switch to Branch Terminal
       </Button>
     </>
   );

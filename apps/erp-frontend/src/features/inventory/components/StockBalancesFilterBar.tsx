@@ -54,8 +54,8 @@ export function StockBalancesFilterBar({
           data-primary-search="true"
           data-barcode-input="true"
           onClear={() => onSearchChange('')}
-          label="Search products"
-          placeholder="Search product name, active ingredient, barcode, or batch..."
+          label="Search medicines"
+          placeholder="Search medicine name, ingredient, barcode, or batch..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
@@ -64,7 +64,7 @@ export function StockBalancesFilterBar({
       </div>
       <div className="w-44 shrink-0">
         <Select
-          label="Stock Status"
+          label="Status"
           options={BALANCE_STOCK_STATUS_OPTIONS}
           value={stockStatus}
           onChange={(e) => onStockStatusChange(e.target.value)}

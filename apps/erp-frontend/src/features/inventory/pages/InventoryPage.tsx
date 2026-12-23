@@ -7,13 +7,19 @@ import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { useAuth } from '../../../hooks/useAuth';
 import { isInventoryStockStatusFilter } from '../api/inventoryApi';
-import { InventoryBranchWorkspace } from '../components/InventoryBranchWorkspace';
+import {
+  INVENTORY_TAB_ADJUST,
+  INVENTORY_TAB_BATCH_AUDIT,
+  INVENTORY_TAB_LEDGER,
+  INVENTORY_TAB_LOCATIONS,
+  INVENTORY_TAB_STOCK,
+  InventoryBranchWorkspace,
+} from '../components/InventoryBranchWorkspace';
 import { useInventoryBranchState } from '../hooks/useInventoryBranchState';
 
 /**
- * Inventory (Stage 1, Contract-First): balances & FEFO batches,
- * storage locations, BranchLocal atomic adjustments & opening balances, and
- * append-only ledger history.
+ * Streamlined Inventory workspace with 2 daily tabs (`Stock & Batches`,
+ * `Adjust Stock`) and full deep-link support for `?tab=batches|locations|ledger`.
  */
 function resolveInventoryTabParam(raw: string | null): string | null {
   const normalized = raw?.trim().toLowerCase() ?? '';
@@ -21,25 +27,25 @@ function resolveInventoryTabParam(raw: string | null): string | null {
     return null;
   }
   switch (normalized) {
-    case 'overview':
-    case 'stock overview':
-      return 'Stock Overview';
     case 'balances':
+    case 'stock & batches':
     case 'stock balances & batches':
-      return 'Stock Balances & Batches';
+      return INVENTORY_TAB_STOCK;
     case 'batches':
     case 'batch-audit':
     case 'batch audit':
-      return 'Batch Audit';
+      return INVENTORY_TAB_BATCH_AUDIT;
     case 'locations':
     case 'storage locations':
-      return 'Storage Locations';
+      return INVENTORY_TAB_LOCATIONS;
+    case 'adjust':
     case 'adjustments':
+    case 'adjust stock':
     case 'stock adjustments & opening balance':
-      return 'Stock Adjustments & Opening Balance';
+      return INVENTORY_TAB_ADJUST;
     case 'ledger':
     case 'inventory ledger history':
-      return 'Inventory Ledger History';
+      return INVENTORY_TAB_LEDGER;
     default:
       return null;
   }
@@ -56,12 +62,11 @@ export function InventoryPage() {
   const urlTab = resolveInventoryTabParam(searchParams.get('tab'));
   const urlSearch = searchParams.get('search')?.trim() ?? '';
   const safeUrlTab =
-    urlTab === 'Stock Adjustments & Opening Balance' &&
-    !branchState.canWriteAdjustments
+    urlTab === INVENTORY_TAB_ADJUST && !branchState.canWriteAdjustments
       ? null
       : urlTab;
   const urlKey = `${urlTab ?? ''}|${urlStockStatus}|${urlSearch}`;
-  const defaultTab = safeUrlTab ?? 'Stock Balances & Batches';
+  const defaultTab = safeUrlTab ?? INVENTORY_TAB_STOCK;
   const [tabSelection, setTabSelection] = useState<{
     urlKey: string;
     tab: string;
@@ -75,9 +80,9 @@ export function InventoryPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Catalog & Inventory"
-        title="Inventory"
-        description="Stock balances, FEFO batches, storage locations, adjustments, and ledger history for the selected branch."
+        eyebrow="Stock & Catalog"
+        title="Stock"
+        description="Check current quantities, expiry dates, and update stock counts for the selected branch."
         actions={
           hideRedundantBranchSelect ? undefined : branchState.isBranchesLoading ? (
             <div className="w-64">

@@ -33,7 +33,7 @@ export function LocalNodeBootGuard({ children }: LocalNodeBootGuardProps) {
     if (isAuthenticated) {
       return <>{children}</>;
     }
-    return <SessionLoading label="Checking BranchLocal node status..." />;
+    return <SessionLoading label="Connecting to branch terminal..." />;
   }
   if (statusQuery.isError && !statusQuery.data) {
     if (isAuthenticated) {
@@ -43,23 +43,23 @@ export function LocalNodeBootGuard({ children }: LocalNodeBootGuardProps) {
       <main className="bg-background text-text flex min-h-screen items-center justify-center p-6">
         <Card className="w-full max-w-md shadow-md">
           <div className="border-border flex items-center justify-center border-b px-5 py-4">
-            <ForgeErpLogo size={32} subtitle="BranchLocal Terminal" />
+            <ForgeErpLogo size={32} subtitle="Branch Terminal" />
           </div>
           <CardHeader
-            title="Cannot reach BranchLocal service"
-            description="Verify the local branch service is running, or switch back to Cloud Hub."
+            title="Branch terminal service offline"
+            description="Verify the local branch service is running, or switch back to Central Office."
           />
           <div className="flex flex-col gap-4 p-5">
-            <Alert variant="danger" title="Local node unavailable">
-              The BranchLocal API did not respond. Retry once the service is
-              online.
+            <Alert variant="danger" title="Branch terminal unavailable">
+              The branch terminal service did not respond. Retry once the
+              service is online.
             </Alert>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button
                 variant="secondary"
                 onClick={() => void switchNode('cloud')}
               >
-                Switch to Cloud Hub
+                Switch to Central Office
               </Button>
               <Button
                 variant="primary"

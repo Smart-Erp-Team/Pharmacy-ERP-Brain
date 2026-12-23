@@ -68,11 +68,11 @@ export function SyncConflictRow({
           <span className="text-text font-semibold">{branchLabel}</span>
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-text-secondary tabular-nums">
-              Seq #{item.branch_sequence}
+              Item #{item.branch_sequence}
             </span>
             {item.is_head_of_line ? (
               <Badge variant="info" dot>
-                Next in queue
+                Needs attention first
               </Badge>
             ) : null}
           </div>
@@ -85,7 +85,7 @@ export function SyncConflictRow({
           </span>
           {summary.is_payload_corrupt ? (
             <Badge variant="danger" className="w-fit">
-              Corrupt payload
+              Unreadable offline record
             </Badge>
           ) : (
             <div className="text-text-secondary flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
@@ -119,13 +119,11 @@ export function SyncConflictRow({
             {formatUtcTimestamp(item.received_at, '—')}
           </span>
           {item.last_error_message ? (
-            <p className="text-caption text-text-secondary max-w-xs [overflow-wrap:anywhere]">
+            <p
+              className="text-caption text-text-secondary max-w-xs [overflow-wrap:anywhere]"
+              title={item.last_error_code ?? undefined}
+            >
               {item.last_error_message}
-              {item.last_error_code ? (
-                <span className="text-text-muted ml-1.5 font-mono">
-                  ({item.last_error_code})
-                </span>
-              ) : null}
             </p>
           ) : null}
         </div>

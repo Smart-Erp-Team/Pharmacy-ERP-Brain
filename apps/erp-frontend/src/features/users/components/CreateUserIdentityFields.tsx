@@ -1,5 +1,6 @@
 import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import { Alert } from '../../../components/ui/Alert';
+import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../components/ui/Select';
 import type { Employee } from '../../../features/employees';
@@ -17,6 +18,7 @@ export interface CreateUserIdentityFieldsProps {
   disabled: boolean;
   register: UseFormRegister<CreateUserFormValues>;
   errors: FieldErrors<CreateUserFormValues>;
+  onAddNewStaff?: () => void;
 }
 
 function buildEmployeeOptions(
@@ -49,6 +51,7 @@ export function CreateUserIdentityFields({
   disabled,
   register,
   errors,
+  onAddNewStaff,
 }: CreateUserIdentityFieldsProps) {
   const employeeOptions = buildEmployeeOptions(
     eligibleEmployees,
@@ -60,8 +63,22 @@ export function CreateUserIdentityFields({
     <>
       {hasNoEligibleEmployees ? (
         <Alert variant="info" title="No eligible employees">
-          All active employees already have a user account, or no active
-          employees exist yet.
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              All active employees already have a user account, or no active
+              employees exist yet.
+            </span>
+            {onAddNewStaff ? (
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={onAddNewStaff}
+              >
+                Add new staff member
+              </Button>
+            ) : null}
+          </div>
         </Alert>
       ) : null}
 

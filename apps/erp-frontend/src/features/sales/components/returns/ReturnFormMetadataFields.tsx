@@ -113,15 +113,15 @@ export function ReturnFormMetadataFields({
           name="issue_cash_refund"
           render={({ field }) => (
             <Toggle
-              label="Issue cash refund"
+              label="Issue cash refund now"
               checked={canIssueCashRefund && field.value}
               disabled={disabled || !canIssueCashRefund}
               description={
                 !canIssueCashRefund
                   ? 'No remaining refundable cash balance on this invoice.'
                   : field.value
-                    ? 'Issues a CASH refund immediately; the server calculates the exact refund amount.'
-                    : 'No cash refund will be issued; refund status will be recorded as NOT_REFUNDED.'
+                    ? 'Pays out a cash refund immediately using the exact refund total.'
+                    : 'Saves the return as pending refund so cash can be paid later.'
               }
               onChange={(checked) => field.onChange(checked)}
             />
@@ -129,10 +129,9 @@ export function ReturnFormMetadataFields({
         />
 
         {!issueCashRefund ? (
-          <Alert variant="warning" title="No cash refund will be issued">
-            Stock return movements will still be posted according to each line
-            disposition, and the return will be recorded with refund status
-            NOT_REFUNDED.
+          <Alert variant="warning" title="Cash refund will stay pending">
+            Returned items will update stock immediately, and this return will
+            remain pending until cash is refunded.
           </Alert>
         ) : null}
       </div>

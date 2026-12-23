@@ -77,12 +77,12 @@ export function ActivateBranchPage({
           <ForgeErpLogo size={40} />
         </div>
         <PageHeading
-          eyebrow="BranchLocal Setup"
+          eyebrow="Branch Terminal Setup"
           title="Activate Branch Terminal"
-          description="Bind this BranchLocal node to your pharmacy branch and download its catalog, staff, inventory and full sales history."
+          description="Connect this Branch Terminal to your pharmacy branch and download its catalog, staff, stock, and sales history."
           status={
             <Badge variant={isBranchLocal ? 'info' : 'neutral'} dot>
-              {isBranchLocal ? 'BranchLocal' : 'Cloud Hub'}
+              {isBranchLocal ? 'Branch Terminal' : 'Central Office'}
             </Badge>
           }
         />

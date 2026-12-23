@@ -99,11 +99,8 @@ export function ProductInfoTab({
         {
           label: 'Tax rate',
           value: (
-            <span className="text-text inline-flex items-baseline gap-1.5 font-sans tabular-nums">
-              <span>{taxPercent}%</span>
-              <span className="text-body-sm text-text-muted">
-                ({product.tax_rate})
-              </span>
+            <span className="text-text font-sans tabular-nums">
+              {taxPercent}%
             </span>
           ),
         },
@@ -144,7 +141,7 @@ export function ProductInfoTab({
     <Card>
       <CardHeader
         title="Product Information"
-        description="Authoritative catalog attributes, tax configuration, and tracking policy."
+        description="Medicine details, tax rate, and batch tracking settings."
       />
       <div className="divide-border flex flex-col divide-y">
         {sections.map((section) => (

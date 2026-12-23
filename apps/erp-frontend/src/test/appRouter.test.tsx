@@ -247,7 +247,7 @@ describe('Application router', () => {
     );
     const expectDrafts = async (count: string) => {
       const tile = await screen.findByRole('link', {
-        name: /Open Draft Orders/i,
+        name: /held orders?/i,
       });
       expect(await within(tile).findByText(count)).toBeDefined();
     };
@@ -291,7 +291,9 @@ describe('Application router', () => {
       await screen.findByRole('heading', { name: 'Branches' })
     ).toBeDefined();
     expect(screen.getByText('admin@medcare.test')).toBeDefined();
-    expect(screen.getByText('MEDCARE')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /MEDCARE · Central Office/i })
+    ).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
   });
 
@@ -497,9 +499,7 @@ describe('Application router', () => {
 
     renderRouter('/inventory');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Inventory' })
-    ).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
     expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
@@ -508,7 +508,7 @@ describe('Application router', () => {
     renderRouter('/branch-enrollment');
 
     expect(
-      await screen.findByRole('heading', { name: 'Branch Enrollment' })
+      await screen.findByRole('heading', { name: 'Branch Activation' })
     ).toBeDefined();
   });
 
@@ -666,9 +666,7 @@ describe('Application router', () => {
     await user.type(screen.getByLabelText('Password'), 'password123');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'Inventory' })
-    ).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeDefined();
     expect(memoryRouter.state.location.pathname).toBe('/inventory');
     expect(memoryRouter.state.location.search).toBe('?stock_status=LOW_STOCK');
     expect(memoryRouter.state.location.hash).toBe('#alerts');
@@ -799,15 +797,15 @@ describe('Application router', () => {
     );
     renderRouter(PATHS.HOME);
     expect(
-      await screen.findByText('Cannot reach BranchLocal service')
+      await screen.findByText('Branch terminal service offline')
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
     expect(
-      screen.getByRole('button', { name: 'Switch to Cloud Hub' })
+      screen.getByRole('button', { name: 'Switch to Central Office' })
     ).toBeDefined();
   });
 
-  it('renders authenticated DashboardPage inside AppShell at / with Overview document title', async () => {
+  it('renders authenticated DashboardPage inside AppShell at / with Home document title', async () => {
     useAuthStore.setState({
       currentUser: buildUser({ runtime_mode: 'Cloud' }),
       organizationCode: 'MEDCARE',
@@ -817,10 +815,8 @@ describe('Application router', () => {
 
     renderRouter(PATHS.HOME);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Overview' })
-    ).toBeDefined();
-    expect(document.title).toBe('Overview · ForgeERP');
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeDefined();
+    expect(document.title).toBe('Home · ForgeERP');
     expect(
       screen.queryByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
     ).toBeNull();
@@ -927,26 +923,21 @@ describe('Application router', () => {
       });
 
       renderRouter(PATHS.SALES_ORDERS);
-      await waitFor(() =>
-        expect(document.title).toBe('Sales Orders · ForgeERP')
-      );
+      await waitFor(() => expect(document.title).toBe('POS · ForgeERP'));
+      expect(await screen.findByRole('heading', { name: 'POS' })).toBeDefined();
+      expect(screen.getByRole('link', { name: 'POS' })).toBeDefined();
       expect(
-        await screen.findByRole('heading', { name: 'Sales Orders' })
+        screen.getByRole('link', { name: 'Sales & Returns' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
-      expect(
-        screen.getByRole('link', { name: 'Sales Invoices' })
-      ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
       cleanup();
 
       renderRouter(
         buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
       );
       expect(
-        await screen.findByRole('link', { name: /Back to Sales Orders/i })
+        await screen.findByRole('link', { name: /Back to POS/i })
       ).toBeDefined();
-      expect(within(getTopbar()).getByText('Sales Orders')).toBeDefined();
+      expect(within(getTopbar()).getByText('POS')).toBeDefined();
       expect(document.title).toBe('Sales Order Details · ForgeERP');
       expect(
         await screen.findByRole('button', { name: 'Copy order number' })
@@ -955,10 +946,10 @@ describe('Application router', () => {
 
       renderRouter(PATHS.SALES_INVOICES);
       await waitFor(() =>
-        expect(document.title).toBe('Sales Invoices · ForgeERP')
+        expect(document.title).toBe('Sales & Returns · ForgeERP')
       );
       expect(
-        await screen.findByRole('heading', { name: 'Sales Invoices' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
       cleanup();
 
@@ -968,7 +959,7 @@ describe('Application router', () => {
       expect(
         await screen.findByRole('link', { name: /Back to invoices/i })
       ).toBeDefined();
-      expect(within(getTopbar()).getByText('Sales Invoices')).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
       expect(document.title).toBe('Sales Invoice Details · ForgeERP');
       expect(
         await screen.findByRole('button', { name: 'Copy invoice number' })
@@ -977,10 +968,10 @@ describe('Application router', () => {
 
       renderRouter(PATHS.SALES_RETURNS);
       await waitFor(() =>
-        expect(document.title).toBe('Sales Returns · ForgeERP')
+        expect(document.title).toBe('Sales & Returns · ForgeERP')
       );
       expect(
-        await screen.findByRole('heading', { name: 'Sales Returns' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
       cleanup();
 
@@ -990,7 +981,7 @@ describe('Application router', () => {
       expect(
         await screen.findByRole('link', { name: /Back to returns/i })
       ).toBeDefined();
-      expect(within(getTopbar()).getByText('Sales Returns')).toBeDefined();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
       expect(document.title).toBe('Sales Return Details · ForgeERP');
       expect(
         await screen.findByRole('button', { name: 'Copy return number' })
@@ -1016,11 +1007,10 @@ describe('Application router', () => {
       expect(
         await screen.findByRole('heading', { name: 'Sales Orders' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Orders' })).toBeDefined();
+      expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
       expect(
-        screen.getByRole('link', { name: 'Sales Invoices' })
+        screen.getByRole('link', { name: 'Sales & Returns' })
       ).toBeDefined();
-      expect(screen.getByRole('link', { name: 'Sales Returns' })).toBeDefined();
     }
   );
 
@@ -1075,7 +1065,7 @@ describe('Application router', () => {
   });
 });
 
-it.each(['Retry', 'Switch to Cloud Hub'])(
+it.each(['Retry', 'Switch to Central Office'])(
   'gates local startup and recovers with %s',
   async (action) => {
     const user = userEvent.setup();
@@ -1101,9 +1091,9 @@ it.each(['Retry', 'Switch to Cloud Hub'])(
       })
     );
     renderRouter(PATHS.LOGIN);
-    expect(screen.getByText(/Checking BranchLocal/)).toBeDefined();
+    expect(screen.getByText(/Connecting to branch terminal/)).toBeDefined();
     expect(
-      await screen.findByText('Cannot reach BranchLocal service')
+      await screen.findByText('Branch terminal service offline')
     ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Sign in' })).toBeNull();
     await user.click(screen.getByRole('button', { name: action }));
@@ -1115,6 +1105,26 @@ it.each(['Retry', 'Switch to Cloud Hub'])(
     if (action !== 'Retry') expect(calls).toBe(1);
   }
 );
+async function getStatusPill(pending: number): Promise<HTMLElement> {
+  const pattern =
+    pending > 0
+      ? new RegExp(`MedCare - Downtown Flagship · ${pending} pending`, 'i')
+      : /MedCare - Downtown Flagship · Synced/i;
+  return screen.findByRole('button', { name: pattern });
+}
+async function clickPopoverSyncNow(
+  user: ReturnType<typeof userEvent.setup>,
+  pending: number
+) {
+  const pill = await getStatusPill(pending);
+  if (pill.getAttribute('aria-expanded') !== 'true') {
+    await user.click(pill);
+  }
+  const btn = await within(getTopbar()).findByRole('button', {
+    name: 'Sync Now',
+  });
+  await user.click(btn);
+}
 async function startSyncedWorkspace(path: string, pending = 0) {
   setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
   setMockLocalNodeState({ is_enrolled: true, pending_outbox_count: pending });
@@ -1129,7 +1139,7 @@ async function startSyncedWorkspace(path: string, pending = 0) {
     activeNode: 'branchLocal',
   });
   const view = renderRouter(path);
-  await screen.findByText('Pending Sync: ' + pending);
+  await getStatusPill(pending);
   return { ...view, currentUser };
 }
 
@@ -1191,20 +1201,24 @@ describe('BranchLocal Sync Now', () => {
       );
       await waitFor(() => expect(queryClient.isFetching()).toBe(0));
       reads.length = 0;
-      await user.click(screen.getByRole('button', { name: 'Sync Now' }));
+      await clickPopoverSyncNow(user, uploaded);
       await waitFor(() => expect(queryClient.isMutating()).toBe(0));
       const hits = (path: string) =>
         reads.filter((value) => value.endsWith(path)).length;
       expect(hits('/local-node/status')).toBe(1);
       expect(hits('/auth/me')).toBe(pull || bootstrap ? 1 : 0);
       expect(hits('/inventory/balances')).toBe(kind === 'unchanged' ? 0 : 1);
-      expect(queryClient.getQueryState(dashboard)?.isInvalidated).toBe(true);
+      // StockAlertSummaryBar keeps dashboard overview active on /inventory, so sync refetches it immediately.
+      expect(
+        hits('/dashboard/overview') === 1 ||
+          Boolean(queryClient.getQueryState(dashboard)?.isInvalidated)
+      ).toBe(true);
       for (const key of inactive)
         expect(
           queryClient.getQueryState(key)?.isInvalidated,
           JSON.stringify(key)
         ).toBe(kind !== 'unchanged');
-      expect(screen.getByText('Pending Sync: 0')).toBeDefined();
+      expect(await getStatusPill(0)).toBeDefined();
     }
   );
 
@@ -1265,16 +1279,16 @@ describe('BranchLocal Sync Now', () => {
         });
       })
     );
-    const sync = screen.getByRole('button', { name: 'Sync Now' });
-    await user.click(sync);
+    await clickPopoverSyncNow(user, 0);
     await screen.findByText('417');
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await user.click(screen.getByRole('tab', { name: 'Adjust Stock' }));
     await user.click(
-      screen.getByRole('tab', { name: 'Inventory Ledger History' })
+      screen.getByRole('button', { name: 'View Stock History' })
     );
     await screen.findByText('TXN-2026-000002');
     expect(screen.queryByText('TXN-2026-000099')).toBeNull();
-    await user.click(sync);
+    await clickPopoverSyncNow(user, 0);
     await screen.findByText('TXN-2026-000099');
     expect(syncCount).toBe(2);
   });
@@ -1296,8 +1310,7 @@ describe('BranchLocal Sync Now', () => {
         name: /Toggle batch breakdown for Augmentin/,
       })
     );
-    await screen.findByText('Expiring soon');
-    const sync = screen.getByRole('button', { name: 'Sync Now' });
+    await within(screen.getAllByRole('table')[1]).findByText('Expiring soon');
     let ruleReads = 0;
     server.use(
       http.get('*/api/v1/products', () => {
@@ -1317,11 +1330,13 @@ describe('BranchLocal Sync Now', () => {
         });
       })
     );
-    await user.click(sync);
+    await clickPopoverSyncNow(user, 0);
     const retry = await screen.findByRole('button', {
       name: 'Retry expiry alert rule',
     });
-    expect(screen.queryByText('Expiring soon')).toBeNull();
+    expect(
+      within(screen.getAllByRole('table')[1]).queryByText('Expiring soon')
+    ).toBeNull();
     expect(screen.getByText('MEDCARE-LOT-2602')).toBeDefined();
     await user.click(retry);
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
@@ -1331,7 +1346,9 @@ describe('BranchLocal Sync Now', () => {
       ).toBeNull()
     );
     expect(ruleReads).toBe(2);
-    expect(screen.queryByText('Expiring soon')).toBeNull();
+    expect(
+      within(screen.getAllByRole('table')[1]).queryByText('Expiring soon')
+    ).toBeNull();
     expect(screen.getByText('MEDCARE-LOT-2602')).toBeDefined();
   });
 
@@ -1385,7 +1402,7 @@ describe('BranchLocal Sync Now', () => {
         });
       })
     );
-    await user.click(screen.getByRole('button', { name: 'Sync Now' }));
+    await clickPopoverSyncNow(user, 0);
     expect(await screen.findByText('EGP 7.25')).toBeDefined();
     expect(screen.queryByText('EGP 2.50')).toBeNull();
     expect(useAuthStore.getState().currentUser?.scopes).not.toContain(
@@ -1405,12 +1422,16 @@ describe('BranchLocal Sync Now', () => {
       PATHS.HOME,
       outbox.length
     );
+    const pill = await getStatusPill(outbox.length);
+    await user.click(pill);
     const button = await within(getTopbar()).findByRole('button', {
       name: 'Sync Now',
     });
-    const tile = await within(screen.getByRole('main')).findByRole('button', {
-      name: 'Sync Now',
-    });
+    expect(
+      within(screen.getByRole('main')).queryByRole('button', {
+        name: 'Sync Now',
+      })
+    ).toBeNull();
     const posts: string[] = [];
     const observe = ({ request }: { request: Request }) => {
       if (request.method === 'POST') posts.push(new URL(request.url).pathname);
@@ -1436,20 +1457,19 @@ describe('BranchLocal Sync Now', () => {
     );
     await user.click(button);
     try {
-      await waitFor(() => expect(tile.hasAttribute('disabled')).toBe(true));
-      expect(button.getAttribute('aria-busy')).toBe('true');
-      await user.click(tile);
+      await waitFor(() =>
+        expect(button.getAttribute('aria-busy')).toBe('true')
+      );
+      await user.click(button);
     } finally {
       complete?.();
     }
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(posts).toEqual(['/api/v1/local-node/sync-now']);
-    expect(screen.getByText('Pending Sync: 3')).toBeDefined();
-    expect(screen.getByText('Queued')).toBeDefined();
+    expect(await getStatusPill(3)).toBeDefined();
     setMockLocalNodeState({ had_transient_failure: false });
-    await user.click(tile);
-    await screen.findByText('Pending Sync: 0');
-    await screen.findByText('Up to date');
+    await user.click(button);
+    await getStatusPill(0);
     expect(posts).toEqual([
       '/api/v1/local-node/sync-now',
       '/api/v1/local-node/sync-now',

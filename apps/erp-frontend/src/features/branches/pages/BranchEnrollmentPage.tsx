@@ -81,19 +81,19 @@ export function BranchEnrollmentPage({
           <ForgeErpLogo size={40} />
         </div>
         <PageHeading
-          eyebrow="Device"
-          title="Branch Enrollment"
-          description="Activate this branch device with the enrollment token issued by the head office."
+          eyebrow="Device Setup"
+          title="Branch Activation"
+          description="Activate this branch device with the one-time device activation code issued by Central Office."
         />
         <ActivateSetupSteps currentStep={enrolledResult ? 3 : 2} />
         <Card className="mt-4">
           <div className="flex flex-col gap-4 p-5">
             {isBranchLocalRuntime ? (
               <div className="flex flex-col gap-3">
-                <Alert variant="warning" title="Wrong deployment">
-                  Device enrollment must target the Cloud ERP API. The current
-                  connection targets a BranchLocal runtime, which does not
-                  expose branch enrollment.
+                <Alert variant="warning" title="Wrong mode">
+                  Device activation must target Central Office. The current
+                  connection targets a Branch Terminal, which does not expose
+                  this setup page.
                 </Alert>
                 <Button
                   variant="secondary"
@@ -103,7 +103,7 @@ export function BranchEnrollmentPage({
                   disabled={isSwitchingToCloud}
                   onClick={() => void handleSwitchToCloud()}
                 >
-                  Switch to Cloud Hub
+                  Switch to Central Office
                 </Button>
               </div>
             ) : null}
@@ -116,9 +116,12 @@ export function BranchEnrollmentPage({
               />
             ) : (
               <>
-                <Alert variant="warning" title="One-time use">
-                  An enrollment token can be redeemed once. It expires shortly
-                  after it is issued by the head office.
+                <Alert
+                  variant="warning"
+                  title="One-Time Device Activation Code"
+                >
+                  An activation code can be activated once. It expires shortly
+                  after it is issued by Central Office.
                 </Alert>
                 <BranchEnrollmentForm
                   disabled={isBranchLocalRuntime}

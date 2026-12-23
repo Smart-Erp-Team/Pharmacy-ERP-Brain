@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
+import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import {
   formatCurrencyAmount,
   formatPaymentStatusLabel,
@@ -16,12 +17,14 @@ export interface SalesInvoiceRowProps {
   invoice: NormalizedSalesInvoiceSummary;
   branchLabel: string;
   detailPath: string;
+  onReturn?: () => void;
 }
 
 export function SalesInvoiceRow({
   invoice,
   branchLabel,
   detailPath,
+  onReturn,
 }: SalesInvoiceRowProps) {
   return (
     <TableRow>
@@ -36,7 +39,7 @@ export function SalesInvoiceRow({
         <div className="flex flex-wrap items-center gap-1.5">
           {invoice.status !== 'ISSUED' ? (
             <Badge variant={getInvoiceStatusBadgeVariant(invoice.status)}>
-              {invoice.status}
+              {humanizeEnumCode(invoice.status)}
             </Badge>
           ) : null}
           <Badge
@@ -66,6 +69,16 @@ export function SalesInvoiceRow({
             <Eye className="h-3.5 w-3.5" aria-hidden="true" />
             View
           </Link>
+          {onReturn ? (
+            <button
+              type="button"
+              onClick={onReturn}
+              aria-label={`Return invoice ${invoice.invoice_no}`}
+              className={buttonVariants({ variant: 'secondary', size: 'xs' })}
+            >
+              Return
+            </button>
+          ) : null}
         </div>
       </TableCell>
     </TableRow>
