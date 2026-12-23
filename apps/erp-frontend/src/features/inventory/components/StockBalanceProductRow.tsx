@@ -6,6 +6,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import type { InventoryStockStatusFilter } from '../../../types/api';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
 import {
   StockBalanceBatchTable,
@@ -29,8 +30,11 @@ export function StockBalanceProductRow({
 }: StockBalanceProductRowProps) {
   const [showDepleted, setShowDepleted] = useState(false);
   const firstBalance = items[0]?.balance;
-  const productName =
-    firstBalance?.product_name ?? `Product ${productId.slice(0, 8)}`;
+  const fallbackProduct = formatFallbackEntityLabel('product', productId);
+  const productName = firstBalance?.product_name ?? fallbackProduct.label;
+  const productTitle = firstBalance?.product_name
+    ? undefined
+    : fallbackProduct.title;
   const productSku = firstBalance?.product_sku;
   const baseUomCode = firstBalance?.base_uom_code;
 
@@ -73,7 +77,10 @@ export function StockBalanceProductRow({
               )}
             </span>
             <div className="flex flex-col gap-0.5">
-              <span className="group-hover:text-primary font-semibold transition-colors">
+              <span
+                className="group-hover:text-primary font-semibold transition-colors"
+                title={productTitle}
+              >
                 {productName}
               </span>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -86,8 +93,7 @@ export function StockBalanceProductRow({
                   <Badge variant="neutral">{baseUomCode}</Badge>
                 ) : null}
                 <span className="text-caption text-text-muted">
-                  {items.length}{' '}
-                  {items.length === 1 ? 'balance row' : 'balance rows'}
+                  {items.length} {items.length === 1 ? 'batch' : 'batches'}
                 </span>
               </div>
             </div>
@@ -125,8 +131,8 @@ export function StockBalanceProductRow({
                     onClick={() => setShowDepleted((prev) => !prev)}
                   >
                     {showDepleted
-                      ? `Hide depleted / zero-qty lots (${depletedLots.length})`
-                      : `Show depleted / zero-qty lots (${depletedLots.length})`}
+                      ? `Hide empty batches (${depletedLots.length})`
+                      : `Show empty batches (${depletedLots.length})`}
                   </Button>
                 </div>
               ) : null}

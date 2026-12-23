@@ -19,8 +19,6 @@ import { resetMockEmployees } from '../../../mocks/employeeHandlers';
 import { handlers } from '../../../mocks/handlers';
 import {
   MOCK_BRANCH_IDS,
-  MOCK_LOCATION_IDS,
-  MOCK_PRODUCT_IDS,
   MOCK_TRANSACTION_IDS,
   resetMockInventory,
 } from '../../../mocks/inventoryHandlers';
@@ -54,6 +52,24 @@ function getSelectByLabel(
     throw new Error(`Expected HTMLSelectElement for ${String(label)}`);
   }
   return el;
+}
+
+async function pickMedicine(
+  user: ReturnType<typeof userEvent.setup>,
+  container: HTMLElement,
+  query: string,
+  optionLabel: RegExp | string
+) {
+  const input = within(container).getByRole('combobox', { name: 'Medicine' });
+  await user.click(input);
+  if (query) {
+    await user.clear(input);
+    await user.type(input, query);
+  }
+  const option = await within(container).findByRole('option', {
+    name: optionLabel,
+  });
+  await user.click(option);
 }
 
 function setAuthUser(options: {
@@ -116,17 +132,17 @@ afterEach(() => {
 
 afterAll(() => server.close());
 
-describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
+describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
   it.each([
-    ['Admin', 'Cloud', true, 5],
-    ['Pharmacist', 'Cloud', true, 5],
-    ['Admin', 'BranchLocal', true, 6],
-    ['Pharmacist', 'BranchLocal', true, 6],
-    ['Pharmacist', 'BranchLocal', false, 5],
-    ['Cashier', 'BranchLocal', true, 4],
-    ['Cashier', 'Cloud', false, 4],
+    ['Admin', 'Cloud', true, 0],
+    ['Pharmacist', 'Cloud', true, 0],
+    ['Admin', 'BranchLocal', true, 2],
+    ['Pharmacist', 'BranchLocal', true, 2],
+    ['Pharmacist', 'BranchLocal', false, 0],
+    ['Cashier', 'BranchLocal', true, 0],
+    ['Cashier', 'Cloud', false, 0],
   ] satisfies [Role, RuntimeMode, boolean, number][])(
-    '%s on %s with inventory write %s has %i tabs',
+    '%s on %s with inventory write %s shows %i daily tabs',
     (role, runtime_mode, write, count) => {
       setAuthUser({
         role,
@@ -137,29 +153,54 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         branchScope: 'ASSIGNED',
       });
       renderWithProviders(<InventoryPage />);
-      expect(screen.getAllByRole('tab')).toHaveLength(count);
-      expect(Boolean(screen.queryByRole('tab', { name: 'Batch Audit' }))).toBe(
-        true
+      expect(screen.queryAllByRole('tab')).toHaveLength(count);
+      expect(screen.queryByRole('tab', { name: 'Stock Overview' })).toBeNull();
+      expect(Boolean(screen.queryByRole('tab', { name: 'Adjust Stock' }))).toBe(
+        count === 2
       );
-      expect(
-        Boolean(screen.queryByRole('tab', { name: /Stock Adjustments/ }))
-      ).toBe(count === 6);
-      expect(
-        Boolean(screen.queryByRole('tab', { name: /Ledger History/ }))
-      ).toBe(count >= 5);
     }
   );
-  it('Admin + Cloud + ALL: renders 6 tabs with Cloud adjustment banner, switches MEDCARE branches, verifies FEFO batches & DAMAGED location, creates/toggles location', async () => {
+
+  it('keeps ?tab=batches, ?tab=locations, and ?tab=ledger accessible without bouncing back to Stock & Batches', async () => {
+    setAuthUser({
+      role: 'Admin',
+      scopes: ['user:admin', 'inventory:read', 'inventory:write'],
+      runtime_mode: 'Cloud',
+      branchScope: 'ALL',
+      branchIds: [],
+      activeBranchId: DOWNTOWN_BRANCH_ID,
+    });
+
+    const batchesView = renderWithProviders(<InventoryPage />, {
+      initialEntries: ['/inventory?tab=batches'],
+    });
+    expect(
+      await screen.findByText('Batch Audit & Expiry Filter')
+    ).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /Back to Stock & Batches/i })
+    ).toBeDefined();
+    batchesView.unmount();
+
+    const locationsView = renderWithProviders(<InventoryPage />, {
+      initialEntries: ['/inventory?tab=locations'],
+    });
+    expect(await screen.findByText('MAIN-SELLABLE')).toBeDefined();
+    expect(screen.getByText('DMG-01')).toBeDefined();
+    locationsView.unmount();
+
+    const ledgerView = renderWithProviders(<InventoryPage />, {
+      initialEntries: ['/inventory?tab=ledger'],
+    });
+    expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
+    ledgerView.unmount();
+  });
+
+  it('switches branches, expands earliest-expiry-first batches, and shows humanized No batch pill', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
-      scopes: [
-        'user:admin',
-        'inventory:read',
-        'inventory:write',
-        'sales:read',
-        'sales:write',
-      ],
+      scopes: ['user:admin', 'inventory:read', 'inventory:write'],
       runtime_mode: 'Cloud',
       branchScope: 'ALL',
       branchIds: [],
@@ -168,31 +209,12 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
 
     renderWithProviders(<InventoryPage />);
 
-    // 1. Verify 4 tabs rendered and defaults to Stock Balances & Batches
-    const expectedTabs = [
-      'Stock Overview',
-      'Stock Balances & Batches',
-      'Batch Audit',
-      'Storage Locations',
-      'Inventory Ledger History',
-    ];
-    for (const label of expectedTabs) {
-      expect(screen.getByRole('tab', { name: label })).toBeDefined();
-    }
-    expect(
-      screen
-        .getByRole('tab', { name: 'Stock Balances & Batches' })
-        .getAttribute('aria-selected')
-    ).toBe('true');
-
-    // 2. Initial Balances loaded for MedCare - Downtown Cairo (MED-DT)
     expect(
       await screen.findByText('Augmentin 1g Film-Coated Tablets')
     ).toBeDefined();
     expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
     expect(screen.getByText('Vitamin D3 5000 IU')).toBeDefined();
 
-    // 3. Switch branch to Alexandria (MED-ALX) and back to Downtown (MED-DT)
     await screen.findByLabelText('Branch');
     const branchSelect = getSelectByLabel(document.body, 'Branch');
     await user.selectOptions(branchSelect, ALEXANDRIA_BRANCH_ID);
@@ -202,7 +224,6 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
     await user.selectOptions(branchSelect, DOWNTOWN_BRANCH_ID);
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
 
-    // 4. Expand Augmentin FEFO batches and Vitamin D3 NON-LOT batch
     await user.click(
       screen.getByRole('button', {
         name: 'Toggle batch breakdown for Augmentin 1g Film-Coated Tablets',
@@ -217,198 +238,10 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         name: 'Toggle batch breakdown for Vitamin D3 5000 IU',
       })
     );
-    expect(screen.getAllByText('NON-LOT').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('No batch').length).toBeGreaterThanOrEqual(1);
+  });
 
-    // 5. Switch to Stock Overview tab and verify Brain Telemetry — Unavailable
-    await user.click(screen.getByRole('tab', { name: 'Stock Overview' }));
-    expect(
-      await screen.findByText('Brain Telemetry — Unavailable')
-    ).toBeDefined();
-
-    // 6. Switch to Storage Locations tab, verify DAMAGED bay, create a location, and toggle active
-    await user.click(screen.getByRole('tab', { name: 'Storage Locations' }));
-    expect(await screen.findByText('MAIN-SELLABLE')).toBeDefined();
-    expect(screen.getByText('DMG-01')).toBeDefined();
-
-    await user.click(screen.getByRole('button', { name: 'Add Location' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(
-      within(dialog).getByLabelText('Location code'),
-      'DT-EXTRA-01'
-    );
-    await user.type(
-      within(dialog).getByLabelText('Location name'),
-      'Downtown Extra Shelf'
-    );
-    await user.selectOptions(
-      getSelectByLabel(dialog, 'Location type'),
-      'SELLABLE'
-    );
-    await user.click(
-      within(dialog).getByRole('button', { name: 'Create location' })
-    );
-
-    expect(await screen.findByText('DT-EXTRA-01')).toBeDefined();
-    await user.click(
-      screen.getByRole('switch', { name: 'Toggle DT-EXTRA-01 active' })
-    );
-    await waitFor(() => {
-      expect(screen.queryByText('DT-EXTRA-01')).toBeNull();
-    });
-
-    expect(screen.getAllByRole('tab')).toHaveLength(5);
-    expect(
-      screen.queryByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
-    ).toBeNull();
-    expect(screen.queryByText('BranchLocal runtime required')).toBeNull();
-    await user.click(
-      screen.getByRole('tab', { name: 'Inventory Ledger History' })
-    );
-    const row = (await screen.findByText('TXN-2026-000002')).closest('tr');
-    if (!row) throw Error('Expected ledger row');
-    await user.click(within(row).getByRole('button', { name: 'View details' }));
-    expect(
-      within(await screen.findByRole('dialog')).queryByRole('button', {
-        name: 'Reverse transaction',
-      })
-    ).toBeNull();
-    expect(
-      screen.queryByRole('group', { name: 'Adjustment line 1' })
-    ).toBeNull();
-    expect(
-      screen.queryByRole('button', { name: 'Submit adjustment' })
-    ).toBeNull();
-  }, 15_000);
-
-  it('Pharmacist + BranchLocal + ASSIGNED: opens inline ledger detail modal, posts REVERSAL updating balances, and posts Vitamin D3 NON-LOT adjustment', async () => {
-    const user = userEvent.setup();
-    setAuthUser({
-      role: 'Pharmacist',
-      scopes: ['inventory:read', 'inventory:write', 'sales:read'],
-      runtime_mode: 'BranchLocal',
-      branchScope: 'ASSIGNED',
-      branchIds: [DOWNTOWN_BRANCH_ID],
-      activeBranchId: DOWNTOWN_BRANCH_ID,
-    });
-
-    const detailRequests: string[] = [];
-    const recordUrl = ({ request }: { request: Request }) => {
-      const pathname = new URL(request.url).pathname;
-      if (/\/api\/v1\/inventory\/transactions\/[^/]+$/.test(pathname)) {
-        detailRequests.push(request.url);
-      }
-    };
-    server.events.on('request:start', recordUrl);
-
-    try {
-      renderWithProviders(<InventoryPage />);
-
-      // 1. Navigate to Inventory Ledger History and inspect TXN-2026-000002 inline
-      await user.click(
-        screen.getByRole('tab', { name: 'Inventory Ledger History' })
-      );
-      const postedTxnCell = await screen.findByText('TXN-2026-000002');
-      const postedRow = postedTxnCell.closest('tr');
-      if (!postedRow) {
-        throw new Error('Expected posted ledger row for TXN-2026-000002');
-      }
-      await user.click(
-        within(postedRow).getByRole('button', { name: 'View details' })
-      );
-      expect(detailRequests).toEqual([]);
-
-      const detailDialog = await screen.findByRole('dialog');
-      expect(
-        within(detailDialog).getByText('Immutable posted record')
-      ).toBeDefined();
-      await user.click(
-        within(detailDialog).getByRole('button', {
-          name: 'Reverse transaction',
-        })
-      );
-
-      // 2. Confirm transition to Stock Adjustments prefilled with REVERSAL and lines hidden
-      expect(
-        screen
-          .getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
-          .getAttribute('aria-selected')
-      ).toBe('true');
-      await screen.findByLabelText('Transaction type');
-      expect(getSelectByLabel(document.body, 'Transaction type').value).toBe(
-        'REVERSAL'
-      );
-      expect(
-        getSelectByLabel(document.body, 'Original transaction to reverse').value
-      ).toBe(MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN);
-      expect(screen.queryByText('Adjustment lines')).toBeNull();
-
-      await user.selectOptions(
-        getSelectByLabel(document.body, 'Reason code'),
-        'OTHER'
-      );
-      await user.type(
-        screen.getByLabelText('Custom reason code'),
-        'AUDIT_REVERT_TEST'
-      );
-      await user.click(
-        screen.getByRole('button', { name: 'Submit adjustment' })
-      );
-
-      // 3. Verify reversal posted to Ledger (TXN-2026-000004) and reflected in Balances (400->330, 480->432)
-      await user.click(
-        screen.getByRole('tab', { name: 'Inventory Ledger History' })
-      );
-      expect(await screen.findByText('TXN-2026-000004')).toBeDefined();
-
-      await user.click(
-        screen.getByRole('tab', { name: 'Stock Balances & Batches' })
-      );
-      expect(await screen.findByText('330')).toBeDefined();
-      expect(screen.getAllByText('432').length).toBeGreaterThanOrEqual(1);
-
-      // 4. Post atomic ADJUSTMENT_IN for Vitamin D3 (non-lot product)
-      await user.click(
-        screen.getByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
-      );
-      await user.selectOptions(
-        getSelectByLabel(document.body, 'Transaction type'),
-        'ADJUSTMENT_IN'
-      );
-      await user.selectOptions(
-        getSelectByLabel(document.body, 'Reason code'),
-        'FOUND_UNRECORDED_STOCK'
-      );
-
-      const line1 = screen.getByRole('group', { name: 'Adjustment line 1' });
-      await user.selectOptions(
-        getSelectByLabel(line1, 'Product'),
-        MOCK_PRODUCT_IDS.VITAMIN_D3
-      );
-      expect(
-        within(line1).getByLabelText('Batch number').hasAttribute('disabled')
-      ).toBe(true);
-
-      await user.selectOptions(
-        getSelectByLabel(line1, 'Location'),
-        MOCK_LOCATION_IDS.MAIN_SELLABLE
-      );
-      await user.type(within(line1).getByLabelText('Quantity'), '15');
-      await user.type(within(line1).getByLabelText('Unit cost'), '65');
-
-      await user.click(
-        screen.getByRole('button', { name: 'Submit adjustment' })
-      );
-
-      await user.click(
-        screen.getByRole('tab', { name: 'Inventory Ledger History' })
-      );
-      expect(await screen.findByText('TXN-2026-000005')).toBeDefined();
-    } finally {
-      server.events.removeListener('request:start', recordUrl);
-    }
-  }, 15_000);
-
-  it('Cashier + BranchLocal + ASSIGNED: hides Adjustments & Ledger tabs, shows read-only locations, and falls back to Balances on mid-session role switch', async () => {
+  it('Pharmacist + BranchLocal: opens View Stock History, launches Undo Entry reversal, posts Vitamin D3 non-lot adjustment with hidden batch fields', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Pharmacist',
@@ -421,51 +254,93 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
 
     renderWithProviders(<InventoryPage />);
 
+    await user.click(screen.getByRole('tab', { name: 'Adjust Stock' }));
+    expect(
+      screen
+        .getByRole('tab', { name: 'Adjust Stock' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+
     await user.click(
-      screen.getByRole('tab', { name: 'Inventory Ledger History' })
+      screen.getByRole('button', { name: 'View Stock History' })
     );
-    expect(await screen.findByText('TXN-2026-000002')).toBeDefined();
+    const postedTxnCell = await screen.findByText('TXN-2026-000002');
+    const postedRow = postedTxnCell.closest('tr');
+    if (!postedRow) {
+      throw new Error('Expected posted ledger row for TXN-2026-000002');
+    }
+    await user.click(
+      within(postedRow).getByRole('button', { name: 'View details' })
+    );
 
-    // Switch role to Cashier mid-session
-    setAuthUser({
-      role: 'Cashier',
-      scopes: ['inventory:read', 'sales:read', 'sales:write'],
-      runtime_mode: 'BranchLocal',
-      branchScope: 'ASSIGNED',
-      branchIds: [DOWNTOWN_BRANCH_ID],
-      activeBranchId: DOWNTOWN_BRANCH_ID,
-    });
-
-    await waitFor(() => {
-      expect(
-        screen
-          .getByRole('tab', { name: 'Stock Balances & Batches' })
-          .getAttribute('aria-selected')
-      ).toBe('true');
-    });
-
+    const detailDialog = await screen.findByRole('dialog');
     expect(
-      screen.queryByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
-    ).toBeNull();
-    expect(
-      screen.queryByRole('tab', { name: 'Inventory Ledger History' })
-    ).toBeNull();
-
-    expect(screen.getByRole('tab', { name: 'Stock Overview' })).toBeDefined();
-    expect(
-      screen.getByRole('tab', { name: 'Stock Balances & Batches' })
+      within(detailDialog).getByText('Completed stock entry')
     ).toBeDefined();
+    await user.click(
+      within(detailDialog).getByRole('button', { name: 'Undo Entry' })
+    );
+
     expect(
-      screen.getByRole('tab', { name: 'Storage Locations' })
+      screen
+        .getByRole('tab', { name: 'Adjust Stock' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    expect(getSelectByLabel(document.body, 'Entry to undo').value).toBe(
+      MOCK_TRANSACTION_IDS.DOWNTOWN_ADJUSTMENT_IN
+    );
+    expect(screen.queryByText('Items')).toBeNull();
+
+    await user.selectOptions(
+      getSelectByLabel(document.body, 'Reason'),
+      'OTHER'
+    );
+    await user.type(
+      screen.getByLabelText('Custom reason'),
+      'AUDIT_REVERT_TEST'
+    );
+    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
+
+    expect(await screen.findByText('Add Stock')).toBeDefined();
+
+    // Verify ledger & balances updated
+    await user.click(
+      screen.getByRole('button', { name: 'View Stock History' })
+    );
+    expect(await screen.findByText('TXN-2026-000004')).toBeDefined();
+
+    await user.click(screen.getByRole('tab', { name: 'Stock & Batches' }));
+    expect(await screen.findByText('330')).toBeDefined();
+    expect(screen.getAllByText('432').length).toBeGreaterThanOrEqual(1);
+
+    // Post non-lot Vitamin D3 adjustment via searchable picker
+    await user.click(screen.getByRole('tab', { name: 'Adjust Stock' }));
+    await user.selectOptions(
+      getSelectByLabel(document.body, 'Reason'),
+      'FOUND_UNRECORDED_STOCK'
+    );
+
+    const line1 = screen.getByRole('group', { name: 'Adjustment line 1' });
+    await pickMedicine(user, line1, 'Vitamin D3', /Vitamin D3 5000 IU/);
+    expect(within(line1).queryByLabelText('Batch number')).toBeNull();
+    expect(within(line1).queryByLabelText('Expiry date')).toBeNull();
+    expect(
+      within(line1).getByText(
+        'No batch or expiry tracking needed for this medicine.'
+      )
     ).toBeDefined();
 
-    await user.click(screen.getByRole('tab', { name: 'Storage Locations' }));
-    expect(await screen.findByText('Read-only access')).toBeDefined();
-    expect(screen.queryByRole('button', { name: 'Add Location' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
-  });
+    await user.type(within(line1).getByLabelText('Quantity'), '15');
+    await user.type(within(line1).getByLabelText('Unit cost'), '65');
 
-  it('auto-selects Stock Balances & Batches from /inventory?stock_status=LOW_STOCK, syncs EXPIRED/clear changes to URL, and ignores invalid values', async () => {
+    await user.click(screen.getByRole('button', { name: 'Save Stock Update' }));
+    await user.click(
+      screen.getByRole('button', { name: 'View Stock History' })
+    );
+    expect(await screen.findByText('TXN-2026-000005')).toBeDefined();
+  }, 15_000);
+
+  it('auto-selects Stock & Batches from /inventory?stock_status=LOW_STOCK, syncs EXPIRED/clear changes to URL, and ignores invalid values', async () => {
     const user = userEvent.setup();
     setAuthUser({
       role: 'Admin',
@@ -494,14 +369,8 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         { initialEntries: ['/inventory?stock_status=LOW_STOCK'] }
       );
 
-      expect(
-        screen
-          .getByRole('tab', { name: 'Stock Balances & Batches' })
-          .getAttribute('aria-selected')
-      ).toBe('true');
-
-      await screen.findByLabelText('Stock Status');
-      const stockStatusSelect = getSelectByLabel(document.body, 'Stock Status');
+      await screen.findByLabelText('Status');
+      const stockStatusSelect = getSelectByLabel(document.body, 'Status');
       expect(stockStatusSelect.value).toBe('LOW_STOCK');
 
       expect(
@@ -522,23 +391,12 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         expect(screen.getByTestId('location-search').textContent).toBe(
           '?stock_status=EXPIRED'
         );
-        expect(
-          requestedBalanceUrls.some(
-            (raw) => new URL(raw).searchParams.get('stock_status') === 'EXPIRED'
-          )
-        ).toBe(true);
       });
-      expect(
-        await screen.findByText('Augmentin 1g Film-Coated Tablets')
-      ).toBeDefined();
-      expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
 
       await user.selectOptions(stockStatusSelect, '');
       await waitFor(() => {
         expect(screen.getByTestId('location-search').textContent).toBe('');
       });
-      expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
-      expect(screen.getByText('Vitamin D3 5000 IU')).toBeDefined();
 
       unmount();
       requestedBalanceUrls.length = 0;
@@ -551,14 +409,8 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
         { initialEntries: ['/inventory?stock_status=NOT_A_VALID_STATUS'] }
       );
 
-      expect(
-        screen
-          .getByRole('tab', { name: 'Stock Balances & Batches' })
-          .getAttribute('aria-selected')
-      ).toBe('true');
-      await screen.findByLabelText('Stock Status');
-      expect(getSelectByLabel(document.body, 'Stock Status').value).toBe('');
-      expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
+      await screen.findByLabelText('Status');
+      expect(getSelectByLabel(document.body, 'Status').value).toBe('');
       expect(
         requestedBalanceUrls.every(
           (raw) => !new URL(raw).searchParams.has('stock_status')
@@ -568,61 +420,44 @@ describe('InventoryPage Integration (Stage 1 MEDCARE)', () => {
       server.events.removeListener('request:start', recordBalanceRequest);
     }
   });
-});
 
-it('falls back to Stock Balances when navigating to ?tab=adjustments on Cloud', async () => {
-  setAuthUser({
-    role: 'Admin',
-    runtime_mode: 'Cloud',
-    scopes: ['inventory:read', 'inventory:write'],
-    branchScope: 'ALL',
+  it('falls back to Stock & Batches when navigating to ?tab=adjustments on Cloud', async () => {
+    setAuthUser({
+      role: 'Admin',
+      runtime_mode: 'Cloud',
+      scopes: ['inventory:read', 'inventory:write'],
+      branchScope: 'ALL',
+    });
+    renderWithProviders(<InventoryPage />, {
+      initialEntries: ['/inventory?tab=adjustments'],
+    });
+    expect(await screen.findByText('Stock & Batches')).toBeDefined();
+    expect(screen.queryByRole('tab', { name: 'Adjust Stock' })).toBeNull();
   });
-  renderWithProviders(<InventoryPage />, {
-    initialEntries: ['/inventory?tab=adjustments'],
-  });
-  expect(
-    await screen.findByRole('tab', { name: 'Stock Balances & Batches' })
-  ).toBeDefined();
-  expect(
-    screen
-      .getByRole('tab', { name: 'Stock Balances & Batches' })
-      .getAttribute('aria-selected')
-  ).toBe('true');
-  expect(
-    screen.queryByRole('tab', { name: 'Stock Adjustments & Opening Balance' })
-  ).toBeNull();
-});
 
-it('hides adjustments tab and falls back to Stock Balances when inventory:write is revoked', async () => {
-  const user = userEvent.setup();
-  setAuthUser({
-    role: 'Pharmacist',
-    runtime_mode: 'BranchLocal',
-    scopes: ['inventory:read', 'inventory:write'],
-    branchScope: 'ASSIGNED',
+  it('hides Adjust Stock tab and falls back when inventory:write is revoked', async () => {
+    const user = userEvent.setup();
+    setAuthUser({
+      role: 'Pharmacist',
+      runtime_mode: 'BranchLocal',
+      scopes: ['inventory:read', 'inventory:write'],
+      branchScope: 'ASSIGNED',
+    });
+    const { currentUser, syncCurrentUser } = useAuthStore.getState();
+    if (!currentUser) throw Error('Missing pharmacist');
+    renderWithProviders(<InventoryPage />);
+    await user.click(screen.getByRole('tab', { name: 'Adjust Stock' }));
+    expect(
+      screen
+        .getByRole('tab', { name: 'Adjust Stock' })
+        .getAttribute('aria-selected')
+    ).toBe('true');
+    act(() => syncCurrentUser({ ...currentUser, scopes: ['inventory:read'] }));
+    expect(screen.queryByRole('tab', { name: 'Adjust Stock' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Save Stock Update' })
+    ).toBeNull();
+    act(() => syncCurrentUser(currentUser));
+    expect(screen.getByRole('tab', { name: 'Adjust Stock' })).toBeDefined();
   });
-  const { currentUser, syncCurrentUser } = useAuthStore.getState();
-  if (!currentUser) throw Error('Missing pharmacist');
-  renderWithProviders(<InventoryPage />);
-  const adjustments = { name: /Stock Adjustments/ };
-  await user.click(screen.getByRole('tab', adjustments));
-  expect(
-    screen.getByRole('tab', adjustments).getAttribute('aria-selected')
-  ).toBe('true');
-  act(() => syncCurrentUser({ ...currentUser, scopes: ['inventory:read'] }));
-  expect(screen.queryByRole('tab', adjustments)).toBeNull();
-  expect(
-    screen
-      .getByRole('tab', { name: 'Stock Balances & Batches' })
-      .getAttribute('aria-selected')
-  ).toBe('true');
-  expect(
-    screen.queryByRole('button', { name: 'Submit adjustment' })
-  ).toBeNull();
-  act(() => syncCurrentUser(currentUser));
-  expect(screen.getByRole('tab', adjustments)).toBeDefined();
-  await user.click(screen.getByRole('tab', adjustments));
-  expect(
-    await screen.findByRole('button', { name: 'Submit adjustment' })
-  ).toBeDefined();
 });

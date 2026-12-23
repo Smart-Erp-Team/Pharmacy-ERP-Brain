@@ -6,6 +6,7 @@ import {
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { useDashboardOverviewQuery } from '../../../lib/dashboardCache';
 import type {
   BatchQualityStatus,
@@ -108,7 +109,7 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
 
     return candidateIds.map((id) => ({
       value: id,
-      label: `Branch ${id.slice(0, 8)}`,
+      label: formatFallbackEntityLabel('branch', id).label,
     }));
   }, [
     branches,
@@ -134,7 +135,10 @@ export function useInventoryBranchState(): UseInventoryBranchStateResult {
       return `${matchedBranch.name} (${matchedBranch.branch_code})`;
     }
     const matchedOption = branchOptions.find((item) => item.value === branchId);
-    return matchedOption?.label ?? `Branch ${branchId.slice(0, 8)}`;
+    return (
+      matchedOption?.label ??
+      formatFallbackEntityLabel('branch', branchId).label
+    );
   }, [branchId, branches, branchOptions]);
 
   const onSelectBranch = (nextBranchId: string) => {

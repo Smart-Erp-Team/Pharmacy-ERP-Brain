@@ -1,99 +1,105 @@
 import { Controller, type Control, type FieldErrors } from 'react-hook-form';
 import { Select, type SelectOption } from '../../../components/ui/Select';
 import { Textarea } from '../../../components/ui/Textarea';
+import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
 import type { AdjustmentsTxnType, InventoryTxn } from '../../../types/api';
-import { isAdjustmentTxnType } from '../hooks/useAdjustmentForm';
 import type { InventoryAdjustmentFormValues } from '../schemas/inventoryAdjustmentSchema';
 import { AdjustmentReasonField } from './AdjustmentReasonField';
-
-const TRANSACTION_TYPE_OPTIONS: readonly SelectOption[] = [
-  { value: 'OPENING_BALANCE', label: 'Opening balance (OPENING_BALANCE)' },
-  { value: 'ADJUSTMENT_IN', label: 'Adjustment in (ADJUSTMENT_IN)' },
-  { value: 'ADJUSTMENT_OUT', label: 'Adjustment out (ADJUSTMENT_OUT)' },
-  { value: 'REVERSAL', label: 'Reversal (REVERSAL)' },
-];
+import {
+  AdjustmentTaskSelector,
+  type AdjustmentTaskMode,
+  type CountCorrectionDirection,
+} from './AdjustmentTaskSelector';
 
 export interface AdjustmentFormHeaderProps {
   transactionType: AdjustmentsTxnType;
+  taskMode: AdjustmentTaskMode;
+  isOpeningStock: boolean;
+  countDirection: CountCorrectionDirection;
   reversesTxnId: string;
   disabled: boolean;
   reversibleTransactions: readonly InventoryTxn[];
   control: Control<InventoryAdjustmentFormValues>;
   errors: FieldErrors<InventoryAdjustmentFormValues>;
-  onTransactionTypeChange: (nextType: AdjustmentsTxnType) => void;
+  onSelectTask: (mode: AdjustmentTaskMode) => void;
+  onToggleOpeningStock: (checked: boolean) => void;
+  onSelectCountDirection: (direction: CountCorrectionDirection) => void;
+  onExitReversal: () => void;
   onReasonChoiceChange: (nextChoice: string) => void;
   onReversalTargetChange: (nextTxnId: string) => void;
 }
 
 export function AdjustmentFormHeader({
   transactionType,
+  taskMode,
+  isOpeningStock,
+  countDirection,
   reversesTxnId,
   disabled,
   reversibleTransactions,
   control,
   errors,
-  onTransactionTypeChange,
+  onSelectTask,
+  onToggleOpeningStock,
+  onSelectCountDirection,
+  onExitReversal,
   onReasonChoiceChange,
   onReversalTargetChange,
 }: AdjustmentFormHeaderProps) {
   const reversalOptions: SelectOption[] = [
-    { value: '', label: 'Select posted transaction...' },
+    { value: '', label: 'Select entry to undo...' },
     ...reversibleTransactions.map((txn) => ({
       value: txn.inventory_txn_id,
-      label: `${txn.transaction_no} · ${txn.transaction_type}${txn.reason_code ? ` (${txn.reason_code})` : ''}`,
+      label: `${txn.transaction_no} · ${getInventoryTxnTypeLabel(txn.transaction_type)}${txn.reason_code ? ` (${txn.reason_code})` : ''}`,
     })),
   ];
 
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-      <Select
-        label="Transaction type"
-        name="transaction_type"
-        options={TRANSACTION_TYPE_OPTIONS}
-        value={transactionType}
-        onChange={(event) => {
-          const candidate = event.target.value;
-          if (isAdjustmentTxnType(candidate)) {
-            onTransactionTypeChange(candidate);
-          }
-        }}
-        disabled={disabled}
-        error={errors.transaction_type?.message}
-      />
-
-      <AdjustmentReasonField
+    <div className="flex flex-col gap-4">
+      <AdjustmentTaskSelector
         transactionType={transactionType}
+        taskMode={taskMode}
+        isOpeningStock={isOpeningStock}
+        countDirection={countDirection}
         disabled={disabled}
-        control={control}
-        errors={errors}
-        onReasonChoiceChange={onReasonChoiceChange}
+        onSelectTask={onSelectTask}
+        onToggleOpeningStock={onToggleOpeningStock}
+        onSelectCountDirection={onSelectCountDirection}
+        onExitReversal={onExitReversal}
       />
 
       {transactionType === 'REVERSAL' ? (
-        <div className="md:col-span-2">
-          <Select
-            autoFocus
-            label="Original transaction to reverse"
-            name="reverses_inventory_txn_id"
-            options={reversalOptions}
-            value={reversesTxnId}
-            onChange={(event) => onReversalTargetChange(event.target.value)}
-            disabled={disabled}
-            hint="Showing eligible posted manual adjustments (opening balances and stock adjustments). Open older entries in the ledger to reverse them."
-            error={errors.reverses_inventory_txn_id?.message}
-          />
-        </div>
+        <Select
+          autoFocus
+          label="Entry to undo"
+          name="reverses_inventory_txn_id"
+          options={reversalOptions}
+          value={reversesTxnId}
+          onChange={(event) => onReversalTargetChange(event.target.value)}
+          disabled={disabled}
+          hint="Only unreversed manual stock entries can be undone."
+          error={errors.reverses_inventory_txn_id?.message}
+        />
       ) : null}
 
-      <div className="md:col-span-2">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <AdjustmentReasonField
+          transactionType={transactionType}
+          taskMode={taskMode}
+          disabled={disabled}
+          control={control}
+          errors={errors}
+          onReasonChoiceChange={onReasonChoiceChange}
+        />
+
         <Controller
           name="note"
           control={control}
           render={({ field }) => (
             <Textarea
-              label="Note"
+              label="Note (optional)"
               name={field.name}
-              placeholder="Add an optional note..."
+              placeholder="Add any helpful context..."
               maxLength={500}
               rows={2}
               value={field.value}

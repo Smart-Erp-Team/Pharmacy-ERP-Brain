@@ -1039,7 +1039,7 @@ describe('Task 7 reason code presets and OTHER custom reason handling', () => {
 
     expect(getAdjustmentReasonSelectOptions('OPENING_BALANCE')[0]).toEqual({
       value: '',
-      label: 'Select a reason code...',
+      label: 'Select a reason...',
     });
     expect(getAdjustmentReasonSelectOptions('REVERSAL')[0]).toEqual({
       value: '',

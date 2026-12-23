@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { EmptyState } from '../../../components/ui/EmptyState';
+import { ArrowLeft } from 'lucide-react';
+import { Button } from '../../../components/ui/Button';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { InventoryTxn } from '../../../types/api';
 import type { UseInventoryBranchStateResult } from '../hooks/useInventoryBranchState';
@@ -7,8 +8,13 @@ import { BatchAuditTab } from './BatchAuditTab';
 import { LedgerHistoryTab } from './LedgerHistoryTab';
 import { StockAdjustmentsTab } from './StockAdjustmentsTab';
 import { StockBalancesTab } from './StockBalancesTab';
-import { StockOverviewTab } from './StockOverviewTab';
 import { StorageLocationsTab } from './StorageLocationsTab';
+
+export const INVENTORY_TAB_STOCK = 'Stock & Batches';
+export const INVENTORY_TAB_ADJUST = 'Adjust Stock';
+export const INVENTORY_TAB_BATCH_AUDIT = 'Batch Audit';
+export const INVENTORY_TAB_LOCATIONS = 'Storage Locations';
+export const INVENTORY_TAB_LEDGER = 'Inventory Ledger History';
 
 export interface InventoryBranchWorkspaceProps {
   branchState: UseInventoryBranchStateResult;
@@ -30,82 +36,92 @@ export function InventoryBranchWorkspace({
 
   const requestReversal = (txn: InventoryTxn) => {
     setPendingReversalTxn(txn);
-    onTabChange('Stock Adjustments & Opening Balance');
+    onTabChange(INVENTORY_TAB_ADJUST);
   };
 
   const handleTabChange = (nextTab: string) => {
-    if (
-      nextTab !== 'Stock Adjustments & Opening Balance' &&
-      pendingReversalTxn
-    ) {
+    if (nextTab !== INVENTORY_TAB_ADJUST && pendingReversalTxn) {
       setPendingReversalTxn(null);
     }
     onTabChange(nextTab);
   };
 
-  const visibleTabs: string[] = [
-    'Stock Overview',
-    'Stock Balances & Batches',
-    'Batch Audit',
-    'Storage Locations',
-    ...(branchState.canWriteAdjustments
-      ? ['Stock Adjustments & Opening Balance']
-      : []),
-    ...(branchState.canReadLedger ? ['Inventory Ledger History'] : []),
+  // Daily tab bar stays focused on 2 core tasks; power tabs remain deep-linkable.
+  const tabBarLabels: string[] = [
+    INVENTORY_TAB_STOCK,
+    ...(branchState.canWriteAdjustments ? [INVENTORY_TAB_ADJUST] : []),
   ];
 
-  const currentTab = visibleTabs.includes(activeTab)
+  const renderableTabs: string[] = [
+    ...tabBarLabels,
+    INVENTORY_TAB_BATCH_AUDIT,
+    INVENTORY_TAB_LOCATIONS,
+    ...(branchState.canReadLedger ? [INVENTORY_TAB_LEDGER] : []),
+  ];
+
+  const currentTab = renderableTabs.includes(activeTab)
     ? activeTab
-    : 'Stock Balances & Batches';
+    : INVENTORY_TAB_STOCK;
 
-  // Keep the fallback selected if a refresh restores a previously hidden tab.
+  const isPowerSubView = !tabBarLabels.includes(currentTab);
+
+  // Fall back only when activeTab is genuinely unauthorized or unavailable.
   useEffect(() => {
-    if (activeTab !== currentTab) onTabChange(currentTab);
+    if (activeTab !== currentTab) {
+      onTabChange(currentTab);
+    }
   }, [activeTab, currentTab, onTabChange]);
-
-  const showBranchGate =
-    branchState.isBranchesLoading || !branchState.branchId.trim();
 
   return (
     <>
-      <Tabs
-        labels={visibleTabs}
-        activeLabel={currentTab}
-        onChange={handleTabChange}
-      />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        {tabBarLabels.length > 1 ? (
+          <Tabs
+            labels={tabBarLabels}
+            activeLabel={isPowerSubView ? '' : currentTab}
+            onChange={handleTabChange}
+          />
+        ) : (
+          <div />
+        )}
+        {isPowerSubView ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            leadingIcon={<ArrowLeft className="h-4 w-4" aria-hidden="true" />}
+            onClick={() => handleTabChange(INVENTORY_TAB_STOCK)}
+          >
+            Back to {INVENTORY_TAB_STOCK}
+          </Button>
+        ) : null}
+      </div>
 
-      {currentTab === 'Stock Overview' && showBranchGate ? (
-        <EmptyState
-          title="Choose a branch"
-          description="Select an accessible branch to view its stock."
-        />
-      ) : currentTab === 'Stock Overview' ? (
-        <StockOverviewTab
-          branchId={branchState.branchId}
-          branchName={branchState.branchName}
-          onViewBalances={() => handleTabChange('Stock Balances & Batches')}
-        />
-      ) : currentTab === 'Stock Balances & Batches' ? (
+      {currentTab === INVENTORY_TAB_STOCK ? (
         <StockBalancesTab
           branchId={branchState.branchId}
           isBranchesLoading={branchState.isBranchesLoading}
         />
-      ) : currentTab === 'Batch Audit' ? (
+      ) : currentTab === INVENTORY_TAB_BATCH_AUDIT ? (
         <BatchAuditTab />
-      ) : currentTab === 'Storage Locations' ? (
+      ) : currentTab === INVENTORY_TAB_LOCATIONS ? (
         <StorageLocationsTab
           branchId={branchState.branchId}
           isBranchesLoading={branchState.isBranchesLoading}
         />
-      ) : currentTab === 'Stock Adjustments & Opening Balance' &&
+      ) : currentTab === INVENTORY_TAB_ADJUST &&
         branchState.canWriteAdjustments ? (
         <StockAdjustmentsTab
           branchId={branchState.branchId}
           initialReversalTxn={pendingReversalTxn}
           onClearReversal={() => setPendingReversalTxn(null)}
+          onViewHistory={
+            branchState.canReadLedger
+              ? () => handleTabChange(INVENTORY_TAB_LEDGER)
+              : undefined
+          }
         />
-      ) : currentTab === 'Inventory Ledger History' &&
-        branchState.canReadLedger ? (
+      ) : currentTab === INVENTORY_TAB_LEDGER && branchState.canReadLedger ? (
         <LedgerHistoryTab
           branchId={branchState.branchId}
           {...(branchState.canWriteAdjustments

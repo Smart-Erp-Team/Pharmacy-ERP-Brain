@@ -138,6 +138,7 @@ const pages: RouteObject[] = [
             salesReturnsPath={PATHS.SALES_RETURNS}
             salesInvoicesPath={PATHS.SALES_INVOICES}
             productsPath={PATHS.PRODUCTS}
+            employeesPath={PATHS.EMPLOYEES}
           />
         ),
       },

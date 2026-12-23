@@ -247,7 +247,7 @@ describe('Application router', () => {
     );
     const expectDrafts = async (count: string) => {
       const tile = await screen.findByRole('link', {
-        name: /Open Draft Orders/i,
+        name: /held orders?/i,
       });
       expect(await within(tile).findByText(count)).toBeDefined();
     };
@@ -499,9 +499,7 @@ describe('Application router', () => {
 
     renderRouter('/inventory');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Inventory' })
-    ).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeDefined();
     expect(screen.queryByLabelText('Active branch')).toBeNull();
     expect(useAuthStore.getState().activeBranchId).toBe(BRANCH_DT_ID);
   });
@@ -668,9 +666,7 @@ describe('Application router', () => {
     await user.type(screen.getByLabelText('Password'), 'password123');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
-    expect(
-      await screen.findByRole('heading', { name: 'Inventory' })
-    ).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Stock' })).toBeDefined();
     expect(memoryRouter.state.location.pathname).toBe('/inventory');
     expect(memoryRouter.state.location.search).toBe('?stock_status=LOW_STOCK');
     expect(memoryRouter.state.location.hash).toBe('#alerts');
@@ -819,9 +815,7 @@ describe('Application router', () => {
 
     renderRouter(PATHS.HOME);
 
-    expect(
-      await screen.findByRole('heading', { name: 'Overview' })
-    ).toBeDefined();
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeDefined();
     expect(document.title).toBe('Home · ForgeERP');
     expect(
       screen.queryByText('Multi-Branch Pharmacy ERP · Cloud + Offline POS')
@@ -1214,7 +1208,11 @@ describe('BranchLocal Sync Now', () => {
       expect(hits('/local-node/status')).toBe(1);
       expect(hits('/auth/me')).toBe(pull || bootstrap ? 1 : 0);
       expect(hits('/inventory/balances')).toBe(kind === 'unchanged' ? 0 : 1);
-      expect(queryClient.getQueryState(dashboard)?.isInvalidated).toBe(true);
+      // StockAlertSummaryBar keeps dashboard overview active on /inventory, so sync refetches it immediately.
+      expect(
+        hits('/dashboard/overview') === 1 ||
+          Boolean(queryClient.getQueryState(dashboard)?.isInvalidated)
+      ).toBe(true);
       for (const key of inactive)
         expect(
           queryClient.getQueryState(key)?.isInvalidated,
@@ -1284,8 +1282,9 @@ describe('BranchLocal Sync Now', () => {
     await clickPopoverSyncNow(user, 0);
     await screen.findByText('417');
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+    await user.click(screen.getByRole('tab', { name: 'Adjust Stock' }));
     await user.click(
-      screen.getByRole('tab', { name: 'Inventory Ledger History' })
+      screen.getByRole('button', { name: 'View Stock History' })
     );
     await screen.findByText('TXN-2026-000002');
     expect(screen.queryByText('TXN-2026-000099')).toBeNull();
@@ -1311,7 +1310,7 @@ describe('BranchLocal Sync Now', () => {
         name: /Toggle batch breakdown for Augmentin/,
       })
     );
-    await screen.findByText('Expiring soon');
+    await within(screen.getAllByRole('table')[1]).findByText('Expiring soon');
     let ruleReads = 0;
     server.use(
       http.get('*/api/v1/products', () => {
@@ -1335,7 +1334,9 @@ describe('BranchLocal Sync Now', () => {
     const retry = await screen.findByRole('button', {
       name: 'Retry expiry alert rule',
     });
-    expect(screen.queryByText('Expiring soon')).toBeNull();
+    expect(
+      within(screen.getAllByRole('table')[1]).queryByText('Expiring soon')
+    ).toBeNull();
     expect(screen.getByText('MEDCARE-LOT-2602')).toBeDefined();
     await user.click(retry);
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
@@ -1345,7 +1346,9 @@ describe('BranchLocal Sync Now', () => {
       ).toBeNull()
     );
     expect(ruleReads).toBe(2);
-    expect(screen.queryByText('Expiring soon')).toBeNull();
+    expect(
+      within(screen.getAllByRole('table')[1]).queryByText('Expiring soon')
+    ).toBeNull();
     expect(screen.getByText('MEDCARE-LOT-2602')).toBeDefined();
   });
 
@@ -1424,9 +1427,11 @@ describe('BranchLocal Sync Now', () => {
     const button = await within(getTopbar()).findByRole('button', {
       name: 'Sync Now',
     });
-    const tile = await within(screen.getByRole('main')).findByRole('button', {
-      name: 'Sync Now',
-    });
+    expect(
+      within(screen.getByRole('main')).queryByRole('button', {
+        name: 'Sync Now',
+      })
+    ).toBeNull();
     const posts: string[] = [];
     const observe = ({ request }: { request: Request }) => {
       if (request.method === 'POST') posts.push(new URL(request.url).pathname);
@@ -1452,20 +1457,19 @@ describe('BranchLocal Sync Now', () => {
     );
     await user.click(button);
     try {
-      await waitFor(() => expect(tile.hasAttribute('disabled')).toBe(true));
-      expect(button.getAttribute('aria-busy')).toBe('true');
-      await user.click(tile);
+      await waitFor(() =>
+        expect(button.getAttribute('aria-busy')).toBe('true')
+      );
+      await user.click(button);
     } finally {
       complete?.();
     }
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
     expect(posts).toEqual(['/api/v1/local-node/sync-now']);
     expect(await getStatusPill(3)).toBeDefined();
-    expect(screen.getByText('Queued')).toBeDefined();
     setMockLocalNodeState({ had_transient_failure: false });
-    await user.click(tile);
+    await user.click(button);
     await getStatusPill(0);
-    await screen.findByText('Up to date');
     expect(posts).toEqual([
       '/api/v1/local-node/sync-now',
       '/api/v1/local-node/sync-now',

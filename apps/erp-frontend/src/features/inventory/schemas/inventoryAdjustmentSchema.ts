@@ -30,48 +30,58 @@ export const ADJUSTMENT_REASON_OPTIONS_BY_TYPE: Readonly<
   Record<AdjustmentsTxnType, readonly AdjustmentReasonOption[]>
 > = {
   OPENING_BALANCE: [
-    { value: 'INITIAL_COUNT', label: 'Initial count (Opening stock)' },
+    { value: 'INITIAL_COUNT', label: 'Initial opening stock count' },
     { value: 'INITIAL_STOCK', label: 'Initial stock' },
     { value: 'BRANCH_OPENING_STOCK', label: 'Branch opening stock' },
-    { value: 'SYSTEM_MIGRATION_COUNT', label: 'System migration count' },
-    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+    { value: 'SYSTEM_MIGRATION_COUNT', label: 'Imported from previous system' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other...' },
   ],
   ADJUSTMENT_IN: [
-    { value: 'CYCLE_COUNT_SURPLUS', label: 'Cycle count surplus' },
+    { value: 'CYCLE_COUNT_SURPLUS', label: 'Found extra during count' },
     { value: 'ANNUAL_COUNT_SURPLUS', label: 'Annual count surplus' },
-    { value: 'BRANCH_TRANSFER_IN', label: 'Branch transfer in' },
+    { value: 'BRANCH_TRANSFER_IN', label: 'Transfer from another branch' },
     { value: 'FOUND_UNRECORDED_STOCK', label: 'Found unrecorded stock' },
     {
       value: 'SUPPLIER_BONUS_FREE_GOODS',
-      label: 'Supplier bonus / free goods',
+      label: 'Supplier bonus / free items',
     },
-    { value: 'DATA_ENTRY_CORRECTION_IN', label: 'Data entry correction (+)' },
-    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+    { value: 'DATA_ENTRY_CORRECTION_IN', label: 'Fix earlier entry (+)' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other...' },
   ],
   ADJUSTMENT_OUT: [
-    { value: 'CYCLE_COUNT_SHORTAGE', label: 'Cycle count shortage' },
+    { value: 'CYCLE_COUNT_SHORTAGE', label: 'Missing / short during count' },
     { value: 'ANNUAL_COUNT_SHORTAGE', label: 'Annual count shortage' },
-    { value: 'BRANCH_TRANSFER_OUT', label: 'Branch transfer out' },
-    { value: 'EXPIRED_STOCK_REMOVAL', label: 'Expired stock removal' },
+    { value: 'BRANCH_TRANSFER_OUT', label: 'Transfer to another branch' },
+    { value: 'EXPIRED_STOCK_REMOVAL', label: 'Expired' },
     { value: 'DAMAGED_IN_STORE', label: 'Damaged in store' },
-    { value: 'COLD_CHAIN_BREACH', label: 'Cold chain breach' },
+    { value: 'COLD_CHAIN_BREACH', label: 'Cold-chain breach' },
     { value: 'MANUFACTURER_RECALL', label: 'Manufacturer recall' },
-    { value: 'THEFT_OR_LOSS', label: 'Theft or unexplained loss' },
-    { value: 'INTERNAL_PHARMACY_USE', label: 'Internal pharmacy use' },
-    { value: 'DATA_ENTRY_CORRECTION_OUT', label: 'Data entry correction (-)' },
-    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+    { value: 'THEFT_OR_LOSS', label: 'Theft / loss' },
+    { value: 'INTERNAL_PHARMACY_USE', label: 'Internal use' },
+    { value: 'DATA_ENTRY_CORRECTION_OUT', label: 'Fix earlier entry (-)' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other...' },
   ],
   REVERSAL: [
     { value: '', label: 'None (Optional)' },
-    { value: 'REVERSAL_ENTRY_ERROR', label: 'Reversal due to entry error' },
+    { value: 'REVERSAL_ENTRY_ERROR', label: 'Entered by mistake' },
     {
       value: 'DUPLICATE_POSTING_REVERSAL',
-      label: 'Duplicate posting reversal',
+      label: 'Duplicate entry',
     },
     { value: 'AUDIT_CORRECTION', label: 'Audit correction' },
-    { value: ADJUSTMENT_REASON_OTHER, label: 'Other (Custom reason...)' },
+    { value: ADJUSTMENT_REASON_OTHER, label: 'Other...' },
   ],
 };
+
+export const WRITE_OFF_REASON_VALUES: ReadonlySet<string> = new Set([
+  'EXPIRED_STOCK_REMOVAL',
+  'DAMAGED_IN_STORE',
+  'COLD_CHAIN_BREACH',
+  'MANUFACTURER_RECALL',
+  'THEFT_OR_LOSS',
+  'INTERNAL_PHARMACY_USE',
+  ADJUSTMENT_REASON_OTHER,
+]);
 
 export function getAdjustmentReasonSelectOptions(
   transactionType: AdjustmentsTxnType
@@ -80,7 +90,7 @@ export function getAdjustmentReasonSelectOptions(
   if (transactionType === 'REVERSAL') {
     return presets;
   }
-  return [{ value: '', label: 'Select a reason code...' }, ...presets];
+  return [{ value: '', label: 'Select a reason...' }, ...presets];
 }
 
 export function isValidAdjustmentReasonChoiceForType(

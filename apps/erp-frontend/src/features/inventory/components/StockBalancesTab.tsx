@@ -17,6 +17,7 @@ import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { useStockBalancesState } from '../hooks/useInventoryBranchState';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
+import { StockAlertSummaryBar } from './StockAlertSummaryBar';
 import { StockBalanceProductRow } from './StockBalanceProductRow';
 import { StockBalancesFilterBar } from './StockBalancesFilterBar';
 
@@ -45,7 +46,7 @@ export function StockBalancesTab({
   if (isBranchesLoading) {
     return (
       <Card>
-        <CardHeader title="Stock Balances & FEFO Batches" />
+        <CardHeader title="Stock & Batches" />
         <div className="p-4">
           <InventoryTabLoadingState showSkeleton label="Loading branches" />
         </div>
@@ -55,10 +56,10 @@ export function StockBalancesTab({
   if (!branchId.trim()) {
     return (
       <Card>
-        <CardHeader title="Stock Balances & FEFO Batches" />
+        <CardHeader title="Stock & Batches" />
         <EmptyState
           title="Select a branch"
-          description="Choose an accessible branch to inspect stock balances and FEFO batches."
+          description="Choose an accessible branch to check stock quantities and batches."
         />
       </Card>
     );
@@ -67,8 +68,8 @@ export function StockBalancesTab({
   return (
     <Card>
       <CardHeader
-        title="Stock Balances & FEFO Batches"
-        description="Read-only projection grouped by product. Expand a row to inspect batches sorted by earliest expiry (FEFO), with NON-LOT last."
+        title="Stock & Batches"
+        description="Grouped by medicine. Expand any row to see batches ordered earliest expiry first."
       />
       <div className="flex flex-col gap-4 p-4">
         <StockBalancesFilterBar
@@ -83,6 +84,12 @@ export function StockBalancesTab({
           onClearFilters={state.clearFilters}
         />
 
+        <StockAlertSummaryBar
+          branchId={branchId}
+          activeStatus={state.stockStatus}
+          onSelectStatus={state.setStockStatus}
+        />
+
         {state.hasLookupError ? (
           <Alert
             variant="warning"
@@ -91,7 +98,7 @@ export function StockBalancesTab({
           >
             Balances are available. {state.lookupErrorMessage}{' '}
             <Button variant="secondary" onClick={state.retry}>
-              Retry lookups
+              Retry
             </Button>
           </Alert>
         ) : null}
@@ -135,10 +142,10 @@ export function StockBalancesTab({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Product</TableHead>
-                    <TableHead numeric>On-hand (shown rows)</TableHead>
-                    <TableHead numeric>Available (shown rows)</TableHead>
-                    <TableHead numeric>Avg cost (shown rows)</TableHead>
+                    <TableHead>Medicine</TableHead>
+                    <TableHead numeric>On-hand</TableHead>
+                    <TableHead numeric>Available</TableHead>
+                    <TableHead numeric>Avg cost</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -37,7 +37,6 @@ import type {
   StockBalance,
 } from '../../../types/api';
 import {
-  useAllProductsQuery,
   useResolveBarcodeLookup,
   type Product,
   type ProductUom,
@@ -54,6 +53,12 @@ import {
   type InventoryAdjustmentFormValues,
   type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
+import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
+import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
+import type {
+  AdjustmentTaskMode,
+  CountCorrectionDirection,
+} from '../components/AdjustmentTaskSelector';
 import { applyAdjustmentFormApiError } from '../schemas/inventoryErrorMapper';
 import {
   formatRoundedUnitCost,
@@ -85,23 +90,10 @@ function buildScanFeedback(
   selectedUom: ProductUom | null
 ): AdjustmentScanFeedback {
   if (resolved.product === null) {
-    const parsedParts: string[] = [];
-    if (resolved.ean13) {
-      parsedParts.push(`EAN-13 ${resolved.ean13}`);
-    } else if (resolved.gtin14) {
-      parsedParts.push(`GTIN-14 ${resolved.gtin14}`);
-    }
-    if (resolved.batch_number) {
-      parsedParts.push(`batch ${resolved.batch_number}`);
-    }
-    if (resolved.expires_on) {
-      parsedParts.push(`expires ${resolved.expires_on}`);
-    }
-    const detailSuffix =
-      parsedParts.length > 0 ? ` (parsed GS1 ${parsedParts.join(', ')})` : '';
     return {
       variant: 'warning',
-      message: `No catalog product matched the scanned barcode${detailSuffix}. Add this product under Products (on Cloud) first.`,
+      message:
+        'No medicine matched that barcode. Add it under Medicines on Central Office first.',
     };
   }
 
@@ -146,7 +138,7 @@ export function buildLineProductOptions(
   if (selectedId && !products.some((item) => item.product_id === selectedId)) {
     options.push({
       value: selectedId,
-      label: `Product ${selectedId.slice(0, 8)}`,
+      label: formatFallbackEntityLabel('product', selectedId).label,
     });
   }
   return options;
@@ -166,7 +158,7 @@ export function buildLineLocationOptions(
   if (selectedId && !locations.some((loc) => loc.location_id === selectedId)) {
     options.push({
       value: selectedId,
-      label: `Location ${selectedId.slice(0, 8)}`,
+      label: 'Selected shelf',
     });
   }
   return options;
@@ -198,7 +190,7 @@ export function buildLineUomOptions(
   ) {
     options.push({
       value: selectedUomId,
-      label: `UOM ${selectedUomId.slice(0, 8)}`,
+      label: formatFallbackEntityLabel('unit', selectedUomId).label,
     });
   }
   return options;
@@ -336,7 +328,7 @@ export function buildAdjustmentLineFieldConfigs(params: {
           placeholder: '0.00',
           isRequired: true,
           isDisabled: disabled,
-          hint: 'Required non-negative cost per entered UOM',
+          hint: 'Cost per unit you are adding',
           error: lineErrors?.unit_cost_entered?.message,
         },
       ]
@@ -373,10 +365,6 @@ export function useAdjustmentForm({
     isBranchLocalRuntime && canAccessTab && can('inventory:write');
   const shouldLoadLookups = canAccessTab && isBranchLocalRuntime;
 
-  const productsQuery = useAllProductsQuery(
-    { include_inactive: true },
-    { enabled: shouldLoadLookups }
-  );
   const locationsQuery = useAllInventoryLocationsQuery(
     { branch_id: branchId, include_inactive: false },
     { enabled: shouldLoadLookups }
@@ -386,6 +374,14 @@ export function useAdjustmentForm({
   const createMutation = useCreateInventoryAdjustmentMutation();
   const { resolve: resolveBarcodeLookup, isResolving: isResolvingBarcode } =
     useResolveBarcodeLookup();
+
+  const [selectedProductsById, setSelectedProductsById] = useState<
+    ReadonlyMap<string, Product>
+  >(() => new Map());
+  const [taskMode, setTaskMode] = useState<AdjustmentTaskMode>('add_stock');
+  const [isOpeningStock, setIsOpeningStock] = useState(false);
+  const [countDirection, setCountDirection] =
+    useState<CountCorrectionDirection>('extra');
 
   const [prevBranchId, setPrevBranchId] = useState(branchId);
   const [prevReversalId, setPrevReversalId] = useState<string | null>(
@@ -408,6 +404,10 @@ export function useAdjustmentForm({
     setSubmitError(null);
     setScanFeedback(null);
     setManualBarcode('');
+    setSelectedProductsById(new Map());
+    setTaskMode('add_stock');
+    setIsOpeningStock(false);
+    setCountDirection('extra');
   }
   if (incomingReversalId !== prevReversalId) {
     setPrevReversalId(incomingReversalId);
@@ -418,14 +418,21 @@ export function useAdjustmentForm({
     }
   }
 
+  const productsById = selectedProductsById;
   const products = useMemo(
-    () => (productsQuery.data ?? []).filter((product) => product.is_active),
-    [productsQuery.data]
+    () => Array.from(productsById.values()),
+    [productsById]
   );
-  const productsById = useMemo(
-    () => new Map(products.map((product) => [product.product_id, product])),
-    [products]
-  );
+  const pinProduct = useCallback((product: Product) => {
+    setSelectedProductsById((prev) => {
+      if (prev.get(product.product_id) === product) {
+        return prev;
+      }
+      const next = new Map(prev);
+      next.set(product.product_id, product);
+      return next;
+    });
+  }, []);
   const adjustmentSchema = useMemo(
     () => createInventoryAdjustmentFormSchema(productsById),
     [productsById]
@@ -623,10 +630,100 @@ export function useAdjustmentForm({
     }
   };
 
-  const handleLineProductChange = (index: number, nextProductId: string) => {
+  const handleSelectTask = (mode: AdjustmentTaskMode) => {
     if (isFormDisabled) {
       return;
     }
+    setTaskMode(mode);
+    if (mode === 'add_stock') {
+      const nextType: AdjustmentsTxnType = isOpeningStock
+        ? 'OPENING_BALANCE'
+        : 'ADJUSTMENT_IN';
+      handleTransactionTypeChange(nextType);
+      if (isOpeningStock) {
+        setValue('reason_code', 'INITIAL_COUNT', {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+        clearErrors(['reason_code', 'custom_reason']);
+      }
+    } else if (mode === 'count_correction') {
+      const isExtra = countDirection === 'extra';
+      handleTransactionTypeChange(isExtra ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT');
+      setValue(
+        'reason_code',
+        isExtra ? 'CYCLE_COUNT_SURPLUS' : 'CYCLE_COUNT_SHORTAGE',
+        { shouldDirty: true, shouldValidate: true }
+      );
+      setValue('custom_reason', '', { shouldDirty: true });
+      clearErrors(['reason_code', 'custom_reason']);
+    } else {
+      handleTransactionTypeChange('ADJUSTMENT_OUT');
+      const currentReason = getValues('reason_code');
+      if (
+        currentReason === 'CYCLE_COUNT_SHORTAGE' ||
+        currentReason === 'ANNUAL_COUNT_SHORTAGE' ||
+        currentReason === 'BRANCH_TRANSFER_OUT' ||
+        currentReason === 'DATA_ENTRY_CORRECTION_OUT'
+      ) {
+        setValue('reason_code', '', { shouldDirty: true });
+        clearErrors('reason_code');
+      }
+    }
+  };
+
+  const handleToggleOpeningStock = (checked: boolean) => {
+    if (isFormDisabled) {
+      return;
+    }
+    setIsOpeningStock(checked);
+    const nextType: AdjustmentsTxnType = checked
+      ? 'OPENING_BALANCE'
+      : 'ADJUSTMENT_IN';
+    handleTransactionTypeChange(nextType);
+    if (checked) {
+      setValue('reason_code', 'INITIAL_COUNT', {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+      setValue('custom_reason', '', { shouldDirty: true });
+      clearErrors(['reason_code', 'custom_reason']);
+    } else {
+      setValue('reason_code', '', { shouldDirty: true });
+      clearErrors(['reason_code', 'custom_reason']);
+    }
+  };
+
+  const handleSelectCountDirection = (direction: CountCorrectionDirection) => {
+    if (isFormDisabled) {
+      return;
+    }
+    setCountDirection(direction);
+    const isExtra = direction === 'extra';
+    handleTransactionTypeChange(isExtra ? 'ADJUSTMENT_IN' : 'ADJUSTMENT_OUT');
+    setValue(
+      'reason_code',
+      isExtra ? 'CYCLE_COUNT_SURPLUS' : 'CYCLE_COUNT_SHORTAGE',
+      { shouldDirty: true, shouldValidate: true }
+    );
+    setValue('custom_reason', '', { shouldDirty: true });
+    clearErrors(['reason_code', 'custom_reason']);
+  };
+
+  const handleExitReversal = () => {
+    setTaskMode('add_stock');
+    setIsOpeningStock(false);
+    handleTransactionTypeChange('ADJUSTMENT_IN');
+  };
+
+  const handleLineProductChange = (
+    index: number,
+    nextProduct: Product | null
+  ) => {
+    if (isFormDisabled) {
+      return;
+    }
+    const nextProductId = nextProduct?.product_id ?? '';
     setValue(`lines.${index}.product_id`, nextProductId, {
       shouldDirty: true,
       shouldValidate: true,
@@ -644,14 +741,15 @@ export function useAdjustmentForm({
     setValue(`lines.${index}.expires_on`, '', { shouldDirty: true });
     setValue(`lines.${index}.unit_cost_entered`, '', { shouldDirty: true });
 
-    const product = products.find((p) => p.product_id === nextProductId);
-    if (!product) {
+    if (!nextProduct) {
       setValue(`lines.${index}.product_uom_id`, '', { shouldDirty: true });
       clearErrors(`lines.${index}.product_uom_id`);
       return;
     }
 
-    const defaultUom = pickDefaultStockUom(product.uoms);
+    pinProduct(nextProduct);
+
+    const defaultUom = pickDefaultStockUom(nextProduct.uoms);
     setValue(
       `lines.${index}.product_uom_id`,
       defaultUom?.product_uom_id ?? '',
@@ -662,6 +760,22 @@ export function useAdjustmentForm({
     );
     if (defaultUom) {
       clearErrors(`lines.${index}.product_uom_id`);
+    }
+
+    const currentTxnType = getValues('transaction_type');
+    if (
+      (currentTxnType === 'OPENING_BALANCE' ||
+        currentTxnType === 'ADJUSTMENT_IN') &&
+      !getValues(`lines.${index}.location_id`).trim()
+    ) {
+      const defaultLoc = pickDefaultOpeningLocation(locations);
+      if (defaultLoc) {
+        setValue(`lines.${index}.location_id`, defaultLoc.location_id, {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
+        clearErrors(`lines.${index}.location_id`);
+      }
     }
   };
 
@@ -751,6 +865,10 @@ export function useAdjustmentForm({
     setSubmitError(null);
     setScanFeedback(null);
     setManualBarcode('');
+    setSelectedProductsById(new Map());
+    setTaskMode('add_stock');
+    setIsOpeningStock(false);
+    setCountDirection('extra');
     reset(DEFAULT_ADJUSTMENT_FORM_VALUES);
     onClearReversal?.();
   };
@@ -795,10 +913,14 @@ export function useAdjustmentForm({
       setScanResetGeneration((gen) => gen + 1);
       setScanFeedback(null);
       setManualBarcode('');
+      setSelectedProductsById(new Map());
+      setTaskMode('add_stock');
+      setIsOpeningStock(false);
+      setCountDirection('extra');
       reset(DEFAULT_ADJUSTMENT_FORM_VALUES);
       onClearReversal?.();
       toast.success(
-        `Adjustment ${created.transaction_no} posted (${created.transaction_type})`
+        `Saved ${created.transaction_no} (${getInventoryTxnTypeLabel(created.transaction_type)})`
       );
     } catch (error: unknown) {
       if (
@@ -837,18 +959,15 @@ export function useAdjustmentForm({
   const hasTargetsError = loadTargets && targetQueries.some((q) => q.isError);
 
   const isLoadingLookups =
-    productsQuery.isLoading ||
     locationsQuery.isLoading ||
     targetsLoading ||
     (loadTargets && reversalsQuery.isFetching);
   const lookupsError =
-    productsQuery.error ??
     locationsQuery.error ??
     targetsError ??
     (loadTargets ? reversalsQuery.error : null) ??
     null;
   const hasLookupsError =
-    productsQuery.isError ||
     locationsQuery.isError ||
     hasTargetsError ||
     (loadTargets && reversalsQuery.isError);
@@ -869,6 +988,7 @@ export function useAdjustmentForm({
       return;
     }
 
+    pinProduct(resolved.product);
     const currentTxnType = getValues('transaction_type');
     const selectedUom = pickDefaultStockUom(resolved.product.uoms);
     const defaultUomId = selectedUom?.product_uom_id ?? '';
@@ -939,22 +1059,6 @@ export function useAdjustmentForm({
     }
 
     if (
-      currentTxnType === 'OPENING_BALANCE' &&
-      !getValues(`lines.${targetIndex}.location_id`).trim()
-    ) {
-      const openingLocation = pickDefaultOpeningLocation(locations);
-      if (openingLocation) {
-        setValue(
-          `lines.${targetIndex}.location_id`,
-          openingLocation.location_id,
-          {
-            shouldDirty: true,
-            shouldValidate: true,
-          }
-        );
-        clearErrors(`lines.${targetIndex}.location_id`);
-      }
-    } else if (
       summary &&
       (currentTxnType === 'ADJUSTMENT_IN' ||
         currentTxnType === 'ADJUSTMENT_OUT')
@@ -992,6 +1096,25 @@ export function useAdjustmentForm({
           }
         );
         clearErrors(`lines.${targetIndex}.unit_cost_entered`);
+      }
+    }
+
+    if (
+      (currentTxnType === 'OPENING_BALANCE' ||
+        currentTxnType === 'ADJUSTMENT_IN') &&
+      !getValues(`lines.${targetIndex}.location_id`).trim()
+    ) {
+      const openingLocation = pickDefaultOpeningLocation(locations);
+      if (openingLocation) {
+        setValue(
+          `lines.${targetIndex}.location_id`,
+          openingLocation.location_id,
+          {
+            shouldDirty: true,
+            shouldValidate: true,
+          }
+        );
+        clearErrors(`lines.${targetIndex}.location_id`);
       }
     }
 
@@ -1109,7 +1232,6 @@ export function useAdjustmentForm({
   });
 
   const retryLookups = () => {
-    if (productsQuery.isError) void productsQuery.refetch();
     if (locationsQuery.isError) void locationsQuery.refetch();
     if (loadTargets && reversalsQuery.isError) void reversalsQuery.refetch();
     if (loadTargets) {
@@ -1122,18 +1244,24 @@ export function useAdjustmentForm({
   const lookupsErrorMessage = hasLookupsError
     ? formatApiErrorMessage(
         lookupsError,
-        'Unable to load products, locations, or posted transactions.'
+        'Unable to load shelf locations or recent stock entries.'
       )
     : undefined;
 
   const headerProps = {
     transactionType,
+    taskMode,
+    isOpeningStock,
+    countDirection,
     reversesTxnId,
     disabled: isFormDisabled,
     reversibleTransactions,
     control,
     errors,
-    onTransactionTypeChange: handleTransactionTypeChange,
+    onSelectTask: handleSelectTask,
+    onToggleOpeningStock: handleToggleOpeningStock,
+    onSelectCountDirection: handleSelectCountDirection,
+    onExitReversal: handleExitReversal,
     onReasonChoiceChange: handleReasonChoiceChange,
     onReversalTargetChange: handleReversalTargetChange,
   };
@@ -1148,7 +1276,7 @@ export function useAdjustmentForm({
     runtime === 'BranchLocal' && !canWriteAdjustments
       ? {
           title: 'Read-only access',
-          body: 'Posting stock adjustments requires the inventory:write permission.',
+          body: 'You need permission to update stock.',
         }
       : null;
 
@@ -1157,7 +1285,7 @@ export function useAdjustmentForm({
     totalLines: fields.length,
     transactionType,
     disabled: isFormDisabled,
-    products,
+    productsById,
     locations,
     control,
     onProductChange: handleLineProductChange,

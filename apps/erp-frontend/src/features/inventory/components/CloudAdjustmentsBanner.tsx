@@ -21,15 +21,15 @@ export function CloudAdjustmentsBanner() {
   return (
     <Card>
       <CardHeader
-        title="Stock Adjustments & Opening Balance"
-        description="Post atomic opening balances, stock adjustments, or reversals of posted ledger transactions."
+        title="Adjust Stock"
+        description="Add opening or new stock, fix a count difference, or write off damaged or expired items."
       />
       <div className="p-4">
-        <Alert variant="info" title="BranchLocal runtime required">
+        <Alert variant="info" title="Branch Terminal required">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p>
-              Stock adjustments &amp; opening balances can only be posted on a
-              BranchLocal node.
+              Stock updates can only be made from a Branch Terminal. Switch
+              modes to continue.
             </p>
             <Button
               variant="primary"
@@ -39,7 +39,7 @@ export function CloudAdjustmentsBanner() {
               }
               onClick={() => void handleSwitchToBranchLocal()}
             >
-              Switch to BranchLocal
+              Switch to Branch Terminal
             </Button>
           </div>
         </Alert>

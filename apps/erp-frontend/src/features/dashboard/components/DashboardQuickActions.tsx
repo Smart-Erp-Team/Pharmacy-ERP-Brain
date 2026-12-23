@@ -1,4 +1,4 @@
-import { Boxes, Package, RefreshCw, ShoppingCart } from 'lucide-react';
+import { Boxes, Package, Plus, RefreshCw, ShoppingCart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../components/ui/Button';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
@@ -6,8 +6,10 @@ import type { RuntimeMode } from '../../../types/api';
 
 export interface DashboardQuickActionsProps {
   readonly runtime: RuntimeMode | null;
+  readonly isAdmin: boolean;
   readonly canReadSales: boolean;
   readonly canReadInventory: boolean;
+  readonly canWriteInventory: boolean;
   readonly salesOrdersPath: string;
   readonly inventoryPath: string;
   readonly productsPath: string;
@@ -21,8 +23,10 @@ export interface DashboardQuickActionsProps {
  */
 export function DashboardQuickActions({
   runtime,
+  isAdmin,
   canReadSales,
   canReadInventory,
+  canWriteInventory,
   salesOrdersPath,
   inventoryPath,
   productsPath,
@@ -44,10 +48,10 @@ export function DashboardQuickActions({
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          New POS Sale
+          Open POS
         </Link>
       ) : null}
-      {isBranchLocal && canReadInventory ? (
+      {isBranchLocal && canWriteInventory ? (
         <Link
           to={`${inventoryPath}?tab=adjustments`}
           className={buttonVariants({ variant: 'secondary', size: 'sm' })}
@@ -57,20 +61,32 @@ export function DashboardQuickActions({
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          Stock Adjustments
+          Add Stock
+        </Link>
+      ) : null}
+      {!isBranchLocal && isAdmin && canWriteInventory ? (
+        <Link
+          to={`${productsPath}?action=create`}
+          className={buttonVariants({ variant: 'primary', size: 'sm' })}
+        >
+          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          Add Medicine
         </Link>
       ) : null}
       {!isBranchLocal && canReadInventory ? (
         <Link
-          to={productsPath}
-          className={buttonVariants({ variant: 'primary', size: 'sm' })}
+          to={inventoryPath}
+          className={buttonVariants({
+            variant: isAdmin && canWriteInventory ? 'secondary' : 'primary',
+            size: 'sm',
+          })}
         >
           <Package
             className="h-3.5 w-3.5"
             strokeWidth={1.75}
             aria-hidden="true"
           />
-          Manage Products
+          View Stock
         </Link>
       ) : null}
       <Button
