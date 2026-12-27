@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Cloud, Store } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../hooks/useAuth';
+import { resolvePostNodeSwitchPath } from '../../../lib/routeCompatibility';
 import type { ApiNodeTarget } from '../../../types/ui';
 
 /**
@@ -8,7 +10,10 @@ import type { ApiNodeTarget } from '../../../types/ui';
  * with a discreet toggle link below the sign-in form.
  */
 export function LoginNodeSwitcher() {
-  const { activeNode, isSwitchingNode, switchNode } = useAuth();
+  const { activeNode, isSwitchingNode, switchNode, getIsAuthenticated } =
+    useAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = useState(false);
 
   const disabled = isSwitching || isSwitchingNode;
@@ -22,6 +27,16 @@ export function LoginNodeSwitcher() {
     setIsSwitching(true);
     try {
       await switchNode(nextNode);
+      if (getIsAuthenticated()) {
+        const nextPath = resolvePostNodeSwitchPath(
+          location.pathname,
+          location.search,
+          nextNode
+        );
+        if (nextPath !== `${location.pathname}${location.search}`) {
+          navigate(nextPath, { replace: true });
+        }
+      }
     } finally {
       setIsSwitching(false);
     }

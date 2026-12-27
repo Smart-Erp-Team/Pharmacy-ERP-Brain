@@ -29,7 +29,12 @@ export interface SalesInvoicesTableProps {
   totalCount: number | null;
   hasNextPage: boolean;
   buildInvoiceDetailPath: (id: string) => string;
+  returnToPath?: string;
   canReturnInvoice?: (invoice: NormalizedSalesInvoiceSummary) => boolean;
+  getReturnDisabledReason?: (
+    invoice: NormalizedSalesInvoiceSummary
+  ) => string | null;
+  onPrintInvoice?: (invoice: NormalizedSalesInvoiceSummary) => void;
   onReturnInvoice?: (invoice: NormalizedSalesInvoiceSummary) => void;
   onPageChange: (page: number) => void;
   onRetry: () => void;
@@ -108,22 +113,38 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
           <Table>
             {HEADERS}
             <TableBody>
-              {invoices.map((invoice) => (
-                <SalesInvoiceRow
-                  key={invoice.invoice_id}
-                  invoice={invoice}
-                  branchLabel={resolveBranchLabel(
-                    invoice.branch_id,
-                    branchNameById
-                  )}
-                  detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
-                  onReturn={
-                    props.onReturnInvoice && props.canReturnInvoice?.(invoice)
-                      ? () => props.onReturnInvoice?.(invoice)
-                      : undefined
-                  }
-                />
-              ))}
+              {invoices.map((invoice) => {
+                const disabledReason = props.getReturnDisabledReason
+                  ? props.getReturnDisabledReason(invoice)
+                  : props.canReturnInvoice && !props.canReturnInvoice(invoice)
+                    ? invoice.payment_status === 'REFUNDED'
+                      ? 'Already fully refunded'
+                      : 'Returns unavailable'
+                    : null;
+                return (
+                  <SalesInvoiceRow
+                    key={invoice.invoice_id}
+                    invoice={invoice}
+                    branchLabel={resolveBranchLabel(
+                      invoice.branch_id,
+                      branchNameById
+                    )}
+                    detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
+                    returnToPath={props.returnToPath}
+                    returnDisabledReason={disabledReason}
+                    onPrintReceipt={
+                      props.onPrintInvoice
+                        ? () => props.onPrintInvoice?.(invoice)
+                        : undefined
+                    }
+                    onReturn={
+                      props.onReturnInvoice && !disabledReason
+                        ? () => props.onReturnInvoice?.(invoice)
+                        : undefined
+                    }
+                  />
+                );
+              })}
             </TableBody>
           </Table>
         )}

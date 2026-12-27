@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canCreateSalesReturn } from '../../../lib/auth/permissions';
+import { readDetailReturnContext } from '../../../lib/navigationState';
 import {
   useHistoryBranchLabels,
   useSalesBranches,
@@ -35,6 +36,8 @@ export function SalesInvoiceDetailPage({
   buildOrderDetailPath,
 }: SalesInvoiceDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const returnContext = readDetailReturnContext(location.state);
   const { organizationCode } = useAuth();
   const {
     branches,
@@ -96,6 +99,7 @@ export function SalesInvoiceDetailPage({
 
   const invoice = invoiceQuery.data;
   const branchLabel = resolveBranchLabel(invoice.branch_id, branchNameById);
+  const currentInvoicePath = `${invoicesPath}/${encodeURIComponent(invoice.invoice_id)}`;
   const orderDetailPath = buildOrderDetailPath(invoice.sales_order_id);
   const isFullyRefunded = invoice.payment_status === 'REFUNDED';
   const createReturnPath =
@@ -118,7 +122,9 @@ export function SalesInvoiceDetailPage({
         <SalesInvoiceDetailHeader
           invoice={invoice}
           branchLabel={branchLabel}
-          invoicesPath={invoicesPath}
+          invoicesPath={returnContext?.returnTo ?? invoicesPath}
+          backLabel={returnContext?.returnLabel}
+          currentInvoicePath={currentInvoicePath}
           orderDetailPath={orderDetailPath}
           createReturnPath={createReturnPath}
         />
@@ -137,6 +143,7 @@ export function SalesInvoiceDetailPage({
 
             <SalesInvoiceRefundsCard
               invoiceId={invoice.invoice_id}
+              currentInvoicePath={currentInvoicePath}
               refunds={invoice.refunds}
               currencyCode={invoice.currency_code}
               paidAmount={invoice.paid_amount}

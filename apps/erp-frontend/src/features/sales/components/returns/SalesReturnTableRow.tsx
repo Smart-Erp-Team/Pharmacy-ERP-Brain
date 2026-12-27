@@ -1,12 +1,13 @@
 import { Eye } from 'lucide-react';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   formatReturnInvoiceLabel,
@@ -40,6 +41,8 @@ export function SalesReturnTableRow({
   buildReturnDetailPath,
   buildInvoiceDetailPath,
 }: SalesReturnTableRowProps) {
+  const location = useLocation();
+  const currentListPath = `${location.pathname}${location.search}`;
   const detailHref = buildReturnDetailPath(item.return_id);
   const invoiceHref = buildInvoiceDetailPath(item.invoice_id);
   const showSettleAction =
@@ -67,6 +70,10 @@ export function SalesReturnTableRow({
       <TableCell>
         <Link
           to={invoiceHref}
+          state={createDetailReturnState(
+            currentListPath,
+            'Back to Returns & Refunds'
+          )}
           title={item.invoice_id}
           className="text-primary hover:underline"
         >
@@ -89,7 +96,7 @@ export function SalesReturnTableRow({
       <TableCell numeric className="font-semibold tabular-nums">
         {formatCurrencyAmount(item.refund_amount, 'EGP')}
       </TableCell>
-      <TableCell numeric>
+      <TableCell className="text-right">
         <div className="flex items-center justify-end gap-1 whitespace-nowrap">
           {showSettleAction ? (
             <span className="inline-flex" title={settleTooltip}>

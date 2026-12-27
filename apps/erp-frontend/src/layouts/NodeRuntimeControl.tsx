@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeftRight, RefreshCw, Settings } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { canAccessEnrolledBranch, canRetrySync } from '../lib/auth/permissions';
 import { NodeStatusBadges } from './NodeStatusBadges';
 import { Button } from '../components/ui/Button';
@@ -9,7 +9,11 @@ import {
   useLocalNodeStatusQuery,
   useSyncLocalNodeMutation,
 } from '../lib/api/useLocalNode';
-import { PATHS } from '../routes/paths';
+import {
+  PATHS,
+  normalizePathname,
+  resolvePostNodeSwitchPath,
+} from '../routes/paths';
 import { CloudRetrySyncAction } from './CloudRetrySyncAction';
 import { TerminalSettings } from './TerminalSettings';
 
@@ -23,6 +27,7 @@ export function NodeRuntimeControl() {
     refetchInterval: isLocal ? 15000 : false,
   });
   const syncMutation = useSyncLocalNodeMutation();
+  const location = useLocation();
   const navigate = useNavigate();
   const [isSwitching, setIsSwitching] = useState(false);
 
@@ -64,6 +69,7 @@ export function NodeRuntimeControl() {
   const handleSwitchNode = async () => {
     if (isSwitching || auth.isSwitchingNode || syncMutation.isSyncing) return;
     const target = nextNode;
+    const currentPath = `${normalizePathname(location.pathname)}${location.search}`;
     setIsSwitching(true);
     try {
       // Navigate immediately when target has no stored session so ProtectedRoute
@@ -75,6 +81,15 @@ export function NodeRuntimeControl() {
       // Read live store state after await rather than closing over pre-switch auth.
       if (!auth.getIsAuthenticated() || !auth.hasNodeSession(target)) {
         navigate(PATHS.LOGIN, { replace: true });
+      } else {
+        const nextPath = resolvePostNodeSwitchPath(
+          location.pathname,
+          location.search,
+          target
+        );
+        if (nextPath !== currentPath) {
+          navigate(nextPath, { replace: true });
+        }
       }
     } finally {
       setIsSwitching(false);

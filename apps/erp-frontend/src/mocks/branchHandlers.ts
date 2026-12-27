@@ -645,13 +645,15 @@ export const branchHandlers = [
 
     record.consumed = true;
 
+    const nowMs = Date.now();
     const result: RedeemEnrollment = {
       organization_id: ORGANIZATION_ID,
       branch_id: record.branch_id,
       runtime_credential: `rc_live_branch_device_credential_${record.branch_id}`,
       initial_sync_cursor: 0,
+      issued_at: new Date(nowMs).toISOString(),
       credential_expiry: new Date(
-        Date.now() + 90 * 24 * 60 * 60 * 1000
+        nowMs + 30 * 24 * 60 * 60 * 1000
       ).toISOString(),
     };
 

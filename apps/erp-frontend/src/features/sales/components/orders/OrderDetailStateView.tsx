@@ -12,6 +12,7 @@ import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper'
 export interface OrderDetailStateViewProps {
   mode: 'denied' | 'denied-branch' | 'missing-id' | 'loading' | 'error';
   ordersPath: string;
+  backLabel?: string;
   error?: unknown;
   onRetry?: () => void;
 }
@@ -19,13 +20,14 @@ export interface OrderDetailStateViewProps {
 export function OrderDetailStateView({
   mode,
   ordersPath,
+  backLabel = 'Back to Sales & Returns',
   error,
   onRetry,
 }: OrderDetailStateViewProps) {
   const backLink = (
     <Link to={ordersPath} className={buttonVariants({ variant: 'secondary' })}>
       <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-      Back to Sales Orders
+      {backLabel}
     </Link>
   );
 

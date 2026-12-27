@@ -7,6 +7,7 @@ import { syncAdminKeys } from '../lib/api/useLocalNode';
 import { formatBranchLabel } from '../lib/formatCurrencyAmount';
 import type {
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
   SyncConflictStatusFilter,
   SyncOperationResultDto,
 } from '../types/api';
@@ -37,6 +38,8 @@ export function useSyncAdminState({
   const [lastRetry, setLastRetry] = useState<SyncOperationResultDto | null>(
     null
   );
+  const [lastPark, setLastPark] =
+    useState<NormalizedSyncParkOperationResponse | null>(null);
   const [lastDiscard, setLastDiscard] =
     useState<NormalizedSyncDiscardOperationResponse | null>(null);
 
@@ -88,6 +91,8 @@ export function useSyncAdminState({
     setActionMode,
     lastRetry,
     setLastRetry,
+    lastPark,
+    setLastPark,
     lastDiscard,
     setLastDiscard,
     recBranchId,

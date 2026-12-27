@@ -94,6 +94,8 @@ export function buildCheckoutThermalReceiptProps(
     branchLabel,
     receiptType: 'SALES RECEIPT',
     documentNo: result.invoice_no,
+    qrValue: result.invoice_no,
+    qrCaption: 'Scan invoice code for returns',
     dateLabel: formatUtcTimestamp(result.issued_at),
     items,
     totals: buildSaleTotals(
@@ -156,6 +158,8 @@ export function buildInvoiceThermalReceiptProps(
     branchLabel,
     receiptType: 'SALES INVOICE',
     documentNo: invoice.invoice_no,
+    qrValue: invoice.invoice_no,
+    qrCaption: 'Scan invoice code for returns',
     dateLabel: formatUtcTimestamp(invoice.issued_at),
     items,
     totals: buildSaleTotals(
@@ -210,6 +214,8 @@ export function buildReturnThermalReceiptProps(
     branchLabel,
     receiptType: 'SALES RETURN RECEIPT',
     documentNo: detail.return_no,
+    qrValue: detail.return_no,
+    qrCaption: 'Scan return code',
     originalInvoiceNo: formatReturnInvoiceLabel(detail),
     dateLabel: formatDateTime(detail.received_at),
     items: detail.lines.map((line) => ({

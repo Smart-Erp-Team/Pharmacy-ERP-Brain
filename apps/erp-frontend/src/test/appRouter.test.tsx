@@ -990,27 +990,58 @@ describe('Application router', () => {
   );
 
   it.each([2, 3] as const)(
-    'opens read-only Cloud sales routes on stage %i',
+    'redirects Cloud /sales-orders to /sales-invoices and renders context-aware back links + Sales & Returns topbar on /sales-orders/:id (stage %i)',
     async (stage) => {
+      const user = userEvent.setup();
       setMockCapabilities({ stage, runtime_mode: 'Cloud' });
+      const currentUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
       useAuthStore.setState({
-        currentUser: buildUser({
+        currentUser: {
+          ...currentUser,
           runtime_mode: 'Cloud',
           scopes: ['inventory:read', 'sales:read'],
-        }),
+        },
         organizationCode: 'MEDCARE',
         isAuthenticated: true,
         isInitializing: false,
       });
 
-      renderRouter(PATHS.SALES_ORDERS);
+      const { memoryRouter } = renderRouter(PATHS.SALES_ORDERS);
       expect(
-        await screen.findByRole('heading', { name: 'Sales Orders' })
+        await screen.findByRole('heading', { name: 'Sales & Returns' })
       ).toBeDefined();
+      expect(memoryRouter.state.location.pathname).toBe(PATHS.SALES_INVOICES);
       expect(screen.queryByRole('link', { name: 'POS' })).toBeNull();
-      expect(
-        screen.getByRole('link', { name: 'Sales & Returns' })
-      ).toBeDefined();
+      expect(within(getTopbar()).queryByText('POS')).toBeNull();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
+      cleanup();
+
+      // Direct visit to COMPLETED order on Cloud: Topbar says Sales & Returns (never POS) & Back goes to /sales-invoices (not ?tab=held)
+      renderRouter(
+        buildSalesOrderDetailPath(MOCK_SALES_IDS.ORDER_DT_COMPLETED_PARTIAL)
+      );
+      const backCompleted = await screen.findByRole('link', {
+        name: 'Back to Sales & Returns',
+      });
+      expect(backCompleted.getAttribute('href')).toBe(PATHS.SALES_INVOICES);
+      expect(within(getTopbar()).queryByText('POS')).toBeNull();
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
+      cleanup();
+
+      // Opening source order from SalesInvoiceDetailPage returns to that invoice via Back to Invoice
+      renderRouter(
+        buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+      );
+      await user.click(
+        await screen.findByRole('link', { name: 'View source order' })
+      );
+      const backToInvoice = await screen.findByRole('link', {
+        name: 'Back to Invoice',
+      });
+      expect(backToInvoice.getAttribute('href')).toBe(
+        buildSalesInvoiceDetailPath(MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN)
+      );
+      expect(within(getTopbar()).getByText('Sales & Returns')).toBeDefined();
     }
   );
 

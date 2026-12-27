@@ -7,6 +7,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { PageHeading } from '../../../../components/ui/PageHeading';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import {
   formatPaymentStatusLabel,
   getInvoiceStatusBadgeVariant,
@@ -17,6 +18,8 @@ export interface SalesInvoiceDetailHeaderProps {
   invoice: NormalizedSalesInvoice;
   branchLabel: string;
   invoicesPath: string;
+  backLabel?: string;
+  currentInvoicePath?: string;
   orderDetailPath: string;
   createReturnPath: string | null;
 }
@@ -25,6 +28,8 @@ export function SalesInvoiceDetailHeader({
   invoice,
   branchLabel,
   invoicesPath,
+  backLabel = 'Back to invoices',
+  currentInvoicePath,
   orderDetailPath,
   createReturnPath,
 }: SalesInvoiceDetailHeaderProps) {
@@ -63,10 +68,15 @@ export function SalesInvoiceDetailHeader({
             to={invoicesPath}
             className={buttonVariants({ variant: 'secondary' })}
           >
-            Back to invoices
+            {backLabel}
           </Link>
           <Link
             to={orderDetailPath}
+            state={
+              currentInvoicePath
+                ? createDetailReturnState(currentInvoicePath, 'Back to Invoice')
+                : undefined
+            }
             className={buttonVariants({ variant: 'secondary' })}
           >
             View source order

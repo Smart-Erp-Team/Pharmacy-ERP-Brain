@@ -12,6 +12,8 @@ import type {
   NormalizedSyncConflictItem,
   NormalizedSyncConflictReconciliation,
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
+  ReauthorizeLocalNodeResponse,
   SyncConflictStatusFilter,
   SyncOperationResultDto,
   SyncReconciliationStatus,
@@ -36,6 +38,11 @@ export interface MockLocalNodeState {
   cloud_base_url: string;
   last_bootstrap_at: string | null;
   pending_outbox_count: number;
+  credential_expires_at: string | null;
+  auth_failed: boolean;
+  last_sync_error_code: string | null;
+  last_sync_error_message: string | null;
+  parked_outbox_count: number;
   conflict_halted: boolean;
   had_transient_failure: boolean;
 }
@@ -50,6 +57,11 @@ const DEFAULT_LOCAL_NODE_STATE: MockLocalNodeState = {
   cloud_base_url: 'http://localhost:5001',
   last_bootstrap_at: '2026-12-07T18:00:00+00:00',
   pending_outbox_count: 0,
+  credential_expires_at: '2027-01-26T18:00:00+00:00',
+  auth_failed: false,
+  last_sync_error_code: null,
+  last_sync_error_message: null,
+  parked_outbox_count: 0,
   conflict_halted: false,
   had_transient_failure: false,
 };
@@ -238,6 +250,24 @@ export const localNodeHandlers = [
       pending_outbox_count: localNodeState.is_enrolled
         ? localNodeState.pending_outbox_count
         : 0,
+      credential_expires_at: localNodeState.is_enrolled
+        ? localNodeState.credential_expires_at
+        : null,
+      auth_failed: localNodeState.is_enrolled
+        ? localNodeState.auth_failed
+        : false,
+      last_sync_error_code: localNodeState.is_enrolled
+        ? localNodeState.last_sync_error_code
+        : null,
+      last_sync_error_message: localNodeState.is_enrolled
+        ? localNodeState.last_sync_error_message
+        : null,
+      parked_outbox_count: localNodeState.is_enrolled
+        ? localNodeState.parked_outbox_count
+        : 0,
+      conflict_halted: localNodeState.is_enrolled
+        ? localNodeState.conflict_halted
+        : false,
     };
 
     return HttpResponse.json(dto, { status: 200 });
@@ -373,6 +403,163 @@ export const localNodeHandlers = [
     return HttpResponse.json(response, { status: 200 });
   }),
 
+  // POST /api/v1/local-node/reauthorize (Admin + enrolled branch)
+  http.post('*/api/v1/local-node/reauthorize', async ({ request }) => {
+    if (!isBranchLocalRequest(request)) {
+      return branchLocalOnlyNotFound('/api/v1/local-node/reauthorize');
+    }
+
+    const session = readMockAuthSession();
+    if (
+      !session ||
+      request.headers.get('Authorization') !== 'Bearer ' + session.access_token
+    ) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'UNAUTHORIZED',
+          'Authentication is required to re-authorize this terminal.',
+          'mock-reauthorize-401'
+        ),
+        { status: 401 }
+      );
+    }
+
+    if (
+      session.baseUser.role !== 'Admin' ||
+      session.baseUser.organization_id !== localNodeState.organization_id
+    ) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN',
+          'Admin role is required to re-authorize this terminal.',
+          'mock-reauthorize-403'
+        ),
+        { status: 403 }
+      );
+    }
+
+    if (
+      !localNodeState.is_enrolled ||
+      !isAllowedBranch(
+        resolveMockUserForCapabilities(session.baseUser),
+        localNodeState.branch_id
+      )
+    ) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'FORBIDDEN_BRANCH',
+          'No access to enrolled branch.',
+          'mock-reauthorize-branch'
+        ),
+        { status: 403 }
+      );
+    }
+
+    if (localNodeState.staticEnrollment) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'CONFLICT',
+          'Static enrollment tokens cannot be rotated via reauthorize.',
+          'mock-reauthorize-static-409'
+        ),
+        { status: 409 }
+      );
+    }
+
+    const body: unknown = await request.json().catch(() => null);
+    if (!isPlainRecord(body)) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'MALFORMED_REQUEST',
+          'Re-authorization request body must be a JSON object.',
+          'mock-reauthorize-400'
+        ),
+        { status: 400 }
+      );
+    }
+
+    const rawToken = typeof body.token === 'string' ? body.token.trim() : '';
+    const details: NormalizedApiErrorDetail[] = [];
+    if (!rawToken) {
+      details.push({
+        field: 'token',
+        issue: 'Activation code is required.',
+      });
+    }
+    if (typeof body.cloud_base_url === 'string' && body.cloud_base_url.trim()) {
+      const normalized = body.cloud_base_url.trim().replace(/\/+$/, '');
+      if (normalized !== localNodeState.cloud_base_url.replace(/\/+$/, '')) {
+        details.push({
+          field: 'cloud_base_url',
+          issue:
+            'Server address must match the pinned Central Office address for this terminal.',
+        });
+      }
+    }
+    if (details.length > 0) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'VALIDATION_ERROR',
+          'Re-authorization request failed validation.',
+          'mock-reauthorize-422',
+          details
+        ),
+        { status: 422 }
+      );
+    }
+
+    if (rawToken === 'wrong-branch-token') {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'CONFLICT',
+          'This activation code belongs to a different pharmacy branch.',
+          'mock-reauthorize-wrong-branch-409'
+        ),
+        { status: 409 }
+      );
+    }
+
+    if (
+      rawToken === 'invalid-token' ||
+      rawToken === 'expired-token' ||
+      redeemedTokens.includes(rawToken)
+    ) {
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'UNAUTHORIZED',
+          'Activation code is invalid, expired, or has already been redeemed.',
+          'mock-reauthorize-token-401'
+        ),
+        { status: 401 }
+      );
+    }
+
+    const nowIso = new Date().toISOString();
+    const credentialExpiresAt = new Date(
+      Date.now() + 30 * 24 * 60 * 60 * 1000
+    ).toISOString();
+    redeemedTokens.push(rawToken);
+    localNodeState = {
+      ...localNodeState,
+      credential_expires_at: credentialExpiresAt,
+      auth_failed: false,
+      last_sync_error_code: null,
+      last_sync_error_message: null,
+    };
+
+    const response: ReauthorizeLocalNodeResponse = {
+      organization_id: localNodeState.organization_id,
+      branch_id: localNodeState.branch_id,
+      branch_code: localNodeState.branch_code,
+      branch_name: localNodeState.branch_name,
+      cloud_base_url: localNodeState.cloud_base_url,
+      issued_at: nowIso,
+      credential_expires_at: credentialExpiresAt,
+      auth_cleared: true,
+    };
+    return HttpResponse.json(response, { status: 200 });
+  }),
+
   // POST /api/v1/local-node/sync-now (Admin, Pharmacist + enrolled branch)
   http.post('*/api/v1/local-node/sync-now', ({ request }) => {
     if (!isBranchLocalRequest(request)) {
@@ -434,7 +621,9 @@ export const localNodeHandlers = [
       );
     }
     const hadFailureOrConflict =
-      localNodeState.conflict_halted || localNodeState.had_transient_failure;
+      localNodeState.auth_failed ||
+      localNodeState.conflict_halted ||
+      localNodeState.had_transient_failure;
     const syncedOperationsCount = hadFailureOrConflict
       ? 0
       : localNodeState.pending_outbox_count;
@@ -455,6 +644,10 @@ export const localNodeHandlers = [
       bootstrap_applied: false,
       had_transient_failure: localNodeState.had_transient_failure,
       pending_outbox_count: remainingOutboxCount,
+      auth_failed: localNodeState.auth_failed,
+      last_sync_error_code: localNodeState.last_sync_error_code,
+      last_sync_error_message: localNodeState.last_sync_error_message,
+      parked_outbox_count: localNodeState.parked_outbox_count,
     };
 
     return HttpResponse.json(response, { status: 200 });
@@ -507,6 +700,39 @@ export const localNodeHandlers = [
         { status: 403 }
       );
     const count = localNodeState.pending_outbox_count;
+    if (localNodeState.auth_failed)
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'CONFLICT',
+          'Terminal sync authorization has expired. Re-authorize this terminal before resetting.',
+          'mock-reset-auth-failed',
+          [
+            {
+              field: 'auth_failed',
+              issue:
+                'Sync credentials expired or were revoked. Re-authorize the terminal first.',
+            },
+          ]
+        ),
+        { status: 409 }
+      );
+    if (localNodeState.parked_outbox_count > 0)
+      return HttpResponse.json(
+        createMockErrorEnvelope(
+          'CONFLICT',
+          'Parked updates remain unresolved in Central Office.',
+          'mock-reset-parked',
+          [
+            {
+              field: 'parked_outbox_count',
+              issue:
+                localNodeState.parked_outbox_count +
+                ' parked update(s) must be resolved in Central Office before resetting.',
+            },
+          ]
+        ),
+        { status: 409 }
+      );
     if (
       count > 0 &&
       (localNodeState.conflict_halted || localNodeState.had_transient_failure)
@@ -533,6 +759,10 @@ export const localNodeHandlers = [
       is_enrolled: Boolean(localNodeState.staticEnrollment),
       last_bootstrap_at: null,
       pending_outbox_count: 0,
+      parked_outbox_count: 0,
+      auth_failed: false,
+      last_sync_error_code: null,
+      last_sync_error_message: null,
       conflict_halted: false,
       had_transient_failure: false,
     };
@@ -626,6 +856,19 @@ export const localNodeHandlers = [
       const target =
         targetIndex >= 0 ? mockSyncConflicts[targetIndex] : undefined;
       if (target) {
+        if (
+          target.processing_status !== 'CONFLICT' &&
+          target.processing_status !== 'PARKED'
+        ) {
+          return HttpResponse.json(
+            createMockErrorEnvelope(
+              'INVALID_STATE_TRANSITION',
+              'Only head-of-line conflicted or parked operations can be retried.',
+              'mock-trace-sync-retry-409'
+            ),
+            { status: 409 }
+          );
+        }
         mockSyncConflicts[targetIndex] = {
           ...target,
           processing_status: 'APPLIED',
@@ -646,6 +889,110 @@ export const localNodeHandlers = [
         details: [],
       };
       return HttpResponse.json(result, { status: 200 });
+    }
+  ),
+
+  // POST /api/v1/sync/operations/:operationId/park (Cloud Org Admin + sync:retry)
+  http.post(
+    '*/api/v1/sync/operations/:operationId/park',
+    async ({ params, request }) => {
+      const auth = ensureCloudSyncAdmin(request);
+      if (!auth.ok) return auth.response;
+
+      const operationId = String(params.operationId ?? '').trim();
+      const body: unknown = await request.json().catch(() => null);
+      const reason =
+        isPlainRecord(body) && typeof body.reason === 'string'
+          ? body.reason.trim()
+          : '';
+      const allowOpaquePark =
+        isPlainRecord(body) && body.allow_opaque_park === true;
+
+      if (reason.length < 3 || reason.length > 500) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'VALIDATION_ERROR',
+            'Park reason must be between 3 and 500 characters.',
+            'mock-trace-sync-park-422',
+            [
+              {
+                field: 'reason',
+                issue: 'Reason must be between 3 and 500 characters.',
+              },
+            ]
+          ),
+          { status: 422 }
+        );
+      }
+
+      const targetIndex = mockSyncConflicts.findIndex(
+        (item) => item.operation_id === operationId
+      );
+      if (targetIndex < 0) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'NOT_FOUND',
+            'Sync operation not found.',
+            'mock-trace-sync-park-404'
+          ),
+          { status: 404 }
+        );
+      }
+
+      const target = mockSyncConflicts[targetIndex];
+      const isParkable =
+        (target.processing_status === 'CONFLICT' ||
+          target.processing_status === 'FAILED') &&
+        target.is_head_of_line;
+      if (!isParkable) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'INVALID_STATE_TRANSITION',
+            'Only a head-of-line conflicted or failed operation can be parked.',
+            'mock-trace-sync-park-409'
+          ),
+          { status: 409 }
+        );
+      }
+
+      const isOpaque = target.document_summary.is_payload_corrupt;
+      if (isOpaque && !allowOpaquePark) {
+        return HttpResponse.json(
+          createMockErrorEnvelope(
+            'VALIDATION_ERROR',
+            'This operation has an opaque payload. Confirm allow_opaque_park to park it.',
+            'mock-trace-sync-park-opaque-422',
+            [
+              {
+                field: 'allow_opaque_park',
+                issue:
+                  'Explicit confirmation is required to park an opaque or unreadable payload.',
+              },
+            ]
+          ),
+          { status: 422 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      mockSyncConflicts[targetIndex] = {
+        ...target,
+        processing_status: 'PARKED',
+        is_head_of_line: false,
+      };
+      const response: NormalizedSyncParkOperationResponse = {
+        operation_id: target.operation_id,
+        branch_id: target.branch_id,
+        branch_sequence: target.branch_sequence,
+        processing_status: 'PARKED',
+        result_code: target.result_code,
+        new_last_applied_sequence: target.branch_sequence,
+        parked_at: nowIso,
+        auto_parked: false,
+        is_dependency_opaque: isOpaque,
+        dependency_keys: [],
+      };
+      return HttpResponse.json(response, { status: 200 });
     }
   ),
 
@@ -710,11 +1057,16 @@ export const localNodeHandlers = [
         );
       }
       const target = mockSyncConflicts[targetIndex];
-      if (target.processing_status !== 'CONFLICT' || !target.is_head_of_line) {
+      const canDiscard =
+        target.processing_status === 'PARKED' ||
+        ((target.processing_status === 'CONFLICT' ||
+          target.processing_status === 'FAILED') &&
+          target.is_head_of_line);
+      if (!canDiscard) {
         return HttpResponse.json(
           createMockErrorEnvelope(
             'INVALID_STATE_TRANSITION',
-            'Only the head-of-line conflicted operation can be discarded.',
+            'Only a head-of-line conflicted/failed operation or a parked operation can be discarded.',
             'mock-trace-sync-discard-409'
           ),
           { status: 409 }

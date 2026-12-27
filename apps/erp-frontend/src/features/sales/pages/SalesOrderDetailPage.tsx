@@ -5,11 +5,17 @@ import {
   useSalesBranches,
 } from '../hooks/useSalesBranches';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  useLocation,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { canWriteSalesOrders } from '../../../lib/auth/permissions';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
+import { readDetailReturnContext } from '../../../lib/navigationState';
 import { OrderCheckoutWorkspace } from '../components/checkout/OrderCheckoutWorkspace';
 import { OrderDetailStateView } from '../components/orders/OrderDetailStateView';
 import { OrderStatusBadge } from '../components/orders/OrderStatusBadge';
@@ -29,8 +35,10 @@ export function SalesOrderDetailPage({
   buildInvoiceDetailPath,
 }: SalesOrderDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsAutoCheckout = searchParams.get('checkout') === '1';
+  const returnContext = readDetailReturnContext(location.state);
   const {
     branches,
     directoryReady,
@@ -64,20 +72,46 @@ export function SalesOrderDetailPage({
     setSearchParams(nextParams, { replace: true });
   }, [loadedOrderId, searchParams, setSearchParams, wantsAutoCheckout]);
 
+  const isCloud = runtime === 'Cloud';
+  const fallbackBackPath = isCloud ? (invoicesPath ?? ordersPath) : ordersPath;
+  const fallbackBackLabel = isCloud ? 'Back to Sales & Returns' : 'Back to POS';
+  const stateBackPath = returnContext?.returnTo ?? fallbackBackPath;
+  const stateBackLabel = returnContext?.returnLabel ?? fallbackBackLabel;
+
   if (!canRead) {
-    return <OrderDetailStateView mode="denied" ordersPath={ordersPath} />;
+    return (
+      <OrderDetailStateView
+        mode="denied"
+        ordersPath={stateBackPath}
+        backLabel={stateBackLabel}
+      />
+    );
   }
   if (orderQuery.data && !canAccessBranch(orderQuery.data.branch_id)) {
     return (
-      <OrderDetailStateView mode="denied-branch" ordersPath={ordersPath} />
+      <OrderDetailStateView
+        mode="denied-branch"
+        ordersPath={stateBackPath}
+        backLabel={stateBackLabel}
+      />
     );
   }
   if (!id) {
-    return <OrderDetailStateView mode="missing-id" ordersPath={ordersPath} />;
+    return (
+      <OrderDetailStateView
+        mode="missing-id"
+        ordersPath={stateBackPath}
+        backLabel={stateBackLabel}
+      />
+    );
   }
   if (orderQuery.isPending) {
     return showSkeleton ? (
-      <OrderDetailStateView mode="loading" ordersPath={ordersPath} />
+      <OrderDetailStateView
+        mode="loading"
+        ordersPath={stateBackPath}
+        backLabel={stateBackLabel}
+      />
     ) : (
       <div aria-busy="true" className="min-h-[320px]" />
     );
@@ -86,7 +120,8 @@ export function SalesOrderDetailPage({
     return (
       <OrderDetailStateView
         mode="error"
-        ordersPath={ordersPath}
+        ordersPath={stateBackPath}
+        backLabel={stateBackLabel}
         error={orderQuery.error}
         onRetry={() => void orderQuery.refetch()}
       />
@@ -100,11 +135,15 @@ export function SalesOrderDetailPage({
   const branchLabel =
     branchNameById.get(order.branch_id) ??
     formatFallbackEntityLabel('branch', order.branch_id).label;
-  const isCloud = runtime === 'Cloud';
-  const backToPath = isCloud
-    ? `${invoicesPath ?? ordersPath}?tab=held`
+  const isHeldOrCancelled =
+    order.order_status === 'DRAFT' || order.order_status === 'CANCELLED';
+  const defaultBackPath = isCloud
+    ? isHeldOrCancelled
+      ? `${invoicesPath ?? ordersPath}?tab=held`
+      : (invoicesPath ?? ordersPath)
     : ordersPath;
-  const backLabel = isCloud ? 'Back to Sales & Returns' : 'Back to POS';
+  const backToPath = returnContext?.returnTo ?? defaultBackPath;
+  const backLabel = returnContext?.returnLabel ?? fallbackBackLabel;
 
   return (
     <div className="flex flex-col gap-6">

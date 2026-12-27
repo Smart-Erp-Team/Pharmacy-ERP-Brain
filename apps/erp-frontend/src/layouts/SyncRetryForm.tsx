@@ -81,10 +81,19 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
           }
         }
       }
+      const isOrderBlocked =
+        err instanceof ApiClientError &&
+        err.status === 409 &&
+        err.code === 'INVALID_STATE_TRANSITION';
       setError(
         errorFeedback(
           err,
-          formatApiErrorMessage(err, 'Unable to retry the sync operation.')
+          isOrderBlocked
+            ? formatApiErrorMessage(
+                err,
+                'Cannot retry this parked update yet. Resolve the earlier overlapping parked update for this branch first.'
+              )
+            : formatApiErrorMessage(err, 'Unable to retry the sync operation.')
         )
       );
     }
@@ -103,7 +112,12 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
       {error ? (
         <Alert
           variant="danger"
-          title="Retry failed"
+          title={
+            error.message.toLowerCase().includes('earlier') ||
+            error.message.toLowerCase().includes('parked')
+              ? 'Earlier parked update must be resolved first'
+              : 'Retry failed'
+          }
           supportRef={error.supportRef}
         >
           {error.message}

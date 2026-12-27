@@ -6,6 +6,7 @@ import { getEnumLabelMeta } from '../lib/formatters/enumLabels';
 import type {
   NormalizedSyncConflictItem,
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
   SyncOperationResultDto,
 } from '../types/api';
 import {
@@ -13,9 +14,10 @@ import {
   processingStatusVariant,
 } from './syncAdminSchemas';
 import { SyncDiscardForm } from './SyncDiscardForm';
+import { SyncParkForm } from './SyncParkForm';
 import { SyncRetryForm } from './SyncRetryForm';
 
-export type SyncConflictActionMode = 'retry' | 'discard';
+export type SyncConflictActionMode = 'retry' | 'park' | 'discard';
 
 export interface SyncConflictActionPanelProps {
   conflict: NormalizedSyncConflictItem;
@@ -23,6 +25,7 @@ export interface SyncConflictActionPanelProps {
   disabled?: boolean;
   onActionModeChange: (mode: SyncConflictActionMode) => void;
   onRetried: (result: SyncOperationResultDto) => void;
+  onParked: (outcome: NormalizedSyncParkOperationResponse) => void;
   onDiscarded: (outcome: NormalizedSyncDiscardOperationResponse) => void;
 }
 
@@ -32,16 +35,40 @@ export function SyncConflictActionPanel({
   disabled = false,
   onActionModeChange,
   onRetried,
+  onParked,
   onDiscarded,
 }: SyncConflictActionPanelProps) {
-  const canAct =
+  const isHeadConflict =
     conflict.processing_status === 'CONFLICT' && conflict.is_head_of_line;
+  const isHeadFailed =
+    conflict.processing_status === 'FAILED' && conflict.is_head_of_line;
+  const isParked = conflict.processing_status === 'PARKED';
+
+  const canRetry = isHeadConflict || isParked;
+  const canPark = isHeadConflict || isHeadFailed;
+  const canDiscard = isHeadConflict || isHeadFailed || isParked;
+  const canAct = canRetry || canPark || canDiscard;
+
+  const effectiveMode: SyncConflictActionMode =
+    actionMode === 'retry' && canRetry
+      ? 'retry'
+      : actionMode === 'park' && canPark
+        ? 'park'
+        : actionMode === 'discard' && canDiscard
+          ? 'discard'
+          : canRetry
+            ? 'retry'
+            : canPark
+              ? 'park'
+              : 'discard';
+
   const branchLabel = formatBranchLabel({
     branch_code: conflict.branch_code,
     name: conflict.branch_name,
     branch_id: conflict.branch_id,
   });
   const statusMeta = getEnumLabelMeta(conflict.processing_status);
+  const isDependencyParked = conflict.last_error_code === 'DEPENDENCY_PARKED';
 
   return (
     <section
@@ -71,39 +98,71 @@ export function SyncConflictActionPanel({
           <div
             role="group"
             aria-label="Resolution action"
-            className="flex items-center gap-1.5"
+            className="flex flex-wrap items-center gap-1.5"
           >
-            <Button
-              size="sm"
-              disabled={disabled}
-              variant={actionMode === 'retry' ? 'primary' : 'secondary'}
-              onClick={() => onActionModeChange('retry')}
-            >
-              Retry Operation
-            </Button>
-            <Button
-              size="sm"
-              disabled={disabled}
-              variant={actionMode === 'discard' ? 'danger' : 'secondary'}
-              onClick={() => onActionModeChange('discard')}
-            >
-              Skip &amp; Flag for Review
-            </Button>
+            {canRetry ? (
+              <Button
+                size="sm"
+                disabled={disabled}
+                variant={effectiveMode === 'retry' ? 'primary' : 'secondary'}
+                onClick={() => onActionModeChange('retry')}
+              >
+                Retry Operation
+              </Button>
+            ) : null}
+            {canPark ? (
+              <Button
+                size="sm"
+                disabled={disabled}
+                variant={effectiveMode === 'park' ? 'primary' : 'secondary'}
+                onClick={() => onActionModeChange('park')}
+              >
+                Park
+              </Button>
+            ) : null}
+            {canDiscard ? (
+              <Button
+                size="sm"
+                disabled={disabled}
+                variant={effectiveMode === 'discard' ? 'danger' : 'secondary'}
+                onClick={() => onActionModeChange('discard')}
+              >
+                Skip &amp; Flag for Review
+              </Button>
+            ) : null}
           </div>
         ) : null}
       </div>
 
+      {isDependencyParked ? (
+        <Alert variant="info" title="Waiting on an earlier parked update">
+          This item depends on an earlier parked update for this branch. Once
+          that earlier update is retried or discarded, you must explicitly click{' '}
+          <strong className="text-text">Retry Operation</strong> (or{' '}
+          <strong className="text-text">Skip &amp; Flag for Review</strong>) on
+          this item — it will not re-run automatically.
+        </Alert>
+      ) : null}
+
       {!canAct ? (
         <Alert variant="info" title="Actions unavailable for this entry">
-          {conflict.processing_status === 'CONFLICT'
+          {conflict.processing_status === 'CONFLICT' ||
+          conflict.processing_status === 'FAILED'
             ? 'Resolve the earliest blocked update for this branch first.'
-            : `This operation is already marked as ${statusMeta.label.toLowerCase()} and cannot be retried or discarded.`}
+            : `This operation is already marked as ${statusMeta.label.toLowerCase()} and cannot be retried, parked, or discarded.`}
         </Alert>
-      ) : actionMode === 'retry' ? (
+      ) : effectiveMode === 'retry' ? (
         <SyncRetryForm
           key={`retry-${conflict.operation_id}`}
           operationId={conflict.operation_id}
           onRetried={onRetried}
+        />
+      ) : effectiveMode === 'park' ? (
+        <SyncParkForm
+          key={`park-${conflict.operation_id}`}
+          operationId={conflict.operation_id}
+          isPayloadOpaque={conflict.document_summary.is_payload_corrupt}
+          onParked={onParked}
         />
       ) : (
         <SyncDiscardForm

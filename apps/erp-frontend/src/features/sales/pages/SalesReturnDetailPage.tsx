@@ -3,13 +3,14 @@ import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { readDetailReturnContext } from '../../../lib/navigationState';
 import { SalesPrintButton } from '../components/SalesPrintButton';
 import { ThermalReceiptLayout } from '../components/ThermalReceiptLayout';
 import { buildReturnThermalReceiptProps } from '../components/thermalReceiptBuilders';
@@ -46,6 +47,8 @@ export function SalesReturnDetailPage({
   buildInvoiceDetailPath,
 }: SalesReturnDetailPageProps) {
   const { id } = useParams<{ id: string }>();
+  const location = useLocation();
+  const returnContext = readDetailReturnContext(location.state);
   const { organizationCode } = useAuth();
   const {
     branches,
@@ -112,6 +115,11 @@ export function SalesReturnDetailPage({
           )
         )
       : null;
+  const backToPath = returnContext?.returnTo ?? returnsPath;
+  const backLabel = returnContext?.returnLabel ?? 'Back to returns';
+  const currentReturnPath = normalizedId
+    ? `${returnsPath}/${encodeURIComponent(normalizedId)}`
+    : undefined;
   return (
     <div className={`flex flex-col gap-6 ${documentClass}`}>
       <div className="flex flex-col gap-6 print:hidden">
@@ -135,14 +143,14 @@ export function SalesReturnDetailPage({
             <div className="no-print flex flex-wrap items-center gap-2">
               {detail ? <SalesPrintButton documentName="Return" /> : null}
               <Link
-                to={returnsPath}
+                to={backToPath}
                 className={buttonVariants({
                   variant: 'secondary',
                   className: 'no-print',
                 })}
               >
                 <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-                Back to returns
+                {backLabel}
               </Link>
             </div>
           }
@@ -210,6 +218,7 @@ export function SalesReturnDetailPage({
                 <SalesReturnHeaderCard
                   detail={detail}
                   currencyCode={invoiceQuery.data?.currency_code}
+                  currentReturnPath={currentReturnPath}
                   buildInvoiceDetailPath={buildInvoiceDetailPath}
                   {...settleProps}
                 />

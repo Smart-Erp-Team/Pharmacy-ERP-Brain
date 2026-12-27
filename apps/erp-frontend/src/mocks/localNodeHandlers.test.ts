@@ -175,6 +175,12 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         cloud_base_url: 'http://localhost:5001',
         last_bootstrap_at: '2026-12-07T18:00:00+00:00',
         pending_outbox_count: 0,
+        credential_expires_at: '2027-01-26T18:00:00+00:00',
+        auth_failed: false,
+        last_sync_error_code: null,
+        last_sync_error_message: null,
+        parked_outbox_count: 0,
+        conflict_halted: false,
       });
     });
 
@@ -197,6 +203,12 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         cloud_base_url: null,
         last_bootstrap_at: null,
         pending_outbox_count: 0,
+        credential_expires_at: null,
+        auth_failed: false,
+        last_sync_error_code: null,
+        last_sync_error_message: null,
+        parked_outbox_count: 0,
+        conflict_halted: false,
       });
     });
   });
@@ -397,6 +409,10 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         bootstrap_applied: false,
         had_transient_failure: false,
         pending_outbox_count: 0,
+        auth_failed: false,
+        last_sync_error_code: null,
+        last_sync_error_message: null,
+        parked_outbox_count: 0,
       });
 
       setMockLocalNodeState({ pending_outbox_count: 2 });
@@ -436,6 +452,10 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         bootstrap_applied: false,
         had_transient_failure: false,
         pending_outbox_count: 4,
+        auth_failed: false,
+        last_sync_error_code: null,
+        last_sync_error_message: null,
+        parked_outbox_count: 0,
       });
 
       setMockLocalNodeState({
@@ -457,6 +477,10 @@ describe('localNodeHandlers (MSW BranchLocal)', () => {
         bootstrap_applied: false,
         had_transient_failure: true,
         pending_outbox_count: 5,
+        auth_failed: false,
+        last_sync_error_code: null,
+        last_sync_error_message: null,
+        parked_outbox_count: 0,
       });
     });
   });

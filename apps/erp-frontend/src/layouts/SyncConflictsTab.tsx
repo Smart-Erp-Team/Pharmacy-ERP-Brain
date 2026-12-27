@@ -21,6 +21,7 @@ import { hasNextNumberedPage } from '../lib/api/pagination';
 import { useSyncConflictsQuery } from '../lib/api/useLocalNode';
 import type {
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
   SyncConflictStatusFilter,
   SyncOperationResultDto,
 } from '../types/api';
@@ -36,6 +37,7 @@ import {
 } from './SyncConflictActionPanel';
 import { SyncConflictRow } from './SyncConflictRow';
 import { SyncDiscardOutcomeAlert } from './SyncDiscardOutcomeAlert';
+import { SyncParkOutcomeAlert } from './SyncParkOutcomeAlert';
 
 const PAGE_SIZE = 10;
 
@@ -53,6 +55,8 @@ export interface SyncConflictsTabProps {
   onActionModeChange: (value: SyncConflictActionMode) => void;
   lastRetry: SyncOperationResultDto | null;
   onLastRetryChange: (value: SyncOperationResultDto | null) => void;
+  lastPark: NormalizedSyncParkOperationResponse | null;
+  onLastParkChange: (value: NormalizedSyncParkOperationResponse | null) => void;
   lastDiscard: NormalizedSyncDiscardOperationResponse | null;
   onLastDiscardChange: (
     value: NormalizedSyncDiscardOperationResponse | null
@@ -75,6 +79,8 @@ export function SyncConflictsTab({
   onActionModeChange,
   lastRetry,
   onLastRetryChange,
+  lastPark,
+  onLastParkChange,
   lastDiscard,
   onLastDiscardChange,
   isBusy = false,
@@ -97,6 +103,7 @@ export function SyncConflictsTab({
 
   const clearFeedback = () => {
     onLastRetryChange(null);
+    onLastParkChange(null);
     onLastDiscardChange(null);
   };
   const resetSelection = () => {
@@ -223,6 +230,7 @@ export function SyncConflictsTab({
         </UpdatingSurface>
       )}
       {lastRetry ? <RetrySyncOutcomeAlert result={lastRetry} /> : null}
+      {lastPark ? <SyncParkOutcomeAlert outcome={lastPark} /> : null}
       {lastDiscard ? (
         <SyncDiscardOutcomeAlert
           outcome={lastDiscard}
@@ -239,11 +247,18 @@ export function SyncConflictsTab({
             clearFeedback();
           }}
           onRetried={(outcome) => {
+            onLastParkChange(null);
             onLastDiscardChange(null);
             onLastRetryChange(outcome);
           }}
+          onParked={(outcome) => {
+            onLastRetryChange(null);
+            onLastDiscardChange(null);
+            onLastParkChange(outcome);
+          }}
           onDiscarded={(outcome) => {
             onLastRetryChange(null);
+            onLastParkChange(null);
             onLastDiscardChange(outcome);
           }}
         />

@@ -100,7 +100,11 @@ export function TeamAndBranchesPage() {
 
   const selectPrimaryTab = (label: string) => {
     const next = new URLSearchParams(searchParams);
-    next.set('tab', label === 'Branches' ? 'branches' : 'staff');
+    const isBranches = label === 'Branches';
+    next.set('tab', isBranches ? 'branches' : 'staff');
+    if (isBranches) {
+      next.delete('subtab');
+    }
     setSearchParams(next, { replace: true });
   };
 

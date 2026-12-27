@@ -16,8 +16,9 @@ export const SYNC_MAX_REASON_CODE_LENGTH = 100;
 
 export const CONFLICT_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
   { value: 'CONFLICT', label: 'Conflicts' },
-  { value: 'DISCARDED', label: 'Discarded' },
+  { value: 'PARKED', label: 'Parked (Bypassed)' },
   { value: 'FAILED', label: 'Failed' },
+  { value: 'DISCARDED', label: 'Discarded' },
   { value: 'ALL', label: 'All statuses' },
 ];
 
@@ -45,6 +46,23 @@ export const RETRY_REASON_OPTIONS: readonly SelectOption[] = [
   {
     value: 'Verified with branch pharmacist',
     label: 'Verified with branch pharmacist',
+  },
+  { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom reason)' },
+];
+
+export const PARK_REASON_OPTIONS: readonly SelectOption[] = [
+  { value: '', label: 'Select a reason...' },
+  {
+    value: 'Bypass temporarily so newer branch sales can keep syncing',
+    label: 'Bypass temporarily so newer branch sales can keep syncing',
+  },
+  {
+    value: 'Awaiting stock count or batch verification from branch',
+    label: 'Awaiting stock count or batch verification from branch',
+  },
+  {
+    value: 'Escalated to Central Office pharmacist for review',
+    label: 'Escalated to Central Office pharmacist for review',
   },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom reason)' },
 ];
@@ -146,6 +164,8 @@ export function processingStatusVariant(
       return 'success';
     case 'CONFLICT':
       return 'warning';
+    case 'PARKED':
+      return 'info';
     case 'FAILED':
       return 'danger';
     case 'DISCARDED':
@@ -182,6 +202,7 @@ export function isConflictStatusFilter(
 ): value is SyncConflictStatusFilter {
   return (
     value === 'CONFLICT' ||
+    value === 'PARKED' ||
     value === 'DISCARDED' ||
     value === 'FAILED' ||
     value === 'ALL'
@@ -250,6 +271,25 @@ export const retrySyncFormSchema = z
   });
 
 export type RetrySyncFormValues = z.infer<typeof retrySyncFormSchema>;
+
+export const parkSyncFormSchema = z
+  .object({
+    reason_choice: z.string(),
+    custom_reason: z.string(),
+    allow_opaque_park: z.boolean(),
+  })
+  .superRefine((values, ctx) => {
+    validateReasonPair(
+      values.reason_choice,
+      values.custom_reason,
+      'reason_choice',
+      'custom_reason',
+      'park reason',
+      ctx
+    );
+  });
+
+export type ParkSyncFormValues = z.infer<typeof parkSyncFormSchema>;
 
 export function resolveReasonValue(choice: string, custom: string): string {
   return choice === SYNC_OTHER_SENTINEL ? custom.trim() : choice.trim();

@@ -122,7 +122,7 @@ export function SalesReturnsTable({
               <TableHead>Status</TableHead>
               <TableHead>Refund Status</TableHead>
               <TableHead numeric>Refund Amount</TableHead>
-              <TableHead numeric>Actions</TableHead>
+              <TableHead alignRight>Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

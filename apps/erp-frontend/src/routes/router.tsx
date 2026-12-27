@@ -37,7 +37,6 @@ import {
   SalesHubPage,
   SalesInvoiceDetailPage,
   SalesOrderDetailPage,
-  SalesOrdersPage,
   SalesReturnDetailPage,
   TeamAndBranchesPage,
   UsersPage,
@@ -47,6 +46,7 @@ import { PublicOnlyRoute } from './PublicOnlyRoute';
 import { RootEntryRoute } from './RootEntryRoute';
 import { RoleGate } from './RoleGate';
 import { RuntimeGate } from './RuntimeGate';
+import { SalesOrdersRoute } from './SalesOrdersRoute';
 import { ScopeGate } from './ScopeGate';
 import { SessionLoading } from './SessionLoading';
 import { StageGate } from './StageGate';
@@ -249,13 +249,7 @@ const pages: RouteObject[] = [
             <RoleGate allowedRoles={ALL_ROLES}>
               <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
                 <ScopeGate requiredScopes={SALES_READ_SCOPE}>
-                  {withWorkspaceSuspense(
-                    <SalesOrdersPage
-                      ordersPath={PATHS.SALES_ORDERS}
-                      buildOrderDetailPath={buildSalesOrderDetailPath}
-                      buildInvoiceDetailPath={buildSalesInvoiceDetailPath}
-                    />
-                  )}
+                  {withWorkspaceSuspense(<SalesOrdersRoute />)}
                 </ScopeGate>
               </RuntimeGate>
             </RoleGate>

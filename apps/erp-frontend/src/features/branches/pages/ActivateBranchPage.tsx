@@ -11,10 +11,12 @@ import {
   useLocalNodeStatusQuery,
 } from '../../../lib/api/useLocalNode';
 
+import { canAccessEnrolledBranch } from '../../../lib/auth/permissions';
 import type { ApiNodeTarget } from '../../../types/ui';
 import { ActivateLocalNodeCloudPrompt } from '../components/ActivateLocalNodeCloudPrompt';
 import { ActivateLocalNodeEnrolledCard } from '../components/ActivateLocalNodeEnrolledCard';
 import { ActivateLocalNodeForm } from '../components/ActivateLocalNodeForm';
+import { ActivateLocalNodeReauthorizeCard } from '../components/ActivateLocalNodeReauthorizeCard';
 import { ActivateLocalNodeStatusFallback } from '../components/ActivateLocalNodeStatusFallback';
 import { ActivateLocalNodeSuccessCard } from '../components/ActivateLocalNodeSuccessCard';
 import { ActivateLocalNodeSwitcher } from '../components/ActivateLocalNodeSwitcher';
@@ -29,7 +31,8 @@ export function ActivateBranchPage({
   loginPath,
   homePath,
 }: ActivateBranchPageProps) {
-  const { activeNode, switchNode, isAuthenticated } = useAuth();
+  const { activeNode, switchNode, isAuthenticated, currentUser, hasRole } =
+    useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isBranchLocal = activeNode === 'branchLocal';
@@ -37,6 +40,7 @@ export function ActivateBranchPage({
   const activateMutation = useActivateLocalNodeMutation();
   const activationResult = activateMutation.data;
   const [isSwitchingNode, setIsSwitchingNode] = useState(false);
+  const [reauthorized, setReauthorized] = useState(false);
 
   const allowEnrolledStatusView =
     typeof location.state === 'object' &&
@@ -46,13 +50,21 @@ export function ActivateBranchPage({
 
   const status = statusQuery.data;
   const isEnrolled = status?.is_enrolled === true;
+  const needsReauth = isEnrolled && status?.auth_failed === true;
+  const canReauthorize =
+    isAuthenticated &&
+    hasRole('Admin') &&
+    canAccessEnrolledBranch(currentUser, status);
 
-  // Direct visits to /activate-branch on an already enrolled node redirect cleanly.
+  // Direct visits to /activate-branch on an already enrolled, healthy node redirect cleanly.
+  // When auth_failed is true, keep the page mounted so admins can re-authorize in place.
   if (
     isBranchLocal &&
     !statusQuery.isPending &&
     !statusQuery.isError &&
     isEnrolled &&
+    !needsReauth &&
+    !reauthorized &&
     !activationResult &&
     !allowEnrolledStatusView
   ) {
@@ -118,6 +130,15 @@ export function ActivateBranchPage({
                 isPending={statusQuery.isPending}
                 errorMessage={statusQuery.error?.message}
                 onRetry={() => void statusQuery.refetch()}
+              />
+            ) : (needsReauth || reauthorized) && status ? (
+              <ActivateLocalNodeReauthorizeCard
+                status={status}
+                isAuthenticated={isAuthenticated}
+                canReauthorize={canReauthorize}
+                loginPath={loginPath}
+                homePath={homePath}
+                onReauthorized={() => setReauthorized(true)}
               />
             ) : isEnrolled && status ? (
               <ActivateLocalNodeEnrolledCard

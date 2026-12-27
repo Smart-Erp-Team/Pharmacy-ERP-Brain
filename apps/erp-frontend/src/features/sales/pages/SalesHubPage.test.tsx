@@ -11,6 +11,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 import { posSessionStorage } from '../../../lib/api/posSessionStorage';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
@@ -44,6 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   server.resetHandlers();
   posSessionStorage.clearAllPosSessionStorage();
   tokenStorage.clearTokens();
@@ -117,6 +119,25 @@ describe('SalesHubPage', () => {
       )
     ).toBeDefined();
 
+    // Unified View popout on Completed Sales (shows View Full Details, Print Receipt, disabled Create Return hint)
+    const invoiceActionBtn = await screen.findByRole('button', {
+      name: /Actions for invoice INV-MED-DT-0001/i,
+    });
+    await user.click(invoiceActionBtn);
+    expect(
+      screen.getByRole('menuitem', { name: 'View Full Details' })
+    ).toBeDefined();
+    const createReturnItem = screen.getByRole('menuitem', {
+      name: /Create Return/i,
+    });
+    expect(createReturnItem.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('View-only in Central Office')).toBeDefined();
+
+    const printSpy = vi.spyOn(window, 'print').mockImplementation(() => {});
+    await user.click(screen.getByRole('menuitem', { name: 'Print Receipt' }));
+    expect(await screen.findByTestId('thermal-receipt-qr')).toBeDefined();
+    expect(printSpy).toBeDefined();
+
     await user.click(screen.getByRole('tab', { name: 'Held & Cancelled' }));
     expect(
       await screen.findByRole('heading', { name: 'Held & Cancelled Sales' })
@@ -126,9 +147,22 @@ describe('SalesHubPage', () => {
       await screen.findAllByRole('link', { name: /^POS-/ })
     )[0];
     expect(heldOrderLink?.getAttribute('href')).toMatch(/^\/sales-orders\//);
+
+    const heldActionBtn = screen.getAllByRole('button', {
+      name: /^Actions for order POS-/i,
+    })[0];
+    if (!heldActionBtn) throw new Error('Expected Held order action button');
+    await user.click(heldActionBtn);
     expect(
-      screen.getAllByRole('link', { name: 'View details' }).length
-    ).toBeGreaterThanOrEqual(1);
+      screen.getByRole('menuitem', { name: 'View Full Details' })
+    ).toBeDefined();
+    const resumeItem = screen.getByRole('menuitem', {
+      name: /Resume in POS/i,
+    });
+    expect(resumeItem.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Available on Branch Terminal')).toBeDefined();
+    await user.keyboard('{Escape}');
+
     await user.click(screen.getByRole('button', { name: 'Cancelled' }));
     expect(
       screen
@@ -141,6 +175,20 @@ describe('SalesHubPage', () => {
     expect(
       (await screen.findAllByRole('link', { name: 'View details' })).length
     ).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows Already fully refunded hint in Completed Sales popout on BranchLocal', async () => {
+    const user = userEvent.setup();
+    await renderHub('/sales-invoices', 'Cloud');
+    const refundedActionBtn = await screen.findByRole('button', {
+      name: /Actions for invoice INV-MED-ALX-0002/i,
+    });
+    await user.click(refundedActionBtn);
+    const returnMenuItem = screen.getByRole('menuitem', {
+      name: /Create Return/i,
+    });
+    expect(returnMenuItem.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Already fully refunded')).toBeDefined();
   });
 
   it('opens directly on Returns & Refunds when navigated to /sales-returns', async () => {

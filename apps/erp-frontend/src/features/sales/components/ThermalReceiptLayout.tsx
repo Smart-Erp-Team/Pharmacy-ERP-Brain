@@ -1,4 +1,5 @@
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import { ThermalReceiptQrCode } from './ThermalReceiptQrCode';
 
 export type ThermalReceiptType =
   'SALES RECEIPT' | 'SALES INVOICE' | 'SALES RETURN RECEIPT';
@@ -30,6 +31,8 @@ export interface ThermalReceiptLayoutProps {
   items: readonly ThermalReceiptItem[];
   totals: readonly ThermalReceiptRow[];
   metaRows?: readonly ThermalReceiptRow[];
+  qrValue?: string;
+  qrCaption?: string;
   footerText?: string;
 }
 
@@ -43,6 +46,8 @@ export function ThermalReceiptLayout({
   items,
   totals,
   metaRows = [],
+  qrValue,
+  qrCaption,
   footerText = 'Thank you for your visit',
 }: ThermalReceiptLayoutProps) {
   const printedAt = formatUtcTimestamp(new Date().toISOString(), '');
@@ -128,6 +133,9 @@ export function ThermalReceiptLayout({
       <div className="thermal-divider" />
 
       <footer className="text-center">
+        {qrValue?.trim() ? (
+          <ThermalReceiptQrCode value={qrValue} caption={qrCaption} />
+        ) : null}
         <p className="font-semibold">{footerText}</p>
         {printedAt ? <p className="thermal-sub">Printed: {printedAt}</p> : null}
       </footer>

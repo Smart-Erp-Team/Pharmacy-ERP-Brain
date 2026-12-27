@@ -6,6 +6,10 @@ export interface WorkspaceStatusSummaryInput {
   readonly branchName?: string | null;
   readonly branchCode?: string | null;
   readonly pendingCount: number;
+  readonly parkedCount?: number;
+  readonly authFailed?: boolean;
+  readonly conflictHalted?: boolean;
+  readonly lastSyncErrorMessage?: string | null;
   readonly organizationCode?: string | null;
   readonly canRetrySync: boolean;
   readonly conflictCount: number;
@@ -29,6 +33,9 @@ export function buildWorkspaceStatusSummary(
     branchName,
     branchCode,
     pendingCount,
+    parkedCount = 0,
+    authFailed = false,
+    conflictHalted = false,
     organizationCode,
     canRetrySync,
     conflictCount,
@@ -51,12 +58,54 @@ export function buildWorkspaceStatusSummary(
       };
     }
 
-    if (authorizedBranch && pendingCount > 0) {
+    if (authorizedBranch && authFailed) {
+      const parkedNote =
+        parkedCount > 0
+          ? ` ${parkedCount} parked awaiting Central Office review.`
+          : '';
       return {
         heading: branchShortName,
-        pillLabel: `${branchShortName} · ${pendingCount} pending`,
+        pillLabel: `${branchShortName} · Re-auth needed`,
+        dotClass: 'bg-danger',
+        statusText: `Terminal sync authorization expired. Re-authorize this terminal with a new activation code.${parkedNote}`,
+      };
+    }
+
+    if (authorizedBranch && (pendingCount > 0 || parkedCount > 0)) {
+      const parts: string[] = [];
+      if (pendingCount > 0) parts.push(`${pendingCount} pending`);
+      if (parkedCount > 0) parts.push(`${parkedCount} parked`);
+      const detailParts: string[] = [];
+      if (pendingCount > 0) {
+        detailParts.push(
+          `${pendingCount} update${pendingCount === 1 ? '' : 's'} waiting to sync with Central Office.`
+        );
+      }
+      if (parkedCount > 0) {
+        detailParts.push(
+          `${parkedCount} parked awaiting Central Office review.`
+        );
+      }
+      if (conflictHalted) {
+        detailParts.push(
+          'Sync is paused due to a conflict awaiting Central Office review.'
+        );
+      }
+      return {
+        heading: branchShortName,
+        pillLabel: `${branchShortName} · ${parts.join(' · ')}`,
         dotClass: 'bg-warning',
-        statusText: `${pendingCount} update${pendingCount === 1 ? '' : 's'} waiting to sync with Central Office.`,
+        statusText: detailParts.join(' '),
+      };
+    }
+
+    if (authorizedBranch && conflictHalted) {
+      return {
+        heading: branchShortName,
+        pillLabel: `${branchShortName} · Sync paused`,
+        dotClass: 'bg-warning',
+        statusText:
+          'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.',
       };
     }
 

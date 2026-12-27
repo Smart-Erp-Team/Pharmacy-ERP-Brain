@@ -61,6 +61,12 @@ const ENROLLED_STATUS = {
   cloud_base_url: 'http://localhost:5001',
   last_bootstrap_at: '2026-12-07T20:00:00Z',
   pending_outbox_count: 2,
+  credential_expires_at: null,
+  auth_failed: false,
+  last_sync_error_code: null,
+  last_sync_error_message: null,
+  parked_outbox_count: 0,
+  conflict_halted: false,
 };
 
 beforeAll(() => server.listen());
@@ -178,6 +184,10 @@ describe('useLocalNode hooks', () => {
       bootstrap_applied: false,
       had_transient_failure: false,
       pending_outbox_count: 0,
+      auth_failed: false,
+      last_sync_error_code: null,
+      last_sync_error_message: null,
+      parked_outbox_count: 0,
     };
 
     server.use(

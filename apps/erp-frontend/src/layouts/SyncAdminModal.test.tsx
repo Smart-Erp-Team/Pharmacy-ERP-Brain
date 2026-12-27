@@ -459,4 +459,137 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
       ).toBe(false);
     });
   });
+
+  it('supports PARKED filter, Park action (with opaque confirmation), Discard on FAILED/PARKED, Retry on PARKED 409 error, and DEPENDENCY_PARKED guidance', async () => {
+    const user = userEvent.setup();
+    await signInCloudSyncAdmin();
+
+    const failedHead: NormalizedSyncConflictItem = {
+      ...HEAD_CONFLICT,
+      operation_id: '55555555-5555-4555-8555-555555555555',
+      branch_sequence: 20,
+      processing_status: 'FAILED',
+      result_code: 'FAILED',
+      is_head_of_line: true,
+      document_summary: {
+        ...HEAD_CONFLICT.document_summary,
+        document_no: 'INV-FAIL-20',
+        is_payload_corrupt: true,
+      },
+      last_error_code: 'DEPENDENCY_PARKED',
+      last_error_message: 'Blocked by earlier parked operation.',
+    };
+    const parkedItem: NormalizedSyncConflictItem = {
+      ...HEAD_CONFLICT,
+      operation_id: '66666666-6666-4666-8666-666666666666',
+      branch_sequence: 19,
+      processing_status: 'PARKED',
+      result_code: 'CONFLICT',
+      is_head_of_line: false,
+      document_summary: {
+        ...HEAD_CONFLICT.document_summary,
+        document_no: 'INV-PARK-19',
+        is_payload_corrupt: false,
+      },
+    };
+    setMockSyncConflicts([HEAD_CONFLICT, failedHead, parkedItem]);
+
+    renderWithProviders(<RetrySyncConflictModal open onClose={() => {}} />, {
+      initialEntries: ['/'],
+    });
+
+    // Head-of-line CONFLICT can be parked (non-opaque: no opaque checkbox shown)
+    expect(await screen.findByText('INV-1001')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Park' }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    await user.selectOptions(
+      screen.getByLabelText('Park reason'),
+      'Bypass temporarily so newer branch sales can keep syncing'
+    );
+    await user.click(screen.getByRole('button', { name: 'Park Update' }));
+    expect(await screen.findByText('Update parked')).toBeDefined();
+
+    // Switch filter to FAILED: DEPENDENCY_PARKED guidance + Park with opaque checkbox + Discard enabled
+    await user.selectOptions(screen.getByLabelText('Status'), 'FAILED');
+    expect(await screen.findByText('Unreadable offline record')).toBeDefined();
+    expect(
+      screen.getByText('Waiting on an earlier parked update')
+    ).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Park' }));
+    const opaqueCheckbox = screen.getByRole('checkbox');
+    expect(opaqueCheckbox).toBeDefined();
+    await user.selectOptions(
+      screen.getByLabelText('Park reason'),
+      'Bypass temporarily so newer branch sales can keep syncing'
+    );
+    await user.click(opaqueCheckbox);
+    await user.click(screen.getByRole('button', { name: 'Park Update' }));
+    expect(await screen.findByText('Update parked')).toBeDefined();
+
+    // Switch filter to PARKED: shows parked items, supports Retry (with 409 INVALID_STATE_TRANSITION feedback) and Discard
+    await user.selectOptions(screen.getByLabelText('Status'), 'PARKED');
+    expect(await screen.findByText('INV-PARK-19')).toBeDefined();
+    await user.click(screen.getByText('INV-PARK-19'));
+
+    server.use(
+      http.post(
+        '*/api/v1/sync/operations/:operationId/retry',
+        () =>
+          HttpResponse.json(
+            {
+              error: {
+                code: 'INVALID_STATE_TRANSITION',
+                message:
+                  'An earlier overlapping parked operation (#18) must be resolved before retrying this item.',
+                details: [],
+                trace_id: 'trace-park-retry-409',
+              },
+            },
+            { status: 409 }
+          ),
+        { once: true }
+      )
+    );
+
+    await user.selectOptions(
+      screen.getByLabelText('Retry reason'),
+      'Stock or batch issue resolved in Cloud'
+    );
+    const actionPanel = screen.getByRole('region', {
+      name: 'Selected operation actions',
+    });
+    const retrySubmit = within(actionPanel)
+      .getAllByRole('button', { name: 'Retry Operation' })
+      .at(-1);
+    if (!retrySubmit) throw new Error('Expected Retry Operation submit button');
+    await user.click(retrySubmit);
+
+    expect(
+      await screen.findByText('Earlier parked update must be resolved first')
+    ).toBeDefined();
+    expect(
+      screen.getByText(/earlier overlapping parked operation/i)
+    ).toBeDefined();
+
+    // Discard works on PARKED row as well
+    await user.click(
+      screen.getByRole('button', { name: 'Skip & Flag for Review' })
+    );
+    await user.selectOptions(
+      screen.getByLabelText('Reason code'),
+      'DUPLICATE_OPERATION'
+    );
+    await user.selectOptions(
+      screen.getByLabelText('Reason details'),
+      'Confirmed duplicate entry; original transaction already posted'
+    );
+    const discardSubmit = within(actionPanel)
+      .getAllByRole('button', { name: 'Skip & Flag for Review' })
+      .at(-1);
+    if (!discardSubmit) throw new Error('Expected discard submit button');
+    await user.click(discardSubmit);
+    expect(
+      await screen.findByText('Skipped & flagged for review')
+    ).toBeDefined();
+  });
 });

@@ -20,10 +20,13 @@ import type {
   NormalizedLocalNodeResetResult,
   NormalizedLocalNodeStatus,
   NormalizedLocalNodeSyncNowResult,
+  NormalizedReauthorizeLocalNodeResult,
   NormalizedSyncConflictItem,
   NormalizedSyncConflictReconciliation,
   NormalizedSyncDiscardOperationResponse,
   NormalizedSyncDocumentSummary,
+  NormalizedSyncParkOperationResponse,
+  ReauthorizeLocalNodeResult,
   SyncConflictStatusFilter,
   SyncDeliveryOutcome,
   SyncOperationReconciliationState,
@@ -52,6 +55,8 @@ export type {
   NormalizedLocalNodeResetResult,
   NormalizedLocalNodeStatus,
   NormalizedLocalNodeSyncNowResult,
+  NormalizedReauthorizeLocalNodeResult,
+  ReauthorizeLocalNodeResult,
 };
 
 function formatValidationMessage(
@@ -143,6 +148,82 @@ export function normalizeLocalNodeStatus(
       'pending_outbox_count',
       endpoint
     ),
+    credential_expires_at:
+      raw.credential_expires_at === null ||
+      raw.credential_expires_at === undefined
+        ? null
+        : checkedTimestamp(
+            requireString(raw, 'credential_expires_at', endpoint),
+            'credential_expires_at',
+            endpoint
+          ),
+    auth_failed:
+      raw.auth_failed === undefined
+        ? false
+        : requireBoolean(raw, 'auth_failed', endpoint),
+    last_sync_error_code: requireNullableString(
+      raw,
+      'last_sync_error_code',
+      endpoint,
+      { allowUndefined: true }
+    ),
+    last_sync_error_message: requireNullableString(
+      raw,
+      'last_sync_error_message',
+      endpoint,
+      { allowUndefined: true }
+    ),
+    parked_outbox_count:
+      raw.parked_outbox_count === undefined
+        ? 0
+        : requireNonNegativeInteger(raw, 'parked_outbox_count', endpoint),
+    conflict_halted:
+      raw.conflict_halted === undefined
+        ? false
+        : requireBoolean(raw, 'conflict_halted', endpoint),
+  };
+}
+
+/**
+ * Validates and normalizes a `ReauthorizeLocalNodeResponse`
+ * (`POST /local-node/reauthorize`).
+ */
+export function normalizeReauthorizeLocalNodeResponse(
+  raw: unknown,
+  endpoint?: string
+): ReauthorizeLocalNodeResult {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'ReauthorizeLocalNodeResponse',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  return {
+    organization_id: requireString(raw, 'organization_id', endpoint),
+    branch_id: requireString(raw, 'branch_id', endpoint),
+    branch_code: requireNullableString(raw, 'branch_code', endpoint, {
+      allowUndefined: true,
+    }),
+    branch_name: requireNullableString(raw, 'branch_name', endpoint, {
+      allowUndefined: true,
+    }),
+    cloud_base_url: requireString(raw, 'cloud_base_url', endpoint),
+    issued_at: checkedTimestamp(
+      requireString(raw, 'issued_at', endpoint),
+      'issued_at',
+      endpoint
+    ),
+    credential_expires_at: checkedTimestamp(
+      requireString(raw, 'credential_expires_at', endpoint),
+      'credential_expires_at',
+      endpoint
+    ),
+    auth_cleared: requireBoolean(raw, 'auth_cleared', endpoint),
   };
 }
 
@@ -300,6 +381,26 @@ export function normalizeLocalNodeSyncNowResponse(
       'pending_outbox_count',
       endpoint
     ),
+    auth_failed:
+      raw.auth_failed === undefined
+        ? false
+        : requireBoolean(raw, 'auth_failed', endpoint),
+    last_sync_error_code: requireNullableString(
+      raw,
+      'last_sync_error_code',
+      endpoint,
+      { allowUndefined: true }
+    ),
+    last_sync_error_message: requireNullableString(
+      raw,
+      'last_sync_error_message',
+      endpoint,
+      { allowUndefined: true }
+    ),
+    parked_outbox_count:
+      raw.parked_outbox_count === undefined
+        ? 0
+        : requireNonNegativeInteger(raw, 'parked_outbox_count', endpoint),
   };
 }
 
@@ -341,6 +442,7 @@ export const SYNC_DELIVERY_OUTCOMES = [
   'CONFLICT',
   'FAILED',
   'DISCARDED',
+  'PARKED',
 ] as const satisfies readonly SyncDeliveryOutcome[];
 
 export const SYNC_PROCESSING_STATUSES = [
@@ -349,6 +451,7 @@ export const SYNC_PROCESSING_STATUSES = [
   'CONFLICT',
   'FAILED',
   'DISCARDED',
+  'PARKED',
 ] as const satisfies readonly SyncProcessingStatus[];
 
 export const SYNC_RESULT_CODES = [
@@ -359,6 +462,7 @@ export const SYNC_RESULT_CODES = [
 
 export const SYNC_CONFLICT_STATUS_FILTERS = [
   'CONFLICT',
+  'PARKED',
   'DISCARDED',
   'FAILED',
   'ALL',
@@ -626,6 +730,84 @@ export function normalizeSyncDiscardOperationResponse(
       isSyncReconciliationStatus,
       endpoint
     ),
+  };
+}
+
+/**
+ * Validates and normalizes a `SyncParkOperationResponse`
+ * (`POST /sync/operations/{operationId}/park`).
+ */
+export function normalizeSyncParkOperationResponse(
+  raw: unknown,
+  endpoint?: string
+): NormalizedSyncParkOperationResponse {
+  if (!isPlainRecord(raw)) {
+    throw new ContractValidationError(
+      formatValidationMessage(
+        'SyncParkOperationResponse',
+        'must be a JSON object',
+        endpoint
+      ),
+      endpoint
+    );
+  }
+
+  let result_code: SyncResultCode | null = null;
+  if (raw.result_code !== null && raw.result_code !== undefined) {
+    result_code = requireEnum(raw, 'result_code', isSyncResultCode, endpoint);
+  }
+
+  const dependency_keys: string[] = [];
+  if (raw.dependency_keys !== undefined && raw.dependency_keys !== null) {
+    if (!Array.isArray(raw.dependency_keys)) {
+      throw new ContractValidationError(
+        formatValidationMessage(
+          'dependency_keys',
+          'must be an array',
+          endpoint
+        ),
+        endpoint
+      );
+    }
+    for (const key of raw.dependency_keys) {
+      if (typeof key !== 'string') {
+        throw new ContractValidationError(
+          formatValidationMessage(
+            'dependency_keys[]',
+            'must contain strings',
+            endpoint
+          ),
+          endpoint
+        );
+      }
+      dependency_keys.push(key);
+    }
+  }
+
+  return {
+    operation_id: requireString(raw, 'operation_id', endpoint),
+    branch_id: requireString(raw, 'branch_id', endpoint),
+    branch_sequence: requireNonNegativeLong(raw, 'branch_sequence', endpoint),
+    processing_status: requireEnum(
+      raw,
+      'processing_status',
+      isSyncProcessingStatus,
+      endpoint
+    ),
+    result_code,
+    new_last_applied_sequence: requireNonNegativeLong(
+      raw,
+      'new_last_applied_sequence',
+      endpoint
+    ),
+    parked_at: checkedTimestamp(
+      requireString(raw, 'parked_at', endpoint),
+      'parked_at',
+      endpoint
+    ),
+    auto_parked: requireBoolean(raw, 'auto_parked', endpoint),
+    is_dependency_opaque: requireBoolean(raw, 'is_dependency_opaque', endpoint),
+    dependency_keys,
   };
 }
 

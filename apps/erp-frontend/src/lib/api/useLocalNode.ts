@@ -32,7 +32,11 @@ import type {
   NormalizedSyncConflictItem,
   NormalizedSyncConflictReconciliation,
   NormalizedSyncDiscardOperationResponse,
+  NormalizedSyncParkOperationResponse,
   PagedResult,
+  ParkSyncOperationRequest,
+  ReauthorizeLocalNodeRequest,
+  ReauthorizeLocalNodeResult,
   ResolveSyncReconciliationRequest,
   RetrySyncOperationRequest,
   SyncOperationResultDto,
@@ -50,6 +54,8 @@ import {
   getLocalNodeStatus,
   listSyncConflicts,
   listSyncReconciliations,
+  parkSyncOperation,
+  reauthorizeLocalNode,
   resetLocalNode,
   resolveSyncReconciliation,
   retrySyncOperation,
@@ -67,6 +73,7 @@ export const syncAdminKeys = {
   all: ['sync-admin'] as const,
   mutations: () => [...syncAdminKeys.all, 'mutation'] as const,
   retryMutation: () => [...syncAdminKeys.mutations(), 'retry'] as const,
+  parkMutation: () => [...syncAdminKeys.mutations(), 'park'] as const,
   discardMutation: () => [...syncAdminKeys.mutations(), 'discard'] as const,
   resolveMutation: () => [...syncAdminKeys.mutations(), 'resolve'] as const,
   conflicts: () => [...syncAdminKeys.all, 'conflicts'] as const,
@@ -126,31 +133,79 @@ export function useActivateLocalNodeMutation(): UseMutationResult<
   });
 }
 
-function syncNotice(result: LocalNodeSyncNowResult): {
+/**
+ * Re-authorizes an enrolled BranchLocal node in place without resetting local data.
+ */
+export function useReauthorizeLocalNodeMutation(): UseMutationResult<
+  ReauthorizeLocalNodeResult,
+  Error,
+  ReauthorizeLocalNodeRequest
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    ReauthorizeLocalNodeResult,
+    Error,
+    ReauthorizeLocalNodeRequest
+  >({
+    mutationFn: reauthorizeLocalNode,
+    networkMode: 'always',
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: localNodeKeys.all }),
+        queryClient.invalidateQueries({ queryKey: capabilitiesKeys.all }),
+      ]);
+    },
+  });
+}
+
+function parkedSuffix(parkedCount: number): string {
+  return parkedCount > 0
+    ? ` ${parkedCount} parked awaiting Central Office review.`
+    : '';
+}
+
+export function syncNotice(result: LocalNodeSyncNowResult): {
   level: 'success' | 'warning';
   message: string;
 } {
+  const parkedNote = parkedSuffix(result.parked_outbox_count);
+  if (result.auth_failed)
+    return {
+      level: 'warning',
+      message:
+        'Terminal sync authorization expired. Re-authorize this terminal with a new activation code.' +
+        parkedNote,
+    };
   if (result.conflict_halted)
     return {
       level: 'warning',
       message:
-        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.',
+        'Sync paused due to a conflict. An admin can review it from Sync Issues on Central Office.' +
+        parkedNote,
     };
   if (result.had_transient_failure)
     return {
       level: 'warning',
-      message: 'Cloud temporarily unreachable; pending items remain queued.',
+      message:
+        'Cloud temporarily unreachable; pending items remain queued.' +
+        parkedNote,
     };
   if (!result.executed)
     return {
       level: 'warning',
-      message: 'Sync did not run. ' + result.pending_outbox_count + ' pending.',
+      message:
+        'Sync did not run. ' +
+        result.pending_outbox_count +
+        ' pending.' +
+        parkedNote,
     };
   if (result.pending_outbox_count > 0)
     return {
       level: 'warning',
       message:
-        result.synced_operations_count === 0
+        (result.synced_operations_count === 0
           ? 'Could not sync yet. ' +
             result.pending_outbox_count +
             ' pending update(s) remain queued. Check connection or terminal sign-in.'
@@ -158,7 +213,17 @@ function syncNotice(result: LocalNodeSyncNowResult): {
             result.synced_operations_count +
             ' update(s); ' +
             result.pending_outbox_count +
-            ' still pending.',
+            ' still pending.') + parkedNote,
+    };
+  if (result.parked_outbox_count > 0)
+    return {
+      level: 'warning',
+      message:
+        'Synced ' +
+        result.synced_operations_count +
+        ' operation(s); ' +
+        result.parked_outbox_count +
+        ' parked awaiting Central Office review.',
     };
   return {
     level: 'success',
@@ -309,6 +374,12 @@ export function useResetLocalNodeMutation(
           branch_code: null,
           last_bootstrap_at: null,
           cloud_base_url: null,
+          credential_expires_at: null,
+          auth_failed: false,
+          last_sync_error_code: null,
+          last_sync_error_message: null,
+          parked_outbox_count: 0,
+          conflict_halted: false,
         }
       );
       onCleared?.(res);
@@ -373,6 +444,43 @@ export function useSyncConflictsQuery(
     placeholderData: keepPreviousData,
     enabled: options?.enabled,
     refetchInterval: options?.refetchInterval,
+  });
+}
+
+export interface ParkSyncOperationVariables {
+  readonly operationId: string;
+  readonly payload: ParkSyncOperationRequest;
+  readonly idempotencyKey?: string;
+}
+
+/**
+ * Cloud-only Org Admin mutation parking a head-of-line conflicted or failed operation.
+ */
+export function useParkSyncOperationMutation(): UseMutationResult<
+  NormalizedSyncParkOperationResponse,
+  Error,
+  ParkSyncOperationVariables
+> {
+  const queryClient = useQueryClient();
+
+  return useMutation<
+    NormalizedSyncParkOperationResponse,
+    Error,
+    ParkSyncOperationVariables
+  >({
+    mutationKey: syncAdminKeys.parkMutation(),
+    mutationFn: ({ operationId, payload, idempotencyKey }) =>
+      parkSyncOperation(operationId, payload, { idempotencyKey }),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: syncAdminKeys.conflicts() }),
+        queryClient.invalidateQueries({
+          queryKey: syncAdminKeys.reconciliations(),
+        }),
+        invalidateDashboardOverviewQueries(queryClient),
+      ]);
+    },
   });
 }
 

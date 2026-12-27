@@ -1430,16 +1430,25 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     ).toBeTruthy();
   });
 
-  it('shows Back to Sales & Returns linking to ?tab=held on Cloud and Back to POS on BranchLocal', async () => {
+  it('shows context-aware Back to Sales & Returns on Cloud (Completed vs Held) and Back to POS on BranchLocal', async () => {
     await seedUserSession(ADMIN_MOCK_USER, 'Cloud', null);
     renderSalesRoutes(
       `/sales-orders/${MOCK_SALES_IDS.ORDER_DT_COMPLETED_PAID}`
     );
 
-    const cloudBackLink = await screen.findByRole('link', {
+    const cloudCompletedBackLink = await screen.findByRole('link', {
       name: 'Back to Sales & Returns',
     });
-    expect(cloudBackLink.getAttribute('href')).toBe('/sales-invoices?tab=held');
+    expect(cloudCompletedBackLink.getAttribute('href')).toBe('/sales-invoices');
+    cleanup();
+
+    renderSalesRoutes(`/sales-orders/${MOCK_SALES_IDS.ORDER_DT_DRAFT}`);
+    const cloudHeldBackLink = await screen.findByRole('link', {
+      name: 'Back to Sales & Returns',
+    });
+    expect(cloudHeldBackLink.getAttribute('href')).toBe(
+      '/sales-invoices?tab=held'
+    );
     cleanup();
 
     await seedUserSession(

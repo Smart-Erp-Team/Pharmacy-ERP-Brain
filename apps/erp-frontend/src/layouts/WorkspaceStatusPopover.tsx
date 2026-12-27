@@ -44,6 +44,7 @@ export function WorkspaceStatusPopover() {
           canOpenSettings={state.canOpenSettings}
           canReviewSyncIssues={state.canReviewSyncIssues}
           canSwitchWorkspace={state.canSwitchWorkspace}
+          authFailed={state.status?.auth_failed === true}
           conflictCount={state.conflictCount}
           isSyncing={state.isSyncing}
           isSwitching={state.isSwitching}

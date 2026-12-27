@@ -1,6 +1,7 @@
 import {
   AlertTriangle,
   ArrowLeftRight,
+  KeyRound,
   RefreshCw,
   Settings,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ export interface WorkspaceStatusPanelProps {
   canOpenSettings: boolean;
   canReviewSyncIssues: boolean;
   canSwitchWorkspace: boolean;
+  authFailed?: boolean;
   conflictCount: number;
   isSyncing: boolean;
   isSwitching: boolean;
@@ -35,6 +37,7 @@ export function WorkspaceStatusPanel({
   canOpenSettings,
   canReviewSyncIssues,
   canSwitchWorkspace,
+  authFailed = false,
   conflictCount,
   isSyncing,
   isSwitching,
@@ -106,16 +109,20 @@ export function WorkspaceStatusPanel({
 
           {canOpenSettings ? (
             <Button
-              variant="ghost"
+              variant={authFailed ? 'primary' : 'ghost'}
               size="sm"
               fullWidth
               className="justify-start"
               leadingIcon={
-                <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                authFailed ? (
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                )
               }
               onClick={onOpenSettings}
             >
-              Terminal Settings
+              {authFailed ? 'Re-authorize Terminal' : 'Terminal Settings'}
             </Button>
           ) : null}
 

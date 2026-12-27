@@ -1,8 +1,7 @@
-import { Eye } from 'lucide-react';
+import { Eye, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
@@ -22,17 +21,24 @@ import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
 import {
   SALES_ORDERS_PAGE_SIZE,
   formatCurrencyAmount,
 } from '../../schemas/salesOrderSchema';
+import {
+  SalesRowActionsPopover,
+  type SalesRowActionItem,
+} from '../SalesRowActionsPopover';
 
 export interface SalesHubHeldTabProps {
   branchId: string;
   branchNameById: ReadonlyMap<string, string>;
   canResumeInPos: boolean;
+  isCloudViewOnly?: boolean;
   ordersPath: string;
+  invoicesPath?: string;
   buildOrderDetailPath: (id: string) => string;
 }
 
@@ -42,7 +48,9 @@ export function SalesHubHeldTab({
   branchId,
   branchNameById,
   canResumeInPos,
+  isCloudViewOnly = false,
   ordersPath,
+  invoicesPath,
   buildOrderDetailPath,
 }: SalesHubHeldTabProps) {
   const [status, setStatus] = useState<HeldStatusToggle>('DRAFT');
@@ -152,11 +160,49 @@ export function SalesHubHeldTab({
                   );
                   const branchLabel =
                     branchNameById.get(order.branch_id) ?? fallback.label;
+                  const detailPath = buildOrderDetailPath(order.sales_order_id);
+                  const detailState = createDetailReturnState(
+                    `${invoicesPath ?? ordersPath}?tab=held`,
+                    'Back to Held & Cancelled'
+                  );
+                  const menuItems: SalesRowActionItem[] = [
+                    ...(status === 'DRAFT'
+                      ? [
+                          {
+                            key: 'resume',
+                            label: 'Resume in POS',
+                            icon: (
+                              <ShoppingCart
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                            ),
+                            to: canResumeInPos
+                              ? `${ordersPath}?resume=${encodeURIComponent(order.sales_order_id)}`
+                              : undefined,
+                            disabled: !canResumeInPos,
+                            hint: !canResumeInPos
+                              ? isCloudViewOnly
+                                ? 'Available on Branch Terminal'
+                                : 'Requires sales write access'
+                              : undefined,
+                          },
+                        ]
+                      : []),
+                    {
+                      key: 'details',
+                      label: 'View Full Details',
+                      icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
+                      to: detailPath,
+                      state: detailState,
+                    },
+                  ];
                   return (
                     <TableRow key={order.sales_order_id}>
                       <TableCell className="font-mono font-semibold">
                         <Link
-                          to={buildOrderDetailPath(order.sales_order_id)}
+                          to={detailPath}
+                          state={detailState}
                           className="text-primary hover:underline"
                         >
                           {order.order_no}
@@ -180,30 +226,11 @@ export function SalesHubHeldTab({
                           order.currency_code
                         )}
                       </TableCell>
-                      <TableCell>
-                        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-                          {status === 'DRAFT' && canResumeInPos ? (
-                            <Link
-                              to={`${ordersPath}?resume=${encodeURIComponent(order.sales_order_id)}`}
-                              className={buttonVariants({
-                                variant: 'primary',
-                                size: 'xs',
-                              })}
-                            >
-                              Resume in POS
-                            </Link>
-                          ) : null}
-                          <Link
-                            to={buildOrderDetailPath(order.sales_order_id)}
-                            className={buttonVariants({
-                              variant: 'ghost',
-                              size: 'xs',
-                            })}
-                          >
-                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                            View details
-                          </Link>
-                        </div>
+                      <TableCell className="text-right">
+                        <SalesRowActionsPopover
+                          triggerAriaLabel={`Actions for order ${order.order_no}`}
+                          items={menuItems}
+                        />
                       </TableCell>
                     </TableRow>
                   );

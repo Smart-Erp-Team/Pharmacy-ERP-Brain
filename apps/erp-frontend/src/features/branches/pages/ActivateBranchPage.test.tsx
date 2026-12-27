@@ -307,6 +307,42 @@ describe('ActivateBranchPage', () => {
     expect(await screen.findByText('Login Screen')).toBeDefined();
   });
 
+  it('keeps /activate-branch open for in-place re-authorization when enrolled with auth_failed=true', async () => {
+    setMockLocalNodeState({
+      is_enrolled: true,
+      branch_code: 'MED-DT',
+      branch_name: 'MedCare - Downtown Flagship',
+      pending_outbox_count: 4,
+      auth_failed: true,
+    });
+
+    renderWithProviders(
+      <Routes>
+        <Route
+          path="/activate-branch"
+          element={<ActivateBranchPage loginPath="/login" homePath="/" />}
+        />
+        <Route path="/login" element={<div>Login Screen</div>} />
+        <Route path="/" element={<div>Home Screen</div>} />
+      </Routes>,
+      { initialEntries: ['/activate-branch'] }
+    );
+
+    expect(
+      await screen.findByText('Terminal sync authorization expired')
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        /keeps all local sales, stock, and queued updates intact/i
+      )
+    ).toBeDefined();
+    expect(screen.getByText('http://localhost:5001')).toBeDefined();
+    expect(screen.queryByText('Login Screen')).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Sign in as Admin' })
+    ).toBeDefined();
+  });
+
   it('keeps the success card visible after activation even while statusQuery refetches stale unenrolled data', async () => {
     const user = userEvent.setup();
     setMockLocalNodeState({

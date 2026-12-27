@@ -2,7 +2,7 @@ import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../hooks/useAuth';
-import { PATHS } from '../routes/paths';
+import { PATHS, normalizePathname } from '../routes/paths';
 import { BranchContextControl } from './BranchContextControl';
 import { NAV_GROUPS } from './navItems';
 import { WorkspaceStatusPopover } from './WorkspaceStatusPopover';
@@ -11,7 +11,6 @@ const links = NAV_GROUPS.flatMap((group) => group.items);
 
 const BRANCH_SCOPED_EXACT_PATHS: ReadonlySet<string> = new Set([
   PATHS.HOME,
-  PATHS.SALES_ORDERS,
   PATHS.SALES_INVOICES,
   PATHS.SALES_RETURNS,
 ]);
@@ -26,26 +25,31 @@ interface TopbarProps {
 }
 
 export function Topbar({ collapsed, onToggle }: TopbarProps) {
-  const { pathname } = useLocation();
+  const { pathname: rawPathname } = useLocation();
+  const pathname = normalizePathname(rawPathname);
   const { activeNode } = useAuth();
-  const title =
-    links.find(
-      (item) =>
-        item.path === pathname ||
-        (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
-    )?.label ??
-    (pathname === PATHS.SALES_RETURNS ||
-    pathname.startsWith(PATHS.SALES_RETURNS + '/')
+  const isOrderDetail = pathname.startsWith(PATHS.SALES_ORDERS + '/');
+  const title = isOrderDetail
+    ? activeNode === 'cloud'
       ? 'Sales & Returns'
-      : pathname === PATHS.BRANCHES
-        ? 'Branches'
-        : pathname === PATHS.EMPLOYEES
-          ? 'Employees'
-          : pathname === PATHS.USERS
-            ? 'User Accounts'
-            : pathname === PATHS.CHANGE_PASSWORD
-              ? 'Change password'
-              : 'Workspace');
+      : 'POS'
+    : (links.find(
+        (item) =>
+          item.path === pathname ||
+          (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
+      )?.label ??
+      (pathname === PATHS.SALES_RETURNS ||
+      pathname.startsWith(PATHS.SALES_RETURNS + '/')
+        ? 'Sales & Returns'
+        : pathname === PATHS.BRANCHES
+          ? 'Branches'
+          : pathname === PATHS.EMPLOYEES
+            ? 'Employees'
+            : pathname === PATHS.USERS
+              ? 'User Accounts'
+              : pathname === PATHS.CHANGE_PASSWORD
+                ? 'Change password'
+                : 'Workspace'));
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const showBranchContext =
     activeNode === 'cloud' && isBranchScopedPath(pathname);

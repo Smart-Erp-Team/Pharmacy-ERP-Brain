@@ -1,10 +1,14 @@
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
-import { Eye } from 'lucide-react';
+import { Eye, Printer, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
-import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
+import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
+import {
+  SalesRowActionsPopover,
+  type SalesRowActionItem,
+} from '../SalesRowActionsPopover';
 import {
   formatCurrencyAmount,
   formatPaymentStatusLabel,
@@ -17,6 +21,9 @@ export interface SalesInvoiceRowProps {
   invoice: NormalizedSalesInvoiceSummary;
   branchLabel: string;
   detailPath: string;
+  returnToPath?: string;
+  returnDisabledReason?: string | null;
+  onPrintReceipt?: () => void;
   onReturn?: () => void;
 }
 
@@ -24,12 +31,59 @@ export function SalesInvoiceRow({
   invoice,
   branchLabel,
   detailPath,
+  returnToPath,
+  returnDisabledReason,
+  onPrintReceipt,
   onReturn,
 }: SalesInvoiceRowProps) {
+  const detailState = returnToPath
+    ? createDetailReturnState(returnToPath, 'Back to Completed Sales')
+    : undefined;
+
+  const returnDisabled = !onReturn || Boolean(returnDisabledReason);
+  const returnHint = returnDisabled
+    ? (returnDisabledReason ??
+      (invoice.payment_status === 'REFUNDED'
+        ? 'Already fully refunded'
+        : 'Returns unavailable in this mode'))
+    : undefined;
+
+  const menuItems: SalesRowActionItem[] = [
+    {
+      key: 'details',
+      label: 'View Full Details',
+      icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
+      to: detailPath,
+      state: detailState,
+    },
+    ...(onPrintReceipt
+      ? [
+          {
+            key: 'print',
+            label: 'Print Receipt',
+            icon: <Printer className="h-3.5 w-3.5" aria-hidden="true" />,
+            onClick: onPrintReceipt,
+          },
+        ]
+      : []),
+    {
+      key: 'return',
+      label: 'Create Return',
+      icon: <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />,
+      disabled: returnDisabled,
+      hint: returnHint,
+      onClick: onReturn,
+    },
+  ];
+
   return (
     <TableRow>
       <TableCell className="font-mono font-semibold">
-        <Link to={detailPath} className="text-primary hover:underline">
+        <Link
+          to={detailPath}
+          state={detailState}
+          className="text-primary hover:underline"
+        >
           {invoice.invoice_no}
         </Link>
       </TableCell>
@@ -61,27 +115,11 @@ export function SalesInvoiceRow({
       <TableCell numeric className="font-sans tabular-nums">
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
-      <TableCell>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Link
-            to={detailPath}
-            aria-label={`View invoice ${invoice.invoice_no}`}
-            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
-          >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View details
-          </Link>
-          {onReturn ? (
-            <button
-              type="button"
-              onClick={onReturn}
-              aria-label={`Return invoice ${invoice.invoice_no}`}
-              className={buttonVariants({ variant: 'secondary', size: 'xs' })}
-            >
-              Return
-            </button>
-          ) : null}
-        </div>
+      <TableCell className="text-right">
+        <SalesRowActionsPopover
+          triggerAriaLabel={`Actions for invoice ${invoice.invoice_no}`}
+          items={menuItems}
+        />
       </TableCell>
     </TableRow>
   );

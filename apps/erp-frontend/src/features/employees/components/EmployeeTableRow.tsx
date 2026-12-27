@@ -1,4 +1,4 @@
-import { KeyRound, Pencil } from 'lucide-react';
+import { Check, KeyRound, Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
@@ -86,28 +86,49 @@ export function EmployeeTableRow({
       </TableCell>
       {canWrite ? (
         <TableCell>
-          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-            {onCreateLogin && employee.is_active ? (
-              hasLogin ? (
-                <span title="This employee already has a login account. Manage it in Login Accounts.">
-                  <Badge variant="neutral">Has login</Badge>
-                </span>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => onCreateLogin(employee)}
-                  leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
-                >
-                  Create Login
-                </Button>
-              )
+          <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+            {onCreateLogin ? (
+              <div className="flex w-[112px] shrink-0 items-center justify-end">
+                {employee.is_active ? (
+                  hasLogin ? (
+                    <span
+                      title="This employee already has a login account. Manage it in Login Accounts."
+                      className="border-border bg-background text-caption text-text-secondary inline-flex h-7 w-full items-center justify-center gap-1 rounded-[var(--radius-sm)] border px-2 font-medium"
+                    >
+                      <Check
+                        className="text-success h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                      Has login
+                    </span>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      size="xs"
+                      className="w-full justify-center"
+                      onClick={() => onCreateLogin(employee)}
+                      leadingIcon={
+                        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      }
+                    >
+                      Create Login
+                    </Button>
+                  )
+                ) : (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block h-7 w-full"
+                  />
+                )}
+              </div>
             ) : null}
             <Button
               variant="ghost"
               size="xs"
               onClick={() => onEdit(employee)}
-              leadingIcon={<Pencil className="h-3.5 w-3.5" />}
+              leadingIcon={
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              }
             >
               Edit
             </Button>

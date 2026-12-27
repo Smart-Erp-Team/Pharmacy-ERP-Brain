@@ -5,6 +5,7 @@ import { matchPath } from 'react-router-dom';
  */
 
 import { hasAllPermissions, hasAnyRole } from '../lib/auth/permissions';
+export { resolvePostNodeSwitchPath } from '../lib/routeCompatibility';
 import type {
   ErpStage,
   PermissionScope,
@@ -183,8 +184,16 @@ const canOpenPath = (
   if (pathname === PATHS.PRODUCTS || pathname === PATHS.INVENTORY) {
     return hasAllPermissions(scopes, ['inventory:read']);
   }
+  if (matchesPattern(pathname, PATHS.SALES_ORDERS)) {
+    if (runtime === 'Cloud') {
+      return false;
+    }
+    if (stage !== undefined && stage !== null && stage < 2) {
+      return false;
+    }
+    return hasAllPermissions(scopes, ['sales:read']);
+  }
   if (
-    matchesPattern(pathname, PATHS.SALES_ORDERS) ||
     matchesPattern(pathname, PATHS.SALES_ORDER_DETAIL) ||
     matchesPattern(pathname, PATHS.SALES_INVOICES) ||
     matchesPattern(pathname, PATHS.SALES_INVOICE_DETAIL) ||

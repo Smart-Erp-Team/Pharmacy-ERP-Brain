@@ -108,7 +108,9 @@ export function BranchTableRow({
               ) : null}
             </div>
           ) : (
-            <span className="text-body-sm text-text-muted">—</span>
+            <span className="text-body-sm text-text-muted block text-right">
+              —
+            </span>
           )}
         </TableCell>
       ) : null}

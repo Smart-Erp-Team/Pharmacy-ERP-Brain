@@ -117,7 +117,13 @@
   body:has(.sales-document)
     :not(.sales-document, .sales-document *, :has(.sales-document)),
   .sales-document
-    :is(button, .no-print, [class*='print:hidden'], [role='dialog'], svg) {
+    :is(
+      button,
+      .no-print,
+      [class*='print:hidden'],
+      [role='dialog'],
+      svg:not(.thermal-qr-svg)
+    ) {
     display: none !important;
   }
 
@@ -260,6 +266,23 @@
   .sales-document :is(header, footer) {
     break-inside: avoid;
   }
+
+  .sales-document .thermal-qr {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    gap: 1mm !important;
+    margin-block: 1.5mm 2mm !important;
+    break-inside: avoid;
+  }
+
+  .sales-document .thermal-qr-svg {
+    display: block !important;
+    width: 28mm !important;
+    height: 28mm !important;
+    print-color-adjust: exact !important;
+    -webkit-print-color-adjust: exact !important;
+  }
 }
 
 @media print and (max-width: 62mm) {
@@ -284,5 +307,10 @@
 
   .sales-document .thermal-sub {
     font-size: 6.5pt !important;
+  }
+
+  .sales-document .thermal-qr-svg {
+    width: 22mm !important;
+    height: 22mm !important;
   }
 }

@@ -54,11 +54,19 @@ export function NodeStatusBadges({
           )}
         </span>
       </Badge>
+      {isLocal && status && status.auth_failed && (
+        <Badge variant="danger">Re-auth Needed</Badge>
+      )}
       {isLocal && status && (
         <Badge
           variant={status.pending_outbox_count > 0 ? 'warning' : 'neutral'}
         >
           {`Pending Sync: ${status.pending_outbox_count}`}
+        </Badge>
+      )}
+      {isLocal && status && status.parked_outbox_count > 0 && (
+        <Badge variant="warning">
+          {`Parked: ${status.parked_outbox_count}`}
         </Badge>
       )}
       {isLocal && unavailable && (

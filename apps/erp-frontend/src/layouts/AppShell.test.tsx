@@ -594,7 +594,7 @@ describe('AppShell', () => {
     const cases: readonly { path: string; expectedLabel: string }[] = [
       {
         path: buildSalesOrderDetailPath('order-123'),
-        expectedLabel: 'POS',
+        expectedLabel: 'Sales & Returns',
       },
       {
         path: buildSalesInvoiceDetailPath('invoice-456'),
@@ -833,12 +833,7 @@ describe('AppShell', () => {
       isInitializing: false,
     });
 
-    const paths = [
-      PATHS.HOME,
-      PATHS.SALES_ORDERS,
-      PATHS.SALES_INVOICES,
-      PATHS.SALES_RETURNS,
-    ];
+    const paths = [PATHS.HOME, PATHS.SALES_INVOICES, PATHS.SALES_RETURNS];
 
     for (const path of paths) {
       renderShell({ initialPath: path });

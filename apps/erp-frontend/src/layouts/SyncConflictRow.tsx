@@ -111,6 +111,9 @@ export function SyncConflictRow({
             <Badge variant={processingStatusVariant(item.processing_status)}>
               {statusMeta.label}
             </Badge>
+            {item.last_error_code === 'DEPENDENCY_PARKED' ? (
+              <Badge variant="warning">Waiting on parked item</Badge>
+            ) : null}
             {recMeta ? (
               <Badge variant={recMeta.variant}>{recMeta.label}</Badge>
             ) : null}

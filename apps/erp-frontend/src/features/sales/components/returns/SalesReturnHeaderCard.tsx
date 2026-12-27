@@ -10,6 +10,7 @@ import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { NormalizedSalesReturnDetail } from '../../../../types/api';
 import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
+import { createDetailReturnState } from '../../../../lib/navigationState';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   buildBranchLabelsMap,
@@ -23,6 +24,7 @@ import {
 export interface SalesReturnHeaderCardProps {
   detail: NormalizedSalesReturnDetail;
   currencyCode?: string;
+  currentReturnPath?: string;
   buildInvoiceDetailPath: (id: string) => string;
   showSettleRefund?: boolean;
   isBranchLocal?: boolean;
@@ -32,6 +34,7 @@ export interface SalesReturnHeaderCardProps {
 export function SalesReturnHeaderCard({
   detail,
   currencyCode,
+  currentReturnPath,
   buildInvoiceDetailPath,
   showSettleRefund = false,
   isBranchLocal = false,
@@ -91,6 +94,11 @@ export function SalesReturnHeaderCard({
             <Link
               title={detail.invoice_id}
               to={buildInvoiceDetailPath(detail.invoice_id)}
+              state={
+                currentReturnPath
+                  ? createDetailReturnState(currentReturnPath, 'Back to Return')
+                  : undefined
+              }
               className="text-primary hover:underline"
             >
               {invoiceLabel}
