@@ -20,7 +20,9 @@ internal sealed class BranchEnrollmentHeaderOperationFilter : IOperationFilter
     [
         ("api/v1/sync/operations", "POST"),
         ("api/v1/sync/bootstrap", "GET"),
-        ("api/v1/sync/changes", "GET")
+        ("api/v1/sync/changes", "GET"),
+        ("api/v1/sync/credential/refresh", "POST"),
+        ("api/v1/sync/operations/status", "GET")
     ];
 
     public void Apply(OpenApiOperation operation, OperationFilterContext context)

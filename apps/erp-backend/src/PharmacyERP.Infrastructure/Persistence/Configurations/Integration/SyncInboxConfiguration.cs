@@ -11,7 +11,7 @@ public sealed class SyncInboxConfiguration : IEntityTypeConfiguration<SyncInbox>
         {
             table.HasCheckConstraint(
                 "CK_SYNC_INBOX_processing_status",
-                "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')");
+                "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED', 'PARKED')");
             table.HasCheckConstraint(
                 "CK_SYNC_INBOX_result_code",
                 "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')");
@@ -47,8 +47,30 @@ public sealed class SyncInboxConfiguration : IEntityTypeConfiguration<SyncInbox>
             .HasConversion<string>()
             .HasColumnType("varchar(30)")
             .HasMaxLength(30);
+        builder.Property(inbox => inbox.ParkedAt)
+            .HasColumnName("parked_at")
+            .HasColumnType("timestamptz");
+        builder.Property(inbox => inbox.AutoParked)
+            .HasColumnName("auto_parked")
+            .HasColumnType("boolean")
+            .HasDefaultValue(false)
+            .IsRequired();
+        builder.Property(inbox => inbox.DependencyKeys)
+            .HasColumnName("dependency_keys")
+            .HasColumnType("text[]")
+            .HasDefaultValueSql("ARRAY[]::text[]")
+            .IsRequired();
+        builder.Property(inbox => inbox.IsDependencyOpaque)
+            .HasColumnName("is_dependency_opaque")
+            .HasColumnType("boolean")
+            .HasDefaultValue(false)
+            .IsRequired();
 
         builder.HasIndex(inbox => new { inbox.OrganizationId, inbox.BranchId, inbox.BranchSequence }).IsUnique();
+        builder.HasIndex(inbox => inbox.DependencyKeys, "IX_SYNC_INBOX_dependency_keys")
+            .HasMethod("gin");
+        builder.HasIndex(inbox => new { inbox.OrganizationId, inbox.BranchId, inbox.BranchSequence }, "IX_SYNC_INBOX_org_branch_parked")
+            .HasFilter("processing_status IN ('CONFLICT', 'PARKED', 'FAILED')");
 
         builder.HasOne<Branch>()
             .WithMany()

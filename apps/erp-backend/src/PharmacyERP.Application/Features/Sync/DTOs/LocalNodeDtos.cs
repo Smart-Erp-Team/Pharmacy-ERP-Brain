@@ -17,6 +17,37 @@ public sealed record ActivateLocalNodeRequest
 }
 
 /// <summary>
+/// Request payload for <c>POST /api/v1/local-node/reauthorize</c> to replace an expired or revoked
+/// runtime credential on an already-enrolled <c>BranchLocal</c> node without altering the bound
+/// branch, Cloud origin, local data, or pending <c>SYNC_OUTBOX</c> rows.
+/// </summary>
+public sealed record ReauthorizeLocalNodeRequest
+{
+    [Required]
+    public string Token { get; init; } = string.Empty;
+
+    /// <summary>
+    /// Optional confirmation of the pinned Cloud ERP API base URL. When supplied, it must match the
+    /// already-enrolled node's Cloud origin exactly; cross-origin redirection is rejected.
+    /// </summary>
+    public string? CloudBaseUrl { get; init; }
+}
+
+/// <summary>
+/// Response returned by <c>POST /api/v1/local-node/reauthorize</c> after redeeming a new single-use
+/// Cloud enrollment token for the same enrolled organization and branch.
+/// </summary>
+public sealed record ReauthorizeLocalNodeResponse(
+    Guid OrganizationId,
+    Guid BranchId,
+    string? BranchCode,
+    string? BranchName,
+    string CloudBaseUrl,
+    DateTimeOffset IssuedAt,
+    DateTimeOffset CredentialExpiresAt,
+    bool AuthCleared);
+
+/// <summary>
 /// Live enrollment and outbox status returned by <c>GET /api/v1/local-node/status</c> on <c>BranchLocal</c> nodes.
 /// Never exposes any runtime credential or secret material.
 /// </summary>
@@ -29,7 +60,13 @@ public sealed record LocalNodeStatusDto(
     string? BranchName,
     string? CloudBaseUrl,
     DateTimeOffset? LastBootstrapAt,
-    int PendingOutboxCount);
+    int PendingOutboxCount,
+    DateTimeOffset? CredentialExpiresAt = null,
+    bool AuthFailed = false,
+    string? LastSyncErrorCode = null,
+    string? LastSyncErrorMessage = null,
+    int ParkedOutboxCount = 0,
+    bool ConflictHalted = false);
 
 /// <summary>
 /// Activation summary returned by <c>POST /api/v1/local-node/activate</c> after redeeming the
@@ -72,7 +109,11 @@ public sealed record LocalNodeSyncNowResponse(
     int PullPagesApplied,
     bool BootstrapApplied,
     bool HadTransientFailure,
-    int PendingOutboxCount);
+    int PendingOutboxCount,
+    bool AuthFailed = false,
+    string? LastSyncErrorCode = null,
+    string? LastSyncErrorMessage = null,
+    int ParkedOutboxCount = 0);
 
 /// <summary>
 /// Result of decommissioning and resetting a <c>BranchLocal</c> node via <c>POST /api/v1/local-node/reset</c>.

@@ -116,6 +116,7 @@ public sealed class SyncRetryService : ISyncRetryService
         SyncOperationType? resolvedOperationType = null;
         object? beforeAuditState = null;
         var retryAttemptStarted = false;
+        var wasParked = false;
         RetryFailureOutcome failureOutcome;
 
         await _unitOfWork.BeginTransactionAsync(ct);
@@ -162,21 +163,47 @@ public sealed class SyncRetryService : ISyncRetryService
             expectedSequence = currentAppliedSequence + 1;
             originalResultCode = inbox.ResultCode;
 
-            // 8. Enforce CONFLICT-only retry state and strict head-of-line sequence ordering (Blueprint §4.3 & §8.9.2).
-            if (inbox.ProcessingStatus != SyncProcessingStatus.CONFLICT)
+            // 8. Enforce CONFLICT or PARKED retry state, head-of-line ordering (for CONFLICT),
+            //    and out-of-order causal dependency safety (for PARKED) inside the FOR UPDATE cursor lock.
+            wasParked = inbox.ProcessingStatus == SyncProcessingStatus.PARKED;
+            if (inbox.ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.PARKED))
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 return Result<SyncOperationResultDto>.Failure(
                     ErrorCode.INVALID_STATE_TRANSITION,
-                    $"Sync operation '{operationId}' cannot be retried because its processing status is '{inbox.ProcessingStatus}'; expected '{SyncProcessingStatus.CONFLICT}'.");
+                    $"Sync operation '{operationId}' cannot be retried because its processing status is '{inbox.ProcessingStatus}'; expected '{SyncProcessingStatus.CONFLICT}' or '{SyncProcessingStatus.PARKED}'.");
             }
 
-            if (inbox.BranchSequence != expectedSequence)
+            if (!wasParked)
             {
-                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
-                return Result<SyncOperationResultDto>.Failure(
-                    ErrorCode.INVALID_STATE_TRANSITION,
-                    $"Sync operation '{operationId}' at branch sequence {inbox.BranchSequence} is not at the branch queue head (expected next contiguous sequence {expectedSequence}).");
+                if (inbox.BranchSequence != expectedSequence)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SyncOperationResultDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        $"Sync operation '{operationId}' at branch sequence {inbox.BranchSequence} is not at the branch queue head (expected next contiguous sequence {expectedSequence}).");
+                }
+            }
+            else
+            {
+                // Out-of-order retry guard: reject retrying a later PARKED operation if any earlier PARKED
+                // operation in the same branch is opaque, shares dependency keys, or if this operation is opaque.
+                var parkedFootprint = SyncOperationParkCoordinator.ResolveFootprint(inbox);
+                var earlierBlocker = await _inboxRepository.FindOverlappingParkedBlockerAsync(
+                    organizationId,
+                    inbox.BranchId,
+                    parkedFootprint.DependencyKeys,
+                    parkedFootprint.IsDependencyOpaque,
+                    maxSequenceExclusive: inbox.BranchSequence,
+                    ct);
+
+                if (earlierBlocker is not null)
+                {
+                    await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                    return Result<SyncOperationResultDto>.Failure(
+                        ErrorCode.INVALID_STATE_TRANSITION,
+                        $"Parked sync operation '{operationId}' (sequence {inbox.BranchSequence}) cannot be retried before earlier overlapping parked operation '{earlierBlocker.OperationId}' (sequence {earlierBlocker.BranchSequence}) is resolved or discarded.");
+                }
             }
 
             // Capture immutable pre-retry snapshot before any entity mutation.
@@ -225,14 +252,14 @@ public sealed class SyncRetryService : ISyncRetryService
                     new SyncOperationResultDto(
                         OperationId: inbox.OperationId,
                         BranchSequence: inbox.BranchSequence,
-                        Status: SyncDeliveryOutcome.CONFLICT,
-                        ExpectedNextSequence: expectedSequence,
+                        Status: wasParked ? SyncDeliveryOutcome.PARKED : SyncDeliveryOutcome.CONFLICT,
+                        ExpectedNextSequence: wasParked ? null : expectedSequence,
                         ConflictCode: IrreparablePayloadHashMismatchCode,
                         Message: IrreparablePayloadHashMismatchMessage,
                         Details: Array.Empty<ApiErrorDetailDto>()));
             }
 
-            // 10. Transition CONFLICT -> RECEIVED (preserving immutable first ResultCode = CONFLICT)
+            // 10. Transition CONFLICT/PARKED -> RECEIVED (preserving immutable first ResultCode and parked metadata)
             //     and re-apply the exact retained branch payload.
             retryAttemptStarted = true;
             inbox.BeginAuthorizedRetry();
@@ -254,11 +281,18 @@ public sealed class SyncRetryService : ISyncRetryService
                 var conflictCode = applyResult.ConflictCode ?? "SYNC_OPERATION_CONFLICT";
                 var conflictMessage = applyResult.Message ?? ErrorMessages.Conflict;
 
-                // Restore in-memory entity status to CONFLICT alongside transaction rollback so tracked
-                // instances and unit-test harnesses observe identical post-rollback state.
+                // Restore in-memory entity status to PARKED (if originally parked) or CONFLICT alongside
+                // transaction rollback so tracked instances and unit-test harnesses observe exact post-rollback state.
                 if (inbox.ProcessingStatus == SyncProcessingStatus.RECEIVED)
                 {
-                    inbox.MarkConflict();
+                    if (wasParked)
+                    {
+                        inbox.RestoreParked();
+                    }
+                    else
+                    {
+                        inbox.MarkConflict();
+                    }
                 }
 
                 // Roll back any partial business writes completely; the recovery audit transaction runs
@@ -272,10 +306,14 @@ public sealed class SyncRetryService : ISyncRetryService
             }
             else
             {
-                // 11. On success: mark inbox APPLIED (preserving original ResultCode = CONFLICT), advance
-                //     cursor contiguously by +1, record SYNC_RETRY_SUCCEEDED audit with operator reason, and commit.
+                // 11. On success: mark inbox APPLIED (preserving original immutable ResultCode).
+                //     Advance cursor contiguously by +1 ONLY for non-parked head-of-line retries
+                //     (parked operations already advanced the cursor when parked).
                 inbox.MarkApplied();
-                cursor.AdvanceAppliedSequence(inbox.BranchSequence);
+                if (!wasParked)
+                {
+                    cursor.AdvanceAppliedSequence(inbox.BranchSequence);
+                }
 
                 await _auditLogger.LogAsync(
                     action: SyncRetrySucceededAuditAction,
@@ -327,7 +365,14 @@ public sealed class SyncRetryService : ISyncRetryService
             {
                 if (inbox is { ProcessingStatus: SyncProcessingStatus.RECEIVED })
                 {
-                    inbox.MarkConflict();
+                    if (wasParked)
+                    {
+                        inbox.RestoreParked();
+                    }
+                    else
+                    {
+                        inbox.MarkConflict();
+                    }
                 }
 
                 failureOutcome = new RetryFailureOutcome(
@@ -343,12 +388,14 @@ public sealed class SyncRetryService : ISyncRetryService
 
         // Persist the failure audit in an isolated Transaction #2 strictly outside Transaction #1's
         // try/catch so any failure while writing the audit rolls back Transaction #2 once and propagates.
+        var restoredStatus = wasParked ? SyncProcessingStatus.PARKED : SyncProcessingStatus.CONFLICT;
         await PersistRetryFailureAuditAsync(
             operationId: operationId,
             branchId: branchId,
             branchSequence: branchSequence,
             currentAppliedSequence: currentAppliedSequence,
             expectedSequence: expectedSequence,
+            restoredProcessingStatus: restoredStatus,
             originalResultCode: originalResultCode,
             beforeAuditState: beforeAuditState,
             conflictCode: failureOutcome.ConflictCode,
@@ -361,8 +408,8 @@ public sealed class SyncRetryService : ISyncRetryService
             new SyncOperationResultDto(
                 OperationId: operationId,
                 BranchSequence: branchSequence,
-                Status: SyncDeliveryOutcome.CONFLICT,
-                ExpectedNextSequence: expectedSequence,
+                Status: wasParked ? SyncDeliveryOutcome.PARKED : SyncDeliveryOutcome.CONFLICT,
+                ExpectedNextSequence: wasParked ? null : expectedSequence,
                 ConflictCode: failureOutcome.ConflictCode,
                 Message: failureOutcome.ConflictMessage,
                 Details: failureOutcome.Details));
@@ -374,6 +421,7 @@ public sealed class SyncRetryService : ISyncRetryService
         long branchSequence,
         long currentAppliedSequence,
         long expectedSequence,
+        SyncProcessingStatus restoredProcessingStatus,
         SyncResultCode? originalResultCode,
         object? beforeAuditState,
         string conflictCode,
@@ -396,7 +444,7 @@ public sealed class SyncRetryService : ISyncRetryService
                     OperationId = operationId,
                     BranchId = branchId,
                     BranchSequence = branchSequence,
-                    ProcessingStatus = SyncProcessingStatus.CONFLICT,
+                    ProcessingStatus = restoredProcessingStatus,
                     ResultCode = originalResultCode,
                     LastAppliedSequence = currentAppliedSequence,
                     ExpectedNextSequence = expectedSequence,

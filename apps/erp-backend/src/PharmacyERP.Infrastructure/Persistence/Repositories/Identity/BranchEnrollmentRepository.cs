@@ -46,6 +46,68 @@ public sealed class BranchEnrollmentRepository : IBranchEnrollmentRepository
         return enrollment;
     }
 
+    public async Task<BranchEnrollment?> GetByEnrollmentIdForUpdateAsync(
+        Guid organizationId,
+        Guid enrollmentId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+        if (enrollmentId == Guid.Empty)
+            throw new ArgumentException("EnrollmentId is required.", nameof(enrollmentId));
+
+        BranchEnrollment? enrollment;
+        if (_db.Database.IsRelational())
+        {
+            var rows = await _db.BranchEnrollments
+                .FromSqlInterpolated(
+                    $@"SELECT * FROM identity.""BRANCH_ENROLLMENT""
+                       WHERE organization_id = {organizationId} AND enrollment_id = {enrollmentId}
+                       LIMIT 1 FOR UPDATE")
+                .IgnoreQueryFilters()
+                .ToListAsync(ct);
+            enrollment = rows.FirstOrDefault();
+        }
+        else
+        {
+            enrollment = await _db.BranchEnrollments
+                .FirstOrDefaultAsync(
+                    x => x.OrganizationId == organizationId && x.EnrollmentId == enrollmentId,
+                    ct);
+        }
+
+        if (enrollment is not null)
+        {
+            if (_db.Database.IsRelational())
+            {
+                await _db.Entry(enrollment).Reference(x => x.Branch).Query()
+                    .IgnoreQueryFilters()
+                    .Include(b => b.Organization)
+                    .LoadAsync(ct);
+            }
+            else
+            {
+                var branch = await _db.Branches
+                    .IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(b => b.OrganizationId == enrollment.OrganizationId && b.BranchId == enrollment.BranchId, ct);
+                if (branch is not null)
+                {
+                    var organization = await _db.Organizations
+                        .IgnoreQueryFilters()
+                        .FirstOrDefaultAsync(o => o.OrganizationId == enrollment.OrganizationId, ct);
+                    if (organization is not null)
+                    {
+                        typeof(Branch).GetProperty(nameof(Branch.Organization))?.SetValue(branch, organization);
+                    }
+
+                    typeof(BranchEnrollment).GetProperty(nameof(BranchEnrollment.Branch))?.SetValue(enrollment, branch);
+                }
+            }
+        }
+
+        return enrollment;
+    }
+
     public async Task<int> InvalidatePendingTokensAsync(
         Guid organizationId,
         Guid branchId,
@@ -80,8 +142,8 @@ public sealed class BranchEnrollmentRepository : IBranchEnrollmentRepository
             .Where(x => x.OrganizationId == organizationId
                      && x.BranchId == branchId
                      && x.EnrollmentId != excludeEnrollmentId
-                     && x.RuntimeCredentialExpiresAt != null
-                     && x.RuntimeCredentialExpiresAt > revokedAt)
+                     && ((x.RuntimeCredentialExpiresAt != null && x.RuntimeCredentialExpiresAt > revokedAt)
+                         || (x.PreviousRuntimeCredentialExpiresAt != null && x.PreviousRuntimeCredentialExpiresAt > revokedAt)))
             .ToListAsync(ct);
 
         foreach (var priorEnrollment in activeEnrollments)

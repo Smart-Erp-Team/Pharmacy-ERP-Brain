@@ -8,5 +8,6 @@ public enum SyncConflictStatusFilter
     CONFLICT = 1,
     DISCARDED = 2,
     FAILED = 3,
-    ALL = 4
+    ALL = 4,
+    PARKED = 5
 }

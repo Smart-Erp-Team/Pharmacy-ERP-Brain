@@ -15,6 +15,8 @@ public static class SyncDependencyInjection
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton(new SyncPullOptions());
+        services.TryAddSingleton(new SyncCredentialOptions());
+        services.TryAddSingleton(new SyncConflictOptions());
         services.AddScoped<ISyncOutboxWriter, SyncOutboxWriter>();
         services.AddScoped<IBranchSyncAuthenticator, BranchSyncAuthenticator>();
         services.AddScoped<ISyncOperationApplier, SyncOperationApplier>();
@@ -22,6 +24,8 @@ public static class SyncDependencyInjection
         services.AddScoped<ISyncRetryService, SyncRetryService>();
         services.AddScoped<ISyncConflictAdminService, SyncConflictAdminService>();
         services.AddScoped<ISyncPullService, SyncPullService>();
+        services.AddScoped<ISyncCredentialRefreshService, SyncCredentialRefreshService>();
+        services.AddScoped<ISyncOperationStatusService, SyncOperationStatusService>();
 
         return services;
     }

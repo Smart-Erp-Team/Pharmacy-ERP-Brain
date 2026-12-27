@@ -67,6 +67,38 @@ public sealed class LocalNodeController : ControllerBase
     }
 
     /// <summary>
+    /// Admin-authorized same-branch re-authorization for an already-enrolled <c>BranchLocal</c> node
+    /// whose runtime sync credential expired or was revoked. Preserves local branch data and pending
+    /// <c>SYNC_OUTBOX</c> operations without running bootstrap or changing the pinned Cloud origin.
+    /// </summary>
+    [Authorize(Policy = AuthorizationPolicyNames.AdminOnly)]
+    [HttpPost("reauthorize")]
+    [ProducesResponseType(typeof(ReauthorizeLocalNodeResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ApiErrorEnvelopeDto), StatusCodes.Status422UnprocessableEntity)]
+    public async Task<IActionResult> Reauthorize(
+        [FromBody] ReauthorizeLocalNodeRequest request,
+        CancellationToken ct = default)
+    {
+        if (request is null)
+        {
+            return ApiResultMapper.ToErrorResult(
+                this,
+                ErrorCode.MALFORMED_REQUEST,
+                ErrorMessages.MalformedRequest,
+                _currentUser.TraceId);
+        }
+
+        var traceparent = Request.Headers["traceparent"].FirstOrDefault();
+        var result = await _activationService.ReauthorizeAsync(request, traceparent, ct);
+        return ApiResultMapper.ToActionResult(this, result, _currentUser.TraceId);
+    }
+
+    /// <summary>
     /// Triggers an immediate synchronization cycle (push pending outbox + pull incremental Cloud changes)
     /// on the enrolled <c>BranchLocal</c> node.
     /// </summary>

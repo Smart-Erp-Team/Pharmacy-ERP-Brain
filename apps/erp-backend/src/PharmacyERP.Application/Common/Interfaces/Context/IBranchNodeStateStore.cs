@@ -14,13 +14,14 @@ public sealed record BranchNodeState(
     string RuntimeCredential,
     DateTimeOffset? CredentialExpiresAt,
     DateTimeOffset EnrolledAtUtc,
-    DateTimeOffset? LastBootstrapAtUtc)
+    DateTimeOffset? LastBootstrapAtUtc,
+    DateTimeOffset? CredentialIssuedAtUtc = null)
 {
     /// <summary>
     /// Redacts <see cref="RuntimeCredential"/> from string representations to prevent accidental secret leakage (GA-014).
     /// </summary>
     public override string ToString()
-        => $"BranchNodeState {{ OrganizationId = {OrganizationId}, BranchId = {BranchId}, BranchCode = {BranchCode}, BranchName = {BranchName}, CloudBaseUrl = {CloudBaseUrl}, RuntimeCredential = [REDACTED], CredentialExpiresAt = {CredentialExpiresAt}, EnrolledAtUtc = {EnrolledAtUtc}, LastBootstrapAtUtc = {LastBootstrapAtUtc} }}";
+        => $"BranchNodeState {{ OrganizationId = {OrganizationId}, BranchId = {BranchId}, BranchCode = {BranchCode}, BranchName = {BranchName}, CloudBaseUrl = {CloudBaseUrl}, RuntimeCredential = [REDACTED], CredentialIssuedAtUtc = {CredentialIssuedAtUtc}, CredentialExpiresAt = {CredentialExpiresAt}, EnrolledAtUtc = {EnrolledAtUtc}, LastBootstrapAtUtc = {LastBootstrapAtUtc} }}";
 }
 
 /// <summary>
@@ -56,6 +57,20 @@ public interface IBranchNodeStateStore
         string? branchCode,
         string? branchName,
         DateTimeOffset lastBootstrapAtUtc,
+        CancellationToken ct = default);
+
+    /// <summary>
+    /// Atomically updates the encrypted <see cref="BranchNodeState.RuntimeCredential"/>,
+    /// <see cref="BranchNodeState.CredentialIssuedAtUtc"/>, and <see cref="BranchNodeState.CredentialExpiresAt"/>
+    /// while preserving <see cref="BranchNodeState.BranchCode"/>, <see cref="BranchNodeState.BranchName"/>,
+    /// <see cref="BranchNodeState.CloudBaseUrl"/>, and <see cref="BranchNodeState.LastBootstrapAtUtc"/>.
+    /// </summary>
+    Task UpdateCredentialAsync(
+        Guid organizationId,
+        Guid branchId,
+        string runtimeCredential,
+        DateTimeOffset issuedAtUtc,
+        DateTimeOffset expiresAtUtc,
         CancellationToken ct = default);
 
     /// <summary>

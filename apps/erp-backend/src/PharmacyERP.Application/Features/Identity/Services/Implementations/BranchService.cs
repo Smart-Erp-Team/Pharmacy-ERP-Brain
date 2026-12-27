@@ -19,13 +19,15 @@ public sealed class BranchService : IBranchService
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly IGenericRepository<OutboxEventCursor>? _outboxCursors;
     private readonly IEnrollmentTokenProtector? _tokenProtector;
+    private readonly SyncCredentialOptions _credentialOptions;
 
     public BranchService(IBranchRepository branches, IBranchEnrollmentRepository enrollments, IBranchDefaultLocationSeeder locationSeeder,
         IUnitOfWork unitOfWork, IAuditLogger audit, IOutboxService outbox, IIdempotencyService idempotency, ITenantContext tenant,
         ICurrentUser currentUser, IDateTimeProvider clock, IRuntimeModeProvider runtimeMode,
         IGenericRepository<OutboxEventCursor>? outboxCursors = null,
-        IEnrollmentTokenProtector? tokenProtector = null)
-    { _branches = branches; _enrollments = enrollments; _locationSeeder = locationSeeder; _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; _runtimeMode = runtimeMode; _outboxCursors = outboxCursors; _tokenProtector = tokenProtector; }
+        IEnrollmentTokenProtector? tokenProtector = null,
+        SyncCredentialOptions? credentialOptions = null)
+    { _branches = branches; _enrollments = enrollments; _locationSeeder = locationSeeder; _unitOfWork = unitOfWork; _audit = audit; _outbox = outbox; _idempotency = idempotency; _tenant = tenant; _currentUser = currentUser; _clock = clock; _runtimeMode = runtimeMode; _outboxCursors = outboxCursors; _tokenProtector = tokenProtector; _credentialOptions = credentialOptions ?? new SyncCredentialOptions(); }
 
     public async Task<Result<PagedResult<BranchDto>>> GetPagedAsync(bool includeInactive, string? search, int page, int pageSize, CancellationToken ct = default)
     {
@@ -327,7 +329,7 @@ public sealed class BranchService : IBranchService
             }
             var now = _clock.UtcNow;
             var credential = Base64UrlEncode(RandomNumberGenerator.GetBytes(32));
-            var expiry = now.AddHours(24);
+            var expiry = now.Add(_credentialOptions.GetEffectiveRuntimeCredentialLifetime());
             try
             {
                 // Persist the 32-byte SHA-256 hash of runtime_credential and its expiry atomically on redemption
@@ -354,7 +356,7 @@ public sealed class BranchService : IBranchService
 
             await _unitOfWork.CommitTransactionAsync(ct);
             return Result<RedeemBranchEnrollmentResponse>.Success(
-                new RedeemBranchEnrollmentResponse(enrollment.OrganizationId, enrollment.BranchId, credential, initialSyncCursor, expiry));
+                new RedeemBranchEnrollmentResponse(enrollment.OrganizationId, enrollment.BranchId, credential, initialSyncCursor, expiry, now));
         }
         catch { await _unitOfWork.RollbackTransactionAsync(CancellationToken.None); throw; }
     }

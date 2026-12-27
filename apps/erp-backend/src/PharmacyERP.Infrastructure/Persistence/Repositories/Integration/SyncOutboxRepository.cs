@@ -36,14 +36,39 @@ public sealed class SyncOutboxRepository : ISyncOutboxRepository
         if (batchSize <= 0)
             throw new ArgumentOutOfRangeException(nameof(batchSize), batchSize, "BatchSize must be greater than zero.");
 
-        // Uses partial index IX_SYNC_OUTBOX_pending_org_branch_seq (WHERE synced_at IS NULL) for contiguous push ordering.
+        // Uses partial index IX_SYNC_OUTBOX_pending_org_branch_seq (WHERE synced_at IS NULL AND parked_at IS NULL)
+        // for contiguous push ordering while skipping operations already parked on Cloud.
         return await _dbContext.SyncOutboxes
             .AsNoTracking()
             .Where(outbox => outbox.OrganizationId == organizationId
                 && outbox.BranchId == branchId
-                && outbox.SyncedAt == null)
+                && outbox.SyncedAt == null
+                && outbox.ParkedAt == null)
             .OrderBy(outbox => outbox.BranchSequence)
             .Take(batchSize)
+            .ToListAsync(ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<Guid>> GetParkedOperationIdsAsync(
+        Guid organizationId,
+        Guid branchId,
+        CancellationToken ct = default)
+    {
+        if (organizationId == Guid.Empty)
+            throw new ArgumentException("OrganizationId is required.", nameof(organizationId));
+
+        if (branchId == Guid.Empty)
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+
+        return await _dbContext.SyncOutboxes
+            .AsNoTracking()
+            .Where(outbox => outbox.OrganizationId == organizationId
+                && outbox.BranchId == branchId
+                && outbox.SyncedAt == null
+                && outbox.ParkedAt != null)
+            .OrderBy(outbox => outbox.BranchSequence)
+            .Select(outbox => outbox.OperationId)
             .ToListAsync(ct);
     }
 

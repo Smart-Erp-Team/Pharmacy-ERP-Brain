@@ -133,6 +133,61 @@ public sealed class CloudSyncHttpClient : ICloudSyncHttpClient
         return await SendAndClassifyAsync<RedeemBranchEnrollmentResponse>(message, "POST /api/v1/branch-enrollment", ct);
     }
 
+    /// <inheritdoc />
+    public async Task<CloudSyncHttpResult<RefreshBranchCredentialResponse>> RefreshCredentialAsync(
+        string? idempotencyKey = null,
+        string? traceparent = null,
+        CancellationToken ct = default)
+    {
+        var requestUri = BuildRequestUri("api/v1/sync/credential/refresh");
+        using var message = CreateRequestMessage(HttpMethod.Post, requestUri, traceparent);
+        if (!string.IsNullOrWhiteSpace(idempotencyKey))
+        {
+            message.Headers.TryAddWithoutValidation("Idempotency-Key", idempotencyKey.Trim());
+        }
+
+        return await SendAndClassifyAsync<RefreshBranchCredentialResponse>(
+            message,
+            "POST /api/v1/sync/credential/refresh",
+            ct);
+    }
+
+    /// <inheritdoc />
+    public async Task<CloudSyncHttpResult<SyncOperationsStatusResponse>> GetOperationsStatusAsync(
+        Guid branchId,
+        IReadOnlyCollection<Guid> operationIds,
+        string? traceparent = null,
+        CancellationToken ct = default)
+    {
+        if (branchId == Guid.Empty)
+        {
+            throw new ArgumentException("BranchId is required.", nameof(branchId));
+        }
+
+        ArgumentNullException.ThrowIfNull(operationIds);
+
+        var distinctIds = operationIds.Where(id => id != Guid.Empty).Distinct().ToArray();
+        if (distinctIds.Length == 0)
+        {
+            throw new ArgumentException("At least one operationId is required.", nameof(operationIds));
+        }
+
+        var queryBuilder = new StringBuilder();
+        queryBuilder.Append(string.Create(CultureInfo.InvariantCulture, $"api/v1/sync/operations/status?branch_id={branchId:D}"));
+        foreach (var operationId in distinctIds)
+        {
+            queryBuilder.Append(string.Create(CultureInfo.InvariantCulture, $"&operation_ids={operationId:D}"));
+        }
+
+        var requestUri = BuildRequestUri(queryBuilder.ToString());
+        using var message = CreateRequestMessage(HttpMethod.Get, requestUri, traceparent);
+
+        return await SendAndClassifyAsync<SyncOperationsStatusResponse>(
+            message,
+            "GET /api/v1/sync/operations/status",
+            ct);
+    }
+
     private Uri BuildRequestUri(string relativePath, string? baseUrlOverride = null)
     {
         if (!string.IsNullOrWhiteSpace(baseUrlOverride)

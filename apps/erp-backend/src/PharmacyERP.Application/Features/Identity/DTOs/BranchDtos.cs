@@ -28,7 +28,7 @@ public sealed record BranchDto(
 public sealed record EnrollmentTokenResponse(string Token, DateTimeOffset ExpiresAt);
 public sealed record RedeemBranchEnrollmentRequest { [Required] public string Token { get; init; } = string.Empty; }
 public sealed record RedeemBranchEnrollmentResponse(Guid OrganizationId, Guid BranchId, string RuntimeCredential,
-    long InitialSyncCursor, DateTimeOffset CredentialExpiry);
+    long InitialSyncCursor, DateTimeOffset CredentialExpiry, DateTimeOffset? IssuedAt = null);
 
 public static class BranchDtoMapper
 {

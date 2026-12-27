@@ -449,6 +449,14 @@ public sealed class Wave4SyncAndCanonicalUnitTests
             .Setup(c => c.GetBootstrapAsync(branchId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(CloudSyncHttpResult<SyncBootstrapResponse>.Success(bootstrapSnapshot));
 
+        cloudClientMock
+            .Setup(c => c.GetOperationsStatusAsync(branchId, It.IsAny<IReadOnlyCollection<Guid>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CloudSyncHttpResult<SyncOperationsStatusResponse>.Success(
+                new SyncOperationsStatusResponse(orgId, branchId,
+                [
+                    new SyncOperationStatusItemDto(op1.OperationId, 1, SyncOperationStatusLookupOutcome.APPLIED)
+                ])));
+
         var dateTimeProvider = CreateDateTimeProvider();
         using var provider = BuildWorkerServiceProvider(dbName, cloudClientMock.Object, dateTimeProvider);
         var worker = CreateWorker(provider, orgId, branchId, dateTimeProvider, reprobeInterval: TimeSpan.FromMinutes(5));

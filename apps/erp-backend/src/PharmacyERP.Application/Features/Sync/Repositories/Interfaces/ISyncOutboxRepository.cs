@@ -13,14 +13,24 @@ public interface ISyncOutboxRepository
     Task AddAsync(SyncOutbox outboxEntry, CancellationToken ct = default);
 
     /// <summary>
-    /// Reads up to <paramref name="batchSize"/> unsynced (<c>SyncedAt == null</c>) outbox rows for a branch
-    /// ordered strictly by <see cref="SyncOutbox.BranchSequence"/> ascending (<c>AsNoTracking</c>).
+    /// Reads up to <paramref name="batchSize"/> unsynced, unparked (<c>SyncedAt == null &amp;&amp; ParkedAt == null</c>)
+    /// outbox rows for a branch ordered strictly by <see cref="SyncOutbox.BranchSequence"/> ascending (<c>AsNoTracking</c>).
     /// </summary>
     Task<IReadOnlyList<SyncOutbox>> GetPendingOrderedBatchAsync(
         Guid organizationId,
         Guid branchId,
         int batchSize,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Returns the operation IDs of unsynced, parked (<c>SyncedAt == null &amp;&amp; ParkedAt != null</c>)
+    /// outbox rows for a branch ordered by <see cref="SyncOutbox.BranchSequence"/> ascending (<c>AsNoTracking</c>).
+    /// </summary>
+    Task<IReadOnlyList<Guid>> GetParkedOperationIdsAsync(
+        Guid organizationId,
+        Guid branchId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<Guid>>(Array.Empty<Guid>());
 
     /// <summary>
     /// Loads tracked <see cref="SyncOutbox"/> rows matching <paramref name="operationIds"/> within

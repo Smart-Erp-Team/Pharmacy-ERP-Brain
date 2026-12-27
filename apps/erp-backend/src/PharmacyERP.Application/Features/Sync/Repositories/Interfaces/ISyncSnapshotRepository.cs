@@ -110,6 +110,18 @@ public interface ISyncSnapshotRepository
         CancellationToken ct = default);
 
     /// <summary>
+    /// Resolves an active, redeemed <see cref="BranchEnrollment"/> matching either the current
+    /// <see cref="BranchEnrollment.RuntimeCredentialHash"/> or, when <paramref name="allowPreviousGraceCredential"/>
+    /// is <see langword="true"/>, the bounded <see cref="BranchEnrollment.PreviousRuntimeCredentialHash"/>.
+    /// </summary>
+    Task<BranchEnrollment?> FindActiveEnrollmentByCredentialHashAsync(
+        byte[] runtimeCredentialHash,
+        DateTimeOffset now,
+        bool allowPreviousGraceCredential,
+        CancellationToken ct = default)
+        => FindActiveEnrollmentByCredentialHashAsync(runtimeCredentialHash, now, ct);
+
+    /// <summary>
     /// Loads the complete branch bootstrap snapshot (master data, branch inventory batches and stock balances,
     /// complete branch sales/returns/ledger history, and Cloud high-water sequence) for the specified
     /// organization and branch, or returns <c>null</c> if the organization or branch does not exist.

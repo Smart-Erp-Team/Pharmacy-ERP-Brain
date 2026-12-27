@@ -21,9 +21,21 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
     }
 
     /// <inheritdoc />
+    public Task<BranchEnrollment?> FindActiveEnrollmentByCredentialHashAsync(
+        byte[] runtimeCredentialHash,
+        DateTimeOffset now,
+        CancellationToken ct = default)
+        => FindActiveEnrollmentByCredentialHashAsync(
+            runtimeCredentialHash,
+            now,
+            allowPreviousGraceCredential: true,
+            ct);
+
+    /// <inheritdoc />
     public async Task<BranchEnrollment?> FindActiveEnrollmentByCredentialHashAsync(
         byte[] runtimeCredentialHash,
         DateTimeOffset now,
+        bool allowPreviousGraceCredential,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(runtimeCredentialHash);
@@ -35,40 +47,75 @@ public sealed class SyncSnapshotRepository : ISyncSnapshotRepository
         // disables EF's tenant filter across BranchEnrollment, Branch, and Organization.
         if (_dbContext.Database.IsRelational())
         {
-            // Explicit RuntimeCredentialHash != null aligns with the partial unique index filter
-            // (WHERE runtime_credential_hash IS NOT NULL) so PostgreSQL performs a direct index lookup.
+            // Explicit non-null hash checks align with the partial unique indexes on both current and previous
+            // credential hashes so PostgreSQL performs direct index lookups.
             return await _dbContext.BranchEnrollments
                 .IgnoreQueryFilters()
                 .AsNoTracking()
                 .Include(enrollment => enrollment.Branch)
                 .ThenInclude(branch => branch.Organization)
                 .FirstOrDefaultAsync(
-                    enrollment => enrollment.RuntimeCredentialHash != null
-                        && enrollment.RuntimeCredentialHash == runtimeCredentialHash
-                        && enrollment.UsedAt != null
-                        && enrollment.RuntimeCredentialExpiresAt > now
+                    enrollment => enrollment.UsedAt != null
                         && enrollment.Branch.IsActive
-                        && enrollment.Branch.Organization.IsActive,
+                        && enrollment.Branch.Organization.IsActive
+                        && ((enrollment.RuntimeCredentialHash != null
+                             && enrollment.RuntimeCredentialHash == runtimeCredentialHash
+                             && enrollment.RuntimeCredentialExpiresAt > now)
+                            || (allowPreviousGraceCredential
+                                && enrollment.PreviousRuntimeCredentialHash != null
+                                && enrollment.PreviousRuntimeCredentialHash == runtimeCredentialHash
+                                && enrollment.PreviousRuntimeCredentialExpiresAt > now)),
                     ct);
         }
 
-        // BranchEnrollment.RuntimeCredentialHash returns a defensive byte[] copy on every getter call,
-        // so non-relational InMemory LINQ-to-Objects cannot rely on reference '==' and compares via SequenceEqual.
+        // BranchEnrollment hash getters return defensive byte[] copies on every call, so non-relational
+        // InMemory LINQ-to-Objects cannot rely on reference '==' and compares via SequenceEqual.
+        // Load Branch and Organization separately to avoid EF Core InMemory's ComplexProperty Include+ThenInclude shaper issue.
         var activeCandidates = await _dbContext.BranchEnrollments
             .IgnoreQueryFilters()
             .AsNoTracking()
-            .Include(enrollment => enrollment.Branch)
-            .ThenInclude(branch => branch.Organization)
-            .Where(enrollment => enrollment.RuntimeCredentialHash != null
-                && enrollment.UsedAt != null
-                && enrollment.RuntimeCredentialExpiresAt > now
-                && enrollment.Branch.IsActive
-                && enrollment.Branch.Organization.IsActive)
+            .Where(enrollment => enrollment.UsedAt != null
+                && ((enrollment.RuntimeCredentialHash != null && enrollment.RuntimeCredentialExpiresAt > now)
+                    || (allowPreviousGraceCredential
+                        && enrollment.PreviousRuntimeCredentialHash != null
+                        && enrollment.PreviousRuntimeCredentialExpiresAt > now)))
             .ToListAsync(ct);
 
-        return activeCandidates.FirstOrDefault(enrollment =>
-            enrollment.RuntimeCredentialHash is not null
-            && enrollment.RuntimeCredentialHash.SequenceEqual(runtimeCredentialHash));
+        var matched = activeCandidates.FirstOrDefault(enrollment =>
+            (enrollment.RuntimeCredentialHash is not null
+                && enrollment.RuntimeCredentialExpiresAt > now
+                && enrollment.RuntimeCredentialHash.SequenceEqual(runtimeCredentialHash))
+            || (allowPreviousGraceCredential
+                && enrollment.PreviousRuntimeCredentialHash is not null
+                && enrollment.PreviousRuntimeCredentialExpiresAt > now
+                && enrollment.PreviousRuntimeCredentialHash.SequenceEqual(runtimeCredentialHash)));
+
+        if (matched is null)
+        {
+            return null;
+        }
+
+        var branch = await _dbContext.Branches
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(b => b.OrganizationId == matched.OrganizationId && b.BranchId == matched.BranchId, ct);
+        if (branch is null || !branch.IsActive)
+        {
+            return null;
+        }
+
+        var organization = await _dbContext.Organizations
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .FirstOrDefaultAsync(o => o.OrganizationId == matched.OrganizationId, ct);
+        if (organization is null || !organization.IsActive)
+        {
+            return null;
+        }
+
+        typeof(Branch).GetProperty(nameof(Branch.Organization))?.SetValue(branch, organization);
+        typeof(BranchEnrollment).GetProperty(nameof(BranchEnrollment.Branch))?.SetValue(matched, branch);
+        return matched;
     }
 
     /// <inheritdoc />

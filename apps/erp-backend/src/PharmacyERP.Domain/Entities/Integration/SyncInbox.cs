@@ -18,6 +18,10 @@ public sealed class SyncInbox
     public string PayloadHash { get; private set; } = string.Empty;
     public string Payload { get; private set; } = string.Empty;
     public SyncResultCode? ResultCode { get; private set; }
+    public DateTimeOffset? ParkedAt { get; private set; }
+    public bool AutoParked { get; private set; }
+    public string[] DependencyKeys { get; private set; } = Array.Empty<string>();
+    public bool IsDependencyOpaque { get; private set; }
 
     private SyncInbox() { }
 
@@ -112,27 +116,101 @@ public sealed class SyncInbox
     }
 
     /// <summary>
-    /// Re-opens a <see cref="SyncProcessingStatus.CONFLICT"/> inbox record back to <see cref="SyncProcessingStatus.RECEIVED"/>
-    /// for an operator-authorized retry without altering the immutable <see cref="ResultCode"/>.
+    /// Records the extracted causal dependency keys and opacity flag for this inbox operation.
+    /// Persisted on initial <c>CONFLICT</c>/<c>FAILED</c> capture so transitive blocking holds if
+    /// the operation is later parked.
+    /// </summary>
+    public void SetDependencyFootprint(IReadOnlyCollection<string> dependencyKeys, bool isDependencyOpaque)
+    {
+        ArgumentNullException.ThrowIfNull(dependencyKeys);
+
+        DependencyKeys = NormalizeDependencyKeys(dependencyKeys);
+        IsDependencyOpaque = isDependencyOpaque;
+    }
+
+    /// <summary>
+    /// Parks a head-of-line <see cref="SyncProcessingStatus.CONFLICT"/> or <see cref="SyncProcessingStatus.FAILED"/>
+    /// operation so disjoint subsequent operations can bypass head-of-line blocking without mutating
+    /// <see cref="BranchSequence"/> or the immutable first terminal <see cref="ResultCode"/>.
+    /// </summary>
+    public void ParkAfterConflict(
+        DateTimeOffset parkedAt,
+        bool autoParked,
+        IReadOnlyCollection<string> dependencyKeys,
+        bool isDependencyOpaque)
+    {
+        ArgumentNullException.ThrowIfNull(dependencyKeys);
+
+        if (ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED))
+            throw new SyncDomainException($"Parking is only allowed from CONFLICT or FAILED status, but current status is {ProcessingStatus}.");
+
+        ProcessingStatus = SyncProcessingStatus.PARKED;
+        ParkedAt = parkedAt;
+        AutoParked = autoParked;
+        DependencyKeys = NormalizeDependencyKeys(dependencyKeys);
+        IsDependencyOpaque = isDependencyOpaque;
+    }
+
+    /// <summary>
+    /// Re-opens a <see cref="SyncProcessingStatus.CONFLICT"/> or <see cref="SyncProcessingStatus.PARKED"/>
+    /// inbox record back to <see cref="SyncProcessingStatus.RECEIVED"/> for an operator-authorized retry
+    /// without altering the immutable <see cref="ResultCode"/> or parked metadata.
     /// </summary>
     public void BeginAuthorizedRetry()
     {
-        if (ProcessingStatus != SyncProcessingStatus.CONFLICT)
-            throw new SyncDomainException($"Authorized retry is only allowed from CONFLICT status, but current status is {ProcessingStatus}.");
+        if (ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.PARKED))
+            throw new SyncDomainException($"Authorized retry is only allowed from CONFLICT or PARKED status, but current status is {ProcessingStatus}.");
 
         ProcessingStatus = SyncProcessingStatus.RECEIVED;
     }
 
     /// <summary>
-    /// Quarantines a <see cref="SyncProcessingStatus.CONFLICT"/> inbox record to <see cref="SyncProcessingStatus.DISCARDED"/>
-    /// to unblock the branch sync queue without deleting the row or altering the immutable <see cref="ResultCode"/>.
+    /// Restores a previously <see cref="SyncProcessingStatus.PARKED"/> inbox record from
+    /// <see cref="SyncProcessingStatus.RECEIVED"/> back to <see cref="SyncProcessingStatus.PARKED"/>
+    /// when an operator retry fails deterministically, preserving <see cref="ParkedAt"/>,
+    /// <see cref="AutoParked"/>, <see cref="DependencyKeys"/>, <see cref="IsDependencyOpaque"/>, and <see cref="ResultCode"/>.
     /// </summary>
-    public void DiscardAfterConflict()
+    public void RestoreParked()
     {
-        if (ProcessingStatus != SyncProcessingStatus.CONFLICT)
-            throw new SyncDomainException($"Discard is only allowed from CONFLICT status, but current status is {ProcessingStatus}.");
+        if (ProcessingStatus != SyncProcessingStatus.RECEIVED)
+            throw new SyncDomainException($"Cannot restore SyncInbox to PARKED from {ProcessingStatus}; expected RECEIVED.");
+
+        ProcessingStatus = SyncProcessingStatus.PARKED;
+    }
+
+    /// <summary>
+    /// Quarantines a <see cref="SyncProcessingStatus.CONFLICT"/>, <see cref="SyncProcessingStatus.FAILED"/>,
+    /// or <see cref="SyncProcessingStatus.PARKED"/> inbox record to <see cref="SyncProcessingStatus.DISCARDED"/>
+    /// without deleting the row or altering the immutable <see cref="ResultCode"/>.
+    /// </summary>
+    public void DiscardAfterConflict() => DiscardForRecovery();
+
+    /// <summary>
+    /// Quarantines a <see cref="SyncProcessingStatus.CONFLICT"/>, <see cref="SyncProcessingStatus.FAILED"/>,
+    /// or <see cref="SyncProcessingStatus.PARKED"/> inbox record to <see cref="SyncProcessingStatus.DISCARDED"/>
+    /// without deleting the row or altering the immutable <see cref="ResultCode"/>.
+    /// </summary>
+    public void DiscardForRecovery()
+    {
+        if (ProcessingStatus is not (SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED or SyncProcessingStatus.PARKED))
+            throw new SyncDomainException($"Discard is only allowed from CONFLICT, FAILED, or PARKED status, but current status is {ProcessingStatus}.");
 
         ProcessingStatus = SyncProcessingStatus.DISCARDED;
+    }
+
+    private static string[] NormalizeDependencyKeys(IReadOnlyCollection<string> dependencyKeys)
+    {
+        if (dependencyKeys.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        return dependencyKeys
+            .Where(key => !string.IsNullOrWhiteSpace(key))
+            .Select(key => key.Trim())
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(key => key, StringComparer.Ordinal)
+            .ToArray();
     }
 
     private void EnsureReceivedForTerminalTransition(SyncProcessingStatus targetStatus)

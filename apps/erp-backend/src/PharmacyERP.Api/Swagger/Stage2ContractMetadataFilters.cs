@@ -64,6 +64,11 @@ internal sealed class Stage2ContractSchemaFilter : ISchemaFilter
                 EnrichOptionalIdempotencyKey(schema);
                 break;
 
+            case "ParkSyncOperationRequest":
+                SetRequired(schema, "reason");
+                SetProp(schema, "reason", p => { p.MinLength = 3; p.MaxLength = 500; });
+                break;
+
             case "RetrySyncOperationRequest":
                 SetRequired(schema, "reason");
                 SetProp(schema, "reason", p => { p.MinLength = 3; p.MaxLength = 500; });
@@ -179,7 +184,7 @@ internal sealed class Stage2ContractOperationFilter : IOperationFilter
             return;
         }
 
-        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes" or "api/v1/sales-returns/eligible-approvers")
+        if (relativePath is "api/v1/sync/bootstrap" or "api/v1/sync/changes" or "api/v1/sync/operations/status" or "api/v1/sales-returns/eligible-approvers")
         {
             UpdateQueryParam(operation, "branch_id", (param, _) => param.Required = true);
             if (relativePath == "api/v1/sync/changes")

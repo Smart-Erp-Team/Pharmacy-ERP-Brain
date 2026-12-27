@@ -22,6 +22,17 @@ public interface ILocalNodeActivationService
         CancellationToken ct = default);
 
     /// <summary>
+    /// Admin-only credential re-authorization for an already-enrolled <c>BranchLocal</c> node:
+    /// redeems a new Cloud one-time enrollment token against the pinned Cloud origin, verifies exact
+    /// organization and branch identity match, updates the stored runtime credential without running
+    /// bootstrap or purging <c>SYNC_OUTBOX</c>, clears auth circuit-breaker state, and wakes sync immediately.
+    /// </summary>
+    Task<Result<ReauthorizeLocalNodeResponse>> ReauthorizeAsync(
+        ReauthorizeLocalNodeRequest request,
+        string? traceparent = null,
+        CancellationToken ct = default);
+
+    /// <summary>
     /// Triggers an immediate synchronization cycle on the enrolled <c>BranchLocal</c> node.
     /// </summary>
     Task<Result<LocalNodeSyncNowResponse>> SyncNowAsync(CancellationToken ct = default);

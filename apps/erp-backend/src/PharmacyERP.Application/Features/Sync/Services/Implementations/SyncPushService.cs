@@ -19,6 +19,7 @@ public sealed class SyncPushService : ISyncPushService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IRuntimeModeProvider _runtimeMode;
     private readonly IDateTimeProvider _dateTimeProvider;
+    private readonly SyncConflictOptions _conflictOptions;
 
     public SyncPushService(
         IBranchSyncAuthenticator authenticator,
@@ -28,7 +29,8 @@ public sealed class SyncPushService : ISyncPushService
         IAuditLogger auditLogger,
         IUnitOfWork unitOfWork,
         IRuntimeModeProvider runtimeMode,
-        IDateTimeProvider dateTimeProvider)
+        IDateTimeProvider dateTimeProvider,
+        SyncConflictOptions? conflictOptions = null)
     {
         _authenticator = authenticator;
         _cursorRepository = cursorRepository;
@@ -38,6 +40,7 @@ public sealed class SyncPushService : ISyncPushService
         _unitOfWork = unitOfWork;
         _runtimeMode = runtimeMode;
         _dateTimeProvider = dateTimeProvider;
+        _conflictOptions = conflictOptions ?? new SyncConflictOptions();
     }
 
     /// <inheritdoc />
@@ -170,6 +173,38 @@ public sealed class SyncPushService : ISyncPushService
                         ShouldHaltBatch: true);
                 }
 
+                // Lazy auto-park: if this head-of-line CONFLICT/FAILED operation has aged past AutoParkAfter
+                // and has non-opaque dependencies, park it atomically BEFORE rolling back so disjoint subsequent
+                // operations in the same batch can proceed immediately without HOL blocking.
+                if (existingByOperationId.ProcessingStatus is SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED
+                    && existingByOperationId.BranchSequence == expectedSequence)
+                {
+                    var autoParked = await SyncOperationParkCoordinator.TryAutoParkLockedAsync(
+                        existingByOperationId,
+                        cursor,
+                        _conflictOptions,
+                        _dateTimeProvider.UtcNow,
+                        _auditLogger,
+                        ct);
+
+                    if (autoParked)
+                    {
+                        await _unitOfWork.CommitTransactionAsync(ct);
+
+                        return new OperationStepOutcome(
+                            cursor.LastAppliedSequence,
+                            new SyncOperationResultDto(
+                                operation.OperationId,
+                                operation.BranchSequence,
+                                SyncDeliveryOutcome.PARKED,
+                                null,
+                                "OPERATION_AUTO_PARKED",
+                                "Operation exceeded auto-park threshold and was parked so disjoint subsequent operations can proceed.",
+                                Array.Empty<ApiErrorDetailDto>()),
+                            ShouldHaltBatch: false);
+                    }
+                }
+
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
 
                 if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.APPLIED)
@@ -198,6 +233,21 @@ public sealed class SyncPushService : ISyncPushService
                             null,
                             null,
                             "Operation was discarded by an operator and skipped.",
+                            Array.Empty<ApiErrorDetailDto>()),
+                        ShouldHaltBatch: false);
+                }
+
+                if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.PARKED)
+                {
+                    return new OperationStepOutcome(
+                        currentAppliedSequence,
+                        new SyncOperationResultDto(
+                            operation.OperationId,
+                            operation.BranchSequence,
+                            SyncDeliveryOutcome.PARKED,
+                            null,
+                            "OPERATION_PARKED",
+                            "Operation is parked awaiting Cloud operator retry or discard.",
                             Array.Empty<ApiErrorDetailDto>()),
                         ShouldHaltBatch: false);
                 }
@@ -323,6 +373,38 @@ public sealed class SyncPushService : ISyncPushService
                     ShouldHaltBatch: true);
             }
 
+            // 3e. Causal dependency guard: if any active PARKED operation in this branch overlaps with
+            //     this operation's dependency footprint (or either side is opaque), persist this operation
+            //     as CONFLICT (DEPENDENCY_PARKED) along with its own footprint for transitive protection.
+            var incomingFootprint = SyncDependencyExtractor.Extract(canonicalPayloadJson, operation.OperationType);
+            var parkedBlocker = await _inboxRepository.FindOverlappingParkedBlockerAsync(
+                organizationId,
+                branchId,
+                incomingFootprint.DependencyKeys,
+                incomingFootprint.IsDependencyOpaque,
+                maxSequenceExclusive: null,
+                ct);
+
+            if (parkedBlocker is not null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+
+                var dependencyMessage = parkedBlocker.IsDependencyOpaque || incomingFootprint.IsDependencyOpaque
+                    ? $"Operation cannot bypass parked operation '{parkedBlocker.OperationId}' (sequence {parkedBlocker.BranchSequence}) because causal dependencies are opaque."
+                    : $"Operation depends on entities touched by parked operation '{parkedBlocker.OperationId}' (sequence {parkedBlocker.BranchSequence}). Resolve or discard the parked operation first.";
+
+                return await PersistConflictInRecoveryTransactionAsync(
+                    organizationId,
+                    branchId,
+                    operation,
+                    canonicalPayloadJson,
+                    "DEPENDENCY_PARKED",
+                    dependencyMessage,
+                    Array.Empty<ApiErrorDetailDto>(),
+                    incomingFootprint,
+                    ct);
+            }
+
             // 4 & 5. Verify version, Stage 2 operation type, canonical SHA-256 hash parity, and apply exact branch facts.
             var applyResult = await _operationApplier.ApplyExactFactAsync(
                 organizationId: organizationId,
@@ -351,6 +433,7 @@ public sealed class SyncPushService : ISyncPushService
                     conflictCode,
                     conflictMessage,
                     applyResult.Details ?? Array.Empty<ApiErrorDetailDto>(),
+                    incomingFootprint,
                     ct);
             }
 
@@ -404,6 +487,7 @@ public sealed class SyncPushService : ISyncPushService
                     conflictCode,
                     conflictMessage,
                     Array.Empty<ApiErrorDetailDto>(),
+                    dependencyFootprint: null,
                     ct);
             }
 
@@ -419,6 +503,7 @@ public sealed class SyncPushService : ISyncPushService
         string conflictCode,
         string conflictMessage,
         IReadOnlyList<ApiErrorDetailDto> conflictDetails,
+        SyncDependencyFootprint? dependencyFootprint,
         CancellationToken ct)
     {
         await _unitOfWork.BeginTransactionAsync(ct);
@@ -492,6 +577,21 @@ public sealed class SyncPushService : ISyncPushService
                         ShouldHaltBatch: false);
                 }
 
+                if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.PARKED)
+                {
+                    return new OperationStepOutcome(
+                        currentAppliedSequence,
+                        new SyncOperationResultDto(
+                            operation.OperationId,
+                            operation.BranchSequence,
+                            SyncDeliveryOutcome.PARKED,
+                            null,
+                            "OPERATION_PARKED",
+                            "Operation is parked awaiting Cloud operator retry or discard.",
+                            Array.Empty<ApiErrorDetailDto>()),
+                        ShouldHaltBatch: false);
+                }
+
                 if (existingByOperationId.ProcessingStatus == SyncProcessingStatus.FAILED)
                 {
                     return new OperationStepOutcome(
@@ -530,14 +630,19 @@ public sealed class SyncPushService : ISyncPushService
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
 
-                var resolvedCode = existingAtSequence is { ProcessingStatus: SyncProcessingStatus.CONFLICT }
+                var isHeadBlocked = existingAtSequence is
+                {
+                    ProcessingStatus: SyncProcessingStatus.CONFLICT or SyncProcessingStatus.FAILED
+                };
+
+                var resolvedCode = isHeadBlocked
                     ? "QUEUE_HEAD_BLOCKED"
                     : operation.BranchSequence > expectedSequence
                         ? "SYNC_SEQUENCE_GAP"
                         : "IDEMPOTENCY_MISMATCH";
 
-                var resolvedMessage = existingAtSequence is { ProcessingStatus: SyncProcessingStatus.CONFLICT }
-                    ? $"Branch sync queue head at sequence {expectedSequence} is blocked by conflicting operation '{existingAtSequence.OperationId}'."
+                var resolvedMessage = isHeadBlocked
+                    ? $"Branch sync queue head at sequence {expectedSequence} is blocked by conflicting operation '{existingAtSequence!.OperationId}'."
                     : operation.BranchSequence > expectedSequence
                         ? $"Expected next contiguous branch_sequence {expectedSequence}, but received {operation.BranchSequence}."
                         : $"Branch sequence {operation.BranchSequence} is already recorded under a different operation_id.";
@@ -555,6 +660,9 @@ public sealed class SyncPushService : ISyncPushService
                     ShouldHaltBatch: true);
             }
 
+            var resolvedFootprint = dependencyFootprint
+                ?? SyncDependencyExtractor.Extract(canonicalPayloadJson, operation.OperationType);
+
             var conflictInbox = SyncInbox.CreateReceived(
                 operationId: operation.OperationId,
                 organizationId: organizationId,
@@ -564,6 +672,7 @@ public sealed class SyncPushService : ISyncPushService
                 payloadHash: operation.PayloadHash,
                 payload: canonicalPayloadJson,
                 receivedAt: _dateTimeProvider.UtcNow);
+            conflictInbox.SetDependencyFootprint(resolvedFootprint.DependencyKeys, resolvedFootprint.IsDependencyOpaque);
             conflictInbox.MarkConflict();
 
             await _inboxRepository.AddAsync(conflictInbox, ct);

@@ -158,12 +158,12 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SalesReturn), 13)]
     [InlineData(typeof(SalesReturnLine), 12)]
     [InlineData(typeof(SalesRefund), 10)]
-    [InlineData(typeof(SyncOutbox), 13)]
-    [InlineData(typeof(SyncInbox), 10)]
+    [InlineData(typeof(SyncOutbox), 14)]
+    [InlineData(typeof(SyncInbox), 14)]
     [InlineData(typeof(SyncBranchCursor), 5)]
     [InlineData(typeof(InventoryTxn), 18)]
     [InlineData(typeof(InventoryTxnLine), 16)]
-    [InlineData(typeof(BranchEnrollment), 9)]
+    [InlineData(typeof(BranchEnrollment), 11)]
     public void Entity_HasExactExpectedPropertyCountAndZeroShadowProperties(Type type, int expectedCount)
     {
         var entity = Entity(BuildDesignTimeModel(), type);
@@ -331,6 +331,7 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SyncOutbox), nameof(SyncOutbox.Payload), "payload", "jsonb", null, false, false },
         { typeof(SyncOutbox), nameof(SyncOutbox.CreatedAt), "created_at", "timestamptz", null, false, false },
         { typeof(SyncOutbox), nameof(SyncOutbox.SyncedAt), "synced_at", "timestamptz", null, false, true },
+        { typeof(SyncOutbox), nameof(SyncOutbox.ParkedAt), "parked_at", "timestamptz", null, false, true },
         { typeof(SyncOutbox), nameof(SyncOutbox.RetryCount), "retry_count", "integer", null, false, false },
         { typeof(SyncOutbox), nameof(SyncOutbox.LastError), "last_error", "varchar(500)", 500, false, true },
 
@@ -345,6 +346,10 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SyncInbox), nameof(SyncInbox.PayloadHash), "payload_hash", "char(64)", 64, true, false },
         { typeof(SyncInbox), nameof(SyncInbox.Payload), "payload", "jsonb", null, false, false },
         { typeof(SyncInbox), nameof(SyncInbox.ResultCode), "result_code", "varchar(30)", 30, false, true },
+        { typeof(SyncInbox), nameof(SyncInbox.ParkedAt), "parked_at", "timestamptz", null, false, true },
+        { typeof(SyncInbox), nameof(SyncInbox.AutoParked), "auto_parked", "boolean", null, false, false },
+        { typeof(SyncInbox), nameof(SyncInbox.DependencyKeys), "dependency_keys", "text[]", null, false, false },
+        { typeof(SyncInbox), nameof(SyncInbox.IsDependencyOpaque), "is_dependency_opaque", "boolean", null, false, false },
 
         // SyncBranchCursor
         { typeof(SyncBranchCursor), nameof(SyncBranchCursor.OrganizationId), "organization_id", "uuid", null, false, false },
@@ -353,9 +358,11 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(SyncBranchCursor), nameof(SyncBranchCursor.LastAppliedSequence), "last_applied_sequence", "bigint", null, false, false },
         { typeof(SyncBranchCursor), nameof(SyncBranchCursor.LastAppliedCloudCursor), "last_applied_cloud_cursor", "varchar(500)", 500, false, false },
 
-        // Updated Stage 1: BranchEnrollment Stage 2 runtime credential columns
+        // Updated Stage 1: BranchEnrollment runtime credential + sliding-refresh grace columns
         { typeof(BranchEnrollment), nameof(BranchEnrollment.RuntimeCredentialHash), "runtime_credential_hash", "bytea", null, false, true },
-        { typeof(BranchEnrollment), nameof(BranchEnrollment.RuntimeCredentialExpiresAt), "runtime_credential_expires_at", "timestamptz", null, false, true }
+        { typeof(BranchEnrollment), nameof(BranchEnrollment.RuntimeCredentialExpiresAt), "runtime_credential_expires_at", "timestamptz", null, false, true },
+        { typeof(BranchEnrollment), nameof(BranchEnrollment.PreviousRuntimeCredentialHash), "previous_runtime_credential_hash", "bytea", null, false, true },
+        { typeof(BranchEnrollment), nameof(BranchEnrollment.PreviousRuntimeCredentialExpiresAt), "previous_runtime_credential_expires_at", "timestamptz", null, false, true }
     };
 
     [Theory]
@@ -633,10 +640,12 @@ public class SalesAndSyncModelConfigurationTests
 
         // SyncOutbox
         { typeof(SyncOutbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, true, null, null },
-        { typeof(SyncOutbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, false, "synced_at IS NULL", "IX_SYNC_OUTBOX_pending_org_branch_seq" },
+        { typeof(SyncOutbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, false, "synced_at IS NULL AND parked_at IS NULL", "IX_SYNC_OUTBOX_pending_org_branch_seq" },
 
         // SyncInbox
         { typeof(SyncInbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, true, null, null },
+        { typeof(SyncInbox), new[] { "DependencyKeys" }, false, null, "IX_SYNC_INBOX_dependency_keys" },
+        { typeof(SyncInbox), new[] { "OrganizationId", "BranchId", "BranchSequence" }, false, "processing_status IN ('CONFLICT', 'PARKED', 'FAILED')", "IX_SYNC_INBOX_org_branch_parked" },
 
         // Updated Stage 1: InventoryTxn partial unique sales & reversal indexes
         { typeof(InventoryTxn), new[] { "OrganizationId", "SalesOrderId" }, true, "transaction_type = 'SALE_ISSUE' AND sales_order_id IS NOT NULL", "IX_INVENTORY_TXN_org_sales_order_sale_issue" },
@@ -645,8 +654,9 @@ public class SalesAndSyncModelConfigurationTests
         { typeof(InventoryTxn), new[] { "OrganizationId", "ReversesInventoryTxnId" }, true, "reverses_inventory_txn_id IS NOT NULL AND status <> 'CANCELLED'", "IX_INVENTORY_TXN_org_reverses_txn" },
         { typeof(InventoryTxnLine), new[] { "OrganizationId", "BranchId", "LocationId", "BatchId" }, false, null, "IX_INVENTORY_TXN_LINE_org_branch_loc_batch" },
 
-        // Updated Stage 1: BranchEnrollment runtime credential partial unique index
-        { typeof(BranchEnrollment), new[] { "RuntimeCredentialHash" }, true, "runtime_credential_hash IS NOT NULL", null }
+        // Updated Stage 1: BranchEnrollment runtime credential + previous grace partial unique indexes
+        { typeof(BranchEnrollment), new[] { "RuntimeCredentialHash" }, true, "runtime_credential_hash IS NOT NULL", null },
+        { typeof(BranchEnrollment), new[] { "PreviousRuntimeCredentialHash" }, true, "previous_runtime_credential_hash IS NOT NULL", "IX_BRANCH_ENROLLMENT_previous_runtime_credential_hash" }
     };
 
     [Theory]
@@ -713,10 +723,13 @@ public class SalesAndSyncModelConfigurationTests
 
         { typeof(SyncOutbox), "CK_SYNC_OUTBOX_operation_type", "operation_type IN ('COMPLETE_SALES_ORDER', 'POST_SALES_RETURN', 'POST_INVENTORY_ADJUSTMENT', 'RECEIVE_PURCHASE_ORDER', 'CANCEL_REMAINING_PURCHASE_ORDER', 'POST_VENDOR_RETURN', 'SETTLE_SALES_RETURN_REFUND')" },
         { typeof(SyncOutbox), "CK_SYNC_OUTBOX_sequence_and_retry", "branch_sequence > 0 AND payload_version > 0 AND retry_count >= 0" },
+        { typeof(SyncOutbox), "CK_SYNC_OUTBOX_parked_not_synced", "NOT (synced_at IS NOT NULL AND parked_at IS NOT NULL)" },
 
-        { typeof(SyncInbox), "CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED')" },
+        { typeof(SyncInbox), "CK_SYNC_INBOX_processing_status", "processing_status IN ('RECEIVED', 'APPLIED', 'CONFLICT', 'FAILED', 'DISCARDED', 'PARKED')" },
         { typeof(SyncInbox), "CK_SYNC_INBOX_result_code", "result_code IS NULL OR result_code IN ('APPLIED', 'CONFLICT', 'FAILED')" },
         { typeof(SyncInbox), "CK_SYNC_INBOX_sequence_and_version", "branch_sequence > 0 AND payload_version > 0" },
+
+        { typeof(BranchEnrollment), "CK_BRANCH_ENROLLMENT_previous_credential_consistency", "(previous_runtime_credential_hash IS NULL) = (previous_runtime_credential_expires_at IS NULL)" },
 
         { typeof(SyncBranchCursor), "CK_SYNC_BRANCH_CURSOR_nonnegative", "last_issued_sequence >= 0 AND last_applied_sequence >= 0" },
 
@@ -756,9 +769,10 @@ public class SalesAndSyncModelConfigurationTests
     [InlineData(typeof(SalesReturn), 4)]
     [InlineData(typeof(SalesReturnLine), 2)]
     [InlineData(typeof(SalesRefund), 2)]
-    [InlineData(typeof(SyncOutbox), 2)]
+    [InlineData(typeof(SyncOutbox), 3)]
     [InlineData(typeof(SyncInbox), 3)]
     [InlineData(typeof(SyncBranchCursor), 1)]
+    [InlineData(typeof(BranchEnrollment), 1)]
     [InlineData(typeof(InventoryTxn), 3)]
     [InlineData(typeof(InventoryTxnLine), 3)]
     public void Entity_HasExactCheckConstraintCount(Type type, int expectedCount)
@@ -869,17 +883,24 @@ public class SalesAndSyncModelConfigurationTests
             "grand_total numeric(18,2) NOT NULL",
             "runtime_credential_hash bytea",
             "runtime_credential_expires_at timestamptz",
+            "previous_runtime_credential_hash bytea",
+            "previous_runtime_credential_expires_at timestamptz",
 
             "CONSTRAINT \"CK_SALES_ORDER_channel\" CHECK (channel IN ('POS'))",
             "CONSTRAINT \"CK_SALES_INVOICE_LINE_total_math\" CHECK (line_total = net_amount + tax_amount)",
             "CONSTRAINT \"CK_SALES_RETURN_distinct_approver\" CHECK (approved_by_employee_id IS NULL OR approved_by_employee_id <> received_by_employee_id)",
             "CONSTRAINT \"CK_SYNC_OUTBOX_operation_type\"",
+            "CONSTRAINT \"CK_SYNC_OUTBOX_parked_not_synced\"",
             "CONSTRAINT \"CK_SYNC_INBOX_result_code\"",
             "CONSTRAINT \"CK_SYNC_BRANCH_CURSOR_nonnegative\"",
+            "CONSTRAINT \"CK_BRANCH_ENROLLMENT_previous_credential_consistency\"",
             "CONSTRAINT \"CK_INVENTORY_TXN_source_links\"",
             "CONSTRAINT \"CK_INVENTORY_TXN_LINE_single_source_line\"",
 
-            "CREATE INDEX \"IX_SYNC_OUTBOX_pending_org_branch_seq\" ON integration.\"SYNC_OUTBOX\" (organization_id, branch_id, branch_sequence) WHERE synced_at IS NULL",
+            "CREATE INDEX \"IX_SYNC_OUTBOX_pending_org_branch_seq\" ON integration.\"SYNC_OUTBOX\" (organization_id, branch_id, branch_sequence) WHERE synced_at IS NULL AND parked_at IS NULL",
+            "CREATE INDEX \"IX_SYNC_INBOX_dependency_keys\" ON integration.\"SYNC_INBOX\" USING gin (dependency_keys)",
+            "CREATE INDEX \"IX_SYNC_INBOX_org_branch_parked\" ON integration.\"SYNC_INBOX\" (organization_id, branch_id, branch_sequence) WHERE processing_status IN ('CONFLICT', 'PARKED', 'FAILED')",
+            "CREATE UNIQUE INDEX \"IX_BRANCH_ENROLLMENT_previous_runtime_credential_hash\" ON identity.\"BRANCH_ENROLLMENT\" (previous_runtime_credential_hash) WHERE previous_runtime_credential_hash IS NOT NULL",
             "CREATE UNIQUE INDEX \"IX_INVENTORY_TXN_org_sales_order_sale_issue\" ON inventory.\"INVENTORY_TXN\" (organization_id, sales_order_id) WHERE transaction_type = 'SALE_ISSUE' AND sales_order_id IS NOT NULL",
             "CREATE UNIQUE INDEX \"IX_INVENTORY_TXN_org_sales_return_in\" ON inventory.\"INVENTORY_TXN\" (organization_id, sales_return_id) WHERE transaction_type = 'SALES_RETURN_IN' AND sales_return_id IS NOT NULL",
             "CREATE UNIQUE INDEX \"IX_INVENTORY_TXN_org_sales_return_scrap_out\" ON inventory.\"INVENTORY_TXN\" (organization_id, sales_return_id) WHERE transaction_type = 'SCRAP_OUT' AND sales_return_id IS NOT NULL",
