@@ -57,6 +57,9 @@ function isActivateLocalNodeField(
   return field === 'token' || field === 'cloud_base_url';
 }
 
+const ALREADY_INITIALIZED_CONFLICT_PATTERN =
+  /already enrolled|initialized with local branch data|\/local-node\/reauthorize/i;
+
 /**
  * Maps `POST /api/v1/local-node/activate` server errors onto React Hook Form
  * fields (`token`, `cloud_base_url`) and returns a structured banner error
@@ -125,6 +128,23 @@ export function applyActivateLocalNodeServerErrors(
   }
 
   if (error.status === 409 || error.code === 'CONFLICT') {
+    const isAlreadyInitialized =
+      ALREADY_INITIALIZED_CONFLICT_PATTERN.test(error.message) ||
+      error.details.some((detail) =>
+        ALREADY_INITIALIZED_CONFLICT_PATTERN.test(detail.issue)
+      );
+
+    if (isAlreadyInitialized) {
+      return {
+        title: 'Terminal already initialized',
+        message: formatApiErrorMessage(
+          error,
+          'This terminal is already enrolled or initialized with local branch data. Re-authorize the same branch or reset the terminal as an Admin.'
+        ),
+        isRetryable: false,
+      };
+    }
+
     return {
       title: 'Could not reach Central Office',
       message: formatApiErrorMessage(

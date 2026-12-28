@@ -483,6 +483,62 @@ describe('ActivateBranchPage', () => {
     }
     expect(urlInput.value).toBe('http://localhost:5001');
   });
+
+  it('maps 409 CONFLICT for already-initialized terminal to non-retryable guidance', async () => {
+    const user = userEvent.setup();
+    setMockLocalNodeState({
+      is_enrolled: false,
+      last_bootstrap_at: null,
+      pending_outbox_count: 0,
+    });
+
+    server.use(
+      http.post('*/api/v1/local-node/activate', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'CONFLICT',
+              message:
+                'This BranchLocal terminal is already enrolled or initialized with local branch data. Use /local-node/reauthorize for the same branch or reset as Admin.',
+              details: [],
+              trace_id: 'trace-409-initialized',
+            },
+          },
+          { status: 409 }
+        )
+      )
+    );
+
+    renderWithProviders(
+      <ActivateBranchPage loginPath="/login" homePath="/" />,
+      {
+        initialEntries: [
+          {
+            pathname: '/activate-branch',
+            state: { allowEnrolledStatusView: true },
+          },
+        ],
+      }
+    );
+
+    await user.type(
+      await screen.findByLabelText('Device activation code'),
+      'enr_live_fresh_001'
+    );
+    await user.click(
+      screen.getByRole('button', { name: 'Activate & Start Sync' })
+    );
+
+    expect(
+      await screen.findByText('Terminal already initialized')
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        /already enrolled or initialized with local branch data/i
+      )
+    ).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });
 
 it('prevents switching runtime and duplicate submissions during full-history activation', async () => {
