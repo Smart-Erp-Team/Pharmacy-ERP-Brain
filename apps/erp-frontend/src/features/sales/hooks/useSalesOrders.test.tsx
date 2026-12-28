@@ -1067,4 +1067,56 @@ describe('useSalesOrders hooks — queries, contract errors, durable idempotency
       line_total: 315,
     });
   });
+
+  it('preserves a pending checkout Idempotency-Key when a replay receives 409 IDEMPOTENCY_MISMATCH, 403, or 404 (SAL-12)', async () => {
+    const queryClient = createTestQueryClient();
+    const wrapper = createQueryWrapper(queryClient);
+    const completePayload: CompleteSalesOrderRequest = {
+      cash_tendered_amount: 300,
+      method: 'CASH',
+    };
+    const scope = {
+      branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      operation: 'sales-orders:complete',
+      entityId: MOCK_SALES_IDS.ORDER_DT_DRAFT,
+      signature: JSON.stringify(completePayload),
+    };
+    posSessionStorage.setPendingAttempt(scope, 'saved-checkout-replay-key');
+
+    const { result } = renderHook(() => useCompleteSalesOrderMutation(), {
+      wrapper,
+    });
+
+    for (const [status, code] of [
+      [409, 'IDEMPOTENCY_MISMATCH'],
+      [403, 'FORBIDDEN_BRANCH'],
+      [404, 'NOT_FOUND'],
+    ] as const) {
+      server.use(
+        http.post('*/api/v1/sales-orders/:id/complete', () =>
+          HttpResponse.json(
+            {
+              error: {
+                code,
+                message: `Replay error ${code}`,
+                details: [],
+                trace_id: `trace-${code}`,
+              },
+            },
+            { status }
+          )
+        )
+      );
+      await expect(
+        result.current.mutateAsync({
+          orderId: MOCK_SALES_IDS.ORDER_DT_DRAFT,
+          branchId: MOCK_BRANCH_IDS.DOWNTOWN,
+          payload: completePayload,
+        })
+      ).rejects.toMatchObject({ status, code });
+      expect(posSessionStorage.getPendingAttempt(scope)?.idempotencyKey).toBe(
+        'saved-checkout-replay-key'
+      );
+    }
+  });
 });

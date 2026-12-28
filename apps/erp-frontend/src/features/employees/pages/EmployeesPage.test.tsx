@@ -1431,4 +1431,169 @@ describe('EmployeesPage', () => {
       );
     });
   });
+
+  it('does not query unscoped GET /users for ASSIGNED Admin (IDN-06)', async () => {
+    const unscopedUserRequests: string[] = [];
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (
+        url.pathname.endsWith('/api/v1/users') &&
+        !url.searchParams.get('branch_id')
+      ) {
+        unscopedUserRequests.push(request.url);
+      }
+    });
+
+    setSignedInUser({
+      ...ADMIN_CLOUD_USER,
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+    });
+
+    renderWithProviders(<EmployeesPage />);
+    expect(await screen.findByText('Omar Khaled')).toBeDefined();
+    expect(unscopedUserRequests).toHaveLength(0);
+  });
+
+  it('shows Branch access restricted without Retry button on permanent 403 FORBIDDEN_BRANCH list error (IDN-07)', async () => {
+    server.use(
+      http.get('*/api/v1/employees', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message:
+                'You are not authorized to access or perform operations on this branch.',
+              details: [],
+              trace_id: 'trace-emp-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    renderWithProviders(<EmployeesPage />);
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('renders is_active 422 error in Edit modal and shows supportRef on 5xx branch alert without Retry on 403 (IDN-03, IDN-08)', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.get('*/api/v1/branches', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Branches database failed',
+              details: [],
+              trace_id: 'trace-branch-500',
+            },
+          },
+          { status: 500 }
+        )
+      ),
+      http.patch('*/api/v1/employees/*', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Validation failed.',
+              details: [
+                { field: 'is_active', issue: 'Employee status cannot change.' },
+              ],
+              trace_id: 'trace-emp-active-422',
+            },
+          },
+          { status: 422 }
+        )
+      )
+    );
+
+    renderWithProviders(<EmployeesPage />);
+    const row = (await screen.findByText('Mona Adel')).closest('tr');
+    if (!row) throw new Error('Expected Mona Adel row');
+
+    await user.click(within(row).getByRole('button', { name: 'Edit' }));
+    const dialog = screen.getByRole('dialog');
+
+    expect(
+      await within(dialog).findByText('Branches unavailable')
+    ).toBeDefined();
+    expect(within(dialog).getByText('trace-branch-500')).toBeDefined();
+    expect(within(dialog).getByRole('button', { name: 'Retry' })).toBeDefined();
+
+    const nameInput = within(dialog).getByLabelText('Full name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Mona Adel Revised');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Save changes' })
+    );
+
+    expect(
+      await within(dialog).findByText('Employee status cannot change.')
+    ).toBeDefined();
+  });
+
+  it('surfaces Org-Admin deactivation 403 FORBIDDEN and BranchLocal 404 cleanly in confirm modal (IDN-10, IDN-11)', async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+    server.use(
+      http.patch('*/api/v1/employees/*', () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'FORBIDDEN',
+                message:
+                  'You do not have the required permissions to perform this action.',
+                details: [],
+                trace_id: 'trace-emp-403',
+              },
+            },
+            { status: 403 }
+          );
+        }
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'NOT_FOUND',
+              message:
+                'Cloud-only endpoints are not available on the BranchLocal runtime.',
+              details: [],
+              trace_id: 'trace-emp-404-rt',
+            },
+          },
+          { status: 404 }
+        );
+      })
+    );
+
+    renderWithProviders(<EmployeesPage />);
+    await screen.findByText('Mona Adel');
+
+    await user.click(
+      screen.getByRole('switch', { name: 'Toggle status for Mona Adel' })
+    );
+    const dialog = screen.getByRole('dialog');
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Deactivate employee' })
+    );
+
+    expect(await within(dialog).findByText('Access denied')).toBeDefined();
+    expect(
+      within(dialog).getByText(/organization-wide Admin accounts/i)
+    ).toBeDefined();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Deactivate employee' })
+    );
+    expect(
+      await within(dialog).findByText('Central Office required')
+    ).toBeDefined();
+    expect(within(dialog).getByText(/Central Office \(Cloud\)/i)).toBeDefined();
+  });
 });

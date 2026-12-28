@@ -14,33 +14,55 @@ export function UserDirectoryAlerts({
   return (
     <>
       {employeesDirectory?.isError ? (
-        <Alert variant="warning" title="Employees unavailable">
+        <Alert
+          variant="warning"
+          title={
+            employeesDirectory.errorFeedback?.title ?? 'Employees unavailable'
+          }
+          supportRef={employeesDirectory.errorFeedback?.supportRef}
+        >
           <div className="flex items-center justify-between gap-3">
-            <span>Eligible employee options could not be loaded.</span>
-            <Button
-              variant="secondary"
-              onClick={employeesDirectory.onRetry}
-              disabled={employeesDirectory.isRetrying}
-              isLoading={employeesDirectory.isRetrying}
-            >
-              Retry
-            </Button>
+            <span>
+              {employeesDirectory.errorFeedback?.message ??
+                'Eligible employee options could not be loaded.'}
+            </span>
+            {employeesDirectory.errorFeedback?.isRetryable !== false ? (
+              <Button
+                variant="secondary"
+                onClick={employeesDirectory.onRetry}
+                disabled={employeesDirectory.isRetrying}
+                isLoading={employeesDirectory.isRetrying}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       ) : null}
 
       {branchesDirectory.isError ? (
-        <Alert variant="warning" title="Branches unavailable">
+        <Alert
+          variant="warning"
+          title={
+            branchesDirectory.errorFeedback?.title ?? 'Branches unavailable'
+          }
+          supportRef={branchesDirectory.errorFeedback?.supportRef}
+        >
           <div className="flex items-center justify-between gap-3">
-            <span>Branch access options could not be loaded.</span>
-            <Button
-              variant="secondary"
-              onClick={branchesDirectory.onRetry}
-              disabled={branchesDirectory.isRetrying}
-              isLoading={branchesDirectory.isRetrying}
-            >
-              Retry
-            </Button>
+            <span>
+              {branchesDirectory.errorFeedback?.message ??
+                'Branch access options could not be loaded.'}
+            </span>
+            {branchesDirectory.errorFeedback?.isRetryable !== false ? (
+              <Button
+                variant="secondary"
+                onClick={branchesDirectory.onRetry}
+                disabled={branchesDirectory.isRetrying}
+                isLoading={branchesDirectory.isRetrying}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       ) : null}

@@ -592,4 +592,30 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
       await screen.findByText('Skipped & flagged for review')
     ).toBeDefined();
   });
+
+  it('hides Retry button and shows Branch access restricted on 403 FORBIDDEN_BRANCH from /sync/conflicts (CSA-10)', async () => {
+    await signInCloudSyncAdmin();
+    server.use(
+      http.get('*/api/v1/sync/conflicts', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message: 'Not authorized for this branch.',
+              details: [],
+              trace_id: 'trace-sync-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    renderWithProviders(<RetrySyncConflictModal open onClose={() => {}} />, {
+      initialEntries: ['/'],
+    });
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });

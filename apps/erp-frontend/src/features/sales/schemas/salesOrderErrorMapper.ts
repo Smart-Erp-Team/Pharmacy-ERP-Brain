@@ -1,8 +1,16 @@
 import {
+  type ErrorFeedback,
   formatApiErrorText,
-  formatApiErrorMessage,
-  formatErrorWithUnmappedDetails,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  formatTransportErrorMessage,
+  getApiErrorTitle,
+  getRuntimeModeMismatchKind,
   getServerSupportTraceId,
+  isRetryableApiError,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
+  sanitizeRawUuids,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -16,11 +24,12 @@ const LINE_FIELD_PATTERN = /^lines(?:\[(\d+)\]|\.(\d+))\.([a-z_]+)$/;
 function mapSalesOrderLinesField(
   field: string
 ): Path<SalesOrderLinesFormValues> | null {
-  if (field === 'lines') {
+  const normalized = normalizeWireFieldPath(field);
+  if (normalized === 'lines') {
     return 'lines';
   }
 
-  const match = LINE_FIELD_PATTERN.exec(field);
+  const match = LINE_FIELD_PATTERN.exec(normalized);
   if (!match) {
     return null;
   }
@@ -71,23 +80,35 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
   mapField: (field: string) => Path<TFieldValues> | null
 ): string | null {
   if (!(error instanceof ApiClientError)) {
-    return fallbackMessage;
+    return formatTransportErrorMessage(error, fallbackMessage);
+  }
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return formatRuntimeModeMismatchMessage(runtimeMismatch);
   }
 
   let mappedFieldError = false;
   const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
-    if (!detail.field) {
+    const normalizedField = normalizeWireFieldPath(detail.field);
+    if (!normalizedField) {
       unmappedIssues.push(detail.issue);
       continue;
     }
 
-    const targetPath = mapField(detail.field);
+    if (isTechnicalProtocolField(normalizedField)) {
+      continue;
+    }
+
+    const targetPath = mapField(normalizedField);
     if (targetPath) {
       setError(targetPath, {
         type: 'server',
-        message: formatApiErrorText(detail.issue),
+        message:
+          sanitizeRawUuids(formatApiErrorText(detail.issue)) ||
+          'Please review this value.',
       });
       mappedFieldError = true;
     } else {
@@ -100,7 +121,7 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     unmappedIssues.length > 0 ||
     requiresTopLevelBanner(error)
   ) {
-    return formatErrorWithUnmappedDetails(
+    return formatFriendlyApiErrorMessage(
       error,
       fallbackMessage,
       unmappedIssues
@@ -129,7 +150,7 @@ export function applyCancelOrderApiError(
   custom: boolean
 ): string | null {
   const isReason = (field?: string | null) =>
-    field === 'reason' || field === '$.reason';
+    normalizeWireFieldPath(field ?? '') === 'reason';
   if (
     !custom &&
     error instanceof ApiClientError &&
@@ -149,6 +170,25 @@ export function applyCancelOrderApiError(
   );
 }
 
+export function formatSalesOrderMutationErrorFeedback(
+  error: unknown,
+  message: string | null,
+  fallbackTitle: string
+): ErrorFeedback | null {
+  if (!message) {
+    return null;
+  }
+  const title =
+    error instanceof ApiClientError && error.code === 'INVALID_STATE_TRANSITION'
+      ? 'Order state changed'
+      : getApiErrorTitle(error, fallbackTitle);
+  return {
+    title,
+    message,
+    supportRef: getServerSupportTraceId(error),
+  };
+}
+
 export interface SalesOrderErrorPresentation {
   readonly supportRef?: string;
   readonly title: string;
@@ -163,22 +203,49 @@ export function formatSalesOrderQueryError(
   if (!(error instanceof ApiClientError)) {
     return {
       title: fallbackTitle,
-      message:
-        error instanceof Error && error.message.trim().length > 0
-          ? error.message
-          : 'An unexpected error occurred. Please retry.',
-      retryable: true,
+      message: formatTransportErrorMessage(
+        error,
+        'An unexpected error occurred. Please retry.'
+      ),
+      retryable: isRetryableApiError(error),
     };
   }
 
-  const banner = formatApiErrorMessage(
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return {
+      title:
+        runtimeMismatch === 'cloud-only'
+          ? 'Central Office required'
+          : 'Branch terminal required',
+      message: formatRuntimeModeMismatchMessage(runtimeMismatch),
+      retryable: false,
+    };
+  }
+
+  const nonProtocolIssues = error.details
+    .filter((detail) => !isTechnicalProtocolField(detail.field))
+    .map((detail) => detail.issue);
+
+  const banner = formatFriendlyApiErrorMessage(
     error,
-    'The request failed. Please try again.'
+    'The request failed. Please try again.',
+    error.code === 'VALIDATION_ERROR' || error.status === 422
+      ? nonProtocolIssues
+      : undefined
   );
 
-  if (error.code === 'FORBIDDEN_BRANCH' || error.status === 403) {
+  if (error.code === 'FORBIDDEN_BRANCH') {
     return {
       title: 'Branch access restricted',
+      message: banner,
+      retryable: false,
+    };
+  }
+
+  if (error.code === 'FORBIDDEN' || error.status === 403) {
+    return {
+      title: 'Access denied',
       message: banner,
       retryable: false,
     };
@@ -192,11 +259,35 @@ export function formatSalesOrderQueryError(
     };
   }
 
-  if (error.code === 'INVALID_STATE_TRANSITION' || error.status === 409) {
+  if (error.code === 'MALFORMED_REQUEST' || error.status === 400) {
+    return {
+      title: 'Invalid request',
+      message: banner,
+      retryable: false,
+    };
+  }
+
+  if (error.code === 'INVALID_STATE_TRANSITION') {
     return {
       title: 'Order state changed',
       message: banner,
       retryable: true,
+    };
+  }
+
+  if (error.code === 'IDEMPOTENCY_MISMATCH') {
+    return {
+      title: 'Conflicting submission',
+      message: banner,
+      retryable: false,
+    };
+  }
+
+  if (error.status === 409) {
+    return {
+      title: 'Order conflict',
+      message: banner,
+      retryable: false,
     };
   }
 
@@ -212,6 +303,6 @@ export function formatSalesOrderQueryError(
     title: fallbackTitle,
     supportRef: getServerSupportTraceId(error),
     message: banner,
-    retryable: true,
+    retryable: isRetryableApiError(error),
   };
 }

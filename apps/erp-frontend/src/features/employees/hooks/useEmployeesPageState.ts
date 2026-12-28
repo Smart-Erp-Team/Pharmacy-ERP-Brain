@@ -1,7 +1,5 @@
 import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-  errorFeedback,
+  queryErrorFeedback,
   type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useQueryClient } from '@tanstack/react-query';
@@ -23,6 +21,7 @@ import {
 } from '../../../lib/usersCache';
 import type { Employee } from '../../../types/api';
 import type { EmployeeStatusFilter } from '../components/EmployeesFilterBar';
+import { formatEmployeeActionError } from '../schemas/employeeErrorMapper';
 import { useEmployeesQuery, useUpdateEmployeeMutation } from './useEmployees';
 
 export interface UseEmployeesPageStateOptions {
@@ -33,9 +32,10 @@ export function useEmployeesPageState(
   options: UseEmployeesPageStateOptions = {}
 ) {
   const queryClient = useQueryClient();
-  const { currentUser, runtime, can } = useAuth();
+  const { currentUser, runtime, branchScope, can } = useAuth();
   const canWrite = runtime === 'Cloud';
-  const canReadOrgAdmins = canWrite && can('user:admin');
+  const canReadOrgAdmins =
+    canWrite && can('user:admin') && branchScope === 'ALL';
   const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
 
   const [searchTerm, setSearchTerm] = useState('');
@@ -250,10 +250,12 @@ export function useEmployeesPageState(
         toast.success(`${employee.full_name} marked inactive`);
       }
     } catch (error) {
-      toast.error(
-        formatApiErrorMessage(error, 'Unable to update employee status.'),
-        { supportRef: getServerSupportTraceId(error) }
+      const feedback = formatEmployeeActionError(
+        error,
+        'Unable to update employee status.',
+        { isDeactivating: !nextActive }
       );
+      toast.error(feedback.message, { supportRef: feedback.supportRef });
     } finally {
       setTogglingEmployeeIds((prev) =>
         prev.filter((id) => id !== employee.employee_id)
@@ -281,11 +283,12 @@ export function useEmployeesPageState(
       toast.success(`${target.full_name} marked inactive`);
       setPendingDeactivateEmployee(null);
     } catch (error) {
-      const message = formatApiErrorMessage(
-        error,
-        'Unable to update employee status.'
+      setDeactivateError(
+        formatEmployeeActionError(error, 'Unable to update employee status.', {
+          isDeactivating: true,
+          defaultTitle: 'Could not deactivate employee',
+        })
       );
-      setDeactivateError(errorFeedback(error, message));
     } finally {
       setTogglingEmployeeIds((prev) =>
         prev.filter((id) => id !== target.employee_id)
@@ -304,6 +307,20 @@ export function useEmployeesPageState(
     setDeactivateError(null);
   };
 
+  const queryError = employeesQuery.isError
+    ? queryErrorFeedback(employeesQuery.error, {
+        fallbackTitle: 'Could not load employees',
+        fallbackMessage: 'Unable to load employees.',
+      })
+    : null;
+
+  const branchesError = branchesQuery.isError
+    ? queryErrorFeedback(branchesQuery.error, {
+        fallbackTitle: 'Branches unavailable',
+        fallbackMessage: 'Home branch options could not be loaded.',
+      })
+    : null;
+
   return {
     canWrite,
     searchTerm,
@@ -317,8 +334,10 @@ export function useEmployeesPageState(
     getBranchLabel,
     getEmployeeProtectionReason,
     branchesQuery,
+    branchesError,
     employees,
     employeesQuery,
+    queryError,
     isUpdating,
     formModalState,
     setFormModalState,

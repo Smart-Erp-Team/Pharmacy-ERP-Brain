@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Select } from '../../../components/ui/Select';
 import { Tabs } from '../../../components/ui/Tabs';
@@ -11,6 +12,7 @@ import {
   StorageLocationsTab,
 } from '../../../features/inventory';
 import { useAuth } from '../../../hooks/useAuth';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { canRetrySync } from '../../../lib/auth/permissions';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { SyncAuditTabPanel } from '../components/SyncAuditTabPanel';
@@ -89,6 +91,14 @@ export function AuditAndSettingsPage() {
     [allowedBranches]
   );
 
+  const branchesError =
+    needsBranches && branchesQuery.isError
+      ? queryErrorFeedback(branchesQuery.error, {
+          fallbackTitle: 'Unable to load branches',
+          fallbackMessage: 'Could not load the branch list.',
+        })
+      : null;
+
   const handleTabChange = (label: string) => {
     const nextTab = LABEL_TO_TAB.get(label);
     if (!nextTab || !availableTabs.includes(nextTab)) return;
@@ -119,6 +129,18 @@ export function AuditAndSettingsPage() {
           <Alert variant="info" title="View-only stock history">
             To reverse an entry, open Stock History on the Branch Terminal.
           </Alert>
+          {branchesError ? (
+            <ErrorAlert
+              title={branchesError.title}
+              error={branchesError}
+              isRetrying={branchesQuery.isFetching}
+              onRetry={
+                branchesError.isRetryable
+                  ? () => void branchesQuery.refetch()
+                  : undefined
+              }
+            />
+          ) : null}
           {branchOptions.length > 0 ? (
             <div className="w-full max-w-xs">
               <Select
@@ -135,6 +157,18 @@ export function AuditAndSettingsPage() {
 
       {activeTab === 'locations' && canViewLocations ? (
         <div className="flex flex-col gap-4">
+          {branchesError ? (
+            <ErrorAlert
+              title={branchesError.title}
+              error={branchesError}
+              isRetrying={branchesQuery.isFetching}
+              onRetry={
+                branchesError.isRetryable
+                  ? () => void branchesQuery.refetch()
+                  : undefined
+              }
+            />
+          ) : null}
           {branchOptions.length > 0 ? (
             <div className="w-full max-w-xs">
               <Select

@@ -3,6 +3,10 @@ import { Search, X } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import {
+  formatShortSupportRef,
+  queryErrorFeedback,
+} from '../../../lib/api/errorFormatting';
+import {
   DEFAULT_DEBOUNCE_DELAY_MS,
   useDebouncedValue,
 } from '../../../hooks/useDebouncedValue';
@@ -170,19 +174,38 @@ export function AdjustmentProductPicker({
               Searching medicines...
             </div>
           ) : productsQuery.isError ? (
-            <div className="flex items-center justify-between gap-2 px-3 py-2">
-              <span className="text-body-sm text-danger">
-                Could not load medicines.
-              </span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="xs"
-                onClick={() => void productsQuery.refetch()}
-              >
-                Retry
-              </Button>
-            </div>
+            (() => {
+              const feedback = queryErrorFeedback(productsQuery.error, {
+                fallbackTitle: 'Could not load medicines',
+                fallbackMessage: 'Could not load medicines.',
+              });
+              return (
+                <div className="flex flex-col gap-1 px-3 py-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-body-sm text-danger">
+                      {feedback.message}
+                    </span>
+                    {feedback.isRetryable ? (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        isLoading={productsQuery.isFetching}
+                        onClick={() => void productsQuery.refetch()}
+                      >
+                        Retry
+                      </Button>
+                    ) : null}
+                  </div>
+                  {feedback.supportRef ? (
+                    <span className="text-caption text-text-muted">
+                      Support ref:{' '}
+                      <code>{formatShortSupportRef(feedback.supportRef)}</code>
+                    </span>
+                  ) : null}
+                </div>
+              );
+            })()
           ) : items.length === 0 ? (
             <div className="text-body-sm text-text-muted px-3 py-2">
               No matching medicines found.

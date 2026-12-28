@@ -1,12 +1,11 @@
 import { useState } from 'react';
-import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
@@ -18,10 +17,7 @@ import { DashboardNeedsAttentionStrip } from '../components/DashboardNeedsAttent
 import { DashboardQuickActions } from '../components/DashboardQuickActions';
 import { DashboardSalesSection } from '../components/DashboardSalesSection';
 import { TrialQuickStartCard } from '../components/TrialQuickStartCard';
-import {
-  extractDashboardErrorMessage,
-  formatBusinessDateLabel,
-} from '../components/dashboardFormatters';
+import { formatBusinessDateLabel } from '../components/dashboardFormatters';
 import { useDashboardOverviewQuery } from '../hooks/useDashboardOverview';
 
 export interface DashboardPageProps {
@@ -161,26 +157,15 @@ export function DashboardPage({
           <div aria-busy="true" className="min-h-[280px]" />
         )
       ) : overviewQuery.isError ? (
-        <Alert
-          variant="danger"
+        <ErrorAlert
           title="Could not load workspace overview"
-          supportRef={getServerSupportTraceId(overviewQuery.error)}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {extractDashboardErrorMessage(
-                overviewQuery.error,
-                'Unable to load dashboard overview KPIs.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              onClick={() => void overviewQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
+          error={queryErrorFeedback(overviewQuery.error, {
+            fallbackTitle: 'Could not load workspace overview',
+            fallbackMessage: 'Unable to load dashboard overview KPIs.',
+          })}
+          isRetrying={overviewQuery.isFetching}
+          onRetry={() => void overviewQuery.refetch()}
+        />
       ) : overview ? (
         <UpdatingSurface
           isUpdating={isBackgroundUpdating}

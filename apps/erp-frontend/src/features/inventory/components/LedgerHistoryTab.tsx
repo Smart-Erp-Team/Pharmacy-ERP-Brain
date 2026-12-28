@@ -1,8 +1,8 @@
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
@@ -87,13 +87,22 @@ export function LedgerHistoryTab({
           <Alert
             variant="warning"
             supportRef={ledger.lookupSupportRef}
-            title="Some lookup labels are unavailable"
+            title={
+              ledger.lookupErrorFeedback?.title ??
+              'Some lookup labels are unavailable'
+            }
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span>{ledger.lookupErrorMessage}</span>
-              <Button variant="secondary" onClick={ledger.retryLookups}>
-                Retry lookups
-              </Button>
+              {ledger.lookupErrorFeedback?.isRetryable !== false ? (
+                <Button
+                  variant="secondary"
+                  isLoading={ledger.isRetryingLookups}
+                  onClick={ledger.retryLookups}
+                >
+                  Retry lookups
+                </Button>
+              ) : null}
             </div>
           </Alert>
         </div>
@@ -101,22 +110,12 @@ export function LedgerHistoryTab({
 
       {txnsQuery.isError ? (
         <div className="p-4">
-          <Alert
-            supportRef={getServerSupportTraceId(ledger.transactionsQuery.error)}
-            variant="danger"
+          <ErrorAlert
             title="Could not load ledger history"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>{ledger.listErrorMessage}</span>
-              <Button
-                variant="secondary"
-                isLoading={txnsQuery.isFetching}
-                onClick={ledger.retryList}
-              >
-                Retry
-              </Button>
-            </div>
-          </Alert>
+            error={ledger.listErrorFeedback}
+            isRetrying={txnsQuery.isFetching}
+            onRetry={ledger.retryList}
+          />
         </div>
       ) : txnsQuery.isLoading ? (
         <InventoryTabLoadingState

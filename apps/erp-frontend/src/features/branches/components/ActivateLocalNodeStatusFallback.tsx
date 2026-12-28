@@ -5,13 +5,19 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 
 export interface ActivateLocalNodeStatusFallbackProps {
   isPending: boolean;
+  title?: string;
   errorMessage?: string;
+  supportRef?: string;
+  isRetryable?: boolean;
   onRetry: () => void;
 }
 
 export function ActivateLocalNodeStatusFallback({
   isPending,
+  title = 'Unable to reach Branch Terminal',
   errorMessage,
+  supportRef,
+  isRetryable = true,
   onRetry,
 }: ActivateLocalNodeStatusFallbackProps) {
   if (isPending) {
@@ -25,16 +31,18 @@ export function ActivateLocalNodeStatusFallback({
   }
 
   return (
-    <Alert variant="danger" title="Unable to reach Branch Terminal">
+    <Alert variant="danger" title={title} supportRef={supportRef}>
       <p>{errorMessage ?? 'Unable to load Branch Terminal status.'}</p>
-      <Button
-        variant="secondary"
-        className="mt-2"
-        leadingIcon={<RefreshCw className="h-4 w-4" />}
-        onClick={onRetry}
-      >
-        Retry
-      </Button>
+      {isRetryable ? (
+        <Button
+          variant="secondary"
+          className="mt-2"
+          leadingIcon={<RefreshCw className="h-4 w-4" />}
+          onClick={onRetry}
+        >
+          Retry
+        </Button>
+      ) : null}
     </Alert>
   );
 }

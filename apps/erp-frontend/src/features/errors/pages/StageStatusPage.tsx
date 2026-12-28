@@ -12,6 +12,7 @@ type StageStatusProps =
       pending: false;
       minStage: ErpStage;
       isStageTooLow: boolean;
+      isRetryable?: boolean;
       homePath: string;
       alertTitle: string;
       alertMessage: string;
@@ -47,6 +48,7 @@ export function StageStatusPage(props: StageStatusProps) {
   }
 
   const { homePath, alertTitle, alertMessage, isFetching, onRetry } = props;
+  const showRetry = props.isRetryable ?? !props.isStageTooLow;
   return (
     <div
       data-testid="stage-gate-unavailable"
@@ -72,13 +74,21 @@ export function StageStatusPage(props: StageStatusProps) {
           <div className="flex flex-wrap items-center justify-end gap-2">
             <Link
               to={homePath}
-              className={buttonVariants({ variant: 'secondary' })}
+              className={buttonVariants({
+                variant: showRetry ? 'secondary' : 'primary',
+              })}
             >
               Back to overview
             </Link>
-            <Button variant="primary" isLoading={isFetching} onClick={onRetry}>
-              Retry
-            </Button>
+            {showRetry ? (
+              <Button
+                variant="primary"
+                isLoading={isFetching}
+                onClick={onRetry}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </div>
       </Card>

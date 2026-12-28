@@ -7,8 +7,10 @@ import { Tabs } from '../../../components/ui/Tabs';
 import { BranchesPage, useAllBranchesQuery } from '../../../features/branches';
 import { EmployeesPage, type Employee } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { AddStaffWizardModal } from '../components/AddStaffWizardModal';
-import { useAllUsersQuery } from '../hooks/useUsers';
+import { useScopedUsersDirectory } from '../hooks/useUsers';
+import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
 import { UsersPage } from './UsersPage';
 
 const PRIMARY_TABS = ['Staff & Access', 'Branches'] as const;
@@ -48,15 +50,31 @@ export function TeamAndBranchesPage() {
     { include_inactive: true },
     { enabled: isWizardOpen && canWrite }
   );
-  const usersQuery = useAllUsersQuery(
-    { include_inactive: true },
-    {
-      enabled:
-        canManageStaff &&
-        runtime === 'Cloud' &&
-        activeTab === 'Staff & Access' &&
-        activeSubTab === 'Employees',
-    }
+  const wizardBranchesDirectory: DirectoryQueryStatus = {
+    isLoading:
+      branchesQuery.isPending ||
+      (branchesQuery.isError && branchesQuery.isFetching),
+    isError: branchesQuery.isError,
+    isRetrying: branchesQuery.isFetching,
+    errorFeedback: branchesQuery.isError
+      ? queryErrorFeedback(branchesQuery.error, {
+          fallbackTitle: 'Branches unavailable',
+          fallbackMessage: 'Branch options could not be loaded.',
+        })
+      : null,
+    onRetry: () => {
+      void branchesQuery.refetch();
+    },
+  };
+  const usersDirectoryEnabled =
+    canManageStaff &&
+    runtime === 'Cloud' &&
+    activeTab === 'Staff & Access' &&
+    activeSubTab === 'Employees' &&
+    (isOrgAdmin || branchIds.length > 0);
+  const usersQuery = useScopedUsersDirectory(
+    isOrgAdmin ? null : branchIds,
+    usersDirectoryEnabled
   );
   const [discoveredLinkedIds, setDiscoveredLinkedIds] = useState<
     ReadonlySet<string>
@@ -175,6 +193,7 @@ export function TeamAndBranchesPage() {
         <AddStaffWizardModal
           open={isWizardOpen}
           branches={branchesQuery.data ?? []}
+          branchesDirectory={wizardBranchesDirectory}
           isOrgAdmin={isOrgAdmin}
           allowedBranchIds={branchIds}
           initialEmployee={wizardState.initialEmployee}

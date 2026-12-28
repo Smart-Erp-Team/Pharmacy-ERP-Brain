@@ -6,6 +6,7 @@ import { Card } from '../../../components/ui/Card';
 import { ForgeErpLogo } from '../../../components/ui/ForgeErpLogo';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useAuth } from '../../../hooks/useAuth';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
   useActivateLocalNodeMutation,
   useLocalNodeStatusQuery,
@@ -49,6 +50,12 @@ export function ActivateBranchPage({
     location.state.allowEnrolledStatusView === true;
 
   const status = statusQuery.data;
+  const statusError = statusQuery.isError
+    ? queryErrorFeedback(statusQuery.error, {
+        fallbackTitle: 'Unable to reach Branch Terminal',
+        fallbackMessage: 'Unable to load Branch Terminal status.',
+      })
+    : null;
   const isEnrolled = status?.is_enrolled === true;
   const needsReauth = isEnrolled && status?.auth_failed === true;
   const canReauthorize =
@@ -128,7 +135,10 @@ export function ActivateBranchPage({
             ) : statusQuery.isPending || statusQuery.isError ? (
               <ActivateLocalNodeStatusFallback
                 isPending={statusQuery.isPending}
-                errorMessage={statusQuery.error?.message}
+                title={statusError?.title}
+                errorMessage={statusError?.message}
+                supportRef={statusError?.supportRef}
+                isRetryable={statusError?.isRetryable}
                 onRetry={() => void statusQuery.refetch()}
               />
             ) : (needsReauth || reauthorized) && status ? (

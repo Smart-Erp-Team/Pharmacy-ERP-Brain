@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from 'vitest';
 import { ApiClientError } from '../../../lib/api/client';
-import type { PosPendingAttemptRecord } from '../../../lib/api/posSessionStorage';
+import {
+  posSessionStorage,
+  type PosPendingAttemptRecord,
+} from '../../../lib/api/posSessionStorage';
 import {
   buildCheckoutShortageEntries,
   extractCheckoutLineIndex,
@@ -14,6 +17,7 @@ import {
   CHECKOUT_NOTE_OTHER,
   CHECKOUT_NOTE_PRESETS,
   buildDefaultCheckoutFormValues,
+  clearExplicitAttemptIfDefinitiveError,
   noteToCheckoutFormFields,
   quickCashAmounts,
   resolvePendingCheckout,
@@ -499,4 +503,63 @@ it('surfaces unmapped error.details[].issue strings in salesOrderErrorMapper and
   const linesMessage = applySalesOrderLinesApiError(err, vi.fn());
   expect(linesMessage).toContain('Branch is currently suspended.');
   expect(linesMessage).toContain('Terminal shift is closed.');
+});
+
+it('handles Cloud runtime-mode 404, IDEMPOTENCY_MISMATCH title, and replay attempt preservation (SAL-11, SAL-12)', () => {
+  const runtime404 = new ApiClientError(
+    {
+      code: 'NOT_FOUND',
+      message:
+        'Branch-local inventory and sales mutations are forbidden on the Cloud runtime.',
+    },
+    404
+  );
+  const mappedRuntime = mapCheckoutApiError(runtime404);
+  expect(mappedRuntime.bannerTitle).toBe('Branch terminal required');
+  expect(mappedRuntime.bannerMessage).toMatch(
+    /Branch Terminal \(BranchLocal\)/i
+  );
+  expect(mappedRuntime.bannerMessage).not.toMatch(/Cloud runtime/i);
+
+  const idempotency409 = new ApiClientError(
+    {
+      code: 'IDEMPOTENCY_MISMATCH',
+      message: 'Idempotency key mismatch.',
+    },
+    409
+  );
+  const mappedMismatch = mapCheckoutApiError(idempotency409);
+  expect(mappedMismatch.bannerTitle).toBe('Payment details changed');
+  expect(mappedMismatch.bannerMessage).toMatch(/Restore the original amount/i);
+
+  const scope = {
+    branchId: 'branch-1',
+    operation: 'sales-orders:complete',
+    entityId: 'order-1',
+  };
+  posSessionStorage.clearAllPosSessionStorage();
+  posSessionStorage.setPendingAttempt(
+    { ...scope, signature: '{"method":"CASH","cash_tendered_amount":100}' },
+    'replay-key-1'
+  );
+
+  // Replay 403, 404, and 409 IDEMPOTENCY_MISMATCH must NOT clear the stored attempt
+  clearExplicitAttemptIfDefinitiveError(scope, 'replay-key-1', idempotency409);
+  clearExplicitAttemptIfDefinitiveError(scope, 'replay-key-1', runtime404);
+  clearExplicitAttemptIfDefinitiveError(
+    scope,
+    'replay-key-1',
+    new ApiClientError({ code: 'FORBIDDEN', message: 'Forbidden.' }, 403)
+  );
+  expect(posSessionStorage.getPendingAttempt(scope)?.idempotencyKey).toBe(
+    'replay-key-1'
+  );
+
+  // Definitive 409 OUT_OF_STOCK clears it
+  clearExplicitAttemptIfDefinitiveError(
+    scope,
+    'replay-key-1',
+    new ApiClientError({ code: 'OUT_OF_STOCK', message: 'Shortage.' }, 409)
+  );
+  expect(posSessionStorage.getPendingAttempt(scope)).toBeNull();
 });

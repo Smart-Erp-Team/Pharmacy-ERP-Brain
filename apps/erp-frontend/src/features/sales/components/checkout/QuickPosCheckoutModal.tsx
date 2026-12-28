@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
 import { useForm } from 'react-hook-form';
@@ -15,6 +16,7 @@ import {
   buildPreviewSalesOrder,
   hasGrandTotalMismatch,
 } from '../../hooks/quickPosHelpers';
+import { salesKeys } from '../../hooks/salesKeys';
 import { useCompleteSalesOrderMutation } from '../../hooks/useSalesOrders';
 import { mapCheckoutApiError } from '../../schemas/checkoutErrorMapper';
 import {
@@ -83,6 +85,7 @@ export function QuickPosCheckoutModal(props: QuickPosCheckoutModalProps) {
     defaultValues: buildDefaultCheckoutFormValues(pendingAttempt, total),
     mode: 'onTouched',
   });
+  const queryClient = useQueryClient();
   const submitting = useRef(false);
   const completeMutation = useCompleteSalesOrderMutation();
   const isBusy =
@@ -94,6 +97,9 @@ export function QuickPosCheckoutModal(props: QuickPosCheckoutModalProps) {
     setErrorBanner(null);
     const snapshot = [...items];
     const payload = toCompleteSalesOrderPayload(values);
+    let syncedOrder: NormalizedSalesOrder | null =
+      draftOverride ?? activeDraftOrder;
+    let usedExplicitKey: string | undefined;
     try {
       setIsSyncingDraft(true);
       const synced = await props.createOrSyncDraft();
@@ -102,6 +108,7 @@ export function QuickPosCheckoutModal(props: QuickPosCheckoutModalProps) {
         submitting.current = false;
         return;
       }
+      syncedOrder = synced;
       setDraftOverride(synced);
       const nextScope = buildCheckoutAttemptScope(synced);
       const pending = posSessionStorage.getPendingAttempt(nextScope);
@@ -140,6 +147,7 @@ export function QuickPosCheckoutModal(props: QuickPosCheckoutModalProps) {
         submitting.current = false;
         return;
       }
+      usedExplicitKey = explicitKey;
       const completed = await completeMutation.mutateAsync({
         orderId: synced.sales_order_id,
         branchId: synced.branch_id,
@@ -153,27 +161,54 @@ export function QuickPosCheckoutModal(props: QuickPosCheckoutModalProps) {
     } catch (error: unknown) {
       setIsSyncingDraft(false);
       submitting.current = false;
-      const targetOrder = draftOverride ?? activeDraftOrder;
+      const targetOrder = syncedOrder;
       if (targetOrder) {
         const errScope = buildCheckoutAttemptScope(targetOrder);
-        clearExplicitAttemptIfDefinitiveError(errScope, undefined, error);
+        clearExplicitAttemptIfDefinitiveError(errScope, usedExplicitKey, error);
         setPendingAttempt(posSessionStorage.getPendingAttempt(errScope));
       }
+      const targetLines = targetOrder?.lines ?? displayOrder.lines;
       const mapped = mapCheckoutApiError(error, form.setError, undefined, {
-        orderLines: targetOrder?.lines ?? displayOrder.lines,
+        orderLines: targetLines,
         useCustomNoteField:
           form.getValues('note_choice') === CHECKOUT_NOTE_OTHER,
       });
+      if (mapped.shouldRefetchOrder && targetOrder) {
+        void Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.detail(targetOrder.sales_order_id),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.lists(),
+          }),
+        ]);
+      }
       if (mapped.isOutOfStock) {
         props.onOutOfStock(mapped.lineErrors, mapped.bannerMessage);
         props.onClose();
         return;
       }
-      setErrorBanner({
-        title: mapped.bannerTitle,
-        supportRef: mapped.supportRef,
-        message: mapped.bannerMessage ?? 'Unable to complete cash checkout.',
-      });
+      if (mapped.bannerMessage || mapped.lineErrors.size > 0) {
+        const lineIssues = Array.from(mapped.lineErrors.entries()).map(
+          ([index, issue]) => {
+            const line = targetLines[index];
+            const label =
+              line?.product_name?.trim() ||
+              line?.product_sku?.trim() ||
+              `Line ${index + 1}`;
+            return `${label}: ${issue}`;
+          }
+        );
+        const combined =
+          lineIssues.length > 0
+            ? [mapped.bannerMessage, ...lineIssues].filter(Boolean).join(' ')
+            : (mapped.bannerMessage ?? 'Unable to complete cash checkout.');
+        setErrorBanner({
+          title: mapped.bannerTitle,
+          supportRef: mapped.supportRef,
+          message: combined,
+        });
+      }
     }
   };
 

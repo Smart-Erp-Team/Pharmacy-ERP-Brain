@@ -104,9 +104,8 @@ export function PosCartFormCard({
   const watchedLines = useWatch({ control, name: 'lines' }) ?? [];
   const totals = computeCartTotalsPreview(watchedLines);
   const linesError =
-    errors.lines && !Array.isArray(errors.lines)
-      ? errors.lines.message
-      : undefined;
+    errors.lines?.root?.message ??
+    (!Array.isArray(errors.lines) ? errors.lines?.message : undefined);
 
   return (
     <Card>
@@ -123,7 +122,7 @@ export function PosCartFormCard({
       />
       <form onSubmit={onSubmit} noValidate>
         <OrderFormAlerts
-          submitErrorTitle="Could not save draft"
+          submitErrorTitle={submitError?.title ?? 'Could not save draft'}
           submitError={submitError}
           linesError={linesError}
         />

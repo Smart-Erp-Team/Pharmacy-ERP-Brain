@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
-import { Button } from '../../../components/ui/Button';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
@@ -104,21 +104,12 @@ export function InventoryPage() {
         }
       />
 
-      {branchState.branchesError ? (
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <Alert
-            variant="danger"
-            title="Could not load branches"
-            supportRef={branchState.branchesSupportRef}
-            className="flex-1"
-          >
-            {branchState.branchesError}
-          </Alert>
-          <Button variant="secondary" onClick={branchState.onRetryBranches}>
-            Retry
-          </Button>
-        </div>
-      ) : null}
+      <ErrorAlert
+        title="Could not load branches"
+        error={branchState.branchesErrorFeedback}
+        isRetrying={branchState.isRetryingBranches}
+        onRetry={branchState.onRetryBranches}
+      />
 
       {!branchState.isBranchesLoading &&
       !branchState.branchesError &&

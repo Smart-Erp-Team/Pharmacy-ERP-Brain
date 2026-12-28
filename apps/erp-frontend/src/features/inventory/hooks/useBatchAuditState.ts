@@ -5,10 +5,7 @@ import {
   useDebouncedValue,
 } from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
@@ -106,12 +103,30 @@ export function useBatchAuditState() {
     setPaging({ scope: '', page: 1 });
   };
 
-  const retry = () => {
-    void batchesQuery.refetch();
+  const retryLookups = () => {
     if (productsQuery.isError) {
       void productsQuery.refetch();
     }
   };
+
+  const retry = () => {
+    void batchesQuery.refetch();
+    retryLookups();
+  };
+
+  const errorFeedback = batchesQuery.isError
+    ? queryErrorFeedback(batchesQuery.error, {
+        fallbackTitle: 'Could not load batches',
+        fallbackMessage: 'Unable to retrieve batch audit records.',
+      })
+    : null;
+  const lookupErrorFeedback = productsQuery.isError
+    ? queryErrorFeedback(productsQuery.error, {
+        fallbackTitle: 'Product details unavailable',
+        fallbackMessage:
+          'Batch records are shown, but product names could not be loaded.',
+      })
+    : null;
 
   return {
     canRead,
@@ -142,14 +157,17 @@ export function useBatchAuditState() {
     isLoading: batchesQuery.isLoading,
     showInitialSkeleton,
     isUpdating,
+    isRetrying: batchesQuery.isFetching,
     isError: batchesQuery.isError,
-    errorMessage: batchesQuery.isError
-      ? formatApiErrorMessage(
-          batchesQuery.error,
-          'Unable to retrieve batch audit records.'
-        )
-      : null,
-    supportRef: getServerSupportTraceId(batchesQuery.error),
+    errorFeedback,
+    errorMessage: errorFeedback?.message ?? null,
+    supportRef: errorFeedback?.supportRef,
+    hasLookupError: productsQuery.isError,
+    lookupErrorFeedback,
+    lookupErrorMessage: lookupErrorFeedback?.message ?? null,
+    lookupSupportRef: lookupErrorFeedback?.supportRef,
+    isRetryingLookups: productsQuery.isFetching,
+    retryLookups,
     clearFilters,
     retry,
   };

@@ -8,8 +8,9 @@ import { Select } from '../components/ui/Select';
 import { Textarea } from '../components/ui/Textarea';
 import { ApiClientError } from '../lib/api/client';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
+  formatApiErrorText,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
   type ErrorFeedback,
 } from '../lib/api/errorFormatting';
 import { createIdempotencyKey } from '../lib/api/idempotency';
@@ -19,6 +20,7 @@ import {
   RETRY_REASON_OPTIONS,
   SYNC_MAX_REASON_LENGTH,
   SYNC_OTHER_SENTINEL,
+  formatSyncAdminMutationError,
   resolveReasonValue,
   retrySyncFormSchema,
   type RetrySyncFormValues,
@@ -71,30 +73,28 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
       reset();
       onRetried(response);
     } catch (err: unknown) {
+      const unmappedIssues: string[] = [];
       if (err instanceof ApiClientError && err.details?.length) {
         for (const detail of err.details) {
-          if (detail.field === 'reason') {
+          const field = normalizeWireFieldPath(detail.field);
+          if (field === 'reason') {
             setFieldError(isOther ? 'custom_reason' : 'reason_choice', {
               type: 'server',
-              message: detail.issue,
+              message: formatApiErrorText(detail.issue),
             });
+          } else if (!isTechnicalProtocolField(field)) {
+            const cleaned = formatApiErrorText(detail.issue, '').trim();
+            if (cleaned) unmappedIssues.push(cleaned);
           }
         }
       }
-      const isOrderBlocked =
-        err instanceof ApiClientError &&
-        err.status === 409 &&
-        err.code === 'INVALID_STATE_TRANSITION';
       setError(
-        errorFeedback(
-          err,
-          isOrderBlocked
-            ? formatApiErrorMessage(
-                err,
-                'Cannot retry this parked update yet. Resolve the earlier overlapping parked update for this branch first.'
-              )
-            : formatApiErrorMessage(err, 'Unable to retry the sync operation.')
-        )
+        formatSyncAdminMutationError(err, {
+          action: 'retry',
+          defaultTitle: 'Retry failed',
+          fallbackMessage: 'Unable to retry the sync operation.',
+          unmappedIssues,
+        })
       );
     }
   };
@@ -112,12 +112,7 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
       {error ? (
         <Alert
           variant="danger"
-          title={
-            error.message.toLowerCase().includes('earlier') ||
-            error.message.toLowerCase().includes('parked')
-              ? 'Earlier parked update must be resolved first'
-              : 'Retry failed'
-          }
+          title={error.title ?? 'Retry failed'}
           supportRef={error.supportRef}
         >
           {error.message}

@@ -6,8 +6,9 @@ import { Alert } from '../components/ui/Alert';
 import { Button } from '../components/ui/Button';
 import { ApiClientError } from '../lib/api/client';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
+  formatApiErrorText,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
   type ErrorFeedback,
 } from '../lib/api/errorFormatting';
 import { createIdempotencyKey } from '../lib/api/idempotency';
@@ -16,6 +17,7 @@ import type { NormalizedSyncDiscardOperationResponse } from '../types/api';
 import {
   SYNC_OTHER_SENTINEL,
   discardSyncFormSchema,
+  formatSyncAdminMutationError,
   resolveReasonValue,
   type DiscardSyncFormValues,
 } from './syncAdminSchemas';
@@ -93,25 +95,33 @@ export function SyncDiscardForm({
       reset();
       onDiscarded(response);
     } catch (err: unknown) {
+      const unmappedIssues: string[] = [];
       if (err instanceof ApiClientError && err.details?.length) {
         for (const d of err.details) {
-          if (d.field === 'reason_code')
+          const field = normalizeWireFieldPath(d.field);
+          if (field === 'reason_code')
             setFieldError(
               isCustomCode ? 'custom_reason_code' : 'reason_code_choice',
-              { type: 'server', message: d.issue }
+              { type: 'server', message: formatApiErrorText(d.issue) }
             );
-          else if (d.field === 'reason')
+          else if (field === 'reason')
             setFieldError(isCustomReason ? 'custom_reason' : 'reason_choice', {
               type: 'server',
-              message: d.issue,
+              message: formatApiErrorText(d.issue),
             });
+          else if (!isTechnicalProtocolField(field)) {
+            const cleaned = formatApiErrorText(d.issue, '').trim();
+            if (cleaned) unmappedIssues.push(cleaned);
+          }
         }
       }
       setError(
-        errorFeedback(
-          err,
-          formatApiErrorMessage(err, 'Unable to discard this sync operation.')
-        )
+        formatSyncAdminMutationError(err, {
+          action: 'discard',
+          defaultTitle: 'Discard failed',
+          fallbackMessage: 'Unable to discard this sync operation.',
+          unmappedIssues,
+        })
       );
     }
   };
@@ -129,7 +139,7 @@ export function SyncDiscardForm({
       {error ? (
         <Alert
           variant="danger"
-          title="Discard failed"
+          title={error.title ?? 'Discard failed'}
           supportRef={error.supportRef}
         >
           {error.message}

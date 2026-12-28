@@ -4,9 +4,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
   getServerSupportTraceId,
+  queryErrorFeedback,
   type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../../../lib/api/pagination';
@@ -15,6 +14,8 @@ import type { InventoryLocation } from '../../../types/api';
 import {
   applyCreateLocationFormApiError,
   applyEditLocationFormApiError,
+  formatInventoryMutationError,
+  inventoryFormErrorFeedback,
 } from '../schemas/inventoryErrorMapper';
 import {
   createEditLocationFormSchema,
@@ -132,7 +133,7 @@ export function useStorageLocationsState(branchId: string) {
         `${location.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error: unknown) {
-      const msg = formatApiErrorMessage(
+      const msg = formatInventoryMutationError(
         error,
         'Unable to update location status.'
       );
@@ -144,6 +145,13 @@ export function useStorageLocationsState(branchId: string) {
       );
     }
   };
+
+  const locationsErrorFeedback = locationsQ.isError
+    ? queryErrorFeedback(locationsQ.error, {
+        fallbackTitle: 'Could not load storage locations',
+        fallbackMessage: 'Unable to load storage locations for this branch.',
+      })
+    : null;
 
   return {
     canWrite,
@@ -159,6 +167,7 @@ export function useStorageLocationsState(branchId: string) {
     isLoading: locationsQ.isLoading,
     showInitialSkeleton,
     isUpdating,
+    isRetrying: locationsQ.isFetching,
     paginationProps: {
       page,
       pageSize: STORAGE_LOCATIONS_PAGE_SIZE,
@@ -168,13 +177,9 @@ export function useStorageLocationsState(branchId: string) {
       onPageChange: handlePageChange,
     },
     isError: locationsQ.isError,
-    errorMessage: locationsQ.isError
-      ? formatApiErrorMessage(
-          locationsQ.error,
-          'Unable to load storage locations for this branch.'
-        )
-      : null,
-    supportRef: getServerSupportTraceId(locationsQ.error),
+    errorFeedback: locationsErrorFeedback,
+    errorMessage: locationsErrorFeedback?.message ?? null,
+    supportRef: locationsErrorFeedback?.supportRef,
     retry: () => void locationsQ.refetch(),
     modal,
     openCreateModal: () => {
@@ -269,7 +274,13 @@ export function useLocationModalForm({
         createForm.setError
       );
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          inventoryFormErrorFeedback(
+            error,
+            formError,
+            'Could not save location'
+          )
+        );
       }
     }
   });
@@ -287,7 +298,13 @@ export function useLocationModalForm({
     } catch (error: unknown) {
       const formError = applyEditLocationFormApiError(error, editForm.setError);
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          inventoryFormErrorFeedback(
+            error,
+            formError,
+            'Could not save location'
+          )
+        );
       }
     }
   });

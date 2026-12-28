@@ -1,5 +1,4 @@
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { Input } from '../../../../components/ui/Input';
 import { Toggle } from '../../../../components/ui/Toggle';
 import { Link } from 'react-router-dom';
@@ -9,7 +8,7 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { useReturnInvoicePicker } from '../../hooks/useSalesInvoicesFilters';
-import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { ReturnInvoicePickerTable } from './ReturnInvoicePickerTable';
 
 const PICKER_SKELETON_ROWS = [0, 1, 2] as const;
@@ -52,6 +51,13 @@ export function ReturnInvoicePicker({
   const pageData = invoicesQuery.data;
   const invoices = pageData?.items ?? [];
   const hasNextPage = hasNextNumberedPage(pageData);
+  const invoicesError = invoicesQuery.isError
+    ? describeSalesReturnQueryError(invoicesQuery.error, {
+        fallbackTitle: 'Could not load branch invoices',
+        fallbackMessage: 'Unable to load invoices for the active branch.',
+        resourceLabel: 'sales invoices',
+      })
+    : null;
   return (
     <section aria-label="Branch invoices" className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-4">
@@ -88,17 +94,15 @@ export function ReturnInvoicePicker({
         ) : (
           <div aria-busy="true" className="min-h-28" />
         )
-      ) : invoicesQuery.isError ? (
+      ) : invoicesError ? (
         <ErrorAlert
-          title="Could not load branch invoices"
-          error={{
-            message: formatSalesReturnQueryError(
-              invoicesQuery.error,
-              'Unable to load invoices for the active branch.'
-            ),
-            supportRef: getServerSupportTraceId(invoicesQuery.error),
-          }}
-          onRetry={() => void invoicesQuery.refetch()}
+          title={invoicesError.title}
+          error={invoicesError}
+          onRetry={
+            invoicesError.isRetryable
+              ? () => void invoicesQuery.refetch()
+              : undefined
+          }
         />
       ) : invoices.length === 0 && page === 1 ? (
         <EmptyState

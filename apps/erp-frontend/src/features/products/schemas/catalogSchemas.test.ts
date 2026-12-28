@@ -20,6 +20,8 @@ import {
   applyEditProductFormApiError,
   applyEditUomFormApiError,
   applyReorderRuleFormApiError,
+  catalogFormErrorFeedback,
+  formatCatalogMutationError,
 } from './catalogErrorMapper';
 import {
   buildCategoryTree,
@@ -1304,7 +1306,7 @@ describe('catalogErrorMapper', () => {
       400
     );
     expect(applyCategoryFormApiError(err400, setError)).toBe(
-      'The idempotency key is required.'
+      'The request could not be processed. Please review your entries and try again.'
     );
     expect(setError).not.toHaveBeenCalled();
 
@@ -1698,5 +1700,214 @@ describe('Task 4 catalog precision, bounds, and diff-only PATCH', () => {
         sale_unit_price: '1',
       }).success
     ).toBe(false);
+  });
+});
+
+describe('Phase 2B catalogErrorMapper hardening (CAT-01, CAT-02, CAT-03, CAT-05)', () => {
+  it('translates Cloud-only 404 runtime mismatch, IDEMPOTENCY_MISMATCH, and 422 idempotency_key jargon cleanly', () => {
+    const setError = vi.fn<UseFormSetError<CreateProductFormValues>>();
+
+    const runtime404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Cloud-only endpoints are not available on the BranchLocal runtime.',
+        details: [],
+      },
+      404
+    );
+    const runtimeMsg = applyCreateProductFormApiError(runtime404, setError);
+    expect(runtimeMsg).toContain('Central Office (Cloud)');
+    expect(runtimeMsg).not.toMatch(/BranchLocal runtime|Cloud-only endpoints/i);
+    expect(
+      catalogFormErrorFeedback(runtime404, runtimeMsg, 'Could not add medicine')
+        ?.title
+    ).toBe('Central Office required');
+
+    const idemp409 = new ApiClientError(
+      {
+        code: 'IDEMPOTENCY_MISMATCH',
+        message:
+          'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+        details: [],
+      },
+      409
+    );
+    const idempMsg = applyCreateProductFormApiError(idemp409, setError);
+    expect(idempMsg).not.toMatch(/idempotency key/i);
+    expect(
+      catalogFormErrorFeedback(idemp409, idempMsg, 'Could not add medicine')
+        ?.title
+    ).toBe('Conflicting submission');
+
+    const tech422 = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'One or more validation errors occurred.',
+        details: [
+          { field: 'idempotency_key', issue: 'IdempotencyKey is required.' },
+        ],
+      },
+      422
+    );
+    const techMsg = applyCreateProductFormApiError(tech422, setError);
+    expect(techMsg).not.toMatch(/IdempotencyKey/i);
+  });
+
+  it('distinguishes FORBIDDEN vs FORBIDDEN_BRANCH titles and highlights duplicate SKU/barcode/category/UOM 409 conflicts', () => {
+    const reorderSetError = vi.fn<UseFormSetError<ReorderRuleFormValues>>();
+    const forbiddenBranch = new ApiClientError(
+      {
+        code: 'FORBIDDEN_BRANCH',
+        message:
+          'You are not authorized to access or perform operations on this branch.',
+        details: [],
+      },
+      403
+    );
+    const branchFeedback = catalogFormErrorFeedback(
+      forbiddenBranch,
+      applyReorderRuleFormApiError(forbiddenBranch, reorderSetError),
+      'Could not save reorder rule'
+    );
+    expect(branchFeedback?.title).toBe('Branch access restricted');
+
+    const forbiddenRole = new ApiClientError(
+      {
+        code: 'FORBIDDEN',
+        message:
+          'You do not have the required permissions to perform this action.',
+        details: [],
+      },
+      403
+    );
+    const roleFeedback = catalogFormErrorFeedback(
+      forbiddenRole,
+      applyReorderRuleFormApiError(forbiddenRole, reorderSetError),
+      'Could not save reorder rule'
+    );
+    expect(roleFeedback?.title).toBe('Access denied');
+
+    const productSetError = vi.fn<UseFormSetError<CreateProductFormValues>>();
+    const dupSku = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message: 'A product with this SKU already exists.',
+        details: [],
+      },
+      409
+    );
+    expect(applyCreateProductFormApiError(dupSku, productSetError)).toBe(
+      'A product with this SKU already exists.'
+    );
+    expect(productSetError).toHaveBeenCalledWith('sku', {
+      type: 'server',
+      message: 'A product with this SKU already exists.',
+    });
+
+    const dupBarcode = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message: 'A product with this barcode already exists.',
+        details: [],
+      },
+      409
+    );
+    applyCreateProductFormApiError(dupBarcode, productSetError);
+    expect(productSetError).toHaveBeenCalledWith('barcode', {
+      type: 'server',
+      message: 'A product with this barcode already exists.',
+    });
+
+    const catSetError = vi.fn<UseFormSetError<CategoryFormValues>>();
+    const dupCat = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message: 'A product category with this code already exists.',
+        details: [],
+      },
+      409
+    );
+    applyCategoryFormApiError(dupCat, catSetError);
+    expect(catSetError).toHaveBeenCalledWith('code', {
+      type: 'server',
+      message: 'A product category with this code already exists.',
+    });
+
+    const uomSetError = vi.fn<UseFormSetError<CreateUomFormValues>>();
+    const dupUom = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message:
+          'A unit of measure with this code already exists for the product.',
+        details: [],
+      },
+      409
+    );
+    applyCreateUomFormApiError(dupUom, uomSetError);
+    expect(uomSetError).toHaveBeenCalledWith('uom_code', {
+      type: 'server',
+      message:
+        'A unit of measure with this code already exists for the product.',
+    });
+  });
+
+  it('never swallows unrendered create-product UOM fields (CAT-03) and formats quick-toggle errors (CAT-05)', () => {
+    const setError = vi.fn<UseFormSetError<CreateProductFormValues>>();
+    const hiddenDisplayNameErr = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [
+          {
+            field: 'uoms[0].display_name',
+            issue: 'DisplayName cannot exceed 50 characters.',
+          },
+        ],
+      },
+      422
+    );
+
+    const banner = applyCreateProductFormApiError(
+      hiddenDisplayNameErr,
+      setError,
+      { includeStrip: false, includeTablet: false }
+    );
+    expect(banner).toContain('DisplayName cannot exceed 50 characters.');
+    expect(setError).not.toHaveBeenCalled();
+
+    const hiddenStripPurchasable = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [
+          {
+            field: 'uoms[0].is_purchasable',
+            issue: 'Strip unit cannot be marked purchasable.',
+          },
+        ],
+      },
+      422
+    );
+    const stripBanner = applyCreateProductFormApiError(
+      hiddenStripPurchasable,
+      setError,
+      { includeStrip: true, includeTablet: false }
+    );
+    expect(stripBanner).toContain('Strip unit cannot be marked purchasable.');
+    expect(setError).not.toHaveBeenCalled();
+
+    const toggle404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Cloud-only endpoints are not available on the BranchLocal runtime.',
+        details: [],
+      },
+      404
+    );
+    expect(
+      formatCatalogMutationError(toggle404, 'Unable to update product status.')
+    ).toContain('Central Office (Cloud)');
   });
 });

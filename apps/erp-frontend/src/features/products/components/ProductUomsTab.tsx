@@ -1,7 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -74,13 +71,11 @@ export function ProductUomsTab({
         <div className="p-4">
           <ErrorAlert
             title="Could not load units of measure"
-            error={{
-              message: formatApiErrorMessage(
-                uomsQuery.error,
-                'Unable to load units of measure.'
-              ),
-              supportRef: getServerSupportTraceId(uomsQuery.error),
-            }}
+            error={queryErrorFeedback(uomsQuery.error, {
+              fallbackTitle: 'Could not load units of measure',
+              fallbackMessage: 'Unable to load units of measure.',
+              notFoundTitle: 'Product not found',
+            })}
             isRetrying={uomsQuery.isFetching}
             onRetry={() => void uomsQuery.refetch()}
           />

@@ -244,7 +244,9 @@ describe('authStore (Stage 1)', () => {
     let state = useAuthStore.getState();
     expect(state.isInitializing).toBe(false);
     expect(state.isAuthenticated).toBe(false);
-    expect(state.initError).toBeTruthy();
+    expect(state.initError).toBe(
+      'Could not reach the server. Check your connection and try again.'
+    );
     expect(tokenStorage.getAccessToken()).toBe('saved_access');
     expect(tokenStorage.getRefreshToken()).toBe('saved_refresh');
 

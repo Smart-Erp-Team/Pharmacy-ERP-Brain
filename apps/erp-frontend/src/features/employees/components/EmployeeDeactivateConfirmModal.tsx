@@ -61,7 +61,7 @@ export function EmployeeDeactivateConfirmModal({
     >
       <div className="flex flex-col gap-4">
         <ErrorAlert
-          title="Could not deactivate employee"
+          title={errorMessage?.title ?? 'Could not deactivate employee'}
           error={errorMessage}
         />
 

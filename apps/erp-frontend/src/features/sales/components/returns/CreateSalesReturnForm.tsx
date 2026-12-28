@@ -5,7 +5,6 @@ import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import type { NormalizedSalesInvoice } from '../../../../types/api';
 import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
 import {
@@ -14,7 +13,7 @@ import {
 } from '../../hooks/useSalesReturnSubmission';
 import {
   collectSelectedLineIndices,
-  formatSalesReturnQueryError,
+  describeSalesReturnQueryError,
 } from '../../schemas/salesReturnErrorMapper';
 import {
   createDefaultSalesReturnFormValues,
@@ -136,6 +135,13 @@ export function CreateSalesReturnForm({
 
   const submitBlocked =
     isBusy || isReturnBlocked || returned.isLoadingReturned || returned.isError;
+  const returnedError = returned.isError
+    ? describeSalesReturnQueryError(returned.error, {
+        fallbackTitle: 'Could not verify previously returned quantities',
+        fallbackMessage: 'Unable to load prior returns for this invoice.',
+        resourceLabel: 'sales return records',
+      })
+    : null;
   return (
     <form onSubmit={onValidSubmit} className="flex flex-col gap-4" noValidate>
       <ReturnInvoiceContextBar
@@ -155,24 +161,18 @@ export function CreateSalesReturnForm({
           All sold quantities on this invoice have already been returned.
         </Alert>
       )}
-      {returned.isError && (
+      {returnedError && (
         <ErrorAlert
-          title="Could not verify previously returned quantities"
-          error={{
-            message: formatSalesReturnQueryError(
-              returned.error,
-              'Unable to load prior returns for this invoice.'
-            ),
-            supportRef: getServerSupportTraceId(returned.error),
-          }}
-          onRetry={returned.refetch}
+          title={returnedError.title}
+          error={returnedError}
+          onRetry={returnedError.isRetryable ? returned.refetch : undefined}
         />
       )}
       {submitError && (
         <Alert
           supportRef={submitError.supportRef}
           variant="danger"
-          title="Could not post sales return"
+          title={submitError.title ?? 'Could not post sales return'}
         >
           {submitError.message}
         </Alert>

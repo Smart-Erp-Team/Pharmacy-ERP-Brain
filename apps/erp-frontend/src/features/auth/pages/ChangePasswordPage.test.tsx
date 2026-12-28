@@ -227,9 +227,10 @@ describe('ChangePasswordPage', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Update password' }));
 
+    expect(await screen.findByText('Conflicting submission')).toBeDefined();
     expect(
       await screen.findByText(
-        /Idempotency key was already used with a different payload\./
+        /conflicted with a previous submission\. Review your changes and try again\./i
       )
     ).toBeDefined();
     expect(useAuthStore.getState().isAuthenticated).toBe(true);

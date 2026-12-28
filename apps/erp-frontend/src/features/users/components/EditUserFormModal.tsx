@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useId, useState, useEffect } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -21,7 +18,10 @@ import {
   type DirectoryQueryStatus,
   type EmployeeDisplay,
 } from '../hooks/useUsersPageState';
-import { applyEditUserFormApiError } from '../schemas/userErrorMapper';
+import {
+  applyEditUserFormApiError,
+  buildUserFormErrorFeedback,
+} from '../schemas/userErrorMapper';
 import {
   ensureRequiredBranchId,
   createEditUserFormSchema,
@@ -109,8 +109,16 @@ export function EditUserFormModal({
       toast.success(`User account "${user.username}" updated`);
       onClose();
     } catch (error) {
-      const formError = applyEditUserFormApiError(error, form.setError);
-      setSubmitError(errorFeedback(error, formError));
+      const formError = applyEditUserFormApiError(error, form.setError, {
+        branchScope: values.branch_scope,
+      });
+      setSubmitError(
+        buildUserFormErrorFeedback(
+          error,
+          formError,
+          'Could not update user account'
+        )
+      );
     }
   });
 

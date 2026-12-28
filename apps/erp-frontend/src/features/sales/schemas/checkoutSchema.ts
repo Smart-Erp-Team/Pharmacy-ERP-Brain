@@ -429,6 +429,9 @@ export function clearExplicitAttemptIfDefinitiveError(
     explicitKey &&
     error instanceof ApiClientError &&
     error.status !== undefined &&
+    error.status !== 403 &&
+    error.status !== 404 &&
+    error.code !== 'IDEMPOTENCY_MISMATCH' &&
     DEFINITIVE_NON_RETRYABLE_STATUSES.has(error.status)
   ) {
     posSessionStorage.clearPendingAttempt(scope);

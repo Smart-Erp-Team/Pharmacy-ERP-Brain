@@ -1,7 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
   formatUtcTimestamp,
   historyDateFields,
@@ -361,12 +358,24 @@ export function useLedgerHistoryState({
     (productsQuery.isError ? productsQuery.error : null) ??
     (locationsQuery.isError ? locationsQuery.error : null) ??
     (isAdmin && employeesQuery.isError ? employeesQuery.error : null);
-  const lookupErrorMessage = hasLookupError
-    ? formatApiErrorMessage(
-        firstLookupError,
-        'Some ledger labels (products, locations, or employees) could not be loaded.'
-      )
-    : undefined;
+  const lookupErrorFeedback = hasLookupError
+    ? queryErrorFeedback(firstLookupError, {
+        fallbackTitle: 'Some lookup labels are unavailable',
+        fallbackMessage:
+          'Some ledger labels (products, locations, or employees) could not be loaded.',
+      })
+    : null;
+  const lookupErrorMessage = lookupErrorFeedback?.message;
+  const isRetryingLookups =
+    productsQuery.isFetching ||
+    locationsQuery.isFetching ||
+    (isAdmin && employeesQuery.isFetching);
+  const listErrorFeedback = transactionsQuery.isError
+    ? queryErrorFeedback(transactionsQuery.error, {
+        fallbackTitle: 'Could not load ledger history',
+        fallbackMessage: 'Unable to load inventory ledger history.',
+      })
+    : null;
   const retryLookups = () => {
     if (productsQuery.isError) void productsQuery.refetch();
     if (locationsQuery.isError) void locationsQuery.refetch();
@@ -522,16 +531,14 @@ export function useLedgerHistoryState({
     showInitialSkeleton,
     isUpdating,
     hasLookupError,
+    lookupErrorFeedback,
     lookupErrorMessage,
-    lookupSupportRef: getServerSupportTraceId(firstLookupError),
+    lookupSupportRef: lookupErrorFeedback?.supportRef,
+    isRetryingLookups,
     retryLookups,
     retryList: () => void transactionsQuery.refetch(),
-    listErrorMessage: transactionsQuery.isError
-      ? formatApiErrorMessage(
-          transactionsQuery.error,
-          'Unable to load inventory ledger history.'
-        )
-      : undefined,
+    listErrorFeedback,
+    listErrorMessage: listErrorFeedback?.message,
     emptyTitle: hasActiveFilters
       ? 'No matching ledger transactions'
       : 'No ledger transactions',

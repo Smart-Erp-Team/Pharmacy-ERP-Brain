@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { pickDefaultSellableUom } from '../../../lib/uomSelection';
 import type {
   BarcodeFormatType,
@@ -365,6 +366,7 @@ export function useStagingRowUoms(
     isPending: needsFetch && uomsQuery.isPending,
     showSkeleton,
     isError: needsFetch && uomsQuery.isError,
+    error: needsFetch ? uomsQuery.error : null,
     refetch: () => void uomsQuery.refetch(),
   };
 }
@@ -389,18 +391,27 @@ export function useStagingRowController({
   const uomState = useStagingRowUoms(item, actions.syncRowUoms);
   const vm = buildStagingRowViewModel(item, currencyCode);
 
-  const alert = uomState.isError
+  const uomErrorFeedback = uomState.isError
+    ? queryErrorFeedback(uomState.error, {
+        fallbackTitle: 'Unable to load product units',
+        fallbackMessage: `Could not retrieve sellable units for ${product.name}.`,
+      })
+    : null;
+
+  const alert = uomErrorFeedback
     ? {
         variant: 'danger' as const,
-        title: 'Unable to load product units',
-        message: `Could not retrieve sellable units for ${product.name}.`,
-        canRetry: true,
+        title: uomErrorFeedback.title,
+        message: uomErrorFeedback.message,
+        supportRef: uomErrorFeedback.supportRef,
+        canRetry: uomErrorFeedback.isRetryable,
       }
     : item.sellableUoms.length === 0
       ? {
           variant: 'warning' as const,
           title: 'No sellable units available',
           message: `${product.name} has no active sellable unit with a sale price.`,
+          supportRef: undefined,
           canRetry: false,
         }
       : null;

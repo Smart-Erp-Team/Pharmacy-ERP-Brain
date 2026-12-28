@@ -2,6 +2,7 @@ import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import {
   type ErrorFeedback,
   errorFeedback,
+  getApiErrorTitle,
 } from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -89,7 +90,12 @@ function BranchFormModalContent({
       onClose();
     } catch (error) {
       const formError = applyBranchFormApiError(error, setError);
-      if (formError) setSubmitError(errorFeedback(error, formError));
+      if (formError) {
+        setSubmitError({
+          ...errorFeedback(error, formError),
+          title: getApiErrorTitle(error, 'Could not save branch'),
+        });
+      }
     }
   };
 
@@ -127,7 +133,10 @@ function BranchFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not save branch" error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? 'Could not save branch'}
+          error={submitError}
+        />
 
         {!isEdit ? (
           <Alert variant="info">

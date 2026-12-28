@@ -1,5 +1,4 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
@@ -31,7 +30,7 @@ import { SalesReturnStockMovementsCard } from '../components/returns/SalesReturn
 import { SettleRefundModal } from '../components/returns/SettleRefundModal';
 import { useSalesInvoiceQuery } from '../hooks/useSalesInvoices';
 import { useSalesReturnQuery } from '../hooks/useSalesReturns';
-import { formatSalesReturnQueryError } from '../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../schemas/salesReturnErrorMapper';
 import {
   buildSettleTargetFromDetail,
   canShowSettleRefundAction,
@@ -117,6 +116,15 @@ export function SalesReturnDetailPage({
       : null;
   const backToPath = returnContext?.returnTo ?? returnsPath;
   const backLabel = returnContext?.returnLabel ?? 'Back to returns';
+  const returnError =
+    returnQuery.isError || !detail
+      ? describeSalesReturnQueryError(returnQuery.error, {
+          fallbackTitle: 'Could not load sales return',
+          fallbackMessage: 'Unable to load sales return details.',
+          resourceLabel: 'sales return records',
+          notFoundTitle: 'Sales return not found',
+        })
+      : null;
   const currentReturnPath = normalizedId
     ? `${returnsPath}/${encodeURIComponent(normalizedId)}`
     : undefined;
@@ -180,15 +188,13 @@ export function SalesReturnDetailPage({
           )
         ) : returnQuery.isError || !detail ? (
           <ErrorAlert
-            title="Could not load sales return"
-            error={{
-              message: formatSalesReturnQueryError(
-                returnQuery.error,
-                'Unable to load sales return details.'
-              ),
-              supportRef: getServerSupportTraceId(returnQuery.error),
-            }}
-            onRetry={() => void returnQuery.refetch()}
+            title={returnError?.title ?? 'Could not load sales return'}
+            error={returnError}
+            onRetry={
+              returnError?.isRetryable
+                ? () => void returnQuery.refetch()
+                : undefined
+            }
           />
         ) : (
           <>

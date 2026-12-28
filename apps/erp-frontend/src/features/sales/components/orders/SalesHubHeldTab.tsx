@@ -17,12 +17,12 @@ import {
 } from '../../../../components/ui/Table';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
 import { createDetailReturnState } from '../../../../lib/navigationState';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
+import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper';
 import {
   SALES_ORDERS_PAGE_SIZE,
   formatCurrencyAmount,
@@ -67,6 +67,9 @@ export function SalesHubHeldTab({
   const items = ordersQuery.data?.items ?? [];
   const totalCount = ordersQuery.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(ordersQuery.data);
+  const errorView = ordersQuery.isError
+    ? formatSalesOrderQueryError(ordersQuery.error, 'Could not load orders')
+    : null;
 
   const handleToggle = (next: HeldStatusToggle) => {
     if (next === status) return;
@@ -116,15 +119,19 @@ export function SalesHubHeldTab({
         ) : (
           <div aria-busy="true" className="min-h-40" />
         )
-      ) : ordersQuery.isError ? (
+      ) : errorView ? (
         <div className="p-5">
           <ErrorAlert
-            title="Could not load orders"
+            title={errorView.title}
             error={{
-              message: 'Unable to load held or cancelled sales.',
-              supportRef: getServerSupportTraceId(ordersQuery.error),
+              title: errorView.title,
+              message: errorView.message,
+              supportRef: errorView.supportRef,
+              isRetryable: errorView.retryable,
             }}
-            onRetry={() => void ordersQuery.refetch()}
+            onRetry={
+              errorView.retryable ? () => void ordersQuery.refetch() : undefined
+            }
           />
         </div>
       ) : items.length === 0 ? (

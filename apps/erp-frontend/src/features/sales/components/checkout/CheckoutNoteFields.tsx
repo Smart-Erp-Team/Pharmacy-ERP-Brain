@@ -26,7 +26,10 @@ export function CheckoutNoteFields({
   const { register, setValue, formState } = form;
   const [manualExpanded, setManualExpanded] = useState(defaultExpanded);
   const isExpanded =
-    manualExpanded || Boolean(noteChoice) || Boolean(formState.errors.note);
+    manualExpanded ||
+    Boolean(noteChoice) ||
+    Boolean(formState.errors.note) ||
+    Boolean(formState.errors.note_choice);
   const isCustomNote = noteChoice === CHECKOUT_NOTE_OTHER;
 
   if (!isExpanded) {

@@ -1,17 +1,20 @@
 import { UserPlus } from 'lucide-react';
 import { useId } from 'react';
+import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Modal } from '../../../components/ui/Modal';
 import type { Branch } from '../../../features/branches';
 import type { Employee } from '../../../features/employees';
 import { useAddStaffWizard } from '../hooks/useAddStaffWizard';
+import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
 import { AddStaffLoginStep } from './AddStaffLoginStep';
 import { AddStaffProfileStep } from './AddStaffProfileStep';
 
 export interface AddStaffWizardModalProps {
   readonly open: boolean;
   readonly branches: readonly Branch[];
+  readonly branchesDirectory?: DirectoryQueryStatus;
   readonly isOrgAdmin: boolean;
   readonly allowedBranchIds: readonly string[];
   readonly initialEmployee?: Employee | null;
@@ -22,6 +25,7 @@ export interface AddStaffWizardModalProps {
 
 function AddStaffWizardContent({
   branches,
+  branchesDirectory,
   isOrgAdmin,
   allowedBranchIds,
   initialEmployee = null,
@@ -44,9 +48,7 @@ function AddStaffWizardContent({
       open
       size="lg"
       closeDisabled={wizard.isBusy}
-      onClose={() => {
-        if (!wizard.isBusy) onClose();
-      }}
+      onClose={wizard.handleClose}
       eyebrow={
         wizard.isStep2 ? 'Step 2 of 2 · Login Access' : 'Step 1 of 2 · Profile'
       }
@@ -57,7 +59,7 @@ function AddStaffWizardContent({
           <Button
             variant="secondary"
             disabled={wizard.isBusy}
-            onClick={onClose}
+            onClick={wizard.handleClose}
           >
             {wizard.isStep2 && !initialEmployee ? 'Finish later' : 'Cancel'}
           </Button>
@@ -92,12 +94,40 @@ function AddStaffWizardContent({
       >
         <ErrorAlert
           title={
-            wizard.isStep2
+            wizard.submitError?.title ??
+            (wizard.isStep2
               ? 'Could not create login account'
-              : 'Could not save staff profile'
+              : 'Could not save staff profile')
           }
           error={wizard.submitError}
         />
+        {!wizard.isStep2 && branchesDirectory?.isError ? (
+          <Alert
+            variant="warning"
+            title={
+              branchesDirectory.errorFeedback?.title ?? 'Branches unavailable'
+            }
+            supportRef={branchesDirectory.errorFeedback?.supportRef}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span>
+                {branchesDirectory.errorFeedback?.message ??
+                  'Branch options could not be loaded.'}
+              </span>
+              {branchesDirectory.errorFeedback?.isRetryable !== false ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={branchesDirectory.onRetry}
+                  disabled={branchesDirectory.isRetrying}
+                  isLoading={branchesDirectory.isRetrying}
+                >
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          </Alert>
+        ) : null}
         {wizard.isStep2 && wizard.createdTarget ? (
           <AddStaffLoginStep
             form={wizard.loginForm}
@@ -106,6 +136,7 @@ function AddStaffWizardContent({
             isOrgAdmin={isOrgAdmin}
             allowedBranchIds={allowedBranchIds}
             disabled={wizard.isBusy}
+            employeeJustCreated={wizard.employeeJustCreated}
             alreadyLinkedError={wizard.alreadyLinkedError}
             onGoToLoginAccounts={
               onGoToLoginAccounts

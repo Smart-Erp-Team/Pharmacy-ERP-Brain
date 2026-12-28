@@ -1,4 +1,3 @@
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { Banknote, Clock, RotateCcw, Wallet } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
@@ -8,7 +7,7 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import type { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
-import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { formatCurrencyAmount } from './returnDisplay';
 
 export interface SalesReturnsSummaryBarProps {
@@ -23,26 +22,31 @@ export function SalesReturnsSummaryBar({
   const isLoading = !summaryQuery.isError && (summaryQuery.isPending || !data);
   const showSkeleton = useDelayedLoading(isLoading);
 
-  if (summaryQuery.isError) {
+  const summaryError = summaryQuery.isError
+    ? describeSalesReturnQueryError(summaryQuery.error, {
+        fallbackTitle: 'Could not load sales returns summary',
+        fallbackMessage: 'Unable to load sales returns summary.',
+        resourceLabel: 'sales summary records',
+      })
+    : null;
+
+  if (summaryError) {
     return (
       <Alert
-        supportRef={getServerSupportTraceId(summaryQuery.error)}
+        supportRef={summaryError.supportRef}
         variant="danger"
-        title="Could not load sales returns summary"
+        title={summaryError.title}
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {formatSalesReturnQueryError(
-              summaryQuery.error,
-              'Unable to load sales returns summary.'
-            )}
-          </span>
-          <Button
-            variant="secondary"
-            onClick={() => void summaryQuery.refetch()}
-          >
-            Retry
-          </Button>
+          <span>{summaryError.message}</span>
+          {summaryError.isRetryable ? (
+            <Button
+              variant="secondary"
+              onClick={() => void summaryQuery.refetch()}
+            >
+              Retry
+            </Button>
+          ) : null}
         </div>
       </Alert>
     );

@@ -386,6 +386,57 @@ describe('DashboardPage', () => {
       screen.queryByRole('status', { name: 'Loading workspace overview' })
     ).toBeNull();
   });
+
+  it('shows Branch access restricted without Retry on 403 FORBIDDEN_BRANCH and appends 422 details without Retry (CAT-11)', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    await loginAs(ADMIN_MOCK_USER.username, 'cloud');
+
+    server.use(
+      http.get('*/api/v1/dashboard/overview', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message: 'You are not authorized to access this branch.',
+              details: [],
+              trace_id: 'trace-dash-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    const { unmount } = renderDashboard();
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText(/Support ref:/)).toBeNull();
+
+    unmount();
+    server.use(
+      http.get('*/api/v1/dashboard/overview', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'One or more validation errors occurred.',
+              details: [
+                { field: 'branch_id', issue: 'BranchId cannot be empty.' },
+              ],
+              trace_id: 'trace-dash-422',
+            },
+          },
+          { status: 422 }
+        )
+      )
+    );
+
+    renderDashboard();
+
+    expect(await screen.findByText(/BranchId cannot be empty\./)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });
 
 it('groups money, respects the sign, and keeps unit-price precision independent of totals', () => {

@@ -75,7 +75,11 @@ export function PosStagingQueueRow(props: PosStagingQueueRowProps) {
     return (
       <li className="border-border bg-surface rounded-md border p-3">
         {badge}
-        <Alert variant={row.alert.variant} title={row.alert.title}>
+        <Alert
+          variant={row.alert.variant}
+          title={row.alert.title}
+          supportRef={row.alert.supportRef}
+        >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span>{row.alert.message}</span>
             <div className="flex items-center gap-2">

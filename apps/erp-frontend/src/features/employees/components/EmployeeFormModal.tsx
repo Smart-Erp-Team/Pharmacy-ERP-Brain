@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
 import type { Branch } from '../../../features/branches';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Employee } from '../../../types/api';
 import { useEmployeeForm } from '../hooks/useEmployeeForm';
 import { EmployeeDeactivateConfirmModal } from './EmployeeDeactivateConfirmModal';
@@ -13,6 +14,7 @@ export interface EmployeeFormModalProps {
   branches: readonly Branch[];
   isBranchesLoading: boolean;
   isBranchesError: boolean;
+  branchesError?: ErrorFeedback | null;
   isRetryingBranches?: boolean;
   onRetryBranches: () => void;
   onClose: () => void;
@@ -25,6 +27,7 @@ function EmployeeFormModalContent({
   branches,
   isBranchesLoading,
   isBranchesError,
+  branchesError = null,
   isRetryingBranches = false,
   onRetryBranches,
   onClose,
@@ -84,20 +87,32 @@ function EmployeeFormModalContent({
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not save employee" error={form.submitError} />
+        <ErrorAlert
+          title={form.submitError?.title ?? 'Could not save employee'}
+          error={form.submitError}
+        />
 
         {isBranchesError ? (
-          <Alert variant="warning" title="Branches unavailable">
+          <Alert
+            variant="warning"
+            title={branchesError?.title ?? 'Branches unavailable'}
+            supportRef={branchesError?.supportRef}
+          >
             <div className="flex items-center justify-between gap-3">
-              <span>Home branch options could not be loaded.</span>
-              <Button
-                variant="secondary"
-                onClick={onRetryBranches}
-                disabled={isRetryingBranches}
-                isLoading={isRetryingBranches}
-              >
-                Retry
-              </Button>
+              <span>
+                {branchesError?.message ??
+                  'Home branch options could not be loaded.'}
+              </span>
+              {branchesError?.isRetryable !== false ? (
+                <Button
+                  variant="secondary"
+                  onClick={onRetryBranches}
+                  disabled={isRetryingBranches}
+                  isLoading={isRetryingBranches}
+                >
+                  Retry
+                </Button>
+              ) : null}
             </div>
           </Alert>
         ) : null}
@@ -125,6 +140,7 @@ export function EmployeeFormModal({
   branches,
   isBranchesLoading,
   isBranchesError,
+  branchesError,
   isRetryingBranches = false,
   onRetryBranches,
   onClose,
@@ -140,6 +156,7 @@ export function EmployeeFormModal({
       branches={branches}
       isBranchesLoading={isBranchesLoading}
       isBranchesError={isBranchesError}
+      branchesError={branchesError}
       isRetryingBranches={isRetryingBranches}
       onRetryBranches={onRetryBranches}
       onClose={onClose}

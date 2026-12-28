@@ -8,8 +8,9 @@ import { Select } from '../components/ui/Select';
 import { Textarea } from '../components/ui/Textarea';
 import { ApiClientError } from '../lib/api/client';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
+  formatApiErrorText,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
   type ErrorFeedback,
 } from '../lib/api/errorFormatting';
 import { createIdempotencyKey } from '../lib/api/idempotency';
@@ -19,6 +20,7 @@ import {
   PARK_REASON_OPTIONS,
   SYNC_MAX_REASON_LENGTH,
   SYNC_OTHER_SENTINEL,
+  formatSyncAdminMutationError,
   parkSyncFormSchema,
   resolveReasonValue,
   type ParkSyncFormValues,
@@ -100,30 +102,47 @@ export function SyncParkForm({
       reset();
       onParked(response);
     } catch (err: unknown) {
-      if (indicatesOpaqueParkRequired(err)) {
+      const requiresOpaqueConfirm = indicatesOpaqueParkRequired(err);
+      if (requiresOpaqueConfirm) {
         setOpaqueRequiredByServer(true);
       }
+      const unmappedIssues: string[] = [];
       if (err instanceof ApiClientError && err.details?.length) {
         for (const detail of err.details) {
-          if (detail.field === 'reason') {
+          const field = normalizeWireFieldPath(detail.field);
+          if (field === 'reason') {
             setFieldError(isOther ? 'custom_reason' : 'reason_choice', {
               type: 'server',
-              message: detail.issue,
+              message: formatApiErrorText(detail.issue),
             });
-          } else if (detail.field === 'allow_opaque_park') {
+          } else if (field === 'allow_opaque_park') {
             setFieldError('allow_opaque_park', {
               type: 'server',
-              message: detail.issue,
+              message:
+                'Confirm parking this unreadable/opaque update to continue.',
             });
+          } else if (!isTechnicalProtocolField(field)) {
+            const cleaned = formatApiErrorText(detail.issue, '').trim();
+            if (cleaned) unmappedIssues.push(cleaned);
           }
         }
       }
-      setError(
-        errorFeedback(
-          err,
-          formatApiErrorMessage(err, 'Unable to park this sync operation.')
-        )
-      );
+      if (requiresOpaqueConfirm) {
+        setError({
+          title: 'Confirmation required to park',
+          message:
+            'This update’s payload cannot be inspected automatically. Check the confirmation box below to park it anyway.',
+        });
+      } else {
+        setError(
+          formatSyncAdminMutationError(err, {
+            action: 'park',
+            defaultTitle: 'Could not park update',
+            fallbackMessage: 'Unable to park this sync operation.',
+            unmappedIssues,
+          })
+        );
+      }
     }
   };
 
@@ -141,7 +160,7 @@ export function SyncParkForm({
       {error ? (
         <Alert
           variant="danger"
-          title="Could not park update"
+          title={error.title ?? 'Could not park update'}
           supportRef={error.supportRef}
         >
           {error.message}

@@ -1,18 +1,18 @@
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { useEffect, useId, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
+import { ApiClientError } from '../../../../lib/api/client';
 import { toast } from '../../../../lib/toast';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { Modal } from '../../../../components/ui/Modal';
 import { Textarea } from '../../../../components/ui/Textarea';
+import { salesKeys } from '../../hooks/salesKeys';
 import {
   pendingRefundNote,
   useSettleSalesReturnRefundMutation,
@@ -20,9 +20,9 @@ import {
 import {
   SETTLE_REFUND_DEFAULT_VALUES,
   SETTLE_REFUND_NOTE_MAX_LENGTH as NOTE_MAX_LENGTH,
-  applySettleRefundApiError,
   formatSettleAmountDisplay,
   formatSettleSuccessMessage,
+  mapSettleRefundApiError,
   settleRefundSchema,
   type SettleRefundFormValues,
   type SettleRefundTarget,
@@ -37,6 +37,7 @@ export interface SettleRefundModalProps {
 
 export function SettleRefundModal(props: SettleRefundModalProps) {
   const { open, target, onClose } = props;
+  const queryClient = useQueryClient();
   const formId = useId();
   const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
   const settleMutation = useSettleSalesReturnRefundMutation();
@@ -86,8 +87,29 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
       onClose();
     } catch (error: unknown) {
       setSavedNote(pendingRefundNote(target));
-      const message = applySettleRefundApiError(error, form.setError);
-      setServerError(errorFeedback(error, message));
+      if (
+        error instanceof ApiClientError &&
+        error.code === 'INVALID_STATE_TRANSITION'
+      ) {
+        void Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.returns.detail(target.returnId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.returns.lists(),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.invoices.detail(target.invoiceId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.invoices.lists(),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.invoices.summaries(),
+          }),
+        ]);
+      }
+      setServerError(mapSettleRefundApiError(error, form.setError));
     }
   });
   const metadata = [
@@ -124,7 +146,10 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not settle cash refund" error={serverError} />
+        <ErrorAlert
+          title={serverError?.title ?? 'Could not settle cash refund'}
+          error={serverError}
+        />
         {savedNote !== null && (
           <Alert variant="info" title="Settlement unconfirmed">
             Retry with the saved note to recover the result.

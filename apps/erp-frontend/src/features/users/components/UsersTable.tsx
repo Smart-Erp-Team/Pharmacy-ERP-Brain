@@ -1,4 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
@@ -29,7 +30,9 @@ export interface UsersTableProps {
   referenceNowMs: number;
   isLoading: boolean;
   isUpdating?: boolean;
-  errorMessage: string | null;
+  isRetrying?: boolean;
+  queryError?: ErrorFeedback | null;
+  errorMessage?: string | null;
   supportRef?: string;
   togglingUserIds: readonly string[];
   hasActiveFilters: boolean;
@@ -53,7 +56,13 @@ const COLUMNS = [
 
 export function UsersTable(props: UsersTableProps) {
   const { users, currentUserId, canWrite, canManageUser, isLoading } = props;
-  const { isUpdating = false, errorMessage, togglingUserIds } = props;
+  const {
+    isUpdating = false,
+    isRetrying = false,
+    queryError = null,
+    errorMessage = null,
+    togglingUserIds,
+  } = props;
   const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
@@ -75,13 +84,22 @@ export function UsersTable(props: UsersTableProps) {
     </TableHeader>
   );
 
-  if (errorMessage) {
+  const resolvedError: ErrorFeedback | null =
+    queryError ??
+    (errorMessage
+      ? { message: errorMessage, supportRef: props.supportRef }
+      : null);
+
+  if (resolvedError) {
     return (
       <div className="p-6">
         <ErrorAlert
-          title="Could not load user accounts"
-          error={{ message: errorMessage, supportRef: props.supportRef }}
-          onRetry={props.onRetry}
+          title={resolvedError.title ?? 'Could not load user accounts'}
+          error={resolvedError}
+          isRetrying={isRetrying}
+          onRetry={
+            resolvedError.isRetryable === false ? undefined : props.onRetry
+          }
         />
       </div>
     );

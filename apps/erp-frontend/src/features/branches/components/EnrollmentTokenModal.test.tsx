@@ -104,4 +104,23 @@ describe('EnrollmentTokenModal', () => {
     await user.click(screen.getByRole('button', { name: 'Generate new code' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it('hides Retry button and shows custom errorTitle when isErrorRetryable is false (CSA-11)', () => {
+    render(
+      <EnrollmentTokenModal
+        open
+        branch={BRANCH}
+        tokenData={null}
+        isLoading={false}
+        errorTitle="Branch unavailable"
+        errorMessage="Activation codes can only be issued for an active branch."
+        isErrorRetryable={false}
+        onRetry={vi.fn()}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Branch unavailable')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });

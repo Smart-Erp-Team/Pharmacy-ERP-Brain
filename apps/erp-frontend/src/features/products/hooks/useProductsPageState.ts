@@ -1,9 +1,7 @@
 import { isPlainRecord } from '../../../lib/api/normalizers';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
+import { formatCatalogMutationError } from '../schemas/catalogErrorMapper';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
@@ -376,7 +374,7 @@ export function useProductsPageState(
         `${product.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error) {
-      const message = formatApiErrorMessage(
+      const message = formatCatalogMutationError(
         error,
         'Unable to update product status.'
       );

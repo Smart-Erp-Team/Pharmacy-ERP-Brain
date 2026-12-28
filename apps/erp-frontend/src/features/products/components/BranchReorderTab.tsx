@@ -1,7 +1,4 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -29,10 +26,10 @@ function renderRetryAlert(
   return (
     <ErrorAlert
       title={title}
-      error={{
-        message: formatApiErrorMessage(error, fallback),
-        supportRef: getServerSupportTraceId(error),
-      }}
+      error={queryErrorFeedback(error, {
+        fallbackTitle: title,
+        fallbackMessage: fallback,
+      })}
       isRetrying={busy}
       onRetry={onRetry}
     />

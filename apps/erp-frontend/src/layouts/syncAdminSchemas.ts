@@ -1,6 +1,15 @@
 import { z } from 'zod';
 import type { BadgeVariant } from '../components/ui/Badge';
 import type { SelectOption } from '../components/ui/Select';
+import { ApiClientError } from '../lib/api/client';
+import {
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  getRuntimeModeMismatchKind,
+  getServerSupportTraceId,
+  sanitizeRawUuids,
+  type ErrorFeedback,
+} from '../lib/api/errorFormatting';
 import { isPlainRecord } from '../lib/api/normalizers';
 import type {
   SyncConflictStatusFilter,
@@ -415,4 +424,131 @@ export function parseExtractedSummaryJson(
   } catch {
     return UNAVAILABLE_SUMMARY;
   }
+}
+
+export type SyncAdminMutationAction = 'retry' | 'park' | 'discard' | 'resolve';
+
+export interface SyncAdminMutationErrorOptions {
+  readonly action: SyncAdminMutationAction;
+  readonly defaultTitle: string;
+  readonly fallbackMessage: string;
+  readonly unmappedIssues?: readonly string[];
+}
+
+export function formatSyncAdminMutationError(
+  error: unknown,
+  options: SyncAdminMutationErrorOptions
+): ErrorFeedback & { title: string } {
+  const supportRef = getServerSupportTraceId(error);
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return {
+      title: 'Central Office required',
+      message: formatRuntimeModeMismatchMessage(runtimeMismatch),
+      supportRef,
+    };
+  }
+
+  if (error instanceof ApiClientError) {
+    if (error.status === 404 || error.code === 'NOT_FOUND') {
+      return {
+        title:
+          options.action === 'resolve'
+            ? 'Reconciliation not found'
+            : 'Sync operation not found',
+        message:
+          options.action === 'resolve'
+            ? 'This reconciliation record could not be found. Refresh the list and try again.'
+            : 'This sync operation could not be found. Refresh the list and try again.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'FORBIDDEN_BRANCH') {
+      return {
+        title: 'Branch access restricted',
+        message:
+          'You do not have access to manage sync operations for this branch.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'FORBIDDEN' || error.status === 403) {
+      return {
+        title: 'Permission required',
+        message:
+          'You do not have permission to perform this sync administration action.',
+        supportRef,
+      };
+    }
+
+    if (error.code === 'INVALID_STATE_TRANSITION') {
+      const raw = error.message.toLowerCase();
+      if (
+        raw.includes('earlier overlapping parked') ||
+        raw.includes('cannot be retried before earlier')
+      ) {
+        return {
+          title: 'Earlier parked update must be resolved first',
+          message:
+            sanitizeRawUuids(error.message) ||
+            'Cannot retry this parked update yet. Resolve the earlier overlapping parked update for this branch first.',
+          supportRef,
+        };
+      }
+      if (raw.includes('not at the branch queue head')) {
+        return {
+          title: 'Earlier blocked update must be resolved first',
+          message:
+            'This update is not the earliest blocked item for this branch. Resolve the earlier blocked update first, then try again.',
+          supportRef,
+        };
+      }
+      if (
+        raw.includes('because its processing status is') ||
+        raw.includes('because its status is')
+      ) {
+        return {
+          title:
+            options.action === 'resolve'
+              ? 'Reconciliation already updated'
+              : 'Operation status changed',
+          message:
+            options.action === 'resolve'
+              ? 'This reconciliation record has already been resolved. Refresh the list to view its latest status.'
+              : 'This sync operation changed status (it may have already been retried, parked, or discarded). Refresh the list to see its current status.',
+          supportRef,
+        };
+      }
+      return {
+        title: 'Action no longer allowed',
+        message: formatFriendlyApiErrorMessage(
+          error,
+          options.fallbackMessage,
+          options.unmappedIssues
+        ),
+        supportRef,
+      };
+    }
+
+    if (error.status === 409 || error.code === 'CONFLICT') {
+      return {
+        title: 'Concurrent update in progress',
+        message:
+          'Another sync update is being processed for this branch. Wait a moment and try again.',
+        supportRef,
+      };
+    }
+  }
+
+  return {
+    title: options.defaultTitle,
+    message: formatFriendlyApiErrorMessage(
+      error,
+      options.fallbackMessage,
+      options.unmappedIssues
+    ),
+    supportRef,
+  };
 }

@@ -1,5 +1,6 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { CategoryFormModal } from '../components/CategoryFormModal';
 import { CreateProductModal } from '../components/CreateProductModal';
 import { EditProductModal } from '../components/EditProductModal';
@@ -35,6 +36,12 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         (item) => item.product_id === state.selectedProductId
       ) ?? null)
     : null;
+  const categoriesError = state.categoriesQuery.isError
+    ? queryErrorFeedback(state.categoriesQuery.error, {
+        fallbackTitle: 'Categories unavailable',
+        fallbackMessage: 'Category options could not be loaded.',
+      })
+    : null;
 
   return (
     <>
@@ -64,6 +71,7 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         open={state.productModalState.mode === 'create'}
         categories={state.categories}
         isCategoriesError={state.categoriesQuery.isError}
+        categoriesError={categoriesError}
         isRetryingCategories={state.categoriesQuery.isFetching}
         onRetryCategories={() => {
           void state.categoriesQuery.refetch();
@@ -76,6 +84,7 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
         product={state.productModalState.product}
         categories={state.categories}
         isCategoriesError={state.categoriesQuery.isError}
+        categoriesError={categoriesError}
         isRetryingCategories={state.categoriesQuery.isFetching}
         onRetryCategories={() => {
           void state.categoriesQuery.refetch();

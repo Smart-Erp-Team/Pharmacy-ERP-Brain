@@ -101,26 +101,46 @@ export function ProductMoreDetailsDrawer({
             <p className="text-body-sm text-text-muted font-medium">
               Main unit options
             </p>
-            <Toggle
-              label="Sellable"
-              description="Allow selling this main unit at POS."
-              checked={mainSellable}
-              disabled={disabled}
-              onChange={onMainSellableChange}
-            />
-            <Controller
-              name="main_uom.is_purchasable"
-              control={control}
-              render={({ field }) => (
-                <Toggle
-                  label="Purchasable"
-                  description="Allow ordering this main unit from suppliers."
-                  checked={field.value}
-                  disabled={disabled}
-                  onChange={field.onChange}
-                />
-              )}
-            />
+            <div className="flex flex-col gap-1">
+              <Toggle
+                label="Sellable"
+                description="Allow selling this main unit at POS."
+                checked={mainSellable}
+                disabled={disabled}
+                onChange={onMainSellableChange}
+              />
+              {errors.main_uom?.is_sellable?.message ? (
+                <p
+                  role="alert"
+                  className="text-body-sm text-danger font-medium"
+                >
+                  {errors.main_uom.is_sellable.message}
+                </p>
+              ) : null}
+            </div>
+            <div className="flex flex-col gap-1">
+              <Controller
+                name="main_uom.is_purchasable"
+                control={control}
+                render={({ field }) => (
+                  <Toggle
+                    label="Purchasable"
+                    description="Allow ordering this main unit from suppliers."
+                    checked={field.value}
+                    disabled={disabled}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              {errors.main_uom?.is_purchasable?.message ? (
+                <p
+                  role="alert"
+                  className="text-body-sm text-danger font-medium"
+                >
+                  {errors.main_uom.is_purchasable.message}
+                </p>
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

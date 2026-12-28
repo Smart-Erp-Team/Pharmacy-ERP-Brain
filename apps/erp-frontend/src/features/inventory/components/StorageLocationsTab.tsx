@@ -106,11 +106,8 @@ export function StorageLocationsTab({
         ) : state.isError ? (
           <ErrorAlert
             title="Could not load storage locations"
-            error={
-              state.errorMessage
-                ? { message: state.errorMessage, supportRef: state.supportRef }
-                : null
-            }
+            error={state.errorFeedback}
+            isRetrying={state.isRetrying}
             onRetry={state.retry}
           />
         ) : (

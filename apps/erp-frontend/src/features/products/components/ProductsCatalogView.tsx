@@ -1,8 +1,5 @@
 import { useCallback } from 'react';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -34,17 +31,17 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
   });
 
   const productsError = state.productsQuery.isError
-    ? formatApiErrorMessage(
-        state.productsQuery.error,
-        'Unable to load products.'
-      )
+    ? queryErrorFeedback(state.productsQuery.error, {
+        fallbackTitle: 'Could not load products',
+        fallbackMessage: 'Unable to load products.',
+      })
     : null;
 
   const categoriesError = state.categoriesQuery.isError
-    ? formatApiErrorMessage(
-        state.categoriesQuery.error,
-        'Unable to load categories.'
-      )
+    ? queryErrorFeedback(state.categoriesQuery.error, {
+        fallbackTitle: 'Could not load categories',
+        fallbackMessage: 'Unable to load categories.',
+      })
     : null;
 
   return (
@@ -98,8 +95,10 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
             isLoading={state.productsQuery.isLoading}
             isUpdating={state.isProductsUpdating}
             isPaginationDisabled={state.productsQuery.isPlaceholderData}
-            errorMessage={productsError}
-            supportRef={getServerSupportTraceId(state.productsQuery.error)}
+            errorMessage={productsError?.message ?? null}
+            errorFeedback={productsError}
+            isRetrying={state.productsQuery.isFetching}
+            supportRef={productsError?.supportRef}
             togglingProductIds={state.togglingProductIds}
             hasActiveFilters={state.hasActiveFilters}
             page={state.page}
@@ -128,8 +127,10 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
           includeInactive={state.includeInactive}
           canWriteCatalog={state.canWriteCatalog}
           isLoading={state.categoriesQuery.isLoading}
-          errorMessage={categoriesError}
-          supportRef={getServerSupportTraceId(state.categoriesQuery.error)}
+          errorMessage={categoriesError?.message ?? null}
+          errorFeedback={categoriesError}
+          isRetrying={state.categoriesQuery.isFetching}
+          supportRef={categoriesError?.supportRef}
           onRetry={() => {
             void state.categoriesQuery.refetch();
           }}

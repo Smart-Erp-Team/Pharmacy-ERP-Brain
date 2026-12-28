@@ -1,7 +1,7 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Select } from '../../../components/ui/Select';
-import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { formatQuantity } from '../../../lib/formatCurrencyAmount';
 import {
   useAdjustmentExistingLots,
@@ -45,25 +45,35 @@ export function AdjustmentExistingLotPicker(
         }
         onChange={(event) => handleLotChange(event.target.value)}
       />
-      {summaryQuery.isError ? (
-        <Alert variant="danger">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {formatApiErrorMessage(
-                summaryQuery.error,
-                'Could not load existing stock lots.'
-              )}
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => void summaryQuery.refetch()}
-            >
-              Retry
-            </Button>
-          </div>
-        </Alert>
-      ) : null}
+      {summaryQuery.isError
+        ? (() => {
+            const feedback = queryErrorFeedback(summaryQuery.error, {
+              fallbackTitle: 'Could not load existing stock lots',
+              fallbackMessage: 'Could not load existing stock lots.',
+            });
+            return (
+              <Alert
+                variant="danger"
+                title={feedback.title}
+                supportRef={feedback.supportRef}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span>{feedback.message}</span>
+                  {feedback.isRetryable ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      isLoading={summaryQuery.isFetching}
+                      onClick={() => void summaryQuery.refetch()}
+                    >
+                      Retry
+                    </Button>
+                  ) : null}
+                </div>
+              </Alert>
+            );
+          })()
+        : null}
       {exceedsOnHand && selectedLot && requestedBase !== null ? (
         <Alert variant="warning" title="Quantity exceeds batch stock">
           Requested {formatQuantity(requestedBase)} {baseUom} is more than what

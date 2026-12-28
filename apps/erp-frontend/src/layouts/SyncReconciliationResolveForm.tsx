@@ -8,8 +8,9 @@ import { Select } from '../components/ui/Select';
 import { Textarea } from '../components/ui/Textarea';
 import { ApiClientError } from '../lib/api/client';
 import {
-  errorFeedback,
-  formatApiErrorMessage,
+  formatApiErrorText,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
   type ErrorFeedback,
 } from '../lib/api/errorFormatting';
 import { createIdempotencyKey } from '../lib/api/idempotency';
@@ -20,6 +21,7 @@ import {
   RESOLUTION_STATUS_OPTIONS,
   SYNC_MAX_REASON_LENGTH,
   SYNC_OTHER_SENTINEL,
+  formatSyncAdminMutationError,
   resolveReasonValue,
   resolveReconciliationFormSchema,
   type ResolveReconciliationFormValues,
@@ -78,22 +80,33 @@ export function SyncReconciliationResolveForm({
       reset();
       onResolved();
     } catch (err: unknown) {
+      const unmappedIssues: string[] = [];
       if (err instanceof ApiClientError && err.details?.length) {
         for (const d of err.details) {
-          if (d.field === 'note')
+          const field = normalizeWireFieldPath(d.field);
+          if (field === 'note')
             setFieldError(isOther ? 'custom_note' : 'note_choice', {
               type: 'server',
-              message: d.issue,
+              message: formatApiErrorText(d.issue),
             });
-          else if (d.field === 'status')
-            setFieldError('status', { type: 'server', message: d.issue });
+          else if (field === 'status')
+            setFieldError('status', {
+              type: 'server',
+              message: formatApiErrorText(d.issue),
+            });
+          else if (!isTechnicalProtocolField(field)) {
+            const cleaned = formatApiErrorText(d.issue, '').trim();
+            if (cleaned) unmappedIssues.push(cleaned);
+          }
         }
       }
       setError(
-        errorFeedback(
-          err,
-          formatApiErrorMessage(err, 'Unable to resolve reconciliation record.')
-        )
+        formatSyncAdminMutationError(err, {
+          action: 'resolve',
+          defaultTitle: 'Resolution failed',
+          fallbackMessage: 'Unable to resolve reconciliation record.',
+          unmappedIssues,
+        })
       );
     }
   };
@@ -107,7 +120,7 @@ export function SyncReconciliationResolveForm({
       {error ? (
         <Alert
           variant="danger"
-          title="Resolution failed"
+          title={error.title ?? 'Resolution failed'}
           supportRef={error.supportRef}
         >
           {error.message}

@@ -585,3 +585,27 @@ it('prevents switching runtime and duplicate submissions during full-history act
   }
   expect(await screen.findByRole('button', { name: 'Retry' })).toBeDefined();
 });
+
+it('hides Retry and shows Branch terminal required on runtime-mode 404 from /local-node/status (CSA-04)', async () => {
+  server.use(
+    http.get('*/api/v1/local-node/status', () =>
+      HttpResponse.json(
+        {
+          error: {
+            code: 'NOT_FOUND',
+            message:
+              'Local node status is only available on BranchLocal runtimes.',
+            details: [],
+            trace_id: 'trace-status-404',
+          },
+        },
+        { status: 404 }
+      )
+    )
+  );
+
+  renderWithProviders(<ActivateBranchPage loginPath="/login" homePath="/" />);
+
+  expect(await screen.findByText('Branch terminal required')).toBeDefined();
+  expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+});

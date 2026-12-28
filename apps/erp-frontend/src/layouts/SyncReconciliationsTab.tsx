@@ -6,10 +6,7 @@ import { Pagination } from '../components/ui/Pagination';
 import type { SelectOption } from '../components/ui/Select';
 import { Skeleton } from '../components/ui/Skeleton';
 import { UpdatingSurface } from '../components/ui/UpdatingSurface';
-import {
-  errorFeedback,
-  formatApiErrorMessage,
-} from '../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../lib/api/pagination';
 import { useSyncReconciliationsQuery } from '../lib/api/useLocalNode';
 import { SyncAdminFiltersBar } from './SyncAdminFiltersBar';
@@ -53,6 +50,12 @@ export function SyncReconciliationsTab({
   const items = query.data?.items ?? [];
   const isInitialLoading = query.isPending && !query.data;
   const isUpdating = query.isFetching && Boolean(query.data);
+  const queryError = query.isError
+    ? queryErrorFeedback(query.error, {
+        fallbackTitle: 'Unable to load reconciliations',
+        fallbackMessage: 'Could not load reconciliation records.',
+      })
+    : null;
   const handleRefresh = () => {
     void query.refetch();
   };
@@ -79,18 +82,12 @@ export function SyncReconciliationsTab({
         onRefresh={handleRefresh}
       />
 
-      {query.isError ? (
+      {queryError ? (
         <ErrorAlert
-          title="Unable to load reconciliations"
-          error={errorFeedback(
-            query.error,
-            formatApiErrorMessage(
-              query.error,
-              'Could not load reconciliation records.'
-            )
-          )}
+          title={queryError.title}
+          error={queryError}
           isRetrying={query.isFetching}
-          onRetry={handleRefresh}
+          onRetry={queryError.isRetryable ? handleRefresh : undefined}
         />
       ) : null}
 

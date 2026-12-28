@@ -15,6 +15,7 @@ export interface ProductSubUnitOptionBlockProps {
   priceError?: string;
   priceRegistration: UseFormRegisterReturn;
   sellableLabel: string;
+  sellableError?: string;
   isSellable: boolean;
   onToggleSellable: (next: boolean) => void;
 }
@@ -32,6 +33,7 @@ export function ProductSubUnitOptionBlock({
   priceError,
   priceRegistration,
   sellableLabel,
+  sellableError,
   isSellable,
   onToggleSellable,
 }: ProductSubUnitOptionBlockProps) {
@@ -67,7 +69,7 @@ export function ProductSubUnitOptionBlock({
             error={priceError}
             {...priceRegistration}
           />
-          <div className="sm:col-span-2">
+          <div className="flex flex-col gap-1 sm:col-span-2">
             <Toggle
               size="sm"
               label={sellableLabel}
@@ -75,6 +77,11 @@ export function ProductSubUnitOptionBlock({
               disabled={disabled}
               onChange={onToggleSellable}
             />
+            {sellableError ? (
+              <p role="alert" className="text-body-sm text-danger font-medium">
+                {sellableError}
+              </p>
+            ) : null}
           </div>
         </div>
       ) : null}

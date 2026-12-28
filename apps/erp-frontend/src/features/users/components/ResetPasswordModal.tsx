@@ -1,8 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound } from 'lucide-react';
@@ -15,7 +12,10 @@ import { Modal } from '../../../components/ui/Modal';
 import { useAuth } from '../../../hooks/useAuth';
 import type { User } from '../../../types/api';
 import { useResetUserPasswordMutation } from '../hooks/useUsers';
-import { applyPasswordResetFormApiError } from '../schemas/userErrorMapper';
+import {
+  applyPasswordResetFormApiError,
+  buildUserFormErrorFeedback,
+} from '../schemas/userErrorMapper';
 import {
   DEFAULT_PASSWORD_RESET_VALUES,
   MIN_PASSWORD_LENGTH,
@@ -68,7 +68,13 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
     } catch (error) {
       const formError = applyPasswordResetFormApiError(error, form.setError);
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          buildUserFormErrorFeedback(
+            error,
+            formError,
+            'Could not reset password'
+          )
+        );
       }
     }
   });
@@ -107,7 +113,10 @@ export function ResetPasswordModal({ user, onClose }: ResetPasswordModalProps) {
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title="Could not reset password" error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? 'Could not reset password'}
+          error={submitError}
+        />
 
         <Alert variant="info">
           Set a new password (at least {MIN_PASSWORD_LENGTH} characters) for{' '}

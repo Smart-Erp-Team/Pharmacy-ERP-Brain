@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import type { Branch } from '../../../features/branches';
@@ -7,14 +8,12 @@ import {
   type Employee,
 } from '../../../features/employees';
 import { ApiClientError } from '../../../lib/api/client';
-import {
-  errorFeedback,
-  type ErrorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { toAddressDto } from '../../../lib/schemas/addressSchema';
 import { toast } from '../../../lib/toast';
 import type { UserRole } from '../../../types/api';
 import { useCreateUserMutation } from './useUsers';
+import { usersKeys } from './usersKeys';
 import {
   applyStaffLoginApiError,
   applyStaffProfileApiError,
@@ -25,6 +24,7 @@ import {
   type StaffLoginStepValues,
   type StaffProfileStepValues,
 } from '../schemas/staffWizardSchema';
+import { buildUserFormErrorFeedback } from '../schemas/userErrorMapper';
 import { ensureRequiredBranchId } from '../schemas/userSchema';
 import type { StaffLoginTarget } from '../components/AddStaffLoginStep';
 
@@ -45,6 +45,7 @@ export function useAddStaffWizard({
   onEmployeeAlreadyLinked,
   onClose,
 }: UseAddStaffWizardOptions) {
+  const queryClient = useQueryClient();
   const createEmployee = useCreateEmployeeMutation();
   const createUser = useCreateUserMutation();
   const submittingRef = useRef(false);
@@ -139,7 +140,14 @@ export function useAddStaffWizard({
       setStep(2);
     } catch (error) {
       const msg = applyStaffProfileApiError(error, profileForm.setError);
-      setSubmitError(errorFeedback(error, msg));
+      setSubmitError(
+        buildUserFormErrorFeedback(
+          error,
+          msg,
+          'Could not save staff profile',
+          'Branch not found'
+        )
+      );
     } finally {
       submittingRef.current = false;
     }
@@ -150,6 +158,10 @@ export function useAddStaffWizard({
     submittingRef.current = true;
     setSubmitError(null);
     setAlreadyLinkedError(false);
+    const showScopePicker = isOrgAdmin && values.role === 'Admin';
+    const effectiveBranchScope = showScopePicker
+      ? values.branch_scope
+      : 'ASSIGNED';
     try {
       await createUser.mutateAsync({
         payload: {
@@ -157,14 +169,9 @@ export function useAddStaffWizard({
           username: values.username.trim(),
           password: values.password,
           role: values.role,
-          branch_scope:
-            values.role === 'Admin' && isOrgAdmin
-              ? values.branch_scope
-              : 'ASSIGNED',
+          branch_scope: effectiveBranchScope,
           branch_ids:
-            values.role === 'Admin' &&
-            isOrgAdmin &&
-            values.branch_scope === 'ALL'
+            effectiveBranchScope === 'ALL'
               ? []
               : ensureRequiredBranchId(
                   values.branch_ids,
@@ -175,23 +182,46 @@ export function useAddStaffWizard({
       toast.success(`Login created for ${createdTarget.full_name}`);
       onClose();
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 409) {
+      if (error instanceof ApiClientError && error.code === 'CONFLICT') {
         if (isEmployeeAlreadyLinkedConflict(error.message)) {
           setAlreadyLinkedError(true);
           onEmployeeAlreadyLinked?.(createdTarget.employee_id);
+          void queryClient.invalidateQueries({ queryKey: usersKeys.lists() });
           return;
         }
-        loginForm.setError('username', {
-          type: 'server',
-          message: 'That username is already taken — please choose another.',
-        });
-        return;
+        if (/username/i.test(error.message)) {
+          loginForm.setError('username', {
+            type: 'server',
+            message: 'That username is already taken — please choose another.',
+          });
+          return;
+        }
       }
-      const msg = applyStaffLoginApiError(error, loginForm.setError);
-      setSubmitError(errorFeedback(error, msg));
+      const msg = applyStaffLoginApiError(error, loginForm.setError, {
+        showScopePicker,
+        branchScope: effectiveBranchScope,
+      });
+      setSubmitError(
+        buildUserFormErrorFeedback(
+          error,
+          msg,
+          'Could not create login account',
+          'Employee not found'
+        )
+      );
     } finally {
       submittingRef.current = false;
     }
+  };
+
+  const handleClose = () => {
+    if (isBusy) return;
+    if (step === 2 && createdTarget && !initialEmployee) {
+      toast.info(
+        `${createdTarget.full_name} was saved to the staff directory. You can set up their login later from Employees.`
+      );
+    }
+    onClose();
   };
 
   return {
@@ -201,10 +231,13 @@ export function useAddStaffWizard({
     onJobTitleEdited: () => setJobTitleEdited(true),
     createdTarget,
     isStep2: step === 2 && createdTarget !== null,
+    employeeJustCreated:
+      step === 2 && createdTarget !== null && !initialEmployee,
     setupLogin,
     isBusy,
     submitError,
     alreadyLinkedError,
+    handleClose,
     onProfileSubmit,
     onLoginSubmit,
   };

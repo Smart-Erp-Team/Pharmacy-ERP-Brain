@@ -13,10 +13,7 @@ import {
   TableRow,
 } from '../components/ui/Table';
 import { UpdatingSurface } from '../components/ui/UpdatingSurface';
-import {
-  errorFeedback,
-  formatApiErrorMessage,
-} from '../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../lib/api/pagination';
 import { useSyncConflictsQuery } from '../lib/api/useLocalNode';
 import type {
@@ -101,6 +98,13 @@ export function SyncConflictsTab({
     items[0] ??
     null;
 
+  const queryError = query.isError
+    ? queryErrorFeedback(query.error, {
+        fallbackTitle: 'Unable to load sync conflicts',
+        fallbackMessage: 'Could not load branch sync conflicts.',
+      })
+    : null;
+
   const clearFeedback = () => {
     onLastRetryChange(null);
     onLastParkChange(null);
@@ -134,18 +138,14 @@ export function SyncConflictsTab({
         disabled={isBusy}
         onRefresh={() => void query.refetch()}
       />
-      {query.isError ? (
+      {queryError ? (
         <ErrorAlert
-          title="Unable to load sync conflicts"
-          error={errorFeedback(
-            query.error,
-            formatApiErrorMessage(
-              query.error,
-              'Could not load branch sync conflicts.'
-            )
-          )}
+          title={queryError.title}
+          error={queryError}
           isRetrying={query.isFetching}
-          onRetry={() => void query.refetch()}
+          onRetry={
+            queryError.isRetryable ? () => void query.refetch() : undefined
+          }
         />
       ) : null}
       {isInitialLoading ? (

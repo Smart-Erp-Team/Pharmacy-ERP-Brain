@@ -1635,4 +1635,134 @@ describe('UsersPage', () => {
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(requestedEmployeePages).toEqual(['1']);
   });
+
+  it('shows Branch access restricted without Retry on 403 FORBIDDEN_BRANCH list error (IDN-07)', async () => {
+    server.use(
+      http.get('*/api/v1/users', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'FORBIDDEN_BRANCH',
+              message:
+                'You are not authorized to access or perform operations on this branch.',
+              details: [],
+              trace_id: 'trace-users-403-branch',
+            },
+          },
+          { status: 403 }
+        )
+      )
+    );
+
+    renderWithProviders(<UsersPage />);
+
+    expect(await screen.findByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
+  it('surfaces missingEmployeesQuery failure alert with supportRef and Retry on page-2 employee hydration failure (IDN-16)', async () => {
+    const user = userEvent.setup();
+    let failHydration = true;
+
+    server.use(
+      http.get('*/api/v1/employees', () =>
+        HttpResponse.json({
+          items: [INITIAL_EMPLOYEES[0]],
+          page: 1,
+          page_size: 200,
+          total_count: 250,
+          next_cursor: '2',
+        })
+      ),
+      http.get('*/api/v1/employees/:id', () => {
+        if (failHydration) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Employee detail fetch failed',
+                details: [],
+                trace_id: 'trace-hydrate-500',
+              },
+            },
+            { status: 500 }
+          );
+        }
+        return HttpResponse.json(INITIAL_EMPLOYEES[1]);
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+
+    expect(
+      await screen.findByText('Some employee details could not be loaded')
+    ).toBeDefined();
+    expect(screen.getByText('trace-hydrate-500')).toBeDefined();
+
+    failHydration = false;
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(await screen.findByText('Mona Adel')).toBeDefined();
+  });
+
+  it('surfaces Branch access restricted and Central Office required cleanly in RevokeSessionsModal (IDN-10, IDN-11, IDN-14)', async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+    server.use(
+      http.post('*/api/v1/users/:id/revoke-sessions', () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'FORBIDDEN_BRANCH',
+                message:
+                  'You are not authorized to access or perform operations on this branch.',
+                details: [],
+                trace_id: 'trace-revoke-403-br',
+              },
+            },
+            { status: 403 }
+          );
+        }
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'NOT_FOUND',
+              message:
+                'Cloud-only endpoints are not available on the BranchLocal runtime.',
+              details: [],
+              trace_id: 'trace-revoke-404-rt',
+            },
+          },
+          { status: 404 }
+        );
+      })
+    );
+
+    renderWithProviders(<UsersPage />);
+    const monaRow = (await screen.findByText('ph.mona@medcare.test')).closest(
+      'tr'
+    );
+    if (!monaRow) throw new Error('Expected ph.mona@medcare.test row');
+
+    await user.click(
+      within(monaRow).getByRole('button', { name: 'Revoke sessions' })
+    );
+    const dialog = screen.getByRole('dialog');
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revoke sessions' })
+    );
+    expect(
+      await within(dialog).findByText('Branch access restricted')
+    ).toBeDefined();
+
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Revoke sessions' })
+    );
+    expect(
+      await within(dialog).findByText('Central Office required')
+    ).toBeDefined();
+    expect(within(dialog).getByText(/Central Office \(Cloud\)/i)).toBeDefined();
+  });
 });

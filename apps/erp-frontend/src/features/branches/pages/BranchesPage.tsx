@@ -89,8 +89,10 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
           branches={branches}
           isLoading={branchesQuery.isLoading}
           isUpdating={state.isUpdating}
+          errorTitle={state.queryErrorTitle}
           errorMessage={state.queryErrorMessage}
           supportRef={state.querySupportRef}
+          isErrorRetryable={state.isQueryErrorRetryable}
           togglingBranchIds={state.togglingBranchIds}
           generatingTokenBranchId={state.generatingTokenBranchId}
           hasActiveFilters={hasActiveFilters}
@@ -154,7 +156,9 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
         branch={tokenModalState.branch}
         tokenData={tokenModalState.tokenData}
         isLoading={tokenModalState.isLoading}
+        errorTitle={tokenModalState.errorTitle}
         errorMessage={tokenModalState.errorMessage}
+        isErrorRetryable={tokenModalState.isErrorRetryable}
         supportRef={tokenModalState.supportRef}
         onRetry={() =>
           tokenModalState.branch &&

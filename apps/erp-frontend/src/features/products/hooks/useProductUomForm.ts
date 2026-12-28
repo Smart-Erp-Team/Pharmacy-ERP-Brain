@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useId, useState } from 'react';
 import {
   type FieldErrors,
@@ -19,6 +16,7 @@ import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
 import {
   applyCreateUomFormApiError,
   applyEditUomFormApiError,
+  catalogFormErrorFeedback,
 } from '../schemas/catalogErrorMapper';
 import {
   createUomFormSchema,
@@ -180,7 +178,13 @@ export function useProductUomForm(
         ? applyEditUomFormApiError(error, setError)
         : applyCreateUomFormApiError(error, setError);
       if (err) {
-        setSubmitError(errorFeedback(error, err));
+        setSubmitError(
+          catalogFormErrorFeedback(
+            error,
+            err,
+            uom ? 'Could not update UOM' : 'Could not add UOM'
+          )
+        );
       }
     }
   });

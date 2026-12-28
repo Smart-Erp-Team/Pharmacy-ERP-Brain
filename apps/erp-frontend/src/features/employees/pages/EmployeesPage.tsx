@@ -1,7 +1,3 @@
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
@@ -29,12 +25,6 @@ export function EmployeesPage({
   onGoToLoginAccounts,
 }: EmployeesPageProps = {}) {
   const state = useEmployeesPageState({ onGoToLoginAccounts });
-  const queryErrorMessage = state.employeesQuery.isError
-    ? formatApiErrorMessage(
-        state.employeesQuery.error,
-        'Unable to load employees.'
-      )
-    : null;
   const hasActiveFilters =
     state.searchTerm.trim().length > 0 ||
     state.branchFilter !== '' ||
@@ -101,8 +91,8 @@ export function EmployeesPage({
           getEmployeeProtectionReason={state.getEmployeeProtectionReason}
           isLoading={state.employeesQuery.isPending}
           isUpdating={state.isUpdating}
-          errorMessage={queryErrorMessage}
-          supportRef={getServerSupportTraceId(state.employeesQuery.error)}
+          isRetrying={state.employeesQuery.isFetching}
+          queryError={state.queryError}
           togglingEmployeeIds={state.togglingEmployeeIds}
           hasActiveFilters={hasActiveFilters}
           canWrite={state.canWrite}
@@ -140,6 +130,7 @@ export function EmployeesPage({
         branches={state.branches}
         isBranchesLoading={isBranchesLoading}
         isBranchesError={state.branchesQuery.isError}
+        branchesError={state.branchesError}
         isRetryingBranches={state.branchesQuery.isFetching}
         onRetryBranches={() => void state.branchesQuery.refetch()}
         onClose={() => state.setFormModalState({ open: false, employee: null })}

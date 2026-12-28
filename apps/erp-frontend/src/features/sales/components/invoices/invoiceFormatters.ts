@@ -1,4 +1,10 @@
-import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
+import { ApiClientError } from '../../../../lib/api/client';
+import {
+  type ErrorFeedback,
+  formatFriendlyApiErrorMessage,
+  isTechnicalProtocolField,
+  queryErrorFeedback,
+} from '../../../../lib/api/errorFormatting';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import {
   formatBranchLabel,
@@ -102,5 +108,31 @@ export function formatInvoicesError(
   if (!isError) {
     return null;
   }
-  return formatApiErrorMessage(error, 'Unable to load sales invoices.');
+  const details =
+    error instanceof ApiClientError &&
+    (error.code === 'VALIDATION_ERROR' || error.status === 422)
+      ? error.details
+          .filter((detail) => !isTechnicalProtocolField(detail.field))
+          .map((detail) => detail.issue)
+      : undefined;
+  return formatFriendlyApiErrorMessage(
+    error,
+    'Unable to load sales invoices.',
+    details
+  );
+}
+
+export function describeInvoicesQueryError(
+  isError: boolean,
+  error: unknown,
+  fallbackTitle = 'Could not load sales invoices',
+  fallbackMessage = 'Unable to load sales invoices.'
+): (ErrorFeedback & { title: string; isRetryable: boolean }) | null {
+  if (!isError) {
+    return null;
+  }
+  return queryErrorFeedback(error, {
+    fallbackTitle,
+    fallbackMessage,
+  });
 }

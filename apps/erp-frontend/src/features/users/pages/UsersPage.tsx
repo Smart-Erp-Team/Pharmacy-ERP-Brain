@@ -3,6 +3,7 @@ import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
@@ -68,6 +69,21 @@ export function UsersPage({
           branches. Admin and organization-wide (ALL) accounts are read-only.
         </Alert>
       ) : null}
+      {state.missingEmployeesError ? (
+        <ErrorAlert
+          title={
+            state.missingEmployeesError.title ??
+            'Some employee details could not be loaded'
+          }
+          error={state.missingEmployeesError}
+          isRetrying={state.isRetryingMissingEmployees}
+          onRetry={
+            state.missingEmployeesError.isRetryable === false
+              ? undefined
+              : state.onRetryMissingEmployees
+          }
+        />
+      ) : null}
       <Card>
         <UsersFilterBar
           hasActiveFilters={state.hasActiveFilters}
@@ -105,8 +121,8 @@ export function UsersPage({
             referenceNowMs={state.referenceNowMs}
             isLoading={usersQuery.isLoading}
             isUpdating={state.isUpdating}
-            errorMessage={state.queryErrorMessage}
-            supportRef={state.querySupportRef}
+            isRetrying={usersQuery.isFetching}
+            queryError={state.queryError}
             togglingUserIds={state.togglingUserIds}
             hasActiveFilters={state.hasActiveFilters}
             onRetry={() => void usersQuery.refetch()}

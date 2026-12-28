@@ -1,8 +1,5 @@
 import { ApiClientError } from '../../../lib/api/client';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
@@ -66,13 +63,11 @@ export function ProductDetailsView({
   const errorAlert = (title: string) => (
     <ErrorAlert
       title={title}
-      error={{
-        message: formatApiErrorMessage(
-          query.error,
-          'Unable to load product details.'
-        ),
-        supportRef: getServerSupportTraceId(query.error),
-      }}
+      error={queryErrorFeedback(query.error, {
+        fallbackTitle: title,
+        fallbackMessage: 'Unable to load product details.',
+        notFoundTitle: 'Product not found',
+      })}
       isRetrying={query.isFetching}
       onRetry={() => void query.refetch()}
     />

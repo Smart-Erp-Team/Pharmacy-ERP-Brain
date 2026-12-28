@@ -96,7 +96,11 @@ export function ProductBarcodeField({
         </Button>
       </div>
       {feedback ? (
-        <Alert variant={feedback.variant} title={feedback.title}>
+        <Alert
+          variant={feedback.variant}
+          title={feedback.title}
+          supportRef={feedback.supportRef}
+        >
           {feedback.message}
         </Alert>
       ) : null}

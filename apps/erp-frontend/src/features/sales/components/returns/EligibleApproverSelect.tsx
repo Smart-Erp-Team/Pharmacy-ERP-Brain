@@ -1,10 +1,9 @@
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { useId, useMemo } from 'react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { useEligibleReturnApproversQuery } from '../../hooks/useSalesReturns';
-import { formatSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { ApproverComboboxField } from './ApproverComboboxField';
 import { formatApproverOptionLabel } from './returnDisplay';
 
@@ -42,6 +41,13 @@ export function EligibleApproverSelect({
   const selectedLabel = selectedApprover
     ? formatApproverOptionLabel(selectedApprover)
     : '';
+  const approversError = approversQuery.isError
+    ? describeSalesReturnQueryError(approversQuery.error, {
+        fallbackTitle: 'Could not load eligible approvers',
+        fallbackMessage: 'Unable to load eligible approvers for this branch.',
+        resourceLabel: 'eligible approvers',
+      })
+    : null;
 
   return (
     <div className="flex flex-col gap-1.5">
@@ -56,26 +62,23 @@ export function EligibleApproverSelect({
             Loading eligible approvers...
           </span>
         </div>
-      ) : approversQuery.isError ? (
+      ) : approversError ? (
         <Alert
-          supportRef={getServerSupportTraceId(approversQuery.error)}
+          supportRef={approversError.supportRef}
           variant="danger"
-          title="Could not load eligible approvers"
+          title={approversError.title}
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              {formatSalesReturnQueryError(
-                approversQuery.error,
-                'Unable to load eligible approvers for this branch.'
-              )}
-            </span>
-            <Button
-              variant="secondary"
-              disabled={disabled}
-              onClick={() => void approversQuery.refetch()}
-            >
-              Retry
-            </Button>
+            <span>{approversError.message}</span>
+            {approversError.isRetryable ? (
+              <Button
+                variant="secondary"
+                disabled={disabled}
+                onClick={() => void approversQuery.refetch()}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       ) : approvers.length === 0 ? (

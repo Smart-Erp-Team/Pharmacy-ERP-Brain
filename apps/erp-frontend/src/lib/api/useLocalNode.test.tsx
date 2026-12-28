@@ -632,4 +632,38 @@ describe('syncNotice toast severity', () => {
       expect(warningSpy).not.toHaveBeenCalled();
     }
   });
+
+  it('sanitizes unenrolled 409 CONFLICT and FORBIDDEN_BRANCH toast copy on sync-now failure (CSA-06)', async () => {
+    const client = createTestQueryClient();
+    const errorSpy = vi
+      .spyOn(toast, 'error')
+      .mockImplementation(() => 'err-id');
+    server.use(
+      http.post('*/api/v1/local-node/sync-now', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'CONFLICT',
+              message:
+                'This BranchLocal node is not enrolled yet. Activate it via POST /api/v1/local-node/activate first.',
+              details: [],
+              trace_id: 'trace-sync-409',
+            },
+          },
+          { status: 409 }
+        )
+      )
+    );
+
+    const { result } = renderHook(() => useSyncLocalNodeMutation(), {
+      wrapper: createWrapper(client),
+    });
+    act(() => result.current.syncNow());
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(errorSpy).toHaveBeenCalledWith(
+      'This terminal is not activated yet. Complete branch activation before syncing.',
+      { supportRef: undefined }
+    );
+  });
 });

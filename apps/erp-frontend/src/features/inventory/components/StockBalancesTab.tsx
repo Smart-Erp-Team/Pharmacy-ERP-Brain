@@ -94,12 +94,21 @@ export function StockBalancesTab({
           <Alert
             variant="warning"
             supportRef={state.lookupSupportRef}
-            title="Some lookup details are unavailable"
+            title={
+              state.lookupErrorFeedback?.title ??
+              'Some lookup details are unavailable'
+            }
           >
             Balances are available. {state.lookupErrorMessage}{' '}
-            <Button variant="secondary" onClick={state.retry}>
-              Retry
-            </Button>
+            {state.lookupErrorFeedback?.isRetryable !== false ? (
+              <Button
+                variant="secondary"
+                isLoading={state.isRetryingLookups}
+                onClick={state.retry}
+              >
+                Retry
+              </Button>
+            ) : null}
           </Alert>
         ) : null}
         {state.isLoading ? (
@@ -110,11 +119,8 @@ export function StockBalancesTab({
         ) : state.isError ? (
           <ErrorAlert
             title="Could not load stock balances"
-            error={
-              state.errorMessage
-                ? { message: state.errorMessage, supportRef: state.supportRef }
-                : null
-            }
+            error={state.errorFeedback}
+            isRetrying={state.isRetrying}
             onRetry={state.retry}
           />
         ) : (

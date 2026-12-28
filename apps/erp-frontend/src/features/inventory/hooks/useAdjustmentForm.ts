@@ -1,8 +1,9 @@
 import {
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
   getServerSupportTraceId,
+  isTechnicalProtocolField,
+  queryErrorFeedback,
   type ErrorFeedback,
-  errorFeedback,
 } from '../../../lib/api/errorFormatting';
 import {
   useCallback,
@@ -59,7 +60,10 @@ import type {
   AdjustmentTaskMode,
   CountCorrectionDirection,
 } from '../components/AdjustmentTaskSelector';
-import { applyAdjustmentFormApiError } from '../schemas/inventoryErrorMapper';
+import {
+  applyAdjustmentFormApiError,
+  inventoryFormErrorFeedback,
+} from '../schemas/inventoryErrorMapper';
 import {
   formatRoundedUnitCost,
   pickDefaultOpeningLocation,
@@ -934,14 +938,31 @@ export function useAdjustmentForm({
           queryKey: inventoryKeys.transactionLists(),
         });
       }
+      const nonLotLineIndices = new Set<number>();
+      values.lines.forEach((line, idx) => {
+        const product = productsById.get(line.product_id.trim());
+        if (product?.lot_tracking_required === false) {
+          nonLotLineIndices.add(idx);
+        }
+      });
       const bannerMessage = applyAdjustmentFormApiError(
         error,
         setError,
         values.transaction_type,
-        values.reason_code.trim() === ADJUSTMENT_REASON_OTHER
+        values.reason_code.trim() === ADJUSTMENT_REASON_OTHER,
+        {
+          lineCount: values.lines.length,
+          nonLotLineIndices,
+        }
       );
       if (bannerMessage) {
-        setSubmitError(errorFeedback(error, bannerMessage));
+        setSubmitError(
+          inventoryFormErrorFeedback(
+            error,
+            bannerMessage,
+            'Could not save stock update'
+          )
+        );
       }
     }
   };
@@ -1174,10 +1195,33 @@ export function useAdjustmentForm({
         if (scanSessionRef.current !== session) {
           return;
         }
-        const message = formatApiErrorMessage(
-          error,
-          'Could not resolve the scanned barcode.'
-        );
+        const message =
+          error instanceof ApiClientError && error.code === 'FORBIDDEN_BRANCH'
+            ? formatFriendlyApiErrorMessage(
+                error,
+                'You do not have access to look up barcodes for this branch.'
+              )
+            : error instanceof ApiClientError &&
+                (error.code === 'FORBIDDEN' || error.status === 403)
+              ? formatFriendlyApiErrorMessage(
+                  error,
+                  'You do not have permission to look up barcodes.'
+                )
+              : error instanceof ApiClientError &&
+                  (error.code === 'VALIDATION_ERROR' || error.status === 422)
+                ? formatFriendlyApiErrorMessage(
+                    error,
+                    'Could not resolve the scanned barcode.',
+                    error.details
+                      .filter(
+                        (detail) => !isTechnicalProtocolField(detail.field)
+                      )
+                      .map((detail) => detail.issue)
+                  )
+                : formatFriendlyApiErrorMessage(
+                    error,
+                    'Could not resolve the scanned barcode.'
+                  );
         setScanFeedback({
           variant: 'danger',
           message,
@@ -1241,12 +1285,18 @@ export function useAdjustmentForm({
     }
   };
 
-  const lookupsErrorMessage = hasLookupsError
-    ? formatApiErrorMessage(
-        lookupsError,
-        'Unable to load shelf locations or recent stock entries.'
-      )
-    : undefined;
+  const lookupsErrorFeedback = hasLookupsError
+    ? queryErrorFeedback(lookupsError, {
+        fallbackTitle: 'Could not load shelf locations',
+        fallbackMessage:
+          'Unable to load shelf locations or recent stock entries.',
+      })
+    : null;
+  const lookupsErrorMessage = lookupsErrorFeedback?.message;
+  const isRetryingLookups =
+    locationsQuery.isFetching ||
+    (loadTargets &&
+      (reversalsQuery.isFetching || targetQueries.some((q) => q.isFetching)));
 
   const headerProps = {
     transactionType,
@@ -1318,7 +1368,9 @@ export function useAdjustmentForm({
     isLoadingLookups,
     hasLookupsError,
     lookupsErrorMessage,
-    lookupSupportRef: getServerSupportTraceId(lookupsError),
+    lookupsErrorFeedback,
+    isRetryingLookups,
+    lookupSupportRef: lookupsErrorFeedback?.supportRef,
     linesError,
     readOnlyNotice,
     showScanBar,

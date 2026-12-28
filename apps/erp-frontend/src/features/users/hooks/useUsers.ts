@@ -103,6 +103,7 @@ export function useScopedUsersDirectory(
         isPending: results.some((r) => r.isPending),
         isFetching: results.some((r) => r.isFetching),
         isError: results.some((r) => r.isError),
+        error: results.find((r) => r.isError)?.error ?? null,
         refetch: () =>
           Promise.all(results.filter((r) => r.isError).map((r) => r.refetch())),
       };

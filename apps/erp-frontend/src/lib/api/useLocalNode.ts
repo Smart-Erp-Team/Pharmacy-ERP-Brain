@@ -1,5 +1,8 @@
+import { ApiClientError } from './client';
 import {
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  getRuntimeModeMismatchKind,
   getServerSupportTraceId,
 } from './errorFormatting';
 /**
@@ -236,6 +239,28 @@ export function syncNotice(result: LocalNodeSyncNowResult): {
   };
 }
 
+function formatSyncNowErrorMessage(error: unknown): string {
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return formatRuntimeModeMismatchMessage(runtimeMismatch);
+  }
+  if (error instanceof ApiClientError) {
+    if (error.code === 'FORBIDDEN_BRANCH') {
+      return 'You do not have access to sync this branch terminal.';
+    }
+    if (error.code === 'FORBIDDEN' || error.status === 403) {
+      return 'You do not have permission to trigger a manual sync.';
+    }
+    if (
+      (error.status === 409 || error.code === 'CONFLICT') &&
+      error.message.toLowerCase().includes('not enrolled')
+    ) {
+      return 'This terminal is not activated yet. Complete branch activation before syncing.';
+    }
+  }
+  return formatFriendlyApiErrorMessage(error, 'Failed to sync local node.');
+}
+
 function captureLocalSession() {
   const user = useAuthStore.getState().currentUser;
   const generation = tokenStorage.getSessionGeneration('branchLocal');
@@ -317,10 +342,9 @@ export function useSyncLocalNodeMutation() {
       },
       onError: (error) => {
         if (isCurrent())
-          toast.error(
-            formatApiErrorMessage(error, 'Failed to sync local node.'),
-            { supportRef: getServerSupportTraceId(error) }
-          );
+          toast.error(formatSyncNowErrorMessage(error), {
+            supportRef: getServerSupportTraceId(error),
+          });
       },
     });
   }

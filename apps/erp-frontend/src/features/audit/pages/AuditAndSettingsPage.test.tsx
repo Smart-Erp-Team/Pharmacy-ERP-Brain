@@ -143,4 +143,38 @@ describe('AuditAndSettingsPage', () => {
     expect(screen.queryByRole('tab', { name: 'Shelf Locations' })).toBeNull();
     expect(syncCalls).toBe(0);
   });
+
+  it('renders ErrorAlert with supportRef when branches fail to load on ledger tab (CSA-16)', async () => {
+    server.use(
+      http.get('*/api/v1/branches', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'INTERNAL_SERVER_ERROR',
+              message: 'Branch directory temporarily unavailable.',
+              details: [],
+              trace_id: 'trace-audit-branches-500',
+            },
+          },
+          { status: 500 }
+        )
+      )
+    );
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: ORG_ADMIN,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderWithProviders(<AuditAndSettingsPage />, {
+      initialEntries: ['/audit?tab=ledger'],
+    });
+
+    expect(await screen.findByText('Unable to load branches')).toBeDefined();
+    expect(
+      screen.getByText('Branch directory temporarily unavailable.')
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
+  });
 });

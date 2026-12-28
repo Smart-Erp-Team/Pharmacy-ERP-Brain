@@ -12,7 +12,10 @@ import {
   expect,
   it,
 } from 'vitest';
-import { resetMockBranches } from '../../../mocks/branchHandlers';
+import {
+  MOCK_BRANCH_IDS,
+  resetMockBranches,
+} from '../../../mocks/branchHandlers';
 import { resetMockEmployees } from '../../../mocks/employeeHandlers';
 import { handlers, setMockCapabilities } from '../../../mocks/handlers';
 import { ORGANIZATION_ID, resetMockUsers } from '../../../mocks/userHandlers';
@@ -131,5 +134,41 @@ describe('TeamAndBranchesPage', () => {
       screen.queryByRole('button', { name: 'Add Staff Member' })
     ).toBeNull();
     expect(forbiddenCalls).toBe(0);
+  });
+
+  it('scopes GET /users by assigned branch_id for ASSIGNED Admins and never fires unscoped GET /users (IDN-05)', async () => {
+    const unscopedCalls: string[] = [];
+    const scopedBranchIds: string[] = [];
+
+    server.events.on('request:start', ({ request }) => {
+      const url = new URL(request.url);
+      if (url.pathname.endsWith('/api/v1/users')) {
+        const branchId = url.searchParams.get('branch_id');
+        if (!branchId) {
+          unscopedCalls.push(request.url);
+        } else {
+          scopedBranchIds.push(branchId);
+        }
+      }
+    });
+
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: {
+        ...ADMIN_USER,
+        branch_scope: 'ASSIGNED',
+        branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      },
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderWithProviders(<TeamAndBranchesPage />, {
+      initialEntries: ['/team?tab=staff&subtab=employees'],
+    });
+
+    expect((await screen.findAllByText('Has login')).length).toBeGreaterThan(0);
+    expect(unscopedCalls).toHaveLength(0);
+    expect(scopedBranchIds).toContain(MOCK_BRANCH_IDS.DOWNTOWN);
   });
 });

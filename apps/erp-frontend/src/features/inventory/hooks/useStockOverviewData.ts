@@ -1,9 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useAuth } from '../../../hooks/useAuth';
-import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
-} from '../../../lib/api/errorFormatting';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { hasNextNumberedPage } from '../../../lib/api/pagination';
 import type { StockBalance } from '../../../types/api';
 import { useBranchStockOverview } from './useInventoryBranchSelector';
@@ -138,6 +135,14 @@ export function useStockOverviewData(branchId: string) {
   const total = balances.data?.total_count;
   const partial = page > 1 || hasNextNumberedPage(balances.data);
 
+  const previewErrorFeedback = hasPreviewError
+    ? queryErrorFeedback(firstError, {
+        fallbackTitle: 'Could not load inventory overview',
+        fallbackMessage: 'Some branch counts or alerts could not be retrieved.',
+      })
+    : null;
+  const isRetrying = queries.some((q) => q.isFetching);
+
   return {
     kpis: {
       overview: dashboard.data,
@@ -165,13 +170,10 @@ export function useStockOverviewData(branchId: string) {
       : null,
     flaggedRows,
     hasPreviewError,
-    previewErrorMessage: hasPreviewError
-      ? formatApiErrorMessage(
-          firstError,
-          'Some branch counts or alerts could not be retrieved.'
-        )
-      : null,
-    previewSupportRef: getServerSupportTraceId(firstError),
+    previewErrorFeedback,
+    previewErrorMessage: previewErrorFeedback?.message ?? null,
+    previewSupportRef: previewErrorFeedback?.supportRef,
+    isRetrying,
     isPreviewLoading,
     previewLimit: ALERT_PAGE_SIZE,
     retry: () => {

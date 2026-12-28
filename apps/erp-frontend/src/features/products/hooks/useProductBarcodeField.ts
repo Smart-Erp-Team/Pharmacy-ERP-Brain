@@ -1,12 +1,19 @@
 import { useCallback, useRef, useState } from 'react';
 import { ApiClientError } from '../../../lib/api/client';
+import {
+  formatFriendlyApiErrorMessage,
+  getApiErrorTitle,
+  getServerSupportTraceId,
+  isTechnicalProtocolField,
+} from '../../../lib/api/errorFormatting';
 import { parseGs1Barcode } from '../../../lib/barcode/gs1Parser';
 import { useResolveBarcodeLookup } from './useCatalogQueries';
 
 export interface ProductBarcodeFeedback {
-  readonly variant: 'warning' | 'info' | 'success';
+  readonly variant: 'warning' | 'info' | 'success' | 'danger';
   readonly title: string;
   readonly message: string;
+  readonly supportRef?: string;
 }
 
 export interface UseProductBarcodeFieldOptions {
@@ -127,6 +134,44 @@ export function useProductBarcodeField({
           return;
         }
 
+        const supportRef = getServerSupportTraceId(error);
+
+        if (
+          error instanceof ApiClientError &&
+          (error.code === 'VALIDATION_ERROR' || error.status === 422)
+        ) {
+          const nonProtocolIssues = error.details
+            .filter((detail) => !isTechnicalProtocolField(detail.field))
+            .map((detail) => detail.issue);
+          setFeedback({
+            variant: 'danger',
+            title: 'Invalid barcode',
+            message: formatFriendlyApiErrorMessage(
+              error,
+              'Please check the barcode value and try again.',
+              nonProtocolIssues
+            ),
+          });
+          return;
+        }
+
+        if (
+          error instanceof ApiClientError &&
+          (error.code === 'FORBIDDEN' ||
+            error.code === 'FORBIDDEN_BRANCH' ||
+            error.status === 403)
+        ) {
+          setFeedback({
+            variant: 'danger',
+            title: getApiErrorTitle(error, 'Access denied'),
+            message: formatFriendlyApiErrorMessage(
+              error,
+              'You do not have permission to look up barcodes.'
+            ),
+          });
+          return;
+        }
+
         const isOfflineOrServerFailure =
           !(error instanceof ApiClientError) ||
           error.status === undefined ||
@@ -140,6 +185,7 @@ export function useProductBarcodeField({
             title: 'Could not verify barcode',
             message:
               'Barcode lookup is currently unavailable. You can keep this barcode and continue.',
+            supportRef,
           });
           return;
         }
@@ -165,6 +211,7 @@ export function useProductBarcodeField({
           message: isOfflineOrServerFailure
             ? `Read ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Duplicate check is unavailable while offline.`
             : `Read ${details}. Saved barcode set to ${nextBarcode}.${lotNote} Could not check for duplicates right now.`,
+          supportRef,
         });
       }
     },

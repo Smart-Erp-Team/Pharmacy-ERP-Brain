@@ -1,4 +1,4 @@
-import { formatApiErrorMessage } from '../../../lib/api/errorFormatting';
+import { formatFriendlyApiErrorMessage } from '../../../lib/api/errorFormatting';
 
 export type InventoryAlertStatus =
   'LOW_STOCK' | 'OUT_OF_STOCK' | 'NEAR_EXPIRY' | 'EXPIRED';
@@ -94,5 +94,5 @@ export function extractDashboardErrorMessage(
   error: unknown,
   fallback: string
 ): string {
-  return formatApiErrorMessage(error, fallback);
+  return formatFriendlyApiErrorMessage(error, fallback);
 }

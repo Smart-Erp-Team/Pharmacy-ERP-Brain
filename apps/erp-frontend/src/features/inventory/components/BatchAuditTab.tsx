@@ -71,6 +71,27 @@ export function BatchAuditTab() {
           onClearFilters={state.clearFilters}
         />
 
+        {state.hasLookupError && state.lookupErrorFeedback ? (
+          <Alert
+            variant="warning"
+            title={state.lookupErrorFeedback.title}
+            supportRef={state.lookupSupportRef}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{state.lookupErrorFeedback.message}</span>
+              {state.lookupErrorFeedback.isRetryable ? (
+                <Button
+                  variant="secondary"
+                  isLoading={state.isRetryingLookups}
+                  onClick={state.retryLookups}
+                >
+                  Retry
+                </Button>
+              ) : null}
+            </div>
+          </Alert>
+        ) : null}
+
         {state.isLoading ? (
           <InventoryTabLoadingState
             showSkeleton={state.showInitialSkeleton}
@@ -79,11 +100,8 @@ export function BatchAuditTab() {
         ) : state.isError ? (
           <ErrorAlert
             title="Could not load batches"
-            error={
-              state.errorMessage
-                ? { message: state.errorMessage, supportRef: state.supportRef }
-                : null
-            }
+            error={state.errorFeedback}
+            isRetrying={state.isRetrying}
             onRetry={state.retry}
           />
         ) : (

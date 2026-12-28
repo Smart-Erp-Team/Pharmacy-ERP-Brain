@@ -46,15 +46,17 @@ export function OrdersHistoryStateView({
         >
           <div className="flex flex-col items-start gap-2">
             <p>{errorView.message}</p>
-            <Button
-              variant="secondary"
-              leadingIcon={
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              }
-              onClick={onRetry}
-            >
-              Retry
-            </Button>
+            {errorView.retryable ? (
+              <Button
+                variant="secondary"
+                leadingIcon={
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                }
+                onClick={onRetry}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       </div>

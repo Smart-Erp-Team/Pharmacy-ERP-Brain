@@ -1,19 +1,22 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
+import { ApiClientError } from '../../../../lib/api/client';
 import { toast } from '../../../../lib/toast';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Button } from '../../../../components/ui/Button';
 import { Modal } from '../../../../components/ui/Modal';
 import { Select } from '../../../../components/ui/Select';
 import { Textarea } from '../../../../components/ui/Textarea';
+import { salesKeys } from '../../hooks/salesKeys';
 import { useCancelSalesOrderMutation } from '../../hooks/useSalesOrders';
-import { applyCancelOrderApiError } from '../../schemas/salesOrderErrorMapper';
+import {
+  applyCancelOrderApiError,
+  formatSalesOrderMutationErrorFeedback,
+} from '../../schemas/salesOrderErrorMapper';
 import {
   CANCEL_ORDER_REASON_OPTIONS,
   CANCEL_ORDER_REASON_OTHER,
@@ -36,6 +39,7 @@ export function CancelOrderModal({
   branchId,
   onClose,
 }: CancelOrderModalProps) {
+  const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<ErrorFeedback | null>(null);
   const submitting = useRef(false);
   const cancelMutation = useCancelSalesOrderMutation();
@@ -71,8 +75,25 @@ export function CancelOrderModal({
       onClose();
     } catch (error: unknown) {
       submitting.current = false;
+      if (
+        error instanceof ApiClientError &&
+        error.code === 'INVALID_STATE_TRANSITION'
+      ) {
+        void Promise.all([
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.detail(orderId),
+          }),
+          queryClient.invalidateQueries({
+            queryKey: salesKeys.orders.lists(),
+          }),
+        ]);
+      }
       setSubmitError(
-        errorFeedback(error, applyCancelOrderApiError(error, setError, custom))
+        formatSalesOrderMutationErrorFeedback(
+          error,
+          applyCancelOrderApiError(error, setError, custom),
+          'Cancellation failed'
+        )
       );
     }
   };
@@ -113,7 +134,10 @@ export function CancelOrderModal({
           deducted or reserved.
         </p>
 
-        <ErrorAlert title="Cancellation failed" error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? 'Cancellation failed'}
+          error={submitError}
+        />
 
         <Select
           label="Cancellation reason (optional)"

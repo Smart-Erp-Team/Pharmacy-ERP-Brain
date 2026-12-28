@@ -6,6 +6,7 @@ import type { ProductUom, SalesOrder } from '../../../types/api';
 import {
   applyCancelOrderApiError,
   applySalesOrderLinesApiError,
+  formatSalesOrderMutationErrorFeedback,
   formatSalesOrderQueryError,
 } from './salesOrderErrorMapper';
 import {
@@ -426,5 +427,89 @@ describe('salesOrderErrorMapper', () => {
       message: 'Sales order was not found.',
       retryable: false,
     });
+  });
+
+  it('distinguishes FORBIDDEN vs FORBIDDEN_BRANCH, marks 400/409/422 non-retryable, surfaces 422 details, and translates runtime-mode 404 (SAL-05, SAL-11)', () => {
+    const roleForbidden = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'FORBIDDEN',
+          message: 'You do not have the required permissions.',
+          trace_id: 'trace-role-403',
+        },
+        403
+      )
+    );
+    expect(roleForbidden).toEqual({
+      title: 'Access denied',
+      message: 'You do not have the required permissions.',
+      retryable: false,
+    });
+
+    const malformed = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'MALFORMED_REQUEST',
+          message: 'Malformed JSON request payload.',
+        },
+        400
+      )
+    );
+    expect(malformed.retryable).toBe(false);
+    expect(malformed.title).toBe('Invalid request');
+
+    const validation422 = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'VALIDATION_ERROR',
+          message: 'One or more validation errors occurred.',
+          details: [
+            {
+              field: 'from_date',
+              issue: 'FromDate cannot be later than ToDate.',
+            },
+          ],
+        },
+        422
+      )
+    );
+    expect(validation422.retryable).toBe(false);
+    expect(validation422.message).toContain(
+      'FromDate cannot be later than ToDate.'
+    );
+
+    const idempotency409 = formatSalesOrderQueryError(
+      new ApiClientError(
+        {
+          code: 'IDEMPOTENCY_MISMATCH',
+          message: 'Idempotency key mismatch.',
+        },
+        409
+      )
+    );
+    expect(idempotency409.retryable).toBe(false);
+    expect(idempotency409.title).toBe('Conflicting submission');
+
+    const runtime404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Branch-local inventory and sales mutations are forbidden on the Cloud runtime.',
+      },
+      404
+    );
+    const setLinesError = vi.fn<UseFormSetError<SalesOrderLinesFormValues>>();
+    const runtimeMessage = applySalesOrderLinesApiError(
+      runtime404,
+      setLinesError
+    );
+    expect(runtimeMessage).toMatch(/Branch Terminal \(BranchLocal\)/i);
+    expect(runtimeMessage).not.toMatch(/Cloud runtime/i);
+    const runtimeFeedback = formatSalesOrderMutationErrorFeedback(
+      runtime404,
+      runtimeMessage,
+      'Could not save draft'
+    );
+    expect(runtimeFeedback?.title).toBe('Branch terminal required');
   });
 });

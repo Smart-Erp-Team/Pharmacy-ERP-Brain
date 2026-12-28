@@ -848,7 +848,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(await screen.findByText('RET-PAGE-0001')).toBeTruthy();
   });
 
-  it('renders FORBIDDEN_BRANCH and NOT_FOUND errors with retry on SalesReturnDetailPage', async () => {
+  it('renders FORBIDDEN_BRANCH and NOT_FOUND errors without Retry on SalesReturnDetailPage', async () => {
     await signInMockUser(PHARMACIST_MOCK_USER, 'BranchLocal');
 
     // Downtown-only Pharmacist opening an Alexandria return -> 403 FORBIDDEN_BRANCH
@@ -858,7 +858,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     expect(
       await screen.findByText(/not authorized to access this branch/i)
     ).toBeDefined();
-    expect(screen.getByRole('button', { name: /Retry/i })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Retry/i })).toBeNull();
     expect(
       screen
         .getByRole('link', { name: /Back to returns/i })
@@ -871,7 +871,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     renderSalesReturnsApp([
       '/sales-returns/22222222-eeee-4111-8111-999999999999',
     ]);
-    expect(await screen.findByText(/Record not found/i)).toBeDefined();
+    expect(await screen.findByText(/Sales return not found/i)).toBeDefined();
+    expect(screen.queryByRole('button', { name: /Retry/i })).toBeNull();
   });
 
   it('suppresses 0ms skeleton flash for fast ReturnInvoicePicker & returns history loads, shows delayed skeleton >=150ms, and keeps rows stable across same-branch pages', async () => {

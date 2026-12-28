@@ -22,6 +22,8 @@ export interface SalesReturnsTableProps {
   showSkeleton?: boolean;
   isUpdating?: boolean;
   errorMessage: string | null;
+  errorTitle?: string;
+  isRetryable?: boolean;
   supportRef?: string;
   hasActiveFilters: boolean;
   canSettleRefund?: boolean;
@@ -41,6 +43,8 @@ export function SalesReturnsTable({
   showSkeleton = true,
   isUpdating = false,
   errorMessage,
+  errorTitle,
+  isRetryable,
   supportRef,
   hasActiveFilters,
   canSettleRefund = false,
@@ -75,13 +79,15 @@ export function SalesReturnsTable({
         <Alert
           supportRef={supportRef}
           variant="danger"
-          title="Could not load sales returns"
+          title={errorTitle ?? 'Could not load sales returns'}
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span>{errorMessage}</span>
-            <Button variant="secondary" onClick={onRetry}>
-              Retry
-            </Button>
+            {isRetryable !== false ? (
+              <Button variant="secondary" onClick={onRetry}>
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       </div>

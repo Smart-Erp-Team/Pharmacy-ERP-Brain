@@ -132,6 +132,7 @@ export function EmployeeFormFields({
         <EmployeeFormStatusSection
           initialIsActive={initialIsActive}
           protectionReason={protectionReason}
+          error={errors.is_active?.message}
           disabled={disabled}
           control={control}
         />

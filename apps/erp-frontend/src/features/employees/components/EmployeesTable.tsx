@@ -1,4 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
@@ -20,7 +21,9 @@ export interface EmployeesTableProps {
   getEmployeeProtectionReason: (employee: Employee) => string | null;
   isLoading: boolean;
   isUpdating?: boolean;
-  errorMessage: string | null;
+  isRetrying?: boolean;
+  queryError?: ErrorFeedback | null;
+  errorMessage?: string | null;
   supportRef?: string;
   togglingEmployeeIds: readonly string[];
   hasActiveFilters: boolean;
@@ -51,7 +54,9 @@ export function EmployeesTable({
   getEmployeeProtectionReason,
   isLoading,
   isUpdating = false,
-  errorMessage,
+  isRetrying = false,
+  queryError = null,
+  errorMessage = null,
   supportRef,
   togglingEmployeeIds,
   hasActiveFilters,
@@ -81,13 +86,17 @@ export function EmployeesTable({
     </TableHeader>
   );
 
-  if (errorMessage) {
+  const resolvedError: ErrorFeedback | null =
+    queryError ?? (errorMessage ? { message: errorMessage, supportRef } : null);
+
+  if (resolvedError) {
     return (
       <div className="p-6">
         <ErrorAlert
-          title="Could not load employees"
-          error={{ message: errorMessage, supportRef: supportRef }}
-          onRetry={onRetry}
+          title={resolvedError.title ?? 'Could not load employees'}
+          error={resolvedError}
+          isRetrying={isRetrying}
+          onRetry={resolvedError.isRetryable === false ? undefined : onRetry}
         />
       </div>
     );

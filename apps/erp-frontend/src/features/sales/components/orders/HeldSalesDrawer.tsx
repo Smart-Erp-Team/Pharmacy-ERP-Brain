@@ -4,9 +4,9 @@ import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Modal } from '../../../../components/ui/Modal';
 import { Skeleton } from '../../../../components/ui/Skeleton';
-import { getServerSupportTraceId } from '../../../../lib/api/errorFormatting';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
+import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper';
 import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 import { CancelOrderModal } from './CancelOrderModal';
 
@@ -39,6 +39,9 @@ export function HeldSalesDrawer({
     { enabled: open && Boolean(branchId) }
   );
   const items = heldQuery.data?.items ?? [];
+  const heldErrorView = heldQuery.isError
+    ? formatSalesOrderQueryError(heldQuery.error, 'Could not load held sales')
+    : null;
 
   return (
     <>
@@ -60,14 +63,20 @@ export function HeldSalesDrawer({
             <Skeleton className="h-14 w-full" />
             <Skeleton className="h-14 w-full" />
           </div>
-        ) : heldQuery.isError ? (
+        ) : heldErrorView ? (
           <ErrorAlert
-            title="Could not load held sales"
+            title={heldErrorView.title}
             error={{
-              message: 'Unable to load held sales right now.',
-              supportRef: getServerSupportTraceId(heldQuery.error),
+              title: heldErrorView.title,
+              message: heldErrorView.message,
+              supportRef: heldErrorView.supportRef,
+              isRetryable: heldErrorView.retryable,
             }}
-            onRetry={() => void heldQuery.refetch()}
+            onRetry={
+              heldErrorView.retryable
+                ? () => void heldQuery.refetch()
+                : undefined
+            }
           />
         ) : items.length === 0 ? (
           <EmptyState

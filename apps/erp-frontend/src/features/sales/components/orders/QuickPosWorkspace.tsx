@@ -151,9 +151,12 @@ export function QuickPosWorkspace({
           onCheckoutSuccess={pos.handleCheckoutSuccess}
           onOutOfStock={(errors, message) => {
             pos.setLineShortages(errors);
-            pos.setActionError(
-              message ?? 'Insufficient stock. Adjust quantities and try again.'
-            );
+            pos.setActionError({
+              title: 'Insufficient sellable stock',
+              message:
+                message ??
+                'Insufficient stock. Adjust quantities and try again.',
+            });
           }}
           onClose={() => pos.setIsPaymentOpen(false)}
           onNewSale={pos.startNewSale}

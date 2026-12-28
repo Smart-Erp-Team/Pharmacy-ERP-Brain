@@ -13,6 +13,7 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
+import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
   getInventoryTxnTypeLabel,
   humanizeEnumCode,
@@ -71,6 +72,15 @@ export function LedgerTxnDetailModal({
       ? 'This movement cannot be reversed manually. Manage receiving and vendor returns through Purchasing.'
       : 'This movement cannot be reversed manually. Correct sales and returns through Sales Returns.';
 
+  const reversalCheckError =
+    manual && canWriteAdjustments && query.isError
+      ? queryErrorFeedback(query.error, {
+          fallbackTitle: 'Could not verify undo eligibility',
+          fallbackMessage:
+            'Could not verify whether this entry can still be undone.',
+        })
+      : null;
+
   return (
     <Modal
       size="xl"
@@ -105,9 +115,27 @@ export function LedgerTxnDetailModal({
                 : manual
                   ? 'Completed entries stay in history. Manual stock entries can be undone to cancel their effect.'
                   : nonManualGuidance}
-              {manual && canWriteAdjustments && query.isError && (
-                <Button onClick={retry}>Retry check</Button>
-              )}
+            </Alert>
+          ) : null}
+          {txn.status === 'POSTED' && reversalCheckError ? (
+            <Alert
+              variant="warning"
+              title={reversalCheckError.title}
+              supportRef={reversalCheckError.supportRef}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{reversalCheckError.message}</span>
+                {reversalCheckError.isRetryable ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    isLoading={query.isFetching}
+                    onClick={retry}
+                  >
+                    Retry check
+                  </Button>
+                ) : null}
+              </div>
             </Alert>
           ) : null}
           <dl className="border-border bg-background grid grid-cols-2 gap-3 rounded-md border p-3">

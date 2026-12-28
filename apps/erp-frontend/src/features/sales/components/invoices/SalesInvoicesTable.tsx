@@ -22,6 +22,8 @@ export interface SalesInvoicesTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  errorTitle?: string;
+  isRetryable?: boolean;
   supportRef?: string;
   hasActiveFilters: boolean;
   page: number;
@@ -83,9 +85,14 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
     return (
       <div className="p-6">
         <ErrorAlert
-          title="Could not load sales invoices"
-          error={{ message: errorMessage, supportRef: props.supportRef }}
-          onRetry={props.onRetry}
+          title={props.errorTitle ?? 'Could not load sales invoices'}
+          error={{
+            title: props.errorTitle,
+            message: errorMessage,
+            supportRef: props.supportRef,
+            isRetryable: props.isRetryable,
+          }}
+          onRetry={props.isRetryable === false ? undefined : props.onRetry}
         />
       </div>
     );

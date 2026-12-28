@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Badge } from '../../../components/ui/Badge';
 import {
@@ -41,16 +42,29 @@ export function StockBalanceBatchTable({
   branchId,
 }: StockBalanceBatchTableProps) {
   const details = useBalanceProductDetails(items, productId, branchId);
-  const { today, cutoff, error, retry, loading } = details;
+  const { today, cutoff, error, errorFeedback, retry, loading } = details;
   const sorted = useMemo(() => sortBalancesFefo(items), [items]);
 
   return (
     <>
-      {error && (
-        <Button variant="secondary" onClick={retry}>
-          {error}
-        </Button>
-      )}
+      {error && errorFeedback ? (
+        <div className="mb-2">
+          <Alert
+            variant="warning"
+            title={errorFeedback.title}
+            supportRef={errorFeedback.supportRef}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>{errorFeedback.message}</span>
+              {errorFeedback.isRetryable ? (
+                <Button variant="secondary" size="sm" onClick={retry}>
+                  {error}
+                </Button>
+              ) : null}
+            </div>
+          </Alert>
+        </div>
+      ) : null}
       {loading && <span role="status">Checking expiry dates…</span>}
       <div className="border-border overflow-hidden rounded-sm border">
         <Table>

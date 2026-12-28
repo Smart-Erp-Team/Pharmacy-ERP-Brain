@@ -16,9 +16,15 @@ export function ErrorAlert({
   onRetry,
 }: ErrorAlertProps) {
   if (!error) return null;
+  const effectiveTitle = error.title ?? title;
+  const showRetry = Boolean(onRetry) && error.isRetryable !== false;
   return (
-    <Alert variant="danger" title={title} supportRef={error.supportRef}>
-      {onRetry ? (
+    <Alert
+      variant="danger"
+      title={effectiveTitle}
+      supportRef={error.supportRef}
+    >
+      {showRetry ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <span>{error.message}</span>
           <Button

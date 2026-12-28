@@ -1,8 +1,12 @@
 import {
   formatApiErrorText,
-  formatErrorWithUnmappedDetails,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  formatTransportErrorMessage,
+  getRuntimeModeMismatchKind,
   getServerSupportTraceId,
-  formatApiErrorMessage,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -40,7 +44,7 @@ function resolveBranchFieldPath(
   if (typeof field !== 'string') {
     return null;
   }
-  const trimmed = field.trim();
+  const trimmed = normalizeWireFieldPath(field);
   if (trimmed === 'address') {
     return 'address.line1';
   }
@@ -52,22 +56,51 @@ export function applyBranchFormApiError(
   setError: UseFormSetError<BranchFormValues>
 ): string | null {
   if (!(error instanceof ApiClientError)) {
-    return 'Unable to save branch. Please try again.';
+    return formatTransportErrorMessage(
+      error,
+      'Unable to save branch. Please try again.'
+    );
+  }
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return formatRuntimeModeMismatchMessage(runtimeMismatch);
   }
 
   let mappedFieldError = false;
+  let mappedBranchCode = false;
   const unmappedIssues: string[] = [];
   for (const detail of error.details) {
-    const fieldPath = resolveBranchFieldPath(detail.field);
+    const normalizedField = normalizeWireFieldPath(detail.field);
+    const fieldPath = resolveBranchFieldPath(normalizedField);
     if (fieldPath) {
       setError(fieldPath, {
         type: 'server',
         message: formatApiErrorText(detail.issue),
       });
       mappedFieldError = true;
-    } else {
-      unmappedIssues.push(detail.issue);
+      if (fieldPath === 'branch_code') {
+        mappedBranchCode = true;
+      }
+    } else if (!isTechnicalProtocolField(normalizedField)) {
+      const cleaned = formatApiErrorText(detail.issue, '').trim();
+      if (cleaned) {
+        unmappedIssues.push(cleaned);
+      }
     }
+  }
+
+  if (
+    !mappedBranchCode &&
+    error.code === 'CONFLICT' &&
+    error.message.toLowerCase().includes('branch') &&
+    error.message.toLowerCase().includes('code')
+  ) {
+    setError('branch_code', {
+      type: 'server',
+      message: formatApiErrorText(error.message),
+    });
+    mappedFieldError = true;
   }
 
   const isConflict =
@@ -80,11 +113,13 @@ export function applyBranchFormApiError(
   if (
     isConflict ||
     isMalformed ||
+    error.status === 403 ||
+    error.status === 404 ||
     !mappedFieldError ||
     unmappedIssues.length > 0 ||
     (error.status !== undefined && error.status >= 500)
   ) {
-    return formatErrorWithUnmappedDetails(
+    return formatFriendlyApiErrorMessage(
       error,
       'The request failed. Please try again.',
       unmappedIssues
@@ -106,12 +141,26 @@ export interface BranchEnrollmentErrorState {
  * enrollment tokens (there is no `410 GONE` in Stage 1).
  */
 export function mapBranchEnrollmentApiError(
-  error: unknown
+  error: unknown,
+  unmappedIssues: readonly string[] = []
 ): BranchEnrollmentErrorState {
   if (!(error instanceof ApiClientError)) {
     return {
       title: 'Enrollment failed',
-      message: 'Unable to activate this branch terminal. Please try again.',
+      message: formatTransportErrorMessage(
+        error,
+        'Unable to activate this branch terminal. Please try again.'
+      ),
+    };
+  }
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch || error.status === 404 || error.code === 'NOT_FOUND') {
+    return {
+      title: 'Central Office required',
+      message: formatRuntimeModeMismatchMessage(
+        runtimeMismatch ?? 'cloud-only'
+      ),
     };
   }
 
@@ -126,9 +175,10 @@ export function mapBranchEnrollmentApiError(
   if (error.status === 422 || error.code === 'VALIDATION_ERROR') {
     return {
       title: 'Invalid enrollment request',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
-        'The request failed. Please try again.'
+        'The request failed. Please try again.',
+        unmappedIssues
       ),
     };
   }
@@ -136,9 +186,10 @@ export function mapBranchEnrollmentApiError(
   if (error.status === 400 || error.code === 'MALFORMED_REQUEST') {
     return {
       title: 'Malformed enrollment request',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
-        'The request failed. Please try again.'
+        'The request failed. Please try again.',
+        unmappedIssues
       ),
     };
   }
@@ -146,9 +197,10 @@ export function mapBranchEnrollmentApiError(
   return {
     supportRef: getServerSupportTraceId(error),
     title: 'Enrollment failed',
-    message: formatApiErrorMessage(
+    message: formatFriendlyApiErrorMessage(
       error,
-      'The request failed. Please try again.'
+      'The request failed. Please try again.',
+      unmappedIssues
     ),
   };
 }
@@ -157,16 +209,24 @@ export function applyBranchEnrollmentApiError(
   error: unknown,
   setError: UseFormSetError<BranchEnrollmentFormValues>
 ): BranchEnrollmentErrorState {
+  const unmappedIssues: string[] = [];
+
   if (error instanceof ApiClientError) {
     for (const detail of error.details) {
-      if (detail.field === 'token') {
+      const normalizedField = normalizeWireFieldPath(detail.field);
+      if (normalizedField === 'token') {
         setError('token', {
           type: 'server',
           message: formatApiErrorText(detail.issue),
         });
+      } else if (!isTechnicalProtocolField(normalizedField)) {
+        const cleaned = formatApiErrorText(detail.issue, '').trim();
+        if (cleaned) {
+          unmappedIssues.push(cleaned);
+        }
       }
     }
   }
 
-  return mapBranchEnrollmentApiError(error);
+  return mapBranchEnrollmentApiError(error, unmappedIssues);
 }

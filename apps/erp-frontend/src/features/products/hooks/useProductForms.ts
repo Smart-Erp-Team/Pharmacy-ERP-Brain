@@ -1,15 +1,13 @@
 import { useCallback, useId, useRef, useState, type FormEvent } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
-import {
-  errorFeedback,
-  type ErrorFeedback,
-} from '../../../lib/api/errorFormatting';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { toast } from '../../../lib/toast';
 import type { Product, ProductCategory, ProductUom } from '../../../types/api';
 import {
   applyCreateProductFormApiError,
   applyEditProductFormApiError,
+  catalogFormErrorFeedback,
 } from '../schemas/catalogErrorMapper';
 import {
   createProductFormSchema,
@@ -308,7 +306,9 @@ export function useCreateProductForm({ onClose }: { onClose: () => void }) {
           includeTablet: values.has_tablet,
         });
         if (formError) {
-          setSubmitError(errorFeedback(error, formError));
+          setSubmitError(
+            catalogFormErrorFeedback(error, formError, 'Could not add medicine')
+          );
         }
       }
     })(event);
@@ -412,7 +412,9 @@ export function useEditProductForm({
     } catch (error) {
       const formError = applyEditProductFormApiError(error, setError);
       if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+        setSubmitError(
+          catalogFormErrorFeedback(error, formError, 'Could not update product')
+        );
       }
     }
   });

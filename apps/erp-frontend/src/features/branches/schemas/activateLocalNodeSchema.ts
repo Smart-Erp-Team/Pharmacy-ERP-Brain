@@ -1,7 +1,11 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatTransportErrorMessage,
   getServerSupportTraceId,
+  isRetryableApiError,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
@@ -72,27 +76,38 @@ export function applyActivateLocalNodeServerErrors(
   if (!(error instanceof ApiClientError)) {
     return {
       title: 'Activation failed',
-      message:
+      message: formatTransportErrorMessage(
+        error,
         'Unable to reach the Branch Terminal. Check that the local terminal service is running and try again.',
+        'Activation timed out while contacting Central Office. Refresh terminal status before retrying.'
+      ),
       isRetryable: true,
     };
   }
 
+  const unmappedIssues: string[] = [];
   for (const detail of error.details) {
-    if (isActivateLocalNodeField(detail.field)) {
-      setError(detail.field, {
+    const normalizedField = normalizeWireFieldPath(detail.field);
+    if (isActivateLocalNodeField(normalizedField)) {
+      setError(normalizedField, {
         type: 'server',
         message: formatApiErrorText(detail.issue),
       });
+    } else if (!isTechnicalProtocolField(normalizedField)) {
+      const cleaned = formatApiErrorText(detail.issue, '').trim();
+      if (cleaned) {
+        unmappedIssues.push(cleaned);
+      }
     }
   }
 
   if (error.status === 422 || error.code === 'VALIDATION_ERROR') {
     return {
       title: 'Check activation details',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
-        'The request failed. Please try again.'
+        'Check the activation code and server address, then try again.',
+        unmappedIssues
       ),
       isRetryable: false,
     };
@@ -107,12 +122,21 @@ export function applyActivateLocalNodeServerErrors(
     };
   }
 
+  if (error.code === 'FORBIDDEN_BRANCH') {
+    return {
+      title: 'Branch access restricted',
+      message:
+        'This activation code is not permitted for the target branch. Verify the branch in Central Office and try again.',
+      isRetryable: false,
+    };
+  }
+
   if (error.status === 403 || error.code === 'FORBIDDEN') {
     return {
       title: 'Activation not permitted',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
-        'The request failed. Please try again.'
+        'You do not have permission to activate this terminal.'
       ),
       isRetryable: false,
     };
@@ -137,9 +161,41 @@ export function applyActivateLocalNodeServerErrors(
     if (isAlreadyInitialized) {
       return {
         title: 'Terminal already initialized',
-        message: formatApiErrorMessage(
+        message:
+          'This terminal is already enrolled or initialized with local branch data. Re-authorize the same branch or reset the terminal as an Admin.',
+        isRetryable: false,
+      };
+    }
+
+    const raw = error.message.toLowerCase();
+
+    if (raw.includes('initial branch bootstrap')) {
+      return {
+        title: 'Terminal linked — initial sync interrupted',
+        message:
+          'This terminal was linked to its branch, but the initial data download was interrupted. Refresh terminal status or wait a moment for background sync to finish.',
+        isRetryable: false,
+      };
+    }
+
+    if (
+      raw.includes('unreachable') ||
+      raw.includes('temporarily unavailable')
+    ) {
+      return {
+        title: 'Could not reach Central Office',
+        message:
+          'Central Office is temporarily unreachable. Verify the Central Office server is running and try again.',
+        isRetryable: true,
+      };
+    }
+
+    if (raw.includes('cloud erp rejected')) {
+      return {
+        title: 'Central Office rejected activation',
+        message: formatFriendlyApiErrorMessage(
           error,
-          'This terminal is already enrolled or initialized with local branch data. Re-authorize the same branch or reset the terminal as an Admin.'
+          'Central Office rejected the activation request. Verify the server address and activation code, then try again.'
         ),
         isRetryable: false,
       };
@@ -147,7 +203,7 @@ export function applyActivateLocalNodeServerErrors(
 
     return {
       title: 'Could not reach Central Office',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
         'The request failed. Please try again.'
       ),
@@ -158,9 +214,9 @@ export function applyActivateLocalNodeServerErrors(
   if (error.status === 400 || error.code === 'MALFORMED_REQUEST') {
     return {
       title: 'Malformed activation request',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
-        'The request failed. Please try again.'
+        'The request could not be processed. Please review your entries and try again.'
       ),
       isRetryable: false,
     };
@@ -169,10 +225,10 @@ export function applyActivateLocalNodeServerErrors(
   return {
     supportRef: getServerSupportTraceId(error),
     title: 'Activation failed',
-    message: formatApiErrorMessage(
+    message: formatFriendlyApiErrorMessage(
       error,
       'The request failed. Please try again.'
     ),
-    isRetryable: true,
+    isRetryable: isRetryableApiError(error),
   };
 }

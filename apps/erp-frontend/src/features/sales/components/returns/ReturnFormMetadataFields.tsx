@@ -128,6 +128,12 @@ export function ReturnFormMetadataFields({
           )}
         />
 
+        {errors.issue_cash_refund?.message ? (
+          <p role="alert" className="text-body-sm text-danger font-medium">
+            {errors.issue_cash_refund.message}
+          </p>
+        ) : null}
+
         {!issueCashRefund ? (
           <Alert variant="warning" title="Cash refund will stay pending">
             Returned items will update stock immediately, and this return will

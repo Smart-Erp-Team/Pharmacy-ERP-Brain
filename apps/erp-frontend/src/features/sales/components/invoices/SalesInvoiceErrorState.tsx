@@ -1,6 +1,8 @@
 import {
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatTransportErrorMessage,
   getServerSupportTraceId,
+  isRetryableApiError,
 } from '../../../../lib/api/errorFormatting';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
@@ -25,15 +27,28 @@ interface ErrorPresentation {
 
 function describeInvoiceError(error: unknown): ErrorPresentation {
   if (error instanceof ApiClientError) {
-    if (error.status === 403 || error.code === 'FORBIDDEN_BRANCH') {
+    if (error.code === 'FORBIDDEN_BRANCH') {
       return {
         testId: 'invoice-forbidden-error',
         variant: 'danger',
         title:
           'Access restricted — you do not have permission for this branch.',
-        message: formatApiErrorMessage(
+        message: formatFriendlyApiErrorMessage(
           error,
           'You do not have access to view invoices for this branch.'
+        ),
+        showRetry: false,
+      };
+    }
+
+    if (error.code === 'FORBIDDEN' || error.status === 403) {
+      return {
+        testId: 'invoice-forbidden-error',
+        variant: 'danger',
+        title: 'Access denied',
+        message: formatFriendlyApiErrorMessage(
+          error,
+          'You do not have permission to view this invoice.'
         ),
         showRetry: false,
       };
@@ -44,7 +59,7 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
         testId: 'invoice-not-found-error',
         variant: 'warning',
         title: 'Invoice not found',
-        message: formatApiErrorMessage(
+        message: formatFriendlyApiErrorMessage(
           error,
           'The requested sales invoice could not be found or is unavailable in this environment.'
         ),
@@ -56,11 +71,11 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
       testId: 'invoice-load-error',
       variant: 'danger',
       title: 'Could not load sales invoice',
-      message: formatApiErrorMessage(
+      message: formatFriendlyApiErrorMessage(
         error,
         'Unable to load the sales invoice.'
       ),
-      showRetry: true,
+      showRetry: isRetryableApiError(error),
     };
   }
 
@@ -68,11 +83,11 @@ function describeInvoiceError(error: unknown): ErrorPresentation {
     testId: 'invoice-load-error',
     variant: 'danger',
     title: 'Could not load sales invoice',
-    message:
-      error instanceof Error && error.message.trim().length > 0
-        ? error.message
-        : 'An unexpected error occurred while loading this sales invoice.',
-    showRetry: true,
+    message: formatTransportErrorMessage(
+      error,
+      'An unexpected error occurred while loading this sales invoice.'
+    ),
+    showRetry: isRetryableApiError(error),
   };
 }
 

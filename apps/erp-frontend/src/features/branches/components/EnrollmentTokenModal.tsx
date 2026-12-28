@@ -12,7 +12,9 @@ export interface EnrollmentTokenModalProps {
   branch: Branch | null;
   tokenData: EnrollmentToken | null;
   isLoading: boolean;
+  errorTitle?: string;
   errorMessage: string | null;
+  isErrorRetryable?: boolean;
   supportRef?: string;
   onRetry: () => void;
   onClose: () => void;
@@ -27,7 +29,9 @@ export function EnrollmentTokenModal({
   branch,
   tokenData,
   isLoading,
+  errorTitle,
   errorMessage,
+  isErrorRetryable = true,
   supportRef,
   onRetry,
   onClose,
@@ -67,7 +71,7 @@ export function EnrollmentTokenModal({
       icon={<KeyRound className="h-4 w-4" />}
       footer={
         <>
-          {errorMessage || isExpired ? (
+          {(errorMessage && isErrorRetryable) || isExpired ? (
             <Button variant="secondary" onClick={onRetry} isLoading={isLoading}>
               {isExpired ? 'Generate new code' : 'Retry'}
             </Button>
@@ -88,7 +92,7 @@ export function EnrollmentTokenModal({
           <Alert
             supportRef={supportRef}
             variant="danger"
-            title="Could not generate activation code"
+            title={errorTitle ?? 'Could not generate activation code'}
           >
             {errorMessage}
           </Alert>

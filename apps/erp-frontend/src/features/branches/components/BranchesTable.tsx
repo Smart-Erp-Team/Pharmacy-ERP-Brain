@@ -18,8 +18,10 @@ export interface BranchesTableProps {
   branches: readonly Branch[];
   isLoading: boolean;
   isUpdating?: boolean;
+  errorTitle?: string;
   errorMessage: string | null;
   supportRef?: string;
+  isErrorRetryable?: boolean;
   togglingBranchIds: readonly string[];
   generatingTokenBranchId?: string | null;
   hasActiveFilters: boolean;
@@ -74,9 +76,13 @@ export function BranchesTable(props: BranchesTableProps) {
     return (
       <div className="p-6">
         <ErrorAlert
-          title="Could not load branches"
-          error={{ message: errorMessage, supportRef: props.supportRef }}
-          onRetry={props.onRetry}
+          title={props.errorTitle ?? 'Could not load branches'}
+          error={{
+            message: errorMessage,
+            supportRef: props.supportRef,
+            isRetryable: props.isErrorRetryable,
+          }}
+          onRetry={props.isErrorRetryable === false ? undefined : props.onRetry}
         />
       </div>
     );

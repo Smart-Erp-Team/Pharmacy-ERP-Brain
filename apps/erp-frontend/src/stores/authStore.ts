@@ -10,7 +10,7 @@ import { create } from 'zustand';
 import { authService } from '../features/auth/api/authService';
 import { ApiClientError, syncApiClientBaseUrl } from '../lib/api/client';
 import {
-  formatApiErrorMessage,
+  formatTransportErrorMessage,
   getServerSupportTraceId,
 } from '../lib/api/errorFormatting';
 import { posSessionStorage } from '../lib/api/posSessionStorage';
@@ -169,11 +169,7 @@ async function hydrateSession(
       initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
       initError: rejected
         ? null
-        : error instanceof ApiClientError
-          ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
-          : error instanceof Error && error.message.trim()
-            ? error.message
-            : DEFAULT_SESSION_INIT_ERROR,
+        : formatTransportErrorMessage(error, DEFAULT_SESSION_INIT_ERROR),
     });
     throw error;
   }
@@ -375,11 +371,7 @@ export const useAuthStore = create<AuthState>()((set, get) => ({
         initSupportRef: rejected ? undefined : getServerSupportTraceId(error),
         initError: rejected
           ? null
-          : error instanceof ApiClientError
-            ? formatApiErrorMessage(error, DEFAULT_SESSION_INIT_ERROR)
-            : error instanceof Error && error.message.trim()
-              ? error.message
-              : DEFAULT_SESSION_INIT_ERROR,
+          : formatTransportErrorMessage(error, DEFAULT_SESSION_INIT_ERROR),
       });
       queryClient.clear();
     }

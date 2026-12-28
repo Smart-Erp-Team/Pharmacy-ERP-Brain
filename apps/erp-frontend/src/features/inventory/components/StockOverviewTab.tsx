@@ -70,14 +70,8 @@ export function StockOverviewTab({
           ) : data.hasPreviewError ? (
             <ErrorAlert
               title="Could not load inventory overview"
-              error={
-                data.previewErrorMessage
-                  ? {
-                      message: data.previewErrorMessage,
-                      supportRef: data.previewSupportRef,
-                    }
-                  : null
-              }
+              error={data.previewErrorFeedback}
+              isRetrying={data.isRetrying}
               onRetry={data.retry}
             />
           ) : data.flaggedRows.length === 0 ? (

@@ -94,6 +94,7 @@ export function ProductSubUnitsDrawer({
             priceError={errors.strip_uom?.sale_unit_price?.message}
             priceRegistration={register('strip_uom.sale_unit_price')}
             sellableLabel="Sold at POS (Strip)"
+            sellableError={errors.strip_uom?.is_sellable?.message}
             isSellable={stripSellable}
             onToggleSellable={(next) => onSellableChange('strip_uom', next)}
           />
@@ -110,6 +111,7 @@ export function ProductSubUnitsDrawer({
             priceError={errors.tablet_uom?.sale_unit_price?.message}
             priceRegistration={register('tablet_uom.sale_unit_price')}
             sellableLabel="Sold at POS (Tablet)"
+            sellableError={errors.tablet_uom?.is_sellable?.message}
             isSellable={tabletSellable}
             onToggleSellable={(next) => onSellableChange('tablet_uom', next)}
           />

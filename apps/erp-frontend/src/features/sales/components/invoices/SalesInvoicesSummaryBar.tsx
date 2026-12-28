@@ -15,7 +15,10 @@ import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import type { SalesInvoicesSummaryQueryParams } from '../../../../types/api';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
-import { formatCurrencyAmount, formatInvoicesError } from './invoiceFormatters';
+import {
+  describeInvoicesQueryError,
+  formatCurrencyAmount,
+} from './invoiceFormatters';
 
 export interface SalesInvoicesSummaryBarProps {
   params: SalesInvoicesSummaryQueryParams;
@@ -40,17 +43,27 @@ export function SalesInvoicesSummaryBar({
   const isLoading = !query.isError && (query.isPending || !data);
   const showSkeleton = useDelayedLoading(isLoading);
 
-  if (query.isError) {
+  const summaryError = describeInvoicesQueryError(
+    query.isError,
+    query.error,
+    'Could not load sales financial summary',
+    'Unable to load sales financial summary.'
+  );
+
+  if (summaryError) {
     return (
-      <Alert variant="danger" title="Could not load sales financial summary">
+      <Alert
+        variant="danger"
+        title={summaryError.title}
+        supportRef={summaryError.supportRef}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>
-            {formatInvoicesError(true, query.error) ??
-              'Unable to load sales financial summary.'}
-          </span>
-          <Button variant="secondary" onClick={() => void query.refetch()}>
-            Retry
-          </Button>
+          <span>{summaryError.message}</span>
+          {summaryError.isRetryable ? (
+            <Button variant="secondary" onClick={() => void query.refetch()}>
+              Retry
+            </Button>
+          ) : null}
         </div>
       </Alert>
     );

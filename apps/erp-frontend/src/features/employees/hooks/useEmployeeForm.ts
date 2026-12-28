@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { UseFormRegister } from 'react-hook-form';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
@@ -16,7 +13,7 @@ import {
   useProtectedOrgAdminEmployeeIdsQuery,
 } from '../../../lib/usersCache';
 import type { AddressDto, Employee } from '../../../types/api';
-import { applyEmployeeFormApiError } from '../schemas/employeeErrorMapper';
+import { buildEmployeeFormErrorFeedback } from '../schemas/employeeErrorMapper';
 import {
   createEmployeeFormSchema,
   DEFAULT_EMPLOYEE_FORM_VALUES,
@@ -121,10 +118,10 @@ export function useEmployeeForm({
 }: UseEmployeeFormOptions) {
   const isEdit = employee !== null;
   const queryClient = useQueryClient();
-  const { currentUser, runtime, can, canAccessBranch } = useAuth();
+  const { currentUser, runtime, branchScope, can, canAccessBranch } = useAuth();
   const currentEmployeeId = currentUser?.employee_id?.toLowerCase() ?? null;
   const orgAdminsQuery = useProtectedOrgAdminEmployeeIdsQuery({
-    enabled: runtime === 'Cloud' && can('user:admin'),
+    enabled: runtime === 'Cloud' && can('user:admin') && branchScope === 'ALL',
   });
   const protectedOrgAdminIds = new Set(
     getProtectedOrgAdminEmployeeIds(queryClient)
@@ -198,9 +195,12 @@ export function useEmployeeForm({
       }
       onClose();
     } catch (error) {
-      const formError = applyEmployeeFormApiError(error, form.setError);
-      if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+      const feedback = buildEmployeeFormErrorFeedback(error, form.setError, {
+        isEdit: true,
+        isDeactivating: employee.is_active && !values.is_active,
+      });
+      if (feedback) {
+        setSubmitError(feedback);
       } else {
         setPendingDeactivateValues(null);
       }
@@ -233,9 +233,11 @@ export function useEmployeeForm({
       toast.success(`Employee "${values.full_name.trim()}" created`);
       onClose();
     } catch (error) {
-      const formError = applyEmployeeFormApiError(error, form.setError);
-      if (formError) {
-        setSubmitError(errorFeedback(error, formError));
+      const feedback = buildEmployeeFormErrorFeedback(error, form.setError, {
+        isEdit: false,
+      });
+      if (feedback) {
+        setSubmitError(feedback);
       }
     }
   });

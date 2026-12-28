@@ -1,6 +1,15 @@
+import axios from 'axios';
 import {
+  type ErrorFeedback,
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  formatTransportErrorMessage,
+  getApiErrorTitle,
+  getRuntimeModeMismatchKind,
+  getServerSupportTraceId,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
@@ -14,6 +23,7 @@ import type {
   SalesReturnStatus,
   Uuid,
 } from '../../../types/api';
+import { SalesReturnAttemptConflictError } from '../hooks/useSalesReturns';
 
 export const SETTLE_REFUND_NOTE_MAX_LENGTH = 500;
 
@@ -106,25 +116,47 @@ export function canShowSettleRefundAction(
 
 /**
  * Maps backend `422` field errors (`field: 'note'`) onto RHF via `setError`,
- * and formats `409 INVALID_STATE_TRANSITION` or unexpected errors for the top-level modal Alert.
+ * and formats `409 INVALID_STATE_TRANSITION`, runtime-mode `404`, `400`, or
+ * unexpected errors for the top-level modal Alert.
  */
 export function applySettleRefundApiError(
   error: unknown,
   setError: UseFormSetError<SettleRefundFormValues>
 ): string | null {
-  if (error instanceof RefundStorageError) return error.message;
+  if (
+    error instanceof RefundStorageError ||
+    error instanceof SalesReturnAttemptConflictError
+  ) {
+    return error.message;
+  }
   if (!(error instanceof ApiClientError)) {
-    return 'Unable to settle cash refund. Check your connection and retry.';
+    const fallback =
+      'Unable to settle cash refund. Check your connection and retry.';
+    if (axios.isAxiosError(error)) {
+      return formatTransportErrorMessage(error, fallback);
+    }
+    return fallback;
+  }
+
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return formatRuntimeModeMismatchMessage(runtimeMismatch);
   }
 
   let mappedFieldError = false;
   const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
-    const trimmedField = detail.field?.trim() ?? '';
-    const trimmedIssue = formatApiErrorText(detail.issue);
+    const trimmedField = normalizeWireFieldPath(detail.field ?? '');
+    const trimmedIssue = formatApiErrorText(detail.issue, '');
+    if (isTechnicalProtocolField(trimmedField)) {
+      continue;
+    }
     if (trimmedField === 'note') {
-      setError('note', { type: 'server', message: trimmedIssue });
+      setError('note', {
+        type: 'server',
+        message: trimmedIssue || 'Please review this value.',
+      });
       mappedFieldError = true;
     } else if (trimmedIssue) {
       unmappedIssues.push(trimmedIssue);
@@ -134,8 +166,11 @@ export function applySettleRefundApiError(
   const requiresBanner =
     !mappedFieldError ||
     unmappedIssues.length > 0 ||
+    error.status === 400 ||
+    error.code === 'MALFORMED_REQUEST' ||
     error.status === 409 ||
     error.code === 'INVALID_STATE_TRANSITION' ||
+    error.code === 'IDEMPOTENCY_MISMATCH' ||
     error.status === 403 ||
     error.status === 404 ||
     (error.status !== undefined && error.status >= 500);
@@ -144,16 +179,33 @@ export function applySettleRefundApiError(
     return null;
   }
 
-  const message = formatApiErrorMessage(
+  return formatFriendlyApiErrorMessage(
     error,
-    'The request failed. Please try again.'
+    'The request failed. Please try again.',
+    unmappedIssues
   );
-  if (unmappedIssues.length > 0) {
-    const joined = unmappedIssues.join(' ');
-    if (!joined.includes(message)) {
-      return `${message} ${joined}`;
-    }
-    return joined;
+}
+
+export function mapSettleRefundApiError(
+  error: unknown,
+  setError: UseFormSetError<SettleRefundFormValues>
+): ErrorFeedback | null {
+  const message = applySettleRefundApiError(error, setError);
+  if (!message) {
+    return null;
   }
-  return message;
+  const title =
+    error instanceof SalesReturnAttemptConflictError
+      ? 'Pending refund conflict'
+      : error instanceof ApiClientError &&
+          error.code === 'INVALID_STATE_TRANSITION'
+        ? 'Refund status changed'
+        : getApiErrorTitle(error, 'Could not settle cash refund', {
+            notFoundTitle: 'Sales return not found',
+          });
+  return {
+    title,
+    message,
+    supportRef: getServerSupportTraceId(error),
+  };
 }

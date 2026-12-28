@@ -1,8 +1,10 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatTransportErrorMessage,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
-import { isAxiosError } from 'axios';
 import type { UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { ApiClientError } from '../../../lib/api/client';
@@ -90,8 +92,9 @@ export function applyChangePasswordServerErrors(
     const unmappedIssues: string[] = [];
 
     for (const detail of error.details) {
-      const targetField = detail.field
-        ? mapChangePasswordField(detail.field)
+      const normalizedField = normalizeWireFieldPath(detail.field);
+      const targetField = normalizedField
+        ? mapChangePasswordField(normalizedField)
         : null;
       if (targetField) {
         setError(targetField, {
@@ -99,39 +102,31 @@ export function applyChangePasswordServerErrors(
           message: formatApiErrorText(detail.issue),
         });
         mappedFieldError = true;
-      } else {
-        const formattedIssue = formatApiErrorText(detail.issue).trim();
+      } else if (!isTechnicalProtocolField(normalizedField)) {
+        const formattedIssue = formatApiErrorText(detail.issue, '').trim();
         if (formattedIssue.length > 0) {
           unmappedIssues.push(formattedIssue);
         }
       }
     }
 
-    if (unmappedIssues.length > 0) {
-      const baseMessage = formatApiErrorMessage(
+    if (
+      unmappedIssues.length > 0 ||
+      !mappedFieldError ||
+      isTopLevelBannerError(error)
+    ) {
+      return formatFriendlyApiErrorMessage(
         error,
-        'Unable to update password.'
+        'Unable to update password.',
+        unmappedIssues
       );
-      const uniqueIssues = Array.from(new Set(unmappedIssues)).filter(
-        (issue) => !baseMessage.includes(issue)
-      );
-      return uniqueIssues.length > 0
-        ? `${baseMessage} ${uniqueIssues.join(' ')}`
-        : baseMessage;
-    }
-
-    if (!mappedFieldError || isTopLevelBannerError(error)) {
-      return formatApiErrorMessage(error, 'Unable to update password.');
     }
 
     return null;
   }
 
-  if (isAxiosError(error)) {
-    return error.code === 'ECONNABORTED'
-      ? 'The request timed out. Please try again.'
-      : 'Cannot reach the server. Check your connection and try again.';
-  }
-
-  return 'Unable to change password. Please try again.';
+  return formatTransportErrorMessage(
+    error,
+    'Unable to change password. Please try again.'
+  );
 }

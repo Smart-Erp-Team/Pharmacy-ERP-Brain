@@ -1,7 +1,9 @@
 import {
   formatApiErrorText,
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
   getServerSupportTraceId,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isAxiosError, isCancel } from 'axios';
@@ -332,23 +334,35 @@ export function useLoginForm({
 
       if (error instanceof ApiClientError) {
         let hasFieldError = false;
+        const unmappedIssues: string[] = [];
 
         for (const detail of error.details ?? []) {
+          const normalizedField = normalizeWireFieldPath(detail.field);
           if (
             error.status !== undefined &&
             error.status >= 400 &&
             error.status < 500 &&
-            isLoginField(detail.field)
+            isLoginField(normalizedField)
           ) {
-            setError(detail.field, {
+            setError(normalizedField, {
               type: 'server',
               message: formatApiErrorText(detail.issue),
             });
             hasFieldError = true;
+          } else if (
+            error.status !== undefined &&
+            error.status >= 400 &&
+            error.status < 500 &&
+            !isTechnicalProtocolField(normalizedField)
+          ) {
+            const cleaned = formatApiErrorText(detail.issue, '').trim();
+            if (cleaned) {
+              unmappedIssues.push(cleaned);
+            }
           }
         }
 
-        if (hasFieldError) {
+        if (hasFieldError && unmappedIssues.length === 0) {
           toast.dismiss(LOGIN_ERROR_TOAST_ID);
           return;
         }
@@ -364,7 +378,11 @@ export function useLoginForm({
         }
 
         showDeduplicatedLoginError(
-          formatApiErrorMessage(error, 'Unable to sign in. Please try again.'),
+          formatFriendlyApiErrorMessage(
+            error,
+            'Unable to sign in. Please try again.',
+            unmappedIssues
+          ),
           error
         );
         return;

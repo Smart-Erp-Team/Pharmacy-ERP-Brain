@@ -1,6 +1,11 @@
+import { ApiClientError } from '../../../lib/api/client';
 import {
-  formatApiErrorMessage,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  getRuntimeModeMismatchKind,
   getServerSupportTraceId,
+  isRetryableApiError,
+  queryErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
 import { toast } from '../../../lib/toast';
@@ -68,7 +73,9 @@ export function useBranchesPageState() {
     branch: Branch | null;
     tokenData: EnrollmentToken | null;
     isLoading: boolean;
+    errorTitle?: string;
     errorMessage: string | null;
+    isErrorRetryable?: boolean;
     supportRef?: string;
   }>({
     open: false,
@@ -122,9 +129,13 @@ export function useBranchesPageState() {
     scopeKey,
     totalCount,
   ]);
-  const queryErrorMessage = branchesQuery.isError
-    ? formatApiErrorMessage(branchesQuery.error, 'Unable to load branches.')
+  const queryError = branchesQuery.isError
+    ? queryErrorFeedback(branchesQuery.error, {
+        fallbackTitle: 'Could not load branches',
+        fallbackMessage: 'Unable to load branches.',
+      })
     : null;
+  const queryErrorMessage = queryError?.message ?? null;
   const accessNotice =
     runtime !== 'Cloud'
       ? {
@@ -195,10 +206,14 @@ export function useBranchesPageState() {
         `${branch.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error: unknown) {
-      toast.error(
-        formatApiErrorMessage(error, 'Unable to update branch status.'),
-        { supportRef: getServerSupportTraceId(error) }
-      );
+      const message =
+        error instanceof ApiClientError && error.code === 'FORBIDDEN_BRANCH'
+          ? 'You do not have access to update this branch.'
+          : formatFriendlyApiErrorMessage(
+              error,
+              'Unable to update branch status.'
+            );
+      toast.error(message, { supportRef: getServerSupportTraceId(error) });
     } finally {
       setTogglingBranchIds((prev) =>
         prev.filter((id) => id !== branch.branch_id)
@@ -232,16 +247,46 @@ export function useBranchesPageState() {
           : current
       );
     } catch (error: unknown) {
-      const message = formatApiErrorMessage(
-        error,
-        'Unable to generate enrollment token.'
-      );
+      const runtimeMismatch = getRuntimeModeMismatchKind(error);
+      let errorTitle = 'Could not generate activation code';
+      let message: string;
+      if (runtimeMismatch) {
+        errorTitle = 'Central Office required';
+        message = formatRuntimeModeMismatchMessage(runtimeMismatch);
+      } else if (
+        error instanceof ApiClientError &&
+        (error.status === 404 || error.code === 'NOT_FOUND')
+      ) {
+        errorTitle = 'Branch unavailable';
+        message =
+          'Activation codes can only be issued for an active branch. Verify that this branch is active and refresh the list.';
+      } else if (
+        error instanceof ApiClientError &&
+        error.code === 'FORBIDDEN_BRANCH'
+      ) {
+        errorTitle = 'Branch access restricted';
+        message =
+          'You do not have access to issue activation codes for this branch.';
+      } else if (
+        error instanceof ApiClientError &&
+        (error.code === 'FORBIDDEN' || error.status === 403)
+      ) {
+        errorTitle = 'Access denied';
+        message = 'Only administrators can generate device activation codes.';
+      } else {
+        message = formatFriendlyApiErrorMessage(
+          error,
+          'Unable to generate enrollment token.'
+        );
+      }
       setTokenModalState((current) =>
         current === pending
           ? {
               ...pending,
               isLoading: false,
+              errorTitle,
               errorMessage: message,
+              isErrorRetryable: isRetryableApiError(error),
               supportRef: getServerSupportTraceId(error),
             }
           : current
@@ -268,8 +313,10 @@ export function useBranchesPageState() {
     branches,
     branchesQuery,
     isUpdating,
+    queryErrorTitle: queryError?.title,
     queryErrorMessage,
-    querySupportRef: getServerSupportTraceId(branchesQuery.error),
+    querySupportRef: queryError?.supportRef,
+    isQueryErrorRetryable: queryError?.isRetryable ?? true,
     accessNotice,
     formModalState,
     setFormModalState,

@@ -31,6 +31,8 @@ import {
   applyCreateLocationFormApiError,
   applyEditLocationFormApiError,
   applyLocationFormApiError,
+  formatInventoryMutationError,
+  inventoryFormErrorFeedback,
 } from './inventoryErrorMapper';
 import {
   createEditLocationFormSchema,
@@ -737,7 +739,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyCreateLocationFormApiError(err400, createSetError)).toBe(
-      'Missing Idempotency-Key header. The idempotency key is required.'
+      'The request could not be processed. Please review your entries and try again.'
     );
 
     const editSetError = vi.fn<UseFormSetError<EditLocationFormValues>>();
@@ -931,7 +933,7 @@ describe('inventoryErrorMapper', () => {
       400
     );
     expect(applyAdjustmentFormApiError(errMalformed, setError)).toBe(
-      'Invalid JSON request payload.'
+      'The request could not be processed. Please review your entries and try again.'
     );
 
     const unmappedErr = new ApiClientError(
@@ -1234,5 +1236,204 @@ describe('Task 5 adjustment validation hardening', () => {
         )
       ).toBe(true);
     }
+  });
+});
+
+describe('Phase 2B inventoryErrorMapper hardening (CAT-05, CAT-07, CAT-08, CAT-09)', () => {
+  it('distinguishes INVALID_STATE_TRANSITION for OPENING_BALANCE vs REVERSAL, OUT_OF_STOCK on ADJUSTMENT_OUT, Cloud-mode 404, and IDEMPOTENCY_MISMATCH', () => {
+    const setError = vi.fn<UseFormSetError<InventoryAdjustmentFormValues>>();
+
+    const genericStateErr = new ApiClientError(
+      {
+        code: 'INVALID_STATE_TRANSITION',
+        message:
+          'The requested state transition is not allowed for this document or transaction.',
+        details: [],
+      },
+      409
+    );
+    expect(
+      applyAdjustmentFormApiError(genericStateErr, setError, 'OPENING_BALANCE')
+    ).toContain('Opening stock can only be recorded once');
+    expect(
+      applyAdjustmentFormApiError(genericStateErr, setError, 'REVERSAL')
+    ).toContain('can no longer be undone');
+
+    const sellableOutOfStock = new ApiClientError(
+      {
+        code: 'OUT_OF_STOCK',
+        message:
+          'The requested quantity is not currently available in the eligible sellable stock.',
+        details: [],
+      },
+      409
+    );
+    const outMsg = applyAdjustmentFormApiError(
+      sellableOutOfStock,
+      setError,
+      'ADJUSTMENT_OUT'
+    );
+    expect(outMsg).toContain('Not enough stock on hand');
+    expect(outMsg).not.toMatch(/eligible sellable stock/i);
+
+    const cloud404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Branch-local inventory and sales mutations are forbidden on the Cloud runtime.',
+        details: [],
+      },
+      404
+    );
+    const cloudMsg = applyAdjustmentFormApiError(
+      cloud404,
+      setError,
+      'ADJUSTMENT_IN'
+    );
+    expect(cloudMsg).toContain('Branch Terminal (BranchLocal)');
+    expect(
+      inventoryFormErrorFeedback(
+        cloud404,
+        cloudMsg,
+        'Could not save stock update'
+      )?.title
+    ).toBe('Branch terminal required');
+
+    const idemp409 = new ApiClientError(
+      {
+        code: 'IDEMPOTENCY_MISMATCH',
+        message:
+          'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+        details: [],
+      },
+      409
+    );
+    const idempMsg = applyAdjustmentFormApiError(
+      idemp409,
+      setError,
+      'ADJUSTMENT_IN'
+    );
+    expect(idempMsg).toContain('Stock History');
+    expect(idempMsg).not.toMatch(/idempotency key/i);
+  });
+
+  it('prevents 422 swallows on transaction_type and hidden non-lot fields, normalizes $. prefixes, and filters idempotency_key (CAT-08)', () => {
+    const setError = vi.fn<UseFormSetError<InventoryAdjustmentFormValues>>();
+
+    const txnType422 = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [
+          {
+            field: 'transaction_type',
+            issue: 'TransactionType SALE_ISSUE is not supported.',
+          },
+        ],
+      },
+      422
+    );
+    const txnTypeBanner = applyAdjustmentFormApiError(
+      txnType422,
+      setError,
+      'ADJUSTMENT_IN'
+    );
+    expect(txnTypeBanner).toContain(
+      'TransactionType SALE_ISSUE is not supported.'
+    );
+    expect(setError).not.toHaveBeenCalled();
+
+    const nonLotHidden422 = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [
+          {
+            field: 'lines[0].batch_number',
+            issue: 'Batch number is required for lot-tracked product.',
+          },
+        ],
+      },
+      422
+    );
+    const nonLotBanner = applyAdjustmentFormApiError(
+      nonLotHidden422,
+      setError,
+      'ADJUSTMENT_IN',
+      false,
+      { lineCount: 1, nonLotLineIndices: new Set([0]) }
+    );
+    expect(nonLotBanner).toContain(
+      'Batch number is required for lot-tracked product.'
+    );
+    expect(setError).not.toHaveBeenCalled();
+
+    const jsonPath422 = new ApiClientError(
+      {
+        code: 'VALIDATION_ERROR',
+        message: 'Validation failed.',
+        details: [
+          {
+            field: '$.lines[0].entered_qty',
+            issue: 'Quantity must be positive.',
+          },
+          { field: 'idempotency_key', issue: 'IdempotencyKey is required.' },
+        ],
+      },
+      422
+    );
+    const jsonPathBanner = applyAdjustmentFormApiError(
+      jsonPath422,
+      setError,
+      'ADJUSTMENT_IN',
+      false,
+      { lineCount: 1 }
+    );
+    expect(jsonPathBanner).toBeNull();
+    expect(setError).toHaveBeenCalledWith('lines.0.entered_qty', {
+      type: 'server',
+      message: 'Quantity must be positive.',
+    });
+  });
+
+  it('highlights duplicate location_code on 409 CONFLICT and translates Cloud-only 404 for locations (CAT-05, CAT-09)', () => {
+    const createSetError = vi.fn<UseFormSetError<CreateLocationFormValues>>();
+
+    const dupLocation = new ApiClientError(
+      {
+        code: 'CONFLICT',
+        message: 'A location with this code already exists in this branch.',
+        details: [],
+      },
+      409
+    );
+    expect(applyCreateLocationFormApiError(dupLocation, createSetError)).toBe(
+      'A location with this code already exists in this branch.'
+    );
+    expect(createSetError).toHaveBeenCalledWith('location_code', {
+      type: 'server',
+      message: 'A location with this code already exists in this branch.',
+    });
+
+    const cloudOnly404 = new ApiClientError(
+      {
+        code: 'NOT_FOUND',
+        message:
+          'Cloud-only endpoints are not available on the BranchLocal runtime.',
+        details: [],
+      },
+      404
+    );
+    const locMsg = applyCreateLocationFormApiError(
+      cloudOnly404,
+      createSetError
+    );
+    expect(locMsg).toContain('Central Office (Cloud)');
+    expect(
+      formatInventoryMutationError(
+        cloudOnly404,
+        'Unable to update location status.'
+      )
+    ).toContain('Central Office (Cloud)');
   });
 });

@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { useAuth } from '../../../../hooks/useAuth';
-import { formatApiErrorMessage } from '../../../../lib/api/errorFormatting';
+import {
+  formatFriendlyApiErrorMessage,
+  getServerSupportTraceId,
+} from '../../../../lib/api/errorFormatting';
 import { toast } from '../../../../lib/toast';
 import { useSalesInvoiceQuery } from '../../hooks/useSalesInvoices';
 import { ThermalReceiptLayout } from '../ThermalReceiptLayout';
@@ -34,10 +37,11 @@ export function SalesInvoicePrintPortal({
     }
     if (query.isError) {
       toast.error(
-        formatApiErrorMessage(
+        formatFriendlyApiErrorMessage(
           query.error,
           'Could not load invoice receipt for printing.'
-        )
+        ),
+        { supportRef: getServerSupportTraceId(query.error) }
       );
       onDone();
     }

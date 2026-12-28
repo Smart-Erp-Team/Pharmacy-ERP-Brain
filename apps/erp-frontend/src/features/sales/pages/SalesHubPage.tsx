@@ -7,7 +7,6 @@ import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Tabs } from '../../../components/ui/Tabs';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { getServerSupportTraceId } from '../../../lib/api/errorFormatting';
 import {
   DEFAULT_PAGE_SIZE,
   hasNextNumberedPage,
@@ -22,7 +21,7 @@ import { SalesInvoicePrintPortal } from '../components/invoices/SalesInvoicePrin
 import { SalesInvoicesSummaryBar } from '../components/invoices/SalesInvoicesSummaryBar';
 import { SalesInvoicesTable } from '../components/invoices/SalesInvoicesTable';
 import {
-  formatInvoicesError,
+  describeInvoicesQueryError,
   resolveBranchLabel,
 } from '../components/invoices/invoiceFormatters';
 import { SalesHubHeldTab } from '../components/orders/SalesHubHeldTab';
@@ -178,6 +177,10 @@ export function SalesHubPage({
   }
 
   const pageData = invoicesQuery.data;
+  const invoicesError = describeInvoicesQueryError(
+    invoicesQuery.isError,
+    invoicesQuery.error
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -244,11 +247,10 @@ export function SalesHubPage({
               showSkeleton={showSkeleton}
               isUpdating={isUpdating}
               isPaginationDisabled={invoicesQuery.isPlaceholderData}
-              supportRef={getServerSupportTraceId(invoicesQuery.error)}
-              errorMessage={formatInvoicesError(
-                invoicesQuery.isError,
-                invoicesQuery.error
-              )}
+              supportRef={invoicesError?.supportRef}
+              errorTitle={invoicesError?.title}
+              isRetryable={invoicesError?.isRetryable}
+              errorMessage={invoicesError?.message ?? null}
               hasActiveFilters={hasActiveFilters}
               page={page}
               pageSize={pageData?.page_size ?? DEFAULT_PAGE_SIZE}

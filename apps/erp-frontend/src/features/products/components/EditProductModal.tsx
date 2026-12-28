@@ -2,6 +2,7 @@ import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Modal } from '../../../components/ui/Modal';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Product, ProductCategory } from '../../../types/api';
 import { useEditProductForm } from '../hooks/useProductsPageState';
 import { EditProductFormFields } from './EditProductFormFields';
@@ -11,6 +12,7 @@ export interface EditProductModalProps {
   product: Product | null;
   categories: readonly ProductCategory[];
   isCategoriesError?: boolean;
+  categoriesError?: ErrorFeedback | null;
   isRetryingCategories?: boolean;
   onRetryCategories?: () => void;
   onClose: () => void;
@@ -27,6 +29,7 @@ function EditProductModalContent({
   product,
   categories,
   isCategoriesError = false,
+  categoriesError = null,
   isRetryingCategories = false,
   onRetryCategories,
   onClose,
@@ -80,11 +83,18 @@ function EditProductModalContent({
       >
         <ErrorAlert title="Could not update product" error={submitError} />
 
-        {isCategoriesError ? (
-          <Alert variant="warning" title="Categories unavailable">
+        {isCategoriesError || categoriesError ? (
+          <Alert
+            variant="warning"
+            title={categoriesError?.title ?? 'Categories unavailable'}
+            supportRef={categoriesError?.supportRef}
+          >
             <div className="flex items-center justify-between gap-3">
-              <span>Category options could not be loaded.</span>
-              {onRetryCategories ? (
+              <span>
+                {categoriesError?.message ??
+                  'Category options could not be loaded.'}
+              </span>
+              {onRetryCategories && categoriesError?.isRetryable !== false ? (
                 <Button
                   variant="secondary"
                   onClick={onRetryCategories}
@@ -122,6 +132,7 @@ export function EditProductModal(props: EditProductModalProps) {
       product={props.product}
       categories={props.categories}
       isCategoriesError={props.isCategoriesError}
+      categoriesError={props.categoriesError}
       isRetryingCategories={props.isRetryingCategories}
       onRetryCategories={props.onRetryCategories}
       onClose={props.onClose}

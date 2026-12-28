@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useEffect, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -12,7 +9,10 @@ import { useAuth } from '../../../hooks/useAuth';
 import type { Product, ReorderRule } from '../../../types/api';
 import { useUpsertReorderRuleMutation } from './useCatalogMutations';
 import { useReorderRuleQuery } from './useCatalogQueries';
-import { applyReorderRuleFormApiError } from '../schemas/catalogErrorMapper';
+import {
+  applyReorderRuleFormApiError,
+  catalogFormErrorFeedback,
+} from '../schemas/catalogErrorMapper';
 import {
   reorderRuleDtoToFormValues,
   reorderRuleFormSchema,
@@ -121,7 +121,9 @@ export function useReorderRuleForm(
     } catch (error) {
       const msg = applyReorderRuleFormApiError(error, setError);
       if (msg) {
-        setSubmitError(errorFeedback(error, msg));
+        setSubmitError(
+          catalogFormErrorFeedback(error, msg, 'Could not save reorder rule')
+        );
       }
     }
   });

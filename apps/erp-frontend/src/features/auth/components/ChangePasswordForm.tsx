@@ -1,6 +1,7 @@
 import {
   type ErrorFeedback,
   errorFeedback,
+  getApiErrorTitle,
 } from '../../../lib/api/errorFormatting';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { KeyRound, Lock } from 'lucide-react';
@@ -58,8 +59,15 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
       onSuccess();
     } catch (error: unknown) {
       submittingRef.current = false;
+      const message = applyChangePasswordServerErrors(error, setError);
+      const feedback = errorFeedback(error, message);
       setFormError(
-        errorFeedback(error, applyChangePasswordServerErrors(error, setError))
+        feedback
+          ? {
+              ...feedback,
+              title: getApiErrorTitle(error, 'Unable to update password'),
+            }
+          : null
       );
     }
   };
@@ -82,7 +90,7 @@ export function ChangePasswordForm({ onSuccess }: ChangePasswordFormProps) {
         <Alert
           supportRef={formError.supportRef}
           variant="danger"
-          title="Unable to update password"
+          title={formError.title ?? 'Unable to update password'}
         >
           {formError.message}
         </Alert>

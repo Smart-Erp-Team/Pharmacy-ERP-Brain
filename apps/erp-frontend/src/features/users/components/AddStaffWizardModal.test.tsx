@@ -206,4 +206,145 @@ describe('AddStaffWizardModal', () => {
     );
     expect(onGoToLoginAccounts).toHaveBeenCalledTimes(1);
   });
+
+  it('does not blame username on 409 IDEMPOTENCY_MISMATCH or concurrent 409 CONFLICT, and surfaces hidden branch_ids 422 errors (IDN-01, IDN-02)', async () => {
+    const user = userEvent.setup();
+    let attempt = 0;
+
+    server.use(
+      http.post('*/api/v1/users', () => {
+        attempt += 1;
+        if (attempt === 1) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'IDEMPOTENCY_MISMATCH',
+                message:
+                  'The operation was previously submitted with a different payload. Idempotency key mismatch.',
+                details: [],
+                trace_id: 'trace-idem-409',
+              },
+            },
+            { status: 409 }
+          );
+        }
+        return HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'One or more validation errors occurred.',
+              details: [
+                {
+                  field: 'branch_ids',
+                  issue:
+                    'One or more selected branches do not belong to this organization or are inactive.',
+                },
+              ],
+              trace_id: 'trace-branch-422',
+            },
+          },
+          { status: 422 }
+        );
+      })
+    );
+
+    renderWithProviders(
+      <AddStaffWizardModal
+        open
+        branches={[INITIAL_BRANCHES[0]]}
+        isOrgAdmin
+        allowedBranchIds={[]}
+        initialEmployee={{
+          employee_id: '11111111-3333-4111-8111-000000000010',
+          organization_id: 'org-1',
+          branch_id: INITIAL_BRANCHES[0].branch_id,
+          employee_no: 'EMP-010',
+          full_name: 'Mona Ali',
+          job_title: 'Pharmacist',
+          email: null,
+          phone: null,
+          hired_on: '2026-01-01',
+          is_active: true,
+          address: INITIAL_BRANCHES[0].address,
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+
+    await user.type(screen.getByLabelText('Username'), 'mona.ali');
+    await user.click(
+      screen.getByRole('button', { name: 'Generate strong password' })
+    );
+    await user.click(screen.getByRole('button', { name: 'Create login' }));
+
+    expect(await screen.findByText('Conflicting submission')).toBeDefined();
+    expect(screen.queryByText(/username is already taken/i)).toBeNull();
+
+    // 2nd submit hits 422 on hidden branch_ids -> must surface in banner instead of vanishing
+    await user.click(screen.getByRole('button', { name: 'Create login' }));
+    expect(
+      await screen.findByText(
+        /One or more selected branches do not belong to this organization or are inactive/i
+      )
+    ).toBeDefined();
+  });
+
+  it('shows branchesDirectory error alert with supportRef and gated Retry, and displays Employee profile saved notice on Step 2 (IDN-09, IDN-15)', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    const { rerender } = renderWithProviders(
+      <AddStaffWizardModal
+        open
+        branches={[]}
+        branchesDirectory={{
+          isLoading: false,
+          isError: true,
+          isRetrying: false,
+          errorFeedback: {
+            title: 'Branches unavailable',
+            message: 'Branch options could not be loaded.',
+            supportRef: 'trace-wiz-br-500',
+            isRetryable: true,
+          },
+          onRetry,
+        }}
+        isOrgAdmin
+        allowedBranchIds={[]}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Branches unavailable')).toBeDefined();
+    expect(screen.getByText('trace-wiz-br-500')).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
+
+    // Non-retryable 403 hides Retry
+    rerender(
+      <AddStaffWizardModal
+        open
+        branches={[]}
+        branchesDirectory={{
+          isLoading: false,
+          isError: true,
+          isRetrying: false,
+          errorFeedback: {
+            title: 'Branch access restricted',
+            message: 'You do not have access to this branch.',
+            isRetryable: false,
+          },
+          onRetry,
+        }}
+        isOrgAdmin
+        allowedBranchIds={[]}
+        onClose={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Branch access restricted')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
 });

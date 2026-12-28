@@ -4,6 +4,7 @@ import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { Card } from '../../../../components/ui/Card';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import type { ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import type { CartItem, CartPreviewTotals } from '../../../../stores/cartStore';
 import type { NormalizedSalesOrder } from '../../../../types/api';
 import type { PosScanMetadata } from '../../hooks/usePosStagingQueue';
@@ -19,7 +20,7 @@ export interface QuickPosCartPaneProps {
   heldCount: number;
   scanBadges: ReadonlyMap<string, PosScanMetadata>;
   lineShortages: ReadonlyMap<number, string>;
-  actionError: string | null;
+  actionError: ErrorFeedback | null;
   isBusy: boolean;
   isBranchActive: boolean;
   onQuantityChange: (productId: string, uomId: string, qty: number) => void;
@@ -95,8 +96,12 @@ export function QuickPosCartPane({
       ) : null}
 
       {actionError ? (
-        <Alert variant="danger" title="Action needed">
-          {actionError}
+        <Alert
+          variant="danger"
+          title={actionError.title ?? 'Action needed'}
+          supportRef={actionError.supportRef}
+        >
+          {actionError.message}
         </Alert>
       ) : null}
 

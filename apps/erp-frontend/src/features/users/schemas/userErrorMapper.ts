@@ -1,14 +1,29 @@
 import {
   formatApiErrorText,
-  formatErrorWithUnmappedDetails,
+  formatFriendlyApiErrorMessage,
+  getApiErrorTitle,
+  getRuntimeModeMismatchKind,
+  getServerSupportTraceId,
+  isRetryableApiError,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
+import type { BranchScope } from '../../../types/api';
 import type {
   CreateUserFormValues,
   EditUserFormValues,
   PasswordResetFormValues,
 } from './userSchema';
+
+export interface UserFormErrorOptions {
+  readonly branchScope?: BranchScope;
+}
+
+const EMPLOYEE_ALREADY_LINKED_PATTERN = /already has a user account/i;
+const DUPLICATE_USERNAME_PATTERN = /username/i;
 
 function isBranchIdsField(field: string): boolean {
   return (
@@ -18,9 +33,12 @@ function isBranchIdsField(field: string): boolean {
   );
 }
 
-function mapCreateUserField(field: string): Path<CreateUserFormValues> | null {
+function mapCreateUserField(
+  field: string,
+  branchScope?: BranchScope
+): Path<CreateUserFormValues> | null {
   if (isBranchIdsField(field)) {
-    return 'branch_ids';
+    return branchScope === 'ALL' ? null : 'branch_ids';
   }
   switch (field) {
     case 'employee_id':
@@ -34,9 +52,12 @@ function mapCreateUserField(field: string): Path<CreateUserFormValues> | null {
   }
 }
 
-function mapEditUserField(field: string): Path<EditUserFormValues> | null {
+function mapEditUserField(
+  field: string,
+  branchScope?: BranchScope
+): Path<EditUserFormValues> | null {
   if (isBranchIdsField(field)) {
-    return 'branch_ids';
+    return branchScope === 'ALL' ? null : 'branch_ids';
   }
   switch (field) {
     case 'role':
@@ -64,42 +85,80 @@ function isBannerRequiredError(error: ApiClientError): boolean {
     (error.status !== undefined && error.status >= 500) ||
     error.code === 'CONFLICT' ||
     error.code === 'IDEMPOTENCY_MISMATCH' ||
+    error.code === 'INVALID_STATE_TRANSITION' ||
     error.status === 409 ||
     error.code === 'FORBIDDEN' ||
     error.code === 'FORBIDDEN_BRANCH' ||
     error.status === 403 ||
+    error.code === 'NOT_FOUND' ||
+    error.status === 404 ||
+    error.code === 'UNAUTHORIZED' ||
+    error.status === 401 ||
     error.code === 'MALFORMED_REQUEST' ||
     error.status === 400
   );
 }
 
+function formatUserDomainErrorMessage(
+  error: ApiClientError,
+  fallback: string,
+  unmappedIssues: readonly string[],
+  notFoundFallback: string
+): string {
+  if (getRuntimeModeMismatchKind(error)) {
+    return formatFriendlyApiErrorMessage(error, fallback);
+  }
+
+  if (error.code === 'FORBIDDEN_BRANCH') {
+    return 'You do not have access to this branch.';
+  }
+
+  if (error.code === 'NOT_FOUND' || error.status === 404) {
+    return notFoundFallback;
+  }
+
+  return formatFriendlyApiErrorMessage(error, fallback, unmappedIssues);
+}
+
 function applyMappedApiError<TFieldValues extends FieldValues>(
   error: unknown,
   fallbackMessage: string,
+  notFoundFallback: string,
   setError: UseFormSetError<TFieldValues>,
-  mapField: (field: string) => Path<TFieldValues> | null
+  mapField: (field: string) => Path<TFieldValues> | null,
+  onConflictWithoutDetails?: (error: ApiClientError) => void
 ): string | null {
   if (!(error instanceof ApiClientError)) {
-    return fallbackMessage;
+    return formatFriendlyApiErrorMessage(error, fallbackMessage);
   }
 
   let mappedFieldError = false;
   const unmappedIssues: string[] = [];
   for (const detail of error.details) {
-    if (!detail.field) {
-      unmappedIssues.push(detail.issue);
+    const normalizedField = normalizeWireFieldPath(detail.field);
+    if (!normalizedField) {
+      if (detail.issue.trim()) {
+        unmappedIssues.push(detail.issue);
+      }
       continue;
     }
-    const targetPath = mapField(detail.field);
+    if (isTechnicalProtocolField(normalizedField)) {
+      continue;
+    }
+    const targetPath = mapField(normalizedField);
     if (targetPath) {
       setError(targetPath, {
         type: 'server',
         message: formatApiErrorText(detail.issue),
       });
       mappedFieldError = true;
-    } else {
+    } else if (detail.issue.trim()) {
       unmappedIssues.push(detail.issue);
     }
+  }
+
+  if (error.details.length === 0 && error.code === 'CONFLICT') {
+    onConflictWithoutDetails?.(error);
   }
 
   if (
@@ -107,10 +166,11 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
     unmappedIssues.length > 0 ||
     isBannerRequiredError(error)
   ) {
-    return formatErrorWithUnmappedDetails(
+    return formatUserDomainErrorMessage(
       error,
       fallbackMessage,
-      unmappedIssues
+      unmappedIssues,
+      notFoundFallback
     );
   }
 
@@ -119,25 +179,42 @@ function applyMappedApiError<TFieldValues extends FieldValues>(
 
 export function applyCreateUserFormApiError(
   error: unknown,
-  setError: UseFormSetError<CreateUserFormValues>
+  setError: UseFormSetError<CreateUserFormValues>,
+  options: UserFormErrorOptions = {}
 ): string | null {
   return applyMappedApiError(
     error,
     'Unable to create user account. Please try again.',
+    'The selected employee could not be found or is inactive.',
     setError,
-    mapCreateUserField
+    (field) => mapCreateUserField(field, options.branchScope),
+    (conflictError) => {
+      if (EMPLOYEE_ALREADY_LINKED_PATTERN.test(conflictError.message)) {
+        setError('employee_id', {
+          type: 'server',
+          message: 'This employee already has a login account.',
+        });
+      } else if (DUPLICATE_USERNAME_PATTERN.test(conflictError.message)) {
+        setError('username', {
+          type: 'server',
+          message: 'That username is already taken — please choose another.',
+        });
+      }
+    }
   );
 }
 
 export function applyEditUserFormApiError(
   error: unknown,
-  setError: UseFormSetError<EditUserFormValues>
+  setError: UseFormSetError<EditUserFormValues>,
+  options: UserFormErrorOptions = {}
 ): string | null {
   return applyMappedApiError(
     error,
     'Unable to update user account. Please try again.',
+    'The specified user account could not be found.',
     setError,
-    mapEditUserField
+    (field) => mapEditUserField(field, options.branchScope)
   );
 }
 
@@ -148,7 +225,58 @@ export function applyPasswordResetFormApiError(
   return applyMappedApiError(
     error,
     'Unable to reset user password. Please try again.',
+    'The specified user account could not be found.',
     setError,
     mapPasswordResetField
   );
+}
+
+export function buildUserFormErrorFeedback(
+  error: unknown,
+  message: string | null,
+  defaultTitle: string,
+  notFoundTitle = 'User not found'
+): ErrorFeedback | null {
+  if (!message) {
+    return null;
+  }
+  return {
+    title: getApiErrorTitle(error, defaultTitle, { notFoundTitle }),
+    message,
+    supportRef: getServerSupportTraceId(error),
+    isRetryable: isRetryableApiError(error),
+  };
+}
+
+export function formatUserActionError(
+  error: unknown,
+  fallback: string,
+  defaultTitle: string
+): ErrorFeedback {
+  if (!(error instanceof ApiClientError)) {
+    return {
+      title: defaultTitle,
+      message: formatFriendlyApiErrorMessage(error, fallback),
+      supportRef: getServerSupportTraceId(error),
+      isRetryable: isRetryableApiError(error),
+    };
+  }
+
+  const nonProtocolIssues = error.details
+    .filter((detail) => !isTechnicalProtocolField(detail.field))
+    .map((detail) => detail.issue);
+
+  return {
+    title: getApiErrorTitle(error, defaultTitle, {
+      notFoundTitle: 'User not found',
+    }),
+    message: formatUserDomainErrorMessage(
+      error,
+      fallback,
+      nonProtocolIssues,
+      'The specified user account could not be found.'
+    ),
+    supportRef: getServerSupportTraceId(error),
+    isRetryable: isRetryableApiError(error),
+  };
 }

@@ -283,9 +283,12 @@ describe('ProductDetailsView', () => {
           onEditProduct={vi.fn()}
         />
       );
-      await screen.findByText('Could not load product');
+      await screen.findByText(
+        status === 403 ? 'Access denied' : 'Product not found'
+      );
       expect(screen.queryByText(AUGMENTIN.name)).toBeNull();
       expect(screen.queryByRole('button', { name: 'Edit product' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
       expect(screen.queryByText(/Support ref:/)).toBeNull();
     }
   );

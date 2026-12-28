@@ -1,6 +1,6 @@
 import {
-  formatApiErrorMessage,
-  getServerSupportTraceId,
+  queryErrorFeedback,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
@@ -21,6 +21,7 @@ import {
 } from '../../../lib/api/pagination';
 import { isUserRole } from '../../../lib/api/normalizers';
 import type { User, UserRole } from '../../../types/api';
+import { formatUserActionError } from '../schemas/userErrorMapper';
 import { isProtectedOrgAdminAccount } from './userEditHelpers';
 import {
   useScopedUsersDirectory,
@@ -48,6 +49,7 @@ export interface DirectoryQueryStatus {
   isLoading: boolean;
   isError: boolean;
   isRetrying: boolean;
+  errorFeedback?: ErrorFeedback | null;
   onRetry: () => void;
 }
 
@@ -478,11 +480,12 @@ export function useUsersPageState() {
         `${user.username} marked ${nextActive ? 'active' : 'inactive'}`
       );
     } catch (error) {
-      const message = formatApiErrorMessage(
+      const feedback = formatUserActionError(
         error,
-        'Unable to update user status.'
+        'Unable to update user status.',
+        'Could not update user status'
       );
-      toast.error(message, { supportRef: getServerSupportTraceId(error) });
+      toast.error(feedback.message, { supportRef: feedback.supportRef });
     } finally {
       setTogglingUserIds((prev) => prev.filter((id) => id !== user.user_id));
     }
@@ -500,12 +503,25 @@ export function useUsersPageState() {
       (allUsersQuery.isError && allUsersQuery.isFetching));
   const isAllUsersError = needsFullUsersDirectory && allUsersQuery.isError;
 
+  const employeesDirectoryError = employeesQuery.isError
+    ? employeesQuery.error
+    : isAllUsersError
+      ? allUsersQuery.error
+      : null;
+
   const employeesDirectory: DirectoryQueryStatus = {
     isLoading: isEmployeesLoading || isAllUsersLoading,
     isError: employeesQuery.isError || isAllUsersError,
     isRetrying:
       employeesQuery.isFetching ||
       (needsFullUsersDirectory && allUsersQuery.isFetching),
+    errorFeedback:
+      employeesQuery.isError || isAllUsersError
+        ? queryErrorFeedback(employeesDirectoryError, {
+            fallbackTitle: 'Employees unavailable',
+            fallbackMessage: 'Eligible employee options could not be loaded.',
+          })
+        : null,
     onRetry: () => {
       if (employeesQuery.isError) void employeesQuery.refetch();
       if (isAllUsersError) void allUsersQuery.refetch();
@@ -518,14 +534,30 @@ export function useUsersPageState() {
       (branchesQuery.isError && branchesQuery.isFetching),
     isError: branchesQuery.isError,
     isRetrying: branchesQuery.isFetching,
+    errorFeedback: branchesQuery.isError
+      ? queryErrorFeedback(branchesQuery.error, {
+          fallbackTitle: 'Branches unavailable',
+          fallbackMessage: 'Branch access options could not be loaded.',
+        })
+      : null,
     onRetry: () => {
       void branchesQuery.refetch();
     },
   };
 
-  const queryErrorMessage = usersQuery.isError
-    ? formatApiErrorMessage(usersQuery.error, 'Unable to load user accounts.')
+  const queryError = usersQuery.isError
+    ? queryErrorFeedback(usersQuery.error, {
+        fallbackTitle: 'Could not load user accounts',
+        fallbackMessage: 'Unable to load user accounts.',
+      })
     : null;
+  const missingEmployeesError =
+    !needsFullEmployeesDirectory && missingEmployeesQuery.isError
+      ? queryErrorFeedback(missingEmployeesQuery.error, {
+          fallbackTitle: 'Some employee details could not be loaded',
+          fallbackMessage: 'Unable to load linked employee names for all rows.',
+        })
+      : null;
   const hasActiveFilters =
     hasClientSearch ||
     (isOrgAdmin
@@ -570,8 +602,12 @@ export function useUsersPageState() {
     statusFilter,
     hasActiveFilters,
     hasClientSearch,
-    queryErrorMessage,
-    querySupportRef: getServerSupportTraceId(usersQuery.error),
+    queryError,
+    missingEmployeesError,
+    isRetryingMissingEmployees: missingEmployeesQuery.isFetching,
+    onRetryMissingEmployees: () => {
+      void missingEmployeesQuery.refetch();
+    },
     page: requestedPage,
     pageSize,
     totalCount,

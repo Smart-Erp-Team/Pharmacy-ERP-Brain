@@ -15,6 +15,7 @@ import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { queryErrorFeedback } from '../../../../lib/api/errorFormatting';
 import type { Product } from '../../../../types/api';
 import { useProductsQuery } from '../../../products';
 import {
@@ -88,6 +89,13 @@ export function QuickPosCatalogPane({
     !productsQuery.isError &&
     (activeProducts.length > 0 || page > 1 || hasNextPage);
 
+  const catalogError = productsQuery.isError
+    ? queryErrorFeedback(productsQuery.error, {
+        fallbackTitle: 'Could not load medicines',
+        fallbackMessage: 'Unable to search catalog right now.',
+      })
+    : null;
+
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isBarcodeLikeQuery(trimmed)) {
@@ -130,17 +138,23 @@ export function QuickPosCatalogPane({
         ) : (
           <div aria-busy="true" className="min-h-40" />
         )
-      ) : productsQuery.isError ? (
-        <Alert variant="danger" title="Could not load medicines">
+      ) : catalogError ? (
+        <Alert
+          variant="danger"
+          title={catalogError.title}
+          supportRef={catalogError.supportRef}
+        >
           <div className="flex items-center gap-2">
-            <span>Unable to search catalog right now.</span>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void productsQuery.refetch()}
-            >
-              Retry
-            </Button>
+            <span>{catalogError.message}</span>
+            {catalogError.isRetryable ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => void productsQuery.refetch()}
+              >
+                Retry
+              </Button>
+            ) : null}
           </div>
         </Alert>
       ) : (

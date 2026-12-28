@@ -1,7 +1,4 @@
-import {
-  type ErrorFeedback,
-  errorFeedback,
-} from '../../../lib/api/errorFormatting';
+import { type ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useEffect, useId, useRef, useState } from 'react';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm, useWatch } from 'react-hook-form';
@@ -10,7 +7,10 @@ import type { Branch } from '../../../features/branches';
 import type { Employee } from '../../../features/employees';
 import { useCreateUserMutation } from '../hooks/useUsers';
 import type { DirectoryQueryStatus } from '../hooks/useUsersPageState';
-import { applyCreateUserFormApiError } from '../schemas/userErrorMapper';
+import {
+  applyCreateUserFormApiError,
+  buildUserFormErrorFeedback,
+} from '../schemas/userErrorMapper';
 import { applyUserAccessPatch } from '../hooks/userEditHelpers';
 import {
   areBranchIdListsEqual,
@@ -93,8 +93,17 @@ export function CreateUserFormModal({
       toast.success(`User account "${values.username.trim()}" created`);
       onClose();
     } catch (error) {
-      const formError = applyCreateUserFormApiError(error, form.setError);
-      setSubmitError(errorFeedback(error, formError));
+      const formError = applyCreateUserFormApiError(error, form.setError, {
+        branchScope: values.branch_scope,
+      });
+      setSubmitError(
+        buildUserFormErrorFeedback(
+          error,
+          formError,
+          'Could not create user account',
+          'Employee not found'
+        )
+      );
     }
   });
   return (

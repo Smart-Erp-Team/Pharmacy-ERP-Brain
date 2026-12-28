@@ -73,13 +73,22 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
             <Alert
               variant="danger"
               supportRef={form.lookupSupportRef}
-              title="Could not load shelf locations"
+              title={
+                form.lookupsErrorFeedback?.title ??
+                'Could not load shelf locations'
+              }
             >
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span>{form.lookupsErrorMessage}</span>
-                <Button variant="secondary" onClick={form.retryLookups}>
-                  Retry
-                </Button>
+                {form.lookupsErrorFeedback?.isRetryable !== false ? (
+                  <Button
+                    variant="secondary"
+                    isLoading={form.isRetryingLookups}
+                    onClick={form.retryLookups}
+                  >
+                    Retry
+                  </Button>
+                ) : null}
                 {form.backToAdjustments ? (
                   <Button variant="secondary" onClick={form.backToAdjustments}>
                     Back to adjustments

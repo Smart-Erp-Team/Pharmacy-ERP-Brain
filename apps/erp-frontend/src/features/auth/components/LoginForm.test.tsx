@@ -575,4 +575,36 @@ describe('LoginForm', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(submitButton.disabled).toBe(false);
   });
+
+  it('surfaces unmapped 422 root details in toast instead of dropping them (CSA-13)', async () => {
+    const user = userEvent.setup();
+    server.use(
+      http.post('*/api/v1/auth/login', () =>
+        HttpResponse.json(
+          {
+            error: {
+              code: 'VALIDATION_ERROR',
+              message: 'Validation failed.',
+              details: [
+                {
+                  field: '',
+                  issue: 'Organization sign-in is temporarily paused.',
+                },
+              ],
+              trace_id: 'trace-login-unmapped-422',
+            },
+          },
+          { status: 422 }
+        )
+      )
+    );
+    renderWithProviders(<LoginForm onSuccess={vi.fn()} cooldownMs={0} />);
+
+    await fillCredentials(user);
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(
+      await screen.findByText(/Organization sign-in is temporarily paused\./i)
+    ).toBeDefined();
+  });
 });

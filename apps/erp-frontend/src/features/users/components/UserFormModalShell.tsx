@@ -66,7 +66,10 @@ export function UserFormModalShell({
         className="flex flex-col gap-4"
         noValidate
       >
-        <ErrorAlert title={errorTitle} error={submitError} />
+        <ErrorAlert
+          title={submitError?.title ?? errorTitle}
+          error={submitError}
+        />
         <UserDirectoryAlerts
           employeesDirectory={employeesDirectory}
           branchesDirectory={branchesDirectory}

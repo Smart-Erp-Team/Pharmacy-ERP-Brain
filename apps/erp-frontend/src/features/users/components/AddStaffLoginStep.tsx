@@ -27,6 +27,7 @@ export interface AddStaffLoginStepProps {
   readonly isOrgAdmin: boolean;
   readonly allowedBranchIds: readonly string[];
   readonly disabled: boolean;
+  readonly employeeJustCreated?: boolean;
   readonly alreadyLinkedError: boolean;
   readonly onGoToLoginAccounts?: () => void;
 }
@@ -43,6 +44,7 @@ export function AddStaffLoginStep({
   isOrgAdmin,
   allowedBranchIds,
   disabled,
+  employeeJustCreated = false,
   alreadyLinkedError,
   onGoToLoginAccounts,
 }: AddStaffLoginStepProps) {
@@ -67,6 +69,13 @@ export function AddStaffLoginStep({
 
   return (
     <div className="flex flex-col gap-4">
+      {employeeJustCreated ? (
+        <Alert variant="info" title="Employee profile saved">
+          {target.full_name} has been added to the staff directory. Create their
+          login now, or choose Finish later to set it up anytime.
+        </Alert>
+      ) : null}
+
       <div className="border-border bg-background rounded-md border p-3">
         <p className="text-body-sm text-text font-semibold">
           {target.full_name}{' '}

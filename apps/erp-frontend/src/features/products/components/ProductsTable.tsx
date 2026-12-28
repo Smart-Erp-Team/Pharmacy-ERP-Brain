@@ -1,4 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
@@ -24,6 +25,8 @@ export interface ProductsTableProps {
   isUpdating?: boolean;
   isPaginationDisabled?: boolean;
   errorMessage: string | null;
+  errorFeedback?: ErrorFeedback | null;
+  isRetrying?: boolean;
   supportRef?: string;
   togglingProductIds: readonly string[];
   hasActiveFilters: boolean;
@@ -65,12 +68,18 @@ const HEADERS = (
 
 export function ProductsTable(p: ProductsTableProps) {
   const showInitialSkeleton = useDelayedLoading(p.isLoading);
-  if (p.errorMessage) {
+  const resolvedError =
+    p.errorFeedback ??
+    (p.errorMessage
+      ? { message: p.errorMessage, supportRef: p.supportRef }
+      : null);
+  if (resolvedError) {
     return (
       <div className="p-6">
         <ErrorAlert
           title="Could not load products"
-          error={{ message: p.errorMessage, supportRef: p.supportRef }}
+          error={resolvedError}
+          isRetrying={p.isRetrying}
           onRetry={p.onRetry}
         />
       </div>

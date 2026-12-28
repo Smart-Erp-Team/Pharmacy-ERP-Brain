@@ -1,7 +1,13 @@
+import axios from 'axios';
 import {
   formatApiErrorText,
-  formatErrorWithUnmappedDetails,
+  formatFriendlyApiErrorMessage,
+  formatRuntimeModeMismatchMessage,
+  formatTransportErrorMessage,
+  getRuntimeModeMismatchKind,
   getServerSupportTraceId,
+  isTechnicalProtocolField,
+  normalizeWireFieldPath,
 } from '../../../lib/api/errorFormatting';
 import type { Path, UseFormSetError } from 'react-hook-form';
 import { ApiClientError } from '../../../lib/api/client';
@@ -151,8 +157,9 @@ export function mapCheckoutApiError(
   const lineErrors = new Map<number, string>();
 
   if (!(error instanceof ApiClientError)) {
-    const message =
-      error instanceof Error && error.message.trim().length > 0
+    const message = axios.isAxiosError(error)
+      ? formatTransportErrorMessage(error, fallbackMessage)
+      : error instanceof Error && error.message.trim().length > 0
         ? error.message
         : fallbackMessage;
     return {
@@ -164,14 +171,32 @@ export function mapCheckoutApiError(
     };
   }
 
+  const runtimeMismatch = getRuntimeModeMismatchKind(error);
+  if (runtimeMismatch) {
+    return {
+      bannerTitle:
+        runtimeMismatch === 'cloud-only'
+          ? 'Central Office required'
+          : 'Branch terminal required',
+      bannerMessage: formatRuntimeModeMismatchMessage(runtimeMismatch),
+      lineErrors,
+      isOutOfStock: false,
+      shouldRefetchOrder: false,
+    };
+  }
+
   let mappedFormField = false;
   const unmappedIssues: string[] = [];
 
   for (const detail of error.details) {
-    const field = detail.field.trim();
+    const field = normalizeWireFieldPath(detail.field);
     const issue = formatApiErrorText(detail.issue);
     if (!field) {
       unmappedIssues.push(detail.issue);
+      continue;
+    }
+
+    if (isTechnicalProtocolField(field)) {
       continue;
     }
 
@@ -207,7 +232,7 @@ export function mapCheckoutApiError(
   }
 
   const hasUnmappedDetail = unmappedIssues.length > 0;
-  const bannerMessage = formatErrorWithUnmappedDetails(
+  const bannerMessage = formatFriendlyApiErrorMessage(
     error,
     fallbackMessage,
     unmappedIssues
@@ -235,8 +260,9 @@ export function mapCheckoutApiError(
 
   if (error.code === 'IDEMPOTENCY_MISMATCH') {
     return {
-      bannerTitle: 'Payment already being processed',
-      bannerMessage,
+      bannerTitle: 'Payment details changed',
+      bannerMessage:
+        'A previous payment attempt used different details. Restore the original amount and note or verify the invoice before retrying.',
       lineErrors,
       isOutOfStock: false,
       shouldRefetchOrder: false,
