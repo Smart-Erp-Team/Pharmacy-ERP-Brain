@@ -94,6 +94,13 @@ export function SalesReturnsTable({
     );
   }
 
+  const showActions =
+    canSettleRefund &&
+    items.some(
+      (item) =>
+        item.status === 'POSTED' && item.refund_status === 'NOT_REFUNDED'
+    );
+
   return (
     <UpdatingSurface isUpdating={isUpdating}>
       {items.length === 0 ? (
@@ -128,7 +135,7 @@ export function SalesReturnsTable({
               <TableHead>Status</TableHead>
               <TableHead>Refund Status</TableHead>
               <TableHead numeric>Refund Amount</TableHead>
-              <TableHead alignRight>Actions</TableHead>
+              {showActions ? <TableHead alignRight>Actions</TableHead> : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -137,6 +144,7 @@ export function SalesReturnsTable({
                 key={item.return_id}
                 item={item}
                 branchLabel={branchLabelsById.get(item.branch_id)}
+                showActions={showActions}
                 canSettleRefund={canSettleRefund}
                 isBranchLocal={isBranchLocal}
                 enrolledBranchId={enrolledBranchId}

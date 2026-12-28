@@ -17,13 +17,9 @@ import {
   canWriteSalesOrders,
 } from '../../../lib/auth/permissions';
 import { InvoicesFilterBar } from '../components/invoices/InvoicesFilterBar';
-import { SalesInvoicePrintPortal } from '../components/invoices/SalesInvoicePrintPortal';
 import { SalesInvoicesSummaryBar } from '../components/invoices/SalesInvoicesSummaryBar';
 import { SalesInvoicesTable } from '../components/invoices/SalesInvoicesTable';
-import {
-  describeInvoicesQueryError,
-  resolveBranchLabel,
-} from '../components/invoices/invoiceFormatters';
+import { describeInvoicesQueryError } from '../components/invoices/invoiceFormatters';
 import { SalesHubHeldTab } from '../components/orders/SalesHubHeldTab';
 import { CreateSalesReturnSection } from '../components/returns/CreateSalesReturnSection';
 import { SalesReturnsHistoryCard } from '../components/returns/SalesReturnsHistoryCard';
@@ -76,10 +72,6 @@ export function SalesHubPage({
 }: SalesHubPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [manualCreateOpen, setManualCreateOpen] = useState(false);
-  const [printTarget, setPrintTarget] = useState<{
-    id: string;
-    branchLabel: string;
-  } | null>(null);
 
   const invoiceFilters = useSalesInvoicesFilters();
   const {
@@ -278,32 +270,22 @@ export function SalesHubPage({
                 }
                 return null;
               }}
-              onPrintInvoice={(invoice) =>
-                setPrintTarget({
-                  id: invoice.invoice_id,
-                  branchLabel: resolveBranchLabel(invoice.branch_id, labels),
-                })
-              }
-              onReturnInvoice={(invoice) =>
-                openReturnForInvoice(invoice.invoice_id)
+              onReturnInvoice={
+                canCreateReturn
+                  ? (invoice) => openReturnForInvoice(invoice.invoice_id)
+                  : undefined
               }
               onPageChange={setPage}
               onRetry={() => void invoicesQuery.refetch()}
               onClearFilters={handleClearFilters}
             />
           </Card>
-          <SalesInvoicePrintPortal
-            invoiceId={printTarget?.id ?? null}
-            branchLabel={printTarget?.branchLabel ?? ''}
-            onDone={() => setPrintTarget(null)}
-          />
         </>
       ) : activeTab === 'held' ? (
         <SalesHubHeldTab
           branchId={filters.branchId || writeBranchId}
           branchNameById={labels}
           canResumeInPos={canResumeInPos}
-          isCloudViewOnly={runtime === 'Cloud'}
           ordersPath={ordersPath}
           invoicesPath={invoicesPath}
           buildOrderDetailPath={buildOrderDetailPath}

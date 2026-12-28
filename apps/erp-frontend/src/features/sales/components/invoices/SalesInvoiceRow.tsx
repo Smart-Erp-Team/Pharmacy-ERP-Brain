@@ -1,14 +1,10 @@
-import { Eye, Printer, RotateCcw } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
+import { Button } from '../../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../../components/ui/Table';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import { createDetailReturnState } from '../../../../lib/navigationState';
 import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
-import {
-  SalesRowActionsPopover,
-  type SalesRowActionItem,
-} from '../SalesRowActionsPopover';
 import {
   formatCurrencyAmount,
   formatPaymentStatusLabel,
@@ -22,8 +18,8 @@ export interface SalesInvoiceRowProps {
   branchLabel: string;
   detailPath: string;
   returnToPath?: string;
+  showActions?: boolean;
   returnDisabledReason?: string | null;
-  onPrintReceipt?: () => void;
   onReturn?: () => void;
 }
 
@@ -32,8 +28,8 @@ export function SalesInvoiceRow({
   branchLabel,
   detailPath,
   returnToPath,
+  showActions = false,
   returnDisabledReason,
-  onPrintReceipt,
   onReturn,
 }: SalesInvoiceRowProps) {
   const detailState = returnToPath
@@ -47,34 +43,6 @@ export function SalesInvoiceRow({
         ? 'Already fully refunded'
         : 'Returns unavailable in this mode'))
     : undefined;
-
-  const menuItems: SalesRowActionItem[] = [
-    {
-      key: 'details',
-      label: 'View Full Details',
-      icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
-      to: detailPath,
-      state: detailState,
-    },
-    ...(onPrintReceipt
-      ? [
-          {
-            key: 'print',
-            label: 'Print Receipt',
-            icon: <Printer className="h-3.5 w-3.5" aria-hidden="true" />,
-            onClick: onPrintReceipt,
-          },
-        ]
-      : []),
-    {
-      key: 'return',
-      label: 'Create Return',
-      icon: <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />,
-      disabled: returnDisabled,
-      hint: returnHint,
-      onClick: onReturn,
-    },
-  ];
 
   return (
     <TableRow>
@@ -115,12 +83,22 @@ export function SalesInvoiceRow({
       <TableCell numeric className="font-sans tabular-nums">
         {formatCurrencyAmount(invoice.refunded_amount, invoice.currency_code)}
       </TableCell>
-      <TableCell className="text-right">
-        <SalesRowActionsPopover
-          triggerAriaLabel={`Actions for invoice ${invoice.invoice_no}`}
-          items={menuItems}
-        />
-      </TableCell>
+      {showActions ? (
+        <TableCell className="text-right">
+          <span className="inline-flex" title={returnHint}>
+            <Button
+              variant="secondary"
+              size="xs"
+              className="min-w-20"
+              disabled={returnDisabled}
+              aria-description={returnHint}
+              onClick={returnDisabled ? undefined : onReturn}
+            >
+              Return
+            </Button>
+          </span>
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

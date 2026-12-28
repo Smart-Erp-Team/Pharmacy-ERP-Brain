@@ -36,14 +36,13 @@ export interface SalesInvoicesTableProps {
   getReturnDisabledReason?: (
     invoice: NormalizedSalesInvoiceSummary
   ) => string | null;
-  onPrintInvoice?: (invoice: NormalizedSalesInvoiceSummary) => void;
   onReturnInvoice?: (invoice: NormalizedSalesInvoiceSummary) => void;
   onPageChange: (page: number) => void;
   onRetry: () => void;
   onClearFilters: () => void;
 }
 
-const COLUMNS = [
+const BASE_COLUMNS = [
   { label: 'Invoice No', numeric: false, skeleton: 'h-4 w-32' },
   { label: 'Issued At', numeric: false, skeleton: 'h-4 w-32' },
   { label: 'Branch', numeric: false, skeleton: 'h-4 w-36' },
@@ -51,24 +50,34 @@ const COLUMNS = [
   { label: 'Grand Total', numeric: true, skeleton: 'ml-auto h-4 w-20' },
   { label: 'Paid', numeric: true, skeleton: 'ml-auto h-4 w-20' },
   { label: 'Refunded', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-  { label: 'Actions', numeric: false, skeleton: 'h-8 w-20' },
 ] as const;
 
-const HEADERS = (
-  <TableHeader>
-    <TableRow>
-      {COLUMNS.map((col) => (
-        <TableHead
-          alignRight={col.label === 'Actions'}
-          key={col.label}
-          numeric={col.numeric}
-        >
-          {col.label}
-        </TableHead>
-      ))}
-    </TableRow>
-  </TableHeader>
-);
+const COLUMNS_WITH_ACTIONS = [
+  ...BASE_COLUMNS,
+  { label: 'Actions', numeric: false, skeleton: 'ml-auto h-7 w-20' },
+] as const;
+
+function buildHeaders(showActions: boolean) {
+  const columns = showActions ? COLUMNS_WITH_ACTIONS : BASE_COLUMNS;
+  return (
+    <TableHeader>
+      <TableRow>
+        {columns.map((col) => (
+          <TableHead
+            alignRight={col.label === 'Actions'}
+            key={col.label}
+            numeric={col.numeric}
+          >
+            {col.label}
+          </TableHead>
+        ))}
+      </TableRow>
+    </TableHeader>
+  );
+}
+
+const HEADERS_BASE = buildHeaders(false);
+const HEADERS_WITH_ACTIONS = buildHeaders(true);
 
 export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
   const {
@@ -80,6 +89,9 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
   } = props;
   const { errorMessage, hasActiveFilters, page, pageSize, totalCount } = props;
   const { hasNextPage, buildInvoiceDetailPath } = props;
+  const showActions = Boolean(props.onReturnInvoice);
+  const columns = showActions ? COLUMNS_WITH_ACTIONS : BASE_COLUMNS;
+  const headers = showActions ? HEADERS_WITH_ACTIONS : HEADERS_BASE;
 
   if (errorMessage) {
     return (
@@ -100,7 +112,7 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
 
   if (isLoading) {
     return showSkeleton ? (
-      <SalesInvoicesTableSkeleton headers={HEADERS} columns={COLUMNS} />
+      <SalesInvoicesTableSkeleton headers={headers} columns={columns} />
     ) : (
       <div aria-busy="true" className="min-h-40" />
     );
@@ -118,7 +130,7 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
           />
         ) : (
           <Table>
-            {HEADERS}
+            {headers}
             <TableBody>
               {invoices.map((invoice) => {
                 const disabledReason = props.getReturnDisabledReason
@@ -138,12 +150,8 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
                     )}
                     detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
                     returnToPath={props.returnToPath}
+                    showActions={showActions}
                     returnDisabledReason={disabledReason}
-                    onPrintReceipt={
-                      props.onPrintInvoice
-                        ? () => props.onPrintInvoice?.(invoice)
-                        : undefined
-                    }
                     onReturn={
                       props.onReturnInvoice && !disabledReason
                         ? () => props.onReturnInvoice?.(invoice)

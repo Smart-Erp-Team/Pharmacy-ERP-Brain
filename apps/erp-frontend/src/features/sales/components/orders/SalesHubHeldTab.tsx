@@ -1,7 +1,7 @@
-import { Eye, ShoppingCart } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
@@ -27,16 +27,11 @@ import {
   SALES_ORDERS_PAGE_SIZE,
   formatCurrencyAmount,
 } from '../../schemas/salesOrderSchema';
-import {
-  SalesRowActionsPopover,
-  type SalesRowActionItem,
-} from '../SalesRowActionsPopover';
 
 export interface SalesHubHeldTabProps {
   branchId: string;
   branchNameById: ReadonlyMap<string, string>;
   canResumeInPos: boolean;
-  isCloudViewOnly?: boolean;
   ordersPath: string;
   invoicesPath?: string;
   buildOrderDetailPath: (id: string) => string;
@@ -48,7 +43,6 @@ export function SalesHubHeldTab({
   branchId,
   branchNameById,
   canResumeInPos,
-  isCloudViewOnly = false,
   ordersPath,
   invoicesPath,
   buildOrderDetailPath,
@@ -67,6 +61,7 @@ export function SalesHubHeldTab({
   const items = ordersQuery.data?.items ?? [];
   const totalCount = ordersQuery.data?.total_count ?? null;
   const hasNextPage = hasNextNumberedPage(ordersQuery.data);
+  const showActions = status === 'DRAFT' && canResumeInPos;
   const errorView = ordersQuery.isError
     ? formatSalesOrderQueryError(ordersQuery.error, 'Could not load orders')
     : null;
@@ -156,7 +151,9 @@ export function SalesHubHeldTab({
                   <TableHead numeric>Items</TableHead>
                   <TableHead>Created</TableHead>
                   <TableHead numeric>Total</TableHead>
-                  <TableHead alignRight>Actions</TableHead>
+                  {showActions ? (
+                    <TableHead alignRight>Actions</TableHead>
+                  ) : null}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -172,38 +169,6 @@ export function SalesHubHeldTab({
                     `${invoicesPath ?? ordersPath}?tab=held`,
                     'Back to Held & Cancelled'
                   );
-                  const menuItems: SalesRowActionItem[] = [
-                    ...(status === 'DRAFT'
-                      ? [
-                          {
-                            key: 'resume',
-                            label: 'Resume in POS',
-                            icon: (
-                              <ShoppingCart
-                                className="h-3.5 w-3.5"
-                                aria-hidden="true"
-                              />
-                            ),
-                            to: canResumeInPos
-                              ? `${ordersPath}?resume=${encodeURIComponent(order.sales_order_id)}`
-                              : undefined,
-                            disabled: !canResumeInPos,
-                            hint: !canResumeInPos
-                              ? isCloudViewOnly
-                                ? 'Available on Branch Terminal'
-                                : 'Requires sales write access'
-                              : undefined,
-                          },
-                        ]
-                      : []),
-                    {
-                      key: 'details',
-                      label: 'View Full Details',
-                      icon: <Eye className="h-3.5 w-3.5" aria-hidden="true" />,
-                      to: detailPath,
-                      state: detailState,
-                    },
-                  ];
                   return (
                     <TableRow key={order.sales_order_id}>
                       <TableCell className="font-mono font-semibold">
@@ -233,12 +198,20 @@ export function SalesHubHeldTab({
                           order.currency_code
                         )}
                       </TableCell>
-                      <TableCell className="text-right">
-                        <SalesRowActionsPopover
-                          triggerAriaLabel={`Actions for order ${order.order_no}`}
-                          items={menuItems}
-                        />
-                      </TableCell>
+                      {showActions ? (
+                        <TableCell className="text-right">
+                          <Link
+                            to={`${ordersPath}?resume=${encodeURIComponent(order.sales_order_id)}`}
+                            className={buttonVariants({
+                              variant: 'primary',
+                              size: 'xs',
+                              className: 'min-w-20',
+                            })}
+                          >
+                            Resume
+                          </Link>
+                        </TableCell>
+                      ) : null}
                     </TableRow>
                   );
                 })}

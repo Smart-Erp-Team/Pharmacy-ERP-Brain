@@ -1,5 +1,3 @@
-import { Eye } from 'lucide-react';
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { formatUtcTimestamp } from '../invoices/invoiceFormatters';
 import { Link, useLocation } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
@@ -20,6 +18,7 @@ import {
 export interface SalesReturnTableRowProps {
   item: NormalizedSalesReturnSummary;
   branchLabel?: string;
+  showActions?: boolean;
   canSettleRefund?: boolean;
   isBranchLocal?: boolean;
   enrolledBranchId?: string | null;
@@ -34,6 +33,7 @@ const SETTLE_REFUND_FOREIGN_BRANCH_TOOLTIP =
 export function SalesReturnTableRow({
   item,
   branchLabel,
+  showActions = false,
   canSettleRefund = false,
   isBranchLocal = false,
   enrolledBranchId,
@@ -96,8 +96,8 @@ export function SalesReturnTableRow({
       <TableCell numeric className="font-semibold tabular-nums">
         {formatCurrencyAmount(item.refund_amount, 'EGP')}
       </TableCell>
-      <TableCell className="text-right">
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+      {showActions ? (
+        <TableCell className="text-right whitespace-nowrap">
           {showSettleAction ? (
             <span className="inline-flex" title={settleTooltip}>
               <Button
@@ -110,16 +110,11 @@ export function SalesReturnTableRow({
                 Settle Cash Refund
               </Button>
             </span>
-          ) : null}
-          <Link
-            to={detailHref}
-            className={buttonVariants({ variant: 'ghost', size: 'xs' })}
-          >
-            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-            View details
-          </Link>
-        </div>
-      </TableCell>
+          ) : (
+            <span className="text-text-muted">—</span>
+          )}
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

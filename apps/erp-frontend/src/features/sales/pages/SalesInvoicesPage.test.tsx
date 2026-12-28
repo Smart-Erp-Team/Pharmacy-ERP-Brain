@@ -248,17 +248,7 @@ describe('SalesInvoicesPage & SalesInvoiceDetailPage', () => {
     expect(
       screen.getByRole('link', { name: 'INV-MED-DT-0001' }).getAttribute('href')
     ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`);
-    const actionBtn = screen.getByRole('button', {
-      name: 'Actions for invoice INV-MED-DT-0001',
-    });
-    expect(actionBtn.textContent?.trim()).toBe('View');
-    await user.click(actionBtn);
-    expect(
-      screen
-        .getByRole('menuitem', { name: 'View Full Details' })
-        .getAttribute('href')
-    ).toBe(`/sales-invoices/${MOCK_SALES_IDS.INVOICE_DT_PARTIAL_RETURN}`);
-    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
 
     const invoiceInput = screen.getByLabelText(/invoice number/i);
     await user.type(invoiceInput, 'INV-MED-DT-0001');
