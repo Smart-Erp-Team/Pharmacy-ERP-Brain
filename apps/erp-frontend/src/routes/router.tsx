@@ -25,6 +25,7 @@ import {
 } from 'react-router-dom';
 import {
   ActivateBranchPage,
+  AiInsightsPage,
   AuditAndSettingsPage,
   BranchEnrollmentPage,
   BranchesPage,
@@ -144,6 +145,7 @@ const pages: RouteObject[] = [
             productsPath={PATHS.PRODUCTS}
             employeesPath={`${PATHS.TEAM}?action=add-staff`}
             auditPath={PATHS.AUDIT}
+            aiPath={PATHS.AI}
           />
         ),
       },
@@ -212,7 +214,21 @@ const pages: RouteObject[] = [
             <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
               <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
                 {withWorkspaceSuspense(
-                  <AuditAndSettingsPage productsPath={PATHS.PRODUCTS} />
+                  <AuditAndSettingsPage aiPath={PATHS.AI} />
+                )}
+              </ScopeGate>
+            </RuntimeGate>
+          </RoleGate>
+        ),
+      },
+      {
+        path: PATHS.AI,
+        element: (
+          <RoleGate allowedRoles={ADMIN_AND_PHARMACIST}>
+            <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
+              <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
+                {withWorkspaceSuspense(
+                  <AiInsightsPage productsPath={PATHS.PRODUCTS} />
                 )}
               </ScopeGate>
             </RuntimeGate>

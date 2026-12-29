@@ -52,6 +52,11 @@ export const AuditAndSettingsPage = lazy(() =>
     default: m.AuditAndSettingsPage,
   }))
 );
+export const AiInsightsPage = lazy(() =>
+  import('../features/ai/pages/AiInsightsPage').then((m) => ({
+    default: m.AiInsightsPage,
+  }))
+);
 export const ProductsPage = lazy(() =>
   import('../features/products/pages/ProductsPage').then((m) => ({
     default: m.ProductsPage,

@@ -1,5 +1,5 @@
 export interface ButtonStyleOptions {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'ai';
   size?: 'md' | 'sm' | 'xs' | 'icon';
   fullWidth?: boolean;
   className?: string;
@@ -11,6 +11,7 @@ const variants = {
     'border border-border-strong/90 bg-surface text-text shadow-xs hover:bg-background',
   ghost: 'text-text-secondary hover:bg-background hover:text-text',
   danger: 'bg-danger text-white shadow-xs hover:brightness-95',
+  ai: 'bg-ai text-white shadow-xs hover:brightness-95',
 };
 const sizes = {
   md: 'h-9 px-3.5 text-body gap-2',

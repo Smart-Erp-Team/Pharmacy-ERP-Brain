@@ -1,5 +1,6 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { CategoryFormModal } from '../components/CategoryFormModal';
 import { CreateProductModal } from '../components/CreateProductModal';
@@ -92,6 +93,29 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
           void state.categoriesQuery.refetch();
         }}
         onClose={state.closeProductModal}
+      />
+
+      <StatusConfirmModal
+        open={state.canWriteCatalog && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="product"
+        entityName={state.pendingStatusChange?.product.name ?? ''}
+        description={
+          state.pendingStatusChange?.nextActive
+            ? `Restore "${state.pendingStatusChange.product.name}" to the active catalog so it can be sold and stocked again?`
+            : `Deactivate "${state.pendingStatusChange?.product.name ?? ''}"? Historical sales and stock ledger records are preserved, and you can restore it at any time.`
+        }
+        isPending={
+          state.pendingStatusChange !== null &&
+          state.togglingProductIds.includes(
+            state.pendingStatusChange.product.product_id
+          )
+        }
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => {
+          void state.confirmStatusChange();
+        }}
       />
     </>
   );

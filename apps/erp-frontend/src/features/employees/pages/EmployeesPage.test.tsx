@@ -175,7 +175,11 @@ describe('EmployeesPage', () => {
 
     // Reset branch back to All branches and include inactive employees (include_inactive=true)
     await user.selectOptions(screen.getByLabelText('Home branch'), '');
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Employee status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(await screen.findByText('Salma Nabil')).toBeDefined();
     expect(
       within(screen.getByRole('table')).getByText(
@@ -520,22 +524,26 @@ describe('EmployeesPage', () => {
     expect('hired_on' in (seenBodies[0] ?? {})).toBe(false);
   });
 
-  it('toggles employee active status softly after explicit deactivation confirmation without deleting', async () => {
+  it('deactivates employee softly after explicit deactivation confirmation without deleting or inline switches', async () => {
     const user = userEvent.setup();
     renderWithProviders(<EmployeesPage />);
     await screen.findByText('Mona Adel');
-
-    // Self employee (Omar Khaled) toggle is disabled.
     expect(
-      screen
-        .getByRole('switch', { name: 'Toggle status for Omar Khaled' })
+      screen.queryByRole('switch', { name: /Toggle status for/i })
+    ).toBeNull();
+
+    // Self employee (Omar Khaled) Deactivate button is disabled.
+    const omarRow = screen.getByText('Omar Khaled').closest('tr');
+    const monaRow = screen.getByText('Mona Adel').closest('tr');
+    if (!omarRow || !monaRow) throw new Error('Expected employee rows');
+    expect(
+      within(omarRow)
+        .getByRole('button', { name: 'Deactivate' })
         .hasAttribute('disabled')
     ).toBe(true);
 
     await user.click(
-      screen.getByRole('switch', {
-        name: 'Toggle status for Mona Adel',
-      })
+      within(monaRow).getByRole('button', { name: 'Deactivate' })
     );
 
     const confirmDialog = screen.getByRole('dialog');
@@ -553,7 +561,11 @@ describe('EmployeesPage', () => {
       expect(screen.queryByText('Mona Adel')).toBeNull();
     });
 
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Employee status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(await screen.findByText('Mona Adel')).toBeDefined();
   });
 
@@ -1182,9 +1194,13 @@ describe('EmployeesPage', () => {
 
     await screen.findByText('Omar Khaled');
 
-    // Table quick-toggle cancel does NOT send PATCH (using non-self employee Mona Adel)
+    // Table Deactivate cancel does NOT send PATCH (using non-self employee Mona Adel)
+    const monaRowInitial = screen.getByText('Mona Adel').closest('tr');
+    if (!monaRowInitial) {
+      throw new Error('Expected Mona Adel row');
+    }
     await user.click(
-      screen.getByRole('switch', { name: 'Toggle status for Mona Adel' })
+      within(monaRowInitial).getByRole('button', { name: 'Deactivate' })
     );
     const tableConfirm = screen.getByRole('dialog');
     expect(
@@ -1263,7 +1279,11 @@ describe('EmployeesPage', () => {
     renderWithProviders(<EmployeesPage />);
     await screen.findByText('Omar Khaled');
 
-    await user.selectOptions(screen.getByLabelText('Status filter'), 'all');
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Employee status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(await screen.findByText('Salma Nabil')).toBeDefined();
 
     const salmaRow = screen.getByText('Salma Nabil').closest('tr');
@@ -1426,9 +1446,11 @@ describe('EmployeesPage', () => {
     ).closest('tr');
     if (!row) throw new Error('Expected second admin employee row');
     await waitFor(() => {
-      expect(within(row).getByRole('switch').hasAttribute('disabled')).toBe(
-        true
-      );
+      expect(
+        within(row)
+          .getByRole('button', { name: 'Deactivate' })
+          .hasAttribute('disabled')
+      ).toBe(true);
     });
   });
 
@@ -1573,10 +1595,10 @@ describe('EmployeesPage', () => {
     );
 
     renderWithProviders(<EmployeesPage />);
-    await screen.findByText('Mona Adel');
-
+    const monaRow = (await screen.findByText('Mona Adel')).closest('tr');
+    if (!monaRow) throw new Error('Expected Mona Adel row');
     await user.click(
-      screen.getByRole('switch', { name: 'Toggle status for Mona Adel' })
+      within(monaRow).getByRole('button', { name: 'Deactivate' })
     );
     const dialog = screen.getByRole('dialog');
     await user.click(

@@ -46,12 +46,12 @@ export interface UsersTableProps {
 }
 
 const COLUMNS = [
-  { label: 'Employee', skeleton: 'h-4 w-36', width: 'w-[21%]' },
-  { label: 'Username', skeleton: 'h-4 w-28', width: 'w-[15%]' },
+  { label: 'Employee', skeleton: 'h-4 w-36', width: 'w-[19%]' },
+  { label: 'Username', skeleton: 'h-4 w-28', width: 'w-[14%]' },
   { label: 'Role', skeleton: 'h-5 w-20', width: 'w-[9%]' },
   { label: 'Branch Scope', skeleton: 'h-5 w-24', width: 'w-[14%]' },
-  { label: 'Account Status', skeleton: 'h-5 w-32', width: 'w-[16%]' },
-  { label: 'Actions', skeleton: 'h-8 w-56', width: 'w-[25%]' },
+  { label: 'Account Status', skeleton: 'h-5 w-24', width: 'w-[13%]' },
+  { label: 'Actions', skeleton: 'h-8 w-64', width: 'w-[31%]' },
 ] as const;
 
 export function UsersTable(props: UsersTableProps) {
@@ -111,7 +111,7 @@ export function UsersTable(props: UsersTableProps) {
     }
     return (
       <div role="status" aria-busy="true" aria-label="Loading user accounts">
-        <Table className="min-w-[880px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
+        <Table className="min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -139,7 +139,7 @@ export function UsersTable(props: UsersTableProps) {
           onAddUser={props.onAddUser}
         />
       ) : (
-        <Table className="min-w-[880px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
+        <Table className="min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
           {headers}
           <TableBody>
             {users.map((user) => (

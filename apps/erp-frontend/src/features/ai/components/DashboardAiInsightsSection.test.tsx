@@ -47,6 +47,7 @@ function renderSection(activeBranchId: string | null = null) {
     <DashboardAiInsightsSection
       activeBranchId={activeBranchId}
       productsPath={PATHS.PRODUCTS}
+      aiPath={PATHS.AI}
       auditPath={PATHS.AUDIT}
     />
   );
@@ -187,10 +188,10 @@ describe('DashboardAiInsightsSection', () => {
     const pendingLink = await screen.findByRole('link', {
       name: /Pending Approvals \(1\)/i,
     });
-    expect(pendingLink.getAttribute('href')).toBe(`${PATHS.AUDIT}?tab=ai`);
+    expect(pendingLink.getAttribute('href')).toBe(`${PATHS.AI}?tab=approvals`);
     expect(
-      screen.getByRole('link', { name: /View all/i }).getAttribute('href')
-    ).toBe(`${PATHS.AUDIT}?tab=ai`);
+      screen.getByRole('link', { name: /AI Insights/i }).getAttribute('href')
+    ).toBe(PATHS.AI);
   });
 
   it('requests proposals with limit=200, displays 200+ when saturated, and filters pending count by active branch', async () => {

@@ -245,6 +245,7 @@ describe('AppShell', () => {
 
     renderShell();
 
+    expect(screen.getByRole('link', { name: 'AI Insights' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Team & Branches' })).toBeDefined();
     expect(
       screen.getByRole('link', { name: 'Audit & Settings' })
@@ -282,6 +283,7 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
+    expect(screen.getByRole('link', { name: 'AI Insights' })).toBeDefined();
     expect(screen.getByRole('link', { name: 'Medicines' })).toBeDefined();
   });
 
@@ -303,6 +305,7 @@ describe('AppShell', () => {
     expect(
       screen.queryByRole('link', { name: 'Branch Enrollment' })
     ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'AI Insights' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Branches' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Employees' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'User Accounts' })).toBeNull();

@@ -68,7 +68,7 @@ export function DashboardKpiTile({
 
   const content = (
     <Card
-      className={`flex h-full flex-col justify-between p-4 ${CARD_TONE_CLASSES[tone]} ${interactiveClasses}`.trim()}
+      className={`flex h-full min-h-[168px] flex-col justify-between p-4 ${CARD_TONE_CLASSES[tone]} ${interactiveClasses}`.trim()}
     >
       <div>
         <div className="flex items-start justify-between gap-3">
@@ -106,7 +106,7 @@ export function DashboardKpiTile({
       </div>
 
       {to && !action ? (
-        <div className="text-caption text-primary mt-3 inline-flex items-center gap-1 font-semibold">
+        <div className="border-border/60 text-caption text-primary mt-4 flex min-h-[38px] items-center gap-1 border-t pt-3 font-semibold">
           <span>View details</span>
           <ArrowUpRight
             className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5"
@@ -115,7 +115,11 @@ export function DashboardKpiTile({
         </div>
       ) : null}
 
-      {action ? <div className="mt-3 flex items-center">{action}</div> : null}
+      {action ? (
+        <div className="border-border/60 mt-4 flex min-h-[38px] items-center border-t pt-3">
+          {action}
+        </div>
+      ) : null}
     </Card>
   );
 

@@ -9,7 +9,7 @@ describe('resolvePostNodeSwitchPath', () => {
     ).toBe('/');
   });
 
-  it('redirects Cloud-only routes (/team, /audit) to Overview (/) when switching to branchLocal', () => {
+  it('redirects Cloud-only routes (/team, /audit, /ai) to Overview (/) when switching to branchLocal', () => {
     expect(resolvePostNodeSwitchPath('/team', '', 'branchLocal')).toBe('/');
     expect(
       resolvePostNodeSwitchPath('/team', '?tab=branches', 'branchLocal')
@@ -17,6 +17,13 @@ describe('resolvePostNodeSwitchPath', () => {
     expect(
       resolvePostNodeSwitchPath('/audit', '?tab=sync', 'branchLocal')
     ).toBe('/');
+    expect(resolvePostNodeSwitchPath('/ai', '', 'branchLocal')).toBe('/');
+    expect(
+      resolvePostNodeSwitchPath('/ai', '?tab=forecasts', 'branchLocal')
+    ).toBe('/');
+    expect(resolvePostNodeSwitchPath('/ai', '?tab=approvals', 'cloud')).toBe(
+      '/ai?tab=approvals'
+    );
   });
 
   it('preserves shared routes and query strings across Cloud <-> BranchLocal switches', () => {

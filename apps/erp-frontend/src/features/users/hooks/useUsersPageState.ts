@@ -4,6 +4,7 @@ import {
 } from '../../../lib/api/errorFormatting';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
+import type { EntityStatusFilter } from '../../../components/ui/StatusFilterControl';
 import { useAllBranchesQuery, type Branch } from '../../../features/branches';
 import {
   useAllEmployeesQuery,
@@ -12,6 +13,10 @@ import {
   type Employee,
 } from '../../../features/employees';
 import { useAuth } from '../../../hooks/useAuth';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   hasNextNumberedPage,
@@ -30,7 +35,7 @@ import {
 } from './useUsers';
 
 export type UserRoleFilter = 'all' | UserRole;
-export type UserStatusFilter = 'active' | 'all';
+export type UserStatusFilter = EntityStatusFilter;
 
 export interface EmployeeDisplay {
   homeBranchId?: string;
@@ -84,6 +89,12 @@ export function useUsersPageState() {
     null
   );
   const [togglingUserIds, setTogglingUserIds] = useState<string[]>([]);
+  const [pendingStatusChange, setPendingStatusChange] = useState<{
+    user: User;
+    nextActive: boolean;
+  } | null>(null);
+  const [statusChangeError, setStatusChangeError] =
+    useState<ErrorFeedback | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const effectiveBranchFilter = isOrgAdmin
@@ -93,9 +104,17 @@ export function useUsersPageState() {
       : defaultAssignedBranchId;
 
   const canQueryUsers = isOrgAdmin || effectiveBranchFilter.length > 0;
-  const hasClientSearch = searchTerm.trim().length > 0;
-  const requestedPage = hasClientSearch ? DEFAULT_PAGE : page;
-  const requestedPageSize = hasClientSearch ? MAX_PAGE_SIZE : DEFAULT_PAGE_SIZE;
+  const debouncedSearch = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
+  const hasClientSearch = debouncedSearch.length > 0;
+  const isInactiveOnly = statusFilter === 'inactive';
+  const usesClientWindow = hasClientSearch || isInactiveOnly;
+  const requestedPage = usesClientWindow ? DEFAULT_PAGE : page;
+  const requestedPageSize = usesClientWindow
+    ? MAX_PAGE_SIZE
+    : DEFAULT_PAGE_SIZE;
 
   const usersQuery = useUsersQuery(
     {
@@ -103,7 +122,7 @@ export function useUsersPageState() {
       page_size: requestedPageSize,
       branch_id: effectiveBranchFilter || undefined,
       role: roleFilter === 'all' ? undefined : roleFilter,
-      include_inactive: statusFilter === 'all',
+      include_inactive: statusFilter !== 'active',
     },
     { enabled: canQueryUsers }
   );
@@ -148,7 +167,7 @@ export function useUsersPageState() {
 
   useEffect(() => {
     if (
-      !hasClientSearch &&
+      !usesClientWindow &&
       usersQuery.isSuccess &&
       !usersQuery.isPlaceholderData &&
       page > DEFAULT_PAGE &&
@@ -165,13 +184,13 @@ export function useUsersPageState() {
       }
     }
   }, [
-    hasClientSearch,
     page,
     rawPageSize,
     rawTotalCount,
     users.length,
     usersQuery.isPlaceholderData,
     usersQuery.isSuccess,
+    usesClientWindow,
   ]);
 
   const isCreatingUser =
@@ -388,9 +407,12 @@ export function useUsersPageState() {
   };
 
   const filteredUsers = useMemo(() => {
-    const normalizedSearch = searchTerm.trim().toLowerCase();
-    if (!normalizedSearch) return users;
-    return users.filter((user) => {
+    const statusScoped = isInactiveOnly
+      ? users.filter((user) => !user.is_active)
+      : users;
+    const normalizedSearch = debouncedSearch.toLowerCase();
+    if (!normalizedSearch) return statusScoped;
+    return statusScoped.filter((user) => {
       const employee = employeesById.get(user.employee_id.toLowerCase());
       return (
         user.username.toLowerCase().includes(normalizedSearch) ||
@@ -400,11 +422,13 @@ export function useUsersPageState() {
           false)
       );
     });
-  }, [employeesById, searchTerm, users]);
+  }, [debouncedSearch, employeesById, isInactiveOnly, users]);
 
   const pageSize = usersQuery.data?.page_size ?? requestedPageSize;
-  const hasNextPage = hasNextNumberedPage(usersQuery.data);
-  const totalCount = hasClientSearch
+  const hasNextPage = usesClientWindow
+    ? false
+    : hasNextNumberedPage(usersQuery.data);
+  const totalCount = usesClientWindow
     ? filteredUsers.length
     : (usersQuery.data?.total_count ?? null);
 
@@ -437,8 +461,7 @@ export function useUsersPageState() {
     setPage(DEFAULT_PAGE);
   };
 
-  const handleStatusChange = (nextValue: string) => {
-    const nextStatus: UserStatusFilter = nextValue === 'all' ? 'all' : 'active';
+  const handleStatusChange = (nextStatus: UserStatusFilter) => {
     setStatusFilter(nextStatus);
     setPage(DEFAULT_PAGE);
   };
@@ -457,7 +480,7 @@ export function useUsersPageState() {
     setPage(nextPage);
   };
 
-  const handleToggleActive = async (user: User, nextActive: boolean) => {
+  const requestStatusChange = (user: User, nextActive: boolean) => {
     const isProtectedOrgAdmin =
       isProtectedOrgAdminAccount(user) && user.is_active && !nextActive;
     if (
@@ -470,6 +493,37 @@ export function useUsersPageState() {
     ) {
       return;
     }
+    setStatusChangeError(null);
+    setPendingStatusChange({ user, nextActive });
+  };
+
+  const cancelStatusChange = () => {
+    if (
+      pendingStatusChange &&
+      togglingUserIds.includes(pendingStatusChange.user.user_id)
+    ) {
+      return;
+    }
+    setPendingStatusChange(null);
+    setStatusChangeError(null);
+  };
+
+  const confirmStatusChange = async () => {
+    if (!pendingStatusChange) return;
+    const { user, nextActive } = pendingStatusChange;
+    const isProtectedOrgAdmin =
+      isProtectedOrgAdminAccount(user) && user.is_active && !nextActive;
+    if (
+      !canWrite ||
+      !canManageUser(user) ||
+      currentUserId === user.user_id ||
+      isProtectedOrgAdmin ||
+      hasInactiveAssignedBranch(user) ||
+      togglingUserIds.includes(user.user_id)
+    ) {
+      return;
+    }
+    setStatusChangeError(null);
     setTogglingUserIds((prev) => [...prev, user.user_id]);
     try {
       await patchUserMutation.mutateAsync({
@@ -479,13 +533,16 @@ export function useUsersPageState() {
       toast.success(
         `${user.username} marked ${nextActive ? 'active' : 'inactive'}`
       );
+      setPendingStatusChange(null);
     } catch (error) {
       const feedback = formatUserActionError(
         error,
         'Unable to update user status.',
-        'Could not update user status'
+        nextActive
+          ? 'Could not restore user account'
+          : 'Could not deactivate user account'
       );
-      toast.error(feedback.message, { supportRef: feedback.supportRef });
+      setStatusChangeError(feedback);
     } finally {
       setTogglingUserIds((prev) => prev.filter((id) => id !== user.user_id));
     }
@@ -559,7 +616,7 @@ export function useUsersPageState() {
         })
       : null;
   const hasActiveFilters =
-    hasClientSearch ||
+    searchTerm.trim().length > 0 ||
     (isOrgAdmin
       ? effectiveBranchFilter !== ''
       : effectiveBranchFilter !== defaultAssignedBranchId) ||
@@ -602,6 +659,7 @@ export function useUsersPageState() {
     statusFilter,
     hasActiveFilters,
     hasClientSearch,
+    usesClientWindow,
     queryError,
     missingEmployeesError,
     isRetryingMissingEmployees: missingEmployeesQuery.isFetching,
@@ -629,11 +687,15 @@ export function useUsersPageState() {
     revokeSessionsUser,
     setRevokeSessionsUser,
     togglingUserIds,
+    pendingStatusChange,
+    statusChangeError,
     handleBranchChange,
     handleRoleChange,
     handleStatusChange,
     resetFilters,
     handlePageChange,
-    handleToggleActive,
+    requestStatusChange,
+    confirmStatusChange,
+    cancelStatusChange,
   };
 }

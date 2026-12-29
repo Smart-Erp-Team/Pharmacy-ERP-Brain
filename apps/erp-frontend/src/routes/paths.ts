@@ -24,6 +24,7 @@ export const PATHS = {
   USERS: '/users',
   TEAM: '/team',
   AUDIT: '/audit',
+  AI: '/ai',
   PRODUCTS: '/products',
   INVENTORY: '/inventory',
   SALES_ORDERS: '/sales-orders',
@@ -62,6 +63,7 @@ const REDIRECTABLE_ROUTE_PATTERNS: readonly string[] = [
   PATHS.USERS,
   PATHS.TEAM,
   PATHS.AUDIT,
+  PATHS.AI,
   PATHS.PRODUCTS,
   PATHS.INVENTORY,
   PATHS.SALES_ORDERS,
@@ -174,7 +176,7 @@ const canOpenPath = (
       hasAllPermissions(scopes, ['user:admin'])
     );
   }
-  if (pathname === PATHS.AUDIT) {
+  if (pathname === PATHS.AUDIT || pathname === PATHS.AI) {
     return (
       runtime === 'Cloud' &&
       hasAnyRole(roles, ['Admin', 'Pharmacist']) &&

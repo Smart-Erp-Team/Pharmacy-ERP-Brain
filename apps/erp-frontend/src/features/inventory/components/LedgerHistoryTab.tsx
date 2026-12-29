@@ -139,7 +139,6 @@ export function LedgerHistoryTab({
                       <TableHead key={h}>{h}</TableHead>
                     ))}
                     <TableHead numeric>Lines</TableHead>
-                    <TableHead alignRight>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

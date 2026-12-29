@@ -2,7 +2,9 @@ import { KeyRound, LogOut } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { ForgeErpLogo } from '../components/ui/ForgeErpLogo';
 import { useAuth } from '../hooks/useAuth';
+import { useBrainProposalsQuery } from '../lib/api/useBrain';
 import { useCapabilitiesQuery } from '../lib/auth/capabilities';
+import { canReadBrainInsights } from '../lib/auth/permissions';
 import { PATHS } from '../routes/paths';
 import { getVisibleNavGroups, NAV_GROUPS } from './navItems';
 
@@ -17,8 +19,17 @@ interface SidebarProps {
 }
 
 export function Sidebar({ collapsed, onLogout }: SidebarProps) {
-  const { currentUser, runtime, roles, scopes } = useAuth();
+  const { currentUser, runtime, roles, scopes, activeNode } = useAuth();
   const capabilities = useCapabilitiesQuery();
+  const showAiPendingBadge =
+    activeNode === 'cloud' && canReadBrainInsights(runtime, currentUser);
+  const pendingProposalsQuery = useBrainProposalsQuery(
+    { status: 'pending', limit: 200 },
+    { enabled: showAiPendingBadge }
+  );
+  const pendingAiCount = pendingProposalsQuery.data?.items.length ?? 0;
+  const pendingAiLabel =
+    pendingAiCount >= 200 ? '200+' : String(pendingAiCount);
   const stage = capabilities.isError
     ? null
     : (capabilities.data?.stage ?? null);
@@ -96,32 +107,60 @@ export function Sidebar({ collapsed, onLogout }: SidebarProps) {
                   {group.title}
                 </span>
               )}
-              {group.items.map(({ label, path, icon: Icon }) => (
-                <NavLink
-                  key={path}
-                  to={path}
-                  aria-label={label}
-                  title={collapsed ? label : undefined}
-                  className={({ isActive }) =>
-                    `group focus-visible:ring-primary/40 flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${row} ${isActive ? activeLink : inactiveLink}`
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      <Icon
-                        size={17}
-                        aria-hidden="true"
-                        className={
-                          isActive
-                            ? 'text-primary-soft'
-                            : 'text-sidebar-muted/80 group-hover:text-white'
-                        }
-                      />
-                      {!collapsed && label}
-                    </>
-                  )}
-                </NavLink>
-              ))}
+              {group.items.map(({ label, path, icon: Icon }) => {
+                const isAiItem = path === PATHS.AI;
+                const hasAiPending = isAiItem && pendingAiCount > 0;
+                return (
+                  <NavLink
+                    key={path}
+                    to={path}
+                    aria-label={label}
+                    title={collapsed ? label : undefined}
+                    className={({ isActive }) =>
+                      `group focus-visible:ring-primary/40 flex items-center rounded-md text-[13px] whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${row} ${isActive ? activeLink : inactiveLink}`
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        <span className="relative flex shrink-0 items-center justify-center">
+                          <Icon
+                            size={17}
+                            aria-hidden="true"
+                            className={
+                              isAiItem
+                                ? isActive
+                                  ? 'text-ai-soft'
+                                  : 'text-ai group-hover:text-ai-soft'
+                                : isActive
+                                  ? 'text-primary-soft'
+                                  : 'text-sidebar-muted/80 group-hover:text-white'
+                            }
+                          />
+                          {collapsed && hasAiPending ? (
+                            <span
+                              aria-label={`${pendingAiLabel} pending AI approvals`}
+                              className="bg-ai ring-sidebar absolute -top-1 -right-1 h-2 w-2 rounded-full ring-2"
+                            />
+                          ) : null}
+                        </span>
+                        {!collapsed ? (
+                          <>
+                            <span className="truncate">{label}</span>
+                            {hasAiPending ? (
+                              <span
+                                aria-label={`${pendingAiLabel} pending AI approvals`}
+                                className="bg-ai/90 ml-auto inline-flex min-w-5 items-center justify-center rounded-full px-1.5 py-0.5 text-[10px] leading-none font-bold text-white tabular-nums"
+                              >
+                                {pendingAiLabel}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : null}
+                      </>
+                    )}
+                  </NavLink>
+                );
+              })}
             </div>
           )
         )}

@@ -12,6 +12,7 @@ const titles = [
   { path: PATHS.USERS, label: 'User Accounts' },
   { path: PATHS.TEAM, label: 'Team & Branches' },
   { path: PATHS.AUDIT, label: 'Audit & Settings' },
+  { path: PATHS.AI, label: 'AI Insights' },
   { path: PATHS.LOGIN, label: 'Sign in' },
   { path: PATHS.ACTIVATE_BRANCH, label: 'Activate Branch' },
   { path: PATHS.BRANCH_ENROLLMENT, label: 'Branch Activation' },

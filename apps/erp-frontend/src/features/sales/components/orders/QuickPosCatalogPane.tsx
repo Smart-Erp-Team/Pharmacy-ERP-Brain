@@ -13,7 +13,10 @@ import { Input } from '../../../../components/ui/Input';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { queryErrorFeedback } from '../../../../lib/api/errorFormatting';
 import type { Product } from '../../../../types/api';
@@ -67,7 +70,8 @@ export function QuickPosCatalogPane({
 
   const trimmed = searchInput.trim();
   const debouncedSearch = useDebouncedValue(
-    hasGs1PrefixOrControl(trimmed) ? '' : trimmed
+    hasGs1PrefixOrControl(trimmed) ? '' : trimmed,
+    DEFAULT_DEBOUNCE_DELAY_MS
   );
   const productsQuery = useProductsQuery({
     search: debouncedSearch || undefined,

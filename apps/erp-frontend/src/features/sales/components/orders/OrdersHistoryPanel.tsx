@@ -3,7 +3,10 @@ import { useSearchParams } from 'react-router-dom';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import type { SelectOption } from '../../../../components/ui/Select';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import { useDebouncedValue } from '../../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import {
   hasNextNumberedPage,
@@ -41,7 +44,10 @@ export function OrdersHistoryPanel({
   const [searchParams] = useSearchParams();
   const [branchId, setBranchId] = useState<string>(initialBranchId);
   const [searchTerm, setSearchTerm] = useState<string>('');
-  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const debouncedSearch = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const isSearchPending = searchTerm.trim() !== debouncedSearch;
   const isOrderSearchActive = debouncedSearch.length > 0;
   const [status, setStatus] = useState<OrderStatusFilter>(() =>

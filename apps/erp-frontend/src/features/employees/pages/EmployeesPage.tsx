@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { EmployeeDeactivateConfirmModal } from '../components/EmployeeDeactivateConfirmModal';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
 import { EmployeeFormModal } from '../components/EmployeeFormModal';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
 import { EmployeesTable } from '../components/EmployeesTable';
@@ -36,10 +36,10 @@ export function EmployeesPage({
   const isBranchesLoading =
     state.branchesQuery.isPending ||
     (state.branchesQuery.isError && state.branchesQuery.isFetching);
-  const isDeactivating =
-    state.pendingDeactivateEmployee !== null &&
+  const isUpdatingStatus =
+    state.pendingStatusChange !== null &&
     state.togglingEmployeeIds.includes(
-      state.pendingDeactivateEmployee.employee_id
+      state.pendingStatusChange.employee.employee_id
     );
 
   return (
@@ -106,9 +106,7 @@ export function EmployeesPage({
           }
           linkedEmployeeIds={linkedEmployeeIds}
           onCreateLogin={onCreateLogin}
-          onToggleActive={(employee, nextActive) =>
-            void state.handleToggleActive(employee, nextActive)
-          }
+          onToggleActive={state.requestStatusChange}
         />
 
         {showPagination ? (
@@ -136,12 +134,30 @@ export function EmployeesPage({
         onClose={() => state.setFormModalState({ open: false, employee: null })}
       />
 
-      <EmployeeDeactivateConfirmModal
-        employee={state.canWrite ? state.pendingDeactivateEmployee : null}
-        isPending={isDeactivating}
-        errorMessage={state.deactivateError}
-        onCancel={state.cancelDeactivateEmployee}
-        onConfirm={() => void state.confirmDeactivateEmployee()}
+      <StatusConfirmModal
+        open={state.canWrite && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="employee"
+        entityName={state.pendingStatusChange?.employee.full_name ?? ''}
+        description={
+          state.pendingStatusChange?.nextActive
+            ? `Restore "${state.pendingStatusChange.employee.full_name}" to active employee status?`
+            : `Deactivate "${state.pendingStatusChange?.employee.full_name ?? ''}"?`
+        }
+        warningTitle={
+          state.pendingStatusChange?.nextActive
+            ? undefined
+            : 'Linked user account impact'
+        }
+        warningMessage={
+          state.pendingStatusChange?.nextActive
+            ? undefined
+            : 'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
+        }
+        isPending={isUpdatingStatus}
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => void state.confirmStatusChange()}
       />
     </div>
   );

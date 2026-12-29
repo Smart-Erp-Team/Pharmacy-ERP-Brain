@@ -65,7 +65,7 @@ export function DashboardAlertsHeroCard({
 
   return (
     <Card
-      className={`flex h-full flex-col justify-between p-4 ${CARD_TONE_CLASSES[cardTone]}`}
+      className={`flex h-full min-h-[168px] flex-col justify-between p-4 ${CARD_TONE_CLASSES[cardTone]}`}
     >
       <div>
         <div className="flex items-start justify-between gap-3">
@@ -94,7 +94,7 @@ export function DashboardAlertsHeroCard({
         <p className="text-body-sm text-text-secondary mt-1">{subtitle}</p>
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="border-border/60 mt-4 flex min-h-[38px] flex-wrap items-center gap-2 border-t pt-3">
         {pills.map((pill) => {
           const effectiveTone: AlertHeroTone =
             pill.count > 0 ? pill.tone : 'neutral';

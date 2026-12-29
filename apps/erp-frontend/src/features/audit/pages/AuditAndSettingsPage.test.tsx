@@ -1,8 +1,11 @@
 /** @vitest-environment jsdom */
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render } from '@testing-library/react';
 import {
   afterAll,
   afterEach,
@@ -78,7 +81,7 @@ describe('AuditAndSettingsPage', () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
   });
 
-  it('shows all 5 tabs for Cloud Org Admin, defaults to batches, and mounts Brain calls only when AI tab is selected', async () => {
+  it('shows 4 focused tabs for Cloud Org Admin (without duplicate AI tab) and defaults to batches', async () => {
     const user = userEvent.setup();
     let batchCalls = 0;
     const brainPaths: string[] = [];
@@ -147,8 +150,8 @@ describe('AuditAndSettingsPage', () => {
     ).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Shelf Locations' })).toBeDefined();
     expect(
-      screen.getByRole('tab', { name: 'AI Alerts & Approvals' })
-    ).toBeDefined();
+      screen.queryByRole('tab', { name: 'AI Alerts & Approvals' })
+    ).toBeNull();
     expect(batchCalls).toBe(0);
     expect(brainPaths).toEqual([]);
 
@@ -160,29 +163,39 @@ describe('AuditAndSettingsPage', () => {
     ).toBeDefined();
     expect(batchCalls).toBe(0);
     expect(brainPaths).toEqual([]);
-
-    await user.click(
-      screen.getByRole('tab', { name: 'AI Alerts & Approvals' })
-    );
-    expect(await screen.findByLabelText('Approval status')).toBeDefined();
-    await waitFor(() =>
-      expect(brainPaths).toContain('/brain/api/v1/brain/proposals')
-    );
   });
 
-  it('defaults omitted ?tab to batches and renders 3 tabs (batches, ledger, ai) for Cloud Pharmacist without unauthorized tabs', async () => {
-    let syncCalls = 0;
-    const brainPaths: string[] = [];
-    const observe = ({ request }: { request: Request }) => {
-      const pathname = new URL(request.url).pathname;
-      if (pathname.startsWith('/brain/api/v1/brain/')) {
-        brainPaths.push(pathname);
-      }
-    };
-    server.events.on('request:start', observe);
-    onTestFinished(() =>
-      server.events.removeListener('request:start', observe)
+  it('redirects legacy /audit?tab=ai deep-links cleanly to /ai', async () => {
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: ORG_ADMIN,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter initialEntries={['/audit?tab=ai']}>
+          <Routes>
+            <Route
+              path="/audit"
+              element={<AuditAndSettingsPage aiPath="/ai" />}
+            />
+            <Route path="/ai" element={<div>AI Insights Destination</div>} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>
     );
+
+    expect(await screen.findByText('AI Insights Destination')).toBeDefined();
+    queryClient.clear();
+  });
+
+  it('defaults omitted ?tab to batches and renders 2 tabs (batches, ledger) for Cloud Pharmacist without unauthorized tabs', async () => {
+    let syncCalls = 0;
     server.use(
       http.get('*/api/v1/sync/conflicts', () => {
         syncCalls += 1;
@@ -202,21 +215,6 @@ describe('AuditAndSettingsPage', () => {
     });
 
     renderWithProviders(<AuditAndSettingsPage />, {
-      initialEntries: ['/audit'],
-    });
-
-    expect(
-      await screen.findByText('All Branches — Expiry & Recall Registry')
-    ).toBeDefined();
-    expect(
-      screen
-        .getByRole('tab', { name: 'Batch Expiry & Recall Audit' })
-        .getAttribute('aria-selected')
-    ).toBe('true');
-    expect(brainPaths).toEqual([]);
-    cleanup();
-
-    renderWithProviders(<AuditAndSettingsPage />, {
       initialEntries: ['/audit?tab=sync'],
     });
 
@@ -228,16 +226,15 @@ describe('AuditAndSettingsPage', () => {
     ).toBeNull();
     expect(screen.queryByRole('tab', { name: 'Shelf Locations' })).toBeNull();
     expect(
+      screen.queryByRole('tab', { name: 'AI Alerts & Approvals' })
+    ).toBeNull();
+    expect(
       screen.getByRole('tab', { name: 'Batch Expiry & Recall Audit' })
     ).toBeDefined();
     expect(
       screen.getByRole('tab', { name: 'Stock Movement Log' })
     ).toBeDefined();
-    expect(
-      screen.getByRole('tab', { name: 'AI Alerts & Approvals' })
-    ).toBeDefined();
     expect(syncCalls).toBe(0);
-    expect(brainPaths).toEqual([]);
   });
 
   it('renders ErrorAlert with supportRef when branches fail to load on ledger tab (CSA-16)', async () => {

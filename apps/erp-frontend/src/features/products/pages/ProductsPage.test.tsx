@@ -145,7 +145,11 @@ describe('ProductsPage integration', () => {
       initialEntries: ['/products?keep=yes'],
     });
     await screen.findByRole('button', { name: AUGMENTIN.name });
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Product status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     await waitFor(() =>
       expect(
         screen
@@ -165,9 +169,9 @@ describe('ProductsPage integration', () => {
     expect(screen.getByTestId('query').textContent).toBe('?keep=yes');
     expect(screen.getByText('Page 2')).toBeDefined();
     expect(
-      screen
-        .getByRole('switch', { name: 'Include inactive' })
-        .getAttribute('aria-checked')
+      within(screen.getByRole('group', { name: 'Product status filter' }))
+        .getByRole('button', { name: 'All' })
+        .getAttribute('aria-pressed')
     ).toBe('true');
   });
   it('reads uppercase product links once and never requests the hidden list', async () => {
@@ -215,10 +219,10 @@ describe('ProductsPage integration', () => {
       ''
     );
     expect(
-      screen
-        .getByRole('switch', { name: 'Include inactive' })
-        .getAttribute('aria-checked')
-    ).toBe('false');
+      within(screen.getByRole('group', { name: 'Product status filter' }))
+        .getByRole('button', { name: 'Active' })
+        .getAttribute('aria-pressed')
+    ).toBe('true');
   });
   it('closes the edit form on browser Back even when the product page stays mounted', async () => {
     const user = userEvent.setup();

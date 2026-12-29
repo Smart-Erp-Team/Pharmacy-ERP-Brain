@@ -1,10 +1,13 @@
 import type { ClipboardEvent } from 'react';
-import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { useMemo } from 'react';
 import { Search } from 'lucide-react';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
-import { Toggle } from '../../../components/ui/Toggle';
+import {
+  StatusFilterControl,
+  type EntityStatusFilter,
+} from '../../../components/ui/StatusFilterControl';
 import {
   extractBarcodeSearchTerm,
   parseGs1Barcode,
@@ -15,27 +18,28 @@ import { buildProductCategoryOptions } from '../hooks/useProductsPageState';
 export interface ProductsFilterBarProps {
   searchTerm: string;
   selectedCategoryId: string;
-  includeInactive: boolean;
+  statusFilter: EntityStatusFilter;
   categories: readonly ProductCategory[];
   hasActiveFilters: boolean;
   isBranchLocal?: boolean;
   onSearchChange: (value: string) => void;
   onCategoryChange: (categoryId: string) => void;
-  onIncludeInactiveChange: (includeInactive: boolean) => void;
+  onStatusFilterChange: (status: EntityStatusFilter) => void;
   onResetFilters: () => void;
 }
 
 export function ProductsFilterBar({
   searchTerm,
   selectedCategoryId,
-  includeInactive,
+  statusFilter,
   categories,
   hasActiveFilters,
   onSearchChange,
   onCategoryChange,
-  onIncludeInactiveChange,
+  onStatusFilterChange,
   onResetFilters,
 }: ProductsFilterBarProps) {
+  const includeInactive = statusFilter !== 'active';
   const categoryOptions = useMemo(
     () =>
       buildProductCategoryOptions(categories, {
@@ -86,11 +90,11 @@ export function ProductsFilterBar({
           />
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-4 lg:pb-1">
-          <Toggle
-            label="Include inactive"
-            checked={includeInactive}
-            onChange={onIncludeInactiveChange}
+        <div className="flex flex-wrap items-end gap-3">
+          <StatusFilterControl
+            value={statusFilter}
+            onChange={onStatusFilterChange}
+            ariaLabel="Product status filter"
           />
           {hasActiveFilters ? (
             <ClearFiltersButton onClick={onResetFilters} />

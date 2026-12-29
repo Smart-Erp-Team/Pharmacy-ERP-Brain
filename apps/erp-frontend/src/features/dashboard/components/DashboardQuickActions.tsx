@@ -20,6 +20,7 @@ export interface DashboardQuickActionsProps {
 
 /**
  * Role/runtime-aware Dashboard Quick Actions rendered beside `Refresh`.
+ * Compact `whitespace-nowrap` layout prevents crowding on 1280–1366px viewports.
  */
 export function DashboardQuickActions({
   runtime,
@@ -37,14 +38,18 @@ export function DashboardQuickActions({
   const isBranchLocal = runtime === 'BranchLocal';
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 sm:flex-nowrap">
       {isBranchLocal && canReadSales ? (
         <Link
           to={salesOrdersPath}
-          className={buttonVariants({ variant: 'primary', size: 'sm' })}
+          className={buttonVariants({
+            variant: 'primary',
+            size: 'sm',
+            className: 'whitespace-nowrap',
+          })}
         >
           <ShoppingCart
-            className="h-3.5 w-3.5"
+            className="h-3.5 w-3.5 shrink-0"
             strokeWidth={1.75}
             aria-hidden="true"
           />
@@ -54,10 +59,14 @@ export function DashboardQuickActions({
       {isBranchLocal && canWriteInventory ? (
         <Link
           to={`${inventoryPath}?tab=adjustments`}
-          className={buttonVariants({ variant: 'secondary', size: 'sm' })}
+          className={buttonVariants({
+            variant: 'secondary',
+            size: 'sm',
+            className: 'whitespace-nowrap',
+          })}
         >
           <Boxes
-            className="h-3.5 w-3.5"
+            className="h-3.5 w-3.5 shrink-0"
             strokeWidth={1.75}
             aria-hidden="true"
           />
@@ -67,9 +76,17 @@ export function DashboardQuickActions({
       {!isBranchLocal && isAdmin && canWriteInventory ? (
         <Link
           to={`${productsPath}?action=create`}
-          className={buttonVariants({ variant: 'primary', size: 'sm' })}
+          className={buttonVariants({
+            variant: 'primary',
+            size: 'sm',
+            className: 'whitespace-nowrap',
+          })}
         >
-          <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
+          <Plus
+            className="h-3.5 w-3.5 shrink-0"
+            strokeWidth={1.75}
+            aria-hidden="true"
+          />
           Add Medicine
         </Link>
       ) : null}
@@ -79,10 +96,11 @@ export function DashboardQuickActions({
           className={buttonVariants({
             variant: isAdmin && canWriteInventory ? 'secondary' : 'primary',
             size: 'sm',
+            className: 'whitespace-nowrap',
           })}
         >
           <Package
-            className="h-3.5 w-3.5"
+            className="h-3.5 w-3.5 shrink-0"
             strokeWidth={1.75}
             aria-hidden="true"
           />
@@ -92,11 +110,12 @@ export function DashboardQuickActions({
       <Button
         size="sm"
         variant="secondary"
+        className="whitespace-nowrap"
         isLoading={isRefreshing}
         disabled={isPending}
         leadingIcon={
           <RefreshCw
-            className="h-3.5 w-3.5"
+            className="h-3.5 w-3.5 shrink-0"
             strokeWidth={1.75}
             aria-hidden="true"
           />

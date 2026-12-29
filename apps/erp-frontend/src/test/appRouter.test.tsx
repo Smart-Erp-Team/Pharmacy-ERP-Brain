@@ -222,7 +222,7 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe('Application router', () => {
-  it('refreshes the active Dashboard draft counter immediately on create and cancel', async () => {
+  it('refreshes active Dashboard overview cache on sales order create and cancel while keeping Held orders out of Needs Attention', async () => {
     const branchId = MOCK_BRANCH_IDS.DOWNTOWN;
     setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
     setMockLocalNodeState({ is_enrolled: true });
@@ -250,13 +250,19 @@ describe('Application router', () => {
         ),
       }
     );
-    const expectDrafts = async (count: string) => {
-      const tile = await screen.findByRole('link', {
-        name: /held orders?/i,
+    await screen.findByText("Today's Sales");
+    expect(screen.queryByRole('link', { name: /held orders?/i })).toBeNull();
+    const expectCachedDrafts = async (count: number) => {
+      await waitFor(() => {
+        const entries = queryClient.getQueriesData<{
+          open_draft_orders_count?: number;
+        }>({ queryKey: ['dashboard', 'overview'] });
+        expect(
+          entries.some(([, data]) => data?.open_draft_orders_count === count)
+        ).toBe(true);
       });
-      expect(await within(tile).findByText(count)).toBeDefined();
     };
-    await expectDrafts('1');
+    await expectCachedDrafts(1);
     const created = await act(() =>
       result.current.create.mutateAsync({
         payload: {
@@ -271,7 +277,8 @@ describe('Application router', () => {
         },
       })
     );
-    await expectDrafts('2');
+    await expectCachedDrafts(2);
+    expect(screen.queryByRole('link', { name: /held orders?/i })).toBeNull();
     await act(() =>
       result.current.cancel.mutateAsync({
         branchId,
@@ -279,7 +286,7 @@ describe('Application router', () => {
         payload: { reason: 'Customer left' },
       })
     );
-    await expectDrafts('1');
+    await expectCachedDrafts(1);
   });
 
   it('opens an organization screen for an Admin on Cloud and renders shell context', async () => {
@@ -1529,14 +1536,14 @@ describe('BranchLocal Sync Now', () => {
       (
         await screen.findByRole('link', { name: /Pending Approvals/i })
       ).getAttribute('href')
-    ).toBe(`${PATHS.AUDIT}?tab=ai`);
+    ).toBe(`${PATHS.AI}?tab=approvals`);
     dash.unmount();
 
     renderRouter(PATHS.INVENTORY);
     expect(await screen.findByText(/AI stock alerts:/i)).toBeDefined();
   });
 
-  it('routes /audit?tab=ai for Cloud Admin and Pharmacist while blocking Cashier (403) and BranchLocal', async () => {
+  it('routes /ai and redirects /audit?tab=ai for Cloud Admin and Pharmacist while blocking Cashier (403) and BranchLocal', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     const adminUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
     useAuthStore.setState({
@@ -1547,12 +1554,25 @@ describe('BranchLocal Sync Now', () => {
       activeNode: 'cloud',
     });
 
-    const adminView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
-    expect(await screen.findByLabelText('Approval status')).toBeDefined();
+    const adminView = renderRouter(PATHS.AI);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Smart Alerts' })).toBeDefined();
+    expect(
+      screen.getByRole('tab', { name: 'Pending Approvals' })
+    ).toBeDefined();
+    expect(screen.getByRole('tab', { name: 'Demand Forecasts' })).toBeDefined();
     expect(
       screen.getByRole('button', { name: /AI Sync & Job Health/i })
     ).toBeDefined();
     adminView.unmount();
+
+    const redirectView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
+    redirectView.unmount();
 
     const pharmUser = await loginMockSalesUser(PHARMACIST_MOCK_USER.username);
     useAuthStore.setState({
@@ -1562,8 +1582,10 @@ describe('BranchLocal Sync Now', () => {
       isAuthenticated: true,
       activeNode: 'cloud',
     });
-    const pharmView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
-    expect(await screen.findByLabelText('Approval status')).toBeDefined();
+    const pharmView = renderRouter(PATHS.AI);
+    expect(
+      await screen.findByRole('heading', { name: 'AI Insights' })
+    ).toBeDefined();
     expect(
       screen.queryByRole('button', { name: /AI Sync & Job Health/i })
     ).toBeNull();
@@ -1584,7 +1606,7 @@ describe('BranchLocal Sync Now', () => {
       isAuthenticated: true,
       activeNode: 'cloud',
     });
-    const cashierView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    const cashierView = renderRouter(PATHS.AI);
     expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
     cashierView.unmount();
 
@@ -1605,7 +1627,7 @@ describe('BranchLocal Sync Now', () => {
       isAuthenticated: true,
       activeNode: 'branchLocal',
     });
-    renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    renderRouter(PATHS.AI);
     expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
   });
 });

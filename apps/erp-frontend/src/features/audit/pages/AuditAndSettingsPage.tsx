@@ -1,11 +1,10 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Select } from '../../../components/ui/Select';
 import { Tabs } from '../../../components/ui/Tabs';
-import { AiAuditTabPanel } from '../../../features/ai';
 import { useAllBranchesQuery } from '../../../features/branches';
 import {
   BatchAuditTab,
@@ -14,21 +13,17 @@ import {
 } from '../../../features/inventory';
 import { useAuth } from '../../../hooks/useAuth';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
-import {
-  canReadBrainInsights,
-  canRetrySync,
-} from '../../../lib/auth/permissions';
+import { canRetrySync } from '../../../lib/auth/permissions';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { SyncAuditTabPanel } from '../components/SyncAuditTabPanel';
 
-type AuditTabId = 'sync' | 'batches' | 'ledger' | 'locations' | 'ai';
+type AuditTabId = 'sync' | 'batches' | 'ledger' | 'locations';
 
 const TAB_LABELS: Readonly<Record<AuditTabId, string>> = {
   sync: 'Sync Issues & Reviews',
   batches: 'Batch Expiry & Recall Audit',
   ledger: 'Stock Movement Log',
   locations: 'Shelf Locations',
-  ai: 'AI Alerts & Approvals',
 };
 
 const LABEL_TO_TAB = new Map<string, AuditTabId>([
@@ -36,7 +31,6 @@ const LABEL_TO_TAB = new Map<string, AuditTabId>([
   [TAB_LABELS.batches, 'batches'],
   [TAB_LABELS.ledger, 'ledger'],
   [TAB_LABELS.locations, 'locations'],
-  [TAB_LABELS.ai, 'ai'],
 ]);
 
 function isAuditTabId(value: string | null): value is AuditTabId {
@@ -44,40 +38,41 @@ function isAuditTabId(value: string | null): value is AuditTabId {
     value === 'sync' ||
     value === 'batches' ||
     value === 'ledger' ||
-    value === 'locations' ||
-    value === 'ai'
+    value === 'locations'
   );
 }
 
 export interface AuditAndSettingsPageProps {
-  readonly productsPath?: string;
+  readonly aiPath?: string;
 }
 
-/** Cloud-only `Audit & Settings` power room mounting only the active tab panel. */
+/**
+ * Cloud-only `Audit & Settings` power room mounting only the active tab panel.
+ * Legacy `/audit?tab=ai` deep-links redirect cleanly to `/ai`.
+ */
 export function AuditAndSettingsPage({
-  productsPath,
+  aiPath = '/ai',
 }: AuditAndSettingsPageProps = {}) {
   const { currentUser, runtime, hasRole, branchScope, branchIds } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
   const canViewSync = canRetrySync(runtime, currentUser);
   const canViewLocations = hasRole('Admin');
-  const canViewAi = canReadBrainInsights(runtime, currentUser);
 
   const availableTabs = useMemo<readonly AuditTabId[]>(() => {
     const list: AuditTabId[] = [];
     if (canViewSync) list.push('sync');
     list.push('batches', 'ledger');
     if (canViewLocations) list.push('locations');
-    if (canViewAi) list.push('ai');
     return list;
-  }, [canViewAi, canViewLocations, canViewSync]);
+  }, [canViewLocations, canViewSync]);
 
   const rawTab = searchParams.get('tab');
+  const isLegacyAiTab = rawTab === 'ai';
   const activeTab: AuditTabId =
     isAuditTabId(rawTab) && availableTabs.includes(rawTab) ? rawTab : 'batches';
 
   const needsBranches =
-    activeTab === 'ledger' || activeTab === 'locations' || activeTab === 'ai';
+    !isLegacyAiTab && (activeTab === 'ledger' || activeTab === 'locations');
   const branchesQuery = useAllBranchesQuery(
     { include_inactive: true },
     { enabled: needsBranches }
@@ -107,6 +102,10 @@ export function AuditAndSettingsPage({
     [allowedBranches]
   );
 
+  if (isLegacyAiTab) {
+    return <Navigate to={aiPath} replace />;
+  }
+
   const branchesError =
     needsBranches && branchesQuery.isError
       ? queryErrorFeedback(branchesQuery.error, {
@@ -128,7 +127,7 @@ export function AuditAndSettingsPage({
       <PageHeading
         eyebrow="Central Office"
         title="Audit & Settings"
-        description="Review offline sync issues, expiry and recall batches, stock movement history, branch shelf locations, and AI alerts & approvals."
+        description="Review offline sync issues, expiry and recall batches, stock movement history, and branch shelf locations."
       />
 
       <Tabs
@@ -198,27 +197,6 @@ export function AuditAndSettingsPage({
           <StorageLocationsTab
             branchId={effectiveBranchId}
             isBranchesLoading={branchesQuery.isPending}
-          />
-        </div>
-      ) : null}
-
-      {activeTab === 'ai' && canViewAi ? (
-        <div className="flex flex-col gap-4">
-          {branchesError ? (
-            <ErrorAlert
-              title={branchesError.title}
-              error={branchesError}
-              isRetrying={branchesQuery.isFetching}
-              onRetry={
-                branchesError.isRetryable
-                  ? () => void branchesQuery.refetch()
-                  : undefined
-              }
-            />
-          ) : null}
-          <AiAuditTabPanel
-            branches={allowedBranches}
-            productsPath={productsPath}
           />
         </div>
       ) : null}

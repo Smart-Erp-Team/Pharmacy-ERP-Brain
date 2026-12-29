@@ -376,20 +376,15 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       if (!postedRow) {
         throw new Error('Expected posted ledger row');
       }
-      // Transaction number itself is also clickable
+      // Transaction number opens inline detail modal directly (no redundant View details button or Actions column)
+      expect(
+        within(ledgerSection).queryByRole('columnheader', { name: 'Actions' })
+      ).toBeNull();
+      expect(
+        within(postedRow).queryByRole('button', { name: 'View details' })
+      ).toBeNull();
       await user.click(
         within(postedRow).getByRole('button', { name: 'TXN-2026-000002' })
-      );
-      const txnDialog = await screen.findByRole('dialog');
-      expect(
-        within(txnDialog).getByText('Completed stock entry')
-      ).toBeDefined();
-      await user.click(
-        within(txnDialog).getByRole('button', { name: 'Close' })
-      );
-
-      await user.click(
-        within(postedRow).getByRole('button', { name: 'View details' })
       );
 
       const dialog = await screen.findByRole('dialog');
@@ -742,7 +737,9 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     );
     const row = (await screen.findByText('TXN-2026-000001')).closest('tr');
     if (!row) throw new Error('Missing opening balance');
-    await user.click(within(row).getByRole('button', { name: 'View details' }));
+    await user.click(
+      within(row).getByRole('button', { name: 'TXN-2026-000001' })
+    );
     const dialog = within(await screen.findByRole('dialog'));
     expect(dialog.queryByRole('button', { name: 'Undo Entry' })).toBeNull();
     await user.click(dialog.getByRole('button', { name: 'Close' }));
@@ -971,7 +968,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       const row = screen.getByText(txn.transaction_no).closest('tr');
       if (!row) throw new Error('Missing ' + txn.transaction_no);
       await user.click(
-        within(row).getByRole('button', { name: 'View details' })
+        within(row).getByRole('button', { name: txn.transaction_no })
       );
       const dialog = within(await screen.findByRole('dialog'));
       const action = { name: 'Undo Entry' };
@@ -990,7 +987,9 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       .closest('tr');
     if (!openingRow) throw new Error('Missing allowed row');
     await user.click(
-      within(openingRow).getByRole('button', { name: 'View details' })
+      within(openingRow).getByRole('button', {
+        name: allowed[0].transaction_no,
+      })
     );
     await user.click(
       await within(await screen.findByRole('dialog')).findByRole('button', {
@@ -1094,7 +1093,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       throw new Error('Expected posted row');
     }
     await user.click(
-      within(postedRow).getByRole('button', { name: 'View details' })
+      within(postedRow).getByRole('button', { name: 'TXN-2026-000002' })
     );
 
     const dialog = await screen.findByRole('dialog');
@@ -1127,7 +1126,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       throw new Error('Expected reversal row');
     }
     await user.click(
-      within(reversalRow).getByRole('button', { name: 'View details' })
+      within(reversalRow).getByRole('button', { name: 'TXN-2026-000004' })
     );
     const reversalDialog = await screen.findByRole('dialog');
     expect(within(reversalDialog).getByText('-48')).toBeDefined();

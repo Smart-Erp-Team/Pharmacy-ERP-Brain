@@ -124,11 +124,13 @@ export function BranchesTable(props: BranchesTableProps) {
     );
   }
 
-  const showActionsColumn = branches.some(
-    (branch) =>
-      canEditBranch(branch.branch_id) ||
-      canIssueEnrollmentToken(branch.branch_id)
-  );
+  const showActionsColumn =
+    canToggleBranchStatus ||
+    branches.some(
+      (branch) =>
+        canEditBranch(branch.branch_id) ||
+        canIssueEnrollmentToken(branch.branch_id)
+    );
   const visibleColumns = showActionsColumn
     ? BRANCH_COLUMNS
     : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');

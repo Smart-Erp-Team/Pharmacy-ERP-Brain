@@ -9,6 +9,7 @@ const CLOUD_COMPATIBLE_PATTERNS: readonly string[] = [
   '/users',
   '/team',
   '/audit',
+  '/ai',
   '/products',
   '/inventory',
   '/sales-orders/:id',

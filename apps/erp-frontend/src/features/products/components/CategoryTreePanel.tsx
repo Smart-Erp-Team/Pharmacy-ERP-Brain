@@ -7,7 +7,10 @@ import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Input } from '../../../components/ui/Input';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import type { ProductCategory } from '../../../types/api';
 import {
   categoryParents,
@@ -48,7 +51,10 @@ export function CategoryTreePanel({
   onEditCategory,
 }: CategoryTreePanelProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const debouncedSearchQuery = useDebouncedValue(searchQuery, 150);
+  const debouncedSearchQuery = useDebouncedValue(
+    searchQuery,
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
     new Set()
   );

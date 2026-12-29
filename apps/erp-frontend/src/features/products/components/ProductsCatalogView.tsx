@@ -78,13 +78,13 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
           <ProductsFilterBar
             searchTerm={state.searchTerm}
             selectedCategoryId={state.selectedCategoryId}
-            includeInactive={state.includeInactive}
+            statusFilter={state.statusFilter}
             categories={state.categories}
             hasActiveFilters={state.hasActiveFilters}
             isBranchLocal={state.isBranchLocal}
             onSearchChange={state.handleSearchChange}
             onCategoryChange={state.handleCategoryChange}
-            onIncludeInactiveChange={state.handleIncludeInactiveChange}
+            onStatusFilterChange={state.handleStatusFilterChange}
             onResetFilters={state.resetFilters}
           />
           <ProductsTable
@@ -115,9 +115,7 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
               state.setSelectedProductId(product.product_id)
             }
             onEditProduct={state.openEditProductModal}
-            onToggleActive={(product, nextActive) => {
-              void state.handleToggleActive(product, nextActive);
-            }}
+            onToggleActive={state.requestStatusChange}
           />
         </Card>
 

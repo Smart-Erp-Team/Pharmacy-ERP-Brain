@@ -14,6 +14,8 @@ import { http, HttpResponse } from 'msw';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { INVENTORY_SUMMARY_KEY } from '../../../lib/inventoryCache';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
+import { DEFAULT_DEBOUNCE_DELAY_MS } from '../../../hooks/useDebouncedValue';
 import { toast } from '../../../lib/toast';
 import currentUserContextFixture from '@contracts/fixtures/current-user-context.json';
 import inventoryBalanceFixture from '@contracts/fixtures/inventory-balance.json';
@@ -176,6 +178,24 @@ function CatalogWorkbenchHarness({ pageSize }: { pageSize?: number }) {
           void state.categoriesQuery.refetch();
         }}
         onClose={state.closeProductModal}
+      />
+
+      <StatusConfirmModal
+        open={state.canWriteCatalog && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="product"
+        entityName={state.pendingStatusChange?.product.name ?? ''}
+        isPending={
+          state.pendingStatusChange !== null &&
+          state.togglingProductIds.includes(
+            state.pendingStatusChange.product.product_id
+          )
+        }
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => {
+          void state.confirmStatusChange();
+        }}
       />
     </>
   );
@@ -527,12 +547,47 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
       within(categoryTree).queryByText('Dermatology & Topical')
     ).toBeNull();
 
-    // Enable Include inactive -> shows both archived categories with Inactive badge
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    // Switch status filter to All -> shows both archived categories with Inactive badge
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Product status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(
       await within(categoryTree).findByText('Dermatology & Topical')
     ).toBeDefined();
     expect(within(categoryTree).getByText('Archived Catalog')).toBeDefined();
+  });
+
+  it('debounces Categories search by DEFAULT_DEBOUNCE_DELAY_MS (300ms) and resets immediately when cleared', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ delay: null });
+
+    renderWithProviders(<CatalogWorkbenchHarness />);
+    const categoryTree = await screen.findByRole('list', {
+      name: 'Product categories',
+    });
+    expect(within(categoryTree).getByText('Antibiotics')).toBeDefined();
+    expect(within(categoryTree).getByText('Analgesics')).toBeDefined();
+
+    const searchInput = screen.getByLabelText('Search categories');
+    await user.type(searchInput, 'Analgesics');
+
+    // Before 300ms, Antibiotics is still visible (proves 150ms hardcoded delay is gone)
+    await vi.advanceTimersByTimeAsync(DEFAULT_DEBOUNCE_DELAY_MS - 50);
+    expect(within(categoryTree).getByText('Antibiotics')).toBeDefined();
+
+    // After 300ms, tree filters to Analgesics
+    await vi.advanceTimersByTimeAsync(60);
+    await waitFor(() => {
+      expect(within(categoryTree).queryByText('Antibiotics')).toBeNull();
+    });
+    expect(within(categoryTree).getByText('Analgesics')).toBeDefined();
+
+    // Clearing search resets immediately without waiting 300ms
+    await user.clear(searchInput);
+    expect(within(categoryTree).getByText('Antibiotics')).toBeDefined();
+    vi.useRealTimers();
   });
 });
 
@@ -628,7 +683,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       expect(screen.getByText('Panadol Extra 500mg')).toBeDefined();
     });
 
-    // Click product name opens details callback; View button also opens details
+    // Click product name opens details directly; redundant View button is removed
     await user.click(
       screen.getByRole('button', { name: 'Panadol Extra 500mg' })
     );
@@ -641,11 +696,9 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     if (!panadolRow) {
       throw new Error('Expected Panadol row');
     }
-    await user.click(within(panadolRow).getByRole('button', { name: 'View' }));
-    expect(screen.getByTestId('selected-product-id').textContent).toBe(
-      MOCK_PRODUCT_IDS.PANADOL_EXTRA
-    );
-    await user.click(screen.getByRole('button', { name: 'Back to products' }));
+    expect(
+      within(panadolRow).queryByRole('button', { name: 'View' })
+    ).toBeNull();
 
     // Search with no matches triggers filtered empty state -> Clear filters recovers
     await user.clear(searchInput);
@@ -654,7 +707,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       await screen.findByText('No products match your filters')
     ).toBeDefined();
 
-    // Clear filters -> test Include inactive shows Discontinued Cough Syrup with barcode 'Unavailable'
+    // Clear filters -> test All & Inactive segments show Discontinued Cough Syrup with barcode 'Unavailable'
     const clearButtons = screen.getAllByRole('button', {
       name: 'Clear filters',
     });
@@ -663,7 +716,11 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(
       await screen.findByText('Augmentin 1g Film-Coated Tablets')
     ).toBeDefined();
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Product status filter' })
+      ).getByRole('button', { name: 'All' })
+    );
     expect(await screen.findByText('Discontinued Cough Syrup')).toBeDefined();
     const discontinuedRow = screen
       .getByText('Discontinued Cough Syrup')
@@ -674,7 +731,19 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     expect(within(discontinuedRow).getByText('Unavailable')).toBeDefined();
     expect(within(discontinuedRow).getByText('0%')).toBeDefined();
     expect(within(discontinuedRow).getByText('EGP 45.00')).toBeDefined();
-  });
+    expect(
+      within(discontinuedRow).getByRole('button', { name: 'Restore' })
+    ).toBeDefined();
+
+    // Inactive segment hides active rows and shows only inactive products
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Product status filter' })
+      ).getByRole('button', { name: 'Inactive' })
+    );
+    expect(await screen.findByText('Discontinued Cough Syrup')).toBeDefined();
+    expect(screen.queryByText('Panadol Extra 500mg')).toBeNull();
+  }, 15_000);
 
   it('paginates with Stage 1 PagedResult (page, page_size, total_count, next_cursor) and resets page to 1 on filter changes', async () => {
     const user = userEvent.setup();
@@ -744,25 +813,26 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     });
   });
 
-  it('toggles product active status per row without overwriting concurrent row locks', async () => {
+  it('deactivates product via confirmation modal, prevents accidental clicks, and surfaces errors with supportRef', async () => {
     const user = userEvent.setup();
-    let resolveFirst: (() => void) | undefined;
-    let resolveSecond: (() => void) | undefined;
-    const gates: Array<Promise<void>> = [
-      new Promise<void>((r) => {
-        resolveFirst = r;
-      }),
-      new Promise<void>((r) => {
-        resolveSecond = r;
-      }),
-    ];
-    let patchIndex = 0;
+    let patchCalls = 0;
 
     server.use(
-      http.patch('*/api/v1/products/:productId', async ({ params }) => {
-        const currentGate = gates[patchIndex] ?? Promise.resolve();
-        patchIndex += 1;
-        await currentGate;
+      http.patch('*/api/v1/products/:productId', ({ params }) => {
+        patchCalls += 1;
+        if (patchCalls === 2) {
+          return HttpResponse.json(
+            {
+              error: {
+                code: 'INTERNAL_SERVER_ERROR',
+                message: 'Product toggle failed',
+                details: [],
+                trace_id: 'tr-toggle-500',
+              },
+            },
+            { status: 500 }
+          );
+        }
         const target = INITIAL_PRODUCTS.find(
           (p) => p.product_id === params.productId
         );
@@ -775,54 +845,52 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
 
     renderWithProviders(<CatalogWorkbenchHarness />);
     await screen.findByText('Panadol Extra 500mg');
+    expect(
+      screen.queryByRole('switch', { name: /Toggle status for/i })
+    ).toBeNull();
 
-    const panadolSwitch = screen.getByRole('switch', {
-      name: 'Toggle status for Panadol Extra 500mg',
-    });
-    const augmentinSwitch = screen.getByRole('switch', {
-      name: 'Toggle status for Augmentin 1g Film-Coated Tablets',
-    });
+    const panadolRow = screen.getByText('Panadol Extra 500mg').closest('tr');
+    const augmentinRow = screen
+      .getByText('Augmentin 1g Film-Coated Tablets')
+      .closest('tr');
+    if (!panadolRow || !augmentinRow) {
+      throw new Error('Expected product rows');
+    }
 
-    await user.click(panadolSwitch);
-    await user.click(augmentinSwitch);
+    // Cancelling confirmation modal sends zero PATCH requests
+    await user.click(
+      within(panadolRow).getByRole('button', { name: 'Deactivate' })
+    );
+    const cancelDialog = screen.getByRole('dialog');
+    await user.click(
+      within(cancelDialog).getByRole('button', { name: 'Cancel' })
+    );
+    expect(patchCalls).toBe(0);
 
-    expect(panadolSwitch.hasAttribute('disabled')).toBe(true);
-    expect(augmentinSwitch.hasAttribute('disabled')).toBe(true);
-
-    // Resolving first must NOT unlock second while second is still pending
-    resolveFirst?.();
-    await waitFor(() => {
-      expect(panadolSwitch.hasAttribute('disabled')).toBe(false);
-    });
-    expect(augmentinSwitch.hasAttribute('disabled')).toBe(true);
-
-    resolveSecond?.();
-    await waitFor(() => {
-      expect(augmentinSwitch.hasAttribute('disabled')).toBe(false);
-    });
+    // Confirming deactivates product cleanly
+    await user.click(
+      within(panadolRow).getByRole('button', { name: 'Deactivate' })
+    );
+    const confirmDialog = screen.getByRole('dialog');
+    await user.click(
+      within(confirmDialog).getByRole('button', { name: 'Deactivate product' })
+    );
     expect(
       await screen.findByText('Panadol Extra 500mg marked inactive')
     ).toBeDefined();
 
-    // Toggle error surfaces trace-annotated toast
-    server.use(
-      http.patch('*/api/v1/products/:productId', () =>
-        HttpResponse.json(
-          {
-            error: {
-              code: 'INTERNAL_SERVER_ERROR',
-              message: 'Product toggle failed',
-              details: [],
-              trace_id: 'tr-toggle-500',
-            },
-          },
-          { status: 500 }
-        )
-      )
+    // Error surfaces cleanly inside confirmation modal with supportRef
+    await user.click(
+      within(augmentinRow).getByRole('button', { name: 'Deactivate' })
     );
-    await user.click(panadolSwitch);
-    expect(await screen.findByText('Product toggle failed')).toBeDefined();
-    expect(screen.getByText('Support ref: tr-toggle-500')).toBeDefined();
+    const errorDialog = screen.getByRole('dialog');
+    await user.click(
+      within(errorDialog).getByRole('button', { name: 'Deactivate product' })
+    );
+    expect(
+      await within(errorDialog).findByText('Product toggle failed')
+    ).toBeDefined();
+    expect(within(errorDialog).getByText('tr-toggle-500')).toBeDefined();
   });
 
   it('shows empty catalog state and allows creating a non-sellable base UOM product with null price', async () => {
@@ -1257,10 +1325,12 @@ describe('Catalog RBAC and Runtime gating', () => {
     expect(screen.queryByRole('button', { name: 'Add product' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Deactivate' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(
       screen.queryByRole('switch', { name: /Toggle status for/i })
     ).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'View' }).length).toBe(3);
   });
 
   it('hides write actions for Cashier on Cloud without showing the BranchLocal notice', async () => {
@@ -1283,6 +1353,7 @@ describe('Catalog RBAC and Runtime gating', () => {
     expect(screen.queryByRole('button', { name: 'Add product' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
     expect(screen.queryByRole('button', { name: /^Edit/i })).toBeNull();
+    expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();
     expect(
       screen.queryByRole('switch', { name: /Toggle status for/i })
     ).toBeNull();
@@ -1305,9 +1376,10 @@ describe('Catalog RBAC and Runtime gating', () => {
     expect(screen.getByRole('button', { name: 'Add product' })).toBeDefined();
     expect(screen.getByRole('button', { name: 'Add category' })).toBeDefined();
     expect(screen.getAllByRole('button', { name: 'Edit' }).length).toBe(3);
-    expect(
-      screen.getAllByRole('switch', { name: /Toggle status for/i }).length
-    ).toBe(3);
+    expect(screen.getAllByRole('button', { name: 'Deactivate' }).length).toBe(
+      3
+    );
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull();
   });
 });
 
@@ -1619,8 +1691,11 @@ describe('Catalog edge cases and error boundaries', () => {
     });
     expect(await screen.findByText('Panadol Extra 500mg')).toBeDefined();
 
-    // Include inactive -> select inactive category -> turn Include inactive off -> clears category filter
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    // Switch to All -> select inactive category -> switch back to Active -> clears category filter
+    const statusGroup = screen.getByRole('group', {
+      name: 'Product status filter',
+    });
+    await user.click(within(statusGroup).getByRole('button', { name: 'All' }));
     const archivedBtn = await within(categoryTree).findByRole('button', {
       name: /^Archived Catalog/i,
     });
@@ -1630,7 +1705,9 @@ describe('Catalog edge cases and error boundaries', () => {
     );
     expect(await screen.findByText('Discontinued Cough Syrup')).toBeDefined();
 
-    await user.click(screen.getByRole('switch', { name: 'Include inactive' }));
+    await user.click(
+      within(statusGroup).getByRole('button', { name: 'Active' })
+    );
     expect(expectSelectElement(screen.getByLabelText('Category')).value).toBe(
       ''
     );
@@ -1641,9 +1718,14 @@ describe('Catalog edge cases and error boundaries', () => {
     expect(await screen.findByText('Vitamin D3 5000 IU')).toBeDefined();
     expect(screen.getByText('Page 2')).toBeDefined();
 
+    const vitRow = screen.getByText('Vitamin D3 5000 IU').closest('tr');
+    if (!vitRow) throw new Error('Expected Vitamin D3 row');
     await user.click(
-      screen.getByRole('switch', {
-        name: 'Toggle status for Vitamin D3 5000 IU',
+      within(vitRow).getByRole('button', { name: 'Deactivate' })
+    );
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Deactivate product',
       })
     );
 

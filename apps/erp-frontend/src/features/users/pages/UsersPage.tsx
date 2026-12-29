@@ -6,6 +6,7 @@ import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
 import { ResetPasswordModal } from '../components/ResetPasswordModal';
 import { RevokeSessionsModal } from '../components/RevokeSessionsModal';
 import { UserFormModal } from '../components/UserFormModal';
@@ -30,7 +31,7 @@ export function UsersPage({
     state.canQueryUsers &&
     !usersQuery.isLoading &&
     !usersQuery.isError &&
-    !state.hasClientSearch &&
+    !state.usesClientWindow &&
     (filteredUsers.length > 0 || page > 1 || hasNextPage);
 
   const openCreateModal = () => {
@@ -131,9 +132,7 @@ export function UsersPage({
             onEdit={state.handleOpenEdit}
             onResetPassword={state.handleOpenResetPassword}
             onRevokeSessions={state.handleOpenRevokeSessions}
-            onToggleActive={(user, nextActive) =>
-              void state.handleToggleActive(user, nextActive)
-            }
+            onToggleActive={state.requestStatusChange}
           />
         )}
 
@@ -189,6 +188,27 @@ export function UsersPage({
           onClose={() => state.setRevokeSessionsUser(null)}
         />
       ) : null}
+
+      <StatusConfirmModal
+        open={state.canWrite && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="user account"
+        entityName={state.pendingStatusChange?.user.username ?? ''}
+        description={
+          state.pendingStatusChange?.nextActive
+            ? `Restore login access for "${state.pendingStatusChange.user.username}"?`
+            : `Deactivate "${state.pendingStatusChange?.user.username ?? ''}"? The user will no longer be able to sign in until restored.`
+        }
+        isPending={
+          state.pendingStatusChange !== null &&
+          state.togglingUserIds.includes(state.pendingStatusChange.user.user_id)
+        }
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => {
+          void state.confirmStatusChange();
+        }}
+      />
     </div>
   );
 }

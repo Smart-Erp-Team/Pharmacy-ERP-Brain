@@ -1,8 +1,7 @@
-import { KeyRound, Pencil } from 'lucide-react';
+import { KeyRound, Pencil, PowerOff, RotateCcw } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import { Toggle } from '../../../components/ui/Toggle';
 import type { Branch } from '../../../types/api';
 
 export interface BranchTableRowProps {
@@ -59,32 +58,22 @@ export function BranchTableRow({
         {locationText}
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-3">
-          <Badge variant={branch.is_active ? 'success' : 'neutral'} dot>
-            {branch.is_active ? 'Active' : 'Inactive'}
-          </Badge>
-          {canToggleStatus ? (
-            <Toggle
-              hideLabel
-              size="sm"
-              label={`Toggle status for ${branch.name}`}
-              checked={branch.is_active}
-              disabled={isToggling}
-              onChange={(nextActive) => onToggleActive(branch, nextActive)}
-            />
-          ) : null}
-        </div>
+        <Badge variant={branch.is_active ? 'success' : 'neutral'} dot>
+          {branch.is_active ? 'Active' : 'Inactive'}
+        </Badge>
       </TableCell>
       {showActionsColumn ? (
         <TableCell>
-          {canEdit || canIssueToken ? (
+          {canEdit || canIssueToken || canToggleStatus ? (
             <div className="flex items-center justify-end gap-1 whitespace-nowrap">
               {canEdit ? (
                 <Button
                   variant="ghost"
                   size="xs"
                   onClick={() => onEdit(branch)}
-                  leadingIcon={<Pencil className="h-3.5 w-3.5" />}
+                  leadingIcon={
+                    <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  }
                 >
                   Edit
                 </Button>
@@ -101,9 +90,33 @@ export function BranchTableRow({
                       ? 'Generate one-time device activation code'
                       : 'Activate branch before getting an activation code'
                   }
-                  leadingIcon={<KeyRound className="h-3.5 w-3.5" />}
+                  leadingIcon={
+                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  }
                 >
                   Get Activation Code
+                </Button>
+              ) : null}
+              {canToggleStatus ? (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  disabled={isToggling}
+                  className={
+                    branch.is_active
+                      ? 'text-danger! hover:bg-danger-soft! hover:text-danger!'
+                      : 'text-primary! hover:bg-primary-soft! hover:text-primary!'
+                  }
+                  leadingIcon={
+                    branch.is_active ? (
+                      <PowerOff className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    )
+                  }
+                  onClick={() => onToggleActive(branch, !branch.is_active)}
+                >
+                  {branch.is_active ? 'Deactivate' : 'Restore'}
                 </Button>
               ) : null}
             </div>

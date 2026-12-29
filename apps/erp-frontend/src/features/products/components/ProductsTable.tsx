@@ -50,24 +50,30 @@ const COLUMNS = [
   { label: 'Tax', numeric: true, skeleton: 'ml-auto h-4 w-12' },
   { label: 'Base Unit', numeric: false, skeleton: 'h-4 w-16' },
   { label: 'Sale Price', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-  { label: 'Status', numeric: false, skeleton: 'h-5 w-24' },
-  { label: 'Actions', numeric: true, skeleton: 'h-8 w-28' },
+  { label: 'Status', numeric: false, skeleton: 'h-5 w-20' },
+  { label: 'Actions', numeric: true, skeleton: 'h-8 w-32' },
 ] as const;
 
-const HEADERS = (
-  <TableHeader>
-    <TableRow>
-      {COLUMNS.map((c) => (
-        <TableHead key={c.label} numeric={c.numeric}>
-          {c.label}
-        </TableHead>
-      ))}
-    </TableRow>
-  </TableHeader>
-);
+function renderHeaders(columns: readonly (typeof COLUMNS)[number][]) {
+  return (
+    <TableHeader>
+      <TableRow>
+        {columns.map((c) => (
+          <TableHead key={c.label} numeric={c.numeric}>
+            {c.label}
+          </TableHead>
+        ))}
+      </TableRow>
+    </TableHeader>
+  );
+}
 
 export function ProductsTable(p: ProductsTableProps) {
   const showInitialSkeleton = useDelayedLoading(p.isLoading);
+  const visibleColumns = p.canWriteCatalog
+    ? COLUMNS
+    : COLUMNS.filter((c) => c.label !== 'Actions');
+  const headers = renderHeaders(visibleColumns);
   const resolvedError =
     p.errorFeedback ??
     (p.errorMessage
@@ -89,11 +95,11 @@ export function ProductsTable(p: ProductsTableProps) {
     return showInitialSkeleton ? (
       <div role="status" aria-busy="true" aria-label="Loading products">
         <Table className="min-w-[840px]">
-          {HEADERS}
+          {headers}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
               <TableRow key={row}>
-                {COLUMNS.map((c) => (
+                {visibleColumns.map((c) => (
                   <TableCell key={c.label} numeric={c.numeric}>
                     <Skeleton className={c.skeleton} />
                   </TableCell>
@@ -119,7 +125,7 @@ export function ProductsTable(p: ProductsTableProps) {
           />
         ) : (
           <Table className="min-w-[840px]">
-            {HEADERS}
+            {headers}
             <TableBody>
               {p.products.map((product) => (
                 <ProductTableRow

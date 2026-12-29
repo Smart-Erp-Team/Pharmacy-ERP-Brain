@@ -1,10 +1,10 @@
-import { hasNextNumberedPage } from '../../../lib/api/pagination';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
+import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
 import { BranchFormModal } from '../components/BranchFormModal';
 import { BranchesFilterBar } from '../components/BranchesFilterBar';
 import { BranchesTable } from '../components/BranchesTable';
@@ -26,7 +26,7 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
   const hasActiveFilters =
     state.searchTerm.trim().length > 0 || state.statusFilter !== 'active';
   const pageData = branchesQuery.data;
-  const hasNextPage = hasNextNumberedPage(pageData);
+  const hasNextPage = state.hasNextPage;
   const showPagination =
     !branchesQuery.isLoading &&
     !branchesQuery.isError &&
@@ -66,6 +66,32 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
           >
             Add branch
           </Button>
+          <StatusConfirmModal
+            open={
+              state.canToggleBranchStatus && state.pendingStatusChange !== null
+            }
+            mode={
+              state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'
+            }
+            entityType="branch"
+            entityName={state.pendingStatusChange?.branch.name ?? ''}
+            description={
+              state.pendingStatusChange?.nextActive
+                ? `Restore "${state.pendingStatusChange.branch.name}" to active status so devices and staff can operate under it again?`
+                : `Deactivate "${state.pendingStatusChange?.branch.name ?? ''}"? Historical records remain intact, and new device activation codes cannot be issued while inactive.`
+            }
+            isPending={
+              state.pendingStatusChange !== null &&
+              state.togglingBranchIds.includes(
+                state.pendingStatusChange.branch.branch_id
+              )
+            }
+            error={state.statusChangeError}
+            onCancel={state.cancelStatusChange}
+            onConfirm={() => {
+              void state.confirmStatusChange();
+            }}
+          />
         </div>
       ) : null}
 
@@ -112,9 +138,7 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
             state.setFormModalState({ open: true, branch: null })
           }
           onEdit={(branch) => state.setFormModalState({ open: true, branch })}
-          onToggleActive={(branch, nextActive) => {
-            void state.handleToggleActive(branch, nextActive);
-          }}
+          onToggleActive={state.requestStatusChange}
           onGenerateToken={(branch) => {
             void state.requestEnrollmentToken(branch);
           }}
@@ -124,8 +148,8 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
           <Pagination
             className="border-border border-t px-4 py-3"
             page={page}
-            pageSize={pageData.page_size || BRANCHES_PAGE_SIZE}
-            itemCount={pageData.total_count}
+            pageSize={state.pageSize || BRANCHES_PAGE_SIZE}
+            itemCount={state.totalCount}
             hasNextPage={hasNextPage}
             isDisabled={branchesQuery.isPlaceholderData}
             onPageChange={state.handlePageChange}
@@ -174,6 +198,28 @@ export function BranchesPage({ embedded = false }: BranchesPageProps = {}) {
             errorMessage: null,
           })
         }
+      />
+      <StatusConfirmModal
+        open={state.canToggleBranchStatus && state.pendingStatusChange !== null}
+        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        entityType="branch"
+        entityName={state.pendingStatusChange?.branch.name ?? ''}
+        description={
+          state.pendingStatusChange?.nextActive
+            ? `Restore "${state.pendingStatusChange.branch.name}" to active status so devices and staff can operate under it again?`
+            : `Deactivate "${state.pendingStatusChange?.branch.name ?? ''}"? Historical records remain intact, and new device activation codes cannot be issued while inactive.`
+        }
+        isPending={
+          state.pendingStatusChange !== null &&
+          state.togglingBranchIds.includes(
+            state.pendingStatusChange.branch.branch_id
+          )
+        }
+        error={state.statusChangeError}
+        onCancel={state.cancelStatusChange}
+        onConfirm={() => {
+          void state.confirmStatusChange();
+        }}
       />
     </div>
   );

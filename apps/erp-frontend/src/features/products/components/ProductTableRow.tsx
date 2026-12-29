@@ -1,11 +1,12 @@
-import { Eye, Pencil } from 'lucide-react';
+import { Pencil, PowerOff, RotateCcw } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import { Toggle } from '../../../components/ui/Toggle';
 import type { Product } from '../../../types/api';
-import { formatProductUnitPrice } from '../schemas/productSchema';
-import { taxRateDtoToPercentString } from '../schemas/productSchema';
+import {
+  formatProductUnitPrice,
+  taxRateDtoToPercentString,
+} from '../schemas/productSchema';
 
 export interface ProductTableRowProps {
   product: Product;
@@ -39,7 +40,7 @@ export function ProductTableRow(props: ProductTableRowProps) {
           <button
             type="button"
             onClick={() => props.onView(product)}
-            className="text-primary focus-visible:ring-primary/40 w-fit rounded-sm text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="text-primary focus-visible:ring-primary/40 w-fit cursor-pointer rounded-sm text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
             {product.name}
           </button>
@@ -102,36 +103,14 @@ export function ProductTableRow(props: ProductTableRowProps) {
       </TableCell>
 
       <TableCell>
-        <div className="flex items-center gap-3">
-          <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
-            {product.is_active ? 'Active' : 'Inactive'}
-          </Badge>
-          {canWriteCatalog ? (
-            <Toggle
-              hideLabel
-              size="sm"
-              label={`Toggle status for ${product.name}`}
-              checked={product.is_active}
-              disabled={isToggling}
-              onChange={(nextActive) =>
-                props.onToggleActive(product, nextActive)
-              }
-            />
-          ) : null}
-        </div>
+        <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
+          {product.is_active ? 'Active' : 'Inactive'}
+        </Badge>
       </TableCell>
 
-      <TableCell>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Button
-            variant="ghost"
-            size="xs"
-            leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => props.onView(product)}
-          >
-            View
-          </Button>
-          {canWriteCatalog ? (
+      {canWriteCatalog ? (
+        <TableCell>
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
             <Button
               variant="ghost"
               size="xs"
@@ -142,9 +121,29 @@ export function ProductTableRow(props: ProductTableRowProps) {
             >
               Edit
             </Button>
-          ) : null}
-        </div>
-      </TableCell>
+            <Button
+              variant="ghost"
+              size="xs"
+              disabled={isToggling}
+              className={
+                product.is_active
+                  ? 'text-danger! hover:bg-danger-soft! hover:text-danger!'
+                  : 'text-primary! hover:bg-primary-soft! hover:text-primary!'
+              }
+              leadingIcon={
+                product.is_active ? (
+                  <PowerOff className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                )
+              }
+              onClick={() => props.onToggleActive(product, !product.is_active)}
+            >
+              {product.is_active ? 'Deactivate' : 'Restore'}
+            </Button>
+          </div>
+        </TableCell>
+      ) : null}
     </TableRow>
   );
 }

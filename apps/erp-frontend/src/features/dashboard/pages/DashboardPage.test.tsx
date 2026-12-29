@@ -44,6 +44,8 @@ const DASHBOARD_PATH_PROPS = {
   salesInvoicesPath: PATHS.SALES_INVOICES,
   productsPath: PATHS.PRODUCTS,
   employeesPath: PATHS.EMPLOYEES,
+  auditPath: PATHS.AUDIT,
+  aiPath: PATHS.AI,
 } as const;
 
 const activeQueryClients: Array<{ clear: () => void }> = [];
@@ -166,7 +168,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('18 invoices')).toBeDefined();
   });
 
-  it('links Stock to Reorder and Expiry Watch pills using uppercase stock_status and shows Needs Attention strip with query params', async () => {
+  it('links Stock to Reorder and Expiry Watch pills, omits Held orders from Needs Attention, and surfaces urgent refunds, sync issues, and AI approvals', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
 
@@ -175,6 +177,9 @@ describe('DashboardPage', () => {
       out_of_stock_count: 3,
       near_expiry_batches_count: 6,
       expired_batches_count: 2,
+      open_draft_orders_count: 5,
+      pending_refund_returns_count: 2,
+      pending_sync_reconciliations_count: 1,
     });
     renderDashboard();
 
@@ -205,22 +210,35 @@ describe('DashboardPage', () => {
     expect(within(expiredLink).getByText('2')).toBeDefined();
 
     expect(screen.getByText('Needs Attention')).toBeDefined();
-    const heldLink = screen.getByRole('link', { name: /held orders?/i });
-    expect(heldLink.getAttribute('href')).toBe(
-      `${PATHS.SALES_ORDERS}?status=DRAFT`
-    );
+    expect(screen.queryByText(/held orders?/i)).toBeNull();
     const refundsLink = screen.getByRole('link', { name: /pending refunds?/i });
     expect(refundsLink.getAttribute('href')).toBe(
       `${PATHS.SALES_RETURNS}?refund_status=NOT_REFUNDED`
     );
+    const syncLink = screen.getByRole('link', {
+      name: /blocked sync update/i,
+    });
+    expect(syncLink.getAttribute('href')).toBe(`${PATHS.AUDIT}?tab=sync`);
+    const aiApprovalsLink = await screen.findByRole('link', {
+      name: /pending AI approval/i,
+    });
+    expect(aiApprovalsLink.getAttribute('href')).toBe(
+      `${PATHS.AI}?tab=approvals`
+    );
   });
 
-  it('hides Needs Attention strip when held orders and pending refunds are both zero', async () => {
+  it('hides Needs Attention strip when urgent items are zero even if held orders exist', async () => {
     setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
     await loginAs(ADMIN_MOCK_USER.username, 'cloud');
+    server.use(
+      http.get('*/brain/api/v1/brain/proposals', () =>
+        HttpResponse.json({ items: [] })
+      )
+    );
     setMockDashboardOverviewOverride({
-      open_draft_orders_count: 0,
+      open_draft_orders_count: 4,
       pending_refund_returns_count: 0,
+      pending_sync_reconciliations_count: 0,
     });
 
     renderDashboard();

@@ -276,7 +276,7 @@ describe('InventoryPage Integration (Task 3 — 2 Daily Tabs)', () => {
       throw new Error('Expected posted ledger row for TXN-2026-000002');
     }
     await user.click(
-      within(postedRow).getByRole('button', { name: 'View details' })
+      within(postedRow).getByRole('button', { name: 'TXN-2026-000002' })
     );
 
     const detailDialog = await screen.findByRole('dialog');

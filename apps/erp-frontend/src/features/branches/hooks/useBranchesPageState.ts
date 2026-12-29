@@ -6,13 +6,22 @@ import {
   getServerSupportTraceId,
   isRetryableApiError,
   queryErrorFeedback,
+  type ErrorFeedback,
 } from '../../../lib/api/errorFormatting';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from '../../../lib/toast';
 import { useAuth } from '../../../hooks/useAuth';
-import { useDebouncedValue } from '../../../hooks/useDebouncedValue';
+import {
+  DEFAULT_DEBOUNCE_DELAY_MS,
+  useDebouncedValue,
+} from '../../../hooks/useDebouncedValue';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
-import { DEFAULT_PAGE, DEFAULT_PAGE_SIZE } from '../../../lib/api/pagination';
+import {
+  DEFAULT_PAGE,
+  DEFAULT_PAGE_SIZE,
+  hasNextNumberedPage,
+  MAX_PAGE_SIZE,
+} from '../../../lib/api/pagination';
 import type { Branch, EnrollmentToken } from '../../../types/api';
 import type { BranchStatusFilter } from '../components/BranchesFilterBar';
 import {
@@ -45,7 +54,10 @@ export function useBranchesPageState() {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] =
     useState<BranchStatusFilter>('active');
-  const debouncedSearch = useDebouncedValue(searchTerm.trim());
+  const debouncedSearch = useDebouncedValue(
+    searchTerm.trim(),
+    DEFAULT_DEBOUNCE_DELAY_MS
+  );
   const scopeKey = `${debouncedSearch}|${statusFilter}`;
   const [paging, setPaging] = useState<{ scope: string; page: number }>({
     scope: scopeKey,
@@ -85,20 +97,46 @@ export function useBranchesPageState() {
     errorMessage: null,
   });
   const [togglingBranchIds, setTogglingBranchIds] = useState<string[]>([]);
+  const [pendingStatusChange, setPendingStatusChange] = useState<{
+    branch: Branch;
+    nextActive: boolean;
+  } | null>(null);
+  const [statusChangeError, setStatusChangeError] =
+    useState<ErrorFeedback | null>(null);
   const [generatingTokenBranchId, setGeneratingTokenBranchId] = useState<
     string | null
   >(null);
 
+  const isInactiveOnly = statusFilter === 'inactive';
   const branchesQuery = useBranchesQuery({
-    page: effectivePage,
-    page_size: BRANCHES_PAGE_SIZE,
-    include_inactive: statusFilter === 'all',
+    page: isInactiveOnly ? DEFAULT_PAGE : effectivePage,
+    page_size: isInactiveOnly ? MAX_PAGE_SIZE : BRANCHES_PAGE_SIZE,
+    include_inactive: statusFilter !== 'active',
     ...(debouncedSearch.length > 0 ? { search: debouncedSearch } : {}),
   });
   const isUpdating = useDelayedLoading(branchesQuery.isPlaceholderData);
-  const branches = branchesQuery.data?.items ?? [];
-  const totalCount = branchesQuery.data?.total_count ?? 0;
-  const pageSize = branchesQuery.data?.page_size ?? BRANCHES_PAGE_SIZE;
+  const rawBranches = useMemo(
+    () => branchesQuery.data?.items ?? [],
+    [branchesQuery.data?.items]
+  );
+  const inactiveBranches = useMemo(
+    () => (isInactiveOnly ? rawBranches.filter((b) => !b.is_active) : []),
+    [isInactiveOnly, rawBranches]
+  );
+  const branches = useMemo(() => {
+    if (!isInactiveOnly) return rawBranches;
+    const start = (effectivePage - 1) * BRANCHES_PAGE_SIZE;
+    return inactiveBranches.slice(start, start + BRANCHES_PAGE_SIZE);
+  }, [effectivePage, inactiveBranches, isInactiveOnly, rawBranches]);
+  const totalCount = isInactiveOnly
+    ? inactiveBranches.length
+    : (branchesQuery.data?.total_count ?? 0);
+  const pageSize = isInactiveOnly
+    ? BRANCHES_PAGE_SIZE
+    : (branchesQuery.data?.page_size ?? BRANCHES_PAGE_SIZE);
+  const hasNextPage = isInactiveOnly
+    ? effectivePage * BRANCHES_PAGE_SIZE < inactiveBranches.length
+    : hasNextNumberedPage(branchesQuery.data);
 
   useEffect(() => {
     if (
@@ -160,12 +198,10 @@ export function useBranchesPageState() {
     setSearchTerm(nextSearch);
   };
 
-  const handleStatusChange = (nextValue: string) => {
-    const nextFilter: BranchStatusFilter =
-      nextValue === 'all' ? 'all' : 'active';
-    setStatusFilter(nextFilter);
+  const handleStatusChange = (nextValue: BranchStatusFilter) => {
+    setStatusFilter(nextValue);
     setPaging({
-      scope: `${debouncedSearch}|${nextFilter}`,
+      scope: `${debouncedSearch}|${nextValue}`,
       page: DEFAULT_PAGE,
     });
   };
@@ -186,13 +222,38 @@ export function useBranchesPageState() {
     setPaging({ scope: scopeKey, page: nextPage });
   };
 
-  const handleToggleActive = async (branch: Branch, nextActive: boolean) => {
+  const requestStatusChange = (branch: Branch, nextActive: boolean) => {
     if (
       !canToggleBranchStatus ||
       togglingBranchIds.includes(branch.branch_id)
     ) {
       return;
     }
+    setStatusChangeError(null);
+    setPendingStatusChange({ branch, nextActive });
+  };
+
+  const cancelStatusChange = () => {
+    if (
+      pendingStatusChange &&
+      togglingBranchIds.includes(pendingStatusChange.branch.branch_id)
+    ) {
+      return;
+    }
+    setPendingStatusChange(null);
+    setStatusChangeError(null);
+  };
+
+  const confirmStatusChange = async () => {
+    if (!pendingStatusChange) return;
+    const { branch, nextActive } = pendingStatusChange;
+    if (
+      !canToggleBranchStatus ||
+      togglingBranchIds.includes(branch.branch_id)
+    ) {
+      return;
+    }
+    setStatusChangeError(null);
     setTogglingBranchIds((prev) => [...prev, branch.branch_id]);
     try {
       await patchBranchMutation.mutateAsync({
@@ -205,6 +266,7 @@ export function useBranchesPageState() {
       toast.success(
         `${branch.name} marked ${nextActive ? 'active' : 'inactive'}`
       );
+      setPendingStatusChange(null);
     } catch (error: unknown) {
       const message =
         error instanceof ApiClientError && error.code === 'FORBIDDEN_BRANCH'
@@ -213,7 +275,13 @@ export function useBranchesPageState() {
               error,
               'Unable to update branch status.'
             );
-      toast.error(message, { supportRef: getServerSupportTraceId(error) });
+      setStatusChangeError({
+        title: nextActive
+          ? 'Could not restore branch'
+          : 'Could not deactivate branch',
+        message,
+        supportRef: getServerSupportTraceId(error),
+      });
     } finally {
       setTogglingBranchIds((prev) =>
         prev.filter((id) => id !== branch.branch_id)
@@ -310,6 +378,9 @@ export function useBranchesPageState() {
     searchTerm,
     statusFilter,
     page: effectivePage,
+    pageSize,
+    totalCount,
+    hasNextPage,
     branches,
     branchesQuery,
     isUpdating,
@@ -323,12 +394,16 @@ export function useBranchesPageState() {
     tokenModalState,
     setTokenModalState,
     togglingBranchIds,
+    pendingStatusChange,
+    statusChangeError,
     generatingTokenBranchId,
     handleSearchChange,
     handleStatusChange,
     resetFilters,
     handlePageChange,
-    handleToggleActive,
+    requestStatusChange,
+    confirmStatusChange,
+    cancelStatusChange,
     requestEnrollmentToken,
   };
 }

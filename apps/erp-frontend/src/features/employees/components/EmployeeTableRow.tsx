@@ -1,8 +1,7 @@
-import { Check, KeyRound, Pencil } from 'lucide-react';
+import { Check, KeyRound, Pencil, PowerOff, RotateCcw } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import { Toggle } from '../../../components/ui/Toggle';
 import type { Employee } from '../../../types/api';
 
 export interface EmployeeTableRowProps {
@@ -28,7 +27,7 @@ export function EmployeeTableRow({
   onCreateLogin,
   onToggleActive,
 }: EmployeeTableRowProps) {
-  const isToggleDisabled =
+  const isActionDisabled =
     isToggling || (employee.is_active && protectionReason !== null);
   return (
     <TableRow>
@@ -66,23 +65,9 @@ export function EmployeeTableRow({
         {employee.hired_on}
       </TableCell>
       <TableCell>
-        <div className="flex items-center gap-3">
-          <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>
-            {employee.is_active ? 'Active' : 'Inactive'}
-          </Badge>
-          {canWrite ? (
-            <span title={protectionReason ?? undefined}>
-              <Toggle
-                hideLabel
-                size="sm"
-                label={`Toggle status for ${employee.full_name}`}
-                checked={employee.is_active}
-                disabled={isToggleDisabled}
-                onChange={(nextActive) => onToggleActive(employee, nextActive)}
-              />
-            </span>
-          ) : null}
-        </div>
+        <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>
+          {employee.is_active ? 'Active' : 'Inactive'}
+        </Badge>
       </TableCell>
       {canWrite ? (
         <TableCell>
@@ -132,6 +117,28 @@ export function EmployeeTableRow({
             >
               Edit
             </Button>
+            <span title={protectionReason ?? undefined}>
+              <Button
+                variant="ghost"
+                size="xs"
+                disabled={isActionDisabled}
+                className={
+                  employee.is_active
+                    ? 'text-danger! hover:bg-danger-soft! hover:text-danger!'
+                    : 'text-primary! hover:bg-primary-soft! hover:text-primary!'
+                }
+                leadingIcon={
+                  employee.is_active ? (
+                    <PowerOff className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                  )
+                }
+                onClick={() => onToggleActive(employee, !employee.is_active)}
+              >
+                {employee.is_active ? 'Deactivate' : 'Restore'}
+              </Button>
+            </span>
           </div>
         </TableCell>
       ) : null}

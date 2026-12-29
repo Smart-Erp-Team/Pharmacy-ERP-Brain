@@ -14,14 +14,12 @@ export interface DashboardOperationsSectionProps {
  */
 export function DashboardOperationsSection({
   overview,
-  salesOrdersPath,
   salesReturnsPath,
   canReadSales,
 }: DashboardOperationsSectionProps) {
   return (
     <DashboardNeedsAttentionStrip
       overview={overview}
-      salesOrdersPath={salesOrdersPath}
       salesReturnsPath={salesReturnsPath}
       canReadSales={canReadSales}
     />

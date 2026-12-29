@@ -1,6 +1,4 @@
-import { Eye } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
 import {
   getInventoryTxnTypeLabel,
@@ -30,7 +28,7 @@ export function LedgerTxnTableRow({
         <button
           type="button"
           onClick={() => onViewDetails(txn)}
-          className="text-primary cursor-pointer font-mono font-semibold hover:underline"
+          className="text-primary focus-visible:ring-primary/40 cursor-pointer rounded-sm font-mono font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
         >
           {txn.transaction_no}
         </button>
@@ -61,18 +59,6 @@ export function LedgerTxnTableRow({
       </TableCell>
       <TableCell>{createdByLabel}</TableCell>
       <TableCell numeric>{txn.lines.length}</TableCell>
-      <TableCell>
-        <div className="flex items-center justify-end gap-1 whitespace-nowrap">
-          <Button
-            variant="ghost"
-            size="xs"
-            leadingIcon={<Eye className="h-3.5 w-3.5" aria-hidden="true" />}
-            onClick={() => onViewDetails(txn)}
-          >
-            View details
-          </Button>
-        </div>
-      </TableCell>
     </TableRow>
   );
 }

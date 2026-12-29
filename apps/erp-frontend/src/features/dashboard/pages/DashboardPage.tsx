@@ -7,8 +7,12 @@ import { useAuth } from '../../../hooks/useAuth';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
+import { useBrainProposalsQuery } from '../../../lib/api/useBrain';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
-import { canReadBrainInsights } from '../../../lib/auth/permissions';
+import {
+  canReadBrainInsights,
+  canRetrySync,
+} from '../../../lib/auth/permissions';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
@@ -30,6 +34,7 @@ export interface DashboardPageProps {
   readonly productsPath: string;
   readonly employeesPath: string;
   readonly auditPath?: string;
+  readonly aiPath?: string;
 }
 
 /**
@@ -45,6 +50,7 @@ export function DashboardPage({
   productsPath,
   employeesPath,
   auditPath,
+  aiPath,
 }: DashboardPageProps) {
   const { activeBranchId, runtime, can, hasRole, currentUser, activeNode } =
     useAuth();
@@ -83,6 +89,23 @@ export function DashboardPage({
   const showAiInsights =
     activeNode === 'cloud' &&
     canReadBrainInsights(effectiveRuntime, currentUser);
+  const canViewSync = canRetrySync(effectiveRuntime, currentUser);
+  const pendingProposalsQuery = useBrainProposalsQuery(
+    { status: 'pending', limit: 200 },
+    { enabled: showAiInsights && Boolean(aiPath) }
+  );
+  const rawPendingProposals = pendingProposalsQuery.data?.items ?? [];
+  const pendingAiApprovalsCount = activeBranchId
+    ? rawPendingProposals.filter(
+        (proposal) =>
+          proposal.tool_name === 'upsert_reorder_rule' &&
+          proposal.arguments.branch_id === activeBranchId
+      ).length
+    : rawPendingProposals.length;
+  const pendingAiApprovalsLabel =
+    rawPendingProposals.length >= 200 && pendingAiApprovalsCount > 0
+      ? `${pendingAiApprovalsCount}+`
+      : String(pendingAiApprovalsCount);
   const resolvedBranch = overview?.branch_id
     ? branchesQuery.data?.items.find((b) => b.branch_id === overview.branch_id)
     : undefined;
@@ -202,9 +225,13 @@ export function DashboardPage({
 
           <DashboardNeedsAttentionStrip
             overview={overview}
-            salesOrdersPath={salesOrdersPath}
             salesReturnsPath={salesReturnsPath}
             canReadSales={canReadSales}
+            auditPath={auditPath}
+            canViewSync={canViewSync}
+            aiPath={showAiInsights ? aiPath : undefined}
+            pendingAiApprovalsCount={pendingAiApprovalsCount}
+            pendingAiApprovalsLabel={pendingAiApprovalsLabel}
           />
         </UpdatingSurface>
       ) : null}
@@ -213,6 +240,7 @@ export function DashboardPage({
         <DashboardAiInsightsSection
           activeBranchId={activeBranchId}
           productsPath={productsPath}
+          aiPath={aiPath}
           auditPath={auditPath}
         />
       ) : null}
