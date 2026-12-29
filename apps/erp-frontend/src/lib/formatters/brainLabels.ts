@@ -10,6 +10,7 @@ import type { BadgeVariant } from '../../components/ui/Badge';
 import { formatNumericDisplay } from '../formatCurrencyAmount';
 import type {
   BrainForecast,
+  BrainHealth,
   BrainInsight,
   BrainInsightSeverity,
   BrainInsightType,
@@ -103,6 +104,38 @@ const PROPOSAL_STATUS_META: Readonly<
   cancelled: { label: 'Cancelled', variant: 'neutral' },
 };
 
+export const BRAIN_PROPOSAL_STATUS_OPTIONS: readonly {
+  readonly value: BrainProposalStatus;
+  readonly label: string;
+}[] = [
+  { value: 'pending', label: PROPOSAL_STATUS_META.pending.label },
+  { value: 'executing', label: PROPOSAL_STATUS_META.executing.label },
+  { value: 'approved', label: PROPOSAL_STATUS_META.approved.label },
+  { value: 'succeeded', label: PROPOSAL_STATUS_META.succeeded.label },
+  { value: 'failed', label: PROPOSAL_STATUS_META.failed.label },
+  { value: 'rejected', label: PROPOSAL_STATUS_META.rejected.label },
+  { value: 'expired', label: PROPOSAL_STATUS_META.expired.label },
+  { value: 'cancelled', label: PROPOSAL_STATUS_META.cancelled.label },
+];
+
+export const BRAIN_SEVERITY_FILTER_OPTIONS: readonly {
+  readonly value: '' | BrainInsightSeverity;
+  readonly label: string;
+}[] = [
+  { value: '', label: 'All priorities' },
+  { value: 'high', label: SEVERITY_META.high.label },
+  { value: 'medium', label: SEVERITY_META.medium.label },
+  { value: 'low', label: SEVERITY_META.low.label },
+];
+
+const HEALTH_STATUS_META: Readonly<
+  Record<BrainHealth['status'], BrainLabelBadgeMeta>
+> = {
+  ok: { label: 'Online', variant: 'success' },
+  degraded: { label: 'Degraded', variant: 'warning' },
+  down: { label: 'Offline', variant: 'danger' },
+};
+
 const JOB_DISPLAY_LABELS: Readonly<Record<string, string>> = {
   sales_poll: 'Sales Sync',
   intel_window: 'Stock Alerts & Suggestions',
@@ -177,6 +210,12 @@ export function getBrainJobStatusMeta(
   status: BrainJobStatusValue
 ): BrainLabelBadgeMeta {
   return JOB_STATUS_META[status];
+}
+
+export function getBrainHealthStatusMeta(
+  status: BrainHealth['status']
+): BrainLabelBadgeMeta {
+  return HEALTH_STATUS_META[status];
 }
 
 export function formatLocalTimestamp(

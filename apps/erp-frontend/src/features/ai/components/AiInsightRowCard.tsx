@@ -21,6 +21,7 @@ import type { Product } from '../../../types/api';
 export interface AiInsightRowCardProps {
   readonly insight: BrainInsight;
   readonly knownProduct?: Product | null;
+  readonly allowLookupFallback?: boolean;
   readonly branchNameMap?: ReadonlyMap<string, string>;
   readonly productsPath?: string;
   readonly canApprove?: boolean;
@@ -39,6 +40,7 @@ export interface AiInsightRowCardProps {
 export function AiInsightRowCard({
   insight,
   knownProduct,
+  allowLookupFallback = true,
   branchNameMap,
   productsPath,
   canApprove = false,
@@ -46,7 +48,7 @@ export function AiInsightRowCard({
   onReviewRecommendation,
 }: AiInsightRowCardProps) {
   const productQuery = useProductLookupQuery(insight.entity_id, {
-    enabled: !knownProduct,
+    enabled: allowLookupFallback && !knownProduct,
   });
   const product = knownProduct ?? productQuery.data ?? null;
   const fallback = formatFallbackEntityLabel('product', insight.entity_id);

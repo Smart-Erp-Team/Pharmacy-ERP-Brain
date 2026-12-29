@@ -44,6 +44,7 @@ import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   handlers,
   ADMIN_MOCK_USER,
+  PHARMACIST_MOCK_USER,
   resetMockBrainState,
   resetMockCapabilities,
   resetMockLocalNode,
@@ -165,6 +166,7 @@ beforeAll(async () => {
     import('../features/auth/pages/LoginPage'),
     import('../features/auth/pages/ChangePasswordPage'),
     import('../features/dashboard/pages/DashboardPage'),
+    import('../features/audit/pages/AuditAndSettingsPage'),
     import('../features/branches/pages/BranchesPage'),
     import('../features/branches/pages/ActivateBranchPage'),
     import('../features/branches/pages/BranchEnrollmentPage'),
@@ -1532,5 +1534,78 @@ describe('BranchLocal Sync Now', () => {
 
     renderRouter(PATHS.INVENTORY);
     expect(await screen.findByText(/AI stock alerts:/i)).toBeDefined();
+  });
+
+  it('routes /audit?tab=ai for Cloud Admin and Pharmacist while blocking Cashier (403) and BranchLocal', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const adminUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: adminUser,
+      activeBranchId: null,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+
+    const adminView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(await screen.findByLabelText('Approval status')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /AI Sync & Job Health/i })
+    ).toBeDefined();
+    adminView.unmount();
+
+    const pharmUser = await loginMockSalesUser(PHARMACIST_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser: pharmUser,
+      activeBranchId: MOCK_BRANCH_IDS.DOWNTOWN,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+    const pharmView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(await screen.findByLabelText('Approval status')).toBeDefined();
+    expect(
+      screen.queryByRole('button', { name: /AI Sync & Job Health/i })
+    ).toBeNull();
+    pharmView.unmount();
+
+    // Cashier on Cloud -> 403
+    useAuthStore.setState({
+      currentUser: buildUser({
+        username: 'cashier@medcare.test',
+        role: 'Cashier',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+        scopes: ['inventory:read', 'sales:read', 'sales:write'],
+        runtime_mode: 'Cloud',
+      }),
+      activeBranchId: BRANCH_DT_ID,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+    const cashierView = renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
+    cashierView.unmount();
+
+    // Admin on BranchLocal -> blocked by RuntimeGate
+    setMockCapabilities({ stage: 2, runtime_mode: 'BranchLocal' });
+    setMockLocalNodeState({ is_enrolled: true });
+    tokenStorage.setActiveNode('branchLocal');
+    syncApiClientBaseUrl('branchLocal');
+    useAuthStore.setState({
+      currentUser: buildUser({
+        role: 'Admin',
+        runtime_mode: 'BranchLocal',
+        branch_scope: 'ASSIGNED',
+        branch_ids: [BRANCH_DT_ID],
+      }),
+      activeBranchId: BRANCH_DT_ID,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'branchLocal',
+    });
+    renderRouter(`${PATHS.AUDIT}?tab=ai`);
+    expect(await screen.findByTestId('role-gate-forbidden')).toBeDefined();
   });
 });

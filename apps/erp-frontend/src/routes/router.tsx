@@ -211,7 +211,9 @@ const pages: RouteObject[] = [
           <RoleGate allowedRoles={ADMIN_AND_PHARMACIST}>
             <RuntimeGate allowedRuntimes={CLOUD_ONLY}>
               <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
-                {withWorkspaceSuspense(<AuditAndSettingsPage />)}
+                {withWorkspaceSuspense(
+                  <AuditAndSettingsPage productsPath={PATHS.PRODUCTS} />
+                )}
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>

@@ -1,4 +1,8 @@
 export {
+  AiAuditTabPanel,
+  type AiAuditTabPanelProps,
+} from './components/AiAuditTabPanel';
+export {
   AiInsightRowCard,
   type AiInsightRowCardProps,
 } from './components/AiInsightRowCard';
