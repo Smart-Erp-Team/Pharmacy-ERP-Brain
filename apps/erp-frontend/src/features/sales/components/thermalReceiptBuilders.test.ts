@@ -107,7 +107,8 @@ describe('thermalReceiptBuilders', () => {
       'MedCare',
       'Main Branch'
     );
-    expect(receipt.qrValue).toBe('INV-001');
+    expect(receipt.barcodeValue).toBe('INV-001');
+    expect(receipt.barcodeCaption).toBe('Scan to look up invoice');
     expect(receipt.metaRows?.[0]).toEqual({
       label: 'Payment Method',
       value: 'Cash',
@@ -158,7 +159,8 @@ describe('thermalReceiptBuilders', () => {
       'MedCare',
       'Main Branch'
     );
-    expect(receipt.qrValue).toBe('RET-001');
+    expect(receipt.barcodeValue).toBe('RET-001');
+    expect(receipt.barcodeCaption).toBe('Scan to look up return');
     expect(receipt.items[0]?.qtyText).toBe('3 units');
     expect(receipt.metaRows?.[0]).toEqual({
       label: 'Return Reason',

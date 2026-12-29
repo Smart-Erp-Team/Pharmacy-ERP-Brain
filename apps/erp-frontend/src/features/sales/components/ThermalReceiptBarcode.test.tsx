@@ -1,23 +1,27 @@
 /** @vitest-environment jsdom */
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
+import { encodeCode128 } from '../../../lib/barcode/code128';
+import { ThermalReceiptBarcode } from './ThermalReceiptBarcode';
 import { ThermalReceiptLayout } from './ThermalReceiptLayout';
 
 afterEach(() => {
   cleanup();
 });
 
-describe('ThermalReceiptLayout DataMatrix ECC 200 rendering', () => {
-  it('renders a crisp black-on-white SVG DataMatrix with exact invoice and return numbers', () => {
+describe('ThermalReceiptBarcode & ThermalReceiptLayout Code 128 rendering', () => {
+  it('renders a rectangular black-on-white Code 128 SVG with monospace value and caption for invoice and return numbers', () => {
     const invoiceNo = 'INV-20261224140725-3755B9CE2F66';
+    const expectedInvoiceModules = encodeCode128(invoiceNo).totalModules;
+
     const { rerender } = render(
       <ThermalReceiptLayout
         organizationName="MEDCARE"
         branchLabel="MED-DT"
         receiptType="SALES INVOICE"
         documentNo={invoiceNo}
-        qrValue={invoiceNo}
-        qrCaption="Scan invoice code for returns"
+        barcodeValue={invoiceNo}
+        barcodeCaption="Scan to look up invoice"
         dateLabel="2026-12-24 14:07"
         items={[
           {
@@ -31,26 +35,32 @@ describe('ThermalReceiptLayout DataMatrix ECC 200 rendering', () => {
       />
     );
 
-    const invoiceBlock = screen.getByTestId('thermal-receipt-datamatrix');
+    const invoiceBlock = screen.getByTestId('thermal-receipt-barcode');
     const invoiceSvg = within(invoiceBlock).getByRole('img', {
-      name: `DataMatrix barcode for ${invoiceNo}`,
+      name: `Code 128 barcode for ${invoiceNo}`,
     });
+    expect(invoiceSvg.getAttribute('width')).toBe('100%');
+    expect(invoiceSvg.getAttribute('height')).toBe('46');
+    expect(invoiceSvg.getAttribute('preserveAspectRatio')).toBe('none');
     expect(invoiceSvg.getAttribute('shape-rendering')).toBe('crispEdges');
-    // 20×20 symbol + 2-module quiet zone on each side = 24×24 viewBox
-    expect(invoiceSvg.getAttribute('viewBox')).toBe('0 0 24 24');
+    expect(invoiceSvg.getAttribute('viewBox')).toBe(
+      `0 0 ${expectedInvoiceModules} 46`
+    );
+    expect(within(invoiceBlock).getByText(invoiceNo)).toBeDefined();
     expect(
-      within(invoiceBlock).getByText('Scan invoice code for returns')
+      within(invoiceBlock).getByText('Scan to look up invoice')
     ).toBeDefined();
 
     const returnNo = 'RET-20261224-0009';
+    const expectedReturnModules = encodeCode128(returnNo).totalModules;
     rerender(
       <ThermalReceiptLayout
         organizationName="MEDCARE"
         branchLabel="MED-DT"
         receiptType="SALES RETURN RECEIPT"
         documentNo={returnNo}
-        qrValue={returnNo}
-        qrCaption="Scan return code"
+        barcodeValue={returnNo}
+        barcodeCaption="Scan to look up return"
         dateLabel="2026-12-24 14:15"
         items={[
           {
@@ -66,29 +76,36 @@ describe('ThermalReceiptLayout DataMatrix ECC 200 rendering', () => {
       />
     );
 
-    const returnBlock = screen.getByTestId('thermal-receipt-datamatrix');
+    const returnBlock = screen.getByTestId('thermal-receipt-barcode');
     const returnSvg = within(returnBlock).getByRole('img', {
-      name: `DataMatrix barcode for ${returnNo}`,
+      name: `Code 128 barcode for ${returnNo}`,
     });
     expect(returnSvg.getAttribute('shape-rendering')).toBe('crispEdges');
-    // 16×16 symbol + 2-module quiet zone on each side = 20×20 viewBox
-    expect(returnSvg.getAttribute('viewBox')).toBe('0 0 20 20');
-    expect(within(returnBlock).getByText('Scan return code')).toBeDefined();
+    expect(returnSvg.getAttribute('viewBox')).toBe(
+      `0 0 ${expectedReturnModules} 46`
+    );
+    expect(within(returnBlock).getByText(returnNo)).toBeDefined();
+    expect(
+      within(returnBlock).getByText('Scan to look up return')
+    ).toBeDefined();
   });
 
-  it('omits the DataMatrix when value is blank', () => {
-    render(
+  it('omits the barcode when value is blank or contains non-ASCII characters', () => {
+    const { rerender } = render(
       <ThermalReceiptLayout
         organizationName="MEDCARE"
         branchLabel="MED-DT"
         receiptType="SALES INVOICE"
         documentNo="INV-EMPTY"
-        qrValue="   "
+        barcodeValue="   "
         dateLabel="2026-12-24 14:07"
         items={[]}
         totals={[]}
       />
     );
-    expect(screen.queryByTestId('thermal-receipt-datamatrix')).toBeNull();
+    expect(screen.queryByTestId('thermal-receipt-barcode')).toBeNull();
+
+    rerender(<ThermalReceiptBarcode value="فاتورة-123" caption="Invalid" />);
+    expect(screen.queryByTestId('thermal-receipt-barcode')).toBeNull();
   });
 });

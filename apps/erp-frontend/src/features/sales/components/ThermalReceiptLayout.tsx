@@ -1,5 +1,5 @@
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { ThermalReceiptDataMatrix } from './ThermalReceiptDataMatrix';
+import { ThermalReceiptBarcode } from './ThermalReceiptBarcode';
 
 export type ThermalReceiptType =
   'SALES RECEIPT' | 'SALES INVOICE' | 'SALES RETURN RECEIPT';
@@ -31,8 +31,8 @@ export interface ThermalReceiptLayoutProps {
   items: readonly ThermalReceiptItem[];
   totals: readonly ThermalReceiptRow[];
   metaRows?: readonly ThermalReceiptRow[];
-  qrValue?: string;
-  qrCaption?: string;
+  barcodeValue?: string;
+  barcodeCaption?: string;
   footerText?: string;
 }
 
@@ -46,8 +46,8 @@ export function ThermalReceiptLayout({
   items,
   totals,
   metaRows = [],
-  qrValue,
-  qrCaption,
+  barcodeValue,
+  barcodeCaption,
   footerText = 'Thank you for your visit',
 }: ThermalReceiptLayoutProps) {
   const printedAt = formatUtcTimestamp(new Date().toISOString(), '');
@@ -133,8 +133,11 @@ export function ThermalReceiptLayout({
       <div className="thermal-divider" />
 
       <footer className="text-center">
-        {qrValue?.trim() ? (
-          <ThermalReceiptDataMatrix value={qrValue} caption={qrCaption} />
+        {barcodeValue?.trim() ? (
+          <ThermalReceiptBarcode
+            value={barcodeValue}
+            caption={barcodeCaption}
+          />
         ) : null}
         <p className="font-semibold">{footerText}</p>
         {printedAt ? <p className="thermal-sub">Printed: {printedAt}</p> : null}
