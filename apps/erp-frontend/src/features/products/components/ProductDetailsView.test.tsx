@@ -14,6 +14,10 @@ import { http, HttpResponse } from 'msw';
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  brainHandlers,
+  resetMockBrainState,
+} from '../../../mocks/brainHandlers';
+import {
   branchHandlers,
   MOCK_BRANCH_IDS,
   resetMockBranches,
@@ -40,7 +44,11 @@ const PANADOL = INITIAL_PRODUCTS[1];
 const VITAMIN_D3 = INITIAL_PRODUCTS[2];
 const DISCONTINUED = INITIAL_PRODUCTS[3];
 
-const server = setupServer(...branchHandlers, ...productHandlers);
+const server = setupServer(
+  ...branchHandlers,
+  ...productHandlers,
+  ...brainHandlers
+);
 
 function requireInput(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) {
@@ -95,6 +103,7 @@ beforeAll(() => server.listen());
 beforeEach(() => {
   resetMockBranches();
   resetMockCatalog();
+  resetMockBrainState();
   seedAuth();
 });
 
@@ -830,8 +839,8 @@ describe('ProductDetailsView', () => {
     });
   });
 
-  it('hides the AI Demand Forecast tab from ProductDetailsView', () => {
-    renderWithProviders(
+  it('shows the Demand Forecast tab for Cloud Admin and Pharmacist and hides it for Cashier and BranchLocal', () => {
+    const adminRender = renderWithProviders(
       <ProductDetailsView
         productId={AUGMENTIN.product_id}
         initialProduct={AUGMENTIN}
@@ -840,14 +849,63 @@ describe('ProductDetailsView', () => {
       />
     );
 
-    expect(
-      screen.queryByRole('tab', { name: 'AI Demand Forecast' })
-    ).toBeNull();
+    expect(screen.getByRole('tab', { name: 'Demand Forecast' })).toBeDefined();
     expect(
       screen.getByRole('tab', { name: 'Product Information' })
     ).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Units & Pricing' })).toBeDefined();
     expect(screen.getByRole('tab', { name: 'Reorder Levels' })).toBeDefined();
+    adminRender.unmount();
+
+    seedAuth({
+      role: 'Pharmacist',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      scopes: ['inventory:read', 'inventory:write'],
+      runtime_mode: 'Cloud',
+    });
+    const pharmacistRender = renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.getByRole('tab', { name: 'Demand Forecast' })).toBeDefined();
+    pharmacistRender.unmount();
+
+    seedAuth({
+      role: 'Cashier',
+      branch_scope: 'ASSIGNED',
+      branch_ids: [MOCK_BRANCH_IDS.DOWNTOWN],
+      scopes: ['inventory:read', 'sales:read', 'sales:write'],
+      runtime_mode: 'Cloud',
+    });
+    const cashierRender = renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.queryByRole('tab', { name: 'Demand Forecast' })).toBeNull();
+    cashierRender.unmount();
+
+    seedAuth({
+      role: 'Admin',
+      runtime_mode: 'BranchLocal',
+    });
+    renderWithProviders(
+      <ProductDetailsView
+        productId={AUGMENTIN.product_id}
+        initialProduct={AUGMENTIN}
+        categories={INITIAL_CATEGORIES}
+        onBack={() => undefined}
+      />
+    );
+    expect(screen.queryByRole('tab', { name: 'Demand Forecast' })).toBeNull();
   });
 
   it('handles UOM query retry, base UOM edit restrictions, and BranchReorder error retry + 422 mapping', async () => {

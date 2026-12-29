@@ -23,9 +23,22 @@ import {
 const optVal = (o: SelectOption | undefined) =>
   typeof o === 'string' ? o : (o?.value ?? '');
 
-export function useBranchReorderTab(productId: string, parentCanWrite = true) {
-  const { hasAnyRole, can, runtime, activeBranchId, canAccessBranch } =
-    useAuth();
+const optLabel = (o: SelectOption | undefined) =>
+  typeof o === 'string' ? o : (o?.label ?? '');
+
+export function useBranchReorderTab(
+  productId: string,
+  parentCanWrite = true,
+  initialBranchId?: string | null
+) {
+  const {
+    hasAnyRole,
+    can,
+    runtime,
+    currentUser,
+    activeBranchId,
+    canAccessBranch,
+  } = useAuth();
   const canRead =
     hasAnyRole(['Admin', 'Pharmacist', 'Cashier']) && can('inventory:read');
   const canWrite =
@@ -45,21 +58,36 @@ export function useBranchReorderTab(productId: string, parentCanWrite = true) {
       value: b.branch_id,
       label: `${b.branch_code} — ${b.name}`,
     }));
-  const [selectedId, setSelectedId] = useState('');
-  const branchId = options.some((o) => optVal(o) === selectedId)
-    ? selectedId
+  const normalizedInitial = initialBranchId?.trim() ?? '';
+  const [selection, setSelection] = useState<{
+    seed: string;
+    branchId: string;
+  } | null>(null);
+  const preferredId =
+    selection?.seed === normalizedInitial
+      ? selection.branchId
+      : normalizedInitial;
+  const branchId = options.some((o) => optVal(o) === preferredId)
+    ? preferredId
     : activeBranchId && options.some((o) => optVal(o) === activeBranchId)
       ? activeBranchId
       : optVal(options[0]);
+  const branchLabel =
+    optLabel(options.find((o) => optVal(o) === branchId)) || null;
+  const setSelectedId = (nextBranchId: string) => {
+    setSelection({ seed: normalizedInitial, branchId: nextBranchId });
+  };
   const ruleQ = useReorderRuleQuery(branchId, productId, { enabled: canRead });
 
   return {
     canRead,
     canWrite,
     runtime,
+    currentUser,
     branchesQ,
     options,
     branchId,
+    branchLabel,
     setSelectedId,
     ruleQ,
   };

@@ -20,6 +20,7 @@ import {
   type CategoryTreeNode,
 } from '../schemas/categorySchema';
 import { readProductLink } from '../schemas/productSchema';
+import type { ProductDetailsTabSlug } from '../components/productDetailsTabs';
 import { usePatchProductMutation } from './useCatalogMutations';
 import {
   useAllProductCategoriesQuery,
@@ -52,6 +53,36 @@ export interface ProductModalState {
   product: Product | null;
 }
 
+export type { ProductDetailsTabSlug };
+
+const PRODUCT_DETAILS_TAB_SLUGS: readonly ProductDetailsTabSlug[] = [
+  'info',
+  'uoms',
+  'reorder',
+  'forecast',
+];
+
+const GUID_PATTERN = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/;
+const NIL_GUID = '00000000-0000-0000-0000-000000000000';
+
+function readProductTabSlug(
+  params: URLSearchParams
+): ProductDetailsTabSlug | null {
+  const raw = params.get('tab')?.trim().toLowerCase() ?? '';
+  return PRODUCT_DETAILS_TAB_SLUGS.find((slug) => slug === raw) ?? null;
+}
+
+function readProductBranchId(
+  params: URLSearchParams,
+  canAccessBranch: (branchId: string) => boolean
+): string | null {
+  const raw = params.get('branchId')?.trim().toLowerCase() ?? '';
+  if (!raw || !GUID_PATTERN.test(raw) || raw === NIL_GUID) {
+    return null;
+  }
+  return canAccessBranch(raw) ? raw : null;
+}
+
 function readCatalogEntryState(
   entry: unknown,
   scope: string
@@ -67,7 +98,8 @@ export function useProductsPageState(
   options: UseProductsPageStateOptions = {}
 ) {
   const pageSize = options.pageSize ?? PRODUCTS_PAGE_SIZE;
-  const { runtime, currentUser, activeNode, isInitializing } = useAuth();
+  const { runtime, currentUser, activeNode, isInitializing, canAccessBranch } =
+    useAuth();
   const scope = JSON.stringify([
     activeNode,
     runtime,
@@ -80,6 +112,12 @@ export function useProductsPageState(
 
   const [params, setParams] = useSearchParams();
   const selectedProductId = readProductLink(params);
+  const initialDetailsTab = selectedProductId
+    ? readProductTabSlug(params)
+    : null;
+  const initialDetailsBranchId = selectedProductId
+    ? readProductBranchId(params, canAccessBranch)
+    : null;
   const location = useLocation();
   const catalog =
     selectedProductId && currentUser
@@ -159,8 +197,13 @@ export function useProductsPageState(
 
   function setSelectedProductId(id: string | null) {
     const next = new URLSearchParams(params);
-    if (id === null) next.delete('productId');
-    else next.set('productId', id);
+    if (id === null) {
+      next.delete('productId');
+      next.delete('tab');
+      next.delete('branchId');
+    } else {
+      next.set('productId', id);
+    }
     setParams(next, {
       replace: id === null,
       state:
@@ -396,6 +439,8 @@ export function useProductsPageState(
     canWriteCatalog,
     isBranchLocal,
     selectedProductId,
+    initialDetailsTab,
+    initialDetailsBranchId,
     setSelectedProductId,
     searchTerm,
     selectedCategoryId,

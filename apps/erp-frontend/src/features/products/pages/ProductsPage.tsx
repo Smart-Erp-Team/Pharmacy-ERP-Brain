@@ -50,6 +50,8 @@ export function ProductsPage({ inventoryPath }: ProductsPageProps = {}) {
           key={state.selectedProductId}
           productId={state.selectedProductId}
           initialProduct={selectedProduct}
+          initialTab={state.initialDetailsTab}
+          initialBranchId={state.initialDetailsBranchId}
           categories={state.categories}
           isCategoriesLoading={state.categoriesQuery.isPending}
           onBack={() => state.setSelectedProductId(null)}

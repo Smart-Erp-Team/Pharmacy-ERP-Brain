@@ -5,6 +5,7 @@ import type { ForecastSeasonalIndicator } from './forecastChartUtils';
 export interface ForecastChartHeaderProps {
   title: string;
   description?: string;
+  confidenceLabel?: string;
   modelLabel?: string;
   periodLabel?: string;
   indicators: readonly ForecastSeasonalIndicator[];
@@ -13,12 +14,13 @@ export interface ForecastChartHeaderProps {
 export function ForecastChartHeader({
   title,
   description,
+  confidenceLabel,
   modelLabel,
   periodLabel,
   indicators,
 }: ForecastChartHeaderProps) {
   const hasMetadata = Boolean(
-    modelLabel || periodLabel || indicators.length > 0
+    confidenceLabel || modelLabel || periodLabel || indicators.length > 0
   );
 
   return (
@@ -28,6 +30,9 @@ export function ForecastChartHeader({
       action={
         hasMetadata ? (
           <div className="flex flex-wrap items-center justify-end gap-2">
+            {confidenceLabel ? (
+              <Badge variant="ai">{confidenceLabel}</Badge>
+            ) : null}
             {modelLabel ? (
               <Badge variant="neutral">Model: {modelLabel}</Badge>
             ) : null}

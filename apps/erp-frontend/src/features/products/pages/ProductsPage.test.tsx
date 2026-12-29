@@ -17,10 +17,15 @@ import userEvent from '@testing-library/user-event';
 import { DEFAULT_DEBOUNCE_DELAY_MS } from '../../../hooks/useDebouncedValue';
 import { DEFAULT_LOADING_DELAY_MS } from '../../../hooks/useDelayedLoading';
 import {
+  brainHandlers,
+  resetMockBrainState,
+} from '../../../mocks/brainHandlers';
+import {
   branchHandlers,
   MOCK_BRANCH_IDS,
   resetMockBranches,
 } from '../../../mocks/branchHandlers';
+import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import {
   INITIAL_CATEGORIES,
   INITIAL_PRODUCTS,
@@ -34,7 +39,11 @@ import type { CurrentUser } from '../../../types/api';
 import { ProductsPage } from './ProductsPage';
 
 const AUGMENTIN = INITIAL_PRODUCTS[0];
-const server = setupServer(...branchHandlers, ...productHandlers);
+const server = setupServer(
+  ...branchHandlers,
+  ...productHandlers,
+  ...brainHandlers
+);
 
 function requireInput(element: HTMLElement): HTMLInputElement {
   if (!(element instanceof HTMLInputElement)) {
@@ -89,6 +98,8 @@ describe('ProductsPage integration', () => {
   beforeEach(() => {
     resetMockCatalog();
     resetMockBranches();
+    resetMockBrainState();
+    tokenStorage.clearAllNodes();
     seedAuth();
   });
 
@@ -792,5 +803,46 @@ describe('ProductsPage integration', () => {
     expect(
       await screen.findByRole('button', { name: AUGMENTIN.name })
     ).toBeDefined();
+  });
+
+  it('deep-links to Demand Forecast tab with branchId and clears productId, tab, and branchId on Back', async () => {
+    const user = userEvent.setup();
+    tokenStorage.setActiveNode('cloud');
+    tokenStorage.setTokens('cloud_token', 'cloud_refresh', 'cloud');
+    useAuthStore.setState({ activeNode: 'cloud' });
+
+    function DeepLinkHarness() {
+      const location = useLocation();
+      return (
+        <>
+          <output data-testid="search-query">{location.search}</output>
+          <ProductsPage />
+        </>
+      );
+    }
+
+    renderWithProviders(<DeepLinkHarness />, {
+      initialEntries: [
+        `/products?keep=yes&productId=${AUGMENTIN.product_id}&tab=forecast&branchId=${MOCK_BRANCH_IDS.ALEXANDRIA}`,
+      ],
+    });
+
+    expect(
+      await screen.findByRole('heading', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(
+      await screen.findByText('Medium confidence', {}, { timeout: 5000 })
+    ).toBeDefined();
+    const branchEl = screen.getByLabelText('Branch');
+    if (!(branchEl instanceof HTMLSelectElement)) {
+      throw new Error('Expected HTMLSelectElement');
+    }
+    expect(branchEl.value).toBe(MOCK_BRANCH_IDS.ALEXANDRIA);
+
+    await user.click(screen.getByRole('button', { name: /Back to products/i }));
+    expect(
+      await screen.findByRole('button', { name: AUGMENTIN.name })
+    ).toBeDefined();
+    expect(screen.getByTestId('search-query').textContent).toBe('?keep=yes');
   });
 });

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { Button } from '../ui/Button';
 import { ForecastChart, type ForecastDataPoint } from './ForecastChart';
 import { ForecastChartTooltip } from './ForecastChartTooltip';
 import {
@@ -303,5 +305,42 @@ describe('ForecastChart', () => {
     expect(screen.getByText('2026-12-04')).toBeDefined();
     expect(screen.getByText('28 Boxes')).toBeDefined();
     expect(screen.getByText('22 – 80 Boxes')).toBeDefined();
+  });
+
+  it('renders confidenceLabel badge without a Model prefix', () => {
+    render(
+      <ForecastChart
+        data={SAMPLE_DATA}
+        confidenceLabel="High confidence"
+        periodLabel="Next 7 days"
+      />
+    );
+
+    expect(screen.getByText('High confidence')).toBeDefined();
+    expect(screen.queryByText(/Model:/i)).toBeNull();
+  });
+
+  it('renders unavailableAction inside the degraded alert and triggers Retry', async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    render(
+      <ForecastChart
+        unavailable
+        unavailableReason="The AI service is temporarily unavailable."
+        unavailableAction={
+          <Button variant="secondary" size="sm" onClick={onRetry}>
+            Try again
+          </Button>
+        }
+      />
+    );
+
+    expect(screen.getByText('Forecast unavailable')).toBeDefined();
+    expect(
+      screen.getByText('The AI service is temporarily unavailable.')
+    ).toBeDefined();
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(onRetry).toHaveBeenCalledTimes(1);
   });
 });

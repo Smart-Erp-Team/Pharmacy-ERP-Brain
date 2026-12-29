@@ -1,5 +1,5 @@
 import { Sparkles } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Alert } from '../ui/Alert';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
@@ -22,12 +22,14 @@ export interface ForecastChartProps {
   data?: readonly ForecastDataPoint[] | null;
   title?: string;
   description?: string;
+  confidenceLabel?: string;
   modelLabel?: string;
   periodLabel?: string;
   seasonalIndicators?: readonly (string | ForecastSeasonalIndicator)[];
   isLoading?: boolean;
   unavailable?: boolean;
   unavailableReason?: string;
+  unavailableAction?: ReactNode;
   emptyTitle?: string;
   emptyDescription?: string;
   unitLabel?: string;
@@ -35,21 +37,19 @@ export interface ForecastChartProps {
   className?: string;
 }
 
-/**
- * Presentational demand forecast chart (DESIGN.md §4, §5.5, §7, §8).
- * Renders historical actual demand, predicted demand, optional confidence
- * bounds, and grouped seasonal indicators without inventing missing values.
- */
+/** Presentational demand forecast chart (DESIGN.md §4, §5.5, §7, §8). */
 export function ForecastChart({
   data,
   title = 'Sales & Demand Forecast',
   description,
+  confidenceLabel,
   modelLabel,
   periodLabel,
   seasonalIndicators,
   isLoading = false,
   unavailable = false,
   unavailableReason = 'Forecast telemetry is currently unavailable.',
+  unavailableAction,
   emptyTitle = 'No forecast data',
   emptyDescription = 'Historical demand and forecast points are not available for this selection.',
   unitLabel,
@@ -95,6 +95,7 @@ export function ForecastChart({
       <ForecastChartHeader
         title={title}
         description={description}
+        confidenceLabel={confidenceLabel}
         modelLabel={modelLabel}
         periodLabel={periodLabel}
         indicators={indicators}
@@ -111,7 +112,10 @@ export function ForecastChart({
           </div>
         ) : isUnavailable ? (
           <Alert variant="ai" title="Forecast unavailable">
-            {unavailableReason}
+            <div className="flex flex-col items-start gap-2.5">
+              <p>{unavailableReason}</p>
+              {unavailableAction}
+            </div>
           </Alert>
         ) : !chartModel ? (
           <EmptyState
