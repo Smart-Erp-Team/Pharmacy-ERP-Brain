@@ -184,7 +184,11 @@ export function useReorderProposalModal({
           setTransient((prev) => {
             const base =
               prev.targetKey === targetRecId ? prev : EMPTY_TRANSIENT;
-            return { ...base, targetKey: targetRecId, createdProposal: created };
+            return {
+              ...base,
+              targetKey: targetRecId,
+              createdProposal: created,
+            };
           });
         }
       },
@@ -322,9 +326,7 @@ export function useReorderProposalModal({
     (part): part is string => Boolean(part && part.trim())
   );
   const contextLine =
-    contextParts.length > 0
-      ? contextParts.join(' · ')
-      : 'Reorder level update';
+    contextParts.length > 0 ? contextParts.join(' · ') : 'Reorder level update';
 
   async function handleDecisionConflict(
     current: BrainActionProposal,

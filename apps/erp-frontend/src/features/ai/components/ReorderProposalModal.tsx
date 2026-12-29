@@ -118,7 +118,7 @@ export function ReorderProposalModal(props: ReorderProposalModalProps) {
             <p className="text-caption text-ai font-semibold tracking-wide uppercase">
               AI Rationale (automated note)
             </p>
-            <p className="text-body-sm text-text mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
+            <p className="text-body-sm text-text mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
               {state.activeProposal.reason}
             </p>
           </section>

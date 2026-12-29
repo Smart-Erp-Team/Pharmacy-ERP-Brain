@@ -78,13 +78,8 @@ export interface BrainAccessState {
 }
 
 export function useBrainAccess(): BrainAccessState {
-  const {
-    isAuthenticated,
-    activeNode,
-    runtime,
-    currentUser,
-    canAccessBranch,
-  } = useAuth();
+  const { isAuthenticated, activeNode, runtime, currentUser, canAccessBranch } =
+    useAuth();
   const isSwitchingNode = useAuthStore((state) => state.isSwitchingNode);
   const isOnline = useOnlineStatus();
 
@@ -96,8 +91,7 @@ export function useBrainAccess(): BrainAccessState {
     isOnline;
 
   return {
-    canReadInsights:
-      isCloudReady && canReadBrainInsights(runtime, currentUser),
+    canReadInsights: isCloudReady && canReadBrainInsights(runtime, currentUser),
     canApproveProposals:
       isCloudReady && canApproveBrainProposals(runtime, currentUser),
     canReadJobs: isCloudReady && canReadBrainJobs(runtime, currentUser),

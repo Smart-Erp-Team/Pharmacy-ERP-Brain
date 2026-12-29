@@ -25,9 +25,7 @@ function formatThreshold(
   nullLabel: string,
   product?: Pick<Product, 'base_uom_code' | 'uoms'> | null
 ): string {
-  return value === null
-    ? nullLabel
-    : formatReorderBaseDisplay(value, product);
+  return value === null ? nullLabel : formatReorderBaseDisplay(value, product);
 }
 
 /**
