@@ -51,7 +51,11 @@ function resolveInventoryTabParam(raw: string | null): string | null {
   }
 }
 
-export function InventoryPage() {
+export interface InventoryPageProps {
+  readonly productsPath?: string;
+}
+
+export function InventoryPage({ productsPath }: InventoryPageProps = {}) {
   const { runtime } = useAuth();
   const branchState = useInventoryBranchState();
   const [searchParams] = useSearchParams();
@@ -125,6 +129,7 @@ export function InventoryPage() {
         branchState={branchState}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        productsPath={productsPath}
       />
     </div>
   );

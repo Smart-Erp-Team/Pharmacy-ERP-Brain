@@ -7,8 +7,10 @@
  */
 
 import type { BadgeVariant } from '../../components/ui/Badge';
+import { formatNumericDisplay } from '../formatCurrencyAmount';
 import type {
   BrainForecast,
+  BrainInsight,
   BrainInsightSeverity,
   BrainInsightType,
   BrainJobStatusValue,
@@ -266,4 +268,81 @@ export function formatRelativeExpiry(
     localTimestamp,
     isExpired: false,
   };
+}
+
+/**
+ * Compact AI risk badge text for Stock Balances rows ("~3 days left" or "Sales spike").
+ */
+export function formatBrainStockBadgeLabel(insight: BrainInsight): string {
+  if (insight.insight_type === 'unusual_demand') {
+    return 'Sales spike';
+  }
+  const days = insight.metrics.days_of_cover;
+  if (days === null || !Number.isFinite(days)) {
+    return 'Stockout risk';
+  }
+  if (days < 1) {
+    return '< 1 day left';
+  }
+  const rounded = Math.round(days);
+  return `~${rounded} ${rounded === 1 ? 'day' : 'days'} left`;
+}
+
+/**
+ * Plain-language one-line summary for an AI insight row, gracefully handling
+ * nullable metrics and terse `unusual_demand` template strings.
+ */
+export function formatBrainInsightSummary(
+  insight: BrainInsight,
+  baseUomCode?: string | null
+): string {
+  if (insight.insight_type === 'unusual_demand') {
+    const raw = insight.explanation.text.trim();
+    if (raw.length > 36) {
+      return raw;
+    }
+    return 'Unusual sales spike detected for this medicine.';
+  }
+
+  const { days_of_cover, demand_per_day, lead_time_days } = insight.metrics;
+  if (days_of_cover !== null && Number.isFinite(days_of_cover)) {
+    const daysText = formatNumericDisplay(days_of_cover, { maxDecimals: 1 });
+    const baseText =
+      days_of_cover < 1
+        ? 'Less than 1 day of stock left'
+        : `About ${daysText} ${daysText === '1' ? 'day' : 'days'} of stock left`;
+
+    const extras: string[] = [];
+    if (demand_per_day !== null && Number.isFinite(demand_per_day)) {
+      const unitSuffix = baseUomCode?.trim() ? ` ${baseUomCode.trim()}` : '';
+      extras.push(
+        `avg ${formatNumericDisplay(demand_per_day, { maxDecimals: 1 })}${unitSuffix}/day`
+      );
+    }
+    if (lead_time_days !== null && Number.isFinite(lead_time_days)) {
+      extras.push(`${lead_time_days}-day lead`);
+    }
+    return extras.length > 0 ? `${baseText} (${extras.join(' · ')})` : baseText;
+  }
+
+  return (
+    insight.explanation.text.trim() ||
+    'This medicine is at risk of running out soon.'
+  );
+}
+
+/**
+ * Safe URL builder for Medicine Demand Forecast deep-links.
+ */
+export function buildForecastDeepLink(
+  productsPath: string,
+  productId: string,
+  branchId: string
+): string {
+  const params = new URLSearchParams({
+    productId,
+    tab: 'forecast',
+    branchId,
+  });
+  return `${productsPath}?${params.toString()}`;
 }

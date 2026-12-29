@@ -15,7 +15,9 @@ import {
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
+import { AiStockRiskStrip, ReorderProposalModal } from '../../ai';
 import { useStockBalancesState } from '../hooks/useInventoryBranchState';
+import { useStockBalancesAi } from '../hooks/useStockBalancesAi';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { StockAlertSummaryBar } from './StockAlertSummaryBar';
 import { StockBalanceProductRow } from './StockBalanceProductRow';
@@ -23,14 +25,19 @@ import { StockBalancesFilterBar } from './StockBalancesFilterBar';
 
 export interface StockBalancesTabProps {
   branchId: string;
+  branchName?: string;
   isBranchesLoading?: boolean;
+  productsPath?: string;
 }
 
 export function StockBalancesTab({
   branchId,
+  branchName,
   isBranchesLoading = false,
+  productsPath,
 }: StockBalancesTabProps) {
   const state = useStockBalancesState(branchId);
+  const ai = useStockBalancesAi(branchId, state.groupedProducts);
   const handleBarcodeScan = useCallback(
     (code: string) => {
       state.setSearch(extractBarcodeSearchTerm(code) || code.trim());
@@ -89,6 +96,15 @@ export function StockBalancesTab({
           activeStatus={state.stockStatus}
           onSelectStatus={state.setStockStatus}
         />
+
+        {ai.canReadInsights ? (
+          <AiStockRiskStrip
+            insights={ai.alerts}
+            productNameMap={ai.productNameMap}
+            canApprove={ai.canApproveProposals}
+            onReviewRecommendation={ai.openReview}
+          />
+        ) : null}
 
         {state.hasLookupError ? (
           <Alert
@@ -163,6 +179,10 @@ export function StockBalancesTab({
                       stockStatus={state.stockStatus}
                       expanded={state.expandedIds.includes(productId)}
                       onToggleExpand={() => state.toggleExpand(productId)}
+                      aiInsight={ai.insightsByProductId.get(productId)}
+                      canApproveAi={ai.canApproveProposals}
+                      productsPath={productsPath}
+                      onReviewAiRecommendation={ai.openReview}
                     />
                   ))}
                 </TableBody>
@@ -174,6 +194,13 @@ export function StockBalancesTab({
           </UpdatingSurface>
         )}
       </div>
+      <ReorderProposalModal
+        open={ai.reviewRecommendation !== null}
+        onClose={ai.closeReview}
+        recommendation={ai.reviewRecommendation}
+        branchLabel={branchName}
+        productsPath={productsPath}
+      />
     </Card>
   );
 }

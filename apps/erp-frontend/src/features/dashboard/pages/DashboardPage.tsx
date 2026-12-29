@@ -8,9 +8,11 @@ import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { useLocalNodeStatusQuery } from '../../../lib/api/useLocalNode';
 import { useCapabilitiesQuery } from '../../../lib/auth/capabilities';
+import { canReadBrainInsights } from '../../../lib/auth/permissions';
 import { tokenStorage } from '../../../lib/auth/tokenStorage';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
+import { DashboardAiInsightsSection } from '../../ai';
 import { useBranchesQuery } from '../../branches';
 import { DashboardLoadingSkeleton } from '../components/DashboardLoadingSkeleton';
 import { DashboardNeedsAttentionStrip } from '../components/DashboardNeedsAttentionStrip';
@@ -27,11 +29,13 @@ export interface DashboardPageProps {
   readonly salesInvoicesPath: string;
   readonly productsPath: string;
   readonly employeesPath: string;
+  readonly auditPath?: string;
 }
 
 /**
  * Calm Workspace Dashboard Overview with 4 hero cards, conditional Needs
- * Attention strip, and per-org Admin quick-start checklist.
+ * Attention strip, parallel Cloud-only AI Smart Stock Alerts, and per-org
+ * Admin quick-start checklist.
  */
 export function DashboardPage({
   inventoryPath,
@@ -40,6 +44,7 @@ export function DashboardPage({
   salesInvoicesPath,
   productsPath,
   employeesPath,
+  auditPath,
 }: DashboardPageProps) {
   const { activeBranchId, runtime, can, hasRole, currentUser, activeNode } =
     useAuth();
@@ -75,6 +80,9 @@ export function DashboardPage({
 
   const overview = overviewQuery.data;
   const effectiveRuntime = overview?.runtime_mode ?? runtime;
+  const showAiInsights =
+    activeNode === 'cloud' &&
+    canReadBrainInsights(effectiveRuntime, currentUser);
   const resolvedBranch = overview?.branch_id
     ? branchesQuery.data?.items.find((b) => b.branch_id === overview.branch_id)
     : undefined;
@@ -199,6 +207,14 @@ export function DashboardPage({
             canReadSales={canReadSales}
           />
         </UpdatingSurface>
+      ) : null}
+
+      {showAiInsights ? (
+        <DashboardAiInsightsSection
+          activeBranchId={activeBranchId}
+          productsPath={productsPath}
+          auditPath={auditPath}
+        />
       ) : null}
     </div>
   );

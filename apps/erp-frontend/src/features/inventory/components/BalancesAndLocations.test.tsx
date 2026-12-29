@@ -49,6 +49,7 @@ import {
   handlers,
   ADMIN_MOCK_USER,
   resetMockAuth,
+  resetMockBrainState,
   resetMockDashboard,
   setMockDashboardOverviewOverride,
 } from '../../../mocks/handlers';
@@ -163,6 +164,7 @@ function BranchSelectorHarness() {
 beforeAll(() => server.listen());
 beforeEach(async () => {
   resetMockAuth();
+  resetMockBrainState();
   resetMockDashboard();
   setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
   await loginMockSalesUser(ADMIN_MOCK_USER.username);
@@ -177,6 +179,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   tokenStorage.clearAllNodes();
@@ -378,7 +381,7 @@ describe('StockOverviewTab', () => {
       await waitFor(() => expect(activeQueryClient?.isFetching()).toBe(0), {
         timeout: 15000,
       });
-      expect(urls).toHaveLength(overview ? 6 : 4);
+      expect(urls).toHaveLength(overview ? 6 : 5);
       expect(details()).toBe(0);
       expect(summary()).toBe(0);
       if (overview) {
@@ -410,7 +413,7 @@ describe('StockOverviewTab', () => {
         expect(
           urls.filter((u) => u.pathname.endsWith('/products')).length
         ).toBe(1);
-        expect(urls).toHaveLength(7);
+        expect(urls).toHaveLength(8);
       }
     },
     25000

@@ -143,6 +143,7 @@ const pages: RouteObject[] = [
             salesInvoicesPath={PATHS.SALES_INVOICES}
             productsPath={PATHS.PRODUCTS}
             employeesPath={`${PATHS.TEAM}?action=add-staff`}
+            auditPath={PATHS.AUDIT}
           />
         ),
       },
@@ -236,7 +237,9 @@ const pages: RouteObject[] = [
           <RoleGate allowedRoles={ALL_ROLES}>
             <RuntimeGate allowedRuntimes={BOTH_RUNTIMES}>
               <ScopeGate requiredScopes={INVENTORY_READ_SCOPE}>
-                {withWorkspaceSuspense(<InventoryPage />)}
+                {withWorkspaceSuspense(
+                  <InventoryPage productsPath={PATHS.PRODUCTS} />
+                )}
               </ScopeGate>
             </RuntimeGate>
           </RoleGate>

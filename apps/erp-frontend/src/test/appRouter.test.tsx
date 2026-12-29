@@ -44,6 +44,7 @@ import { tokenStorage } from '../lib/auth/tokenStorage';
 import {
   handlers,
   ADMIN_MOCK_USER,
+  resetMockBrainState,
   resetMockCapabilities,
   resetMockLocalNode,
   resetMockSales,
@@ -182,6 +183,7 @@ beforeAll(async () => {
 
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined);
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockLocalNode();
   resetMockSales();
@@ -201,6 +203,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(window.scrollTo).mockRestore();
   server.resetHandlers();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockLocalNode();
   resetMockSales();
@@ -1505,5 +1508,29 @@ describe('BranchLocal Sync Now', () => {
       '/api/v1/local-node/sync-now',
       '/api/v1/local-node/sync-now',
     ]);
+  });
+
+  it('wires Cloud Dashboard Smart Stock Alerts audit link and Inventory AI risk indicators via router', async () => {
+    setMockCapabilities({ stage: 2, runtime_mode: 'Cloud' });
+    const currentUser = await loginMockSalesUser(ADMIN_MOCK_USER.username);
+    useAuthStore.setState({
+      currentUser,
+      activeBranchId: null,
+      organizationCode: 'MEDCARE',
+      isAuthenticated: true,
+      activeNode: 'cloud',
+    });
+
+    const dash = renderRouter(PATHS.HOME);
+    expect(await screen.findByText('Smart Stock Alerts')).toBeDefined();
+    expect(
+      (
+        await screen.findByRole('link', { name: /Pending Approvals/i })
+      ).getAttribute('href')
+    ).toBe(`${PATHS.AUDIT}?tab=ai`);
+    dash.unmount();
+
+    renderRouter(PATHS.INVENTORY);
+    expect(await screen.findByText(/AI stock alerts:/i)).toBeDefined();
   });
 });

@@ -20,12 +20,14 @@ export interface InventoryBranchWorkspaceProps {
   branchState: UseInventoryBranchStateResult;
   activeTab: string;
   onTabChange: (tab: string) => void;
+  productsPath?: string;
 }
 
 export function InventoryBranchWorkspace({
   branchState,
   activeTab,
   onTabChange,
+  productsPath,
 }: InventoryBranchWorkspaceProps) {
   const [pendingReversalTxn, setPendingReversalTxn] =
     useState<InventoryTxn | null>(null);
@@ -100,7 +102,9 @@ export function InventoryBranchWorkspace({
       {currentTab === INVENTORY_TAB_STOCK ? (
         <StockBalancesTab
           branchId={branchState.branchId}
+          branchName={branchState.branchName}
           isBranchesLoading={branchState.isBranchesLoading}
+          productsPath={productsPath}
         />
       ) : currentTab === INVENTORY_TAB_BATCH_AUDIT ? (
         <BatchAuditTab />

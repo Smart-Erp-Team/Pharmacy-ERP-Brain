@@ -21,6 +21,7 @@ import {
   CASHIER_MOCK_USER,
   handlers,
   resetMockAuth,
+  resetMockBrainState,
   resetMockCapabilities,
   resetMockDashboard,
   resetMockLocalNode,
@@ -75,6 +76,7 @@ afterAll(() => server.close());
 beforeEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   resetMockLocalNode();
@@ -98,6 +100,7 @@ beforeEach(() => {
 afterEach(() => {
   server.resetHandlers();
   resetMockAuth();
+  resetMockBrainState();
   resetMockCapabilities();
   resetMockDashboard();
   resetMockLocalNode();
