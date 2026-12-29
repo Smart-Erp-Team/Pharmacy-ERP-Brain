@@ -1,4 +1,7 @@
-import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  formatLocalTimestamp,
+  formatUtcTimestamp,
+} from '../../../lib/dateUtils';
 import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import type { Product, ProductCategory } from '../../../types/api';
@@ -13,14 +16,10 @@ export interface ProductInfoTabProps {
   isCategoriesLoading?: boolean;
 }
 
-function formatTimestamp(value: string | undefined): string | null {
-  const formatted = formatUtcTimestamp(value, '');
-  return formatted || null;
-}
-
 function renderOptionalText(
   value: string | null | undefined,
-  variant: 'plain' | 'mono' | 'numeric' = 'plain'
+  variant: 'plain' | 'mono' | 'numeric' = 'plain',
+  title?: string
 ) {
   const trimmed = value?.trim() ?? '';
   if (!trimmed) {
@@ -32,7 +31,11 @@ function renderOptionalText(
       : variant === 'numeric'
         ? 'text-text font-sans tabular-nums'
         : 'text-text';
-  return <span className={className}>{trimmed}</span>;
+  return (
+    <span className={className} title={title}>
+      {trimmed}
+    </span>
+  );
 }
 
 export function ProductInfoTab({
@@ -41,7 +44,7 @@ export function ProductInfoTab({
   isCategoriesLoading = false,
 }: ProductInfoTabProps) {
   const category = categories.find(
-    (item) => item.category_id === product.category_id
+    (c) => c.category_id === product.category_id
   );
   const baseUom =
     product.uoms.find((u) => u.is_base && u.is_active) ??
@@ -49,8 +52,10 @@ export function ProductInfoTab({
     product.uoms.find((u) => u.uom_code === product.base_uom_code);
   const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
   const taxPercent = taxRateDtoToPercentString(product.tax_rate);
-  const createdAt = formatTimestamp(product.created_at);
-  const updatedAt = formatTimestamp(product.updated_at);
+  const createdAt = formatLocalTimestamp(product.created_at, '');
+  const createdAtUtc = formatUtcTimestamp(product.created_at, '') || undefined;
+  const updatedAt = formatLocalTimestamp(product.updated_at, '');
+  const updatedAtUtc = formatUtcTimestamp(product.updated_at, '') || undefined;
 
   const sections = [
     {
@@ -87,7 +92,7 @@ export function ProductInfoTab({
       title: 'Pricing & Tax',
       items: [
         {
-          label: 'Base UOM',
+          label: 'Base unit',
           value: (
             <span className="text-text font-mono">{product.base_uom_code}</span>
           ),
@@ -127,11 +132,11 @@ export function ProductInfoTab({
         },
         {
           label: 'Created at',
-          value: renderOptionalText(createdAt, 'numeric'),
+          value: renderOptionalText(createdAt, 'numeric', createdAtUtc),
         },
         {
           label: 'Updated at',
-          value: renderOptionalText(updatedAt, 'numeric'),
+          value: renderOptionalText(updatedAt, 'numeric', updatedAtUtc),
         },
       ],
     },

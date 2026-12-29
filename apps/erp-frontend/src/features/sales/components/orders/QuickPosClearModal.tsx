@@ -32,7 +32,12 @@ export function QuickPosClearModal({
       }
       footer={
         <>
-          <Button variant="secondary" disabled={isBusy} onClick={onKeepHeld}>
+          <Button
+            data-autofocus
+            variant="secondary"
+            disabled={isBusy}
+            onClick={onKeepHeld}
+          >
             Keep in Held Sales
           </Button>
           <Button

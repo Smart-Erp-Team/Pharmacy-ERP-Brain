@@ -1,16 +1,11 @@
 import { formatFriendlyApiErrorMessage } from '../../../lib/api/errorFormatting';
+import { formatIsoDate } from '../../../lib/dateUtils';
 
 export type InventoryAlertStatus =
   'LOW_STOCK' | 'OUT_OF_STOCK' | 'NEAR_EXPIRY' | 'EXPIRED';
 
 const INTEGER_FORMATTER = new Intl.NumberFormat('en-US', {
   maximumFractionDigits: 0,
-});
-
-const BUSINESS_DATE_FORMATTER = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
 });
 
 export { formatCurrencyAmount as formatDashboardCurrency } from '../../../lib/formatCurrencyAmount';
@@ -47,11 +42,8 @@ export function parseLocalBusinessDate(
 export function formatBusinessDateLabel(
   isoDate: string | null | undefined
 ): string {
-  const parsed = parseLocalBusinessDate(isoDate);
-  if (!parsed) {
-    return isoDate?.trim() || 'Unavailable';
-  }
-  return BUSINESS_DATE_FORMATTER.format(parsed);
+  const fallback = isoDate?.trim() || 'Unavailable';
+  return formatIsoDate(isoDate, fallback);
 }
 
 /**

@@ -766,7 +766,8 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
 
     expect(await screen.findByText('RET-MED-DT-0001')).toBeDefined();
     expect(screen.getByText('RET-MED-ALX-0001')).toBeDefined();
-    expect(screen.getByText('Read-only mode')).toBeDefined();
+    expect(screen.getByText('View-only mode')).toBeDefined();
+    expect(screen.queryByText(/BranchLocal|return:write/i)).toBeNull();
     expect(
       screen.queryByRole('button', { name: /New sales return/i })
     ).toBeNull();
@@ -1112,9 +1113,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     );
     const uuidReq = seen.find((e) => e.invoiceId === id);
     expect(uuidReq?.pageSize).toBe('25');
-    expect(
-      screen.getByText(/Invoice ID filters the table only/i)
-    ).toBeDefined();
+    expect(screen.getByText(/Search filters the table only/i)).toBeDefined();
 
     await user.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(document.activeElement).toBe(filter);
@@ -1280,9 +1279,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
       screen.getByLabelText(/Note \(optional\)/i),
       'Settled from list'
     );
-    await user.click(
-      screen.getByRole('button', { name: /Confirm Cash Refund/i })
-    );
+    await user.click(screen.getByRole('button', { name: /Pay Cash Refund/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();
@@ -1336,9 +1333,7 @@ describe('SalesReturnsPage & SalesReturnDetailPage', () => {
     await user.click(detailButtons[0]);
 
     expect(await screen.findByRole('dialog')).toBeDefined();
-    await user.click(
-      screen.getByRole('button', { name: /Confirm Cash Refund/i })
-    );
+    await user.click(screen.getByRole('button', { name: /Pay Cash Refund/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).toBeNull();

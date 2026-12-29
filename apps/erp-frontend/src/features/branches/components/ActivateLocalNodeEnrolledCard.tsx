@@ -1,8 +1,12 @@
-import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
+import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  formatBranchLabel,
+  formatNumericDisplay,
+} from '../../../lib/formatCurrencyAmount';
 import type { LocalNodeStatus } from '../../../types/api';
 
 export interface ActivateLocalNodeEnrolledCardProps {
@@ -18,7 +22,10 @@ export function ActivateLocalNodeEnrolledCard({
   loginPath,
   homePath,
 }: ActivateLocalNodeEnrolledCardProps) {
-  const branchSummary = `${status.branch_code ?? 'Unavailable'} - ${status.branch_name ?? 'Unavailable'}`;
+  const branchSummary = formatBranchLabel({
+    branch_code: status.branch_code,
+    name: status.branch_name,
+  });
   const destination = isAuthenticated
     ? { to: homePath, label: 'Back to workspace' }
     : { to: loginPath, label: 'Continue to sign in' };
@@ -49,7 +56,9 @@ export function ActivateLocalNodeEnrolledCard({
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Pending updates</dt>
           <dd className="text-text font-sans font-semibold tabular-nums">
-            {status.pending_outbox_count}
+            {formatNumericDisplay(status.pending_outbox_count, {
+              maxDecimals: 0,
+            })}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">

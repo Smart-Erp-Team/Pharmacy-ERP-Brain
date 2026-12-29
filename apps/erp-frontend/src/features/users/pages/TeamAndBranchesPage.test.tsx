@@ -97,12 +97,28 @@ describe('TeamAndBranchesPage', () => {
     ).toBeDefined();
 
     await user.click(screen.getByRole('tab', { name: 'Branches' }));
-    expect(
-      await screen.findByRole('button', { name: 'Add branch' })
-    ).toBeDefined();
+    const addBranchButton = await screen.findByRole('button', {
+      name: 'Add branch',
+    });
+    expect(addBranchButton).toBeDefined();
     expect(
       screen.queryByRole('button', { name: 'Add Staff Member' })
     ).toBeNull();
+
+    // Deactivating a branch on the embedded Branches tab renders exactly one confirm dialog (TA-01)
+    const dtRow = (
+      await screen.findByText('MedCare - Downtown Flagship')
+    ).closest('tr');
+    if (!dtRow) throw new Error('Expected Downtown branch row');
+    await user.click(screen.getAllByRole('button', { name: 'Deactivate' })[0]);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+
+    // Clicking PageHeading Add branch opens the BranchFormModal (TA-15)
+    await user.click(addBranchButton);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
   });
 
   it('does not trigger forbidden employee or user requests for Cashier', async () => {

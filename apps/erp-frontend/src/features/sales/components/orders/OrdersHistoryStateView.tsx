@@ -24,7 +24,12 @@ export function OrdersHistoryStateView({
 }: OrdersHistoryStateViewProps) {
   if (mode === 'loading') {
     return (
-      <div className="flex flex-col gap-2.5 p-4" aria-label="Loading orders">
+      <div
+        role="status"
+        aria-busy="true"
+        className="flex flex-col gap-2.5 p-4"
+        aria-label="Loading orders"
+      >
         {Array.from({ length: 5 }, (_, index) => (
           <Skeleton key={index} className="h-9 w-full" />
         ))}

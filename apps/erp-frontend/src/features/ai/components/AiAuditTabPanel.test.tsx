@@ -372,7 +372,7 @@ describe('AiAuditTabPanel', () => {
 
     renderPanel();
 
-    await user.click(screen.getByRole('button', { name: 'All Alerts' }));
+    await user.click(screen.getByRole('tab', { name: 'All Alerts' }));
 
     expect(await screen.findByText('Stale-aware alert #1')).toBeDefined();
     expect(screen.getByText('Showing 1–10 of 12')).toBeDefined();
@@ -388,6 +388,8 @@ describe('AiAuditTabPanel', () => {
       await screen.findByText('All clear — no active AI alerts')
     ).toBeDefined();
     expect(insightRequests.some((q) => q.includes('severity=low'))).toBe(true);
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('Stale-aware alert #1')).toBeDefined();
   });
 
   it('fetches Admin Job Health lazily only on expand, shows PARTIAL/failures/empty jobs, and hides card for Pharmacist', async () => {

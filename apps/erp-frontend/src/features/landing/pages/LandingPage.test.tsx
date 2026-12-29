@@ -486,7 +486,7 @@ describe('LandingPage', () => {
 
     expect(
       await screen.findByText(
-        'Unable to switch to BranchLocal. Please try again.'
+        'Unable to switch to Branch Terminal. Please try again.'
       )
     ).toBeDefined();
     expect(onActivationStateChange).toHaveBeenNthCalledWith(1, true);

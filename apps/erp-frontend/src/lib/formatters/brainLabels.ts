@@ -7,6 +7,7 @@
  */
 
 import type { BadgeVariant } from '../../components/ui/Badge';
+import { formatLocalTimestamp } from '../dateUtils';
 import { formatNumericDisplay } from '../formatCurrencyAmount';
 import type {
   BrainForecast,
@@ -24,14 +25,7 @@ export interface BrainLabelBadgeMeta {
   readonly variant: BadgeVariant;
 }
 
-const LOCAL_TIMESTAMP_FORMATTER = new Intl.DateTimeFormat('en-GB', {
-  year: 'numeric',
-  month: 'short',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
+export { formatLocalTimestamp };
 
 const INSIGHT_TYPE_LABELS: Readonly<Record<BrainInsightType, string>> = {
   stockout_risk: 'Low Stock Forecast',
@@ -218,20 +212,6 @@ export function getBrainHealthStatusMeta(
   return HEALTH_STATUS_META[status];
 }
 
-export function formatLocalTimestamp(
-  value: string | null | undefined,
-  fallback = 'Unavailable'
-): string {
-  if (!value || !value.trim()) {
-    return fallback;
-  }
-  const ms = Date.parse(value);
-  if (Number.isNaN(ms)) {
-    return fallback;
-  }
-  return LOCAL_TIMESTAMP_FORMATTER.format(new Date(ms));
-}
-
 export interface RelativeExpiryDisplay {
   readonly label: string;
   readonly localTimestamp: string;
@@ -264,7 +244,7 @@ export function formatRelativeExpiry(
     };
   }
 
-  const localTimestamp = LOCAL_TIMESTAMP_FORMATTER.format(new Date(expiryMs));
+  const localTimestamp = formatLocalTimestamp(expiresAt);
   const diffMs = expiryMs - referenceMs;
 
   if (diffMs <= 0) {

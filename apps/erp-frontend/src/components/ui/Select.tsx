@@ -46,9 +46,22 @@ export function Select({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label htmlFor={selectId} className="text-body text-text font-semibold">
-          {label}
-        </label>
+        <div className="flex items-center gap-0.5">
+          <label
+            htmlFor={selectId}
+            className="text-body text-text font-semibold"
+          >
+            {label}
+          </label>
+          {rest.required ? (
+            <span
+              aria-hidden="true"
+              className="text-body text-danger font-semibold"
+            >
+              *
+            </span>
+          ) : null}
+        </div>
       ) : null}
       <div className="relative">
         <select

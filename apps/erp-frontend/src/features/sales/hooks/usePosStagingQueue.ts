@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent } from 'react';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
+import { formatIsoDate } from '../../../lib/dateUtils';
 import { pickDefaultSellableUom } from '../../../lib/uomSelection';
 import type {
   BarcodeFormatType,
@@ -71,7 +72,7 @@ export function formatScanBadgeLabel(meta: PosScanMetadata): string {
     parts.push(`Lot ${meta.batchNumber}`);
   }
   if (meta.expiresOn) {
-    parts.push(`Exp ${meta.expiresOn}`);
+    parts.push(`Exp ${formatIsoDate(meta.expiresOn, meta.expiresOn)}`);
   }
   return parts.join(' · ');
 }

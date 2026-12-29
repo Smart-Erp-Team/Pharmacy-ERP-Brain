@@ -108,7 +108,7 @@ export function AiReorderSuggestionBanner({
               AI Reorder Suggestion
             </p>
           </div>
-          <Button size="sm" onClick={() => setModalOpen(true)}>
+          <Button variant="ai" size="sm" onClick={() => setModalOpen(true)}>
             Review &amp; Approve Suggestion
           </Button>
         </div>

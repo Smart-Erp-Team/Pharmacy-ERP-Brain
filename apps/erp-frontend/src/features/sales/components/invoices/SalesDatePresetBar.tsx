@@ -32,10 +32,15 @@ export function SalesDatePresetBar({
           return (
             <Button
               key={option.id}
-              variant={isActive ? 'primary' : 'ghost'}
+              variant="ghost"
               size="xs"
               aria-pressed={isActive}
               disabled={disabled}
+              className={
+                isActive
+                  ? 'border-border bg-surface text-text hover:bg-surface border shadow-sm'
+                  : undefined
+              }
               onClick={() => onSelectPreset(option.id)}
             >
               {option.label}

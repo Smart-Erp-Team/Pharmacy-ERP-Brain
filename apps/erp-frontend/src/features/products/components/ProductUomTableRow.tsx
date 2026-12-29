@@ -1,4 +1,4 @@
-import { formatConversionFactor } from '../schemas/catalogDecimalUtils';
+import { formatConversionFactorDisplay } from '../schemas/catalogDecimalUtils';
 import { formatProductUnitPrice } from '../schemas/productSchema';
 import { Pencil } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
@@ -38,7 +38,7 @@ export function ProductUomTableRow({
         )}
       </TableCell>
       <TableCell numeric className="font-sans tabular-nums">
-        {formatConversionFactor(uom.conversion_to_base)}
+        {formatConversionFactorDisplay(uom.conversion_to_base)}
       </TableCell>
       <TableCell>
         <div className="flex flex-wrap items-center gap-1.5">

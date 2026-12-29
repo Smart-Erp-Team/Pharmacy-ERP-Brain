@@ -175,7 +175,7 @@ export function getRefundStatusBadgeVariant(
     case 'PARTIALLY_REFUNDED':
       return 'warning';
     case 'NOT_REFUNDED':
-      return 'neutral';
+      return 'warning';
     default: {
       const exhaustive: never = status;
       return exhaustive;

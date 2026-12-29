@@ -12,11 +12,10 @@ function outcomeBadgeVariant(status?: SyncDeliveryOutcome): BadgeVariant {
     case 'ALREADY_APPLIED':
       return 'success';
     case 'CONFLICT':
-      return 'warning';
-    case 'PARKED':
-      return 'info';
     case 'FAILED':
       return 'danger';
+    case 'PARKED':
+      return 'warning';
     case 'DISCARDED':
       return 'neutral';
     default:
@@ -33,7 +32,7 @@ export function RetrySyncOutcomeAlert({ result }: RetrySyncOutcomeAlertProps) {
   const alertVariant =
     result.status === 'APPLIED' || result.status === 'ALREADY_APPLIED'
       ? 'success'
-      : result.status === 'CONFLICT' || result.status === 'PARKED'
+      : result.status === 'PARKED'
         ? 'warning'
         : 'danger';
 

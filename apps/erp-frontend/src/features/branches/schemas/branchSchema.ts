@@ -67,7 +67,7 @@ export function toBranchPatchPayload(
 }
 
 export const branchEnrollmentSchema = z.object({
-  token: z.string().trim().min(1, 'Enrollment token is required'),
+  token: z.string().trim().min(1, 'Device activation code is required'),
 });
 
 export type BranchEnrollmentFormValues = z.infer<typeof branchEnrollmentSchema>;

@@ -26,7 +26,9 @@ export function WorkspaceStatusPopover() {
           aria-hidden="true"
           className={`h-2 w-2 shrink-0 rounded-full ${state.summary.dotClass}`}
         />
-        <span className="truncate">{state.summary.pillLabel}</span>
+        <span className="truncate" title={state.summary.pillLabel}>
+          {state.summary.pillLabel}
+        </span>
         <ChevronDown
           className={`text-text-muted h-3.5 w-3.5 shrink-0 transition-transform ${state.open ? 'rotate-180' : ''}`}
           aria-hidden="true"

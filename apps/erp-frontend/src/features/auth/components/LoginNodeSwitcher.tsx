@@ -45,7 +45,7 @@ export function LoginNodeSwitcher() {
   return (
     <div
       role="group"
-      aria-label="Target deployment node"
+      aria-label="Workspace mode"
       className="mt-5 flex items-center justify-center gap-2 text-center"
     >
       <span className="border-border bg-background text-caption text-text-secondary inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-medium">

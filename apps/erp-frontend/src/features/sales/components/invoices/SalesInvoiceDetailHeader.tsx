@@ -1,3 +1,4 @@
+import { ArrowLeft } from 'lucide-react';
 import { SalesPrintButton } from '../SalesPrintButton';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { useReturnWindowStart } from '../../hooks/useSalesBusinessDate';
@@ -43,7 +44,7 @@ export function SalesInvoiceDetailHeader({
     Boolean(createReturnPath) && !isOutsideWindow && !isFullyRefunded;
   return (
     <PageHeading
-      eyebrow="Sales & POS"
+      eyebrow="Sales"
       title={invoice.invoice_no}
       copyLabel="invoice number"
       description={`${branchLabel} · Currency ${invoice.currency_code}`}
@@ -68,6 +69,7 @@ export function SalesInvoiceDetailHeader({
             to={invoicesPath}
             className={buttonVariants({ variant: 'secondary' })}
           >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             {backLabel}
           </Link>
           <Link

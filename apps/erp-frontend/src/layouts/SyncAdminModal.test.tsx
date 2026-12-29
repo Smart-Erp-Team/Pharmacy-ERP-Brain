@@ -193,7 +193,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     expect(await screen.findByText('INV-1001')).toBeDefined();
     await user.click(
-      screen.getByRole('button', { name: 'Skip & Flag for Review' })
+      screen.getByRole('tab', { name: 'Skip & Flag for Review' })
     );
 
     // Test OTHER validation first
@@ -406,7 +406,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
     await user.click(screen.getByText('INV-1001'));
     await user.selectOptions(
       screen.getByLabelText('Retry reason'),
-      'Stock or batch issue resolved in Cloud'
+      'Stock or batch issue resolved in Central Office'
     );
     const actionPanel = screen.getByRole('region', {
       name: 'Selected operation actions',
@@ -447,7 +447,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
       ).toBe(true);
       expect(
         screen
-          .getByRole('button', { name: 'Skip & Flag for Review' })
+          .getByRole('tab', { name: 'Skip & Flag for Review' })
           .hasAttribute('disabled')
       ).toBe(true);
     });
@@ -500,7 +500,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     // Head-of-line CONFLICT can be parked (non-opaque: no opaque checkbox shown)
     expect(await screen.findByText('INV-1001')).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Park' }));
+    await user.click(screen.getByRole('tab', { name: 'Park' }));
     expect(screen.queryByRole('checkbox')).toBeNull();
     await user.selectOptions(
       screen.getByLabelText('Park reason'),
@@ -515,7 +515,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
     expect(
       screen.getByText('Waiting on an earlier parked update')
     ).toBeDefined();
-    await user.click(screen.getByRole('button', { name: 'Park' }));
+    await user.click(screen.getByRole('tab', { name: 'Park' }));
     const opaqueCheckbox = screen.getByRole('checkbox');
     expect(opaqueCheckbox).toBeDefined();
     await user.selectOptions(
@@ -553,7 +553,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     await user.selectOptions(
       screen.getByLabelText('Retry reason'),
-      'Stock or batch issue resolved in Cloud'
+      'Stock or batch issue resolved in Central Office'
     );
     const actionPanel = screen.getByRole('region', {
       name: 'Selected operation actions',
@@ -573,7 +573,7 @@ describe('RetrySyncConflictModal (Cloud Sync Admin)', () => {
 
     // Discard works on PARKED row as well
     await user.click(
-      screen.getByRole('button', { name: 'Skip & Flag for Review' })
+      screen.getByRole('tab', { name: 'Skip & Flag for Review' })
     );
     await user.selectOptions(
       screen.getByLabelText('Reason code'),

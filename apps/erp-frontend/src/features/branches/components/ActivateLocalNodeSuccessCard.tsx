@@ -1,8 +1,12 @@
-import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
+import { buttonVariants } from '../../../components/ui/buttonStyles';
+import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  formatBranchLabel,
+  formatNumericDisplay,
+} from '../../../lib/formatCurrencyAmount';
 import type { ActivateLocalNodeResult } from '../../../types/api';
 
 export interface ActivateLocalNodeSuccessCardProps {
@@ -12,10 +16,8 @@ export interface ActivateLocalNodeSuccessCardProps {
   homePath: string;
 }
 
-function formatTimestamp(iso: string): string {
-  const formatted = formatUtcTimestamp(iso, '');
-  return formatted || iso;
-}
+const fmtInt = (count: number) =>
+  formatNumericDisplay(count, { maxDecimals: 0 });
 
 export function ActivateLocalNodeSuccessCard({
   result,
@@ -23,6 +25,10 @@ export function ActivateLocalNodeSuccessCard({
   loginPath,
   homePath,
 }: ActivateLocalNodeSuccessCardProps) {
+  const branchLabel = formatBranchLabel({
+    branch_code: result.branch_code,
+    name: result.branch_name,
+  });
   const syncedMetrics: ReadonlyArray<{ label: string; count: number }> = [
     { label: 'Employees', count: result.employees_synced },
     { label: 'Users', count: result.users_synced },
@@ -52,10 +58,7 @@ export function ActivateLocalNodeSuccessCard({
         title="Branch Terminal activated"
       >
         This Branch Terminal is connected to{' '}
-        <span className="text-text font-semibold">
-          {result.branch_code} — {result.branch_name}
-        </span>{' '}
-        and{' '}
+        <span className="text-text font-semibold">{branchLabel}</span> and{' '}
         {result.bootstrap_applied
           ? 'the stock and sales history snapshot was applied.'
           : 'the snapshot was not applied.'}{' '}
@@ -71,10 +74,10 @@ export function ActivateLocalNodeSuccessCard({
         </Badge>
       </div>
 
-      <p className="border-border bg-primary-soft/40 text-body-sm text-text rounded-md border px-3 py-2.5 font-medium">
-        Synced {result.products_synced} medicines ·{' '}
-        {result.inventory_batches_synced} stock batches · {result.users_synced}{' '}
-        staff accounts
+      <p className="border-border bg-primary-soft/40 text-body-sm text-text rounded-md border px-3 py-2.5 font-medium tabular-nums">
+        Synced {fmtInt(result.products_synced)} medicines ·{' '}
+        {fmtInt(result.inventory_batches_synced)} stock batches ·{' '}
+        {fmtInt(result.users_synced)} staff accounts
       </p>
 
       <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
@@ -86,9 +89,7 @@ export function ActivateLocalNodeSuccessCard({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Branch</dt>
-          <dd className="text-text text-right font-semibold">
-            {result.branch_code} · {result.branch_name}
-          </dd>
+          <dd className="text-text text-right font-semibold">{branchLabel}</dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Central Office address</dt>
@@ -98,14 +99,14 @@ export function ActivateLocalNodeSuccessCard({
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-muted">Credential expires</dt>
-          <dd className="text-text">
-            {formatTimestamp(result.credential_expires_at)}
+          <dd className="text-text tabular-nums">
+            {formatUtcTimestamp(result.credential_expires_at)}
           </dd>
         </div>
       </dl>
 
       <details className="border-border rounded-md border p-3">
-        <summary className="text-body-sm text-text-secondary hover:text-text cursor-pointer font-semibold">
+        <summary className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/40 cursor-pointer rounded-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
           Show technical sync summary
         </summary>
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -116,7 +117,7 @@ export function ActivateLocalNodeSuccessCard({
             >
               <dt className="text-caption text-text-muted">{metric.label}</dt>
               <dd className="text-card-title text-text font-sans tabular-nums">
-                {metric.count}
+                {fmtInt(metric.count)}
               </dd>
             </div>
           ))}

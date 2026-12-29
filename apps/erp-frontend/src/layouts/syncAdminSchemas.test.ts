@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ApiClientError } from '../lib/api/client';
-import { formatSyncAdminMutationError } from './syncAdminSchemas';
+import {
+  formatSyncAdminMutationError,
+  processingStatusVariant,
+} from './syncAdminSchemas';
 
 describe('formatSyncAdminMutationError (CSA-07/CSA-08/CSA-09)', () => {
   it('does NOT misdiagnose status-changed-to-PARKED as an earlier parked blocker and strips raw GUIDs', () => {
@@ -110,5 +113,13 @@ describe('formatSyncAdminMutationError (CSA-07/CSA-08/CSA-09)', () => {
     );
     expect(runtime404.title).toBe('Central Office required');
     expect(runtime404.message).toContain('Central Office');
+  });
+
+  it('maps sync processing statuses to unified semantic badge variants', () => {
+    expect(processingStatusVariant('APPLIED')).toBe('success');
+    expect(processingStatusVariant('CONFLICT')).toBe('danger');
+    expect(processingStatusVariant('FAILED')).toBe('danger');
+    expect(processingStatusVariant('PARKED')).toBe('warning');
+    expect(processingStatusVariant('DISCARDED')).toBe('neutral');
   });
 });

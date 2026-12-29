@@ -79,7 +79,7 @@ export function BranchAccessSelector({
                     onToggleBranch(branch.branch_id);
                   }
                 }}
-                className={`text-body focus-visible:ring-primary/40 inline-flex min-h-9 items-center gap-2 rounded-sm border px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`text-body focus-visible:ring-primary/40 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-sm border px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected
                     ? 'border-primary bg-primary-soft text-primary font-semibold'
                     : 'border-border-strong bg-surface text-text hover:bg-background font-medium'

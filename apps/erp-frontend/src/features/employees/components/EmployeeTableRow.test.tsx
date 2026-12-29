@@ -85,5 +85,8 @@ describe('EmployeeTableRow login action alignment', () => {
     expect(hasLogin.parentElement?.className).toContain('w-[112px]');
     expect(createLogin.parentElement?.className).toContain('w-[112px]');
     expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(3);
+    expect(screen.getAllByText('10 Jan 2026')).toHaveLength(3);
+    expect(screen.getAllByTitle('Pharmacist')).toHaveLength(3);
+    expect(screen.getAllByTitle('MED-DT')).toHaveLength(3);
   });
 });

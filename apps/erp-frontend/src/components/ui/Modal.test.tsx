@@ -40,7 +40,7 @@ describe('Modal', () => {
     ).not.toBeNull();
   });
 
-  it('moves the focus inside the dialog when it opens', async () => {
+  it('auto-focuses the first editable form control when no data-autofocus is set', async () => {
     const user = userEvent.setup();
     render(<ModalHarness />);
 
@@ -48,6 +48,10 @@ describe('Modal', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(screen.getByLabelText('Branch name'));
+    expect(
+      screen.getByRole('button', { name: 'Close dialog' }).getAttribute('title')
+    ).toBe('Close dialog');
   });
 
   it('traps the focus inside the dialog', async () => {

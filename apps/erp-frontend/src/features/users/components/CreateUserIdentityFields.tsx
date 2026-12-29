@@ -85,6 +85,8 @@ export function CreateUserIdentityFields({
       <Select
         label="Employee"
         options={employeeOptions}
+        required
+        data-autofocus=""
         disabled={
           disabled ||
           employeesDirectory.isLoading ||
@@ -101,6 +103,7 @@ export function CreateUserIdentityFields({
           placeholder="name@pharmacy.com"
           maxLength={MAX_USERNAME_LENGTH}
           autoComplete="off"
+          required
           disabled={disabled}
           error={errors.username?.message}
           {...register('username')}
@@ -111,6 +114,7 @@ export function CreateUserIdentityFields({
           placeholder={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
           hint={`Must be at least ${MIN_PASSWORD_LENGTH} characters.`}
           autoComplete="new-password"
+          required
           disabled={disabled}
           error={errors.password?.message}
           {...register('password')}

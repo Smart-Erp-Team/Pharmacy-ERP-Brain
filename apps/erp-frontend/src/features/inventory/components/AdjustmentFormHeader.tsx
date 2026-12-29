@@ -1,6 +1,9 @@
 import type { Control, FieldErrors } from 'react-hook-form';
 import { Select, type SelectOption } from '../../../components/ui/Select';
-import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
+import {
+  getInventoryTxnTypeLabel,
+  humanizeEnumCode,
+} from '../../../lib/formatters/enumLabels';
 import type { AdjustmentsTxnType, InventoryTxn } from '../../../types/api';
 import type { InventoryAdjustmentFormValues } from '../schemas/inventoryAdjustmentSchema';
 import { AdjustmentNoteField } from './AdjustmentNoteField';
@@ -50,7 +53,7 @@ export function AdjustmentFormHeader({
     { value: '', label: 'Select entry to undo...' },
     ...reversibleTransactions.map((txn) => ({
       value: txn.inventory_txn_id,
-      label: `${txn.transaction_no} · ${getInventoryTxnTypeLabel(txn.transaction_type)}${txn.reason_code ? ` (${txn.reason_code})` : ''}`,
+      label: `${txn.transaction_no} · ${getInventoryTxnTypeLabel(txn.transaction_type)}${txn.reason_code ? ` (${humanizeEnumCode(txn.reason_code)})` : ''}`,
     })),
   ];
 
@@ -82,7 +85,7 @@ export function AdjustmentFormHeader({
         />
       ) : null}
 
-      <div className="grid grid-cols-1 items-end gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
         <AdjustmentReasonField
           transactionType={transactionType}
           taskMode={taskMode}

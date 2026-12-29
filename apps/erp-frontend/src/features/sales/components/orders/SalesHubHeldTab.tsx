@@ -1,32 +1,16 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
-import { Pagination } from '../../../../components/ui/Pagination';
-import { Skeleton } from '../../../../components/ui/Skeleton';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../../components/ui/Table';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
-import { formatUtcTimestamp } from '../../../../lib/dateUtils';
-import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
-import { createDetailReturnState } from '../../../../lib/navigationState';
 import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
 import { formatSalesOrderQueryError } from '../../schemas/salesOrderErrorMapper';
-import {
-  SALES_ORDERS_PAGE_SIZE,
-  formatCurrencyAmount,
-} from '../../schemas/salesOrderSchema';
+import { SALES_ORDERS_PAGE_SIZE } from '../../schemas/salesOrderSchema';
+import { SalesHubHeldTable } from './SalesHubHeldTable';
+import { SalesHubHeldTableSkeleton } from './SalesHubHeldTableSkeleton';
 
 export interface SalesHubHeldTabProps {
   branchId: string;
@@ -38,6 +22,9 @@ export interface SalesHubHeldTabProps {
 }
 
 type HeldStatusToggle = 'DRAFT' | 'CANCELLED';
+
+const ACTIVE_SEGMENT_CLASS =
+  'border-border bg-surface text-text hover:bg-surface border shadow-sm';
 
 export function SalesHubHeldTab({
   branchId,
@@ -81,13 +68,14 @@ export function SalesHubHeldTab({
           <div
             role="group"
             aria-label="Filter order status"
-            className="border-border bg-background inline-flex rounded-md border p-0.5"
+            className="border-border bg-background inline-flex gap-0.5 rounded-md border p-0.5"
           >
             <Button
               type="button"
               size="sm"
-              variant={status === 'DRAFT' ? 'primary' : 'ghost'}
+              variant="ghost"
               aria-pressed={status === 'DRAFT'}
+              className={status === 'DRAFT' ? ACTIVE_SEGMENT_CLASS : undefined}
               onClick={() => handleToggle('DRAFT')}
             >
               Held
@@ -95,8 +83,11 @@ export function SalesHubHeldTab({
             <Button
               type="button"
               size="sm"
-              variant={status === 'CANCELLED' ? 'primary' : 'ghost'}
+              variant="ghost"
               aria-pressed={status === 'CANCELLED'}
+              className={
+                status === 'CANCELLED' ? ACTIVE_SEGMENT_CLASS : undefined
+              }
               onClick={() => handleToggle('CANCELLED')}
             >
               Cancelled
@@ -107,10 +98,7 @@ export function SalesHubHeldTab({
 
       {ordersQuery.isPending ? (
         showSkeleton ? (
-          <div className="flex flex-col gap-2 p-5">
-            <Skeleton className="h-10 w-full" />
-            <Skeleton className="h-10 w-full" />
-          </div>
+          <SalesHubHeldTableSkeleton showActions={showActions} />
         ) : (
           <div aria-busy="true" className="min-h-40" />
         )
@@ -141,94 +129,20 @@ export function SalesHubHeldTab({
           />
         </UpdatingSurface>
       ) : (
-        <>
-          <UpdatingSurface isUpdating={isUpdating}>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Order No</TableHead>
-                  <TableHead>Branch</TableHead>
-                  <TableHead numeric>Items</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead numeric>Total</TableHead>
-                  {showActions ? (
-                    <TableHead alignRight>Actions</TableHead>
-                  ) : null}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((order) => {
-                  const fallback = formatFallbackEntityLabel(
-                    'branch',
-                    order.branch_id
-                  );
-                  const branchLabel =
-                    branchNameById.get(order.branch_id) ?? fallback.label;
-                  const detailPath = buildOrderDetailPath(order.sales_order_id);
-                  const detailState = createDetailReturnState(
-                    `${invoicesPath ?? ordersPath}?tab=held`,
-                    'Back to Held & Cancelled'
-                  );
-                  return (
-                    <TableRow key={order.sales_order_id}>
-                      <TableCell className="font-mono font-semibold">
-                        <Link
-                          to={detailPath}
-                          state={detailState}
-                          className="text-primary hover:underline"
-                        >
-                          {order.order_no}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-text-secondary">
-                        {branchLabel}
-                      </TableCell>
-                      <TableCell numeric className="tabular-nums">
-                        {order.line_count}
-                      </TableCell>
-                      <TableCell className="text-text-secondary tabular-nums">
-                        {formatUtcTimestamp(order.created_at)}
-                      </TableCell>
-                      <TableCell
-                        numeric
-                        className="font-sans font-semibold tabular-nums"
-                      >
-                        {formatCurrencyAmount(
-                          order.estimated_grand_total,
-                          order.currency_code
-                        )}
-                      </TableCell>
-                      {showActions ? (
-                        <TableCell className="text-right">
-                          <Link
-                            to={`${ordersPath}?resume=${encodeURIComponent(order.sales_order_id)}`}
-                            className={buttonVariants({
-                              variant: 'primary',
-                              size: 'xs',
-                              className: 'min-w-20',
-                            })}
-                          >
-                            Resume
-                          </Link>
-                        </TableCell>
-                      ) : null}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </UpdatingSurface>
-          <div className="border-border border-t px-4 py-3">
-            <Pagination
-              page={page}
-              pageSize={SALES_ORDERS_PAGE_SIZE}
-              itemCount={totalCount}
-              hasNextPage={hasNextPage}
-              isDisabled={ordersQuery.isPlaceholderData}
-              onPageChange={setPage}
-            />
-          </div>
-        </>
+        <SalesHubHeldTable
+          items={items}
+          branchNameById={branchNameById}
+          showActions={showActions}
+          ordersPath={ordersPath}
+          invoicesPath={invoicesPath}
+          buildOrderDetailPath={buildOrderDetailPath}
+          page={page}
+          totalCount={totalCount}
+          hasNextPage={hasNextPage}
+          isUpdating={isUpdating}
+          isPaginationDisabled={ordersQuery.isPlaceholderData}
+          onPageChange={setPage}
+        />
       )}
     </Card>
   );

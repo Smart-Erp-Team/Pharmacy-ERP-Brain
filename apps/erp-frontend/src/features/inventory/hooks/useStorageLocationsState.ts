@@ -63,9 +63,9 @@ export function useStorageLocationsState(branchId: string) {
     ? null
     : hasWritePermission
       ? {
-          title: 'Cloud-only management',
+          title: 'Managed at Central Office',
           message:
-            'Storage locations are managed on Cloud Hub and replicated automatically.',
+            'Storage locations are managed from Central Office and synced automatically.',
         }
       : {
           title: 'Read-only access',

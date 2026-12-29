@@ -43,9 +43,10 @@ export function ProductUomFormBody({
     <Modal
       size="lg"
       open
+      closeDisabled={isPending}
       onClose={closeIfIdle}
-      eyebrow="Units of Measure"
-      title={uom ? `Edit ${uom.uom_code}` : 'Add UOM'}
+      eyebrow="Units & Pricing"
+      title={uom ? `Edit ${uom.uom_code}` : 'Add unit'}
       footer={
         <>
           <Button
@@ -61,7 +62,7 @@ export function ProductUomFormBody({
             disabled={isPending || (isEdit && !isDirty)}
             isLoading={isPending}
           >
-            {isEdit ? 'Save changes' : 'Add UOM'}
+            {isEdit ? 'Save changes' : 'Add unit'}
           </Button>
         </>
       }
@@ -73,7 +74,7 @@ export function ProductUomFormBody({
         noValidate
       >
         <ErrorAlert
-          title={isEdit ? 'Could not update UOM' : 'Could not add UOM'}
+          title={isEdit ? 'Could not update unit' : 'Could not add unit'}
           error={submitError}
         />
         <ProductUomFormFields

@@ -1,4 +1,7 @@
-import { formatForecastValue } from './forecastChartUtils';
+import {
+  formatChartTooltipDate,
+  formatForecastValue,
+} from './forecastChartUtils';
 
 export interface ForecastTooltipPayloadItem {
   dataKey?: string | number;
@@ -57,7 +60,9 @@ export function ForecastChartTooltip({
   return (
     <div className="border-border bg-surface text-body-sm rounded-md border px-3 py-2 shadow-md">
       {label !== undefined && label !== '' ? (
-        <p className="text-text mb-1.5 font-semibold">{String(label)}</p>
+        <p className="text-text mb-1.5 font-semibold">
+          {formatChartTooltipDate(label)}
+        </p>
       ) : null}
       <dl className="flex flex-col gap-1">
         {payload.map((entry, index) => {

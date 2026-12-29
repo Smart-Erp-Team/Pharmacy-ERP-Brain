@@ -104,9 +104,17 @@ describe('QuickPosWorkspace', () => {
     expect(
       await screen.findByRole('list', { name: 'Active sale items' })
     ).toBeDefined();
+    const incBtn = screen.getByRole('button', {
+      name: /Increase quantity for/i,
+    });
+    expect(incBtn.getAttribute('title')).toBe(
+      incBtn.getAttribute('aria-label')
+    );
+    expect(incBtn.className).toContain('h-9');
 
     await user.click(screen.getByRole('button', { name: /Pay & Print/i }));
     const receivedInput = await screen.findByLabelText(/Amount Received/i);
+    expect(receivedInput.getAttribute('inputmode')).toBe('decimal');
     expect(Number((receivedInput as HTMLInputElement).value)).toBeGreaterThan(
       0
     );
@@ -116,13 +124,14 @@ describe('QuickPosWorkspace', () => {
     );
 
     expect(await screen.findByTestId('checkout-receipt-view')).toBeDefined();
-    expect(
-      screen.getByRole('button', { name: /New Sale \(Enter\)/i })
-    ).toBeDefined();
+    const newSaleBtn = screen.getByRole('button', {
+      name: /New Sale \(Enter\)/i,
+    });
+    const viewInvoiceLink = screen.getByRole('link', { name: /View Invoice/i });
+    expect(newSaleBtn.className).toContain('bg-primary');
+    expect(viewInvoiceLink.className).not.toContain('bg-primary');
 
-    await user.click(
-      screen.getByRole('button', { name: /New Sale \(Enter\)/i })
-    );
+    await user.click(newSaleBtn);
     await waitFor(() => {
       expect(screen.queryByTestId('checkout-receipt-view')).toBeNull();
     });

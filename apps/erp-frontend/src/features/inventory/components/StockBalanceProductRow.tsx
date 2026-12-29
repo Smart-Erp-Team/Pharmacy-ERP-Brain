@@ -33,17 +33,8 @@ export interface StockBalanceProductRowProps {
   ) => void;
 }
 
-export function StockBalanceProductRow({
-  productId,
-  items,
-  expanded,
-  stockStatus = '',
-  onToggleExpand,
-  aiInsight,
-  canApproveAi = false,
-  productsPath,
-  onReviewAiRecommendation,
-}: StockBalanceProductRowProps) {
+export function StockBalanceProductRow(p: StockBalanceProductRowProps) {
+  const { productId, items, expanded, stockStatus = '', aiInsight } = p;
   const [showDepleted, setShowDepleted] = useState(false);
   const first = items[0]?.balance;
   const fallback = formatFallbackEntityLabel('product', productId);
@@ -65,21 +56,21 @@ export function StockBalanceProductRow({
   return (
     <>
       <TableRow>
-        <TableCell>
+        <TableCell className="max-w-[300px]">
           <button
             type="button"
-            onClick={onToggleExpand}
+            onClick={p.onToggleExpand}
             aria-expanded={expanded}
             aria-label={`Toggle batch breakdown for ${productName}`}
-            className="focus-visible:ring-primary/40 group flex w-full cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-primary/40 group flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
           >
             <span className="text-text-muted group-hover:text-text group-hover:bg-background inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm transition-colors">
               <Chevron className="h-4 w-4" aria-hidden="true" />
             </span>
-            <div className="flex flex-col gap-0.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
               <span
-                className="group-hover:text-primary font-semibold transition-colors"
-                title={first?.product_name ? undefined : fallback.title}
+                className="group-hover:text-primary truncate font-semibold transition-colors"
+                title={first?.product_name ?? fallback.title}
               >
                 {productName}
               </span>
@@ -126,9 +117,9 @@ export function StockBalanceProductRow({
                 <StockBalanceAiDetail
                   insight={aiInsight}
                   baseUomCode={baseUomCode}
-                  productsPath={productsPath}
-                  canApprove={canApproveAi}
-                  onReviewRecommendation={onReviewAiRecommendation}
+                  productsPath={p.productsPath}
+                  canApprove={p.canApproveAi ?? false}
+                  onReviewRecommendation={p.onReviewAiRecommendation}
                 />
               ) : null}
               <StockBalanceBranchTotals

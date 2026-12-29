@@ -101,7 +101,6 @@ export function SalesInvoiceRefundsCard({
                             )
                           : undefined
                       }
-                      title={refund.sales_return_id}
                       className="text-primary font-semibold hover:underline"
                     >
                       {returnNoById.get(refund.sales_return_id) ??
@@ -109,7 +108,7 @@ export function SalesInvoiceRefundsCard({
                     </Link>
                   </TableCell>
                   <TableCell printLabel="Method">
-                    <Badge variant="warning">
+                    <Badge variant="info">
                       {getPaymentMethodLabel(refund.method)}
                     </Badge>
                   </TableCell>

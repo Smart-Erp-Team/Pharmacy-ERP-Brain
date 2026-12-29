@@ -55,6 +55,7 @@ export function ReturnInvoicePickerRow({
       <TableCell>
         <Badge
           variant={getInvoicePaymentStatusBadgeVariant(invoice.payment_status)}
+          dot
         >
           {formatPaymentStatusLabel(invoice.payment_status)}
         </Badge>

@@ -183,11 +183,12 @@ describe('SettleRefundModal', () => {
     expect(screen.getByText('0/500')).toBeTruthy();
 
     const noteInput = screen.getByLabelText(/Note \(optional\)/i);
+    expect(document.activeElement).toBe(noteInput);
     await user.type(noteInput, 'Paid at desk 2');
     expect(screen.getByText('14/500')).toBeTruthy();
 
     const submitBtn = screen.getByRole('button', {
-      name: /Confirm Cash Refund/i,
+      name: /Pay Cash Refund/i,
     });
     await user.click(submitBtn);
 
@@ -262,9 +263,7 @@ describe('SettleRefundModal', () => {
         const first = renderWithProviders(modal);
         await user.type(screen.getByLabelText(/Note \(optional\)/i), 'Desk 2');
         const submit = () =>
-          user.click(
-            screen.getByRole('button', { name: 'Confirm Cash Refund' })
-          );
+          user.click(screen.getByRole('button', { name: 'Pay Cash Refund' }));
         await submit();
         await screen.findByText('Settlement unconfirmed');
         await waitFor(() =>
@@ -317,9 +316,7 @@ describe('SettleRefundModal', () => {
       renderWithProviders(
         <SettleRefundModal open target={target} onClose={vi.fn()} />
       );
-      await user.click(
-        screen.getByRole('button', { name: 'Confirm Cash Refund' })
-      );
+      await user.click(screen.getByRole('button', { name: 'Pay Cash Refund' }));
       await screen.findByText(/verify the existing refund/i);
       expect(post).not.toHaveBeenCalled();
       expect(sessionStorage.getItem(key)).toBe(raw);
@@ -340,16 +337,12 @@ describe('SettleRefundModal', () => {
       .mockImplementation(() => {
         throw new DOMException('Full', 'QuotaExceededError');
       });
-    await user.click(
-      screen.getByRole('button', { name: 'Confirm Cash Refund' })
-    );
+    await user.click(screen.getByRole('button', { name: 'Pay Cash Refund' }));
     await screen.findByText(/cannot save the refund attempt/i);
     expect(post).not.toHaveBeenCalled();
     expect(onClose).not.toHaveBeenCalled();
     write.mockRestore();
-    await user.click(
-      screen.getByRole('button', { name: 'Confirm Cash Refund' })
-    );
+    await user.click(screen.getByRole('button', { name: 'Pay Cash Refund' }));
     await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
     expect(post).toHaveBeenCalledTimes(1);
   });
@@ -398,9 +391,7 @@ describe('SettleRefundModal', () => {
 
     expect(screen.getByText(/Calculated at settlement \(EGP\)/i)).toBeTruthy();
     await user.type(screen.getByLabelText(/Note \(optional\)/i), 'Bad note');
-    await user.click(
-      screen.getByRole('button', { name: /Confirm Cash Refund/i })
-    );
+    await user.click(screen.getByRole('button', { name: /Pay Cash Refund/i }));
 
     expect(
       await screen.findByText(/Note contains unsupported control characters/i)
@@ -465,9 +456,7 @@ describe('SettleRefundModal', () => {
       />
     );
 
-    await user.click(
-      screen.getByRole('button', { name: /Confirm Cash Refund/i })
-    );
+    await user.click(screen.getByRole('button', { name: /Pay Cash Refund/i }));
 
     expect(
       await screen.findByText(/only allowed for POSTED returns/i)

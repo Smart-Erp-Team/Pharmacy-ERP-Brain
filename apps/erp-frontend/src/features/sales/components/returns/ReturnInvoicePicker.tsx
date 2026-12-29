@@ -1,12 +1,14 @@
+import { Link } from 'react-router-dom';
+import { Button } from '../../../../components/ui/Button';
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
+import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Input } from '../../../../components/ui/Input';
-import { Toggle } from '../../../../components/ui/Toggle';
-import { Link } from 'react-router-dom';
-import { EmptyState } from '../../../../components/ui/EmptyState';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
-import { hasNextNumberedPage } from '../../../../lib/api/pagination';
+import { Toggle } from '../../../../components/ui/Toggle';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { useReturnInvoicePicker } from '../../hooks/useSalesInvoicesFilters';
 import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
 import { ReturnInvoicePickerTable } from './ReturnInvoicePickerTable';
@@ -27,6 +29,7 @@ export function ReturnInvoicePicker({
   onSelectInvoice,
 }: ReturnInvoicePickerProps) {
   const normalizedBranchId = branchId.trim();
+  const picker = useReturnInvoicePicker(normalizedBranchId);
   const {
     search,
     setSearch,
@@ -37,20 +40,21 @@ export function ReturnInvoicePicker({
     setPage,
     invoicesQuery,
     busy,
-  } = useReturnInvoicePicker(normalizedBranchId);
+  } = picker;
   const showSkeleton = useDelayedLoading(invoicesQuery.isPending);
   const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
   if (!normalizedBranchId) {
     return (
       <EmptyState
         title="No active branch selected"
-        description="Select your BranchLocal terminal branch to pick an invoice for return."
+        description="Select your active Branch Terminal to pick an invoice for return."
       />
     );
   }
   const pageData = invoicesQuery.data;
   const invoices = pageData?.items ?? [];
   const hasNextPage = hasNextNumberedPage(pageData);
+  const hasSearch = search.trim().length > 0;
   const invoicesError = invoicesQuery.isError
     ? describeSalesReturnQueryError(invoicesQuery.error, {
         fallbackTitle: 'Could not load branch invoices',
@@ -60,7 +64,7 @@ export function ReturnInvoicePicker({
     : null;
   return (
     <section aria-label="Branch invoices" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-end gap-4">
+      <div className="flex flex-wrap items-center gap-4">
         <Input
           clearable
           data-primary-search="true"
@@ -107,14 +111,25 @@ export function ReturnInvoicePicker({
       ) : invoices.length === 0 && page === 1 ? (
         <EmptyState
           title="No invoices found for this branch"
-          description="Try another invoice number, turn off the date filter or browse all sales invoices."
+          description="Try another invoice number, turn off the date filter, or browse all sales invoices."
           action={
-            <Link
-              to={invoicesPath}
-              className="text-primary text-body font-semibold hover:underline"
-            >
-              View sales invoices
-            </Link>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {hasSearch ? (
+                <Button variant="secondary" onClick={() => setSearch('')}>
+                  Clear search
+                </Button>
+              ) : recent ? (
+                <Button variant="secondary" onClick={() => setRecent(false)}>
+                  Show older invoices
+                </Button>
+              ) : null}
+              <Link
+                to={invoicesPath}
+                className={buttonVariants({ variant: 'secondary' })}
+              >
+                View sales invoices
+              </Link>
+            </div>
           }
         />
       ) : (

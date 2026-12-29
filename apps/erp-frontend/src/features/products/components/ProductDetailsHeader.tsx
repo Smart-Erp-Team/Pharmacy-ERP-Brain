@@ -82,7 +82,7 @@ export function ProductDetailsHeader({
             ) : null}
             {canWrite && onEditProduct ? (
               <Button
-                variant="primary"
+                variant="secondary"
                 leadingIcon={<Pencil className="h-4 w-4" aria-hidden="true" />}
                 onClick={() => onEditProduct(product)}
               >

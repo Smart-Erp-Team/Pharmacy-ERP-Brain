@@ -91,4 +91,19 @@ describe('Table primitives', () => {
     await user.click(screen.getByRole('button', { name: 'Product' }));
     expect(onSort).toHaveBeenCalledTimes(1);
   });
+
+  it('forwards optional title tooltips on TableCell', () => {
+    render(
+      <Table>
+        <TableBody>
+          <TableRow>
+            <TableCell title="Full medicine name">Short</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    );
+    expect(
+      screen.getByRole('cell', { name: 'Short' }).getAttribute('title')
+    ).toBe('Full medicine name');
+  });
 });

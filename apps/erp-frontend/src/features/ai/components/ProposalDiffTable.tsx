@@ -69,8 +69,8 @@ export function ProposalDiffTable({
         <TableHeader>
           <TableRow>
             <TableHead>Field</TableHead>
-            <TableHead>Current ERP</TableHead>
-            <TableHead>AI Suggestion</TableHead>
+            <TableHead numeric>Current ERP</TableHead>
+            <TableHead numeric>AI Suggestion</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -83,9 +83,9 @@ export function ProposalDiffTable({
             return (
               <TableRow key={row.key}>
                 <TableCell className="font-semibold">{row.label}</TableCell>
-                <TableCell className="text-text-secondary tabular-nums">
+                <TableCell numeric className="text-text-secondary">
                   {isLoadingCurrent ? (
-                    <Skeleton className="h-4 w-24" />
+                    <Skeleton className="ml-auto h-4 w-24" />
                   ) : currentLoadError ? (
                     <span className="text-text-muted italic">Unavailable</span>
                   ) : currentRule === null || row.currentValue === undefined ? (
@@ -94,9 +94,9 @@ export function ProposalDiffTable({
                     formatThreshold(row.currentValue, row.nullLabel, product)
                   )}
                 </TableCell>
-                <TableCell className="tabular-nums">
+                <TableCell numeric>
                   <span
-                    className={`inline-flex items-center gap-1.5 ${isChanged ? 'text-ai font-semibold' : 'text-text'}`}
+                    className={`inline-flex items-center justify-end gap-1.5 ${isChanged ? 'text-ai font-semibold' : 'text-text'}`}
                   >
                     <ArrowRight
                       className="text-text-muted h-3.5 w-3.5 shrink-0"

@@ -49,7 +49,7 @@ export function EmployeeFormStatusSection({
       {isReactivating ? (
         <Alert variant="info">
           Re-activating this employee will not automatically re-enable their
-          linked login account. Re-enable login access on User Accounts if
+          linked login account. Re-enable login access in Login Accounts if
           needed.
         </Alert>
       ) : null}

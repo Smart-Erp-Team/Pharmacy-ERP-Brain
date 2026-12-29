@@ -18,7 +18,8 @@ export function LandingArchitectureSection() {
             id="offline-pos-heading"
             className="text-text mt-1.5 text-2xl font-bold tracking-tight sm:text-[28px]"
           >
-            Central control in Cloud, uninterrupted checkout at the counter
+            Central control in Central Office, uninterrupted checkout at the
+            counter
           </h2>
           <p className="text-text-secondary mt-2 text-sm leading-relaxed sm:text-[15px]">
             Every pharmacy branch gets its own local checkout workspace so sales

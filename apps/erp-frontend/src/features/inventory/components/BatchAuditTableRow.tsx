@@ -1,6 +1,10 @@
 import { Badge } from '../../../components/ui/Badge';
 import { TableCell, TableRow } from '../../../components/ui/Table';
-import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import {
+  formatIsoDate,
+  formatLocalTimestamp,
+  formatUtcTimestamp,
+} from '../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
 import { getBatchQualityLabel } from '../../../lib/formatters/enumLabels';
 import type { InventoryBatch, Product } from '../../../types/api';
@@ -26,16 +30,20 @@ export function BatchAuditTableRow({
     batch.product_id
   );
   const productName = product?.name ?? fallbackProduct.label;
-  const productTitle = product ? undefined : fallbackProduct.title;
+  const productTitle = product?.name ?? fallbackProduct.title;
 
   return (
     <TableRow className={expired ? 'bg-danger-soft/40' : undefined}>
       <TableCell className="font-mono font-semibold">
-        {batch.batch_number}
+        {isNonLot ? (
+          <Badge variant="neutral">No batch</Badge>
+        ) : (
+          batch.batch_number
+        )}
       </TableCell>
-      <TableCell>
-        <div className="flex flex-col gap-0.5">
-          <span className="text-text font-medium" title={productTitle}>
+      <TableCell className="max-w-[240px]">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="text-text truncate font-medium" title={productTitle}>
             {productName}
           </span>
           {product?.sku ? (
@@ -46,14 +54,14 @@ export function BatchAuditTableRow({
         </div>
       </TableCell>
       <TableCell className="text-text-secondary tabular-nums">
-        {isNonLot ? '—' : (batch.manufactured_on ?? '—')}
+        {isNonLot ? '—' : formatIsoDate(batch.manufactured_on, '—')}
       </TableCell>
       <TableCell className="tabular-nums">
         {isNonLot ? (
           <span className="text-text-muted">—</span>
         ) : batch.expires_on ? (
           <span className={expired ? 'text-danger font-semibold' : 'text-text'}>
-            {batch.expires_on}
+            {formatIsoDate(batch.expires_on, '—')}
           </span>
         ) : (
           <span className="text-text-muted">—</span>
@@ -64,8 +72,11 @@ export function BatchAuditTableRow({
           {getBatchQualityLabel(batch.quality_status)}
         </Badge>
       </TableCell>
-      <TableCell className="text-text-secondary tabular-nums">
-        {formatUtcTimestamp(batch.updated_at)}
+      <TableCell
+        className="text-text-secondary tabular-nums"
+        title={formatUtcTimestamp(batch.updated_at, '') || undefined}
+      >
+        {formatLocalTimestamp(batch.updated_at)}
       </TableCell>
     </TableRow>
   );

@@ -83,7 +83,7 @@ export interface GettingStartedTrack {
 export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
   {
     id: 'owner',
-    tabLabel: 'Owner / Admin (Cloud)',
+    tabLabel: 'Owner / Admin (Central Office)',
     title: 'Set up your pharmacy chain in Central Office',
     subtitle:
       'Start here as a pharmacy owner or administrator to configure branches, staff accounts, and your shared medicine catalog.',
@@ -165,7 +165,7 @@ export const GETTING_STARTED_TRACKS: readonly GettingStartedTrack[] = [
     steps: [
       {
         number: '1',
-        title: 'Pick the right node on the sign-in page',
+        title: 'Pick the right workspace on the sign-in page',
         description:
           'Choose Branch Terminal at the pharmacy counter for sales, returns, and stock adjustments. Choose Central Office for multi-branch review and catalog work.',
       },

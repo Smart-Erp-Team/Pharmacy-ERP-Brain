@@ -216,11 +216,12 @@ describe('userSchema', () => {
             expect.arrayContaining([
               expect.objectContaining({
                 path: ['branch_scope'],
-                message: 'Only Admin accounts can use ALL branch scope',
+                message: 'Only Admin accounts can access all branches',
               }),
               expect.objectContaining({
                 path: ['branch_ids'],
-                message: 'Select at least one branch for ASSIGNED scope',
+                message:
+                  'Select at least one branch for Selected branches access',
               }),
             ])
           );
@@ -246,7 +247,8 @@ describe('userSchema', () => {
             expect.arrayContaining([
               expect.objectContaining({
                 path: ['branch_ids'],
-                message: 'Select at least one branch for ASSIGNED scope',
+                message:
+                  'Select at least one branch for Selected branches access',
               }),
             ])
           );
@@ -338,7 +340,7 @@ describe('userSchema', () => {
           'Password must be at least 12 characters'
         );
         expect(createForm.current.branchIdsError).toBe(
-          'Select at least one branch for ASSIGNED scope'
+          'Select at least one branch for Selected branches access'
         );
       });
     });
@@ -410,7 +412,7 @@ describe('userSchema', () => {
       if (!emptyAssigned.success) {
         expect(emptyAssigned.error.issues[0]).toMatchObject({
           path: ['branch_ids'],
-          message: 'Select at least one branch for ASSIGNED scope',
+          message: 'Select at least one branch for Selected branches access',
         });
       }
 
@@ -424,7 +426,7 @@ describe('userSchema', () => {
       if (!invalidNonAdminAll.success) {
         expect(invalidNonAdminAll.error.issues[0]).toMatchObject({
           path: ['branch_scope'],
-          message: 'Only Admin accounts can use ALL branch scope',
+          message: 'Only Admin accounts can access all branches',
         });
       }
     });
@@ -465,7 +467,7 @@ describe('userSchema', () => {
       expect(isValid).toBe(false);
       await waitFor(() => {
         expect(result.current.branchIdsError).toBe(
-          'Select at least one branch for ASSIGNED scope'
+          'Select at least one branch for Selected branches access'
         );
       });
     });

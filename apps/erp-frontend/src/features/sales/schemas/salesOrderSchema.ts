@@ -23,7 +23,7 @@ export type OrderStatusFilter = 'ALL' | SalesOrderStatus;
 
 export const ORDER_STATUS_FILTER_OPTIONS = [
   { value: 'ALL', label: 'All statuses' },
-  { value: 'DRAFT', label: 'Draft' },
+  { value: 'DRAFT', label: 'Held' },
   { value: 'COMPLETED', label: 'Completed' },
   { value: 'CANCELLED', label: 'Cancelled' },
 ] as const;
@@ -83,7 +83,10 @@ export function filterSellableProductUoms(
  * values with `0` (`DESIGN.md §8`).
  */
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { formatQuantity } from '../../../lib/formatCurrencyAmount';
+import {
+  formatBranchLabel,
+  formatQuantity,
+} from '../../../lib/formatCurrencyAmount';
 export { formatCurrencyAmount } from '../../../lib/formatCurrencyAmount';
 
 export function formatQuantityDisplay(
@@ -254,7 +257,7 @@ export function orderLinesToFormValues(
     product_id: line.product_id,
     product_uom_id: line.product_uom_id,
     entered_qty: String(line.entered_qty),
-    product_name: line.product_name ?? line.product_id,
+    product_name: line.product_name ?? 'Product unavailable',
     product_sku: line.product_sku,
     uom_code: line.uom_code,
     unit_price_preview: line.unit_price_snapshot,
@@ -322,7 +325,7 @@ export function buildBranchLookup(branches: readonly Branch[]) {
     { value: '', label: 'All branches' },
   ];
   for (const branch of active) {
-    const label = `${branch.name} (${branch.branch_code})`;
+    const label = formatBranchLabel(branch);
     nameById.set(branch.branch_id, label);
     filterOptions.push({ value: branch.branch_id, label });
   }
@@ -399,8 +402,8 @@ export function computeRepricingDiffs(
     if (priceChanged || taxChanged) {
       lineDeltas.push({
         key,
-        productName: nextLine.product_name ?? nextLine.product_id,
-        uomCode: nextLine.uom_code ?? nextLine.product_uom_id,
+        productName: nextLine.product_name ?? 'Product unavailable',
+        uomCode: nextLine.uom_code ?? 'Unit',
         previousUnitPrice: priceChanged ? baselineUnitPrice : null,
         previousTaxRate: taxChanged ? baselineTaxRate : null,
         updatedTaxRate: nextLine.tax_rate_snapshot,

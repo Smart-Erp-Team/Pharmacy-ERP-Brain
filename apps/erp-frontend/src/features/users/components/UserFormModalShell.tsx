@@ -41,6 +41,7 @@ export function UserFormModalShell({
     <Modal
       size="lg"
       open
+      closeDisabled={isPending}
       onClose={onClose}
       eyebrow={eyebrow}
       title={title}

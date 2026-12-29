@@ -20,7 +20,7 @@ export function SalesInvoiceSummaryCard({
         title="Invoice summary"
         description={`Issued ${formatUtcTimestamp(invoice.issued_at)} · ${branchLabel}`}
       />
-      <dl className="flex flex-col gap-3 p-4 text-sm tabular-nums">
+      <dl className="text-body flex flex-col gap-3 p-4 tabular-nums">
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Subtotal</dt>
           <dd className="text-text font-semibold">

@@ -74,7 +74,6 @@ export function SalesReturnTableRow({
             currentListPath,
             'Back to Returns & Refunds'
           )}
-          title={item.invoice_id}
           className="text-primary hover:underline"
         >
           {formatReturnInvoiceLabel(item)}
@@ -82,7 +81,14 @@ export function SalesReturnTableRow({
       </TableCell>
       <TableCell>{formatUtcTimestamp(item.received_at)}</TableCell>
       <TableCell>{formatReturnBranch(branchLabel, item.branch_id)}</TableCell>
-      <TableCell>{humanizeEnumCode(item.reason_code)}</TableCell>
+      <TableCell>
+        <span
+          title={humanizeEnumCode(item.reason_code)}
+          className="block max-w-[200px] truncate"
+        >
+          {humanizeEnumCode(item.reason_code)}
+        </span>
+      </TableCell>
       <TableCell>
         <Badge variant={getReturnStatusBadgeVariant(item.status)} dot>
           {humanizeEnumCode(item.status)}

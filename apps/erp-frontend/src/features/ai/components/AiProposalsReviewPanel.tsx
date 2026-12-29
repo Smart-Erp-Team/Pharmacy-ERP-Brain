@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
 import { formatBrainError } from '../../../lib/api/brainErrorFormatting';
@@ -26,6 +27,7 @@ export interface AiProposalsReviewPanelProps {
   readonly branchNameMap: ReadonlyMap<string, string>;
   readonly productMap: ReadonlyMap<string, Product>;
   readonly allowLookupFallback?: boolean;
+  readonly onClearBranch?: () => void;
   readonly onInspectProposal: (
     proposal: BrainActionProposal,
     product: Product | null,
@@ -33,9 +35,8 @@ export interface AiProposalsReviewPanelProps {
   ) => void;
 }
 
-function isBrainProposalStatus(value: string): value is BrainProposalStatus {
-  return BRAIN_PROPOSAL_STATUS_OPTIONS.some((option) => option.value === value);
-}
+const isBrainProposalStatus = (value: string): value is BrainProposalStatus =>
+  BRAIN_PROPOSAL_STATUS_OPTIONS.some((option) => option.value === value);
 
 /** AI reorder-rule approvals queue with 8 statuses, branch filter, and pagination. */
 export function AiProposalsReviewPanel({
@@ -43,6 +44,7 @@ export function AiProposalsReviewPanel({
   branchNameMap,
   productMap,
   allowLookupFallback = true,
+  onClearBranch,
   onInspectProposal,
 }: AiProposalsReviewPanelProps) {
   const access = useBrainAccess();
@@ -78,6 +80,8 @@ export function AiProposalsReviewPanel({
   const statusLabel = getBrainProposalStatusMeta(status).label.toLowerCase();
   const isSaturated =
     (proposalsQuery.data?.items.length ?? 0) >= PROPOSALS_FETCH_LIMIT;
+  const hasActiveFilters =
+    status !== 'pending' || (branchId !== '' && Boolean(onClearBranch));
 
   return (
     <div className="flex flex-col gap-4">
@@ -115,6 +119,17 @@ export function AiProposalsReviewPanel({
         loadingLabel="Loading AI approvals"
         emptyTitle={`No ${statusLabel} suggestions`}
         emptyDescription="There are no AI reorder suggestions matching the current status and branch filters."
+        emptyAction={
+          hasActiveFilters ? (
+            <ClearFiltersButton
+              onClick={() => {
+                setStatus('pending');
+                setPage(1);
+                onClearBranch?.();
+              }}
+            />
+          ) : undefined
+        }
       >
         <div className="flex flex-col gap-2.5">
           {pageItems.map((p) => (
@@ -134,7 +149,6 @@ export function AiProposalsReviewPanel({
             />
           ))}
         </div>
-
         <Pagination
           page={safePage}
           pageSize={PROPOSALS_PAGE_SIZE}

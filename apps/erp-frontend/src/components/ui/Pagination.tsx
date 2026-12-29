@@ -65,6 +65,7 @@ export function Pagination({
           onClick={() => onPageChange(safePage - 1)}
           disabled={isDisabled || isFirst}
           aria-label="Previous page"
+          title="Previous page"
           className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -74,6 +75,7 @@ export function Pagination({
           onClick={() => onPageChange(safePage + 1)}
           disabled={isDisabled || !hasNextPage}
           aria-label="Next page"
+          title="Next page"
           className="border-border-strong bg-surface text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-sm border shadow-xs transition-colors focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45"
         >
           <ChevronRight className="h-4 w-4" aria-hidden="true" />

@@ -30,10 +30,7 @@ export function BatchAuditTab() {
     [state]
   );
 
-  useBarcodeScanner({
-    enabled: state.canRead,
-    onScan: handleScan,
-  });
+  useBarcodeScanner({ enabled: state.canRead, onScan: handleScan });
 
   if (!state.canRead) {
     return (
@@ -59,19 +56,19 @@ export function BatchAuditTab() {
           </Badge>
         }
       />
-      <div className="flex flex-col gap-4 p-4">
-        <BatchAuditFilterBar
-          search={state.search}
-          onSearchChange={state.setSearch}
-          status={state.status}
-          onStatusChange={state.handleStatusChange}
-          expiringBefore={state.expiringBefore}
-          onExpiringBeforeChange={state.setExpiringBefore}
-          hasFilters={state.hasFilters}
-          onClearFilters={state.clearFilters}
-        />
+      <BatchAuditFilterBar
+        search={state.search}
+        onSearchChange={state.setSearch}
+        status={state.status}
+        onStatusChange={state.handleStatusChange}
+        expiringBefore={state.expiringBefore}
+        onExpiringBeforeChange={state.setExpiringBefore}
+        hasFilters={state.hasFilters}
+        onClearFilters={state.clearFilters}
+      />
 
-        {state.hasLookupError && state.lookupErrorFeedback ? (
+      {state.hasLookupError && state.lookupErrorFeedback ? (
+        <div className="border-border border-b px-4 py-3">
           <Alert
             variant="warning"
             title={state.lookupErrorFeedback.title}
@@ -82,6 +79,7 @@ export function BatchAuditTab() {
               {state.lookupErrorFeedback.isRetryable ? (
                 <Button
                   variant="secondary"
+                  size="sm"
                   isLoading={state.isRetryingLookups}
                   onClick={state.retryLookups}
                 >
@@ -90,70 +88,76 @@ export function BatchAuditTab() {
               ) : null}
             </div>
           </Alert>
-        ) : null}
+        </div>
+      ) : null}
 
-        {state.isLoading ? (
-          <InventoryTabLoadingState
-            showSkeleton={state.showInitialSkeleton}
-            label="Loading batch audit records"
-          />
-        ) : state.isError ? (
+      {state.isLoading ? (
+        <InventoryTabLoadingState
+          showSkeleton={state.showInitialSkeleton}
+          label="Loading batch audit records"
+          className="p-4"
+        />
+      ) : state.isError ? (
+        <div className="p-4">
           <ErrorAlert
             title="Could not load batches"
             error={state.errorFeedback}
             isRetrying={state.isRetrying}
             onRetry={state.retry}
           />
-        ) : (
-          <UpdatingSurface
-            isUpdating={state.isUpdating}
-            className="flex min-h-[260px] flex-col gap-4"
-          >
-            {state.items.length === 0 ? (
-              <EmptyState
-                title="No matching batches"
-                description={
-                  state.hasFilters
-                    ? 'Try adjusting or clearing the quality status, expiry date, or search filter.'
-                    : 'No inventory batches are registered for this organization yet.'
-                }
-                action={
-                  state.hasFilters ? (
-                    <Button variant="secondary" onClick={state.clearFilters}>
-                      Clear filters
-                    </Button>
-                  ) : undefined
-                }
-              />
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Batch number</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Manufactured</TableHead>
-                    <TableHead>Expires</TableHead>
-                    <TableHead>Quality status</TableHead>
-                    <TableHead>Last updated</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {state.items.map((batch) => (
-                    <BatchAuditTableRow
-                      key={batch.batch_id}
-                      batch={batch}
-                      product={state.productById.get(batch.product_id)}
-                    />
-                  ))}
-                </TableBody>
-              </Table>
-            )}
-            {state.showPagination ? (
-              <Pagination {...state.paginationProps} />
-            ) : null}
-          </UpdatingSurface>
-        )}
-      </div>
+        </div>
+      ) : (
+        <UpdatingSurface
+          isUpdating={state.isUpdating}
+          className="min-h-[260px]"
+        >
+          {state.items.length === 0 ? (
+            <EmptyState
+              title="No matching batches"
+              description={
+                state.hasFilters
+                  ? 'Try adjusting or clearing the quality status, expiry date, or search filter.'
+                  : 'No inventory batches are registered for this organization yet.'
+              }
+              action={
+                state.hasFilters ? (
+                  <Button variant="secondary" onClick={state.clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
+            />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Batch number</TableHead>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Manufactured</TableHead>
+                  <TableHead>Expires</TableHead>
+                  <TableHead>Quality status</TableHead>
+                  <TableHead>Last updated</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {state.items.map((batch) => (
+                  <BatchAuditTableRow
+                    key={batch.batch_id}
+                    batch={batch}
+                    product={state.productById.get(batch.product_id)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </UpdatingSurface>
+      )}
+      {!state.isLoading && !state.isError && state.showPagination ? (
+        <Pagination
+          className="border-border border-t px-4 py-3"
+          {...state.paginationProps}
+        />
+      ) : null}
     </Card>
   );
 }

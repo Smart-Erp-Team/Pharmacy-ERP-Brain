@@ -29,6 +29,7 @@ export function UserDirectoryAlerts({
             {employeesDirectory.errorFeedback?.isRetryable !== false ? (
               <Button
                 variant="secondary"
+                size="sm"
                 onClick={employeesDirectory.onRetry}
                 disabled={employeesDirectory.isRetrying}
                 isLoading={employeesDirectory.isRetrying}
@@ -56,6 +57,7 @@ export function UserDirectoryAlerts({
             {branchesDirectory.errorFeedback?.isRetryable !== false ? (
               <Button
                 variant="secondary"
+                size="sm"
                 onClick={branchesDirectory.onRetry}
                 disabled={branchesDirectory.isRetrying}
                 isLoading={branchesDirectory.isRetrying}

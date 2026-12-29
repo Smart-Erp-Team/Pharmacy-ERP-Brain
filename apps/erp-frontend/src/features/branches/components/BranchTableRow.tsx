@@ -54,7 +54,10 @@ export function BranchTableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text-secondary whitespace-nowrap">
+      <TableCell
+        className="text-text-secondary max-w-[180px] truncate"
+        title={locationText}
+      >
         {locationText}
       </TableCell>
       <TableCell>

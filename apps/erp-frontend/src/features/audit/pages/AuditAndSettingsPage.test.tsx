@@ -270,4 +270,38 @@ describe('AuditAndSettingsPage', () => {
     ).toBeDefined();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeDefined();
   });
+
+  it('renders a disabled Branch select placeholder while branches are loading to prevent CLS (TA-17)', async () => {
+    let releaseBranches: (() => void) | undefined;
+    const branchesGate = new Promise<void>((resolve) => {
+      releaseBranches = resolve;
+    });
+    server.use(
+      http.get('*/api/v1/branches', async () => {
+        await branchesGate;
+        return HttpResponse.json({
+          items: [],
+          page: 1,
+          page_size: 200,
+          total_count: 0,
+          next_cursor: null,
+        });
+      })
+    );
+    useAuthStore.setState({
+      activeNode: 'cloud',
+      currentUser: ORG_ADMIN,
+      isAuthenticated: true,
+      isInitializing: false,
+    });
+
+    renderWithProviders(<AuditAndSettingsPage />, {
+      initialEntries: ['/audit?tab=ledger'],
+    });
+
+    const branchSelect = screen.getByLabelText('Branch');
+    expect(branchSelect.hasAttribute('disabled')).toBe(true);
+    expect(screen.getByText('Loading branches...')).toBeDefined();
+    releaseBranches?.();
+  });
 });

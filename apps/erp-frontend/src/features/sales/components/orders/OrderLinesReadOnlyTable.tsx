@@ -48,42 +48,51 @@ export function OrderLinesReadOnlyTable({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {lines.map((line) => (
-              <TableRow key={line.order_line_id}>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <span className="text-text font-semibold">
-                      {line.product_name ?? line.product_id}
-                    </span>
-                    {line.product_sku ? (
-                      <span className="text-caption text-text-muted">
-                        SKU: {line.product_sku}
+            {lines.map((line) => {
+              const productName = line.product_name ?? 'Product unavailable';
+              return (
+                <TableRow key={line.order_line_id}>
+                  <TableCell>
+                    <div className="flex max-w-[240px] flex-col">
+                      <span
+                        title={productName}
+                        className="text-text truncate font-semibold"
+                      >
+                        {productName}
                       </span>
-                    ) : null}
-                  </div>
-                </TableCell>
-                <TableCell>{line.uom_code ?? line.product_uom_id}</TableCell>
-                <TableCell numeric>
-                  {formatQuantityDisplay(line.entered_qty)}
-                </TableCell>
-                <TableCell numeric className="text-text-secondary">
-                  {formatQuantityDisplay(line.quantity_base)}
-                </TableCell>
-                <TableCell numeric>
-                  {formatCurrencyAmount(
-                    line.unit_price_snapshot,
-                    currencyCode,
-                    'unit'
-                  )}
-                </TableCell>
-                <TableCell numeric>
-                  {formatCurrencyAmount(line.tax_amount_snapshot, currencyCode)}
-                </TableCell>
-                <TableCell numeric className="font-semibold">
-                  {formatCurrencyAmount(line.line_total, currencyCode)}
-                </TableCell>
-              </TableRow>
-            ))}
+                      {line.product_sku ? (
+                        <span className="text-caption text-text-muted">
+                          SKU: {line.product_sku}
+                        </span>
+                      ) : null}
+                    </div>
+                  </TableCell>
+                  <TableCell>{line.uom_code ?? 'Unit'}</TableCell>
+                  <TableCell numeric>
+                    {formatQuantityDisplay(line.entered_qty)}
+                  </TableCell>
+                  <TableCell numeric className="text-text-secondary">
+                    {formatQuantityDisplay(line.quantity_base)}
+                  </TableCell>
+                  <TableCell numeric>
+                    {formatCurrencyAmount(
+                      line.unit_price_snapshot,
+                      currencyCode,
+                      'unit'
+                    )}
+                  </TableCell>
+                  <TableCell numeric>
+                    {formatCurrencyAmount(
+                      line.tax_amount_snapshot,
+                      currencyCode
+                    )}
+                  </TableCell>
+                  <TableCell numeric className="font-semibold">
+                    {formatCurrencyAmount(line.line_total, currencyCode)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}

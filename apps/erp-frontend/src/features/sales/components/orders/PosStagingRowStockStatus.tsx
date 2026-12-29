@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-react';
+import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { useAuth } from '../../../../hooks/useAuth';
 import { useInventorySummaryLookup } from '../../../../lib/api/inventorySummary';
@@ -77,12 +77,10 @@ export function PosStagingRowStockStatus({
       : `Requested ${formatQuantity(requestedBase)} ${baseUom} exceeds available branch stock (${formatQuantity(available)} ${baseUom}).`;
 
   return (
-    <p
-      role="alert"
-      className="border-warning/30 bg-warning-soft text-warning text-caption flex items-center gap-1.5 rounded-sm border px-2.5 py-1.5 font-medium"
-    >
-      <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-      <span>{shortageText}</span>
-    </p>
+    <Alert variant="warning" role="alert" className="py-1.5">
+      <span className="text-caption text-warning font-medium">
+        {shortageText}
+      </span>
+    </Alert>
   );
 }

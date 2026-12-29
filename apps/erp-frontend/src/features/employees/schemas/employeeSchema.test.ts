@@ -241,7 +241,9 @@ describe('employeeSchema', () => {
         (issue) => issue.path.join('.') === 'branch_id'
       );
       expect(branchIssues).toHaveLength(1);
-      expect(branchIssues[0]?.message).toBe('Home branch must be a valid UUID');
+      expect(branchIssues[0]?.message).toBe(
+        'Please select a valid home branch'
+      );
     }
   });
 

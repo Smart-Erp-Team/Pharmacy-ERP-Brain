@@ -282,7 +282,7 @@ describe('CategoryTreePanel and CategoryFormModal', () => {
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const dialog = within(screen.getByRole('dialog'));
     expect(dialog.getByText(/open supplier orders/i)).toBeDefined();
-    const base = expectSelectElement(dialog.getByLabelText('Base UOM'));
+    const base = expectSelectElement(dialog.getByLabelText('Base unit'));
     await user.selectOptions(base, 'CAP');
     const save = dialog.getByRole('button', { name: 'Save changes' });
     await user.click(save);
@@ -1148,7 +1148,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
     const dialog = screen.getByRole('dialog');
     const skuInput = expectInputElement(within(dialog).getByLabelText('SKU'));
     const baseUomSelect = expectSelectElement(
-      within(dialog).getByLabelText('Base UOM')
+      within(dialog).getByLabelText('Base unit')
     );
     expect(skuInput.disabled).toBe(false);
     expect(skuInput.readOnly).toBe(false);
@@ -1284,7 +1284,7 @@ describe('ProductsTable, filters, pagination, and Create/Edit Product modals', (
       within(panadolDialog).getByLabelText('SKU')
     );
     const panadolBaseUom = expectSelectElement(
-      within(panadolDialog).getByLabelText('Base UOM')
+      within(panadolDialog).getByLabelText('Base unit')
     );
     await user.clear(panadolSku);
     await user.type(panadolSku, 'MED-PAN-500-V2');
@@ -1320,7 +1320,7 @@ describe('Catalog RBAC and Runtime gating', () => {
     expect(within(categoryTree).getByText('Analgesics')).toBeDefined();
 
     expect(
-      screen.getByText(/Catalog changes require the Cloud deployment/i)
+      screen.getByText(/Catalog changes can only be made from Central Office/i)
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add product' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();
@@ -1348,7 +1348,9 @@ describe('Catalog RBAC and Runtime gating', () => {
     expect(within(categoryTree).getByText('Analgesics')).toBeDefined();
 
     expect(
-      screen.queryByText(/Catalog changes require the Cloud deployment/i)
+      screen.queryByText(
+        /Catalog changes can only be made from Central Office/i
+      )
     ).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add product' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add category' })).toBeNull();

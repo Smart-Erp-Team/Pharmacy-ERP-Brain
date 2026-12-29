@@ -178,17 +178,17 @@ export function useBranchesPageState() {
     runtime !== 'Cloud'
       ? {
           title: 'Read-only mode',
-          body: 'Branch changes and enrollment tokens require the Cloud deployment.',
+          body: 'Branch changes and device activation codes require Central Office.',
         }
       : !isAdmin
         ? {
             title: 'Read-only access',
-            body: 'Only administrators can create, edit, or issue enrollment tokens for branches.',
+            body: 'Only administrators can create, edit, or issue device activation codes for branches.',
           }
         : branchScope === 'ASSIGNED'
           ? {
               title: 'Assigned branch scope',
-              body: 'You can edit and issue enrollment tokens for your assigned branches. Creating branches or changing branch active status requires organization-wide (ALL) access.',
+              body: 'You can edit and issue device activation codes for your assigned branches. Creating branches or changing branch active status requires organization-wide (All branches) access.',
             }
           : null;
   const patchBranchMutation = usePatchBranchMutation();
@@ -344,7 +344,7 @@ export function useBranchesPageState() {
       } else {
         message = formatFriendlyApiErrorMessage(
           error,
-          'Unable to generate enrollment token.'
+          'Unable to generate device activation code.'
         );
       }
       setTokenModalState((current) =>

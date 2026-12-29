@@ -67,12 +67,12 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
       {!state.canWriteCatalog ? (
         <Alert variant="info" title="Read-only catalog">
           {state.isBranchLocal
-            ? 'Catalog changes require the Cloud deployment.'
+            ? 'Catalog changes can only be made from Central Office.'
             : 'Your account has read-only access to the product catalog.'}
         </Alert>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(350px,30%)] lg:items-start">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,24%)] lg:items-start xl:grid-cols-[minmax(0,1fr)_280px]">
         <Card>
           <CardHeader title="Product list" />
           <ProductsFilterBar

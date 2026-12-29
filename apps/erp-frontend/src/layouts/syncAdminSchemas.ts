@@ -41,8 +41,8 @@ export const RECONCILIATION_STATUS_FILTER_OPTIONS: readonly SelectOption[] = [
 export const RETRY_REASON_OPTIONS: readonly SelectOption[] = [
   { value: '', label: 'Select a reason...' },
   {
-    value: 'Stock or batch issue resolved in Cloud',
-    label: 'Stock or batch issue resolved in Cloud',
+    value: 'Stock or batch issue resolved in Central Office',
+    label: 'Stock or batch issue resolved in Central Office',
   },
   {
     value: 'Catalog or pricing data synced and ready',
@@ -92,7 +92,7 @@ export const DISCARD_REASON_CODE_OPTIONS: readonly SelectOption[] = [
   },
   {
     value: 'SUPERSEDED_BY_MANUAL_ENTRY',
-    label: 'Already entered manually in Cloud',
+    label: 'Already entered manually in Central Office',
   },
   { value: 'CANCELLED_AT_BRANCH', label: 'Cancelled at the branch' },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom code)' },
@@ -113,8 +113,8 @@ export const DISCARD_REASON_DETAIL_OPTIONS: readonly SelectOption[] = [
     label: 'Skipped and flagged for manual review',
   },
   {
-    value: 'Transaction was entered manually in Cloud and verified',
-    label: 'Transaction was entered manually in Cloud and verified',
+    value: 'Transaction was entered manually in Central Office and verified',
+    label: 'Transaction was entered manually in Central Office and verified',
   },
   { value: SYNC_OTHER_SENTINEL, label: 'Other (enter custom explanation)' },
 ];
@@ -172,11 +172,10 @@ export function processingStatusVariant(
     case 'APPLIED':
       return 'success';
     case 'CONFLICT':
-      return 'warning';
-    case 'PARKED':
-      return 'info';
     case 'FAILED':
       return 'danger';
+    case 'PARKED':
+      return 'warning';
     case 'DISCARDED':
     case 'RECEIVED':
       return 'neutral';

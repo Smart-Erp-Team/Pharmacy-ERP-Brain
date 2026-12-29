@@ -25,6 +25,8 @@ function tabStops(dialog: HTMLElement): HTMLElement[] {
   );
 }
 
+const EDITABLE_CONTROL_SELECTOR = 'input:not([type="hidden"]),textarea,select';
+
 export function focusModal(dialog: HTMLElement): void {
   const items = tabStops(dialog);
   const preferred = items.find(
@@ -33,9 +35,18 @@ export function focusModal(dialog: HTMLElement): void {
       item.dataset.autofocus !== 'false' &&
       !item.closest('[aria-disabled="true"]')
   );
-  preferred?.focus({ preventScroll: true });
-  if (!preferred || document.activeElement !== preferred)
+  const target =
+    preferred ??
+    items.find(
+      (item) =>
+        item.matches(EDITABLE_CONTROL_SELECTOR) &&
+        item.dataset.autofocus !== 'false' &&
+        !item.closest('[aria-disabled="true"]')
+    );
+  target?.focus({ preventScroll: true });
+  if (!target || document.activeElement !== target) {
     (items[0] ?? dialog).focus({ preventScroll: true });
+  }
 }
 
 const openModalStack: HTMLElement[] = [];

@@ -36,6 +36,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: 'Panadol 500mg Tablets',
     maxLength: 180,
     type: 'text',
+    required: true,
   },
   {
     name: 'generic_name',
@@ -57,6 +58,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: '14',
     type: 'text',
     inputMode: 'decimal' as const,
+    required: true,
     hint: 'Percentage 0–100 (e.g. 14 for 14% VAT)',
   },
   {
@@ -65,6 +67,7 @@ export const EDIT_PRODUCT_TEXT_FIELDS = [
     placeholder: '30',
     type: 'text',
     inputMode: 'numeric' as const,
+    required: true,
     hint: 'Whole days between 0 and 3650',
   },
 ] as const;
@@ -73,7 +76,7 @@ export const EDIT_PRODUCT_TOGGLE_FIELDS = [
   {
     name: 'lot_tracking_required',
     label: 'Lot tracking required',
-    description: 'The same usage restrictions as the base UOM apply.',
+    description: 'The same usage restrictions as the base unit apply.',
   },
   {
     name: 'is_active',

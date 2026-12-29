@@ -82,6 +82,9 @@ export function LandingNavbar({
             aria-label={
               isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
             }
+            title={
+              isMenuOpen ? 'Close navigation menu' : 'Open navigation menu'
+            }
             aria-expanded={isMenuOpen}
             aria-controls="landing-mobile-nav"
             onClick={() => setIsMenuOpen((prev) => !prev)}

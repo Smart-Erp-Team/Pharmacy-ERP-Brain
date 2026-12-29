@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
 import { formatBrainError } from '../../../lib/api/brainErrorFormatting';
@@ -23,6 +24,7 @@ export interface AiInsightsListPanelProps {
   readonly productMap: ReadonlyMap<string, Product>;
   readonly allowLookupFallback?: boolean;
   readonly productsPath?: string;
+  readonly onClearBranch?: () => void;
   readonly onReviewRecommendation: (
     recommendation: BrainUpsertReorderRuleRecommendation,
     product: Product | null,
@@ -30,28 +32,22 @@ export interface AiInsightsListPanelProps {
   ) => void;
 }
 
-function isSeverityFilter(value: string): value is '' | BrainInsightSeverity {
-  return (
-    value === '' || value === 'high' || value === 'medium' || value === 'low'
-  );
-}
+const isSeverityFilter = (value: string): value is '' | BrainInsightSeverity =>
+  value === '' || value === 'high' || value === 'medium' || value === 'low';
 
-/**
- * Full AI stockout & unusual-demand alerts panel with severity filtering,
- * shared branch filtering, cached `productMap` lookup, and 10/page pagination.
- */
+/** Full AI alerts list with severity/branch filters and 10/page pagination. */
 export function AiInsightsListPanel({
   branchId,
   branchNameMap,
   productMap,
   allowLookupFallback = true,
   productsPath,
+  onClearBranch,
   onReviewRecommendation,
 }: AiInsightsListPanelProps) {
   const access = useBrainAccess();
   const [severity, setSeverity] = useState<'' | BrainInsightSeverity>('');
   const [page, setPage] = useState(1);
-
   const insightsQuery = useBrainInsightsQuery({
     severity: severity || undefined,
     branch_id: branchId || undefined,
@@ -75,6 +71,8 @@ export function AiInsightsListPanel({
   const errorFeedback = insightsQuery.isError
     ? formatBrainError(insightsQuery.error)
     : null;
+  const hasActiveFilters =
+    severity !== '' || (branchId !== '' && Boolean(onClearBranch));
 
   return (
     <div className="flex flex-col gap-4">
@@ -85,9 +83,8 @@ export function AiInsightsListPanel({
             value={severity}
             options={BRAIN_SEVERITY_FILTER_OPTIONS}
             onChange={(event) => {
-              const next = event.target.value;
-              if (isSeverityFilter(next)) {
-                setSeverity(next);
+              if (isSeverityFilter(event.target.value)) {
+                setSeverity(event.target.value);
                 setPage(1);
               }
             }}
@@ -113,6 +110,17 @@ export function AiInsightsListPanel({
         loadingLabel="Loading AI alerts"
         emptyTitle="All clear — no active AI alerts"
         emptyDescription="No stockout warnings or unusual sales spikes match the current filters."
+        emptyAction={
+          hasActiveFilters ? (
+            <ClearFiltersButton
+              onClick={() => {
+                setSeverity('');
+                setPage(1);
+                onClearBranch?.();
+              }}
+            />
+          ) : undefined
+        }
       >
         <div className="flex flex-col gap-2.5">
           {pageItems.map((insight) => (
@@ -128,7 +136,6 @@ export function AiInsightsListPanel({
             />
           ))}
         </div>
-
         <Pagination
           page={safePage}
           pageSize={INSIGHTS_PAGE_SIZE}

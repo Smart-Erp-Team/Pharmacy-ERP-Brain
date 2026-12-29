@@ -391,7 +391,7 @@ describe('Application router', () => {
     ).toBeDefined();
     expect(
       screen.getByText(
-        'Branch changes and enrollment tokens require the Cloud deployment.'
+        'Branch changes and device activation codes require Central Office.'
       )
     ).toBeDefined();
     cleanup();
@@ -401,7 +401,7 @@ describe('Application router', () => {
       await screen.findByRole('heading', { name: 'Employees' })
     ).toBeDefined();
     expect(
-      screen.getByText('Employee changes require the Cloud deployment.')
+      screen.getByText('Employee changes require Central Office.')
     ).toBeDefined();
     cleanup();
 
@@ -410,7 +410,7 @@ describe('Application router', () => {
       await screen.findByRole('heading', { name: 'User Accounts' })
     ).toBeDefined();
     expect(
-      screen.getByText('User account changes require the Cloud deployment.')
+      screen.getByText('User account changes require Central Office.')
     ).toBeDefined();
   });
 
@@ -1094,7 +1094,7 @@ describe('Application router', () => {
         if (runtimeMode === 'BranchLocal') {
           expect(
             screen.getByText(
-              'Password changes must be performed while connected to Cloud Hub (and will sync automatically to this branch).'
+              'Password changes must be performed while connected to Central Office (and will sync automatically to this branch).'
             )
           ).toBeDefined();
           expect(screen.queryByLabelText('Current password')).toBeNull();

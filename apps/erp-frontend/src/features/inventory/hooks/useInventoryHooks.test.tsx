@@ -59,6 +59,7 @@ import {
   patchInventoryLocation,
 } from '../api/inventoryApi';
 import { inventoryKeys } from './inventoryKeys';
+import { getTxnStatusBadgeVariant } from './useLedgerHistoryState';
 import {
   filterSelectableLots,
   formatLotOptionLabel,
@@ -1736,8 +1737,21 @@ describe('branch stock response integrity', () => {
       throw new Error('Missing seeded balance');
     }
     expect(formatLotOptionLabel(lot0)).toBe(
-      `${lot0.batch_number} · ${lot0.location_code} · Exp: ${lot0.expires_on ?? 'NON-LOT'} · On-hand: ${lot0.on_hand_qty_base}`
+      `${lot0.batch_number} · ${lot0.location_code} · Exp: 31 Jul 2027 · On-hand: 280`
     );
+    expect(
+      formatLotOptionLabel({
+        ...lot0,
+        batch_number: 'NON-LOT',
+        expires_on: null,
+        on_hand_qty_base: 1250,
+      })
+    ).toBe(
+      `No batch · ${lot0.location_code} · Exp: No expiry · On-hand: 1,250`
+    );
+    expect(getTxnStatusBadgeVariant('DRAFT')).toBe('neutral');
+    expect(getTxnStatusBadgeVariant('POSTED')).toBe('success');
+    expect(getTxnStatusBadgeVariant('CANCELLED')).toBe('neutral');
     expect(formatRoundedUnitCost(7.2, 14)).toBe('100.8');
     expect(
       filterSelectableLots(

@@ -12,7 +12,10 @@ import type {
   ProductUom,
   ReorderRule,
 } from '../../../types/api';
-import { formatConversionFactor } from './catalogDecimalUtils';
+import {
+  formatConversionFactor,
+  formatConversionFactorDisplay,
+} from './catalogDecimalUtils';
 import {
   applyCategoryFormApiError,
   applyCreateProductFormApiError,
@@ -1658,6 +1661,9 @@ describe('Task 4 catalog precision, bounds, and diff-only PATCH', () => {
     expect(formatConversionFactor(12.5)).toBe('12.5');
     expect(formatConversionFactor(-0)).toBe('0');
     expect(formatConversionFactor(Number.NaN)).toBe('—');
+    expect(formatConversionFactorDisplay(1250)).toBe('1,250');
+    expect(formatConversionFactorDisplay(0.000001)).toBe('0.000001');
+    expect(formatConversionFactorDisplay(Number.NaN)).toBe('—');
   });
 
   it('enforces PostgreSQL decimal scale and range bounds', () => {

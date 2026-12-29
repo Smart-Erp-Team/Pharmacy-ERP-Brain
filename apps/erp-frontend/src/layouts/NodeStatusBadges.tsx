@@ -25,7 +25,7 @@ export function NodeStatusBadges({
   const branch = [status?.branch_code?.trim(), status?.branch_name?.trim()]
     .filter(Boolean)
     .join(' - ');
-  const branchLabel = branch ? 'BranchLocal: ' + branch : 'BranchLocal';
+  const branchLabel = branch ? 'Branch Terminal: ' + branch : 'Branch Terminal';
   return (
     <>
       <Badge
@@ -48,7 +48,7 @@ export function NodeStatusBadges({
                 </>
               )}
               <span className="shrink-0">
-                {runtime === null ? 'Runtime unavailable' : 'Cloud Hub'}
+                {runtime === null ? 'Runtime unavailable' : 'Central Office'}
               </span>
             </>
           )}

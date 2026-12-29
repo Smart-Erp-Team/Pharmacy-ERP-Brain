@@ -112,7 +112,7 @@ describe('LoginPage', () => {
     const switchButton = screen.getByRole('button', { name: 'Switch mode' });
 
     const nodeGroup = screen.getByRole('group', {
-      name: 'Target deployment node',
+      name: 'Workspace mode',
     });
     expect(within(nodeGroup).getByText('Central Office')).toBeDefined();
     expect(

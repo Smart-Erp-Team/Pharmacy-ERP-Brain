@@ -102,7 +102,10 @@ export function AiStockRiskStrip({
                   <Badge variant={sev.variant} dot>
                     {sev.label}
                   </Badge>
-                  <span className="text-body-sm text-text truncate font-medium">
+                  <span
+                    className="text-body-sm text-text truncate font-medium"
+                    title={name}
+                  >
                     {name}
                   </span>
                   <Badge variant="ai">

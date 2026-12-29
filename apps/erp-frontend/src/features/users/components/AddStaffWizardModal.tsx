@@ -43,6 +43,13 @@ function AddStaffWizardContent({
     onClose,
   });
 
+  const handleGoToLogins = onGoToLoginAccounts
+    ? () => {
+        onClose();
+        onGoToLoginAccounts();
+      }
+    : undefined;
+
   return (
     <Modal
       open
@@ -83,11 +90,10 @@ function AddStaffWizardContent({
       <form
         id={formId}
         onSubmit={(event) => {
-          if (wizard.isStep2) {
+          if (wizard.isStep2)
             void wizard.loginForm.handleSubmit(wizard.onLoginSubmit)(event);
-          } else {
+          else
             void wizard.profileForm.handleSubmit(wizard.onProfileSubmit)(event);
-          }
         }}
         className="flex flex-col gap-4"
         noValidate
@@ -118,6 +124,7 @@ function AddStaffWizardContent({
                 <Button
                   type="button"
                   variant="secondary"
+                  size="sm"
                   onClick={branchesDirectory.onRetry}
                   disabled={branchesDirectory.isRetrying}
                   isLoading={branchesDirectory.isRetrying}
@@ -138,14 +145,7 @@ function AddStaffWizardContent({
             disabled={wizard.isBusy}
             employeeJustCreated={wizard.employeeJustCreated}
             alreadyLinkedError={wizard.alreadyLinkedError}
-            onGoToLoginAccounts={
-              onGoToLoginAccounts
-                ? () => {
-                    onClose();
-                    onGoToLoginAccounts();
-                  }
-                : undefined
-            }
+            onGoToLoginAccounts={handleGoToLogins}
           />
         ) : (
           <AddStaffProfileStep

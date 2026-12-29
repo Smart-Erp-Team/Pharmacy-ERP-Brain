@@ -55,16 +55,12 @@ export function NodeRuntimeControl() {
       : null;
   const isSettingsOpen = settingsFor !== null && settingsFor === terminalKey;
 
-  // Permanently clear open dialog marker whenever the bound key changes so
-  // revoking and later restoring access never re-opens a dismissed dialog.
-  useEffect(() => {
-    return () => {
-      setSettingsFor(null);
-    };
-  }, [terminalKey]);
+  useEffect(() => () => setSettingsFor(null), [terminalKey]);
   const nextNode = isLocal ? 'cloud' : 'branchLocal';
   const switchLabel =
-    nextNode === 'branchLocal' ? 'Switch to BranchLocal' : 'Switch to Cloud';
+    nextNode === 'branchLocal'
+      ? 'Switch to Branch Terminal'
+      : 'Switch to Central Office';
 
   const handleSwitchNode = async () => {
     if (isSwitching || auth.isSwitchingNode || syncMutation.isSyncing) return;
@@ -72,13 +68,8 @@ export function NodeRuntimeControl() {
     const currentPath = `${normalizePathname(location.pathname)}${location.search}`;
     setIsSwitching(true);
     try {
-      // Navigate immediately when target has no stored session so ProtectedRoute
-      // does not flash SessionRecovery or redirect jarringly.
-      if (!auth.hasNodeSession(target)) {
-        navigate(PATHS.LOGIN);
-      }
+      if (!auth.hasNodeSession(target)) navigate(PATHS.LOGIN);
       await switchNode(target);
-      // Read live store state after await rather than closing over pre-switch auth.
       if (!auth.getIsAuthenticated() || !auth.hasNodeSession(target)) {
         navigate(PATHS.LOGIN, { replace: true });
       } else {
@@ -87,9 +78,7 @@ export function NodeRuntimeControl() {
           location.search,
           target
         );
-        if (nextPath !== currentPath) {
-          navigate(nextPath, { replace: true });
-        }
+        if (nextPath !== currentPath) navigate(nextPath, { replace: true });
       }
     } finally {
       setIsSwitching(false);

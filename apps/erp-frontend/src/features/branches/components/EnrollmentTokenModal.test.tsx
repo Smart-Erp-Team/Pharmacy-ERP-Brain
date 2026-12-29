@@ -58,6 +58,7 @@ describe('EnrollmentTokenModal', () => {
     const regenerateButtons = screen.getAllByRole('button', {
       name: 'Generate new code',
     });
+    expect(regenerateButtons).toHaveLength(1);
     await user.click(regenerateButtons[0]);
     expect(onRetry).toHaveBeenCalledTimes(1);
   });

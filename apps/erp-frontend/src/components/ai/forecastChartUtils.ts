@@ -1,3 +1,4 @@
+import { formatIsoDate, formatShortIsoDate } from '../../lib/dateUtils';
 import { formatNumericDisplay } from '../../lib/formatCurrencyAmount';
 
 export interface ForecastDataPoint {
@@ -61,9 +62,17 @@ export function formatForecastValue(
 export function formatChartDateTick(value: string): string {
   const trimmed = value.trim();
   if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
-    return trimmed;
+    return formatShortIsoDate(trimmed, trimmed);
   }
   return trimmed.length > 12 ? `${trimmed.slice(0, 11)}…` : trimmed;
+}
+
+export function formatChartTooltipDate(label: string | number): string {
+  const text = String(label).trim();
+  if (/^\d{4}-\d{2}-\d{2}(?:$|T)/.test(text)) {
+    return formatIsoDate(text, text);
+  }
+  return text;
 }
 
 export function toChartPoints(

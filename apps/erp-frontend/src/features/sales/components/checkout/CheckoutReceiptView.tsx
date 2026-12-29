@@ -1,24 +1,23 @@
 import { useEffect, useRef } from 'react';
-import { Button } from '../../../../components/ui/Button';
-import { CopyButton } from '../../../../components/ui/CopyButton';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
+import { CopyButton } from '../../../../components/ui/CopyButton';
 import { useAuth } from '../../../../hooks/useAuth';
 import { formatBranchLabel } from '../../../../lib/formatCurrencyAmount';
 import {
   getPaymentMethodLabel,
   humanizeEnumCode,
 } from '../../../../lib/formatters/enumLabels';
+import type {
+  NormalizedCompleteSalesOrderResult,
+  SalesOrder,
+} from '../../../../types/api';
 import { useSalesBranches } from '../../hooks/useSalesBranches';
 import { isEditableKeyboardTarget } from '../../schemas/checkoutSchema';
+import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 import { SalesPrintButton } from '../SalesPrintButton';
 import { ThermalReceiptLayout } from '../ThermalReceiptLayout';
 import { buildCheckoutThermalReceiptProps } from '../thermalReceiptBuilders';
-import type {
-  SalesOrder,
-  NormalizedCompleteSalesOrderResult,
-} from '../../../../types/api';
-import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 
 export interface CheckoutReceiptViewProps {
   order: SalesOrder;
@@ -47,9 +46,8 @@ export function CheckoutReceiptView({
         event.ctrlKey ||
         event.altKey ||
         event.metaKey
-      ) {
+      )
         return;
-      }
       const target = event.target;
       if (
         isEditableKeyboardTarget(target) ||
@@ -86,14 +84,7 @@ export function CheckoutReceiptView({
           <h2 ref={title} tabIndex={-1} className="text-title">
             Sales Receipt
           </h2>
-          <div className="flex items-center gap-2">
-            <SalesPrintButton documentName="Receipt" />
-            {onNewSale ? (
-              <Button variant="primary" onClick={onNewSale}>
-                New Sale (Enter)
-              </Button>
-            ) : null}
-          </div>
+          <SalesPrintButton documentName="Receipt" />
         </div>
         <Alert variant="success" title="Sale completed">
           Order <strong className="text-text">{result.order_no}</strong> has
@@ -137,7 +128,7 @@ export function CheckoutReceiptView({
         </dl>
 
         <details className="border-border bg-background/40 text-caption rounded-md border px-3.5 py-2">
-          <summary className="text-text-secondary cursor-pointer font-medium">
+          <summary className="text-text-secondary focus-visible:ring-primary/40 cursor-pointer rounded-md font-medium focus-visible:ring-2 focus-visible:outline-none">
             Technical reference
           </summary>
           <div className="mt-2 flex items-center justify-between gap-2">
@@ -157,7 +148,6 @@ export function CheckoutReceiptView({
           </div>
         </details>
       </div>
-
       <ThermalReceiptLayout {...receiptProps} />
     </div>
   );

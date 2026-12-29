@@ -5,6 +5,7 @@ import {
   isRetryableApiError,
 } from '../../../../lib/api/errorFormatting';
 import { buttonVariants } from '../../../../components/ui/buttonStyles';
+import { ArrowLeft } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Alert, type AlertVariant } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
@@ -113,6 +114,7 @@ export function SalesInvoiceErrorState({
             to={invoicesPath}
             className={buttonVariants({ variant: 'secondary' })}
           >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to invoices
           </Link>
           {presentation.showRetry ? (

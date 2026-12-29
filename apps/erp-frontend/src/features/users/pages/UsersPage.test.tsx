@@ -538,7 +538,9 @@ describe('UsersPage', () => {
       within(dialog).getByText('Password must be at least 12 characters')
     ).toBeDefined();
     expect(
-      within(dialog).getByText('Select at least one branch for ASSIGNED scope')
+      within(dialog).getByText(
+        'Select at least one branch for Selected branches access'
+      )
     ).toBeDefined();
 
     // BranchAccessSelector renders active MED-DT & MED-ALX with branch_code and excludes inactive MED-GZ
@@ -1525,7 +1527,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('ph.mona@medcare.test')).toBeDefined();
     expect(
-      screen.getByText('User account changes require the Cloud deployment.')
+      screen.getByText('User account changes require Central Office.')
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull();
     expect(screen.queryByRole('switch')).toBeNull();
@@ -1820,5 +1822,20 @@ describe('UsersPage', () => {
       await within(dialog).findByText('Central Office required')
     ).toBeDefined();
     expect(within(dialog).getByText(/Central Office \(Cloud\)/i)).toBeDefined();
+  });
+
+  it('paginates Inactive status filter cleanly with Pagination footer and exposes title tooltips on usernames (TA-03, TA-13)', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<UsersPage />);
+    expect(await screen.findByText('admin@medcare.test')).toBeDefined();
+    expect(screen.getByTitle('admin@medcare.test')).toBeDefined();
+
+    await user.click(
+      within(
+        screen.getByRole('group', { name: 'Account status filter' })
+      ).getByRole('button', { name: 'Inactive' })
+    );
+    expect(await screen.findByText('cashier.salma@medcare.test')).toBeDefined();
+    expect(screen.getByText('Showing 1–1 of 1')).toBeDefined();
   });
 });

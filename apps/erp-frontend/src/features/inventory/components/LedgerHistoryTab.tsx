@@ -1,12 +1,12 @@
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Input } from '../../../components/ui/Input';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import type { InventoryTxn } from '../../../types/api';
 import {
   LEDGER_HEADERS,
@@ -63,23 +64,20 @@ export function LedgerHistoryTab({
         title="Stock Movement Log"
         description="Read-only history of all stock movements for the selected branch."
       />
-      <div className="border-border grid grid-cols-1 gap-3 border-b p-4 md:grid-cols-2 lg:grid-cols-5">
+      <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
         {ledger.filterSelects.map((f) => (
-          <Select key={f.label} {...f} />
+          <div key={f.label} className="min-w-[180px] flex-1">
+            <Select {...f} />
+          </div>
         ))}
         {ledger.filterDates.map((f) => (
-          <Input key={f.label} type="date" {...f} />
+          <div key={f.label} className="min-w-[160px]">
+            <Input type="date" {...f} />
+          </div>
         ))}
-        <div className="flex items-end">
-          <Button
-            variant="secondary"
-            fullWidth
-            disabled={!ledger.hasActiveFilters}
-            onClick={ledger.clearFilters}
-          >
-            Clear filters
-          </Button>
-        </div>
+        {ledger.hasActiveFilters ? (
+          <ClearFiltersButton onClick={ledger.clearFilters} />
+        ) : null}
       </div>
 
       {ledger.hasLookupError ? (
@@ -97,6 +95,7 @@ export function LedgerHistoryTab({
               {ledger.lookupErrorFeedback?.isRetryable !== false ? (
                 <Button
                   variant="secondary"
+                  size="sm"
                   isLoading={ledger.isRetryingLookups}
                   onClick={ledger.retryLookups}
                 >
@@ -129,6 +128,13 @@ export function LedgerHistoryTab({
             <EmptyState
               title={ledger.emptyTitle}
               description={ledger.emptyDescription}
+              action={
+                ledger.hasActiveFilters ? (
+                  <Button variant="secondary" onClick={ledger.clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : undefined
+              }
             />
           ) : (
             <>
@@ -152,9 +158,10 @@ export function LedgerHistoryTab({
                   ))}
                 </TableBody>
               </Table>
-              <div className="border-border border-t px-4 py-3">
-                <Pagination {...ledger.paginationProps} />
-              </div>
+              <Pagination
+                className="border-border border-t px-4 py-3"
+                {...ledger.paginationProps}
+              />
             </>
           )}
         </UpdatingSurface>

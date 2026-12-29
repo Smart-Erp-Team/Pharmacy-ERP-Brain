@@ -31,7 +31,7 @@ export function StatusFilterControl({
   return (
     <div className={`flex flex-col gap-1.5 ${className}`.trim()}>
       {label ? (
-        <span className="text-body-sm text-text font-semibold">{label}</span>
+        <span className="text-body text-text font-semibold">{label}</span>
       ) : null}
       <div
         role="group"

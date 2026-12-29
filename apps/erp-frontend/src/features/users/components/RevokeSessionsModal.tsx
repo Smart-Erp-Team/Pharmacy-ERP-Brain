@@ -67,7 +67,7 @@ export function RevokeSessionsModal({
       onClose={handleClose}
       eyebrow="Security action"
       title={`Sign out ${user.username} on all devices`}
-      icon={<ShieldAlert className="h-4 w-4" />}
+      icon={<ShieldAlert className="h-4 w-4" aria-hidden="true" />}
       footer={
         <>
           <Button

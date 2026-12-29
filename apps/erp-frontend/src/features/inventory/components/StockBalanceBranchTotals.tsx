@@ -53,7 +53,7 @@ export function StockBalanceBranchTotals({
             <div key={label}>
               <dt className="text-caption text-text-secondary">{label}</dt>
               <dd
-                className={`text-[15px] font-bold tabular-nums ${color ?? 'text-text'}`}
+                className={`text-title font-bold tabular-nums ${color ?? 'text-text'}`}
               >
                 {value}{' '}
                 {unit && (
@@ -75,17 +75,19 @@ export function StockBalanceBranchTotals({
               title={feedback.title}
               supportRef={feedback.supportRef}
             >
-              {feedback.message}{' '}
-              {feedback.isRetryable ? (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  isLoading={summary.isFetching}
-                  onClick={() => void summary.refetch()}
-                >
-                  Retry branch totals
-                </Button>
-              ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{feedback.message}</span>
+                {feedback.isRetryable ? (
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    isLoading={summary.isFetching}
+                    onClick={() => void summary.refetch()}
+                  >
+                    Retry branch totals
+                  </Button>
+                ) : null}
+              </div>
             </Alert>
           );
         })()

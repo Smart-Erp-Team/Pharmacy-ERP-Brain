@@ -1,6 +1,6 @@
 import type { ClipboardEvent } from 'react';
 import { Search } from 'lucide-react';
-import { Button } from '../../../components/ui/Button';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../components/ui/Select';
 import {
@@ -47,7 +47,7 @@ export function StockBalancesFilterBar({
   };
 
   return (
-    <div className="border-border bg-background/40 -mx-4 -mt-4 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
+    <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
       <div className="min-w-[260px] flex-1">
         <Input
           clearable
@@ -78,14 +78,7 @@ export function StockBalancesFilterBar({
           onChange={(e) => onLocationChange(e.target.value)}
         />
       </div>
-      <Button
-        variant="secondary"
-        size="sm"
-        onClick={onClearFilters}
-        disabled={!hasFilters}
-      >
-        Clear filters
-      </Button>
+      {hasFilters ? <ClearFiltersButton onClick={onClearFilters} /> : null}
     </div>
   );
 }

@@ -89,7 +89,8 @@ export function InventoryPage({ productsPath }: InventoryPageProps = {}) {
         description="Check current quantities, expiry dates, and update stock counts for the selected branch."
         actions={
           hideRedundantBranchSelect ? undefined : branchState.isBranchesLoading ? (
-            <div className="w-64">
+            <div className="flex w-64 flex-col gap-1.5">
+              <Skeleton className="h-4 w-16" />
               <Skeleton className="h-9 w-full" />
             </div>
           ) : branchState.branchOptions.length > 0 ? (

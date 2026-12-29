@@ -1,28 +1,20 @@
-import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
-import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
 import { useEffect, useId, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Banknote } from 'lucide-react';
-import { useForm, useWatch } from 'react-hook-form';
-import { ApiClientError } from '../../../../lib/api/client';
-import { toast } from '../../../../lib/toast';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Modal } from '../../../../components/ui/Modal';
 import { Textarea } from '../../../../components/ui/Textarea';
-import { salesKeys } from '../../hooks/salesKeys';
-import {
-  pendingRefundNote,
-  useSettleSalesReturnRefundMutation,
-} from '../../hooks/useSalesReturns';
+import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
+import { pendingRefundNote } from '../../hooks/useSalesReturns';
+import { useSettleRefundSubmit } from '../../hooks/useSettleRefundForm';
 import {
   SETTLE_REFUND_DEFAULT_VALUES,
   SETTLE_REFUND_NOTE_MAX_LENGTH as NOTE_MAX_LENGTH,
   formatSettleAmountDisplay,
-  formatSettleSuccessMessage,
-  mapSettleRefundApiError,
   settleRefundSchema,
   type SettleRefundFormValues,
   type SettleRefundTarget,
@@ -35,12 +27,14 @@ export interface SettleRefundModalProps {
   onClose: () => void;
 }
 
-export function SettleRefundModal(props: SettleRefundModalProps) {
-  const { open, target, onClose } = props;
-  const queryClient = useQueryClient();
+export function SettleRefundModal({
+  open,
+  target,
+  onClose,
+}: SettleRefundModalProps) {
   const formId = useId();
   const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
-  const settleMutation = useSettleSalesReturnRefundMutation();
+  const { isPending, submitSettlement } = useSettleRefundSubmit();
   const targetBranchId = target?.branchId ?? '';
   const targetReturnId = target?.returnId ?? '';
   const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
@@ -60,76 +54,42 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
         : null;
     reset({ note: nextSaved ?? '' });
   }, [targetBranchId, targetReturnId, reset]);
+
   const note = useWatch({ control: form.control, name: 'note' });
-  const isBusy = form.formState.isSubmitting || settleMutation.isPending;
+  const isBusy = form.formState.isSubmitting || isPending;
   useEffect(() => {
     if (!isBusy && serverError) setFocus('note');
   }, [isBusy, serverError, setFocus]);
+
   const handleClose = () => {
     if (isBusy) return;
     form.reset(SETTLE_REFUND_DEFAULT_VALUES);
     setServerError(null);
     onClose();
   };
-  const onSubmit = form.handleSubmit(async ({ note }) => {
+
+  const onSubmit = form.handleSubmit(async ({ note: noteValue }) => {
     if (!target || isBusy) return;
     setServerError(null);
-    try {
-      const res = await settleMutation.mutateAsync({
-        branchId: target.branchId,
-        returnId: target.returnId,
-        invoiceId: target.invoiceId,
-        payload: { refund_method: 'CASH', note: note.trim() || null },
-      });
-      toast.success(
-        formatSettleSuccessMessage(res, target.currencyCode, formatMoney)
-      );
-      onClose();
-    } catch (error: unknown) {
-      setSavedNote(pendingRefundNote(target));
-      if (
-        error instanceof ApiClientError &&
-        error.code === 'INVALID_STATE_TRANSITION'
-      ) {
-        void Promise.all([
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.returns.detail(target.returnId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.returns.lists(),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.invoices.detail(target.invoiceId),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.invoices.lists(),
-          }),
-          queryClient.invalidateQueries({
-            queryKey: salesKeys.invoices.summaries(),
-          }),
-        ]);
-      }
-      setServerError(mapSettleRefundApiError(error, form.setError));
-    }
+    const error = await submitSettlement(
+      target,
+      noteValue,
+      form.setError,
+      setSavedNote,
+      onClose
+    );
+    if (error) setServerError(error);
   });
+
   const metadata = [
     { label: 'Return No', node: target?.returnNo ?? 'Unavailable' },
-    { label: 'Refund Method', node: <Badge variant="neutral">Cash</Badge> },
+    { label: 'Refund Method', node: <Badge variant="info">Cash</Badge> },
     {
       label: 'Amount to Settle',
       node: formatSettleAmountDisplay(target, formatMoney),
     },
   ];
-  const footer = (
-    <>
-      <Button variant="secondary" disabled={isBusy} onClick={handleClose}>
-        Cancel
-      </Button>
-      <Button type="submit" form={formId} isLoading={isBusy} disabled={isBusy}>
-        Confirm Cash Refund
-      </Button>
-    </>
-  );
+
   return (
     <Modal
       open={open && Boolean(target)}
@@ -138,7 +98,21 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
       eyebrow="Pending Cash Refund"
       title="Pay Cash Refund"
       icon={<Banknote className="h-5 w-5" aria-hidden="true" />}
-      footer={footer}
+      footer={
+        <>
+          <Button variant="secondary" disabled={isBusy} onClick={handleClose}>
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            form={formId}
+            isLoading={isBusy}
+            disabled={isBusy}
+          >
+            Pay Cash Refund
+          </Button>
+        </>
+      }
     >
       <form
         id={formId}
@@ -168,14 +142,21 @@ export function SettleRefundModal(props: SettleRefundModalProps) {
           ))}
         </dl>
         <div className="flex flex-col gap-1">
-          <Textarea
-            label="Note (optional)"
-            readOnly={savedNote !== null}
-            placeholder="Add an optional refund note..."
-            maxLength={NOTE_MAX_LENGTH}
-            disabled={isBusy}
-            error={form.formState.errors.note?.message}
-            {...form.register('note')}
+          <Controller
+            control={form.control}
+            name="note"
+            render={({ field }) => (
+              <Textarea
+                {...field}
+                data-autofocus
+                label="Note (optional)"
+                readOnly={savedNote !== null}
+                placeholder="Add an optional refund note..."
+                maxLength={NOTE_MAX_LENGTH}
+                disabled={isBusy}
+                error={form.formState.errors.note?.message}
+              />
+            )}
           />
           <span className="text-caption text-text-muted self-end tabular-nums">
             {note.length}/{NOTE_MAX_LENGTH}

@@ -31,6 +31,11 @@ export function TerminalSettings({ status, onClose, onSync, syncing }: Props) {
       onClose={() => {
         if (!busy) onClose();
       }}
+      footer={
+        <Button variant="secondary" disabled={busy} onClick={onClose}>
+          Close
+        </Button>
+      }
     >
       <div className="text-body flex flex-col gap-4 [overflow-wrap:anywhere]">
         <section className="border-border flex flex-col gap-2 rounded-md border p-4">

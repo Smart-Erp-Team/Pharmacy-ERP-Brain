@@ -33,6 +33,8 @@ export function BranchFormFields({
           label="Branch code"
           placeholder="e.g. BR-01"
           maxLength={30}
+          required
+          data-autofocus={!isEdit ? '' : undefined}
           disabled={isEdit || disabled}
           hint={
             isEdit
@@ -46,6 +48,8 @@ export function BranchFormFields({
           label="Branch name"
           placeholder="e.g. Downtown Branch"
           maxLength={150}
+          required
+          data-autofocus={isEdit ? '' : undefined}
           disabled={disabled}
           error={errors.name?.message}
           {...register('name')}

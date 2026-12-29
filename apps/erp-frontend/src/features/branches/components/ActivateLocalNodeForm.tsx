@@ -8,10 +8,10 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { toast } from '../../../lib/toast';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
+import { toast } from '../../../lib/toast';
 import type {
   ActivateLocalNodeRequest,
   ActivateLocalNodeResult,
@@ -40,39 +40,29 @@ export function ActivateLocalNodeForm({
   const [serverError, setServerError] =
     useState<ActivateLocalNodeServerError | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
-
-  const {
-    register,
-    handleSubmit,
-    setError,
-    reset,
-    formState: { errors, isSubmitting },
-  } = useForm<ActivateLocalNodeFormValues>({
-    resolver: zodResolver(activateLocalNodeSchema),
-    mode: 'onTouched',
-    defaultValues: {
-      token: '',
-      cloud_base_url: defaultCloudBaseUrl,
-    },
-  });
-
+  const { register, handleSubmit, setError, reset, formState } =
+    useForm<ActivateLocalNodeFormValues>({
+      resolver: zodResolver(activateLocalNodeSchema),
+      mode: 'onTouched',
+      defaultValues: { token: '', cloud_base_url: defaultCloudBaseUrl },
+    });
   const submitting = useRef(false);
-  const isBusy = isSubmitting || isActivating;
-  const advancedExpanded = showAdvanced || Boolean(errors.cloud_base_url);
+  const isBusy = formState.isSubmitting || isActivating;
+  const advancedExpanded =
+    showAdvanced || Boolean(formState.errors.cloud_base_url);
 
   const submitActivation = async (values: ActivateLocalNodeFormValues) => {
     if (isActivating || submitting.current) return;
-
     submitting.current = true;
     setServerError(null);
     try {
       const result = await onActivate(toActivateLocalNodePayload(values));
       reset({ token: '', cloud_base_url: result.cloud_base_url });
-      if (result.bootstrap_applied)
-        toast.success(
-          'Branch ' + result.branch_code + ' activated and synced.'
-        );
-      else toast.warning('Branch activated. Snapshot not applied.');
+      if (result.bootstrap_applied) {
+        toast.success(`Branch ${result.branch_code} activated and synced.`);
+      } else {
+        toast.warning('Branch activated. Snapshot not applied.');
+      }
     } catch (error: unknown) {
       setServerError(applyActivateLocalNodeServerErrors(error, setError));
     } finally {
@@ -91,7 +81,6 @@ export function ActivateLocalNodeForm({
         for 15 minutes). Activating connects this terminal to its branch and
         downloads your catalog, staff, stock, and sales history.
       </Alert>
-
       {serverError ? (
         <Alert
           variant="danger"
@@ -104,8 +93,11 @@ export function ActivateLocalNodeForm({
               <Button
                 type="button"
                 variant="secondary"
+                size="sm"
                 disabled={isBusy}
-                leadingIcon={<RefreshCw className="h-4 w-4" />}
+                leadingIcon={
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                }
                 onClick={() => void handleSubmit(submitActivation)()}
               >
                 Retry
@@ -114,24 +106,22 @@ export function ActivateLocalNodeForm({
           ) : null}
         </Alert>
       ) : null}
-
       {isBusy ? (
         <Alert variant="info" title="Activating Branch Terminal">
           Activating your code with Central Office and downloading stock and
           sales history...
         </Alert>
       ) : null}
-
       <Input
         label="Device activation code"
         placeholder="Paste one-time device activation code"
         autoComplete="off"
-        leadingIcon={<KeyRound className="h-4 w-4" />}
+        required
+        leadingIcon={<KeyRound className="h-4 w-4" aria-hidden="true" />}
         disabled={isBusy}
-        error={errors.token?.message}
+        error={formState.errors.token?.message}
         {...register('token')}
       />
-
       <div>
         <button
           type="button"
@@ -153,16 +143,15 @@ export function ActivateLocalNodeForm({
               type="url"
               placeholder="http://localhost:5001"
               autoComplete="off"
-              leadingIcon={<Globe className="h-4 w-4" />}
+              leadingIcon={<Globe className="h-4 w-4" aria-hidden="true" />}
               disabled={isBusy}
               hint="Optional override. Leave blank to use the terminal's configured Central Office address."
-              error={errors.cloud_base_url?.message}
+              error={formState.errors.cloud_base_url?.message}
               {...register('cloud_base_url')}
             />
           </div>
         ) : null}
       </div>
-
       <Button
         type="submit"
         variant="primary"

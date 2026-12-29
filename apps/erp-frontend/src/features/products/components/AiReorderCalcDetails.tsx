@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { Button } from '../../../components/ui/Button';
 import type { BrainReorderRuleCalculation } from '../../../lib/api/brainSchemas';
 import { formatNumericDisplay } from '../../../lib/formatCurrencyAmount';
 import { formatReorderBaseDisplay } from '../../../lib/formatters/reorderUnitMath';
@@ -18,11 +19,13 @@ export function AiReorderCalcDetails({
 
   return (
     <div>
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="xs"
         aria-expanded={expanded}
         onClick={() => setExpanded((prev) => !prev)}
-        className="text-body-sm text-ai inline-flex items-center gap-1 font-medium hover:underline"
+        className="text-ai! hover:bg-ai-soft! hover:text-ai! -ml-2 font-medium"
       >
         How was this calculated?
         {expanded ? (
@@ -30,37 +33,37 @@ export function AiReorderCalcDetails({
         ) : (
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
         )}
-      </button>
+      </Button>
       {expanded ? (
         <dl className="text-body-sm text-text-secondary border-ai/20 mt-2 grid grid-cols-1 gap-x-4 gap-y-1 border-t pt-2 sm:grid-cols-2">
           <div>
-            Expected sales:{' '}
-            <strong className="text-text tabular-nums">
+            <dt className="inline">Expected sales: </dt>
+            <dd className="text-text inline font-semibold tabular-nums">
               {formatNumericDisplay(calculation.demand_per_day, {
                 maxDecimals: 1,
               })}{' '}
               {product.base_uom_code}/day
-            </strong>
+            </dd>
           </div>
           <div>
-            Supplier lead time:{' '}
-            <strong className="text-text tabular-nums">
+            <dt className="inline">Supplier lead time: </dt>
+            <dd className="text-text inline font-semibold tabular-nums">
               {calculation.lead_time_days}{' '}
               {calculation.lead_time_days === 1 ? 'day' : 'days'}
-            </strong>
+            </dd>
           </div>
           <div>
-            Safety buffer:{' '}
-            <strong className="text-text tabular-nums">
+            <dt className="inline">Safety buffer: </dt>
+            <dd className="text-text inline font-semibold tabular-nums">
               {formatReorderBaseDisplay(calculation.safety_stock, product)}
-            </strong>
+            </dd>
           </div>
           <div>
-            Order cycle:{' '}
-            <strong className="text-text tabular-nums">
+            <dt className="inline">Order cycle: </dt>
+            <dd className="text-text inline font-semibold tabular-nums">
               {calculation.order_cycle_days}{' '}
               {calculation.order_cycle_days === 1 ? 'day' : 'days'}
-            </strong>
+            </dd>
           </div>
         </dl>
       ) : null}

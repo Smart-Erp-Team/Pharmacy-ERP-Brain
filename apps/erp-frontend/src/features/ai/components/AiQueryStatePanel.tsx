@@ -18,6 +18,7 @@ export interface AiQueryStatePanelProps {
   readonly loadingLabel: string;
   readonly emptyTitle: string;
   readonly emptyDescription: string;
+  readonly emptyAction?: ReactNode;
   readonly children: ReactNode;
 }
 
@@ -37,6 +38,7 @@ export function AiQueryStatePanel({
   loadingLabel,
   emptyTitle,
   emptyDescription,
+  emptyAction,
   children,
 }: AiQueryStatePanelProps) {
   if (isOffline) {
@@ -89,6 +91,7 @@ export function AiQueryStatePanel({
         icon={<Sparkles className="text-ai h-5 w-5" aria-hidden="true" />}
         title={emptyTitle}
         description={emptyDescription}
+        action={emptyAction}
       />
     );
   }

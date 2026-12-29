@@ -102,12 +102,12 @@ export function SyncRetryForm({ operationId, onRetried }: SyncRetryFormProps) {
   return (
     <form
       className="flex flex-col gap-3"
-      onSubmit={(event) => void handleSubmit(onSubmit)(event)}
+      onSubmit={(e) => void handleSubmit(onSubmit)(e)}
       noValidate
     >
       <p className="text-body-sm text-text-secondary">
-        Reprocesses the saved offline operation using the latest Cloud catalog
-        and stock state.
+        Reprocesses the saved offline operation using the latest Central Office
+        catalog and stock state.
       </p>
       {error ? (
         <Alert

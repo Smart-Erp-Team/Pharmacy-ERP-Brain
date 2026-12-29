@@ -219,7 +219,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(
       await screen.findByRole('heading', { name: 'POS-MED-DT-0003' })
     ).toBeTruthy();
-    expect(screen.queryByText(/Draft is read-only/i)).toBeNull();
+    expect(screen.queryByText(/Held order is view-only/i)).toBeNull();
     expect(
       screen.getByRole('button', { name: /Save Line Changes/i })
     ).toBeTruthy();
@@ -718,7 +718,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.keyboard('{Escape}');
     await user.click(cancel);
     await user.click(
-      screen.getByRole('button', { name: 'Confirm Cancellation' })
+      screen.getByRole('button', { name: 'Cancel Draft Order' })
     );
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(bodies).toEqual([{ body: {}, key: expect.stringMatching(/.+/) }]);
@@ -785,7 +785,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     expect(reason).toHaveProperty('maxLength', 500);
     await user.type(reason, '   ');
     await user.click(
-      screen.getByRole('button', { name: /Confirm Cancellation/i })
+      screen.getByRole('button', { name: /Cancel Draft Order/i })
     );
     expect(
       await screen.findByText('Please enter a cancellation reason.')
@@ -811,7 +811,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       })
     );
     await user.click(
-      screen.getByRole('button', { name: /Confirm Cancellation/i })
+      screen.getByRole('button', { name: /Cancel Draft Order/i })
     );
     expect(await screen.findByText('Provide more detail.')).toBeTruthy();
     expect(reason).toHaveProperty('value', '   Customer cancelled request ');
@@ -819,7 +819,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
     await user.selectOptions(choice, 'Duplicate draft order');
     expect(screen.queryByLabelText('Specify cancellation reason')).toBeNull();
     await user.click(
-      screen.getByRole('button', { name: /Confirm Cancellation/i })
+      screen.getByRole('button', { name: /Cancel Draft Order/i })
     );
 
     await waitFor(() => {
@@ -1286,7 +1286,7 @@ describe('SalesOrdersPage & SalesOrderDetailPage', () => {
       vi.useRealTimers();
     }
 
-    expect(await screen.findByText(/Exp 2027-03-31/i)).toBeTruthy();
+    expect(await screen.findByText(/Exp 31 Mar 2027/i)).toBeTruthy();
     expect(resolvedQueries[0]).toEqual({
       code: panadolGs1.replace(']c1', ']C1'),
       branchId: MOCK_BRANCH_IDS.DOWNTOWN,

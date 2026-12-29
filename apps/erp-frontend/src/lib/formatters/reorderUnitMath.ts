@@ -8,6 +8,7 @@
  */
 
 import type { Product } from '../../types/api';
+import { formatNumericDisplay } from '../formatCurrencyAmount';
 
 const NON_NEGATIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 
@@ -38,7 +39,7 @@ export function pluralizeUnitLabel(name: string, count: number): string {
 }
 
 function formatCompactDecimal(value: number): string {
-  return value.toFixed(2).replace(/\.?0+$/, '');
+  return formatNumericDisplay(value, { maxDecimals: 2 });
 }
 
 export function resolveBaseUnitName(

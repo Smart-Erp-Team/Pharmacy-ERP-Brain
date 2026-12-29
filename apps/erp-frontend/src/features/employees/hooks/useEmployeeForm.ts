@@ -188,7 +188,7 @@ export function useEmployeeForm({
       });
       if (!employee.is_active && values.is_active) {
         toast.success(
-          `Employee "${values.full_name.trim()}" reactivated. Linked login account is not automatically re-enabled — re-enable it on User Accounts.`
+          `Employee "${values.full_name.trim()}" reactivated. Linked login account is not automatically re-enabled — re-enable it in Login Accounts.`
         );
       } else {
         toast.success(`Employee "${values.full_name.trim()}" updated`);

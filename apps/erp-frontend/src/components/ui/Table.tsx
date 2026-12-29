@@ -1,5 +1,5 @@
 import type { MouseEventHandler, ReactNode } from 'react';
-import { ArrowUpDown } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 
 export type SortDirection = 'ascending' | 'descending' | 'none';
 
@@ -93,7 +93,13 @@ export function TableHead({
           className="hover:text-text focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
         >
           {children}
-          <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+          {sortDirection === 'ascending' ? (
+            <ArrowUp className="h-3 w-3" aria-hidden="true" />
+          ) : sortDirection === 'descending' ? (
+            <ArrowDown className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <ArrowUpDown className="h-3 w-3" aria-hidden="true" />
+          )}
         </button>
       ) : (
         children
@@ -105,6 +111,7 @@ export function TableHead({
 export interface TableCellProps extends TableSectionProps {
   printLabel?: string;
   numeric?: boolean;
+  title?: string;
 }
 
 /**
@@ -115,10 +122,12 @@ export function TableCell({
   children,
   className = '',
   numeric = false,
+  title,
 }: TableCellProps) {
   return (
     <td
       data-print-label={printLabel}
+      title={title}
       className={`text-text text-body-sm px-3.5 py-2.5 align-middle ${numeric ? 'text-right tabular-nums' : 'text-left'} ${className}`.trim()}
     >
       {children}

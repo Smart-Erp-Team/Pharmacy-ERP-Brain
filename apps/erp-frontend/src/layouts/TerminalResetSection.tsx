@@ -7,7 +7,11 @@ import { useResetLocalNodeMutation } from '../lib/api/useLocalNode';
 import { toast } from '../lib/toast';
 import { PATHS } from '../routes/paths';
 import type { LocalNodeStatus } from '../types/api';
-import { resetFailure, resetSummary } from './terminalMessages';
+import {
+  getTerminalResetPreflightBlock,
+  resetFailure,
+  resetSummary,
+} from './terminalMessages';
 
 export interface TerminalResetSectionProps {
   status: LocalNodeStatus;
@@ -43,23 +47,7 @@ export function TerminalResetSection({
     resetFailure(error);
   const busy = reset.isPending;
 
-  const preflightBlock = status.auth_failed
-    ? {
-        title: 'Re-authorize before resetting',
-        body: 'Terminal sync authorization has expired. Re-authorize this terminal above so pending updates can sync before resetting.',
-      }
-    : status.parked_outbox_count > 0
-      ? {
-          title: 'Reset blocked by parked updates',
-          body: `${status.parked_outbox_count} parked update${status.parked_outbox_count === 1 ? '' : 's'} must be retried or discarded from Central Office (Audit & Settings → Sync Issues & Reviews) before this terminal can be reset.`,
-        }
-      : status.conflict_halted
-        ? {
-            title: 'Reset blocked by sync conflict',
-            body: 'Sync is halted by a conflict. Resolve the blocked update in Central Office first so no local data is lost.',
-          }
-        : null;
-
+  const preflightBlock = getTerminalResetPreflightBlock(status);
   const hardPreflightBlock =
     status.auth_failed || status.parked_outbox_count > 0;
 
@@ -141,6 +129,7 @@ export function TerminalResetSection({
 
       {statusCheckError || !status.branch_code?.trim() ? (
         <Button
+          variant="secondary"
           disabled={busy || statusCheckFetching}
           onClick={onRetryStatusCheck}
         >

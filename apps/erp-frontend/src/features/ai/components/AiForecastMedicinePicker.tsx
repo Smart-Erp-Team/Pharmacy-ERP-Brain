@@ -112,10 +112,16 @@ export function AiForecastMedicinePicker({
                 }`}
               >
                 <div className="min-w-0">
-                  <div className="text-body-sm truncate font-semibold">
+                  <div
+                    className="text-body-sm truncate font-semibold"
+                    title={product.name}
+                  >
                     {product.name}
                   </div>
-                  <div className="text-caption text-text-muted truncate font-mono">
+                  <div
+                    className="text-caption text-text-muted truncate font-mono"
+                    title={product.sku}
+                  >
                     {product.sku}
                   </div>
                 </div>

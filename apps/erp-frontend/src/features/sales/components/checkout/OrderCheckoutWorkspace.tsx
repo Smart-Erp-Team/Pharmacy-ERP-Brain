@@ -62,10 +62,10 @@ export function OrderCheckoutWorkspace({
           until the branch is reactivated.
         </Alert>
       ) : order.order_status === 'DRAFT' && !canWrite ? (
-        <Alert variant="info" title="Draft is read-only">
+        <Alert variant="info" title="Held order is view-only">
           {runtime === 'Cloud'
-            ? 'Draft orders can only be edited or cancelled on a BranchLocal POS terminal.'
-            : 'Your account lacks sales:write permission to modify or cancel this draft.'}
+            ? 'Held orders can only be edited or cancelled on a Branch Terminal.'
+            : 'You do not have permission to edit or cancel this held order.'}
         </Alert>
       ) : null}
 

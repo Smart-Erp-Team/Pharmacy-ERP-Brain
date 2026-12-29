@@ -107,8 +107,8 @@ describe('ActivateBranchPage', () => {
     ).toBeDefined();
     expect(screen.getByText('MEDCARE')).toBeDefined();
     expect(
-      screen.getByText('MED-DT · MedCare - Downtown Flagship')
-    ).toBeDefined();
+      screen.getAllByText('MED-DT — MedCare - Downtown Flagship').length
+    ).toBeGreaterThan(0);
     expect(screen.getByText('http://localhost:5001')).toBeDefined();
 
     await user.click(screen.getByText('Show technical sync summary'));
@@ -270,7 +270,7 @@ describe('ActivateBranchPage', () => {
       await screen.findByText('Branch Terminal already activated')
     ).toBeDefined();
     expect(
-      screen.getAllByText('MED-DT - MedCare - Downtown Flagship').length
+      screen.getAllByText('MED-DT — MedCare - Downtown Flagship').length
     ).toBeGreaterThan(0);
     expect(
       screen.getByText('Pending updates').nextElementSibling?.textContent

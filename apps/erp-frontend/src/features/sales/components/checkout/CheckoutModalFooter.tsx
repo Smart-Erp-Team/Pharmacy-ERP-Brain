@@ -8,6 +8,7 @@ export interface CheckoutModalFooterProps {
   invoiceDetailPath: string | null;
   isBusy: boolean;
   onClose: () => void;
+  onNewSale?: () => void;
 }
 
 export function CheckoutModalFooter({
@@ -15,6 +16,7 @@ export function CheckoutModalFooter({
   invoiceDetailPath,
   isBusy,
   onClose,
+  onNewSale,
 }: CheckoutModalFooterProps) {
   if (invoiceDetailPath !== null) {
     return (
@@ -24,11 +26,18 @@ export function CheckoutModalFooter({
         </Button>
         <Link
           to={invoiceDetailPath}
-          className={buttonVariants({ variant: 'primary' })}
+          className={buttonVariants({
+            variant: onNewSale ? 'secondary' : 'primary',
+          })}
         >
           <FileText className="h-4 w-4" aria-hidden="true" />
           View Invoice
         </Link>
+        {onNewSale ? (
+          <Button variant="primary" onClick={onNewSale}>
+            New Sale (Enter)
+          </Button>
+        ) : null}
       </>
     );
   }

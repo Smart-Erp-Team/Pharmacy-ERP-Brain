@@ -1,8 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
-import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -11,6 +8,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { User } from '../../../types/api';
 import type {
   BranchAccessDisplay,
@@ -46,28 +46,30 @@ export interface UsersTableProps {
 }
 
 const COLUMNS = [
-  { label: 'Employee', skeleton: 'h-4 w-36', width: 'w-[19%]' },
-  { label: 'Username', skeleton: 'h-4 w-28', width: 'w-[14%]' },
+  { label: 'Employee', skeleton: 'h-4 w-32', width: 'w-[17%]' },
+  { label: 'Username', skeleton: 'h-4 w-28', width: 'w-[16%]' },
   { label: 'Role', skeleton: 'h-5 w-20', width: 'w-[9%]' },
-  { label: 'Branch Scope', skeleton: 'h-5 w-24', width: 'w-[14%]' },
-  { label: 'Account Status', skeleton: 'h-5 w-24', width: 'w-[13%]' },
-  { label: 'Actions', skeleton: 'h-8 w-64', width: 'w-[31%]' },
+  { label: 'Branch Scope', skeleton: 'h-5 w-24', width: 'w-[13%]' },
+  { label: 'Account Status', skeleton: 'h-5 w-24', width: 'w-[12%]' },
+  { label: 'Actions', skeleton: 'h-8 w-56', width: 'w-[33%]' },
 ] as const;
 
+const TABLE_CLASS =
+  'min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2';
+
 export function UsersTable(props: UsersTableProps) {
-  const { users, currentUserId, canWrite, canManageUser, isLoading } = props;
   const {
-    isUpdating = false,
-    isRetrying = false,
-    queryError = null,
-    errorMessage = null,
+    users,
+    currentUserId,
+    canWrite,
+    canManageUser,
+    isLoading,
     togglingUserIds,
   } = props;
   const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
-
   const headers = (
     <TableHeader>
       <TableRow>
@@ -85,9 +87,9 @@ export function UsersTable(props: UsersTableProps) {
   );
 
   const resolvedError: ErrorFeedback | null =
-    queryError ??
-    (errorMessage
-      ? { message: errorMessage, supportRef: props.supportRef }
+    props.queryError ??
+    (props.errorMessage
+      ? { message: props.errorMessage, supportRef: props.supportRef }
       : null);
 
   if (resolvedError) {
@@ -96,7 +98,7 @@ export function UsersTable(props: UsersTableProps) {
         <ErrorAlert
           title={resolvedError.title ?? 'Could not load user accounts'}
           error={resolvedError}
-          isRetrying={isRetrying}
+          isRetrying={props.isRetrying ?? false}
           onRetry={
             resolvedError.isRetryable === false ? undefined : props.onRetry
           }
@@ -107,11 +109,20 @@ export function UsersTable(props: UsersTableProps) {
 
   if (isLoading) {
     if (!showInitialSkeleton) {
-      return <div aria-busy="true" className="min-h-40" />;
+      return (
+        <div aria-busy="true" className="min-h-[320px]">
+          <Table className={TABLE_CLASS}>{headers}</Table>
+        </div>
+      );
     }
     return (
-      <div role="status" aria-busy="true" aria-label="Loading user accounts">
-        <Table className="min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading user accounts"
+        className="min-h-[320px]"
+      >
+        <Table className={TABLE_CLASS}>
           {headers}
           <TableBody>
             {[0, 1, 2, 3].map((row) => (
@@ -130,7 +141,7 @@ export function UsersTable(props: UsersTableProps) {
   }
 
   return (
-    <UpdatingSurface isUpdating={isUpdating}>
+    <UpdatingSurface isUpdating={props.isUpdating ?? false}>
       {users.length === 0 ? (
         <UsersTableEmptyState
           hasActiveFilters={props.hasActiveFilters}
@@ -139,7 +150,7 @@ export function UsersTable(props: UsersTableProps) {
           onAddUser={props.onAddUser}
         />
       ) : (
-        <Table className="min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2">
+        <Table className={TABLE_CLASS}>
           {headers}
           <TableBody>
             {users.map((user) => (

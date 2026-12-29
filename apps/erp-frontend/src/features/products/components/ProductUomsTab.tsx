@@ -47,7 +47,7 @@ export function ProductUomsTab({
       leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
       onClick={openCreateModal}
     >
-      Add UOM
+      Add unit
     </Button>
   );
 
@@ -62,8 +62,8 @@ export function ProductUomsTab({
         <div className="border-border border-b px-4 py-3">
           <Alert variant="info">
             {runtime === 'BranchLocal'
-              ? 'UOM changes require the Cloud deployment'
-              : 'Read-only access — UOM changes require Admin or Pharmacist inventory write access on Cloud.'}
+              ? 'Unit changes can only be made from Central Office.'
+              : 'Read-only access — unit changes require Admin or Pharmacist inventory write access at Central Office.'}
           </Alert>
         </div>
       )}
@@ -95,7 +95,17 @@ export function ProductUomsTab({
         <EmptyState
           title="No units of measure found"
           description="Add a unit of measure to configure conversions and sale pricing."
-          action={canWrite ? addBtn : undefined}
+          action={
+            canWrite ? (
+              <Button
+                variant="secondary"
+                leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={openCreateModal}
+              >
+                Add unit
+              </Button>
+            ) : undefined
+          }
         />
       ) : (
         <Table>

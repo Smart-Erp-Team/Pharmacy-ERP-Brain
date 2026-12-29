@@ -118,7 +118,7 @@ export function useUsersPageState() {
 
   const usersQuery = useUsersQuery(
     {
-      page: requestedPage,
+      page: hasClientSearch ? DEFAULT_PAGE : page,
       page_size: requestedPageSize,
       branch_id: effectiveBranchFilter || undefined,
       role: roleFilter === 'all' ? undefined : roleFilter,
@@ -406,7 +406,7 @@ export function useUsersPageState() {
     });
   };
 
-  const filteredUsers = useMemo(() => {
+  const allFilteredUsers = useMemo(() => {
     const statusScoped = isInactiveOnly
       ? users.filter((user) => !user.is_active)
       : users;
@@ -424,13 +424,55 @@ export function useUsersPageState() {
     });
   }, [debouncedSearch, employeesById, isInactiveOnly, users]);
 
-  const pageSize = usersQuery.data?.page_size ?? requestedPageSize;
-  const hasNextPage = usesClientWindow
+  const isClientPaginatedInactive = isInactiveOnly && !hasClientSearch;
+  const filteredUsers = useMemo(() => {
+    if (!isClientPaginatedInactive) return allFilteredUsers;
+    const start = (page - 1) * DEFAULT_PAGE_SIZE;
+    return allFilteredUsers.slice(start, start + DEFAULT_PAGE_SIZE);
+  }, [allFilteredUsers, isClientPaginatedInactive, page]);
+
+  const pageSize = isClientPaginatedInactive
+    ? DEFAULT_PAGE_SIZE
+    : (usersQuery.data?.page_size ?? requestedPageSize);
+  const hasNextPage = hasClientSearch
     ? false
-    : hasNextNumberedPage(usersQuery.data);
-  const totalCount = usesClientWindow
-    ? filteredUsers.length
-    : (usersQuery.data?.total_count ?? null);
+    : isClientPaginatedInactive
+      ? page * DEFAULT_PAGE_SIZE < allFilteredUsers.length
+      : hasNextNumberedPage(usersQuery.data);
+  const totalCount = hasClientSearch
+    ? allFilteredUsers.length
+    : isClientPaginatedInactive
+      ? usersQuery.data
+        ? allFilteredUsers.length
+        : null
+      : (usersQuery.data?.total_count ?? null);
+
+  useEffect(() => {
+    if (
+      isClientPaginatedInactive &&
+      usersQuery.isSuccess &&
+      !usersQuery.isPlaceholderData &&
+      page > DEFAULT_PAGE &&
+      filteredUsers.length === 0 &&
+      allFilteredUsers.length > 0
+    ) {
+      const clampedPage = Math.max(
+        DEFAULT_PAGE,
+        Math.ceil(allFilteredUsers.length / DEFAULT_PAGE_SIZE)
+      );
+      if (clampedPage < page) {
+        const timer = window.setTimeout(() => setPage(clampedPage), 0);
+        return () => window.clearTimeout(timer);
+      }
+    }
+  }, [
+    allFilteredUsers.length,
+    filteredUsers.length,
+    isClientPaginatedInactive,
+    page,
+    usersQuery.isPlaceholderData,
+    usersQuery.isSuccess,
+  ]);
 
   const canManageUser = (target: User): boolean => {
     if (!canWrite) return false;
@@ -666,7 +708,7 @@ export function useUsersPageState() {
     onRetryMissingEmployees: () => {
       void missingEmployeesQuery.refetch();
     },
-    page: requestedPage,
+    page: hasClientSearch ? DEFAULT_PAGE : page,
     pageSize,
     totalCount,
     hasNextPage,

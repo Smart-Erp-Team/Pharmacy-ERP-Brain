@@ -369,9 +369,9 @@ describe('ProductsPage integration', () => {
     expect(await screen.findByText('Strip of 7')).toBeDefined();
     expect(screen.getByText('Box of 14')).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: /Add UOM/i }));
+    await user.click(screen.getByRole('button', { name: /Add unit/i }));
     const uomDialog = await screen.findByRole('dialog');
-    await user.type(within(uomDialog).getByLabelText('UOM code'), 'CARTON');
+    await user.type(within(uomDialog).getByLabelText('Unit code'), 'CARTON');
     await user.type(
       within(uomDialog).getByLabelText('Conversion factor'),
       '140'
@@ -388,7 +388,7 @@ describe('ProductsPage integration', () => {
       '1350.00'
     );
     await user.click(
-      within(uomDialog).getByRole('button', { name: /Add UOM/i })
+      within(uomDialog).getByRole('button', { name: /Add unit/i })
     );
 
     expect(await screen.findByText('Carton of 140')).toBeDefined();
@@ -578,7 +578,7 @@ describe('ProductsPage integration', () => {
     renderWithProviders(<ProductsPage />);
 
     const notices = await screen.findAllByText(
-      /Catalog changes require the Cloud deployment\./i
+      /Catalog changes can only be made from Central Office\./i
     );
     expect(notices).toHaveLength(1);
     expect(screen.queryByRole('button', { name: /Add product/i })).toBeNull();
@@ -590,7 +590,9 @@ describe('ProductsPage integration', () => {
     expect(screen.queryByRole('button', { name: /Edit product/i })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Units & Pricing' }));
     expect(
-      await screen.findByText(/UOM changes require the Cloud deployment/i)
+      await screen.findByText(
+        /Unit changes can only be made from Central Office\./i
+      )
     ).toBeDefined();
 
     cleanup();

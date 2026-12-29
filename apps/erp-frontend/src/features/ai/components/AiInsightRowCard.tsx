@@ -75,12 +75,15 @@ export function AiInsightRowCard({
           </Badge>
           <span
             className="text-body text-text truncate font-semibold"
-            title={product ? undefined : fallback.title}
+            title={product?.name ?? fallback.title}
           >
             {product?.name ?? fallback.label}
           </span>
           {branchLabel ? (
-            <span className="text-body-sm text-text-secondary truncate">
+            <span
+              className="text-body-sm text-text-secondary truncate"
+              title={branchLabel}
+            >
               · {branchLabel}
             </span>
           ) : null}

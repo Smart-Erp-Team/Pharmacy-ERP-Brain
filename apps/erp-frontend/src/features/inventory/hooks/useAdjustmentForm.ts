@@ -54,8 +54,13 @@ import {
   type InventoryAdjustmentFormValues,
   type InventoryAdjustmentLineFormValues,
 } from '../schemas/inventoryAdjustmentSchema';
+import { formatIsoDate } from '../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../lib/formatters/copyHelpers';
-import { getInventoryTxnTypeLabel } from '../../../lib/formatters/enumLabels';
+import {
+  getBatchQualityLabel,
+  getInventoryTxnTypeLabel,
+  getLocationTypeLabel,
+} from '../../../lib/formatters/enumLabels';
 import type {
   AdjustmentTaskMode,
   CountCorrectionDirection,
@@ -104,14 +109,14 @@ function buildScanFeedback(
   if (resolved.matched_batch !== null) {
     return {
       variant: 'success',
-      message: `Matched existing batch ${resolved.matched_batch.batch_number} (${resolved.matched_batch.quality_status}, expires ${resolved.matched_batch.expires_on ?? 'N/A'}) for ${resolved.product.name}.`,
+      message: `Matched existing batch ${resolved.matched_batch.batch_number} (${getBatchQualityLabel(resolved.matched_batch.quality_status)}, expires ${formatIsoDate(resolved.matched_batch.expires_on, 'N/A')}) for ${resolved.product.name}.`,
     };
   }
 
   if (resolved.batch_number) {
     return {
       variant: 'info',
-      message: `New batch ${resolved.batch_number} (expires ${resolved.expires_on ?? 'N/A'}) for ${resolved.product.name} — will be created when posted.`,
+      message: `New batch ${resolved.batch_number} (expires ${formatIsoDate(resolved.expires_on, 'N/A')}) for ${resolved.product.name} — will be created when posted.`,
     };
   }
 
@@ -156,7 +161,7 @@ export function buildLineLocationOptions(
     { value: '', label: 'Select location...' },
     ...locations.map((loc) => ({
       value: loc.location_id,
-      label: `${loc.name} (${loc.location_code} · ${loc.location_type})`,
+      label: `${loc.name} (${loc.location_code} · ${getLocationTypeLabel(loc.location_type)})`,
     })),
   ];
   if (selectedId && !locations.some((loc) => loc.location_id === selectedId)) {

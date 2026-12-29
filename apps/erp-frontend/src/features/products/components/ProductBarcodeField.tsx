@@ -1,4 +1,9 @@
-import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
+import {
+  useId,
+  type ChangeEvent,
+  type ClipboardEvent,
+  type KeyboardEvent,
+} from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
@@ -18,6 +23,7 @@ export interface ProductBarcodeFieldProps {
   name: string;
   value: string;
   disabled: boolean;
+  autoFocus?: boolean;
   error?: string;
   barcodeField: ProductBarcodeControllerState;
   onChange: (value: string) => void;
@@ -28,11 +34,13 @@ export function ProductBarcodeField({
   name,
   value,
   disabled,
+  autoFocus = false,
   error,
   barcodeField,
   onChange,
   onBlur,
 }: ProductBarcodeFieldProps) {
+  const inputId = useId();
   const { isResolving, feedback, resolveCode, clearFeedback } = barcodeField;
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
@@ -65,14 +73,18 @@ export function ProductBarcodeField({
   };
 
   return (
-    <div className="flex flex-col gap-2 sm:col-span-2">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+    <div className="flex flex-col gap-1.5 sm:col-span-2">
+      <label htmlFor={inputId} className="text-body text-text font-semibold">
+        Barcode (optional)
+      </label>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
         <div className="flex-1">
           <Input
-            label="Barcode (optional)"
+            id={inputId}
             placeholder="Scan or enter barcode"
             hint="Scan or paste a box barcode to look it up automatically."
             maxLength={256}
+            data-autofocus={autoFocus || undefined}
             disabled={disabled}
             error={error}
             name={name}

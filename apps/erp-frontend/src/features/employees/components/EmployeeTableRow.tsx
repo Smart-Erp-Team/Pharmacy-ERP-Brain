@@ -2,6 +2,7 @@ import { Check, KeyRound, Pencil, PowerOff, RotateCcw } from 'lucide-react';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { TableCell, TableRow } from '../../../components/ui/Table';
+import { formatIsoDate } from '../../../lib/dateUtils';
 import type { Employee } from '../../../types/api';
 
 export interface EmployeeTableRowProps {
@@ -29,6 +30,7 @@ export function EmployeeTableRow({
 }: EmployeeTableRowProps) {
   const isActionDisabled =
     isToggling || (employee.is_active && protectionReason !== null);
+
   return (
     <TableRow>
       <TableCell className="text-text font-mono font-semibold whitespace-nowrap">
@@ -52,17 +54,26 @@ export function EmployeeTableRow({
           ) : null}
         </div>
       </TableCell>
-      <TableCell className="text-text-secondary max-w-[160px] truncate">
+      <TableCell
+        className="text-text-secondary max-w-[160px] truncate"
+        title={employee.job_title}
+      >
         {employee.job_title}
       </TableCell>
-      <TableCell className="text-text-secondary whitespace-nowrap">
+      <TableCell
+        className="text-text-secondary max-w-[180px] truncate"
+        title={branchLabel}
+      >
         {branchLabel}
       </TableCell>
       <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
         {employee.phone ? employee.phone : '—'}
       </TableCell>
-      <TableCell className="text-text-secondary whitespace-nowrap tabular-nums">
-        {employee.hired_on}
+      <TableCell
+        className="text-text-secondary whitespace-nowrap tabular-nums"
+        title={employee.hired_on}
+      >
+        {formatIsoDate(employee.hired_on, employee.hired_on)}
       </TableCell>
       <TableCell>
         <Badge variant={employee.is_active ? 'success' : 'neutral'} dot>

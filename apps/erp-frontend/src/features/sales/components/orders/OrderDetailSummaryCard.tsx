@@ -39,7 +39,7 @@ export function OrderDetailSummaryCard({
         description="Authoritative server-computed order metadata and financial totals."
         action={<OrderStatusBadge status={order.order_status} />}
       />
-      <dl className="flex flex-col gap-3 p-4 text-sm">
+      <dl className="text-body flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Branch</dt>
           <dd className="text-text text-right font-semibold">{branchLabel}</dd>
@@ -64,7 +64,7 @@ export function OrderDetailSummaryCard({
         </div>
       </dl>
 
-      <dl className="border-border bg-background/50 flex flex-col gap-2.5 border-t px-4 py-3 text-sm tabular-nums">
+      <dl className="border-border bg-background/50 text-body flex flex-col gap-2.5 border-t px-4 py-3 tabular-nums">
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Subtotal</dt>
           <dd className="text-text font-semibold">

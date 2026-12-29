@@ -47,10 +47,10 @@ describe('ForecastChart', () => {
     const chart = screen.getByRole('img', {
       name: 'Sales & Demand Forecast. Actual demand ranges from 18 to 22, Predicted demand ranges from 25 to 28, Confidence band ranges from 20 to 80. Dates from 2026-12-01 through 2026-12-04. Unit: Units.',
     });
-    expect(within(chart).getByText('2026-12-01')).toBeDefined();
-    expect(within(chart).getByText('2026-12-02')).toBeDefined();
-    expect(within(chart).getByText('2026-12-03')).toBeDefined();
-    expect(within(chart).getByText('2026-12-04')).toBeDefined();
+    expect(within(chart).getByText('01 Dec')).toBeDefined();
+    expect(within(chart).getByText('02 Dec')).toBeDefined();
+    expect(within(chart).getByText('03 Dec')).toBeDefined();
+    expect(within(chart).getByText('04 Dec')).toBeDefined();
     expect(within(chart).getByText('Units')).toBeDefined();
     // upperBound (80) expands the Y-axis domain above predicted (28)
     expect(within(chart).getByText('80')).toBeDefined();
@@ -178,9 +178,9 @@ describe('ForecastChart', () => {
     const chart = screen.getByRole('img', {
       name: 'Sales & Demand Forecast. Actual demand ranges from 18 to 24. Dates from 2026-12-01 through 2026-12-03.',
     });
-    expect(within(chart).getByText('2026-12-01')).toBeDefined();
-    expect(within(chart).getByText('2026-12-02')).toBeDefined();
-    expect(within(chart).getByText('2026-12-03')).toBeDefined();
+    expect(within(chart).getByText('01 Dec')).toBeDefined();
+    expect(within(chart).getByText('02 Dec')).toBeDefined();
+    expect(within(chart).getByText('03 Dec')).toBeDefined();
   });
 
   it('renders loading state without inventing chart series', () => {
@@ -302,7 +302,7 @@ describe('ForecastChart', () => {
         ]}
       />
     );
-    expect(screen.getByText('2026-12-04')).toBeDefined();
+    expect(screen.getByText('04 Dec 2026')).toBeDefined();
     expect(screen.getByText('28 Boxes')).toBeDefined();
     expect(screen.getByText('22 – 80 Boxes')).toBeDefined();
   });

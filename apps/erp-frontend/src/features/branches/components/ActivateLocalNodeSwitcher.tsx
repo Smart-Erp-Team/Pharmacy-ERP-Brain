@@ -22,7 +22,7 @@ export function ActivateLocalNodeSwitcher({
   return (
     <div
       role="group"
-      aria-label="Target API node"
+      aria-label="Connection mode"
       className="border-border bg-background mt-4 grid grid-cols-2 gap-1 rounded-lg border p-1"
     >
       <button

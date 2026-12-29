@@ -8,6 +8,7 @@ import { Skeleton } from '../../../components/ui/Skeleton';
 import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
 import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
+import { AdjustmentFormFooter } from './AdjustmentFormFooter';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
 import { AdjustmentLineRow } from './AdjustmentLineRow';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
@@ -83,6 +84,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                 {form.lookupsErrorFeedback?.isRetryable !== false ? (
                   <Button
                     variant="secondary"
+                    size="sm"
                     isLoading={form.isRetryingLookups}
                     onClick={form.retryLookups}
                   >
@@ -90,7 +92,11 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                   </Button>
                 ) : null}
                 {form.backToAdjustments ? (
-                  <Button variant="secondary" onClick={form.backToAdjustments}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={form.backToAdjustments}
+                  >
                     Back to adjustments
                   </Button>
                 ) : null}
@@ -151,39 +157,14 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
                 </>
               ) : null}
               {form.canWriteAdjustments ? (
-                <div className="border-border flex flex-wrap items-center justify-between gap-2 border-t pt-4">
-                  {form.isDirty ? (
-                    <span className="text-body-sm text-warning font-medium">
-                      Unsaved changes — switching tabs or branches will discard
-                      this entry.
-                    </span>
-                  ) : (
-                    <span />
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Button
-                      variant="secondary"
-                      disabled={
-                        form.isSubmittingForm ||
-                        (!form.isDirty && !form.reversesTxnId)
-                      }
-                      onClick={form.resetForm}
-                    >
-                      Reset
-                    </Button>
-                    <Button
-                      type="submit"
-                      disabled={
-                        form.isSubmittingForm || form.isResolvingBarcode
-                      }
-                      isLoading={form.isSubmittingForm}
-                    >
-                      {form.transactionType === 'REVERSAL'
-                        ? 'Confirm Undo'
-                        : 'Save Stock Update'}
-                    </Button>
-                  </div>
-                </div>
+                <AdjustmentFormFooter
+                  transactionType={form.transactionType}
+                  isDirty={form.isDirty}
+                  reversesTxnId={form.reversesTxnId}
+                  isSubmittingForm={form.isSubmittingForm}
+                  isResolvingBarcode={form.isResolvingBarcode}
+                  onReset={form.resetForm}
+                />
               ) : null}
             </form>
           )}

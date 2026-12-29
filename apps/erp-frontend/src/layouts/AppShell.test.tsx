@@ -981,7 +981,7 @@ it('hides settings from an Admin assigned to a different branch', async () => {
 it.each([
   [403, 'FORBIDDEN_BRANCH', 'Branch access denied'],
   [403, 'FORBIDDEN', 'Admin access required'],
-  [404, 'NOT_FOUND', 'Unavailable on Cloud'],
+  [404, 'NOT_FOUND', 'Unavailable on Central Office'],
 ] as const)('preserves session on %s %s', async (status, code, title) => {
   const { user, confirm } = await openSettings();
   server.use(

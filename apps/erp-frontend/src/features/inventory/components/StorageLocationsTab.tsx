@@ -2,19 +2,10 @@ import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
+import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { EmptyState } from '../../../components/ui/EmptyState';
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { Pagination } from '../../../components/ui/Pagination';
 import { Select } from '../../../components/ui/Select';
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
 import { Toggle } from '../../../components/ui/Toggle';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import {
   LOCATION_SELLABLE_OPTIONS,
   parseSellableFilter,
@@ -22,7 +13,7 @@ import {
 } from '../hooks/useInventoryBranchState';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
 import { LocationFormModal } from './LocationFormModal';
-import { LocationTableRow } from './LocationTableRow';
+import { StorageLocationsTableSection } from './StorageLocationsTableSection';
 
 export interface StorageLocationsTabProps {
   branchId: string;
@@ -35,6 +26,11 @@ export function StorageLocationsTab({
 }: StorageLocationsTabProps) {
   const state = useStorageLocationsState(branchId);
   const missingBranch = !branchId.trim();
+  const hasFilters = state.sellableFilter !== 'ALL' || state.includeInactive;
+  const clearFilters = () => {
+    state.setSellableFilter('ALL');
+    state.setIncludeInactive(false);
+  };
 
   if (isBranchesLoading || missingBranch) {
     return (
@@ -71,91 +67,41 @@ export function StorageLocationsTab({
           ) : undefined
         }
       />
-      <div className="flex flex-col gap-4 p-4">
-        {state.readOnlyNotice ? (
+
+      <div className="border-border bg-background/40 flex flex-wrap items-end gap-4 border-b px-5 py-3.5">
+        <div className="w-full sm:w-56">
+          <Select
+            label="Sellable filter"
+            options={LOCATION_SELLABLE_OPTIONS}
+            value={state.sellableFilter}
+            onChange={(e) =>
+              state.setSellableFilter(parseSellableFilter(e.target.value))
+            }
+          />
+        </div>
+        <div className="pb-1.5">
+          <Toggle
+            label="Include inactive"
+            checked={state.includeInactive}
+            onChange={state.setIncludeInactive}
+          />
+        </div>
+        {hasFilters ? <ClearFiltersButton onClick={clearFilters} /> : null}
+      </div>
+
+      {state.readOnlyNotice ? (
+        <div className="border-border border-b px-4 py-3">
           <Alert variant="info" title={state.readOnlyNotice.title}>
             {state.readOnlyNotice.message}
           </Alert>
-        ) : null}
-
-        <div className="border-border bg-background/40 -mx-4 -mt-4 flex flex-wrap items-end gap-4 border-b px-5 py-3.5">
-          <div className="w-full sm:w-56">
-            <Select
-              label="Sellable filter"
-              options={LOCATION_SELLABLE_OPTIONS}
-              value={state.sellableFilter}
-              onChange={(e) =>
-                state.setSellableFilter(parseSellableFilter(e.target.value))
-              }
-            />
-          </div>
-          <div className="pb-1.5">
-            <Toggle
-              label="Include inactive"
-              checked={state.includeInactive}
-              onChange={state.setIncludeInactive}
-            />
-          </div>
         </div>
+      ) : null}
 
-        {state.isLoading ? (
-          <InventoryTabLoadingState
-            showSkeleton={state.showInitialSkeleton}
-            label="Loading storage locations"
-          />
-        ) : state.isError ? (
-          <ErrorAlert
-            title="Could not load storage locations"
-            error={state.errorFeedback}
-            isRetrying={state.isRetrying}
-            onRetry={state.retry}
-          />
-        ) : (
-          <UpdatingSurface
-            isUpdating={state.isUpdating}
-            className="flex flex-col gap-4"
-          >
-            {state.locations.length === 0 ? (
-              <EmptyState
-                title="No storage locations found"
-                description="No locations match your current filter criteria."
-              />
-            ) : (
-              <>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Code</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Type</TableHead>
-                      <TableHead>Sellable</TableHead>
-                      <TableHead>Status</TableHead>
-                      {state.canWrite ? (
-                        <TableHead alignRight>Actions</TableHead>
-                      ) : null}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {state.locations.map((location) => (
-                      <LocationTableRow
-                        key={location.location_id}
-                        location={location}
-                        canWrite={state.canWrite}
-                        isToggling={state.togglingIds.includes(
-                          location.location_id
-                        )}
-                        onEdit={state.openEditModal}
-                        onToggleActive={state.handleToggleActive}
-                      />
-                    ))}
-                  </TableBody>
-                </Table>
-                <Pagination {...state.paginationProps} />
-              </>
-            )}
-          </UpdatingSurface>
-        )}
-      </div>
+      <StorageLocationsTableSection
+        state={state}
+        hasFilters={hasFilters}
+        onClearFilters={clearFilters}
+      />
 
       {state.modal.open ? (
         <LocationFormModal

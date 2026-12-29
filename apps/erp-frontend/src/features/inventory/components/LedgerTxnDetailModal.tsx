@@ -4,14 +4,6 @@ import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Modal } from '../../../components/ui/Modal';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
 import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
@@ -25,9 +17,10 @@ import {
   formatLedgerTxnLines,
   getTxnStatusBadgeVariant,
   getTxnTypeBadgeVariant,
-  NUMERIC_LINE_HEADERS,
   type LedgerLookupFormatters,
 } from '../hooks/useLedgerHistoryState';
+import { LedgerTxnLinesTable } from './LedgerTxnLinesTable';
+
 export interface LedgerTxnDetailModalProps {
   open: boolean;
   txn: InventoryTxn | null;
@@ -38,23 +31,15 @@ export interface LedgerTxnDetailModalProps {
   onReverseTransaction: (txn: InventoryTxn) => void;
 }
 
-export function LedgerTxnDetailModal({
-  open,
-  txn,
-  canWriteAdjustments,
-  lookups,
-  txnNumbersById,
-  onClose,
-  onReverseTransaction,
-}: LedgerTxnDetailModalProps) {
+export function LedgerTxnDetailModal(props: LedgerTxnDetailModalProps) {
+  const { open, txn, canWriteAdjustments, lookups, txnNumbersById, onClose } =
+    props;
   const manual =
     txn !== null && isManuallyReversibleTxnType(txn.transaction_type);
   const { query, canReverse, reversed } = useReversalEligibility(
     txn?.branch_id ?? '',
     open && canWriteAdjustments && manual && txn.status === 'POSTED'
   );
-  const retry = () => void query.refetch();
-
   const metaRows = useMemo(
     () =>
       txn
@@ -71,7 +56,6 @@ export function LedgerTxnDetailModal({
     txn?.transaction_type === 'VENDOR_RETURN_OUT'
       ? 'This movement cannot be reversed manually. Manage receiving and vendor returns through Purchasing.'
       : 'This movement cannot be reversed manually. Correct sales and returns through Sales Returns.';
-
   const reversalCheckError =
     manual && canWriteAdjustments && query.isError
       ? queryErrorFeedback(query.error, {
@@ -94,7 +78,10 @@ export function LedgerTxnDetailModal({
             Close
           </Button>
           {txn && canReverse(txn) ? (
-            <Button variant="primary" onClick={() => onReverseTransaction(txn)}>
+            <Button
+              variant="primary"
+              onClick={() => props.onReverseTransaction(txn)}
+            >
               Undo Entry
             </Button>
           ) : null}
@@ -130,7 +117,7 @@ export function LedgerTxnDetailModal({
                     variant="secondary"
                     size="sm"
                     isLoading={query.isFetching}
-                    onClick={retry}
+                    onClick={() => void query.refetch()}
                   >
                     Retry check
                   </Button>
@@ -166,50 +153,7 @@ export function LedgerTxnDetailModal({
               </div>
             ))}
           </dl>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Location</TableHead>
-                <TableHead>Batch</TableHead>
-                {NUMERIC_LINE_HEADERS.map((h) => (
-                  <TableHead key={h} numeric>
-                    {h}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {lineRows.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>{row.product}</TableCell>
-                  <TableCell>{row.location}</TableCell>
-                  <TableCell className="font-mono">{row.batch}</TableCell>
-                  <TableCell numeric className="tabular-nums">
-                    {row.entered}
-                  </TableCell>
-                  <TableCell numeric className="tabular-nums">
-                    {row.conversion}
-                  </TableCell>
-                  <TableCell
-                    numeric
-                    className={`font-semibold tabular-nums ${
-                      row.deltaValue > 0
-                        ? 'text-success'
-                        : row.deltaValue < 0
-                          ? 'text-danger'
-                          : 'text-text'
-                    }`}
-                  >
-                    {row.delta}
-                  </TableCell>
-                  <TableCell numeric className="tabular-nums">
-                    {row.cost}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <LedgerTxnLinesTable rows={lineRows} />
         </div>
       )}
     </Modal>

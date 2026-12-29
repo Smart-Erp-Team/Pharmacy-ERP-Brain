@@ -4,12 +4,12 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
-import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Input } from '../../../components/ui/Input';
 import { useReauthorizeLocalNodeMutation } from '../../../lib/api/useLocalNode';
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import {
   applyReauthorizeLocalNodeServerErrors,
   reauthorizeLocalNodeSchema,
@@ -19,6 +19,7 @@ import {
 } from '../../../lib/schemas/reauthorizeLocalNodeSchema';
 import { toast } from '../../../lib/toast';
 import type { LocalNodeStatus } from '../../../types/api';
+import { ActivateLocalNodeReauthorizeSummary } from './ActivateLocalNodeReauthorizeSummary';
 
 export interface ActivateLocalNodeReauthorizeCardProps {
   status: LocalNodeStatus;
@@ -41,21 +42,18 @@ export function ActivateLocalNodeReauthorizeCard({
   const [serverError, setServerError] =
     useState<ReauthorizeLocalNodeServerError | null>(null);
   const [reauthorizedAt, setReauthorizedAt] = useState<string | null>(null);
-  const {
-    register,
-    handleSubmit,
-    setError,
-    reset,
-    formState: { errors },
-  } = useForm<ReauthorizeLocalNodeFormValues>({
-    resolver: zodResolver(reauthorizeLocalNodeSchema),
-    mode: 'onTouched',
-    defaultValues: { token: '' },
-  });
+  const { register, handleSubmit, setError, reset, formState } =
+    useForm<ReauthorizeLocalNodeFormValues>({
+      resolver: zodResolver(reauthorizeLocalNodeSchema),
+      mode: 'onTouched',
+      defaultValues: { token: '' },
+    });
 
-  const tokenError = errors.token?.message;
   const busy = reauthorizeMutation.isPending;
-  const branchSummary = `${status.branch_code ?? 'Unavailable'} - ${status.branch_name ?? 'Unavailable'}`;
+  const branchSummary = formatBranchLabel({
+    branch_code: status.branch_code,
+    name: status.branch_name,
+  });
 
   const onSubmit = async (values: ReauthorizeLocalNodeFormValues) => {
     if (busy || !canReauthorize) return;
@@ -104,40 +102,10 @@ export function ActivateLocalNodeReauthorizeCard({
         credential expired. Re-authorizing keeps all local sales, stock, and
         queued updates intact.
       </Alert>
-
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-body-sm text-text-secondary font-semibold">
-          Terminal status
-        </span>
-        <Badge variant="danger" dot>
-          Re-authorization needed
-        </Badge>
-      </div>
-
-      <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Connected branch</dt>
-          <dd className="text-text text-right font-semibold">
-            {branchSummary}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Pinned Central Office server</dt>
-          <dd className="text-text text-right font-mono text-xs">
-            {status.cloud_base_url ?? 'Configured on server'}
-          </dd>
-        </div>
-        <div className="flex items-center justify-between gap-3">
-          <dt className="text-text-muted">Pending updates</dt>
-          <dd className="text-text font-semibold tabular-nums">
-            {status.pending_outbox_count}
-            {status.parked_outbox_count > 0
-              ? ` · ${status.parked_outbox_count} parked`
-              : ''}
-          </dd>
-        </div>
-      </dl>
-
+      <ActivateLocalNodeReauthorizeSummary
+        branchSummary={branchSummary}
+        status={status}
+      />
       {canReauthorize ? (
         <form
           className="flex flex-col gap-3"
@@ -157,8 +125,9 @@ export function ActivateLocalNodeReauthorizeCard({
             label="New activation code"
             placeholder="Paste one-time code from Central Office"
             autoComplete="off"
+            required
             disabled={busy}
-            error={tokenError}
+            error={formState.errors.token?.message}
             {...register('token')}
           />
           <Button

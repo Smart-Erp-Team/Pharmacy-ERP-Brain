@@ -1,5 +1,5 @@
 import { Clock, Sparkles } from 'lucide-react';
-import { formatUtcTimestamp } from '../../lib/dateUtils';
+import { formatLocalTimestamp } from '../../lib/dateUtils';
 import { Badge, type BadgeVariant } from '../ui/Badge';
 import { Card, CardHeader } from '../ui/Card';
 
@@ -29,7 +29,7 @@ function getSeverityBadgeConfig(severity: InsightSeverity): {
     case 'medium':
       return { label: 'Medium', variant: 'warning' };
     case 'low':
-      return { label: 'Low', variant: 'success' };
+      return { label: 'Low', variant: 'info' };
     case 'unassessed':
       return { label: 'Unassessed', variant: 'neutral' };
     default: {
@@ -61,7 +61,7 @@ function formatGeneratedTimestamp(
   const parsedMs = Date.parse(trimmed);
   if (Number.isNaN(parsedMs)) return { label: trimmed, isoDateTime: null };
   return {
-    label: formatUtcTimestamp(trimmed, trimmed),
+    label: formatLocalTimestamp(trimmed, trimmed),
     isoDateTime: new Date(parsedMs).toISOString(),
   };
 }

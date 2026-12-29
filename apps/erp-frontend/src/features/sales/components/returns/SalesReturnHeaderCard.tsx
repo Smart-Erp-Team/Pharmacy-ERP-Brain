@@ -1,23 +1,24 @@
 import { useMemo } from 'react';
-import {
-  useHistoryBranchLabels,
-  useSalesBranches,
-} from '../../hooks/useSalesBranches';
+import { Banknote } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { Card, CardHeader } from '../../../../components/ui/Card';
-import type { NormalizedSalesReturnDetail } from '../../../../types/api';
 import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
 import { humanizeEnumCode } from '../../../../lib/formatters/enumLabels';
 import { createDetailReturnState } from '../../../../lib/navigationState';
+import type { NormalizedSalesReturnDetail } from '../../../../types/api';
+import {
+  useHistoryBranchLabels,
+  useSalesBranches,
+} from '../../hooks/useSalesBranches';
 import { SETTLE_REFUND_CLOUD_TOOLTIP } from '../../schemas/settleRefundSchema';
 import {
   buildBranchLabelsMap,
-  formatReturnInvoiceLabel,
-  formatReturnBranch,
   formatCurrencyAmount,
   formatDateTime,
+  formatReturnBranch,
+  formatReturnInvoiceLabel,
   getRefundStatusBadgeVariant,
 } from './returnDisplay';
 
@@ -61,38 +62,18 @@ export function SalesReturnHeaderCard({
     <Card>
       <CardHeader
         title="Return summary"
-        description={`Return ${detail.return_no} linked to original invoice ${invoiceLabel}.`}
+        description={`Return ${detail.return_no} linked to invoice ${invoiceLabel}.`}
         action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
-              {humanizeEnumCode(detail.refund_status)}
-            </Badge>
-            {showSettleRefund ? (
-              <span
-                className="inline-flex"
-                title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
-              >
-                <Button
-                  variant="primary"
-                  disabled={!isBranchLocal}
-                  aria-description={
-                    isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
-                  }
-                  onClick={onSettleRefund}
-                >
-                  Settle Cash Refund
-                </Button>
-              </span>
-            ) : null}
-          </div>
+          <Badge variant={getRefundStatusBadgeVariant(detail.refund_status)}>
+            {humanizeEnumCode(detail.refund_status)}
+          </Badge>
         }
       />
-      <dl className="flex flex-col gap-3 p-4 text-sm">
+      <dl className="text-body flex flex-col gap-3 p-4">
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Original Invoice</dt>
           <dd className="font-semibold">
             <Link
-              title={detail.invoice_id}
               to={buildInvoiceDetailPath(detail.invoice_id)}
               state={
                 currentReturnPath
@@ -148,6 +129,27 @@ export function SalesReturnHeaderCard({
           </dd>
         </div>
       </dl>
+      {showSettleRefund ? (
+        <div className="border-border border-t px-4 py-3">
+          <span
+            className="block w-full"
+            title={isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP}
+          >
+            <Button
+              fullWidth
+              variant="primary"
+              disabled={!isBranchLocal}
+              aria-description={
+                isBranchLocal ? undefined : SETTLE_REFUND_CLOUD_TOOLTIP
+              }
+              leadingIcon={<Banknote className="h-4 w-4" aria-hidden="true" />}
+              onClick={onSettleRefund}
+            >
+              Settle Cash Refund
+            </Button>
+          </span>
+        </div>
+      ) : null}
     </Card>
   );
 }

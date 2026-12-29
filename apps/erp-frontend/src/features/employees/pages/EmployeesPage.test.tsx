@@ -968,7 +968,7 @@ describe('EmployeesPage', () => {
 
     expect(await screen.findByText('Omar Khaled')).toBeDefined();
     expect(
-      screen.getByText('Employee changes require the Cloud deployment.')
+      screen.getByText('Employee changes require Central Office.')
     ).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Add employee' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();

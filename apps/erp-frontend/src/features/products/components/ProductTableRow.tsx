@@ -23,7 +23,6 @@ export function ProductTableRow(props: ProductTableRowProps) {
   const subtitle = [product.generic_name, product.brand_name]
     .filter((value): value is string => Boolean(value && value.trim()))
     .join(' · ');
-
   const barcodeText = product.barcode?.trim() ?? '';
   const baseUom =
     product.uoms.find((uom) => uom.is_base && uom.is_active) ??
@@ -35,21 +34,26 @@ export function ProductTableRow(props: ProductTableRowProps) {
 
   return (
     <TableRow>
-      <TableCell>
-        <div className="flex flex-col gap-0.5">
+      <TableCell className="max-w-[240px]">
+        <div className="flex min-w-0 flex-col gap-0.5">
           <button
             type="button"
+            title={product.name}
             onClick={() => props.onView(product)}
-            className="text-primary focus-visible:ring-primary/40 w-fit cursor-pointer rounded-sm text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            className="text-primary focus-visible:ring-primary/40 max-w-full cursor-pointer truncate rounded-sm text-left font-semibold hover:underline focus-visible:ring-2 focus-visible:outline-none"
           >
             {product.name}
           </button>
           {subtitle ? (
-            <span className="text-body-sm text-text-muted">{subtitle}</span>
+            <span
+              title={subtitle}
+              className="text-body-sm text-text-muted truncate"
+            >
+              {subtitle}
+            </span>
           ) : null}
         </div>
       </TableCell>
-
       <TableCell>
         <div className="flex flex-col gap-0.5">
           <span className="text-text font-mono font-semibold">
@@ -66,21 +70,19 @@ export function ProductTableRow(props: ProductTableRowProps) {
           </span>
         </div>
       </TableCell>
-
       <TableCell
-        className={
+        title={categoryName}
+        className={`max-w-[160px] truncate ${
           isUnavailableCategory
             ? 'text-text-muted italic'
             : 'text-text-secondary'
-        }
+        }`}
       >
         {categoryName}
       </TableCell>
-
       <TableCell numeric className="text-text font-sans tabular-nums">
         {taxPercent}
       </TableCell>
-
       <TableCell>
         <div className="flex flex-col gap-0.5">
           <span className="text-text font-mono font-semibold">
@@ -93,7 +95,6 @@ export function ProductTableRow(props: ProductTableRowProps) {
           ) : null}
         </div>
       </TableCell>
-
       <TableCell numeric className="font-sans tabular-nums">
         {basePrice ? (
           <span className="text-text font-medium">{basePrice}</span>
@@ -101,13 +102,11 @@ export function ProductTableRow(props: ProductTableRowProps) {
           <span className="text-text-muted italic">Unavailable</span>
         )}
       </TableCell>
-
       <TableCell>
         <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
           {product.is_active ? 'Active' : 'Inactive'}
         </Badge>
       </TableCell>
-
       {canWriteCatalog ? (
         <TableCell>
           <div className="flex items-center justify-end gap-1 whitespace-nowrap">

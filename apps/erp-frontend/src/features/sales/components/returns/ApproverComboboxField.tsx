@@ -44,12 +44,10 @@ export function ApproverComboboxField({
     isOpen,
     selectedLabel
   );
-
   const handleDismiss = useCallback(() => {
     setIsOpen(false);
     setQuery(selectedLabel);
   }, [selectedLabel]);
-
   useOutsideContainerDismiss(containerRef, isOpen, handleDismiss);
 
   const selectValue = (selectedId: string | null) => {
@@ -65,11 +63,9 @@ export function ApproverComboboxField({
     if (event.key === 'Escape' && isOpen) {
       event.preventDefault();
       event.stopPropagation();
-      setIsOpen(false);
-      setQuery(selectedLabel);
+      handleDismiss();
     } else if (event.key === 'Tab' && isOpen) {
-      setIsOpen(false);
-      setQuery(selectedLabel);
+      handleDismiss();
       onBlur?.();
     } else if (event.key === 'ArrowDown') {
       event.preventDefault();
@@ -114,11 +110,9 @@ export function ApproverComboboxField({
           if (
             nextTarget instanceof Node &&
             containerRef.current?.contains(nextTarget)
-          ) {
+          )
             return;
-          }
-          setIsOpen(false);
-          setQuery(selectedLabel);
+          handleDismiss();
           onBlur?.();
         }}
         onClick={() => !isOpen && openDropdown()}
@@ -135,9 +129,10 @@ export function ApproverComboboxField({
           <button
             type="button"
             aria-label="Clear approver"
+            title="Clear approver"
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => selectValue(null)}
-            className="text-text-muted hover:text-text rounded-sm p-0.5"
+            className="text-text-muted hover:text-text focus-visible:ring-primary/40 cursor-pointer rounded-sm p-0.5 focus-visible:ring-2 focus-visible:outline-none"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>

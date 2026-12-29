@@ -61,6 +61,7 @@ export function EditUserFormFields({
         username={username}
       />
       <UserFormFields
+        autoFocusRole={!isSelf}
         lockedBranchIds={lockedBranchIds}
         role={values.role}
         branchScope={values.branch_scope}

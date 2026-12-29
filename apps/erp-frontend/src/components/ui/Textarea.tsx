@@ -41,12 +41,22 @@ export function Textarea({
   return (
     <div className="flex flex-col gap-1.5">
       {label ? (
-        <label
-          htmlFor={textareaId}
-          className="text-body text-text font-semibold"
-        >
-          {label}
-        </label>
+        <div className="flex items-center gap-0.5">
+          <label
+            htmlFor={textareaId}
+            className="text-body text-text font-semibold"
+          >
+            {label}
+          </label>
+          {rest.required ? (
+            <span
+              aria-hidden="true"
+              className="text-body text-danger font-semibold"
+            >
+              *
+            </span>
+          ) : null}
+        </div>
       ) : null}
       <textarea
         ref={ref}

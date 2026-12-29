@@ -33,7 +33,7 @@ export function StageStatusPage(props: StageStatusProps) {
         <Card className="w-full max-w-lg">
           <div className="flex flex-col gap-4 p-6">
             <p className="text-body text-text-secondary font-medium">
-              Checking server capabilities...
+              Checking available features...
             </p>
             <Skeleton className="h-5 w-2/3" />
             <Skeleton className="h-16 w-full" />

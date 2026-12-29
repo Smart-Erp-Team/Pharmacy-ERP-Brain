@@ -1,10 +1,11 @@
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import {
+  formatLocalTimestamp,
   formatUtcTimestamp,
   historyDateFields,
   utcDayBoundary,
 } from '../../../lib/dateUtils';
-export { formatUtcTimestamp };
+export { formatLocalTimestamp, formatUtcTimestamp };
 import { useCallback, useMemo, useState, type ChangeEvent } from 'react';
 import {
   useAllEmployeesQuery,
@@ -79,12 +80,11 @@ export function formatSignedDelta(value: number | null | undefined): string {
 
 export function getTxnStatusBadgeVariant(
   status: InventoryTransactionStatus
-): 'success' | 'warning' | 'neutral' {
+): 'success' | 'neutral' {
   switch (status) {
     case 'POSTED':
       return 'success';
     case 'DRAFT':
-      return 'warning';
     case 'CANCELLED':
       return 'neutral';
     default: {
@@ -151,8 +151,13 @@ export function buildLedgerTxnMetaRows(
     },
     {
       label: 'Posted at',
-      value: txn.posted_at ? formatUtcTimestamp(txn.posted_at) : 'Unavailable',
-      valueClass: 'text-body-sm text-text mt-1',
+      value: txn.posted_at
+        ? formatLocalTimestamp(txn.posted_at)
+        : 'Unavailable',
+      title: txn.posted_at
+        ? formatUtcTimestamp(txn.posted_at, '') || undefined
+        : undefined,
+      valueClass: 'text-body-sm text-text mt-1 tabular-nums',
     },
     {
       label: 'Created by',

@@ -646,7 +646,7 @@ describe('Sales error handling regressions (SAL-01..SAL-18)', () => {
       'invalidateQueries'
     );
     await user.click(
-      screen.getByRole('button', { name: /Confirm Cancellation/i })
+      screen.getByRole('button', { name: /Cancel Draft Order/i })
     );
     expect(await screen.findByText('Order state changed')).toBeTruthy();
     await waitFor(() => {
@@ -690,9 +690,7 @@ describe('Sales error handling regressions (SAL-01..SAL-18)', () => {
       settleRendered.queryClient,
       'invalidateQueries'
     );
-    await user.click(
-      screen.getByRole('button', { name: /Confirm Cash Refund/i })
-    );
+    await user.click(screen.getByRole('button', { name: /Pay Cash Refund/i }));
     expect(await screen.findByText('Refund status changed')).toBeTruthy();
     await waitFor(() => {
       expect(settleInvalidateSpy).toHaveBeenCalledWith({

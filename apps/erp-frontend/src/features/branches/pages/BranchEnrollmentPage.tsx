@@ -75,7 +75,7 @@ export function BranchEnrollmentPage({
       : null;
 
   return (
-    <div className="bg-background flex min-h-screen items-center justify-center p-6">
+    <main className="bg-background flex min-h-screen items-center justify-center p-6">
       <div className="w-full max-w-md">
         <div className="mb-5 flex justify-center sm:justify-start">
           <ForgeErpLogo size={40} />
@@ -130,7 +130,7 @@ export function BranchEnrollmentPage({
                 {navLink ? (
                   <Link
                     to={navLink.to}
-                    className="text-body-sm text-text-secondary hover:text-primary inline-flex items-center gap-1.5 font-medium transition-colors"
+                    className="text-body-sm text-text-secondary hover:text-primary focus-visible:ring-primary/40 inline-flex items-center gap-1.5 rounded-sm font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
                   >
                     <ArrowLeft
                       className="h-3.5 w-3.5"
@@ -145,6 +145,6 @@ export function BranchEnrollmentPage({
           </div>
         </Card>
       </div>
-    </div>
+    </main>
   );
 }

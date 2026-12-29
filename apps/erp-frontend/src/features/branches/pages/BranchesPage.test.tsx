@@ -991,13 +991,13 @@ describe('BranchesPage', () => {
       if (testCase.user.runtime_mode === 'BranchLocal') {
         expect(
           screen.getByText(
-            'Branch changes and enrollment tokens require the Cloud deployment.'
+            'Branch changes and device activation codes require Central Office.'
           )
         ).toBeDefined();
       } else {
         expect(
           screen.getByText(
-            'Only administrators can create, edit, or issue enrollment tokens for branches.'
+            'Only administrators can create, edit, or issue device activation codes for branches.'
           )
         ).toBeDefined();
       }

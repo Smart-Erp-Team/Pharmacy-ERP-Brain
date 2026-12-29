@@ -3,6 +3,7 @@ import { Badge } from '../../../components/ui/Badge';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
+import { getLocationTypeLabel } from '../../../lib/formatters/enumLabels';
 import type { LocationType } from '../../../types/api';
 import {
   isSellableAllowedForLocationType,
@@ -11,7 +12,7 @@ import {
 
 const LOCATION_TYPE_OPTIONS = LOCATION_TYPES.map((t) => ({
   value: t,
-  label: t,
+  label: getLocationTypeLabel(t),
 }));
 
 export interface LocationFormFieldErrors {
@@ -37,24 +38,14 @@ export interface LocationFormFieldsProps {
   disabled: boolean;
 }
 
-export function LocationFormFields({
-  isEdit,
-  locationCode,
-  locationType,
-  codeInputProps,
-  nameInputProps,
-  locationTypeSelectProps,
-  isSellable,
-  onIsSellableChange,
-  isActive = true,
-  onIsActiveChange,
-  errors,
-  disabled,
-}: LocationFormFieldsProps) {
+export function LocationFormFields(p: LocationFormFieldsProps) {
+  const { isEdit, locationCode, locationType, isSellable, errors, disabled } =
+    p;
+  const isActive = p.isActive ?? true;
   const canBeSellable = isSellableAllowedForLocationType(locationType);
   const sellableDescription = canBeSellable
     ? 'Allow stock in this location to count toward sellable availability.'
-    : 'Locked to non-sellable for QUARANTINE, DAMAGED, and SCRAP locations.';
+    : 'Locked to non-sellable for quarantine, damaged, and scrap locations.';
 
   return (
     <div className="flex flex-col gap-4">
@@ -77,38 +68,43 @@ export function LocationFormFields({
                 Location type
               </p>
               <p className="text-body text-text font-semibold">
-                {locationType}
+                {getLocationTypeLabel(locationType)}
               </p>
             </div>
-            <Badge variant="neutral">Immutable</Badge>
+            <Badge variant="neutral">Read-only</Badge>
           </div>
         </div>
       ) : (
         <Input
+          required
+          data-autofocus
           label="Location code"
           placeholder="e.g. SHELF-01"
           maxLength={30}
           disabled={disabled}
           error={errors.location_code}
-          {...codeInputProps}
+          {...p.codeInputProps}
         />
       )}
       <Input
+        required
+        data-autofocus={isEdit || undefined}
         label="Location name"
         placeholder="e.g. Main Pharmacy Shelf"
         maxLength={100}
         disabled={disabled}
         error={errors.name}
-        {...nameInputProps}
+        {...p.nameInputProps}
       />
       {!isEdit ? (
         <Select
+          required
           label="Location type"
           options={LOCATION_TYPE_OPTIONS}
           disabled={disabled}
           error={errors.location_type}
-          hint="Only SELLABLE locations can be marked as sellable. QUARANTINE, DAMAGED, and SCRAP are locked non-sellable."
-          {...locationTypeSelectProps}
+          hint="Only Sellable Shelf locations can be marked as sellable. Quarantine, damaged, and scrap locations are locked non-sellable."
+          {...p.locationTypeSelectProps}
         />
       ) : null}
       <div className="flex flex-col gap-1.5">
@@ -116,7 +112,7 @@ export function LocationFormFields({
           label="Sellable location"
           description={sellableDescription}
           checked={canBeSellable ? isSellable : false}
-          onChange={onIsSellableChange}
+          onChange={p.onIsSellableChange}
           disabled={disabled || !canBeSellable}
         />
         {errors.is_sellable ? (
@@ -125,13 +121,13 @@ export function LocationFormFields({
           </p>
         ) : null}
       </div>
-      {isEdit && onIsActiveChange ? (
+      {isEdit && p.onIsActiveChange ? (
         <div className="flex flex-col gap-1.5">
           <Toggle
             label="Active location"
             description="Inactive locations cannot be used for new sellable stock availability."
             checked={isActive}
-            onChange={onIsActiveChange}
+            onChange={p.onIsActiveChange}
             disabled={disabled}
           />
           {errors.is_active ? (

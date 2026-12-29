@@ -33,13 +33,12 @@ export interface AiInsightsPageProps {
   readonly productsPath?: string;
 }
 
-/**
- * Dedicated Cloud-only `/ai` AI Insights destination composing Smart Alerts,
- * Pending Approvals, lazy-loaded interactive Demand Forecasts explorer, and
- * Admin-only collapsible AI Sync & Job Health.
- */
+/** Cloud-only `/ai` hub: Smart Alerts, Pending Approvals, Demand Forecasts, Job Health. */
 export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
   const state = useAiInsightsPage();
+  const clearBranch = state.effectiveBranchId
+    ? () => state.setSelectedBranchId('')
+    : undefined;
 
   return (
     <div className="flex flex-col gap-5">
@@ -51,7 +50,7 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="ai">
               <Sparkles className="h-3 w-3" aria-hidden="true" />
-              Cloud AI
+              Central Office AI
             </Badge>
             {state.pendingCount > 0 ? (
               <Badge variant="warning" dot>
@@ -104,6 +103,7 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
             productMap={state.productMap}
             allowLookupFallback={state.allowLookupFallback}
             productsPath={productsPath}
+            onClearBranch={clearBranch}
             onReviewRecommendation={state.openRecommendationModal}
           />
         ) : state.activeTab === 'approvals' ? (
@@ -112,6 +112,7 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
             branchNameMap={state.branchNameMap}
             productMap={state.productMap}
             allowLookupFallback={state.allowLookupFallback}
+            onClearBranch={clearBranch}
             onInspectProposal={state.openProposalModal}
           />
         ) : (

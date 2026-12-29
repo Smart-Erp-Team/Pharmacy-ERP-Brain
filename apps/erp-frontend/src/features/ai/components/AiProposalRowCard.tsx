@@ -69,10 +69,6 @@ export function AiProposalRowCard({
   const titleText =
     product?.name ?? fallback?.label ?? 'Purchase Order Suggestion';
   const actionLabel = getActionLabel(proposal, canApprove);
-  const isPrimaryAction =
-    canApprove &&
-    reorderArgs !== null &&
-    (proposal.status === 'pending' || proposal.status === 'failed');
 
   return (
     <article className="border-border bg-surface flex flex-col gap-2 rounded-md border px-3.5 py-3">
@@ -83,12 +79,15 @@ export function AiProposalRowCard({
           </Badge>
           <span
             className="text-body text-text truncate font-semibold"
-            title={product ? undefined : fallback?.title}
+            title={product?.name ?? fallback?.title ?? titleText}
           >
             {titleText}
           </span>
           {branchLabel ? (
-            <span className="text-body-sm text-text-secondary truncate">
+            <span
+              className="text-body-sm text-text-secondary truncate"
+              title={branchLabel}
+            >
               · {branchLabel}
             </span>
           ) : null}
@@ -121,7 +120,10 @@ export function AiProposalRowCard({
         </p>
       )}
 
-      <p className="text-body-sm text-text-muted line-clamp-2 [overflow-wrap:anywhere]">
+      <p
+        className="text-body-sm text-text-muted line-clamp-2 [overflow-wrap:anywhere]"
+        title={proposal.reason}
+      >
         {proposal.reason}
       </p>
 
@@ -132,7 +134,7 @@ export function AiProposalRowCard({
             : `Updated ${formatLocalTimestamp(proposal.created_at)}`}
         </span>
         <Button
-          variant={isPrimaryAction ? 'primary' : 'secondary'}
+          variant="secondary"
           size="xs"
           disabled={isPlaceholderData}
           onClick={() => onInspectProposal(proposal, product, branchLabel)}

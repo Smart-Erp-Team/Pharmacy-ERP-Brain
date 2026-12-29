@@ -62,9 +62,9 @@ export function getReturnStatusBadgeVariant(
     case 'POSTED':
       return 'success';
     case 'DRAFT':
-      return 'warning';
+      return 'neutral';
     case 'CANCELLED':
-      return 'danger';
+      return 'neutral';
     default: {
       const exhaustive: never = status;
       return exhaustive;
@@ -109,9 +109,9 @@ export function getMovementStatusBadgeVariant(
     case 'POSTED':
       return 'success';
     case 'DRAFT':
-      return 'warning';
+      return 'neutral';
     case 'CANCELLED':
-      return 'danger';
+      return 'neutral';
     default: {
       const exhaustive: never = status;
       return exhaustive;

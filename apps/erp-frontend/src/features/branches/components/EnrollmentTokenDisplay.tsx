@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
-import { Button } from '../../../components/ui/Button';
 import { CopyButton } from '../../../components/ui/CopyButton';
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import type { EnrollmentToken } from '../../../types/api';
@@ -10,7 +9,6 @@ export interface EnrollmentTokenDisplayProps {
   tokenData: EnrollmentToken;
   isExpired: boolean;
   remainingMs: number;
-  onRetry: () => void;
 }
 
 function formatRemainingTime(remainingMs: number): string {
@@ -27,7 +25,6 @@ export function EnrollmentTokenDisplay({
   tokenData,
   isExpired,
   remainingMs,
-  onRetry,
 }: EnrollmentTokenDisplayProps) {
   const [copyError, setCopyError] = useState<string | null>(null);
 
@@ -55,11 +52,13 @@ export function EnrollmentTokenDisplay({
       {copyError ? <Alert variant="danger">{copyError}</Alert> : null}
 
       <div className="text-body-sm text-text-secondary flex flex-wrap items-center justify-between gap-2">
-        <span>Expires: {formatUtcTimestamp(tokenData.expires_at)}</span>
+        <span className="tabular-nums">
+          Expires: {formatUtcTimestamp(tokenData.expires_at)}
+        </span>
         {isExpired ? (
           <Badge variant="danger">Expired</Badge>
         ) : (
-          <span className="text-text font-mono font-medium">
+          <span className="text-text font-mono font-medium tabular-nums">
             {formatRemainingTime(remainingMs)}
           </span>
         )}
@@ -67,12 +66,7 @@ export function EnrollmentTokenDisplay({
 
       {isExpired ? (
         <Alert variant="danger" title="Activation code expired">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>Generate a new code before activating the terminal.</span>
-            <Button size="sm" variant="secondary" onClick={onRetry}>
-              Generate new code
-            </Button>
-          </div>
+          Generate a new code below before activating the terminal.
         </Alert>
       ) : null}
     </>

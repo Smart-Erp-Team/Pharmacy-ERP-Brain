@@ -9,6 +9,7 @@ import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import {
   formatBranchLabel,
   formatCurrencyAmount,
+  formatQuantity,
 } from '../../../../lib/formatCurrencyAmount';
 import {
   getPaymentMethodLabel,
@@ -30,10 +31,7 @@ export {
 };
 
 export function formatNumericQty(value: number | null | undefined): string {
-  if (value === null || value === undefined || !Number.isFinite(value)) {
-    return 'Unavailable';
-  }
-  return String(Number(value.toPrecision(12)));
+  return formatQuantity(value, 'Unavailable');
 }
 
 export function formatTaxRatePercent(rate: number | null | undefined): string {
@@ -63,7 +61,7 @@ export function getInvoiceStatusBadgeVariant(
 ): BadgeVariant {
   switch (status) {
     case 'ISSUED':
-      return 'neutral';
+      return 'success';
     default: {
       const exhaustive: never = status;
       return exhaustive;

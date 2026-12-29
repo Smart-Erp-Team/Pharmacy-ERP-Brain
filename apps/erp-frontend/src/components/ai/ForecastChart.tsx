@@ -48,7 +48,7 @@ export function ForecastChart({
   seasonalIndicators,
   isLoading = false,
   unavailable = false,
-  unavailableReason = 'Forecast telemetry is currently unavailable.',
+  unavailableReason = 'Demand forecast data is currently unavailable.',
   unavailableAction,
   emptyTitle = 'No forecast data',
   emptyDescription = 'Historical demand and forecast points are not available for this selection.',

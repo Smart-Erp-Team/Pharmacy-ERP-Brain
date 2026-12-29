@@ -62,7 +62,10 @@ export function WorkspaceStatusPanel({
             aria-hidden="true"
             className={`h-2 w-2 shrink-0 rounded-full ${dotClass}`}
           />
-          <span className="text-body-sm text-text truncate font-semibold">
+          <span
+            className="text-body-sm text-text truncate font-semibold"
+            title={heading}
+          >
             {heading}
           </span>
         </div>

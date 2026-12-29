@@ -40,6 +40,7 @@ export function LocationFormModal({
   return (
     <Modal
       open
+      closeDisabled={form.isPending}
       onClose={form.handleClose}
       eyebrow={form.isEdit ? 'Storage locations' : 'New storage location'}
       title={location ? `Edit ${location.name}` : 'Add storage location'}

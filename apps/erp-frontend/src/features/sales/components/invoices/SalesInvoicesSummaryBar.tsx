@@ -1,11 +1,4 @@
-import {
-  Banknote,
-  Clock,
-  FileText,
-  RotateCcw,
-  TrendingUp,
-  Wallet,
-} from 'lucide-react';
+import { Banknote, RotateCcw, TrendingUp, Wallet } from 'lucide-react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
@@ -13,6 +6,7 @@ import { Card } from '../../../../components/ui/Card';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
+import { formatNumericDisplay } from '../../../../lib/formatCurrencyAmount';
 import type { SalesInvoicesSummaryQueryParams } from '../../../../types/api';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
 import {
@@ -25,14 +19,7 @@ export interface SalesInvoicesSummaryBarProps {
   enabled?: boolean;
 }
 
-const KPI_ICONS = [
-  TrendingUp,
-  Wallet,
-  Banknote,
-  RotateCcw,
-  FileText,
-  Clock,
-] as const;
+const KPI_ICONS = [TrendingUp, Wallet, Banknote, RotateCcw] as const;
 
 export function SalesInvoicesSummaryBar({
   params,
@@ -70,27 +57,30 @@ export function SalesInvoicesSummaryBar({
   }
 
   const code = data?.currency_code ?? '';
+  const invoiceCount = data?.invoice_count ?? 0;
   const pending = data?.pending_refund_returns_count ?? 0;
   const returns = data?.returns_count ?? 0;
   const money = (v: number | undefined) =>
     v !== undefined ? formatCurrencyAmount(v, code) : '';
+  const count = (v: number) =>
+    formatNumericDisplay(v, { minDecimals: 0, maxDecimals: 0 });
 
   const cards = [
     [
       'Total Sales',
       money(data?.gross_sales),
-      `${data ? data.invoice_count : 0} completed sale${data?.invoice_count === 1 ? '' : 's'}`,
+      `${count(invoiceCount)} completed sale${invoiceCount === 1 ? '' : 's'}`,
     ],
     ['Net Sales', money(data?.net_sales), 'Total sales after refunds'],
     [
       'Refunded',
       money(data?.total_refunded),
-      `${returns} return${returns === 1 ? '' : 's'}`,
+      `${count(returns)} return${returns === 1 ? '' : 's'}`,
     ],
     [
       'Pending Refunds',
       money(data?.pending_refund_amount),
-      `${pending} awaiting cash refund`,
+      `${count(pending)} awaiting cash refund`,
     ],
   ] as const;
 

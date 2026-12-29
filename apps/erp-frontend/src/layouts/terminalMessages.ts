@@ -6,7 +6,31 @@ import {
   getServerSupportTraceId,
 } from '../lib/api/errorFormatting';
 import { ApiClientError } from '../lib/api/client';
-import type { LocalNodeResetResult } from '../types/api';
+import type { LocalNodeResetResult, LocalNodeStatus } from '../types/api';
+
+export function getTerminalResetPreflightBlock(
+  status: LocalNodeStatus
+): { title: string; body: string } | null {
+  if (status.auth_failed) {
+    return {
+      title: 'Re-authorize before resetting',
+      body: 'Terminal sync authorization has expired. Re-authorize this terminal above so pending updates can sync before resetting.',
+    };
+  }
+  if (status.parked_outbox_count > 0) {
+    return {
+      title: 'Reset blocked by parked updates',
+      body: `${status.parked_outbox_count} parked update${status.parked_outbox_count === 1 ? '' : 's'} must be retried or discarded from Central Office (Audit & Settings → Sync Issues & Reviews) before this terminal can be reset.`,
+    };
+  }
+  if (status.conflict_halted) {
+    return {
+      title: 'Reset blocked by sync conflict',
+      body: 'Sync is halted by a conflict. Resolve the blocked update in Central Office first so no local data is lost.',
+    };
+  }
+  return null;
+}
 
 export function resetSummary(result: LocalNodeResetResult): string {
   const count = result.synced_operations_count;
@@ -55,10 +79,10 @@ export function resetFailure(error: Error | null) {
       : axios.isAxiosError(error)
         ? formatTransportErrorMessage(
             error,
-            'Unable to verify the local node.',
+            'Unable to verify the branch terminal.',
             'The reset request timed out. Verify terminal status before retrying.'
           )
-        : error.message || 'Unable to verify the local node.';
+        : error.message || 'Unable to verify the branch terminal.';
     return {
       title: 'Outcome uncertain. Verify terminal status before retrying.',
       message,
@@ -70,7 +94,7 @@ export function resetFailure(error: Error | null) {
 
   if (api.status === 404 || api.code === 'NOT_FOUND') {
     return {
-      title: 'Unavailable on Cloud',
+      title: 'Unavailable on Central Office',
       message: formatRuntimeModeMismatchMessage('branch-local-only'),
       supportRef: undefined,
       issue: undefined,
@@ -252,7 +276,7 @@ export function resetFailure(error: Error | null) {
     title: 'Outcome uncertain. Verify terminal status before retrying.',
     message: formatFriendlyApiErrorMessage(
       api,
-      'Unable to verify the local node.'
+      'Unable to verify the branch terminal.'
     ),
     supportRef: getServerSupportTraceId(api),
     issue: undefined,

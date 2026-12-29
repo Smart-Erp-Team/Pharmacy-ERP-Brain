@@ -247,6 +247,10 @@ describe('SalesHubPage', () => {
     expect(resumeLink?.getAttribute('href')).toMatch(
       /^\/sales-orders\?resume=/
     );
+    expect(resumeLink?.className).not.toContain('bg-primary');
+    expect(
+      screen.getByRole('button', { name: 'Held' }).className
+    ).not.toContain('bg-primary');
 
     await user.click(screen.getByRole('button', { name: 'Cancelled' }));
     expect(screen.queryByRole('columnheader', { name: 'Actions' })).toBeNull();

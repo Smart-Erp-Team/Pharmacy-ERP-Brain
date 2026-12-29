@@ -54,8 +54,8 @@ export function ReorderRuleForm({
       {!canWrite ? (
         <Alert variant="info">
           {runtime === 'BranchLocal'
-            ? 'Reorder configuration writes require the Cloud deployment'
-            : 'Read-only access — reorder configuration writes require Admin or Pharmacist inventory write access on Cloud.'}
+            ? 'Reorder levels can only be edited from Central Office.'
+            : 'Read-only access — editing reorder levels requires Admin or Pharmacist inventory write access at Central Office.'}
           {rule === null
             ? ' · No reorder rule configured yet for this branch.'
             : ''}
@@ -79,6 +79,7 @@ export function ReorderRuleForm({
           return (
             <Input
               key={f.name}
+              required={f.name !== 'max_quantity_base'}
               label={f.label}
               type="text"
               inputMode="decimal"

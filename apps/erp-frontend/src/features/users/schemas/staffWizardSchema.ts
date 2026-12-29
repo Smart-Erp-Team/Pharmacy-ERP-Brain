@@ -128,7 +128,7 @@ export const staffProfileStepSchema = z
       .string()
       .trim()
       .min(1, 'Hire date is required')
-      .refine(isValidIsoDate, 'Hire date must be a valid YYYY-MM-DD date'),
+      .refine(isValidIsoDate, 'Enter a valid hire date'),
     phone: z
       .string()
       .trim()

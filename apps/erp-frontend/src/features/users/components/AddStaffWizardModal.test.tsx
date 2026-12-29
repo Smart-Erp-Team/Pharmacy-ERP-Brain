@@ -101,6 +101,9 @@ describe('AddStaffWizardModal', () => {
     );
 
     await user.type(screen.getByLabelText('Full name'), 'Sara Hassan');
+    expect(screen.getByLabelText('Hire date').getAttribute('max')).toMatch(
+      /^\d{4}-\d{2}-\d{2}$/
+    );
     await user.click(screen.getByLabelText('Use branch address'));
     await user.click(screen.getByRole('button', { name: 'Continue to login' }));
 
@@ -109,6 +112,11 @@ describe('AddStaffWizardModal', () => {
     ).toBeDefined();
     expect(employeePosts).toBe(1);
     expect(screen.queryByRole('button', { name: /Back/i })).toBeNull();
+
+    // Only one password visibility toggle exists (no duplicate eye buttons)
+    expect(
+      screen.getAllByRole('button', { name: 'Show password' })
+    ).toHaveLength(1);
 
     // Non-Admin roles hide the branch scope selector
     expect(screen.queryByLabelText('Branch access')).toBeNull();

@@ -480,7 +480,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       MOCK_LOCATION_IDS.QUAR_01
     );
     await user.type(getInput(line1, 'Quantity'), '25');
-    await user.type(getInput(line1, 'Unit cost'), '64');
+    await user.type(getInput(line1, 'Unit cost (EGP)'), '64');
 
     // Add second line, test remove, then re-add
     await user.click(
@@ -524,7 +524,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.type(getInput(line2, 'Manufacture date'), '2026-06-01');
     await user.type(getInput(line2, 'Expiry date'), '2028-05-31');
     await user.type(getInput(line2, 'Quantity'), '2');
-    await user.type(getInput(line2, 'Unit cost'), '100.8');
+    await user.type(getInput(line2, 'Unit cost (EGP)'), '100.8');
 
     await user.click(
       within(adjSection).getByRole('button', { name: 'Save Stock Update' })
@@ -555,7 +555,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.type(getInput(nextLine1, 'Batch number'), 'MEDCARE-PAN-01');
     await user.type(getInput(nextLine1, 'Expiry date'), '2027-03-31');
     await user.type(getInput(nextLine1, 'Quantity'), '2');
-    await user.type(getInput(nextLine1, 'Unit cost'), '36');
+    await user.type(getInput(nextLine1, 'Unit cost (EGP)'), '36');
 
     await user.click(
       within(adjSection).getByRole('button', { name: 'Save Stock Update' })
@@ -605,7 +605,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
         MOCK_LOCATION_IDS.MAIN_SELLABLE
       );
       await user.type(getInput(line1, 'Quantity'), '10');
-      await user.type(getInput(line1, 'Unit cost'), '7.2');
+      await user.type(getInput(line1, 'Unit cost (EGP)'), '7.2');
 
       // 1. Missing batch_number and expires_on fails client-side without hitting API
       await user.click(
@@ -630,7 +630,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       );
       expect(
         await within(line1).findByText(
-          /NON-LOT is reserved and cannot be used for lot-tracked products/i
+          /Use an actual batch number for batch-tracked products/i
         )
       ).toBeDefined();
       expect(postAdjustmentCalls).toHaveLength(0);
@@ -673,7 +673,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     await user.type(getInput(line1, 'Batch number'), 'MEDCARE-LOT-EXP');
     await user.type(getInput(line1, 'Expiry date'), '2025-06-01');
     await user.type(getInput(line1, 'Quantity'), '5');
-    await user.type(getInput(line1, 'Unit cost'), '7.2');
+    await user.type(getInput(line1, 'Unit cost (EGP)'), '7.2');
 
     await user.click(screen.getByRole('button', { name: 'Save Stock Update' }));
 
@@ -691,11 +691,11 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
     // 2. Switch to Write Off (ADJUSTMENT_OUT) -> hides and clears Unit cost
     await user.click(screen.getByRole('radio', { name: /Write Off/i }));
-    expect(within(line1).queryByLabelText('Unit cost')).toBeNull();
+    expect(within(line1).queryByLabelText('Unit cost (EGP)')).toBeNull();
 
     // Switch back briefly to confirm Unit cost was cleared to empty string, then back to Write Off
     await user.click(screen.getByRole('radio', { name: /Add Stock/i }));
-    expect(getInput(line1, 'Unit cost').value).toBe('');
+    expect(getInput(line1, 'Unit cost (EGP)').value).toBe('');
     await user.click(screen.getByRole('radio', { name: /Write Off/i }));
 
     const batchInput = getInput(line1, 'Batch number');
@@ -777,7 +777,9 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       />
     );
     await screen.findByText(/History unavailable/);
-    expect(screen.queryByRole('button', { name: 'Confirm Undo' })).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Undo stock entry' })
+    ).toBeNull();
     await user.click(
       screen.getByRole('button', { name: 'Back to adjustments' })
     );
@@ -861,7 +863,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       'OPENING_BALANCE',
       'REVERSAL',
     ]);
-    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
+    await user.click(screen.getByRole('button', { name: 'Undo stock entry' }));
     await screen.findByText('Could not save stock update');
     expect(
       within(getAdjustmentsFormSection()).getByText(
@@ -1115,7 +1117,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       getSelect(document.body, 'Reason'),
       'AUDIT_CORRECTION'
     );
-    await user.click(screen.getByRole('button', { name: 'Confirm Undo' }));
+    await user.click(screen.getByRole('button', { name: 'Undo stock entry' }));
 
     // Switch back to Ledger View and inspect the posted REVERSAL transaction
     await user.click(screen.getByRole('button', { name: 'Ledger View' }));
@@ -1280,7 +1282,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
     expect(
       await within(adjSection).findByText(
-        'Matched existing batch MEDCARE-LOT-2601 (AVAILABLE, expires 2027-07-31) for Augmentin 1g Film-Coated Tablets.'
+        'Matched existing batch MEDCARE-LOT-2601 (Available, expires 31 Jul 2027) for Augmentin 1g Film-Coated Tablets.'
       )
     ).toBeDefined();
     expect(
@@ -1302,7 +1304,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
 
     expect(
       await within(adjSection).findByText(
-        'New batch PAN-NEW-2712 (expires 2027-12-31) for Panadol Extra 500mg — will be created when posted.'
+        'New batch PAN-NEW-2712 (expires 31 Dec 2027) for Panadol Extra 500mg — will be created when posted.'
       )
     ).toBeDefined();
     const line2 = await within(adjSection).findByRole('group', {
@@ -1519,7 +1521,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       MOCK_LOCATION_IDS.MAIN_SELLABLE
     );
     await user.type(getInput(line1, 'Quantity'), '3');
-    await user.type(getInput(line1, 'Unit cost'), '65');
+    await user.type(getInput(line1, 'Unit cost (EGP)'), '65');
     await user.click(
       within(adjSection).getByRole('button', { name: 'Save Stock Update' })
     );
@@ -1575,7 +1577,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
       expect(
         within(refreshedLine1).getByText('Panadol Extra 500mg')
       ).toBeDefined();
-      expect(getInput(refreshedLine1, 'Unit cost').value).toBe('36');
+      expect(getInput(refreshedLine1, 'Unit cost (EGP)').value).toBe('36');
     });
   });
 
@@ -1603,7 +1605,7 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-PAN-01');
     expect(getInput(line1, 'Manufacture date').value).toBe('2026-03-01');
     expect(getInput(line1, 'Expiry date').value).toBe('2027-03-31');
-    expect(within(line1).queryByLabelText('Unit cost')).toBeNull();
+    expect(within(line1).queryByLabelText('Unit cost (EGP)')).toBeNull();
 
     // Enter qty in BOX (24 TAB/box): 25 boxes = 600 TAB > 480 TAB on-hand -> inline warning
     await user.type(getInput(line1, 'Quantity'), '25');
@@ -1636,6 +1638,6 @@ describe('StockAdjustmentsTab and LedgerHistoryTab (Stage 1 MEDCARE)', () => {
     expect(getInput(line1, 'Batch number').value).toBe('MEDCARE-LOT-2601');
     expect(getInput(line1, 'Manufacture date').value).toBe('2026-01-10');
     expect(getInput(line1, 'Expiry date').value).toBe('2027-07-31');
-    expect(getInput(line1, 'Unit cost').value).toBe('100.8');
+    expect(getInput(line1, 'Unit cost (EGP)').value).toBe('100.8');
   });
 });

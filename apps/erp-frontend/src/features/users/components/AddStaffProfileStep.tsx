@@ -5,6 +5,8 @@ import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Branch } from '../../../features/branches';
 import { isUserRole } from '../../../lib/api/normalizers';
+import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import { addressDtoToFormValues } from '../../../lib/schemas/addressSchema';
 import {
   getDefaultJobTitleForRole,
@@ -53,7 +55,7 @@ export function AddStaffProfileStep({
       : []),
     ...activeBranches.map((b) => ({
       value: b.branch_id,
-      label: `${b.branch_code} — ${b.name}`,
+      label: formatBranchLabel(b),
     })),
   ];
   const { errors } = form.formState;
@@ -65,6 +67,8 @@ export function AddStaffProfileStep({
           label="Full name"
           placeholder="e.g. Sara Hassan"
           maxLength={150}
+          required
+          data-autofocus=""
           disabled={disabled}
           error={errors.full_name?.message}
           {...form.register('full_name')}
@@ -77,6 +81,7 @@ export function AddStaffProfileStep({
               label="Role"
               options={roleOptions}
               value={field.value}
+              required
               disabled={disabled}
               error={errors.role?.message}
               onChange={(event) => {
@@ -86,7 +91,9 @@ export function AddStaffProfileStep({
                   form.setValue(
                     'job_title',
                     getDefaultJobTitleForRole(event.target.value),
-                    { shouldDirty: true }
+                    {
+                      shouldDirty: true,
+                    }
                   );
                 }
               }}
@@ -95,18 +102,19 @@ export function AddStaffProfileStep({
         />
         <Input
           label="Job title"
+          placeholder="e.g. Pharmacist"
           maxLength={80}
+          required
           disabled={disabled}
           error={errors.job_title?.message}
           {...form.register('job_title', {
-            onChange: () => {
-              onJobTitleEdited();
-            },
+            onChange: () => onJobTitleEdited(),
           })}
         />
         <Select
           label="Primary branch"
           options={branchOptions}
+          required
           disabled={disabled || activeBranches.length === 0}
           error={errors.branch_id?.message}
           {...form.register('branch_id', {
@@ -125,7 +133,9 @@ export function AddStaffProfileStep({
         />
         <Input
           label="Employee number"
+          placeholder="e.g. EMP-1001"
           maxLength={30}
+          required
           disabled={disabled}
           error={errors.employee_no?.message}
           {...form.register('employee_no')}
@@ -133,6 +143,8 @@ export function AddStaffProfileStep({
         <Input
           type="date"
           label="Hire date"
+          required
+          max={getTodayLocalIsoDate()}
           disabled={disabled}
           error={errors.hired_on?.message}
           {...form.register('hired_on')}

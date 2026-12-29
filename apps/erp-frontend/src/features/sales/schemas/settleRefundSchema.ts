@@ -28,7 +28,7 @@ import { SalesReturnAttemptConflictError } from '../hooks/useSalesReturns';
 export const SETTLE_REFUND_NOTE_MAX_LENGTH = 500;
 
 export const SETTLE_REFUND_CLOUD_TOOLTIP =
-  'Switch to BranchLocal to settle cash refund';
+  'Switch to a Branch Terminal to settle cash refund';
 
 export interface SettleRefundTarget {
   readonly branchId: Uuid;

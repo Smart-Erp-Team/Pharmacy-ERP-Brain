@@ -26,7 +26,7 @@ export function SyncReconciliationSummaryBox({
       ) : summary.isPayloadCorrupt ? (
         <div className="flex flex-col gap-1">
           <Badge variant="danger" className="w-fit">
-            Corrupt payload
+            Unreadable offline record
           </Badge>
           {summary.parseError ? (
             <span className="text-caption text-text-secondary">

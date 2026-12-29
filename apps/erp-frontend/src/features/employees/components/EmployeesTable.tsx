@@ -1,8 +1,5 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Skeleton } from '../../../components/ui/Skeleton';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
-import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
@@ -11,6 +8,9 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
+import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Employee } from '../../../types/api';
 import { EmployeeTableRow } from './EmployeeTableRow';
 import { EmployeesTableEmptyState } from './EmployeesTableEmptyState';
@@ -48,32 +48,18 @@ const COLUMNS = [
   { label: 'Actions', skeleton: 'h-8 w-20' },
 ] as const;
 
-export function EmployeesTable({
-  employees,
-  getBranchLabel,
-  getEmployeeProtectionReason,
-  isLoading,
-  isUpdating = false,
-  isRetrying = false,
-  queryError = null,
-  errorMessage = null,
-  supportRef,
-  togglingEmployeeIds,
-  hasActiveFilters,
-  canWrite,
-  onRetry,
-  onResetFilters,
-  onAddEmployee,
-  onEdit,
-  linkedEmployeeIds,
-  onCreateLogin,
-  onToggleActive,
-}: EmployeesTableProps) {
+export function EmployeesTable(props: EmployeesTableProps) {
+  const {
+    employees,
+    isLoading,
+    isUpdating = false,
+    isRetrying = false,
+    canWrite,
+  } = props;
   const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
     : COLUMNS.filter((col) => col.label !== 'Actions');
-
   const headers = (
     <TableHeader>
       <TableRow>
@@ -87,7 +73,10 @@ export function EmployeesTable({
   );
 
   const resolvedError: ErrorFeedback | null =
-    queryError ?? (errorMessage ? { message: errorMessage, supportRef } : null);
+    props.queryError ??
+    (props.errorMessage
+      ? { message: props.errorMessage, supportRef: props.supportRef }
+      : null);
 
   if (resolvedError) {
     return (
@@ -96,7 +85,9 @@ export function EmployeesTable({
           title={resolvedError.title ?? 'Could not load employees'}
           error={resolvedError}
           isRetrying={isRetrying}
-          onRetry={resolvedError.isRetryable === false ? undefined : onRetry}
+          onRetry={
+            resolvedError.isRetryable === false ? undefined : props.onRetry
+          }
         />
       </div>
     );
@@ -104,10 +95,19 @@ export function EmployeesTable({
 
   if (isLoading) {
     if (!showInitialSkeleton) {
-      return <div aria-busy="true" className="min-h-40" />;
+      return (
+        <div aria-busy="true" className="min-h-[320px]">
+          <Table>{headers}</Table>
+        </div>
+      );
     }
     return (
-      <div role="status" aria-busy="true" aria-label="Loading employees">
+      <div
+        role="status"
+        aria-busy="true"
+        aria-label="Loading employees"
+        className="min-h-[320px]"
+      >
         <Table>
           {headers}
           <TableBody>
@@ -130,10 +130,10 @@ export function EmployeesTable({
     <UpdatingSurface isUpdating={isUpdating}>
       {employees.length === 0 ? (
         <EmployeesTableEmptyState
-          hasActiveFilters={hasActiveFilters}
+          hasActiveFilters={props.hasActiveFilters}
           canWrite={canWrite}
-          onResetFilters={onResetFilters}
-          onAddEmployee={onAddEmployee}
+          onResetFilters={props.onResetFilters}
+          onAddEmployee={props.onAddEmployee}
         />
       ) : (
         <Table>
@@ -143,14 +143,18 @@ export function EmployeesTable({
               <EmployeeTableRow
                 key={employee.employee_id}
                 employee={employee}
-                branchLabel={getBranchLabel(employee.branch_id)}
-                protectionReason={getEmployeeProtectionReason(employee)}
-                isToggling={togglingEmployeeIds.includes(employee.employee_id)}
+                branchLabel={props.getBranchLabel(employee.branch_id)}
+                protectionReason={props.getEmployeeProtectionReason(employee)}
+                isToggling={props.togglingEmployeeIds.includes(
+                  employee.employee_id
+                )}
                 canWrite={canWrite}
-                hasLogin={linkedEmployeeIds?.has(employee.employee_id) ?? false}
-                onEdit={onEdit}
-                onCreateLogin={onCreateLogin}
-                onToggleActive={onToggleActive}
+                hasLogin={
+                  props.linkedEmployeeIds?.has(employee.employee_id) ?? false
+                }
+                onEdit={props.onEdit}
+                onCreateLogin={props.onCreateLogin}
+                onToggleActive={props.onToggleActive}
               />
             ))}
           </TableBody>

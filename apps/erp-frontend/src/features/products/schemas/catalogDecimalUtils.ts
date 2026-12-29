@@ -1,3 +1,5 @@
+import { formatNumericDisplay } from '../../../lib/formatCurrencyAmount';
+
 export const NON_NEGATIVE_DECIMAL_PATTERN = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
 export const SIGNED_DECIMAL_PATTERN = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/;
 
@@ -60,8 +62,8 @@ export function exceedsMaxIntegerDigits(
 }
 
 /**
- * Formats a conversion factor cleanly without IEEE-754 float noise or
- * scientific notation (up to 6 decimal places, stripping trailing zeroes).
+ * Formats a conversion factor cleanly for form inputs without commas,
+ * IEEE-754 float noise, or scientific notation (up to 6 decimal places).
  */
 export function formatConversionFactor(value: number): string {
   if (!Number.isFinite(value)) {
@@ -71,4 +73,15 @@ export function formatConversionFactor(value: number): string {
   return normalized
     .toFixed(CONVERSION_FACTOR_MAX_DECIMALS)
     .replace(/\.?0+$/, '');
+}
+
+/**
+ * Formats a conversion factor for UI display using `formatNumericDisplay`
+ * (locale grouping, up to 6 decimal places).
+ */
+export function formatConversionFactorDisplay(value: number): string {
+  return formatNumericDisplay(value, {
+    maxDecimals: CONVERSION_FACTOR_MAX_DECIMALS,
+    fallback: '—',
+  });
 }

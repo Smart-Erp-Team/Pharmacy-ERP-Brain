@@ -1,6 +1,6 @@
 export interface ButtonStyleOptions {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'ai';
-  size?: 'md' | 'sm' | 'xs' | 'icon';
+  size?: 'md' | 'sm' | 'xs' | 'icon' | 'icon-md';
   fullWidth?: boolean;
   className?: string;
 }
@@ -18,6 +18,7 @@ const sizes = {
   sm: 'h-8 px-2.5 text-body-sm gap-1.5',
   xs: 'h-7 px-2 text-body-sm gap-1',
   icon: 'h-7 w-7 px-0 text-body-sm',
+  'icon-md': 'h-9 w-9 px-0 text-body-sm',
 };
 
 export function buttonVariants({

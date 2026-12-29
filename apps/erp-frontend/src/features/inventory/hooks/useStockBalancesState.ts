@@ -43,7 +43,7 @@ const STOCK_STATUS_LABELS: Record<InventoryStockStatusFilter, string> = {
   IN_STOCK: 'In Stock',
   LOW_STOCK: 'Low Stock',
   OUT_OF_STOCK: 'Out of Stock',
-  NEAR_EXPIRY: 'Near Expiry',
+  NEAR_EXPIRY: 'Expiring soon',
   EXPIRED: 'Expired',
 };
 

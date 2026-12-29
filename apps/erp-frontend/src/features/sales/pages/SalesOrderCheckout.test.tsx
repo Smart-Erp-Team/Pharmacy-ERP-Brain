@@ -184,6 +184,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     );
 
     const paidInput = within(dialog).getByLabelText(/Amount Received/i);
+    expect(paidInput.getAttribute('inputmode')).toBe('decimal');
     expect(document.activeElement).toBe(paidInput);
     await user.click(
       within(dialog).getByRole('button', { name: 'EGP 350.00' })
@@ -480,7 +481,7 @@ describe('SalesOrderCheckout Wave 4 POS Cash Settlement', () => {
     expect(screen.queryByText(/Support ref:|\(Trace:/i)).toBeNull();
 
     // Draft remains intact; zero new invoices and zero stock deductions
-    expect(screen.getAllByText('Draft').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Held').length).toBeGreaterThanOrEqual(1);
     const invoicesAfter = await listSalesInvoices({
       branch_id: MOCK_BRANCH_IDS.DOWNTOWN,
     });

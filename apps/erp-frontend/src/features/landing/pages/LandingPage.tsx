@@ -66,7 +66,7 @@ export function LandingPage({
       toast.error(
         formatApiErrorMessage(
           error,
-          'Unable to switch to BranchLocal. Please try again.'
+          'Unable to switch to Branch Terminal. Please try again.'
         ),
         {
           id: 'landing-activate-switch-error',

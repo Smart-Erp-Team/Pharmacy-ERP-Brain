@@ -5,11 +5,11 @@ import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
 import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
+import type { Employee } from '../../../types/api';
 import { EmployeeFormModal } from '../components/EmployeeFormModal';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
 import { EmployeesTable } from '../components/EmployeesTable';
 import { useEmployeesPageState } from '../hooks/useEmployeesPageState';
-import type { Employee } from '../../../types/api';
 
 export interface EmployeesPageProps {
   readonly embedded?: boolean;
@@ -36,11 +36,12 @@ export function EmployeesPage({
   const isBranchesLoading =
     state.branchesQuery.isPending ||
     (state.branchesQuery.isError && state.branchesQuery.isFetching);
+  const pending = state.pendingStatusChange;
   const isUpdatingStatus =
-    state.pendingStatusChange !== null &&
-    state.togglingEmployeeIds.includes(
-      state.pendingStatusChange.employee.employee_id
-    );
+    pending !== null &&
+    state.togglingEmployeeIds.includes(pending.employee.employee_id);
+  const openAddEmployee = () =>
+    state.setFormModalState({ open: true, employee: null });
 
   return (
     <div className="flex flex-col gap-6">
@@ -53,10 +54,8 @@ export function EmployeesPage({
             state.canWrite ? (
               <Button
                 variant="primary"
-                leadingIcon={<Plus className="h-4 w-4" />}
-                onClick={() =>
-                  state.setFormModalState({ open: true, employee: null })
-                }
+                leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+                onClick={openAddEmployee}
               >
                 Add employee
               </Button>
@@ -64,13 +63,11 @@ export function EmployeesPage({
           }
         />
       ) : null}
-
       {!state.canWrite ? (
         <Alert variant="info" title="Read-only mode">
-          Employee changes require the Cloud deployment.
+          Employee changes require Central Office.
         </Alert>
       ) : null}
-
       <Card>
         <EmployeesFilterBar
           hasActiveFilters={hasActiveFilters}
@@ -84,7 +81,6 @@ export function EmployeesPage({
           onBranchChange={state.handleBranchChange}
           onStatusChange={state.handleStatusChange}
         />
-
         <EmployeesTable
           employees={state.employees}
           getBranchLabel={state.getBranchLabel}
@@ -98,9 +94,7 @@ export function EmployeesPage({
           canWrite={state.canWrite}
           onRetry={() => void state.employeesQuery.refetch()}
           onResetFilters={state.resetFilters}
-          onAddEmployee={() =>
-            state.setFormModalState({ open: true, employee: null })
-          }
+          onAddEmployee={openAddEmployee}
           onEdit={(employee) =>
             state.setFormModalState({ open: true, employee })
           }
@@ -108,7 +102,6 @@ export function EmployeesPage({
           onCreateLogin={onCreateLogin}
           onToggleActive={state.requestStatusChange}
         />
-
         {showPagination ? (
           <Pagination
             className="border-border border-t px-4 py-3"
@@ -121,7 +114,6 @@ export function EmployeesPage({
           />
         ) : null}
       </Card>
-
       <EmployeeFormModal
         open={state.canWrite && state.formModalState.open}
         employee={state.formModalState.employee}
@@ -133,24 +125,21 @@ export function EmployeesPage({
         onRetryBranches={() => void state.branchesQuery.refetch()}
         onClose={() => state.setFormModalState({ open: false, employee: null })}
       />
-
       <StatusConfirmModal
-        open={state.canWrite && state.pendingStatusChange !== null}
-        mode={state.pendingStatusChange?.nextActive ? 'restore' : 'deactivate'}
+        open={state.canWrite && pending !== null}
+        mode={pending?.nextActive ? 'restore' : 'deactivate'}
         entityType="employee"
-        entityName={state.pendingStatusChange?.employee.full_name ?? ''}
+        entityName={pending?.employee.full_name ?? ''}
         description={
-          state.pendingStatusChange?.nextActive
-            ? `Restore "${state.pendingStatusChange.employee.full_name}" to active employee status?`
-            : `Deactivate "${state.pendingStatusChange?.employee.full_name ?? ''}"?`
+          pending?.nextActive
+            ? `Restore "${pending.employee.full_name}" to active employee status?`
+            : `Deactivate "${pending?.employee.full_name ?? ''}"?`
         }
         warningTitle={
-          state.pendingStatusChange?.nextActive
-            ? undefined
-            : 'Linked user account impact'
+          pending?.nextActive ? undefined : 'Linked user account impact'
         }
         warningMessage={
-          state.pendingStatusChange?.nextActive
+          pending?.nextActive
             ? undefined
             : 'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
         }

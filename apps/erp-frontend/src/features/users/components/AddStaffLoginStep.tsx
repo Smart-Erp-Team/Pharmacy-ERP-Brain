@@ -5,6 +5,7 @@ import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
 import { isBranchScope } from '../../../lib/api/normalizers';
+import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import type { StaffLoginStepValues } from '../schemas/staffWizardSchema';
 import {
   ensureRequiredBranchId,
@@ -63,7 +64,10 @@ export function AddStaffLoginStep({
     form.setValue(
       'branch_ids',
       ensureRequiredBranchId(next, target.branch_id),
-      { shouldDirty: true, shouldValidate: true }
+      {
+        shouldDirty: true,
+        shouldValidate: true,
+      }
     );
   };
 
@@ -75,7 +79,6 @@ export function AddStaffLoginStep({
           login now, or choose Finish later to set it up anytime.
         </Alert>
       ) : null}
-
       <div className="border-border bg-background rounded-md border p-3">
         <p className="text-body-sm text-text font-semibold">
           {target.full_name}{' '}
@@ -85,13 +88,10 @@ export function AddStaffLoginStep({
         </p>
         <p className="text-caption text-text-secondary mt-0.5">
           Home branch:{' '}
-          {homeBranch
-            ? `${homeBranch.branch_code} — ${homeBranch.name}`
-            : 'Assigned branch'}{' '}
-          · Role: {role}
+          {homeBranch ? formatBranchLabel(homeBranch) : 'Assigned branch'} ·
+          Role: {role}
         </p>
       </div>
-
       {alreadyLinkedError ? (
         <Alert variant="warning" title="Already has a login account">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -109,18 +109,18 @@ export function AddStaffLoginStep({
           </div>
         </Alert>
       ) : null}
-
       <Input
         label="Username"
         placeholder="e.g. sara.hassan"
         maxLength={MAX_USERNAME_LENGTH}
         autoComplete="off"
+        required
+        data-autofocus=""
         disabled={disabled}
         error={form.formState.errors.username?.message}
         {...form.register('username')}
       />
       <AddStaffPasswordField form={form} disabled={disabled} />
-
       {showScopePicker ? (
         <>
           <Select
@@ -138,7 +138,9 @@ export function AddStaffLoginStep({
               form.setValue(
                 'branch_ids',
                 event.target.value === 'ASSIGNED' ? [target.branch_id] : [],
-                { shouldDirty: true }
+                {
+                  shouldDirty: true,
+                }
               );
             }}
           />

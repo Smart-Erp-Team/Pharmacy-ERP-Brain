@@ -166,9 +166,9 @@ export function mapBranchEnrollmentApiError(
 
   if (error.status === 401 || error.code === 'UNAUTHORIZED') {
     return {
-      title: 'Invalid or expired enrollment token',
+      title: 'Invalid or expired activation code',
       message:
-        'This enrollment token is invalid, expired, or has already been used. Ask an administrator in the head office workspace to issue a fresh token.',
+        'This activation code is invalid, expired, or has already been used. Ask an administrator in Central Office to issue a fresh code.',
     };
   }
 

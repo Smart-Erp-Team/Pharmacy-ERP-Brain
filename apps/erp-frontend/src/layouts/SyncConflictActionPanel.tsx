@@ -1,6 +1,6 @@
 import { Alert } from '../components/ui/Alert';
 import { Badge } from '../components/ui/Badge';
-import { Button } from '../components/ui/Button';
+import { Tabs } from '../components/ui/Tabs';
 import { formatBranchLabel } from '../lib/formatCurrencyAmount';
 import { getEnumLabelMeta } from '../lib/formatters/enumLabels';
 import type {
@@ -18,6 +18,12 @@ import { SyncParkForm } from './SyncParkForm';
 import { SyncRetryForm } from './SyncRetryForm';
 
 export type SyncConflictActionMode = 'retry' | 'park' | 'discard';
+
+const MODE_LABELS: Readonly<Record<SyncConflictActionMode, string>> = {
+  retry: 'Retry Operation',
+  park: 'Park',
+  discard: 'Skip & Flag for Review',
+};
 
 export interface SyncConflictActionPanelProps {
   conflict: NormalizedSyncConflictItem;
@@ -43,25 +49,20 @@ export function SyncConflictActionPanel({
   const isHeadFailed =
     conflict.processing_status === 'FAILED' && conflict.is_head_of_line;
   const isParked = conflict.processing_status === 'PARKED';
-
   const canRetry = isHeadConflict || isParked;
   const canPark = isHeadConflict || isHeadFailed;
   const canDiscard = isHeadConflict || isHeadFailed || isParked;
-  const canAct = canRetry || canPark || canDiscard;
-
-  const effectiveMode: SyncConflictActionMode =
-    actionMode === 'retry' && canRetry
-      ? 'retry'
-      : actionMode === 'park' && canPark
-        ? 'park'
-        : actionMode === 'discard' && canDiscard
-          ? 'discard'
-          : canRetry
-            ? 'retry'
-            : canPark
-              ? 'park'
-              : 'discard';
-
+  const availableModes: SyncConflictActionMode[] = [
+    ...(canRetry ? (['retry'] as const) : []),
+    ...(canPark ? (['park'] as const) : []),
+    ...(canDiscard ? (['discard'] as const) : []),
+  ];
+  const effectiveMode: SyncConflictActionMode = availableModes.includes(
+    actionMode
+  )
+    ? actionMode
+    : (availableModes[0] ?? 'discard');
+  const canAct = availableModes.length > 0;
   const branchLabel = formatBranchLabel({
     branch_code: conflict.branch_code,
     name: conflict.branch_name,
@@ -95,42 +96,17 @@ export function SyncConflictActionPanel({
           </div>
         </div>
         {canAct ? (
-          <div
-            role="group"
-            aria-label="Resolution action"
-            className="flex flex-wrap items-center gap-1.5"
-          >
-            {canRetry ? (
-              <Button
-                size="sm"
-                disabled={disabled}
-                variant={effectiveMode === 'retry' ? 'primary' : 'secondary'}
-                onClick={() => onActionModeChange('retry')}
-              >
-                Retry Operation
-              </Button>
-            ) : null}
-            {canPark ? (
-              <Button
-                size="sm"
-                disabled={disabled}
-                variant={effectiveMode === 'park' ? 'primary' : 'secondary'}
-                onClick={() => onActionModeChange('park')}
-              >
-                Park
-              </Button>
-            ) : null}
-            {canDiscard ? (
-              <Button
-                size="sm"
-                disabled={disabled}
-                variant={effectiveMode === 'discard' ? 'danger' : 'secondary'}
-                onClick={() => onActionModeChange('discard')}
-              >
-                Skip &amp; Flag for Review
-              </Button>
-            ) : null}
-          </div>
+          <Tabs
+            labels={availableModes.map((mode) => MODE_LABELS[mode])}
+            activeLabel={MODE_LABELS[effectiveMode]}
+            disabled={disabled}
+            onChange={(label) => {
+              const next = availableModes.find(
+                (mode) => MODE_LABELS[mode] === label
+              );
+              if (next) onActionModeChange(next);
+            }}
+          />
         ) : null}
       </div>
 

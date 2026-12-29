@@ -36,8 +36,9 @@ export function ActivateLocalNodeStatusFallback({
       {isRetryable ? (
         <Button
           variant="secondary"
+          size="sm"
           className="mt-2"
-          leadingIcon={<RefreshCw className="h-4 w-4" />}
+          leadingIcon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
           onClick={onRetry}
         >
           Retry

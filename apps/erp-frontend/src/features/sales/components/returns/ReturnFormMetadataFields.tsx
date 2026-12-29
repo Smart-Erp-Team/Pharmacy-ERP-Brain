@@ -56,6 +56,7 @@ export function ReturnFormMetadataFields({
               <Select
                 ref={field.ref}
                 label="Return reason"
+                required
                 name={field.name}
                 options={REASON_SELECT_OPTIONS}
                 value={field.value}

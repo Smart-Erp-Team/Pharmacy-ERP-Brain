@@ -134,7 +134,7 @@ describe('DashboardPage', () => {
     expect(screen.getByText('510 invoices')).toBeDefined();
 
     expect(screen.getByText('All Branches')).toBeDefined();
-    expect(screen.getByText(/^[A-Z][a-z]{2} \d{1,2}, \d{4}$/)).toBeDefined();
+    expect(screen.getByText(/^\d{2} [A-Z][a-z]{2} \d{4}$/)).toBeDefined();
     expect(screen.queryByText('Pending Sync Outbox')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Sync Now' })).toBeNull();
     expect(

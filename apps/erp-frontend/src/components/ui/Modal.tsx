@@ -123,6 +123,7 @@ export function Modal({
             disabled={closeDisabled}
             onClick={onClose}
             aria-label="Close dialog"
+            title="Close dialog"
             className="text-text-muted hover:text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed"
           >
             <X className="h-4 w-4" aria-hidden="true" />

@@ -85,7 +85,6 @@ export function OrdersFilterBar({
               onClear={() => onSearchChange('')}
               label="Search orders"
               placeholder="Search by order number..."
-              hint={searchHint}
               leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
               value={searchTerm}
               onChange={(event) => onSearchChange(event.target.value)}
@@ -113,9 +112,16 @@ export function OrdersFilterBar({
         </div>
       </div>
 
-      {hasActiveFilters ? (
-        <div className="flex justify-end">
-          <ClearFiltersButton onClick={onClearFilters} />
+      {searchHint || hasActiveFilters ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {searchHint ? (
+            <p className="text-body-sm text-text-muted">{searchHint}</p>
+          ) : (
+            <span />
+          )}
+          {hasActiveFilters ? (
+            <ClearFiltersButton onClick={onClearFilters} />
+          ) : null}
         </div>
       ) : null}
     </div>
