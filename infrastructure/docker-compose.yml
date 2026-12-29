@@ -49,15 +49,39 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       POSTGRES_DB: ${BRAIN_DB:-brain_db}
+      BRAIN_ADMIN_PASSWORD: ${BRAIN_ADMIN_PASSWORD:-DevBrainAdminPass123!}
+      BRAIN_MIGRATOR_PASSWORD: ${BRAIN_MIGRATOR_PASSWORD:-DevBrainMigratorPass123!}
+      BRAIN_APP_PASSWORD: ${BRAIN_APP_PASSWORD:-DevBrainAppPass123!}
+      BRAIN_WORKER_PASSWORD: ${BRAIN_WORKER_PASSWORD:-DevBrainWorkerPass123!}
     ports:
       - "5433:5432"
     volumes:
       - brain_db_data:/var/lib/postgresql/data
+      - ./postgres/init-brain-roles.sh:/docker-entrypoint-initdb.d/01-init-brain-roles.sh:ro
+      - ../apps/brain/brain_db/ddl/bootstrap_roles.sql:/opt/sql/bootstrap_roles.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${BRAIN_DB:-brain_db}"]
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - pharmacy-net
+
+  # 3b. One-off AI Brain Alembic Migrator (runs as brain_migrator DB owner)
+  brain-migrator:
+    build:
+      context: ../apps/brain
+      dockerfile: Dockerfile
+    container_name: pharmacy-brain-migrator
+    restart: "no"
+    working_dir: /app/brain_db
+    environment:
+      BRAIN_DDL_DIR: ddl
+      BRAIN_DB_MIGRATION_URL: postgresql+psycopg://brain_migrator:${BRAIN_MIGRATOR_PASSWORD:-DevBrainMigratorPass123!}@brain_db:5432/${BRAIN_DB:-brain_db}
+    command: ["python", "-m", "alembic", "upgrade", "head"]
+    depends_on:
+      brain_db:
+        condition: service_healthy
     networks:
       - pharmacy-net
 
@@ -88,6 +112,8 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       ERP_RUNTIME_MODE: ${ERP_RUNTIME_MODE:-Cloud}
       ConnectionStrings__DefaultConnection: Host=erp_db;Port=5432;Database=${POSTGRES_DB:-erp_db};Username=erp_app;Password=${ERP_APP_PASSWORD:-DevAppPass123!};
+    volumes:
+      - erp_cloud_dp_keys:/root/.aspnet/DataProtection-Keys
     depends_on:
       erp_db:
         condition: service_healthy
@@ -121,13 +147,22 @@ services:
       APP_ENV: development
       LOG_LEVEL: INFO
       API_PREFIX: /api/v1
-      # Uncomment after provisioning least-privilege `brain_app` role in brain_db:
-      # BRAIN_DB_URL: postgresql+psycopg://brain_app:${BRAIN_APP_PASSWORD:-brain_app_pass}@brain_db:5432/${BRAIN_DB:-brain_db}
+      BRAIN_DB_URL: postgresql+psycopg://brain_app_user:${BRAIN_APP_PASSWORD:-DevBrainAppPass123!}@brain_db:5432/${BRAIN_DB:-brain_db}
+      JWT_JWKS_URL: http://erp-backend:8080/.well-known/jwks.json
+      JWT_ISSUER: PharmacyERP
+      JWT_AUDIENCE: PharmacyERP.Api
+      BRAIN_ERP_BASE_URL: http://erp-backend:8080
+    volumes:
+      - brain_models_data:/var/lib/brain/models
     depends_on:
       brain_db:
         condition: service_healthy
+      brain-migrator:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
+      erp-backend:
+        condition: service_started
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
       interval: 15s
@@ -160,3 +195,5 @@ networks:
 volumes:
   erp_db_data:
   brain_db_data:
+  brain_models_data:
+  erp_cloud_dp_keys:

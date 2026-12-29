@@ -1,5 +1,5 @@
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
-import { ThermalReceiptQrCode } from './ThermalReceiptQrCode';
+import { ThermalReceiptDataMatrix } from './ThermalReceiptDataMatrix';
 
 export type ThermalReceiptType =
   'SALES RECEIPT' | 'SALES INVOICE' | 'SALES RETURN RECEIPT';
@@ -134,7 +134,7 @@ export function ThermalReceiptLayout({
 
       <footer className="text-center">
         {qrValue?.trim() ? (
-          <ThermalReceiptQrCode value={qrValue} caption={qrCaption} />
+          <ThermalReceiptDataMatrix value={qrValue} caption={qrCaption} />
         ) : null}
         <p className="font-semibold">{footerText}</p>
         {printedAt ? <p className="thermal-sub">Printed: {printedAt}</p> : null}

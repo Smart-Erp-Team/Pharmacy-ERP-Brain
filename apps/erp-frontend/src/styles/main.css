@@ -278,8 +278,9 @@
 
   .sales-document .thermal-qr-svg {
     display: block !important;
-    width: 28mm !important;
-    height: 28mm !important;
+    width: 24mm !important;
+    height: 24mm !important;
+    shape-rendering: crispEdges;
     print-color-adjust: exact !important;
     -webkit-print-color-adjust: exact !important;
   }
@@ -310,7 +311,7 @@
   }
 
   .sales-document .thermal-qr-svg {
-    width: 22mm !important;
-    height: 22mm !important;
+    width: 18mm !important;
+    height: 18mm !important;
   }
 }

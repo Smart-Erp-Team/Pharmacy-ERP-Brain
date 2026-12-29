@@ -7,15 +7,16 @@ afterEach(() => {
   cleanup();
 });
 
-describe('ThermalReceiptLayout QR code rendering', () => {
-  it('renders a crisp SVG QR code and caption for sales invoice and return receipts', () => {
+describe('ThermalReceiptLayout DataMatrix ECC 200 rendering', () => {
+  it('renders a crisp black-on-white SVG DataMatrix with exact invoice and return numbers', () => {
+    const invoiceNo = 'INV-20261224140725-3755B9CE2F66';
     const { rerender } = render(
       <ThermalReceiptLayout
         organizationName="MEDCARE"
         branchLabel="MED-DT"
         receiptType="SALES INVOICE"
-        documentNo="INV-20261224140725-3755B9CE2F66"
-        qrValue="INV-20261224140725-3755B9CE2F66"
+        documentNo={invoiceNo}
+        qrValue={invoiceNo}
         qrCaption="Scan invoice code for returns"
         dateLabel="2026-12-24 14:07"
         items={[
@@ -30,23 +31,25 @@ describe('ThermalReceiptLayout QR code rendering', () => {
       />
     );
 
-    const qrBlock = screen.getByTestId('thermal-receipt-qr');
+    const invoiceBlock = screen.getByTestId('thermal-receipt-datamatrix');
+    const invoiceSvg = within(invoiceBlock).getByRole('img', {
+      name: `DataMatrix barcode for ${invoiceNo}`,
+    });
+    expect(invoiceSvg.getAttribute('shape-rendering')).toBe('crispEdges');
+    // 20×20 symbol + 2-module quiet zone on each side = 24×24 viewBox
+    expect(invoiceSvg.getAttribute('viewBox')).toBe('0 0 24 24');
     expect(
-      within(qrBlock).getByRole('img', {
-        name: 'QR code for INV-20261224140725-3755B9CE2F66',
-      })
-    ).toBeDefined();
-    expect(
-      within(qrBlock).getByText('Scan invoice code for returns')
+      within(invoiceBlock).getByText('Scan invoice code for returns')
     ).toBeDefined();
 
+    const returnNo = 'RET-20261224-0009';
     rerender(
       <ThermalReceiptLayout
         organizationName="MEDCARE"
         branchLabel="MED-DT"
         receiptType="SALES RETURN RECEIPT"
-        documentNo="RET-20261224-0009"
-        qrValue="RET-20261224-0009"
+        documentNo={returnNo}
+        qrValue={returnNo}
         qrCaption="Scan return code"
         dateLabel="2026-12-24 14:15"
         items={[
@@ -63,9 +66,29 @@ describe('ThermalReceiptLayout QR code rendering', () => {
       />
     );
 
-    expect(
-      screen.getByRole('img', { name: 'QR code for RET-20261224-0009' })
-    ).toBeDefined();
-    expect(screen.getByText('Scan return code')).toBeDefined();
+    const returnBlock = screen.getByTestId('thermal-receipt-datamatrix');
+    const returnSvg = within(returnBlock).getByRole('img', {
+      name: `DataMatrix barcode for ${returnNo}`,
+    });
+    expect(returnSvg.getAttribute('shape-rendering')).toBe('crispEdges');
+    // 16×16 symbol + 2-module quiet zone on each side = 20×20 viewBox
+    expect(returnSvg.getAttribute('viewBox')).toBe('0 0 20 20');
+    expect(within(returnBlock).getByText('Scan return code')).toBeDefined();
+  });
+
+  it('omits the DataMatrix when value is blank', () => {
+    render(
+      <ThermalReceiptLayout
+        organizationName="MEDCARE"
+        branchLabel="MED-DT"
+        receiptType="SALES INVOICE"
+        documentNo="INV-EMPTY"
+        qrValue="   "
+        dateLabel="2026-12-24 14:07"
+        items={[]}
+        totals={[]}
+      />
+    );
+    expect(screen.queryByTestId('thermal-receipt-datamatrix')).toBeNull();
   });
 });

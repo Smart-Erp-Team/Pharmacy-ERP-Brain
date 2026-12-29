@@ -61,6 +61,7 @@ services:
       ConnectionStrings__DefaultConnection: Host=erp-local-db;Port=5432;Database=erp_local_db;Username=erp_app;Password=${ERP_APP_PASSWORD:-DevAppPass123!};
     volumes:
       - erp_local_node_data:/root/.local/share
+      - erp_local_dp_keys:/root/.aspnet/DataProtection-Keys
     depends_on:
       erp-local-db:
         condition: service_healthy
@@ -74,3 +75,4 @@ services:
 volumes:
   erp_local_db_data:
   erp_local_node_data:
+  erp_local_dp_keys:
