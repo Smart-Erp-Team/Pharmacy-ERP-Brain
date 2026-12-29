@@ -346,7 +346,7 @@ export function createTraceparent(): string {
   return `00-${traceId}-${spanId}-01`;
 }
 
-const isDefinitiveRefreshFailure = (refreshError: unknown): boolean => {
+export const isDefinitiveRefreshFailure = (refreshError: unknown): boolean => {
   if (refreshError instanceof ApiClientError) {
     return true;
   }
@@ -464,6 +464,22 @@ const endExpiredSession = (targetNode?: ApiNodeTarget): void => {
     notifySessionEnd('expired', node);
   }
 };
+
+/**
+ * Shared single-flight Cloud access-token refresh helper exported for one-way
+ * consumption by `brainClient.ts` (zero circular imports).
+ */
+export function refreshCloudAccessToken(): Promise<string> {
+  return getRefreshedAccessToken('cloud');
+}
+
+/**
+ * Ends the active Cloud session once when ERP `/auth/refresh` definitively
+ * rejects the refresh token.
+ */
+export function endExpiredCloudSession(): void {
+  endExpiredSession('cloud');
+}
 
 const getResponseHeader = (
   response: AxiosResponse | undefined,

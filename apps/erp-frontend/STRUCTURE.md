@@ -115,13 +115,9 @@ src/
 │   │   ├── schemas/               `inventoryLocationSchema.ts`, `inventoryAdjustmentSchema.ts`, `inventoryErrorMapper.ts`
 │   │   ├── components/            `InventoryBranchBar`, `InventoryBranchWorkspace`, `InventoryTabLoadingState`, `StockOverviewTab`, `StockOverviewKpiCards`, `StockBalancesTab`, `StockBalancesFilterBar`, `StockBalanceProductRow`, `StockBalanceBatchTable`, `StockBalanceBranchTotals`, `BatchAuditTab`, `BatchAuditFilterBar`, `BatchAuditTableRow`, `StorageLocationsTab`, `LocationTableRow`, `LocationFormFields`, `LocationFormModal`, `StockAdjustmentsTab`, `CloudAdjustmentsBanner`, `AdjustmentBarcodeScanBar`, `AdjustmentFormHeader`, `AdjustmentReasonField`, `AdjustmentLineRow`, `AdjustmentLineFieldGrid`, `AdjustmentExistingLotPicker`, `LedgerHistoryTab`, `LedgerTxnTableRow`, `LedgerTxnDetailModal`
 │   │   └── pages/InventoryPage.tsx
-│   └── ai/                        (planned) pages: insights, assistant, approvals (Brain service)
-│       └── <each feature contains only the subfolders it requires>
-│           ├── pages/
-│           ├── components/
-│           ├── hooks/             TanStack Query hooks and query keys
-│           ├── api/               one API file per feature
-│           └── schemas/           Zod validation schemas
+│   └── ai/                        Cloud-only Brain AI UI components (alerts, approvals, job health — imports only from `components`, `hooks`, `lib`, `stores`, `types`, and `features/branches`)
+│       ├── index.ts               public barrel (`ReorderProposalModal`, `DashboardAiInsightsSection`, `AiInsightRowCard`, `AiStockRiskStrip`, `AiAuditTabPanel`)
+│       └── components/            `ReorderProposalModal.tsx`, `ProposalDiffTable.tsx`, `ProposalOutcomeBanner.tsx`, `AiInsightRowCard.tsx`, `DashboardAiInsightsSection.tsx`, `AiStockRiskStrip.tsx`, `AiAuditTabPanel.tsx`, `AiProposalsReviewPanel.tsx`, `AiInsightsListPanel.tsx`, `AiSystemHealthCard.tsx`
 │
 ├── components/                    shared across features
 │   ├── ui/                        design system primitives (DESIGN.md): Button, `buttonStyles.ts`, Input, Textarea,
@@ -136,9 +132,17 @@ src/
 │   ├── dateUtils.ts                        local/UTC calendar date helpers & cached `formatUtcTimestamp`
 │   ├── formatCurrencyAmount.ts             cached currency, numeric, quantity & `formatBranchLabel` formatters
 │   ├── formatters/
-│   │   └── enumLabels.ts                   humanized enum/reason labels (`getEnumLabelMeta`, `humanizeEnumCode`) & unified payment/refund badge variants
+│   │   ├── enumLabels.ts                   humanized enum/reason labels (`getEnumLabelMeta`, `humanizeEnumCode`) & unified payment/refund badge variants
+│   │   ├── brainLabels.ts                  plain-language Brain severity, insight, quality flag, proposal status, job, and relative expiry formatters
+│   │   └── reorderUnitMath.ts              shared pure `formatReorderEquivalent` base-to-pack formatter (re-exported by `features/products/schemas/productUnitMath.ts`)
 │   ├── api/
-│   │   ├── client.ts                        the single Axios instance, interceptors, `toInvalidResponseError` & `normalizeContractResponse`
+│   │   ├── client.ts                        the single ERP Axios instance, interceptors, `toInvalidResponseError`, `normalizeContractResponse`, and shared Cloud refresh exports
+│   │   ├── brainSchemas.ts                  strict Zod v4 schemas & inferred types for all 9 live Brain endpoints
+│   │   ├── brainClient.ts                   dedicated Cloud-only Brain Axios instance (`/brain/api/v1/brain`), BranchLocal guard, HTML guard, sanitized `BrainClientError`
+│   │   ├── brainErrorFormatting.ts          standalone Brain error & `ActionResult` plain-language formatter (`supportRef` on 5xx only)
+│   │   ├── brainApi.ts                      pure typed functions for all 9 live Brain endpoints
+│   │   ├── catalogLookup.ts                 read-only ERP product & reorder-rule lookup hooks sharing `['products', ...]` cache keys (keeps `features/ai` acyclic)
+│   │   ├── useBrain.ts                      quadruple-locked Cloud-only Brain TanStack Query/Mutation hooks & `useBrainAccess`
 │   │   ├── errorFormatting.ts               API message formatting and HTTP 5xx support references
 │   │   ├── idempotency.ts                   the Idempotency-Key generator, attempt-key tracking, and mutation rules
 │   │   ├── normalizers.ts                   runtime contract normalizers (auth, common, errors) and enum predicates (never imports `client.ts`)
@@ -154,6 +158,7 @@ src/
 │   │   ├── useLocalNode.ts                  Phase 2 BranchLocal & Cloud sync retry TanStack Query hooks & `localNodeKeys`
 │   │   ├── posSessionStorage.ts             dedicated `sessionStorage` module owning non-token POS cart & owner-scoped pending `Idempotency-Key` attempts; auth tokens remain exclusively in `lib/auth/tokenStorage.ts`
 │   │   └── pagination.ts                    PagedResult<T> page/page_size validator and page-draining helper
+│   ├── brainCache.ts              shared Brain query key factory (`brainKeys`), `BRAIN_CACHE_ROOT`, `PRODUCTS_REORDER_RULES_KEY`, and `invalidateAfterProposalDecision`
 │   ├── dashboardCache.ts          shared dashboard overview cache-invalidation keys/helper imported by `dashboard` and `sales`
 │   ├── inventoryCache.ts          shared inventory/batch/barcode cache keys & `invalidateInventoryMutationQueries` (Stage 2 + Stage 3 ready)
 │   ├── uomSelection.ts            Phase 6 smart default sellable/stock UOM selection helpers (`pickDefaultSellableUom`, `pickDefaultStockUom`, + `uomSelection.test.ts`)
@@ -169,6 +174,7 @@ src/
 │
 ├── test/                          shared tests + Phase 0 fixture conformance
 │   ├── contract-fixtures.test.ts  Phase 0 fixture conformance test (tests @contracts/fixtures)
+│   ├── brain-contract-fixtures.test.ts  Live Brain contract fixture conformance test (tests @contracts/ai-output/fixtures)
 │   ├── authService.test.ts, authStore.test.ts
 │   ├── routingGuards.test.tsx, runtimeGate.test.tsx, scopeGate.test.tsx, appRouter.test.tsx
 │   ├── permissions.test.ts, idempotency.test.ts, queryClient.test.ts, apiClientRefresh.test.ts
@@ -176,6 +182,7 @@ src/
 │
 ├── mocks/                         MSW for dev and tests
 │   ├── handlers.ts                the shared mock handlers
+│   ├── brainHandlers.ts           Live Brain MSW request handlers for all 9 `/brain/api/v1/brain/*` endpoints + `resetMockBrainState`
 │   ├── branchHandlers.ts          Stage 1 mock handlers for branches & enrollment
 │   ├── employeeHandlers.ts        Stage 1 mock handlers for employees
 │   ├── userHandlers.ts            Stage 1 mock handlers for user accounts & security actions
@@ -328,18 +335,19 @@ A feature may import from another feature ONLY through that feature's public bar
 
 | Importing feature | May import from |
 | ----------------- | --------------- |
-| `dashboard`       | `branches`      |
-| `employees`       | `branches`      |
-| `users`           | `employees`     |
-| `users`           | `branches`      |
-| `audit`           | `branches`, `inventory`, `layouts` (`SyncAdminPanel`, `useSyncAdminState`) — page-level Cloud power-room composition |
-| `products`        | `branches`      |
-| `inventory`       | `branches`      |
-| `inventory`       | `products`      |
-| `inventory`       | `employees`     |
-| `sales`           | `products`      |
-| `sales`           | `branches`      |
-| `purchasing`      | `products`      |
+| `dashboard`       | `branches`, `ai`                                                                                                      |
+| `employees`       | `branches`                                                                                                            |
+| `users`           | `employees`                                                                                                           |
+| `users`           | `branches`                                                                                                            |
+| `audit`           | `branches`, `inventory`, `ai`, `layouts` (`SyncAdminPanel`, `useSyncAdminState`) — page-level Cloud power-room composition |
+| `products`        | `branches`, `ai`                                                                                                      |
+| `inventory`       | `branches`, `ai`                                                                                                      |
+| `inventory`       | `products`                                                                                                            |
+| `inventory`       | `employees`                                                                                                           |
+| `ai`              | `branches`                                                                                                            |
+| `sales`           | `products`                                                                                                            |
+| `sales`           | `branches`                                                                                                            |
+| `purchasing`      | `products`                                                                                                            |
 
 Any other pair needs the developer's approval and a new row in this table.
 
@@ -369,4 +377,4 @@ If two features need the same piece and it is not covered by the exception, do n
    - Administrative, catalog, purchasing, and reporting views operate against the central **Cloud ERP API**.
 
 3. **External Brain / AI Client:**
-   - As recorded in §13 of the Blueprint, Brain endpoints (`/api/v1/brain/*`) are separate from the core Pharmacy ERP backend. The ERP frontend interacts with the core ERP API via `lib/api/client.ts`. A dedicated Brain client configuration will be introduced when Brain endpoints are provisioned.
+   - As recorded in §13 of the Blueprint, Brain endpoints (`/brain/api/v1/brain/*`) are separate from the core Pharmacy ERP backend. The ERP frontend interacts with the core ERP API via `lib/api/client.ts` and with the Cloud-only Brain service via `lib/api/brainClient.ts` (`brainClient → client` strictly one-way for shared Cloud token refresh).
