@@ -1,7 +1,15 @@
 node_modules
 dist
+coverage
 .git
 .gitignore
+.env
+.env.local
+.env.*.local
 *.md
+MEMORY.md
+FRONTEND_*.md
+AI_INTEGRATION_PLAN.md
+UX_SIMPLIFICATION_PLAN.md
 playwright-report
 test-results

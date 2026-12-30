@@ -1,7 +1,16 @@
 .env
+.env.*
+!.env.example
 .venv
 __pycache__
 .pytest_cache
 .mypy_cache
 .ruff_cache
 *.py[cod]
+coverage
+.coverage
+htmlcov
+tests
+brain_db/tests
+docs
+*.md

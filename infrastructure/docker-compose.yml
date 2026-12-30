@@ -85,6 +85,31 @@ services:
     networks:
       - pharmacy-net
 
+  # 3c. One-off idempotent MedCare dev tenant provisioner (N-01, RLS-scoped)
+  brain-dev-provisioner:
+    build:
+      context: ../apps/brain
+      dockerfile: Dockerfile
+    container_name: pharmacy-brain-dev-provisioner
+    restart: "no"
+    environment:
+      BRAIN_DB_MIGRATION_URL: postgresql+psycopg://brain_migrator:${BRAIN_MIGRATOR_PASSWORD:-DevBrainMigratorPass123!}@brain_db:5432/${BRAIN_DB:-brain_db}
+      BRAIN_DEV_TENANT_ID: "11111111-1111-4111-8111-111111111101"
+      BRAIN_DEV_TENANT_LABEL: "MedCare Pharmacy"
+      BRAIN_DEV_CREDENTIAL_REF: "canonical/medcare-dev"
+      BRAIN_DEV_PROVISIONED_BY: "ops:docker-dev"
+      BRAIN_DEV_TIMEZONE: ${BRAIN_DEV_TIMEZONE:-Africa/Cairo}
+    volumes:
+      - ./postgres/provision-brain-dev-tenant.py:/opt/scripts/provision-brain-dev-tenant.py:ro
+    command: ["python", "/opt/scripts/provision-brain-dev-tenant.py"]
+    depends_on:
+      brain_db:
+        condition: service_healthy
+      brain-migrator:
+        condition: service_completed_successfully
+    networks:
+      - pharmacy-net
+
   # 4. Event Bus and Cache (Redis)
   redis:
     image: redis:alpine
@@ -121,6 +146,12 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf \"GET /.well-known/jwks.json HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && head -n 1 <&3 | grep -q \" 200 \"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
     networks:
       - pharmacy-net
 
@@ -133,6 +164,12 @@ services:
     restart: unless-stopped
     depends_on:
       - erp-backend
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     networks:
       - pharmacy-net
 
@@ -159,16 +196,50 @@ services:
         condition: service_healthy
       brain-migrator:
         condition: service_completed_successfully
+      brain-dev-provisioner:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
       erp-backend:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
-      interval: 15s
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 10s
       timeout: 3s
-      retries: 3
-      start_period: 10s
+      retries: 5
+      start_period: 15s
+    networks:
+      - pharmacy-net
+
+  # 7b. AI Brain Background Scheduler Worker (uses least-privilege brain_worker_user login)
+  brain_worker:
+    build:
+      context: ../apps/brain
+      dockerfile: Dockerfile
+    container_name: pharmacy-brain-worker
+    restart: unless-stopped
+    command: ["python", "-m", "brain.worker", "loop"]
+    environment:
+      APP_ENV: development
+      LOG_LEVEL: INFO
+      BRAIN_WORKER_DB_URL: postgresql+psycopg://brain_worker_user:${BRAIN_WORKER_PASSWORD:-DevBrainWorkerPass123!}@brain_db:5432/${BRAIN_DB:-brain_db}
+      BRAIN_ERP_BASE_URL: http://erp-backend:8080
+      BRAIN_ERP_ORGANIZATION_CODE: ${BRAIN_ERP_ORGANIZATION_CODE:-MEDCARE}
+      BRAIN_ERP_USERNAME: ${BRAIN_ERP_USERNAME:-admin@medcare.test}
+      BRAIN_ERP_PASSWORD: ${BRAIN_ERP_PASSWORD:-MedCare@2026!}
+      BRAIN_ERP_BRANCH_IDS: ${BRAIN_ERP_BRANCH_IDS:-11111111-2222-4111-8111-000000000001,11111111-2222-4111-8111-000000000002,11111111-2222-4111-8111-000000000003}
+      BRAIN_WORKER_TICK_SECONDS: "60"
+    volumes:
+      - brain_models_data:/var/lib/brain/models
+    depends_on:
+      brain_db:
+        condition: service_healthy
+      brain-migrator:
+        condition: service_completed_successfully
+      brain-dev-provisioner:
+        condition: service_completed_successfully
+      erp-backend:
+        condition: service_healthy
     networks:
       - pharmacy-net
 
@@ -182,9 +253,18 @@ services:
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:
-      - erp-frontend
-      - erp-backend
-      - brain_api
+      erp-frontend:
+        condition: service_healthy
+      erp-backend:
+        condition: service_healthy
+      brain_api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:80/ || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
     networks:
       - pharmacy-net
 
