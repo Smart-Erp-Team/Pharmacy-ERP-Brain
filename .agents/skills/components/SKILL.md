@@ -42,7 +42,7 @@ Create each component file completely, then move to the next. The page/parent fi
 ## Decision rules
 
 - **REUSE:** the existing component does the job as is, or with props it already has. Use it. Do not wrap it in a new component just to rename it.
-- **EXTEND:** the existing component is almost right and needs one more option. Add a small OPTIONAL prop. The change must not break any current usage. Never rewrite or restyle it.
+- **EXTEND:** the existing component is almost right and needs one more option. Add a small OPTIONAL prop. The change must not break any current usage. Backwards-compatible visual polish and styling upgrades to shared components ARE allowed (and encouraged when improving UX consistency or executing a UI polish request), as long as existing props/contracts remain backwards-compatible and affected usages/tests stay green.
 - **CREATE:** nothing existing fits. Create a new component in the correct folder (below). If the missing piece is a generic building block, it goes in `components/ui/` — read `DESIGN.md` and skill `design-system` first and follow them exactly.
 - **NEVER** create a second component that does what an existing one already does, even with a different name or slightly different styling.
 - If you are unsure whether an existing component fits, STOP and ask the developer. Do not duplicate to be safe.

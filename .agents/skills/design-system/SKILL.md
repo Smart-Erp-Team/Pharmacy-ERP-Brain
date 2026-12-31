@@ -25,9 +25,6 @@ If you are unsure, treat it as UI work.
 ## 2. Mandatory pre-flight (do this in order)
 
 1. **Read `DESIGN.md` in full.** Use the file-reading tool on the actual file. Do not rely on memory, on earlier conversation turns, or on assumptions about what it contains.
-   - `DESIGN.md` is a handoff written against the design prototype: the file references inside it (for example `src/design-system.tsx`, `src/index.css`) belong to the prototype, not to this app. Always map what you build to `STRUCTURE.md`.
-   - Respect its "Verification key": values marked "Needs verification in Figma" are not settled. Ask; never invent them.
-   - The "logged-in user is Mahmoud Ragab" line (and its checklist item) is prototype sample data. In this app the logged-in user is whoever authenticates (skill `routing-auth`); never hardcode a user identity in the UI.
 2. **Re-read it at the start of every new task**, even if you read it earlier in the same session. The file can change between tasks.
 3. **State your plan in one short line before writing code**, naming which parts of `DESIGN.md` you will apply (for example: tokens, a specific component pattern, typography scale, spacing rules).
 4. Only then create or modify the UI.
@@ -35,9 +32,9 @@ If you are unsure, treat it as UI work.
 ## 3. While implementing
 
 - Use the tokens, components, and patterns defined in `DESIGN.md`. Do not hardcode colors, font sizes, spacing, radius, or shadows when a token exists.
-- Tokens are defined ONCE as CSS variables in the Tailwind entry — the file that imports `tailwindcss` (its path is in `STRUCTURE.md`). Reference the variables; never re-declare a token inside a component.
-- Reuse existing primitives from `components/ui/*` before creating a new one.
-- Do not invent a new visual pattern when `DESIGN.md` already defines one for that case.
+- Tokens are defined ONCE as CSS variables in the Tailwind entry — `apps/erp-frontend/src/styles/main.css` (see `STRUCTURE.md`). Reference the variables; never re-declare a token inside a component.
+- Reuse existing tokens and `components/ui/*` primitives as the starting baseline to keep the product cohesive.
+- **Refine and elevate craft:** You ARE encouraged to refine, modernize, and improve visual hierarchy, layout, whitespace, spacing, alignment, and component styling when it clearly elevates usability and visual quality or when the user asks to improve or redesign a screen — keep it cohesive with the brand tokens (`src/styles/main.css`) and update shared primitives consistently rather than creating one-off visual hacks.
 - Keep the same look and behavior across ERP screens. A new screen must feel like part of the same product.
 - Cover all states the design defines: default, hover, focus, disabled, loading, empty, and error.
 
@@ -66,19 +63,19 @@ High-throughput ERP screens (cashier POS, inventory scanning, order desks) requi
   - Route the scanned barcode directly to the POS cart/search action and reset the buffer.
   - Normal human typing (keystroke interval > 80ms) must not trigger scanner logic.
 
-## 5. When `DESIGN.md` does not cover the case
+## 5. When `DESIGN.md` does not cover the case or the UI evolves
 
 - If `DESIGN.md` is missing, empty, or unreadable: **stop and tell the user.** Do not proceed with your own style.
-- If `DESIGN.md` has no guidance for what you need: **stop and ask**, or propose the smallest option consistent with the existing rules and clearly mark it as a proposal.
-- **Never edit `DESIGN.md` yourself** unless the user explicitly asks you to. If you think it needs a change, suggest the change in your reply instead.
-- If a user request contradicts `DESIGN.md`, point out the conflict and ask which one wins before continuing.
+- If `DESIGN.md` has no specific pattern for what you need: design it cleanly using the brand tokens (`src/styles/main.css`), existing `components/ui/*` primitives, and modern SaaS UX clarity, and note the new pattern in your "Design check" summary.
+- When a user request intentionally evolves the UI beyond `DESIGN.md` (such as a visual polish pass, layout refinement, or screen redesign), **the user's request wins** — execute the UX upgrade cleanly while preserving brand identity tokens, accessibility, and cross-app consistency.
+- Note any intentional evolution in the "Design check" summary, and suggest syncing `DESIGN.md` (or update it directly if the user requested it).
 
 ## 6. Before you finish
 
 Re-check your work against `DESIGN.md`, then end your reply with a short "Design check" section:
 
 - Which parts of `DESIGN.md` you applied
-- Any deviation, with the reason
+- Any intentional visual evolution or deviation, with the reason (and whether `DESIGN.md` should be synced)
 - Any gap you found in `DESIGN.md` that needs a decision from the team
 - Confirm that accessibility, focus traps, and keyboard shortcuts follow Section 4
 
