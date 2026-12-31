@@ -17,14 +17,14 @@ export function LandingFooter({
   onActivateTerminal,
 }: LandingFooterProps) {
   return (
-    <footer className="border-border bg-background border-t">
+    <footer className="border-border bg-surface border-t">
       <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 md:grid-cols-12">
         <div className="flex flex-col gap-3 md:col-span-5">
           <ForgeErpLogo size={32} subtitle="Pharmacy Operations" />
           <p className="text-text-secondary max-w-sm text-sm leading-relaxed">
-            Built for modern multi-branch pharmacies—unifying central catalog
-            control in Central Office with resilient offline checkout at every
-            branch counter.
+            Built for modern multi-branch pharmacies—unifying Central Office
+            governance, live AI Insights, and resilient offline checkout at
+            every branch counter.
           </p>
         </div>
 
@@ -53,7 +53,7 @@ export function LandingFooter({
           className="flex flex-col gap-2.5 md:col-span-3"
         >
           <p className="text-text text-xs font-semibold tracking-wider uppercase">
-            Get Started
+            Workspace
           </p>
           <LandingSignInLink
             to={loginPath}
@@ -79,7 +79,7 @@ export function LandingFooter({
             ForgeERP · Pharmacy Management Platform
           </p>
           <p className="text-text-muted text-xs">
-            Central Office · Offline-Ready Branch POS
+            Central Office · Offline Branch POS · Live AI Insights
           </p>
         </div>
       </div>

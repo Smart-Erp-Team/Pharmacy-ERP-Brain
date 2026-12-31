@@ -1,32 +1,32 @@
-import { Badge } from '../../../components/ui/Badge';
 import { HERO_PREVIEW } from '../data/landingContent';
 
 export function LandingArchitecturePreviewCard() {
   return (
     <aside
       aria-label="ForgeERP live workspace preview"
-      className="border-border bg-surface overflow-hidden rounded-lg border shadow-md lg:col-span-6"
+      className="border-border-strong/80 bg-surface overflow-hidden rounded-lg border shadow-lg lg:col-span-7"
     >
-      <div className="bg-sidebar flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="border-border bg-background flex items-center justify-between gap-3 border-b px-4 py-2.5">
+        <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
+          <span className="bg-border-strong h-2.5 w-2.5 rounded-full" />
+          <span className="bg-border-strong h-2.5 w-2.5 rounded-full" />
+          <span className="bg-border-strong h-2.5 w-2.5 rounded-full" />
+        </span>
+
+        <div className="border-border bg-surface text-text-secondary flex min-w-0 items-center gap-2 rounded-full border px-3 py-0.5 text-xs font-medium shadow-xs">
           <span
-            className="flex shrink-0 items-center gap-1.5"
+            className="bg-success h-1.5 w-1.5 shrink-0 rounded-full"
             aria-hidden="true"
-          >
-            <span className="h-2 w-2 rounded-full bg-white/25" />
-            <span className="h-2 w-2 rounded-full bg-white/25" />
-            <span className="h-2 w-2 rounded-full bg-white/25" />
-          </span>
-          <p className="text-sidebar-muted truncate text-xs font-medium sm:text-[13px]">
-            Central Office · Offline-Ready Branch Sync
-          </p>
+          />
+          <span className="truncate">{HERO_PREVIEW.windowLabel}</span>
         </div>
-        <Badge variant="info" dot className="shrink-0">
-          Live Preview
-        </Badge>
+
+        <span className="text-text-muted hidden shrink-0 text-xs font-medium sm:inline">
+          ForgeERP
+        </span>
       </div>
 
-      <div className="bg-background border-border relative aspect-[16/10] w-full overflow-hidden border-b">
+      <div className="bg-background relative aspect-[16/10] w-full overflow-hidden">
         <img
           src={HERO_PREVIEW.image}
           alt={HERO_PREVIEW.alt}
@@ -38,33 +38,6 @@ export function LandingArchitecturePreviewCard() {
           className="h-full w-full object-cover object-top"
         />
       </div>
-
-      <ul className="divide-border grid grid-cols-1 divide-y sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-        {HERO_PREVIEW.highlights.map((item) => {
-          const Icon = item.icon;
-          return (
-            <li key={item.title} className="flex flex-col gap-1.5 p-4">
-              <div className="flex items-center gap-2">
-                <span
-                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
-                >
-                  <Icon
-                    className="h-3.5 w-3.5"
-                    strokeWidth={1.75}
-                    aria-hidden="true"
-                  />
-                </span>
-                <h3 className="text-text text-[13px] leading-snug font-semibold">
-                  {item.title}
-                </h3>
-              </div>
-              <p className="text-text-secondary text-xs leading-relaxed">
-                {item.description}
-              </p>
-            </li>
-          );
-        })}
-      </ul>
     </aside>
   );
 }

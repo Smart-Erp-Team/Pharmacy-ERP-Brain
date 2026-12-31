@@ -1,7 +1,6 @@
 import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
 import { LANDING_CAPABILITIES } from '../data/landingContent';
-import { LandingAiReadinessBanner } from './LandingAiReadinessBanner';
 
 export function LandingCapabilitiesSection() {
   return (
@@ -17,14 +16,14 @@ export function LandingCapabilitiesSection() {
           </p>
           <h2
             id="capabilities-heading"
-            className="text-text mt-1.5 text-2xl font-bold tracking-tight sm:text-[28px]"
+            className="text-text mt-1.5 text-2xl font-bold tracking-[-0.025em] sm:text-[28px]"
           >
             Built for multi-branch pharmacy operations
           </h2>
           <p className="text-text-secondary mt-2 text-sm leading-relaxed sm:text-[15px]">
-            Everyday pharmacy tools working smoothly across Central Office and
-            Branch Terminals, ready for smart forecasting and reorder
-            suggestions.
+            Every core workflow is live across Central Office and Branch
+            Terminals—from FEFO batch tracking and offline POS to live AI
+            forecasting.
           </p>
         </div>
 
@@ -34,14 +33,14 @@ export function LandingCapabilitiesSection() {
             return (
               <Card
                 key={item.title}
-                className="hover:border-border-strong flex h-full flex-col gap-3.5 p-5 transition-colors duration-150"
+                className="hover:border-border-strong flex h-full flex-col gap-4 p-6 transition-colors duration-150"
               >
                 <div className="flex items-start justify-between gap-3">
                   <span
-                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
                   >
                     <Icon
-                      className="h-4.5 w-4.5"
+                      className="h-5 w-5"
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
@@ -49,9 +48,7 @@ export function LandingCapabilitiesSection() {
                   <Badge variant={item.statusVariant}>{item.statusLabel}</Badge>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <h3 className="text-text text-[15px] font-semibold">
-                    {item.title}
-                  </h3>
+                  <h3 className="text-text text-card-title">{item.title}</h3>
                   <p className="text-text-secondary text-sm leading-relaxed">
                     {item.description}
                   </p>
@@ -60,8 +57,6 @@ export function LandingCapabilitiesSection() {
             );
           })}
         </div>
-
-        <LandingAiReadinessBanner />
       </div>
     </section>
   );

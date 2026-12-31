@@ -6,8 +6,10 @@ import {
   getServerSupportTraceId,
 } from '../../../lib/api/errorFormatting';
 import { toast } from '../../../lib/toast';
+import { LandingAiReadinessBanner } from '../components/LandingAiReadinessBanner';
 import { LandingArchitectureSection } from '../components/LandingArchitectureSection';
 import { LandingCapabilitiesSection } from '../components/LandingCapabilitiesSection';
+import { LandingClosingCtaBand } from '../components/LandingClosingCtaBand';
 import { LandingFooter } from '../components/LandingFooter';
 import { LandingGettingStartedSection } from '../components/LandingGettingStartedSection';
 import { LandingHeroSection } from '../components/LandingHeroSection';
@@ -91,10 +93,16 @@ export function LandingPage({
           onOpenOnboarding={() => setIsOnboardingOpen(true)}
           onActivateTerminal={() => void handleActivateTerminal()}
         />
-        <LandingGettingStartedSection />
         <LandingModuleShowcaseSection />
+        <LandingAiReadinessBanner />
         <LandingCapabilitiesSection />
         <LandingArchitectureSection />
+        <LandingGettingStartedSection />
+        <LandingClosingCtaBand
+          loginPath={loginPath}
+          isActivatingTerminal={isActivatingTerminal}
+          onActivateTerminal={() => void handleActivateTerminal()}
+        />
       </main>
 
       <LandingFooter

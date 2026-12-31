@@ -17,23 +17,23 @@ export function LandingGettingStartedSection() {
     <section
       id="getting-started"
       aria-labelledby="getting-started-heading"
-      className="bg-background scroll-mt-20 py-16 sm:py-20"
+      className="border-border bg-background scroll-mt-20 border-t py-16 sm:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
           <p className="text-primary text-xs font-semibold tracking-wider uppercase">
-            Beginner Step-by-Step Guide
+            5-Minute Onboarding Guide
           </p>
           <h2
             id="getting-started-heading"
-            className="text-text mt-1.5 text-2xl font-bold tracking-tight sm:text-[28px]"
+            className="text-text mt-1.5 text-2xl font-bold tracking-[-0.025em] sm:text-[28px]"
           >
             New to ForgeERP? Pick your role to get started
           </h2>
           <p className="text-text-secondary mt-2 text-sm leading-relaxed sm:text-[15px]">
-            Follow a simple, jargon-free checklist tailored to whether you are
-            setting up the whole pharmacy chain, connecting a counter PC, or
-            signing in for your daily shift.
+            Follow a clear, jargon-free checklist tailored to whether you are
+            configuring Central Office, enrolling a branch counter PC, or
+            signing in for a daily shift.
           </p>
         </div>
 
@@ -73,15 +73,16 @@ export function LandingGettingStartedSection() {
             </Badge>
           </div>
 
-          <ol className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <ol className="mt-6 grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {activeTrack.steps.map((step) => (
-              <li key={step.number} className="flex flex-col gap-2.5">
+              <li
+                key={step.number}
+                className="border-border bg-background/60 flex flex-col gap-2.5 rounded-md border p-5"
+              >
                 <span className="bg-primary-soft text-primary inline-flex h-7 w-7 items-center justify-center rounded-md text-xs font-bold tabular-nums">
                   {step.number}
                 </span>
-                <h4 className="text-text text-[15px] font-semibold">
-                  {step.title}
-                </h4>
+                <h4 className="text-text text-card-title">{step.title}</h4>
                 <p className="text-text-secondary text-sm leading-relaxed">
                   {step.description}
                 </p>

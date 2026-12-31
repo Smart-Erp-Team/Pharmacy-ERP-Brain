@@ -52,7 +52,7 @@ src/
 ├── features/                      one folder per domain module
 │   ├── landing/                   public Cloud landing page, step-by-step onboarding guide & real screenshot tour
 │   │   ├── data/landingContent.ts static landing copy, onboarding tracks, tour metadata & ES-imported `.webp` screenshots
-│   │   ├── components/            `LandingNavbar`, `LandingMobileNav`, `LandingSignInLink`, `LandingHeroSection`, `LandingArchitecturePreviewCard`, `LandingGettingStartedSection`, `LandingModuleShowcaseSection`, `LandingScreenshotLightbox`, `LandingCapabilitiesSection`, `LandingAiReadinessBanner`, `LandingArchitectureSection`, `LandingRuntimeComparisonGrid`, `LandingOnboardingModal`, `LandingFooter`
+│   │   ├── components/            `LandingNavbar`, `LandingMobileNav`, `LandingSignInLink`, `LandingHeroSection`, `LandingArchitecturePreviewCard`, `LandingGettingStartedSection`, `LandingModuleShowcaseSection`, `LandingScreenshotLightbox`, `LandingCapabilitiesSection`, `LandingAiReadinessBanner`, `LandingArchitectureSection`, `LandingRuntimeComparisonGrid`, `LandingClosingCtaBand`, `LandingOnboardingModal`, `LandingFooter`
 │   │   └── pages/LandingPage.tsx
 │   ├── auth/                      login, self-service change password, token refresh lifecycle, user context & branch selection
 │   │   ├── pages/LoginPage.tsx, ChangePasswordPage.tsx
