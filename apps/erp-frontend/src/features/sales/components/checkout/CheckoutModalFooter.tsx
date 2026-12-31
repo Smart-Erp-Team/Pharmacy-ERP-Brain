@@ -1,7 +1,8 @@
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
 import { FileText } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../components/ui/Button';
+import { buttonVariants } from '../../../../components/ui/buttonStyles';
+import { PosKeyHint } from '../PosKeyHint';
 
 export interface CheckoutModalFooterProps {
   formId: string;
@@ -22,7 +23,8 @@ export function CheckoutModalFooter({
     return (
       <>
         <Button variant="secondary" onClick={onClose}>
-          Close
+          <span>Close</span>
+          <PosKeyHint ariaHidden>Esc</PosKeyHint>
         </Button>
         <Link
           to={invoiceDetailPath}
@@ -35,7 +37,10 @@ export function CheckoutModalFooter({
         </Link>
         {onNewSale ? (
           <Button variant="primary" onClick={onNewSale}>
-            New Sale (Enter)
+            <span>New Sale</span>{' '}
+            <PosKeyHint tone="on-primary" wrapParensForSr>
+              Enter
+            </PosKeyHint>
           </Button>
         ) : null}
       </>
@@ -45,7 +50,8 @@ export function CheckoutModalFooter({
   return (
     <>
       <Button variant="secondary" disabled={isBusy} onClick={onClose}>
-        Cancel
+        <span>Cancel</span>
+        <PosKeyHint ariaHidden>Esc</PosKeyHint>
       </Button>
       <Button type="submit" form={formId} isLoading={isBusy} disabled={isBusy}>
         Complete Cash Checkout

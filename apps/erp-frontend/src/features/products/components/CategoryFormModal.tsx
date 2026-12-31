@@ -102,7 +102,7 @@ function CategoryFormModalContent({
           {...form.register('description')}
         />
         {isEdit ? (
-          <div className="flex flex-col gap-1.5">
+          <div className="border-border bg-background/40 flex flex-col gap-1.5 rounded-md border p-3.5">
             <Controller
               name="is_active"
               control={form.control}

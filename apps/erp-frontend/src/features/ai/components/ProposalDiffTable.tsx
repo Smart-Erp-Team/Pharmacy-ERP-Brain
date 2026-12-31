@@ -9,8 +9,12 @@ import {
   TableRow,
 } from '../../../components/ui/Table';
 import type { BrainReorderRuleArgs } from '../../../lib/api/brainSchemas';
-import { formatReorderBaseDisplay } from '../../../lib/formatters/reorderUnitMath';
 import type { Product, ReorderRule } from '../../../types/api';
+import {
+  formatDeltaPill,
+  formatProposalThreshold,
+  resolveDiffDirection,
+} from './proposalDiffHelpers';
 
 export interface ProposalDiffTableProps {
   readonly suggested: BrainReorderRuleArgs;
@@ -20,17 +24,9 @@ export interface ProposalDiffTableProps {
   readonly product?: Pick<Product, 'base_uom_code' | 'uoms'> | null;
 }
 
-function formatThreshold(
-  value: number | null,
-  nullLabel: string,
-  product?: Pick<Product, 'base_uom_code' | 'uoms'> | null
-): string {
-  return value === null ? nullLabel : formatReorderBaseDisplay(value, product);
-}
-
 /**
- * Compact Before -> After ERP vs AI reorder rule comparison table.
- * Shows base units plus pack equivalents via `formatReorderBaseDisplay`.
+ * Scannable Before -> After ERP vs AI reorder rule comparison table with
+ * semantic green/amber delta styling and strict `tabular-nums` alignment.
  */
 export function ProposalDiffTable({
   suggested,
@@ -39,6 +35,7 @@ export function ProposalDiffTable({
   currentLoadError = false,
   product,
 }: ProposalDiffTableProps) {
+  const canCompare = !isLoadingCurrent && !currentLoadError;
   const rows = [
     {
       key: 'reorder_point',
@@ -64,26 +61,44 @@ export function ProposalDiffTable({
   ] as const;
 
   return (
-    <div className="border-border overflow-hidden rounded-md border">
+    <div className="border-border overflow-hidden rounded-lg border shadow-xs">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Field</TableHead>
+            <TableHead>Rule Parameter</TableHead>
             <TableHead numeric>Current ERP</TableHead>
             <TableHead numeric>AI Suggestion</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           {rows.map((row) => {
-            const isChanged =
-              !isLoadingCurrent &&
-              !currentLoadError &&
-              row.currentValue !== row.suggestedValue;
+            const dir = resolveDiffDirection(
+              row.currentValue,
+              row.suggestedValue,
+              canCompare
+            );
+            const delta = formatDeltaPill(
+              row.currentValue,
+              row.suggestedValue,
+              dir
+            );
+            const valueTone =
+              dir === 'increase'
+                ? 'text-success font-semibold'
+                : dir === 'decrease'
+                  ? 'text-warning font-semibold'
+                  : 'text-text-secondary';
+            const pillTone =
+              dir === 'increase'
+                ? 'border-success/25 bg-success-soft text-success'
+                : 'border-warning/25 bg-warning-soft text-warning';
 
             return (
               <TableRow key={row.key}>
-                <TableCell className="font-semibold">{row.label}</TableCell>
-                <TableCell numeric className="text-text-secondary">
+                <TableCell className="text-text font-medium">
+                  {row.label}
+                </TableCell>
+                <TableCell numeric className="text-text-secondary tabular-nums">
                   {isLoadingCurrent ? (
                     <Skeleton className="ml-auto h-4 w-24" />
                   ) : currentLoadError ? (
@@ -91,22 +106,35 @@ export function ProposalDiffTable({
                   ) : currentRule === null || row.currentValue === undefined ? (
                     <span className="text-text-muted">Not set</span>
                   ) : (
-                    formatThreshold(row.currentValue, row.nullLabel, product)
+                    formatProposalThreshold(
+                      row.currentValue,
+                      row.nullLabel,
+                      product
+                    )
                   )}
                 </TableCell>
-                <TableCell numeric>
+                <TableCell numeric className="tabular-nums">
                   <span
-                    className={`inline-flex items-center justify-end gap-1.5 ${isChanged ? 'text-ai font-semibold' : 'text-text'}`}
+                    className={`inline-flex items-center justify-end gap-1.5 ${valueTone}`}
                   >
                     <ArrowRight
                       className="text-text-muted h-3.5 w-3.5 shrink-0"
                       aria-hidden="true"
                     />
-                    {formatThreshold(
-                      row.suggestedValue,
-                      row.nullLabel,
-                      product
-                    )}
+                    <span>
+                      {formatProposalThreshold(
+                        row.suggestedValue,
+                        row.nullLabel,
+                        product
+                      )}
+                    </span>
+                    {delta ? (
+                      <span
+                        className={`text-micro rounded-full border px-1.5 py-0.5 font-semibold tabular-nums ${pillTone}`}
+                      >
+                        {delta}
+                      </span>
+                    ) : null}
                   </span>
                 </TableCell>
               </TableRow>

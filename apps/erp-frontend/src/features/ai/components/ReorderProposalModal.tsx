@@ -71,8 +71,8 @@ export function ReorderProposalModal(props: ReorderProposalModalProps) {
       footer={footer}
     >
       <div className="flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-body text-text font-semibold">
+        <div className="border-border bg-background/60 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5">
+          <p className="text-body-sm text-text font-semibold">
             {state.contextLine}
           </p>
           {state.statusMeta ? (
@@ -113,12 +113,12 @@ export function ReorderProposalModal(props: ReorderProposalModalProps) {
         {state.activeProposal ? (
           <section
             aria-label="AI Rationale"
-            className="border-ai/25 bg-ai-soft/60 rounded-md border px-3.5 py-3"
+            className="border-border border-l-ai bg-surface rounded-md border border-l-[3px] px-4 py-3"
           >
             <p className="text-caption text-ai font-semibold tracking-wide uppercase">
               AI Rationale (automated note)
             </p>
-            <p className="text-body-sm text-text mt-1 [overflow-wrap:anywhere] whitespace-pre-wrap">
+            <p className="text-body-sm text-text-secondary mt-1.5 leading-relaxed [overflow-wrap:anywhere] whitespace-pre-wrap">
               {state.activeProposal.reason}
             </p>
           </section>
@@ -127,7 +127,7 @@ export function ReorderProposalModal(props: ReorderProposalModalProps) {
         {state.expiry ? (
           <p
             title={state.expiry.localTimestamp}
-            className="text-body-sm text-text-secondary inline-flex items-center gap-1.5"
+            className="text-caption text-text-muted inline-flex items-center gap-1.5 tabular-nums"
           >
             <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>{state.expiry.label}</span>

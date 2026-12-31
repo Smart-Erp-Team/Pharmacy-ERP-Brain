@@ -48,15 +48,14 @@ export function SalesReturnHeaderCard({
   );
   const labels = useHistoryBranchLabels(activeLabels, directoryReady, [detail]);
   const invoiceLabel = formatReturnInvoiceLabel(detail);
-  const receiverFallback = formatFallbackEntityLabel(
-    'employee',
-    detail.received_by_employee_id
-  );
-  const receiverName = detail.received_by_employee_name?.trim();
-  const approverFallback = detail.approved_by_employee_id
-    ? formatFallbackEntityLabel('employee', detail.approved_by_employee_id)
-    : null;
-  const approverName = detail.approved_by_employee_name?.trim();
+  const receiver = detail.received_by_employee_name?.trim()
+    ? { label: detail.received_by_employee_name.trim(), title: undefined }
+    : formatFallbackEntityLabel('employee', detail.received_by_employee_id);
+  const approver = detail.approved_by_employee_name?.trim()
+    ? { label: detail.approved_by_employee_name.trim(), title: undefined }
+    : detail.approved_by_employee_id
+      ? formatFallbackEntityLabel('employee', detail.approved_by_employee_id)
+      : { label: 'Not specified', title: undefined };
 
   return (
     <Card>
@@ -98,28 +97,22 @@ export function SalesReturnHeaderCard({
             {formatDateTime(detail.received_at)}
           </dd>
         </div>
-        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+        <div className="border-border flex items-baseline justify-between gap-3 border-t pt-3">
           <dt className="text-text font-semibold">Total Refund Amount</dt>
-          <dd className="text-title text-text font-bold tabular-nums">
+          <dd className="text-metric text-text font-bold tracking-tight tabular-nums">
             {formatCurrencyAmount(detail.refund_amount, currencyCode ?? 'EGP')}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Received By</dt>
-          <dd
-            className="text-text text-right"
-            title={receiverName ? undefined : receiverFallback.title}
-          >
-            {receiverName || receiverFallback.label}
+          <dd className="text-text text-right" title={receiver.title}>
+            {receiver.label}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">
           <dt className="text-text-secondary">Approved By</dt>
-          <dd
-            className="text-text text-right"
-            title={approverName ? undefined : approverFallback?.title}
-          >
-            {approverName || approverFallback?.label || 'Not specified'}
+          <dd className="text-text text-right" title={approver.title}>
+            {approver.label}
           </dd>
         </div>
         <div className="flex items-center justify-between gap-3">

@@ -54,12 +54,14 @@ export function AiStockRiskStrip({
   return (
     <section
       aria-label="AI stock risk alerts"
-      className="border-ai/25 bg-ai-soft/60 flex flex-col gap-2 rounded-md border px-3.5 py-2.5"
+      className="border-border border-l-ai bg-surface flex flex-col gap-2.5 rounded-lg border border-l-[3px] px-4 py-3 shadow-xs"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Sparkles className="text-ai h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="text-body-sm text-text font-semibold">
+        <div className="flex items-center gap-2.5">
+          <span className="bg-ai-soft text-ai flex h-7 w-7 shrink-0 items-center justify-center rounded-md">
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          </span>
+          <span className="text-body-sm text-text font-semibold tabular-nums">
             {summary}
           </span>
         </div>
@@ -86,7 +88,7 @@ export function AiStockRiskStrip({
       </div>
 
       {expanded ? (
-        <ul className="border-ai/15 flex flex-col gap-1.5 border-t pt-2">
+        <ul className="border-border divide-border flex flex-col divide-y border-t pt-1">
           {insights.map((insight) => {
             const sev = getBrainSeverityMeta(insight.severity);
             const rec = getActiveRec(insight);
@@ -96,7 +98,7 @@ export function AiStockRiskStrip({
             return (
               <li
                 key={insight.id}
-                className="flex flex-wrap items-center justify-between gap-2"
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
               >
                 <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                   <Badge variant={sev.variant} dot>

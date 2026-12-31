@@ -42,9 +42,9 @@ export function SalesInvoiceSummaryCard({
             {formatCurrencyAmount(invoice.tax_total, invoice.currency_code)}
           </dd>
         </div>
-        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+        <div className="border-border flex items-baseline justify-between gap-3 border-t pt-3">
           <dt className="text-text font-semibold">Grand Total</dt>
-          <dd className="text-title text-text font-bold">
+          <dd className="text-metric text-text font-bold tracking-tight">
             {formatCurrencyAmount(invoice.grand_total, invoice.currency_code)}
           </dd>
         </div>
@@ -63,9 +63,9 @@ export function SalesInvoiceSummaryCard({
             )}
           </dd>
         </div>
-        <div className="border-border flex items-center justify-between gap-3 border-t pt-3">
+        <div className="border-border bg-background/50 -mx-4 -mb-4 flex items-baseline justify-between gap-3 rounded-b-lg border-t px-4 py-3">
           <dt className="text-text font-semibold">Net Amount</dt>
-          <dd className="text-text font-bold">
+          <dd className="text-title text-text font-bold">
             {formatCurrencyAmount(netAmount, invoice.currency_code)}
           </dd>
         </div>

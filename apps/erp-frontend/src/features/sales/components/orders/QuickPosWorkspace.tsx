@@ -1,8 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { useQuickPosController } from '../../hooks/useQuickPosController';
-import { useSalesOrdersQuery } from '../../hooks/useSalesOrders';
-import { isEditableKeyboardTarget } from '../../schemas/checkoutSchema';
+import { useQuickPosWorkspace } from '../../hooks/useQuickPosWorkspace';
 import { QuickPosCheckoutModal } from '../checkout/QuickPosCheckoutModal';
 import { HeldSalesDrawer } from './HeldSalesDrawer';
 import { QuickPosCartPane } from './QuickPosCartPane';
@@ -26,85 +22,15 @@ export function QuickPosWorkspace({
   isBranchActive,
   buildInvoiceDetailPath,
 }: QuickPosWorkspaceProps) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const resumeOrderId = searchParams.get('resume')?.trim() || null;
-
-  const focusSearch = useCallback(() => {
-    searchInputRef.current?.focus();
-  }, []);
-
-  const onResumeConsumed = useCallback(() => {
-    setSearchParams(
-      (prev) => {
-        if (!prev.has('resume')) return prev;
-        const next = new URLSearchParams(prev);
-        next.delete('resume');
-        return next;
-      },
-      { replace: true }
-    );
-  }, [setSearchParams]);
-
-  const pos = useQuickPosController({
+  const { pos, searchInputRef, heldCount, openPayment } = useQuickPosWorkspace({
     userId,
     organizationId,
     branchId,
     isBranchActive,
-    resumeOrderId,
-    onResumeConsumed,
-    focusSearch,
   });
 
-  const heldCountQuery = useSalesOrdersQuery(
-    {
-      branch_id: branchId || undefined,
-      status: 'DRAFT',
-      page: 1,
-      page_size: 1,
-    },
-    { enabled: Boolean(branchId) }
-  );
-  const heldCount = heldCountQuery.data?.total_count ?? 0;
-
-  // F2 hotkey opens Pay & Print when cart is ready (respects editable inputs).
-  const canOpenPayment =
-    isBranchActive &&
-    !pos.isBusy &&
-    pos.items.length > 0 &&
-    !pos.previewTotals.hasUnavailablePrices &&
-    (pos.previewTotals.grandTotal ?? 0) > 0 &&
-    !pos.isPaymentOpen &&
-    !pos.isHeldDrawerOpen &&
-    !pos.isClearModalOpen;
-
-  const { setIsPaymentOpen } = pos;
-  useEffect(() => {
-    if (!canOpenPayment) return undefined;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'F2' ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey
-      ) {
-        return;
-      }
-      if (
-        isEditableKeyboardTarget(event.target) ||
-        isEditableKeyboardTarget(document.activeElement)
-      ) {
-        return;
-      }
-      event.preventDefault();
-      setIsPaymentOpen(true);
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [canOpenPayment, setIsPaymentOpen]);
-
   return (
-    <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,3fr)_minmax(340px,2fr)]">
+    <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,3fr)_minmax(360px,2fr)]">
       <QuickPosCatalogPane
         branchId={branchId}
         scannerEnabled={pos.scannerEnabled}
@@ -136,7 +62,7 @@ export function QuickPosWorkspace({
         onOpenHeldDrawer={() => pos.setIsHeldDrawerOpen(true)}
         onHoldSale={() => void pos.holdCurrentSale()}
         onClear={pos.handleRequestClear}
-        onPayAndPrint={() => pos.setIsPaymentOpen(true)}
+        onPayAndPrint={openPayment}
       />
 
       {pos.isPaymentOpen ? (

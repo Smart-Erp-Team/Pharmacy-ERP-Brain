@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { CopyButton } from '../../../../components/ui/CopyButton';
@@ -12,8 +12,8 @@ import type {
   NormalizedCompleteSalesOrderResult,
   SalesOrder,
 } from '../../../../types/api';
+import { usePosKeyShortcut } from '../../hooks/usePosKeyShortcut';
 import { useSalesBranches } from '../../hooks/useSalesBranches';
-import { isEditableKeyboardTarget } from '../../schemas/checkoutSchema';
 import { formatCurrencyAmount } from '../../schemas/salesOrderSchema';
 import { SalesPrintButton } from '../SalesPrintButton';
 import { ThermalReceiptLayout } from '../ThermalReceiptLayout';
@@ -34,37 +34,15 @@ export function CheckoutReceiptView({
   const { branches } = useSalesBranches();
   const { currency_code: currency, payment } = result;
   const title = useRef<HTMLHeadingElement>(null);
+
   useEffect(() => {
     title.current?.focus();
   }, []);
 
-  useEffect(() => {
-    if (!onNewSale) return undefined;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Enter' ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey
-      )
-        return;
-      const target = event.target;
-      if (
-        isEditableKeyboardTarget(target) ||
-        isEditableKeyboardTarget(document.activeElement) ||
-        (target instanceof HTMLElement &&
-          (target.tagName === 'BUTTON' ||
-            target.tagName === 'A' ||
-            target.closest('button,a')))
-      ) {
-        return;
-      }
-      event.preventDefault();
-      onNewSale();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+  const triggerNewSale = useCallback(() => {
+    onNewSale?.();
   }, [onNewSale]);
+  usePosKeyShortcut('Enter', Boolean(onNewSale), triggerNewSale, true);
 
   const branch = branches.find((b) => b.branch_id === order.branch_id);
   const receiptProps = buildCheckoutThermalReceiptProps(
@@ -92,7 +70,7 @@ export function CheckoutReceiptView({
         </Alert>
 
         <dl className="border-border bg-background/50 divide-border text-body divide-y rounded-md border">
-          <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dt className="text-text-secondary">Invoice Number</dt>
             <dd className="text-text flex items-center gap-2 font-semibold">
               <span>{result.invoice_no}</span>
@@ -101,25 +79,25 @@ export function CheckoutReceiptView({
               </Badge>
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dt className="text-text-secondary">Grand Total</dt>
             <dd className="text-text font-semibold">
               {formatCurrencyAmount(result.grand_total, currency)}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dt className="text-text-secondary">Amount Received</dt>
             <dd className="text-text font-semibold">
               {formatCurrencyAmount(payment.cash_tendered_amount, currency)}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dt className="text-text-secondary">Change to Return</dt>
-            <dd className="text-title text-success">
+            <dd className="text-title text-success font-bold">
               {formatCurrencyAmount(payment.change_amount, currency)}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-4 px-3.5 py-2.5">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5">
             <dt className="text-text-secondary">Payment Method</dt>
             <dd className="text-text font-semibold">
               {getPaymentMethodLabel(payment.method)}

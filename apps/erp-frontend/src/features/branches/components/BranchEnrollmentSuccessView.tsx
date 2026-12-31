@@ -43,8 +43,8 @@ export function BranchEnrollmentSuccessView({
         first full sync.
       </Alert>
 
-      <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-        <div className="flex flex-col gap-1.5">
+      <dl className="border-border bg-background/60 divide-border/70 text-body-sm divide-y rounded-md border px-3.5">
+        <div className="flex flex-col gap-1.5 py-2.5">
           <dt className="text-text-muted">Terminal access key</dt>
           <dd className="flex items-center justify-between gap-2">
             <span
@@ -79,7 +79,7 @@ export function BranchEnrollmentSuccessView({
             </div>
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Access key expiry</dt>
           <dd className="text-text tabular-nums">
             {formatUtcTimestamp(result.credential_expiry)}
@@ -87,24 +87,24 @@ export function BranchEnrollmentSuccessView({
         </div>
       </dl>
 
-      <details className="border-border rounded-md border p-3">
-        <summary className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/40 cursor-pointer rounded-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
+      <details className="border-border bg-surface rounded-md border p-3.5">
+        <summary className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/30 cursor-pointer rounded-sm font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none">
           Show technical details
         </summary>
-        <dl className="text-body-sm mt-3 grid grid-cols-1 gap-2">
-          <div className="flex items-center justify-between gap-3">
+        <dl className="divide-border/70 text-body-sm mt-2.5 divide-y">
+          <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-text-muted">Organization ID</dt>
             <dd className="text-text font-mono break-all">
               {result.organization_id}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-text-muted">Branch ID</dt>
             <dd className="text-text font-mono break-all">
               {result.branch_id}
             </dd>
           </div>
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center justify-between gap-3 py-2">
             <dt className="text-text-muted">Sync start point</dt>
             <dd className="text-text font-sans tabular-nums">
               {formatNumericDisplay(result.initial_sync_cursor, {

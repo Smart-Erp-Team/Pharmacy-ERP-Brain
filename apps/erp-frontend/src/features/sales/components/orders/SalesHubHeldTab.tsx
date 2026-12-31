@@ -24,7 +24,7 @@ export interface SalesHubHeldTabProps {
 type HeldStatusToggle = 'DRAFT' | 'CANCELLED';
 
 const ACTIVE_SEGMENT_CLASS =
-  'border-border bg-surface text-text hover:bg-surface border shadow-sm';
+  'border-border bg-surface text-text hover:bg-surface border shadow-xs transition-colors duration-150';
 
 export function SalesHubHeldTab({
   branchId,

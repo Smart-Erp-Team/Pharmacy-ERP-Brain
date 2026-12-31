@@ -1,8 +1,8 @@
 import { Card } from '../../../components/ui/Card';
-import { Select } from '../../../components/ui/Select';
 import { Tabs } from '../../../components/ui/Tabs';
 import type { Branch } from '../../../types/api';
 import { useAiAuditTab, type AiAuditSubView } from '../hooks/useAiAuditTab';
+import { AiBranchSelect } from './AiBranchSelect';
 import { AiInsightsListPanel } from './AiInsightsListPanel';
 import { AiProposalsReviewPanel } from './AiProposalsReviewPanel';
 import { AiSystemHealthCard } from './AiSystemHealthCard';
@@ -37,56 +37,55 @@ export function AiAuditTabPanel({
     ? () => state.setSelectedBranchId('')
     : undefined;
 
+  const subViewTabs = (
+    <Tabs
+      variant="segmented"
+      labels={TAB_LABELS}
+      activeLabel={SUB_VIEW_LABELS[state.subView]}
+      onChange={(label) =>
+        state.setSubView(
+          label === SUB_VIEW_LABELS.alerts ? 'alerts' : 'approvals'
+        )
+      }
+    />
+  );
+
+  const branchFilter =
+    branches.length > 0 ? (
+      <AiBranchSelect
+        value={state.effectiveBranchId}
+        options={state.branchOptions}
+        onChange={state.setSelectedBranchId}
+      />
+    ) : undefined;
+
   return (
     <div className="flex flex-col gap-4">
-      <Card className="p-5">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <Tabs
-              labels={TAB_LABELS}
-              activeLabel={SUB_VIEW_LABELS[state.subView]}
-              onChange={(label) =>
-                state.setSubView(
-                  label === SUB_VIEW_LABELS.alerts ? 'alerts' : 'approvals'
-                )
-              }
-            />
-
-            {branches.length > 0 ? (
-              <div className="w-full max-w-xs">
-                <Select
-                  label="Branch"
-                  value={state.effectiveBranchId}
-                  options={state.branchOptions}
-                  onChange={(event) =>
-                    state.setSelectedBranchId(event.target.value)
-                  }
-                />
-              </div>
-            ) : null}
-          </div>
-
-          {state.subView === 'approvals' ? (
-            <AiProposalsReviewPanel
-              branchId={state.effectiveBranchId}
-              branchNameMap={state.branchNameMap}
-              productMap={state.productMap}
-              allowLookupFallback={state.allowLookupFallback}
-              onClearBranch={clearBranch}
-              onInspectProposal={state.openProposalModal}
-            />
-          ) : (
-            <AiInsightsListPanel
-              branchId={state.effectiveBranchId}
-              branchNameMap={state.branchNameMap}
-              productMap={state.productMap}
-              allowLookupFallback={state.allowLookupFallback}
-              productsPath={productsPath}
-              onClearBranch={clearBranch}
-              onReviewRecommendation={state.openRecommendationModal}
-            />
-          )}
-        </div>
+      <Card className="overflow-hidden">
+        {state.subView === 'approvals' ? (
+          <AiProposalsReviewPanel
+            branchId={state.effectiveBranchId}
+            branchNameMap={state.branchNameMap}
+            productMap={state.productMap}
+            allowLookupFallback={state.allowLookupFallback}
+            toolbarStart={subViewTabs}
+            branchFilter={branchFilter}
+            onClearBranch={clearBranch}
+            onInspectProposal={state.openProposalModal}
+          />
+        ) : (
+          <AiInsightsListPanel
+            branchId={state.effectiveBranchId}
+            branchNameMap={state.branchNameMap}
+            productMap={state.productMap}
+            allowLookupFallback={state.allowLookupFallback}
+            productsPath={productsPath}
+            toolbarStart={subViewTabs}
+            branchFilter={branchFilter}
+            onClearBranch={clearBranch}
+            onReviewRecommendation={state.openRecommendationModal}
+          />
+        )}
       </Card>
 
       <AiSystemHealthCard />

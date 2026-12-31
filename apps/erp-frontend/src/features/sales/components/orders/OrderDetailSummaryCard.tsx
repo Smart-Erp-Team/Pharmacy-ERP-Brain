@@ -6,6 +6,7 @@ import {
   formatCurrencyAmount,
   formatOrderTimestamp,
 } from '../../schemas/salesOrderSchema';
+import { PosKeyHint } from '../PosKeyHint';
 import { OrderStatusBadge } from './OrderStatusBadge';
 
 export interface OrderDetailSummaryCardProps {
@@ -92,9 +93,9 @@ export function OrderDetailSummaryCard({
             )}
           </dd>
         </div>
-        <div className="border-border flex items-center justify-between gap-3 border-t pt-2.5">
+        <div className="border-border flex items-baseline justify-between gap-3 border-t pt-2.5">
           <dt className="text-text font-semibold">Grand Total</dt>
-          <dd className="text-title text-text font-bold">
+          <dd className="text-metric text-text font-bold tracking-tight">
             {formatCurrencyAmount(
               order.estimated_grand_total,
               order.currency_code
@@ -104,13 +105,19 @@ export function OrderDetailSummaryCard({
       </dl>
 
       {isDraftWritable ? (
-        <div className="border-border flex flex-col gap-2.5 border-t px-4 py-3">
-          <span className="text-caption text-text-secondary">
-            {hasUnsavedLineEdits
-              ? 'Save line changes first to confirm updated server pricing before checkout.'
-              : !hasPositiveTotal
-                ? 'Order total must be greater than zero to check out.'
-                : 'Ready for full cash settlement (press F2 to open checkout).'}
+        <div className="border-border flex flex-col gap-2.5 border-t px-4 py-3.5">
+          <span className="text-caption text-text-secondary inline-flex flex-wrap items-center gap-1">
+            {hasUnsavedLineEdits ? (
+              'Save line changes first to confirm updated server pricing before checkout.'
+            ) : !hasPositiveTotal ? (
+              'Order total must be greater than zero to check out.'
+            ) : (
+              <>
+                <span>Ready for full cash settlement — press</span>
+                <PosKeyHint ariaHidden>F2</PosKeyHint>
+                <span>to open checkout.</span>
+              </>
+            )}
           </span>
           <Button
             fullWidth

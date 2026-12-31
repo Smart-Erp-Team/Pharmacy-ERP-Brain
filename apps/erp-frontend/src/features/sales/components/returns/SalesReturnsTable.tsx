@@ -1,8 +1,7 @@
-import { Alert } from '../../../../components/ui/Alert';
 import { Button } from '../../../../components/ui/Button';
 import { EmptyState } from '../../../../components/ui/EmptyState';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../../components/ui/Skeleton';
-import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import {
   Table,
   TableBody,
@@ -10,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import type { NormalizedSalesReturnSummary } from '../../../../types/api';
 import { SalesReturnTableRow } from './SalesReturnTableRow';
 
@@ -36,26 +36,11 @@ export interface SalesReturnsTableProps {
   onClearFilters: () => void;
 }
 
-export function SalesReturnsTable({
-  items,
-  branchLabelsById,
-  isPending,
-  showSkeleton = true,
-  isUpdating = false,
-  errorMessage,
-  errorTitle,
-  isRetryable,
-  supportRef,
-  hasActiveFilters,
-  canSettleRefund = false,
-  isBranchLocal = false,
-  enrolledBranchId = null,
-  onSettleRefund,
-  buildReturnDetailPath,
-  buildInvoiceDetailPath,
-  onRetry,
-  onClearFilters,
-}: SalesReturnsTableProps) {
+export function SalesReturnsTable(props: SalesReturnsTableProps) {
+  const { items, branchLabelsById, isPending, showSkeleton = true } = props;
+  const { isUpdating = false, errorMessage, hasActiveFilters } = props;
+  const { canSettleRefund = false, isBranchLocal = false } = props;
+
   if (isPending) {
     return showSkeleton ? (
       <div
@@ -76,20 +61,16 @@ export function SalesReturnsTable({
   if (errorMessage) {
     return (
       <div className="p-4">
-        <Alert
-          supportRef={supportRef}
-          variant="danger"
-          title={errorTitle ?? 'Could not load sales returns'}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>{errorMessage}</span>
-            {isRetryable !== false ? (
-              <Button variant="secondary" onClick={onRetry}>
-                Retry
-              </Button>
-            ) : null}
-          </div>
-        </Alert>
+        <ErrorAlert
+          title={props.errorTitle ?? 'Could not load sales returns'}
+          error={{
+            title: props.errorTitle,
+            message: errorMessage,
+            supportRef: props.supportRef,
+            isRetryable: props.isRetryable,
+          }}
+          onRetry={props.isRetryable === false ? undefined : props.onRetry}
+        />
       </div>
     );
   }
@@ -117,7 +98,7 @@ export function SalesReturnsTable({
           }
           action={
             hasActiveFilters ? (
-              <Button variant="secondary" onClick={onClearFilters}>
+              <Button variant="secondary" onClick={props.onClearFilters}>
                 Clear filters
               </Button>
             ) : undefined
@@ -147,10 +128,10 @@ export function SalesReturnsTable({
                 showActions={showActions}
                 canSettleRefund={canSettleRefund}
                 isBranchLocal={isBranchLocal}
-                enrolledBranchId={enrolledBranchId}
-                onSettleRefund={onSettleRefund}
-                buildReturnDetailPath={buildReturnDetailPath}
-                buildInvoiceDetailPath={buildInvoiceDetailPath}
+                enrolledBranchId={props.enrolledBranchId ?? null}
+                onSettleRefund={props.onSettleRefund}
+                buildReturnDetailPath={props.buildReturnDetailPath}
+                buildInvoiceDetailPath={props.buildInvoiceDetailPath}
               />
             ))}
           </TableBody>

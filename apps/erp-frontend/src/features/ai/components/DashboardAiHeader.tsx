@@ -10,6 +10,10 @@ export interface DashboardAiHeaderProps {
   readonly aiHubHref: string | null;
 }
 
+/**
+ * Clean, restrained header for the Dashboard Smart Stock Alerts surface:
+ * crisp white background, subtle `--color-ai` icon well and AI badge, zero neon gradients.
+ */
 export function DashboardAiHeader({
   filteredPendingCount,
   pendingCountLabel,
@@ -17,9 +21,9 @@ export function DashboardAiHeader({
   aiHubHref,
 }: DashboardAiHeaderProps) {
   return (
-    <div className="border-ai/15 bg-ai-soft/35 flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className="bg-ai-soft text-ai ring-ai/20 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset">
+    <header className="border-border bg-surface flex flex-wrap items-center justify-between gap-3 border-b px-5 py-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="bg-ai-soft text-ai flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
           <Sparkles className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
         </span>
         <div className="min-w-0">
@@ -37,9 +41,9 @@ export function DashboardAiHeader({
         {filteredPendingCount > 0 && approvalsHref ? (
           <Link
             to={approvalsHref}
-            className="focus-visible:ring-primary/40 rounded-full focus-visible:ring-2 focus-visible:outline-none"
+            className="focus-visible:ring-primary/30 rounded-full focus-visible:ring-2 focus-visible:outline-none"
           >
-            <Badge variant="warning" dot>
+            <Badge variant="warning" dot className="tabular-nums">
               Pending Approvals ({pendingCountLabel})
             </Badge>
           </Link>
@@ -48,7 +52,7 @@ export function DashboardAiHeader({
           <Link
             to={aiHubHref}
             className={buttonVariants({
-              variant: 'ai',
+              variant: 'secondary',
               size: 'xs',
               className: 'whitespace-nowrap',
             })}
@@ -58,6 +62,6 @@ export function DashboardAiHeader({
           </Link>
         ) : null}
       </div>
-    </div>
+    </header>
   );
 }

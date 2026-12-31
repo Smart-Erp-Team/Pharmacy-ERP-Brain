@@ -3,7 +3,7 @@ import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
 import { Plus } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
-import { Card, CardHeader } from '../../../components/ui/Card';
+import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
@@ -47,7 +47,6 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Catalog & Inventory"
         title="Products"
         description="Product catalog, units of measure, prices and the category tree."
         actions={
@@ -72,9 +71,8 @@ export function ProductsCatalogView({ state }: ProductsCatalogViewProps) {
         </Alert>
       ) : null}
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(260px,24%)] lg:items-start xl:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(260px,24%)] lg:items-start xl:grid-cols-[minmax(0,1fr)_280px]">
         <Card>
-          <CardHeader title="Product list" />
           <ProductsFilterBar
             searchTerm={state.searchTerm}
             selectedCategoryId={state.selectedCategoryId}

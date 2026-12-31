@@ -1,18 +1,14 @@
 import { type UseFormReturn, useWatch } from 'react-hook-form';
 import { Alert } from '../../../components/ui/Alert';
+import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
-import { Select } from '../../../components/ui/Select';
 import type { Branch } from '../../../features/branches';
-import { isBranchScope } from '../../../lib/api/normalizers';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 import type { StaffLoginStepValues } from '../schemas/staffWizardSchema';
-import {
-  ensureRequiredBranchId,
-  MAX_USERNAME_LENGTH,
-} from '../schemas/userSchema';
+import { MAX_USERNAME_LENGTH } from '../schemas/userSchema';
 import { AddStaffPasswordField } from './AddStaffPasswordField';
-import { BranchAccessSelector } from './BranchAccessSelector';
+import { AddStaffScopeFields } from './AddStaffScopeFields';
 
 export interface StaffLoginTarget {
   readonly employee_id: string;
@@ -33,11 +29,6 @@ export interface AddStaffLoginStepProps {
   readonly onGoToLoginAccounts?: () => void;
 }
 
-const SCOPE_OPTIONS = [
-  { value: 'ALL', label: 'All branches' },
-  { value: 'ASSIGNED', label: 'Selected branches only' },
-] as const;
-
 export function AddStaffLoginStep({
   form,
   target,
@@ -56,21 +47,6 @@ export function AddStaffLoginStep({
   const showScopePicker = isOrgAdmin && role === 'Admin';
   const homeBranch = branches.find((b) => b.branch_id === target.branch_id);
 
-  const handleToggleBranch = (branchId: string) => {
-    if (branchId === target.branch_id) return;
-    const next = branchIds.includes(branchId)
-      ? branchIds.filter((id) => id !== branchId)
-      : [...branchIds, branchId];
-    form.setValue(
-      'branch_ids',
-      ensureRequiredBranchId(next, target.branch_id),
-      {
-        shouldDirty: true,
-        shouldValidate: true,
-      }
-    );
-  };
-
   return (
     <div className="flex flex-col gap-4">
       {employeeJustCreated ? (
@@ -79,18 +55,20 @@ export function AddStaffLoginStep({
           login now, or choose Finish later to set it up anytime.
         </Alert>
       ) : null}
-      <div className="border-border bg-background rounded-md border p-3">
-        <p className="text-body-sm text-text font-semibold">
-          {target.full_name}{' '}
-          <span className="text-text-muted font-mono font-normal">
-            ({target.employee_no})
-          </span>
-        </p>
-        <p className="text-caption text-text-secondary mt-0.5">
-          Home branch:{' '}
-          {homeBranch ? formatBranchLabel(homeBranch) : 'Assigned branch'} ·
-          Role: {role}
-        </p>
+      <div className="border-border bg-background/60 flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5">
+        <div>
+          <p className="text-body-sm text-text font-semibold">
+            {target.full_name}{' '}
+            <span className="text-text-muted font-mono font-normal tabular-nums">
+              ({target.employee_no})
+            </span>
+          </p>
+          <p className="text-caption text-text-secondary mt-0.5">
+            Home branch:{' '}
+            {homeBranch ? formatBranchLabel(homeBranch) : 'Assigned branch'}
+          </p>
+        </div>
+        <Badge variant={role === 'Admin' ? 'info' : 'neutral'}>{role}</Badge>
       </div>
       {alreadyLinkedError ? (
         <Alert variant="warning" title="Already has a login account">
@@ -122,42 +100,16 @@ export function AddStaffLoginStep({
       />
       <AddStaffPasswordField form={form} disabled={disabled} />
       {showScopePicker ? (
-        <>
-          <Select
-            label="Branch access"
-            options={SCOPE_OPTIONS}
-            value={branchScope}
-            disabled={disabled}
-            error={form.formState.errors.branch_scope?.message}
-            onChange={(event) => {
-              if (!isBranchScope(event.target.value)) return;
-              form.setValue('branch_scope', event.target.value, {
-                shouldDirty: true,
-                shouldValidate: true,
-              });
-              form.setValue(
-                'branch_ids',
-                event.target.value === 'ASSIGNED' ? [target.branch_id] : [],
-                {
-                  shouldDirty: true,
-                }
-              );
-            }}
-          />
-          {branchScope === 'ASSIGNED' ? (
-            <BranchAccessSelector
-              branches={branches}
-              selectedBranchIds={branchIds}
-              allowedBranchIds={isOrgAdmin ? undefined : allowedBranchIds}
-              lockedBranchIds={[target.branch_id]}
-              isLoading={false}
-              isError={false}
-              disabled={disabled}
-              error={form.formState.errors.branch_ids?.message}
-              onToggleBranch={handleToggleBranch}
-            />
-          ) : null}
-        </>
+        <AddStaffScopeFields
+          form={form}
+          homeBranchId={target.branch_id}
+          branchScope={branchScope}
+          branchIds={branchIds}
+          branches={branches}
+          isOrgAdmin={isOrgAdmin}
+          allowedBranchIds={allowedBranchIds}
+          disabled={disabled}
+        />
       ) : null}
     </div>
   );

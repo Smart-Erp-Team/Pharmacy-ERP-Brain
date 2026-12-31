@@ -131,6 +131,7 @@ export function ProductDetailsView(props: ProductDetailsViewProps) {
       />
       {query.isError && errorAlert('Could not refresh product')}
       <Tabs
+        variant="underline"
         labels={tabs}
         activeLabel={currentTab}
         onChange={(label) => setTabSelection({ seed: seededTab, label })}

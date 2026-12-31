@@ -11,6 +11,15 @@ import {
 } from 'recharts';
 import { ForecastChartTooltip } from './ForecastChartTooltip';
 import {
+  FORECAST_ACTUAL_ACTIVE_DOT,
+  FORECAST_ACTUAL_DOT,
+  FORECAST_AXIS_TICK,
+  FORECAST_CHART_MARGIN,
+  FORECAST_PREDICTED_ACTIVE_DOT,
+  FORECAST_PREDICTED_DOT,
+  FORECAST_TOOLTIP_CURSOR,
+} from './forecastChartTheme';
+import {
   formatChartDateTick,
   type ChartPoint,
   type GroupedSeasonalIndicator,
@@ -37,6 +46,15 @@ export function ForecastChartCanvas({
   unitLabel,
   height,
 }: ForecastChartCanvasProps) {
+  const yLabel = unitLabel
+    ? {
+        value: unitLabel,
+        angle: -90,
+        position: 'insideLeft' as const,
+        style: FORECAST_AXIS_TICK,
+      }
+    : undefined;
+
   return (
     <div role="img" aria-label={accessibleLabel} className="w-full min-w-0">
       <ResponsiveContainer
@@ -47,36 +65,38 @@ export function ForecastChartCanvas({
         <ComposedChart
           data={[...points]}
           accessibilityLayer={false}
-          margin={{ top: 8, right: 12, bottom: 4, left: 0 }}
+          margin={FORECAST_CHART_MARGIN}
         >
-          <CartesianGrid stroke="var(--color-border)" strokeDasharray="3 3" />
+          <CartesianGrid
+            stroke="var(--color-border)"
+            strokeDasharray="3 3"
+            vertical={false}
+          />
           <XAxis
             dataKey="date"
             minTickGap={24}
             tickFormatter={formatChartDateTick}
-            tick={{ fontSize: 10 }}
+            tick={FORECAST_AXIS_TICK}
+            axisLine={{ stroke: 'var(--color-border)' }}
+            tickLine={false}
           />
           <YAxis
-            tick={{ fontSize: 10 }}
-            label={
-              unitLabel
-                ? {
-                    value: unitLabel,
-                    angle: -90,
-                    position: 'insideLeft',
-                    style: { fontSize: 10 },
-                  }
-                : undefined
-            }
+            tick={FORECAST_AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            label={yLabel}
           />
-          <Tooltip content={<ForecastChartTooltip unitLabel={unitLabel} />} />
+          <Tooltip
+            cursor={FORECAST_TOOLTIP_CURSOR}
+            content={<ForecastChartTooltip unitLabel={unitLabel} />}
+          />
           {hasBounds ? (
             <Area
               type="monotone"
               dataKey="confidenceRange"
               name="Confidence band"
               fill="var(--color-ai)"
-              fillOpacity={0.14}
+              fillOpacity={0.12}
               stroke="none"
               connectNulls={false}
               isAnimationActive={false}
@@ -89,7 +109,8 @@ export function ForecastChartCanvas({
               name="Actual demand"
               stroke="var(--color-primary)"
               strokeWidth={2}
-              dot={{ r: 3 }}
+              dot={FORECAST_ACTUAL_DOT}
+              activeDot={FORECAST_ACTUAL_ACTIVE_DOT}
               connectNulls={false}
               isAnimationActive={false}
             />
@@ -102,7 +123,8 @@ export function ForecastChartCanvas({
               stroke="var(--color-ai)"
               strokeWidth={2}
               strokeDasharray="5 4"
-              dot={{ r: 3 }}
+              dot={FORECAST_PREDICTED_DOT}
+              activeDot={FORECAST_PREDICTED_ACTIVE_DOT}
               connectNulls={false}
               isAnimationActive={false}
             />
@@ -113,7 +135,11 @@ export function ForecastChartCanvas({
               x={line.date}
               stroke="var(--color-ai)"
               strokeDasharray="3 3"
-              label={{ value: line.label, fontSize: 10 }}
+              label={{
+                value: line.label,
+                fontSize: 10,
+                fill: 'var(--color-ai)',
+              }}
             />
           ))}
         </ComposedChart>

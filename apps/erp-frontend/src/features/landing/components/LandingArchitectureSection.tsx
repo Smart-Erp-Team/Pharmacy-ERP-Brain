@@ -7,7 +7,7 @@ export function LandingArchitectureSection() {
     <section
       id="offline-pos"
       aria-labelledby="offline-pos-heading"
-      className="border-border bg-background scroll-mt-20 border-t py-14 sm:py-16"
+      className="border-border bg-surface scroll-mt-20 border-t py-16 sm:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
@@ -38,18 +38,18 @@ export function LandingArchitectureSection() {
                   className="border-border flex flex-col gap-3 border-b pb-6 last:border-b-0 last:pb-0 md:border-r md:border-b-0 md:pr-8 md:pb-0 md:last:border-r-0 md:last:pr-0"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="bg-primary-soft text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+                    <span className="bg-primary-soft text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-md">
                       <Icon
                         className="h-4 w-4"
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
                     </span>
-                    <span className="text-primary text-xs font-semibold tracking-wide uppercase">
+                    <span className="text-primary text-xs font-semibold tracking-wide uppercase tabular-nums">
                       {`Step ${step.stepNumber}`}
                     </span>
                   </div>
-                  <h3 className="text-text text-base font-bold">
+                  <h3 className="text-text text-base font-semibold">
                     {step.heading}
                   </h3>
                   <p className="text-text-secondary text-sm leading-relaxed">

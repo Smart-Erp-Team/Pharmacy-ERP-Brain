@@ -7,7 +7,9 @@ import { BranchContextControl } from './BranchContextControl';
 import { NAV_GROUPS } from './navItems';
 import { WorkspaceStatusPopover } from './WorkspaceStatusPopover';
 
-const links = NAV_GROUPS.flatMap((group) => group.items);
+const navEntries = NAV_GROUPS.flatMap((group) =>
+  group.items.map((item) => ({ ...item, groupTitle: group.title }))
+);
 
 const BRANCH_SCOPED_EXACT_PATHS: ReadonlySet<string> = new Set([
   PATHS.HOME,
@@ -19,6 +21,50 @@ function isBranchScopedPath(pathname: string): boolean {
   return BRANCH_SCOPED_EXACT_PATHS.has(pathname);
 }
 
+interface TopbarContext {
+  group: string;
+  label: string;
+}
+
+function resolveTopbarContext(
+  pathname: string,
+  activeNode: 'cloud' | 'branchLocal'
+): TopbarContext {
+  if (pathname.startsWith(PATHS.SALES_ORDERS + '/')) {
+    return {
+      group: 'Sales',
+      label: activeNode === 'cloud' ? 'Sales & Returns' : 'POS',
+    };
+  }
+  const matched = navEntries.find(
+    (item) =>
+      item.path === pathname ||
+      (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
+  );
+  if (matched) {
+    return { group: matched.groupTitle, label: matched.label };
+  }
+  if (
+    pathname === PATHS.SALES_RETURNS ||
+    pathname.startsWith(PATHS.SALES_RETURNS + '/')
+  ) {
+    return { group: 'Sales', label: 'Sales & Returns' };
+  }
+  if (pathname === PATHS.BRANCHES) {
+    return { group: 'Management', label: 'Branches' };
+  }
+  if (pathname === PATHS.EMPLOYEES) {
+    return { group: 'Management', label: 'Employees' };
+  }
+  if (pathname === PATHS.USERS) {
+    return { group: 'Management', label: 'User Accounts' };
+  }
+  if (pathname === PATHS.CHANGE_PASSWORD) {
+    return { group: 'Account', label: 'Change password' };
+  }
+  return { group: 'Workspace', label: 'Workspace' };
+}
+
 interface TopbarProps {
   collapsed: boolean;
   onToggle: () => void;
@@ -28,35 +74,14 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
   const { pathname: rawPathname } = useLocation();
   const pathname = normalizePathname(rawPathname);
   const { activeNode } = useAuth();
-  const isOrderDetail = pathname.startsWith(PATHS.SALES_ORDERS + '/');
-  const title = isOrderDetail
-    ? activeNode === 'cloud'
-      ? 'Sales & Returns'
-      : 'POS'
-    : (links.find(
-        (item) =>
-          item.path === pathname ||
-          (item.path !== PATHS.HOME && pathname.startsWith(item.path + '/'))
-      )?.label ??
-      (pathname === PATHS.SALES_RETURNS ||
-      pathname.startsWith(PATHS.SALES_RETURNS + '/')
-        ? 'Sales & Returns'
-        : pathname === PATHS.BRANCHES
-          ? 'Branches'
-          : pathname === PATHS.EMPLOYEES
-            ? 'Employees'
-            : pathname === PATHS.USERS
-              ? 'User Accounts'
-              : pathname === PATHS.CHANGE_PASSWORD
-                ? 'Change password'
-                : 'Workspace'));
+  const context = resolveTopbarContext(pathname, activeNode);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const showBranchContext =
     activeNode === 'cloud' && isBranchScopedPath(pathname);
 
   return (
-    <header className="border-border bg-surface/95 @container sticky top-0 z-10 flex h-[64px] shrink-0 items-center justify-between gap-3 border-b px-6 backdrop-blur-sm select-none">
-      <div className="flex shrink-0 items-center gap-3">
+    <header className="border-border bg-surface/95 @container sticky top-0 z-10 flex h-14 shrink-0 items-center justify-between gap-3 border-b px-4 backdrop-blur-sm select-none sm:px-6">
+      <div className="flex min-w-0 items-center gap-2.5">
         <Button
           variant="ghost"
           size="icon"
@@ -67,12 +92,29 @@ export function Topbar({ collapsed, onToggle }: TopbarProps) {
           title="Toggle sidebar (Ctrl+B)"
           onClick={onToggle}
         >
-          <ToggleIcon size={18} aria-hidden="true" />
+          <ToggleIcon size={17} aria-hidden="true" />
         </Button>
-        <span className="bg-border h-5 w-px" aria-hidden="true" />
-        <span className="text-title text-text">{title}</span>
+        <span className="bg-border h-4 w-px shrink-0" aria-hidden="true" />
+        <div className="text-body-sm flex min-w-0 items-center gap-1.5">
+          {context.group !== context.label ? (
+            <>
+              <span className="text-text-muted hidden truncate sm:inline">
+                {context.group}
+              </span>
+              <span
+                className="text-border-strong hidden shrink-0 sm:inline"
+                aria-hidden="true"
+              >
+                /
+              </span>
+            </>
+          ) : null}
+          <span className="text-text-secondary truncate font-medium">
+            {context.label}
+          </span>
+        </div>
       </div>
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2.5">
         {showBranchContext && <BranchContextControl />}
         <WorkspaceStatusPopover />
       </div>

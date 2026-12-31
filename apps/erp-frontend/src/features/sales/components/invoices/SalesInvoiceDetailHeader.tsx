@@ -44,7 +44,6 @@ export function SalesInvoiceDetailHeader({
     Boolean(createReturnPath) && !isOutsideWindow && !isFullyRefunded;
   return (
     <PageHeading
-      eyebrow="Sales"
       title={invoice.invoice_no}
       copyLabel="invoice number"
       description={`${branchLabel} · Currency ${invoice.currency_code}`}

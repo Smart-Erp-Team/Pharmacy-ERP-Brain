@@ -43,10 +43,10 @@ export function CategoryTreeListSection({
 
   return (
     <>
-      <div className="border-border border-b px-3 py-2.5">
+      <div className="border-border border-b px-3.5 py-3">
         <Input
           clearable
-          label="Search categories"
+          aria-label="Search categories"
           placeholder="Filter by name or code..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={searchQuery}

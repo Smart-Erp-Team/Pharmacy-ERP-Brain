@@ -40,7 +40,6 @@ export function TeamAndBranchesPage() {
   return (
     <div className="flex flex-col gap-5">
       <PageHeading
-        eyebrow="Management"
         title="Team & Branches"
         description="Manage your pharmacy staff, login accounts, branches, and terminal activation codes."
         actions={headingAction}
@@ -48,6 +47,7 @@ export function TeamAndBranchesPage() {
 
       {state.canManageStaff ? (
         <Tabs
+          variant="underline"
           labels={PRIMARY_TABS}
           activeLabel={state.activeTab}
           onChange={state.selectPrimaryTab}

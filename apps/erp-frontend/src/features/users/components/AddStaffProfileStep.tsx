@@ -1,18 +1,11 @@
-import { useState } from 'react';
-import { Controller, type UseFormReturn, useWatch } from 'react-hook-form';
+import { Controller, type UseFormReturn } from 'react-hook-form';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
 import { Toggle } from '../../../components/ui/Toggle';
 import type { Branch } from '../../../features/branches';
-import { isUserRole } from '../../../lib/api/normalizers';
 import { getTodayLocalIsoDate } from '../../../lib/dateUtils';
-import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
-import { addressDtoToFormValues } from '../../../lib/schemas/addressSchema';
-import {
-  getDefaultJobTitleForRole,
-  type StaffProfileStepValues,
-} from '../schemas/staffWizardSchema';
-import { USER_ROLES } from '../schemas/userSchema';
+import { useAddStaffProfileStep } from '../hooks/useAddStaffProfileStep';
+import type { StaffProfileStepValues } from '../schemas/staffWizardSchema';
 import { AddStaffAddressSection } from './AddStaffAddressSection';
 
 export interface AddStaffProfileStepProps {
@@ -34,30 +27,13 @@ export function AddStaffProfileStep({
   jobTitleEdited,
   onJobTitleEdited,
 }: AddStaffProfileStepProps) {
-  const [useBranchAddress, setUseBranchAddress] = useState(false);
-  const selectedBranchId = useWatch({
-    control: form.control,
-    name: 'branch_id',
+  const state = useAddStaffProfileStep({
+    form,
+    branches,
+    isOrgAdmin,
+    allowedBranchIds,
+    jobTitleEdited,
   });
-  const allowedSet = isOrgAdmin ? null : new Set(allowedBranchIds);
-  const activeBranches = branches.filter(
-    (b) => b.is_active && (allowedSet === null || allowedSet.has(b.branch_id))
-  );
-  const selectedBranch = activeBranches.find(
-    (b) => b.branch_id === selectedBranchId
-  );
-  const roleOptions = (
-    isOrgAdmin ? USER_ROLES : USER_ROLES.filter((r) => r !== 'Admin')
-  ).map((role) => ({ value: role, label: role }));
-  const branchOptions = [
-    ...(activeBranches.length > 1
-      ? [{ value: '', label: 'Select branch' }]
-      : []),
-    ...activeBranches.map((b) => ({
-      value: b.branch_id,
-      label: formatBranchLabel(b),
-    })),
-  ];
   const { errors } = form.formState;
 
   return (
@@ -79,24 +55,14 @@ export function AddStaffProfileStep({
           render={({ field }) => (
             <Select
               label="Role"
-              options={roleOptions}
+              options={state.roleOptions}
               value={field.value}
               required
               disabled={disabled}
               error={errors.role?.message}
-              onChange={(event) => {
-                if (!isUserRole(event.target.value)) return;
-                field.onChange(event.target.value);
-                if (!jobTitleEdited) {
-                  form.setValue(
-                    'job_title',
-                    getDefaultJobTitleForRole(event.target.value),
-                    {
-                      shouldDirty: true,
-                    }
-                  );
-                }
-              }}
+              onChange={(event) =>
+                state.handleRoleChange(event.target.value, field.onChange)
+              }
             />
           )}
         />
@@ -113,22 +79,13 @@ export function AddStaffProfileStep({
         />
         <Select
           label="Primary branch"
-          options={branchOptions}
+          options={state.branchOptions}
           required
-          disabled={disabled || activeBranches.length === 0}
+          disabled={disabled || state.activeBranches.length === 0}
           error={errors.branch_id?.message}
           {...form.register('branch_id', {
-            onChange: (event: React.ChangeEvent<HTMLSelectElement>) => {
-              const next = activeBranches.find(
-                (b) => b.branch_id === event.target.value
-              );
-              if (useBranchAddress && next) {
-                form.setValue('address', addressDtoToFormValues(next.address), {
-                  shouldDirty: true,
-                  shouldValidate: true,
-                });
-              }
-            },
+            onChange: (event: React.ChangeEvent<HTMLSelectElement>) =>
+              state.handleBranchChange(event.target.value),
           })}
         />
         <Input
@@ -168,24 +125,26 @@ export function AddStaffProfileStep({
       </div>
       <AddStaffAddressSection
         form={form}
-        selectedBranch={selectedBranch}
-        useBranchAddress={useBranchAddress}
-        onUseBranchAddressChange={setUseBranchAddress}
+        selectedBranch={state.selectedBranch}
+        useBranchAddress={state.useBranchAddress}
+        onUseBranchAddressChange={state.setUseBranchAddress}
         disabled={disabled}
       />
-      <Controller
-        control={form.control}
-        name="setup_login"
-        render={({ field }) => (
-          <Toggle
-            label="Set up login access now"
-            description="Create a username and password for this staff member in the next step."
-            checked={field.value}
-            disabled={disabled}
-            onChange={field.onChange}
-          />
-        )}
-      />
+      <div className="border-border border-t pt-4">
+        <Controller
+          control={form.control}
+          name="setup_login"
+          render={({ field }) => (
+            <Toggle
+              label="Set up login access now"
+              description="Create a username and password for this staff member in the next step."
+              checked={field.value}
+              disabled={disabled}
+              onChange={field.onChange}
+            />
+          )}
+        />
+      </div>
     </div>
   );
 }

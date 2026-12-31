@@ -8,6 +8,7 @@ import type { CartItem, CartPreviewTotals } from '../../../../stores/cartStore';
 import type { NormalizedSalesOrder } from '../../../../types/api';
 import type { PosScanMetadata } from '../../hooks/usePosStagingQueue';
 import { useSalesBusinessDate } from '../../hooks/useSalesBusinessDate';
+import { PosKeyHint } from '../PosKeyHint';
 import { QuickPosCartHeader } from './QuickPosCartHeader';
 import { QuickPosCartRow } from './QuickPosCartRow';
 import { QuickPosTotalsBox } from './QuickPosTotalsBox';
@@ -54,7 +55,7 @@ export function QuickPosCartPane(props: QuickPosCartPaneProps) {
     (previewTotals.grandTotal ?? 0) > 0;
 
   return (
-    <Card className="min-w-0 xl:sticky xl:top-[80px]">
+    <Card className="min-w-0 shadow-sm xl:sticky xl:top-[80px]">
       <QuickPosCartHeader
         activeOrderNo={activeDraftOrder?.order_no}
         heldCount={props.heldCount}
@@ -63,7 +64,7 @@ export function QuickPosCartPane(props: QuickPosCartPaneProps) {
         onOpenHeldDrawer={props.onOpenHeldDrawer}
         onClear={props.onClear}
       />
-      <div className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3.5 p-4">
         {!isBranchActive ? (
           <Alert variant="warning" title="Branch is inactive">
             Sales are paused until this branch is reactivated.
@@ -134,7 +135,10 @@ export function QuickPosCartPane(props: QuickPosCartPaneProps) {
             leadingIcon={<CreditCard className="h-4 w-4" aria-hidden="true" />}
             onClick={props.onPayAndPrint}
           >
-            Pay &amp; Print (F2)
+            <span>Pay &amp; Print</span>{' '}
+            <PosKeyHint tone="on-primary" wrapParensForSr>
+              F2
+            </PosKeyHint>
           </Button>
         </div>
       </div>

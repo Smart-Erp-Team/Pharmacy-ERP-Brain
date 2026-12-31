@@ -44,7 +44,7 @@ export function BranchAccessSelector({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <span id={labelId} className="text-body text-text font-semibold">
+      <span id={labelId} className="text-body-sm text-text font-medium">
         Permitted branches
       </span>
 
@@ -79,13 +79,15 @@ export function BranchAccessSelector({
                     onToggleBranch(branch.branch_id);
                   }
                 }}
-                className={`text-body focus-visible:ring-primary/40 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-sm border px-3 py-1.5 transition-colors focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`text-body-sm focus-visible:ring-primary/30 inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-sm border px-3 py-1.5 transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
                   isSelected
                     ? 'border-primary bg-primary-soft text-primary font-semibold'
-                    : 'border-border-strong bg-surface text-text hover:bg-background font-medium'
+                    : 'border-border-strong bg-surface text-text hover:bg-background font-medium shadow-xs'
                 }`}
               >
-                <span className="font-mono">{branch.branch_code}</span>
+                <span className="font-mono tabular-nums">
+                  {branch.branch_code}
+                </span>
                 <span>
                   {branch.name}
                   {!branch.is_active ? ' (Inactive)' : ''}

@@ -46,7 +46,7 @@ export function AiDemandForecastExplorer({
       : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <AiForecastMedicinePicker
         branchOptions={explorer.branchOptions}
         branchId={explorer.branchId}
@@ -64,12 +64,12 @@ export function AiDemandForecastExplorer({
       />
 
       {explorer.activeProduct ? (
-        <>
+        <div className="flex flex-col gap-4">
           {explorer.forecast && explorer.forecast.quality_flags.length > 0 ? (
             <ForecastQualityNotice flags={explorer.forecast.quality_flags} />
           ) : null}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="border-border bg-background/50 flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-2.5">
             <span className="text-body-sm text-text-secondary">
               Viewing forecast for{' '}
               <strong className="text-text font-semibold">
@@ -115,7 +115,7 @@ export function AiDemandForecastExplorer({
             emptyDescription="There is not enough sales history yet to generate a demand forecast for this medicine at this branch."
             data={explorer.chartData}
           />
-        </>
+        </div>
       ) : !explorer.productsQuery.isPending &&
         !explorer.productsQuery.isError ? (
         <EmptyState

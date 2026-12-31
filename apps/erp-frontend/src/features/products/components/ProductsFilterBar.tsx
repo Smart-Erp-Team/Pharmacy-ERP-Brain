@@ -8,6 +8,7 @@ import {
   StatusFilterControl,
   type EntityStatusFilter,
 } from '../../../components/ui/StatusFilterControl';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import {
   extractBarcodeSearchTerm,
   parseGs1Barcode,
@@ -64,34 +65,33 @@ export function ProductsFilterBar({
   };
 
   return (
-    <div className="border-border bg-background/40 border-b px-5 py-3.5">
-      <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end">
-        <div className="flex-1 lg:min-w-56">
-          <Input
-            clearable
-            data-primary-search="true"
-            data-barcode-input="true"
-            onClear={() => onSearchChange('')}
-            label="Search products"
-            placeholder="Search product name, code, or barcode..."
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-            onPaste={handleSearchPaste}
-          />
-        </div>
-
-        <div className="lg:w-52 2xl:w-60">
-          <Select
-            label="Category"
-            options={categoryOptions}
-            value={selectedCategoryId}
-            onChange={(event) => onCategoryChange(event.target.value)}
-          />
-        </div>
-
-        <div className="flex flex-wrap items-end gap-3">
+    <TableToolbar
+      search={
+        <Input
+          clearable
+          data-primary-search="true"
+          data-barcode-input="true"
+          onClear={() => onSearchChange('')}
+          aria-label="Search products"
+          placeholder="Search product name, code, or barcode..."
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+          value={searchTerm}
+          onChange={(event) => onSearchChange(event.target.value)}
+          onPaste={handleSearchPaste}
+        />
+      }
+      filters={
+        <>
+          <div className="w-48">
+            <Select
+              aria-label="Category"
+              options={categoryOptions}
+              value={selectedCategoryId}
+              onChange={(event) => onCategoryChange(event.target.value)}
+            />
+          </div>
           <StatusFilterControl
+            label=""
             value={statusFilter}
             onChange={onStatusFilterChange}
             ariaLabel="Product status filter"
@@ -99,8 +99,8 @@ export function ProductsFilterBar({
           {hasActiveFilters ? (
             <ClearFiltersButton onClick={onResetFilters} />
           ) : null}
-        </div>
-      </div>
-    </div>
+        </>
+      }
+    />
   );
 }

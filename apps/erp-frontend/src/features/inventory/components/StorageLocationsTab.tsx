@@ -5,6 +5,7 @@ import { Card, CardHeader } from '../../../components/ui/Card';
 import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Select } from '../../../components/ui/Select';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import { Toggle } from '../../../components/ui/Toggle';
 import {
   LOCATION_SELLABLE_OPTIONS,
@@ -68,26 +69,28 @@ export function StorageLocationsTab({
         }
       />
 
-      <div className="border-border bg-background/40 flex flex-wrap items-end gap-4 border-b px-5 py-3.5">
-        <div className="w-full sm:w-56">
-          <Select
-            label="Sellable filter"
-            options={LOCATION_SELLABLE_OPTIONS}
-            value={state.sellableFilter}
-            onChange={(e) =>
-              state.setSellableFilter(parseSellableFilter(e.target.value))
-            }
-          />
+      <TableToolbar className="rounded-none">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="w-52">
+              <Select
+                aria-label="Sellable filter"
+                options={LOCATION_SELLABLE_OPTIONS}
+                value={state.sellableFilter}
+                onChange={(e) =>
+                  state.setSellableFilter(parseSellableFilter(e.target.value))
+                }
+              />
+            </div>
+            <Toggle
+              label="Include inactive"
+              checked={state.includeInactive}
+              onChange={state.setIncludeInactive}
+            />
+          </div>
+          {hasFilters ? <ClearFiltersButton onClick={clearFilters} /> : null}
         </div>
-        <div className="pb-1.5">
-          <Toggle
-            label="Include inactive"
-            checked={state.includeInactive}
-            onChange={state.setIncludeInactive}
-          />
-        </div>
-        {hasFilters ? <ClearFiltersButton onClick={clearFilters} /> : null}
-      </div>
+      </TableToolbar>
 
       {state.readOnlyNotice ? (
         <div className="border-border border-b px-4 py-3">

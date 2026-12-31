@@ -1,25 +1,19 @@
 import { useMemo } from 'react';
 import { Alert } from '../../../components/ui/Alert';
-import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Modal } from '../../../components/ui/Modal';
 import { isManuallyReversibleTxnType } from '../../../lib/api/catalogInventoryNormalizers';
 import { queryErrorFeedback } from '../../../lib/api/errorFormatting';
-import {
-  getInventoryTxnTypeLabel,
-  humanizeEnumCode,
-} from '../../../lib/formatters/enumLabels';
 import type { InventoryTxn } from '../../../types/api';
 import { useReversalEligibility } from '../hooks/useInventoryQueries';
 import {
   buildLedgerTxnMetaRows,
   formatLedgerTxnLines,
-  getTxnStatusBadgeVariant,
-  getTxnTypeBadgeVariant,
   type LedgerLookupFormatters,
 } from '../hooks/useLedgerHistoryState';
 import { LedgerTxnLinesTable } from './LedgerTxnLinesTable';
+import { LedgerTxnMetaSummary } from './LedgerTxnMetaSummary';
 
 export interface LedgerTxnDetailModalProps {
   open: boolean;
@@ -94,7 +88,7 @@ export function LedgerTxnDetailModal(props: LedgerTxnDetailModalProps) {
           description="Select a ledger transaction to inspect its lines."
         />
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           {txn.status === 'POSTED' ? (
             <Alert variant="info" title="Completed stock entry">
               {reversed.has(txn.inventory_txn_id)
@@ -125,35 +119,10 @@ export function LedgerTxnDetailModal(props: LedgerTxnDetailModalProps) {
               </div>
             </Alert>
           ) : null}
-          <dl className="border-border bg-background grid grid-cols-2 gap-3 rounded-md border p-3">
-            <div>
-              <dt className="text-caption text-text-muted uppercase">Type</dt>
-              <dd className="mt-1">
-                <Badge variant={getTxnTypeBadgeVariant(txn.transaction_type)}>
-                  {getInventoryTxnTypeLabel(txn.transaction_type)}
-                </Badge>
-              </dd>
-            </div>
-            <div>
-              <dt className="text-caption text-text-muted uppercase">Status</dt>
-              <dd className="mt-1">
-                <Badge variant={getTxnStatusBadgeVariant(txn.status)} dot>
-                  {humanizeEnumCode(txn.status)}
-                </Badge>
-              </dd>
-            </div>
-            {metaRows.map((row) => (
-              <div key={row.label} className={row.wrapClass}>
-                <dt className="text-caption text-text-muted uppercase">
-                  {row.label}
-                </dt>
-                <dd className={row.valueClass} title={row.title}>
-                  {row.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          <LedgerTxnLinesTable rows={lineRows} />
+          <LedgerTxnMetaSummary txn={txn} metaRows={metaRows} />
+          <div className="border-border overflow-hidden rounded-md border">
+            <LedgerTxnLinesTable rows={lineRows} />
+          </div>
         </div>
       )}
     </Modal>

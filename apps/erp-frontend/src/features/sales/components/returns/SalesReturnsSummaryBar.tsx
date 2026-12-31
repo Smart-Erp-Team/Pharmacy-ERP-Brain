@@ -1,8 +1,7 @@
 import { Banknote, Clock, RotateCcw, Wallet } from 'lucide-react';
-import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
-import { Button } from '../../../../components/ui/Button';
 import { Card } from '../../../../components/ui/Card';
+import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../../components/ui/Skeleton';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
@@ -37,23 +36,15 @@ export function SalesReturnsSummaryBar({
 
   if (summaryError) {
     return (
-      <Alert
-        supportRef={summaryError.supportRef}
-        variant="danger"
+      <ErrorAlert
         title={summaryError.title}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <span>{summaryError.message}</span>
-          {summaryError.isRetryable ? (
-            <Button
-              variant="secondary"
-              onClick={() => void summaryQuery.refetch()}
-            >
-              Retry
-            </Button>
-          ) : null}
-        </div>
-      </Alert>
+        error={summaryError}
+        onRetry={
+          summaryError.isRetryable
+            ? () => void summaryQuery.refetch()
+            : undefined
+        }
+      />
     );
   }
 
@@ -112,9 +103,9 @@ export function SalesReturnsSummaryBar({
             ? 'bg-warning-soft text-warning'
             : 'bg-background text-text-muted';
           return (
-            <Card key={label} className="p-4">
+            <Card key={label} className="p-4 transition-colors duration-150">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-body-sm text-text-secondary font-semibold">
+                <p className="text-body-sm text-text-secondary font-medium">
                   {label}
                 </p>
                 <span

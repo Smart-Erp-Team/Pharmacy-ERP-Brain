@@ -62,15 +62,7 @@ export function Input({
   // Only the message that is actually rendered is referenced.
   const describedBy = error ? errorId : hint ? hintId : undefined;
 
-  const inputClasses = [
-    'h-9 w-full rounded-sm border bg-surface px-3 text-body text-text placeholder:text-text-muted',
-    'transition-colors focus:border-primary focus:ring-2 focus:ring-primary/25 focus:outline-none',
-    'disabled:cursor-not-allowed disabled:bg-background disabled:text-text-muted',
-    leadingIcon ? 'pl-9' : '',
-    error
-      ? 'border-danger'
-      : 'border-border-strong enabled:hover:border-text-muted/70',
-    'shadow-[0_1px_2px_rgba(16,24,40,0.03)]',
+  const trailingPadding =
     hasSuffix && (password || clear)
       ? 'pr-20'
       : hasSuffix
@@ -79,7 +71,16 @@ export function Input({
           ? 'pr-9'
           : clear
             ? 'pr-8'
-            : '',
+            : '';
+  const inputClasses = [
+    'h-9 w-full rounded-sm border bg-surface px-3 text-body-sm text-text placeholder:text-text-muted shadow-xs',
+    'transition-colors duration-150 focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none',
+    'disabled:cursor-not-allowed disabled:bg-background disabled:text-text-muted',
+    leadingIcon ? 'pl-9' : '',
+    error
+      ? 'border-danger focus:border-danger focus:ring-danger/20'
+      : 'border-border-strong enabled:hover:border-text-muted/70',
+    trailingPadding,
     clearable && type === 'search'
       ? '[&::-webkit-search-cancel-button]:appearance-none'
       : '',
@@ -94,14 +95,14 @@ export function Input({
         <div className="flex items-center gap-0.5">
           <label
             htmlFor={inputId}
-            className="text-body text-text font-semibold"
+            className="text-body-sm text-text font-medium"
           >
             {label}
           </label>
           {rest.required ? (
             <span
               aria-hidden="true"
-              className="text-body text-danger font-semibold"
+              className="text-body-sm text-danger font-semibold"
             >
               *
             </span>
@@ -145,8 +146,7 @@ export function Input({
         >
           {error}
         </p>
-      ) : null}
-      {hint && !error ? (
+      ) : hint ? (
         <p id={hintId} className="text-body-sm text-text-muted">
           {hint}
         </p>

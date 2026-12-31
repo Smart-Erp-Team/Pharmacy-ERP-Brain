@@ -34,11 +34,11 @@ export function AuditAndSettingsPage({
   return (
     <div className="flex flex-col gap-5">
       <PageHeading
-        eyebrow="Central Office"
         title="Audit & Settings"
         description="Review offline sync issues, expiry and recall batches, stock movement history, and branch shelf locations."
       />
       <Tabs
+        variant="underline"
         labels={state.availableTabs.map((id) => AUDIT_TAB_LABELS[id])}
         activeLabel={AUDIT_TAB_LABELS[state.activeTab]}
         onChange={state.handleTabChange}

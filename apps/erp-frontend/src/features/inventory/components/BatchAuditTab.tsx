@@ -3,23 +3,13 @@ import { Alert } from '../../../components/ui/Alert';
 import { Badge } from '../../../components/ui/Badge';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
-import { EmptyState } from '../../../components/ui/EmptyState';
-import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../components/ui/Table';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { useBatchAuditState } from '../hooks/useBatchAuditState';
 import { BatchAuditFilterBar } from './BatchAuditFilterBar';
-import { BatchAuditTableRow } from './BatchAuditTableRow';
-import { InventoryTabLoadingState } from './InventoryTabLoadingState';
+import { BatchAuditTableSection } from './BatchAuditTableSection';
 
 export function BatchAuditTab() {
   const state = useBatchAuditState();
@@ -91,72 +81,12 @@ export function BatchAuditTab() {
         </div>
       ) : null}
 
-      {state.isLoading ? (
-        <InventoryTabLoadingState
-          showSkeleton={state.showInitialSkeleton}
-          label="Loading batch audit records"
-          className="p-4"
-        />
-      ) : state.isError ? (
-        <div className="p-4">
-          <ErrorAlert
-            title="Could not load batches"
-            error={state.errorFeedback}
-            isRetrying={state.isRetrying}
-            onRetry={state.retry}
-          />
-        </div>
-      ) : (
-        <UpdatingSurface
-          isUpdating={state.isUpdating}
-          className="min-h-[260px]"
-        >
-          {state.items.length === 0 ? (
-            <EmptyState
-              title="No matching batches"
-              description={
-                state.hasFilters
-                  ? 'Try adjusting or clearing the quality status, expiry date, or search filter.'
-                  : 'No inventory batches are registered for this organization yet.'
-              }
-              action={
-                state.hasFilters ? (
-                  <Button variant="secondary" onClick={state.clearFilters}>
-                    Clear filters
-                  </Button>
-                ) : undefined
-              }
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Batch number</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Manufactured</TableHead>
-                  <TableHead>Expires</TableHead>
-                  <TableHead>Quality status</TableHead>
-                  <TableHead>Last updated</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {state.items.map((batch) => (
-                  <BatchAuditTableRow
-                    key={batch.batch_id}
-                    batch={batch}
-                    product={state.productById.get(batch.product_id)}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </UpdatingSurface>
-      )}
+      <BatchAuditTableSection state={state} />
+
       {!state.isLoading && !state.isError && state.showPagination ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          {...state.paginationProps}
-        />
+        <TableCardFooter>
+          <Pagination {...state.paginationProps} />
+        </TableCardFooter>
       ) : null}
     </Card>
   );

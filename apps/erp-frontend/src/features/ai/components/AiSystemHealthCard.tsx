@@ -42,16 +42,22 @@ export function AiSystemHealthCard() {
   const Chevron = isExpanded ? ChevronUp : ChevronDown;
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3.5">
+    <Card className="overflow-hidden">
+      <div className="hover:bg-background/40 flex flex-wrap items-center justify-between gap-2 px-5 py-3.5 transition-colors duration-150">
         <button
           type="button"
           aria-expanded={isExpanded}
           onClick={() => setIsExpanded((prev) => !prev)}
-          className="focus-visible:ring-primary/40 flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
+          className="focus-visible:ring-primary/30 flex flex-1 cursor-pointer items-center justify-between gap-3 rounded-sm text-left focus-visible:ring-2 focus-visible:outline-none"
         >
-          <span className="flex items-center gap-2">
-            <Sparkles className="text-ai h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex items-center gap-3">
+            <span className="bg-ai-soft text-ai flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
+              <Sparkles
+                className="h-4 w-4"
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </span>
             <span>
               <span className="text-card-title text-text block">
                 AI Sync &amp; Job Health

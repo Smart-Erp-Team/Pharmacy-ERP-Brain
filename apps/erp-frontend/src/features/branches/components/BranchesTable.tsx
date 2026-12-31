@@ -1,17 +1,16 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { Skeleton } from '../../../components/ui/Skeleton';
-import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
-import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import {
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
+import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import type { Branch } from '../../../types/api';
 import { BranchesTableEmptyState } from './BranchesTableEmptyState';
+import { BranchesTableSkeleton } from './BranchesTableSkeleton';
 import { BranchTableRow } from './BranchTableRow';
 
 export interface BranchesTableProps {
@@ -46,7 +45,7 @@ const BRANCH_COLUMNS = [
   { label: 'Actions', skeleton: 'h-8 w-40' },
 ] as const;
 
-function renderHeaders(columns: readonly { label: string }[]) {
+function buildHeaders(columns: readonly { readonly label: string }[]) {
   return (
     <TableHeader>
       <TableRow>
@@ -68,9 +67,10 @@ export function BranchesTable(props: BranchesTableProps) {
     generatingTokenBranchId,
     hasActiveFilters,
     canCreateBranch,
+    canToggleBranchStatus,
+    canEditBranch,
+    canIssueEnrollmentToken,
   } = props;
-  const { canToggleBranchStatus, canEditBranch, canIssueEnrollmentToken } =
-    props;
 
   if (errorMessage) {
     return (
@@ -92,35 +92,12 @@ export function BranchesTable(props: BranchesTableProps) {
     const skeletonColumns = props.showActionsWhileLoading
       ? BRANCH_COLUMNS
       : BRANCH_COLUMNS.filter((col) => col.label !== 'Actions');
-    if (!showInitialSkeleton) {
-      return (
-        <div aria-busy="true" className="min-h-[320px]">
-          <Table>{renderHeaders(skeletonColumns)}</Table>
-        </div>
-      );
-    }
     return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label="Loading branches"
-        className="min-h-[320px]"
-      >
-        <Table>
-          {renderHeaders(skeletonColumns)}
-          <TableBody>
-            {[0, 1, 2, 3].map((row) => (
-              <TableRow key={row}>
-                {skeletonColumns.map((col) => (
-                  <TableCell key={col.label}>
-                    <Skeleton className={col.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <BranchesTableSkeleton
+        headers={buildHeaders(skeletonColumns)}
+        columns={skeletonColumns}
+        showRows={showInitialSkeleton}
+      />
     );
   }
 
@@ -146,7 +123,7 @@ export function BranchesTable(props: BranchesTableProps) {
         />
       ) : (
         <Table>
-          {renderHeaders(visibleColumns)}
+          {buildHeaders(visibleColumns)}
           <TableBody>
             {branches.map((branch) => (
               <BranchTableRow

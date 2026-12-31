@@ -22,9 +22,7 @@ const POLICY_ITEMS = [
   },
 ] as const;
 
-/**
- * Companion policy card shown beside the self-service Change Password form on desktop.
- */
+/** Companion policy card shown beside the self-service Change Password form. */
 export function ChangePasswordPolicyCard() {
   return (
     <Card>
@@ -32,10 +30,10 @@ export function ChangePasswordPolicyCard() {
         title="Password & Session Policy"
         description="What happens when you update your account password."
       />
-      <ul className="flex flex-col gap-4 p-5">
+      <ul className="divide-border divide-y px-5">
         {POLICY_ITEMS.map(({ icon: Icon, title, description }) => (
-          <li key={title} className="flex items-start gap-3">
-            <span className="bg-primary-soft text-primary ring-primary/15 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ring-inset">
+          <li key={title} className="flex items-start gap-3 py-4">
+            <span className="bg-primary-soft text-primary flex h-8 w-8 shrink-0 items-center justify-center rounded-md">
               <Icon className="h-4 w-4" strokeWidth={1.75} aria-hidden="true" />
             </span>
             <div className="flex flex-col gap-0.5">

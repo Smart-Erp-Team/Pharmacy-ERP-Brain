@@ -1,19 +1,18 @@
-import { Link } from 'react-router-dom';
-import { Button } from '../../../../components/ui/Button';
-import { buttonVariants } from '../../../../components/ui/buttonStyles';
+import { Search } from 'lucide-react';
 import { EmptyState } from '../../../../components/ui/EmptyState';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Input } from '../../../../components/ui/Input';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
+import { TableToolbar } from '../../../../components/ui/TableToolbar';
 import { Toggle } from '../../../../components/ui/Toggle';
 import { useDelayedLoading } from '../../../../hooks/useDelayedLoading';
 import { hasNextNumberedPage } from '../../../../lib/api/pagination';
 import { useReturnInvoicePicker } from '../../hooks/useSalesInvoicesFilters';
 import { describeSalesReturnQueryError } from '../../schemas/salesReturnErrorMapper';
+import { ReturnInvoicePickerEmpty } from './ReturnInvoicePickerEmpty';
 import { ReturnInvoicePickerTable } from './ReturnInvoicePickerTable';
-
-const PICKER_SKELETON_ROWS = [0, 1, 2] as const;
 
 export interface ReturnInvoicePickerProps {
   branchId: string;
@@ -30,19 +29,10 @@ export function ReturnInvoicePicker({
 }: ReturnInvoicePickerProps) {
   const normalizedBranchId = branchId.trim();
   const picker = useReturnInvoicePicker(normalizedBranchId);
-  const {
-    search,
-    setSearch,
-    recent,
-    setRecent,
-    fromDate,
-    page,
-    setPage,
-    invoicesQuery,
-    busy,
-  } = picker;
+  const { invoicesQuery, busy } = picker;
   const showSkeleton = useDelayedLoading(invoicesQuery.isPending);
   const isUpdating = useDelayedLoading(invoicesQuery.isPlaceholderData);
+
   if (!normalizedBranchId) {
     return (
       <EmptyState
@@ -54,7 +44,6 @@ export function ReturnInvoicePicker({
   const pageData = invoicesQuery.data;
   const invoices = pageData?.items ?? [];
   const hasNextPage = hasNextNumberedPage(pageData);
-  const hasSearch = search.trim().length > 0;
   const invoicesError = invoicesQuery.isError
     ? describeSalesReturnQueryError(invoicesQuery.error, {
         fallbackTitle: 'Could not load branch invoices',
@@ -62,81 +51,74 @@ export function ReturnInvoicePicker({
         resourceLabel: 'sales invoices',
       })
     : null;
+  const onRetry = invoicesError?.isRetryable
+    ? () => void invoicesQuery.refetch()
+    : undefined;
+
   return (
-    <section aria-label="Branch invoices" className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-4">
-        <Input
-          clearable
-          data-primary-search="true"
-          onClear={() => setSearch('')}
-          label="Invoice number"
-          type="search"
-          maxLength={40}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search by invoice number..."
-        />
-        <Toggle
-          label="Last 14 days (returnable window)"
-          checked={recent}
-          onChange={setRecent}
-          description="Estimated using Cairo time. Turn off to see older invoices."
-        />
-      </div>
+    <section
+      aria-label="Branch invoices"
+      className="border-border bg-surface overflow-hidden rounded-lg border"
+    >
+      <TableToolbar
+        search={
+          <Input
+            clearable
+            data-primary-search="true"
+            onClear={() => picker.setSearch('')}
+            aria-label="Invoice number"
+            type="search"
+            maxLength={40}
+            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+            value={picker.search}
+            onChange={(event) => picker.setSearch(event.target.value)}
+            placeholder="Search by invoice number..."
+          />
+        }
+        filters={
+          <Toggle
+            label="Last 14 days (returnable window)"
+            checked={picker.recent}
+            onChange={picker.setRecent}
+            description="Estimated using Cairo time. Turn off to see older invoices."
+          />
+        }
+      />
       {invoicesQuery.isPending ? (
         showSkeleton ? (
           <div
             role="status"
             aria-busy="true"
             aria-label="Loading branch invoices"
-            className="flex flex-col gap-2"
+            className="flex flex-col gap-2 p-4"
           >
-            {PICKER_SKELETON_ROWS.map((row) => (
-              <Skeleton key={row} className="h-9 w-full" />
-            ))}
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
           </div>
         ) : (
           <div aria-busy="true" className="min-h-28" />
         )
       ) : invoicesError ? (
-        <ErrorAlert
-          title={invoicesError.title}
-          error={invoicesError}
-          onRetry={
-            invoicesError.isRetryable
-              ? () => void invoicesQuery.refetch()
-              : undefined
-          }
-        />
-      ) : invoices.length === 0 && page === 1 ? (
-        <EmptyState
-          title="No invoices found for this branch"
-          description="Try another invoice number, turn off the date filter, or browse all sales invoices."
-          action={
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {hasSearch ? (
-                <Button variant="secondary" onClick={() => setSearch('')}>
-                  Clear search
-                </Button>
-              ) : recent ? (
-                <Button variant="secondary" onClick={() => setRecent(false)}>
-                  Show older invoices
-                </Button>
-              ) : null}
-              <Link
-                to={invoicesPath}
-                className={buttonVariants({ variant: 'secondary' })}
-              >
-                View sales invoices
-              </Link>
-            </div>
-          }
+        <div className="p-4">
+          <ErrorAlert
+            title={invoicesError.title}
+            error={invoicesError}
+            onRetry={onRetry}
+          />
+        </div>
+      ) : invoices.length === 0 && picker.page === 1 ? (
+        <ReturnInvoicePickerEmpty
+          hasSearch={picker.search.trim().length > 0}
+          recent={picker.recent}
+          invoicesPath={invoicesPath}
+          onClearSearch={() => picker.setSearch('')}
+          onShowOlder={() => picker.setRecent(false)}
         />
       ) : (
         <>
           <ReturnInvoicePickerTable
             disabled={busy}
-            fromDate={fromDate}
+            fromDate={picker.fromDate}
             invoices={invoices}
             isUpdating={isUpdating}
             buildInvoiceDetailPath={buildInvoiceDetailPath}
@@ -148,15 +130,17 @@ export function ReturnInvoicePicker({
               description="Use the pagination controls to return to an earlier page."
             />
           )}
-          {pageData && (page > 1 || hasNextPage) && (
-            <Pagination
-              page={page}
-              pageSize={pageData.page_size}
-              itemCount={pageData.total_count}
-              hasNextPage={hasNextPage}
-              isDisabled={busy}
-              onPageChange={setPage}
-            />
+          {pageData && (picker.page > 1 || hasNextPage) && (
+            <TableCardFooter>
+              <Pagination
+                page={picker.page}
+                pageSize={pageData.page_size}
+                itemCount={pageData.total_count}
+                hasNextPage={hasNextPage}
+                isDisabled={busy}
+                onPageChange={picker.setPage}
+              />
+            </TableCardFooter>
           )}
         </>
       )}

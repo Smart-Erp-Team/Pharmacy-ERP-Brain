@@ -6,6 +6,7 @@ import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Input } from '../../../../components/ui/Input';
 import { Pagination } from '../../../../components/ui/Pagination';
 import { Skeleton } from '../../../../components/ui/Skeleton';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import type { Product } from '../../../../types/api';
 import type { PosScanMetadata } from '../../hooks/usePosStagingQueue';
@@ -13,6 +14,7 @@ import {
   QUICK_POS_CATALOG_PAGE_SIZE,
   useQuickPosCatalog,
 } from '../../hooks/useQuickPosCatalog';
+import { PosKeyHint } from '../PosKeyHint';
 import { CatalogProductList } from './CatalogProductList';
 
 export interface QuickPosCatalogPaneProps {
@@ -43,6 +45,12 @@ export function QuickPosCatalogPane({
       <CardHeader
         title="Find Medicine"
         description="Scan a barcode or type a name to add directly to the sale."
+        action={
+          <span className="text-caption text-text-muted hidden items-center gap-1.5 sm:inline-flex">
+            <PosKeyHint ariaHidden>Enter</PosKeyHint>
+            <span>to add</span>
+          </span>
+        }
       />
       <div className="flex flex-col gap-3 p-4">
         <form onSubmit={catalog.handleSubmit} className="w-full">
@@ -109,23 +117,26 @@ export function QuickPosCatalogPane({
                 catalog.resetAndFocusSearch();
               }}
             />
-            {catalog.showPagination ? (
-              <Pagination
-                className="border-border mt-2 border-t pt-2"
-                page={catalog.page}
-                pageSize={QUICK_POS_CATALOG_PAGE_SIZE}
-                itemCount={catalog.totalCount}
-                hasNextPage={catalog.hasNextPage}
-                isDisabled={
-                  catalog.productsQuery.isPlaceholderData ||
-                  catalog.productsQuery.isFetching
-                }
-                onPageChange={catalog.setPage}
-              />
-            ) : null}
           </UpdatingSurface>
         )}
       </div>
+      {!catalog.productsQuery.isPending &&
+      !catalog.catalogError &&
+      catalog.showPagination ? (
+        <TableCardFooter>
+          <Pagination
+            page={catalog.page}
+            pageSize={QUICK_POS_CATALOG_PAGE_SIZE}
+            itemCount={catalog.totalCount}
+            hasNextPage={catalog.hasNextPage}
+            isDisabled={
+              catalog.productsQuery.isPlaceholderData ||
+              catalog.productsQuery.isFetching
+            }
+            onPageChange={catalog.setPage}
+          />
+        </TableCardFooter>
+      ) : null}
     </Card>
   );
 }

@@ -83,6 +83,7 @@ export function ReorderRuleForm({
               label={f.label}
               type="text"
               inputMode="decimal"
+              className="tabular-nums"
               placeholder={f.placeholder}
               disabled={disabled}
               hint={equivalent ? `${baseHint} · ${equivalent}` : baseHint}
@@ -92,7 +93,7 @@ export function ReorderRuleForm({
           );
         })}
       </div>
-      <div className="border-border bg-background/50 flex flex-col gap-1 rounded-md border p-3">
+      <div className="border-border bg-background/40 flex flex-col gap-1 rounded-md border p-3.5">
         <Toggle
           label="Active reorder rule"
           description="Reorder thresholds are configuration-only and never auto-create purchase orders."

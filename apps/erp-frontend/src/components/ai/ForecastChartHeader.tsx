@@ -29,7 +29,7 @@ export function ForecastChartHeader({
       description={description}
       action={
         hasMetadata ? (
-          <div className="flex flex-wrap items-center justify-end gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             {confidenceLabel ? (
               <Badge variant="ai">{confidenceLabel}</Badge>
             ) : null}
@@ -37,7 +37,9 @@ export function ForecastChartHeader({
               <Badge variant="neutral">Model: {modelLabel}</Badge>
             ) : null}
             {periodLabel ? (
-              <Badge variant="info">Period: {periodLabel}</Badge>
+              <Badge variant="info" className="tabular-nums">
+                Period: {periodLabel}
+              </Badge>
             ) : null}
             {indicators.map((ind, index) => (
               <Badge

@@ -3,6 +3,7 @@ import { Search } from 'lucide-react';
 import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select } from '../../../components/ui/Select';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import {
   extractBarcodeSearchTerm,
   parseGs1Barcode,
@@ -45,38 +46,48 @@ export function BatchAuditFilterBar({
   };
 
   return (
-    <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
-      <div className="min-w-[240px] flex-1">
+    <TableToolbar
+      className="rounded-none"
+      search={
         <Input
           clearable
           data-primary-search="true"
           data-barcode-input="true"
           onClear={() => onSearchChange('')}
-          label="Search batches"
+          aria-label="Search batches"
           placeholder="Search batch number, product name, or barcode..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={search}
           onChange={(event) => onSearchChange(event.target.value)}
           onPaste={handleSearchPaste}
         />
-      </div>
-      <div className="min-w-[180px]">
-        <Select
-          label="Batch quality"
-          options={BATCH_QUALITY_FILTER_OPTIONS}
-          value={status}
-          onChange={(event) => onStatusChange(event.target.value)}
-        />
-      </div>
-      <div className="min-w-[175px]">
-        <Input
-          type="date"
-          label="Expiring before"
-          value={expiringBefore}
-          onChange={(event) => onExpiringBeforeChange(event.target.value)}
-        />
-      </div>
-      {hasFilters ? <ClearFiltersButton onClick={onClearFilters} /> : null}
-    </div>
+      }
+      filters={
+        <>
+          <div className="w-44 shrink-0">
+            <Select
+              aria-label="Batch quality"
+              options={BATCH_QUALITY_FILTER_OPTIONS}
+              value={status}
+              onChange={(event) => onStatusChange(event.target.value)}
+            />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-caption text-text-muted shrink-0 font-medium">
+              Expiring before
+            </span>
+            <div className="w-40">
+              <Input
+                type="date"
+                aria-label="Expiring before"
+                value={expiringBefore}
+                onChange={(event) => onExpiringBeforeChange(event.target.value)}
+              />
+            </div>
+          </div>
+          {hasFilters ? <ClearFiltersButton onClick={onClearFilters} /> : null}
+        </>
+      }
+    />
   );
 }

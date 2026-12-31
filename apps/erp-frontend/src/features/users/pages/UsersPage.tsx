@@ -3,9 +3,9 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { Pagination } from '../../../components/ui/Pagination';
 import { UsersFilterBar } from '../components/UsersFilterBar';
 import { UsersPageBanners } from '../components/UsersPageBanners';
+import { UsersPageFooter } from '../components/UsersPageFooter';
 import { UsersPageModals } from '../components/UsersPageModals';
 import { UsersTable } from '../components/UsersTable';
 import { useUsersPageState } from '../hooks/useUsersPageState';
@@ -22,22 +22,15 @@ export function UsersPage({
   const state = useUsersPageState();
   const { usersQuery, filteredUsers, page, pageSize, totalCount, hasNextPage } =
     state;
-  const showPagination =
+  const openCreateModal = () =>
+    state.canWrite &&
     state.canQueryUsers &&
-    !usersQuery.isLoading &&
-    !usersQuery.isError &&
-    !state.hasClientSearch &&
-    (filteredUsers.length > 0 || page > 1 || hasNextPage);
-  const openCreateModal = () => {
-    if (state.canWrite && state.canQueryUsers)
-      state.setFormModalState({ open: true, user: null });
-  };
+    state.setFormModalState({ open: true, user: null });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {!embedded ? (
         <PageHeading
-          eyebrow="Management"
           title="User Accounts"
           description="Manage user accounts, roles, branch access scope, and session security."
           actions={
@@ -110,26 +103,18 @@ export function UsersPage({
             onToggleActive={state.requestStatusChange}
           />
         )}
-        {state.hasClientSearch &&
-        !usersQuery.isLoading &&
-        !usersQuery.isError ? (
-          <div className="border-border text-body-sm text-text-secondary border-t px-4 py-3 tabular-nums">
-            {hasNextPage
-              ? `Showing ${filteredUsers.length} matching accounts from the first ${pageSize}. Refine your search or filter by branch.`
-              : `Showing ${filteredUsers.length} matching ${filteredUsers.length === 1 ? 'account' : 'accounts'}.`}
-          </div>
-        ) : null}
-        {showPagination ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={page}
-            pageSize={pageSize}
-            itemCount={totalCount}
-            hasNextPage={hasNextPage}
-            isDisabled={usersQuery.isPlaceholderData}
-            onPageChange={state.handlePageChange}
-          />
-        ) : null}
+        <UsersPageFooter
+          isLoaded={!usersQuery.isLoading && !usersQuery.isError}
+          hasClientSearch={state.hasClientSearch}
+          canQueryUsers={state.canQueryUsers}
+          filteredCount={filteredUsers.length}
+          page={page}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          hasNextPage={hasNextPage}
+          isPlaceholderData={usersQuery.isPlaceholderData}
+          onPageChange={state.handlePageChange}
+        />
       </Card>
       <UsersPageModals
         canWrite={state.canWrite}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Card, CardHeader } from '../../../../components/ui/Card';
 import { Pagination } from '../../../../components/ui/Pagination';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { DEFAULT_PAGE_SIZE } from '../../../../lib/api/pagination';
 import { hasPermission } from '../../../../lib/auth/permissions';
 import { useSalesInvoicesSummaryQuery } from '../../hooks/useSalesInvoices';
@@ -122,15 +123,16 @@ export function SalesReturnsHistoryCard({
           onClearFilters={filters.handleClearFilters}
         />
         {list.showPagination && pageData ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={filters.page}
-            pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
-            itemCount={pageData.total_count}
-            hasNextPage={list.hasNextPage}
-            isDisabled={returnsQuery.isPlaceholderData}
-            onPageChange={filters.setPage}
-          />
+          <TableCardFooter>
+            <Pagination
+              page={filters.page}
+              pageSize={pageData.page_size || DEFAULT_PAGE_SIZE}
+              itemCount={pageData.total_count}
+              hasNextPage={list.hasNextPage}
+              isDisabled={returnsQuery.isPlaceholderData}
+              onPageChange={filters.setPage}
+            />
+          </TableCardFooter>
         ) : null}
       </Card>
       <SettleRefundModal

@@ -42,7 +42,7 @@ export function CategoryTreePanel(props: CategoryTreePanelProps) {
     DEFAULT_DEBOUNCE_DELAY_MS
   );
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(
-    new Set()
+    () => new Set()
   );
   const { filteredNodes, matchedAncestors } = useMemo(
     () => filterCategoryTree(nodes, debouncedSearchQuery),
@@ -65,35 +65,35 @@ export function CategoryTreePanel(props: CategoryTreePanelProps) {
     if (!next.delete(id)) next.add(id);
     setCollapsedIds(next);
   };
+  const resolvedError =
+    props.errorFeedback ??
+    (props.errorMessage
+      ? { message: props.errorMessage, supportRef: props.supportRef }
+      : null);
+
+  const addButton = canWriteCatalog ? (
+    <Button
+      variant="secondary"
+      size="sm"
+      leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
+      onClick={props.onAddCategory}
+    >
+      Add category
+    </Button>
+  ) : undefined;
 
   return (
     <Card className="lg:sticky lg:top-[84px] lg:max-h-[calc(100vh-110px)] lg:overflow-y-auto">
       <CardHeader
         title="Categories"
         description="Click a category to filter products, or click again to clear."
-        action={
-          canWriteCatalog ? (
-            <Button
-              variant="secondary"
-              size="sm"
-              leadingIcon={<Plus className="h-4 w-4" aria-hidden="true" />}
-              onClick={props.onAddCategory}
-            >
-              Add category
-            </Button>
-          ) : undefined
-        }
+        action={addButton}
       />
-      {props.errorFeedback || props.errorMessage ? (
+      {resolvedError ? (
         <div className="p-4">
           <ErrorAlert
             title="Could not load categories"
-            error={
-              props.errorFeedback ??
-              (props.errorMessage
-                ? { message: props.errorMessage, supportRef: props.supportRef }
-                : null)
-            }
+            error={resolvedError}
             isRetrying={props.isRetrying ?? false}
             onRetry={props.onRetry}
           />
@@ -106,7 +106,7 @@ export function CategoryTreePanel(props: CategoryTreePanelProps) {
           className="flex flex-col gap-2 p-4"
         >
           {[0, 1, 2, 3].map((row) => (
-            <Skeleton key={row} className="h-10 w-full" />
+            <Skeleton key={row} className="h-9 w-full" />
           ))}
         </div>
       ) : nodes.length === 0 ? (
@@ -118,17 +118,7 @@ export function CategoryTreePanel(props: CategoryTreePanelProps) {
               ? 'Create a category to organize catalog products.'
               : 'Enable inactive items to inspect archived categories, or add a new category.'
           }
-          action={
-            canWriteCatalog ? (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={props.onAddCategory}
-              >
-                Add category
-              </Button>
-            ) : undefined
-          }
+          action={addButton}
         />
       ) : (
         <CategoryTreeListSection

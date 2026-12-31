@@ -35,11 +35,12 @@ export function ProductDetailsHeader({
     (canWrite && Boolean(onEditProduct));
   return (
     <PageHeading
-      eyebrow="Catalog & Inventory · Product Details"
       title={product.name}
       status={
         <div className="flex flex-wrap items-center gap-2">
-          <Badge className="font-mono select-text">{product.sku}</Badge>
+          <Badge className="font-mono tabular-nums select-text">
+            {product.sku}
+          </Badge>
           <CopyButton label="SKU" value={product.sku} />
           <Badge variant={product.is_active ? 'success' : 'neutral'} dot>
             {product.is_active ? 'Active' : 'Inactive'}

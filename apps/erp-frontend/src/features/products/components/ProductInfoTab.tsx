@@ -1,14 +1,6 @@
-import {
-  formatLocalTimestamp,
-  formatUtcTimestamp,
-} from '../../../lib/dateUtils';
-import { Badge } from '../../../components/ui/Badge';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import type { Product, ProductCategory } from '../../../types/api';
-import {
-  formatProductUnitPrice,
-  taxRateDtoToPercentString,
-} from '../schemas/productSchema';
+import { buildProductInfoSections } from './productInfoSections';
 
 export interface ProductInfoTabProps {
   product: Product;
@@ -16,131 +8,16 @@ export interface ProductInfoTabProps {
   isCategoriesLoading?: boolean;
 }
 
-function renderOptionalText(
-  value: string | null | undefined,
-  variant: 'plain' | 'mono' | 'numeric' = 'plain',
-  title?: string
-) {
-  const trimmed = value?.trim() ?? '';
-  if (!trimmed) {
-    return <span className="text-text-muted italic">Unavailable</span>;
-  }
-  const className =
-    variant === 'mono'
-      ? 'text-text font-mono break-all'
-      : variant === 'numeric'
-        ? 'text-text font-sans tabular-nums'
-        : 'text-text';
-  return (
-    <span className={className} title={title}>
-      {trimmed}
-    </span>
-  );
-}
-
 export function ProductInfoTab({
   product,
   categories,
   isCategoriesLoading = false,
 }: ProductInfoTabProps) {
-  const category = categories.find(
-    (c) => c.category_id === product.category_id
+  const sections = buildProductInfoSections(
+    product,
+    categories,
+    isCategoriesLoading
   );
-  const baseUom =
-    product.uoms.find((u) => u.is_base && u.is_active) ??
-    product.uoms.find((u) => u.is_base) ??
-    product.uoms.find((u) => u.uom_code === product.base_uom_code);
-  const basePrice = formatProductUnitPrice(baseUom?.sale_unit_price);
-  const taxPercent = taxRateDtoToPercentString(product.tax_rate);
-  const createdAt = formatLocalTimestamp(product.created_at, '');
-  const createdAtUtc = formatUtcTimestamp(product.created_at, '') || undefined;
-  const updatedAt = formatLocalTimestamp(product.updated_at, '');
-  const updatedAtUtc = formatUtcTimestamp(product.updated_at, '') || undefined;
-
-  const sections = [
-    {
-      title: 'Catalog Identity',
-      items: [
-        {
-          label: 'SKU',
-          value: <span className="text-text font-mono">{product.sku}</span>,
-        },
-        {
-          label: 'Barcode',
-          value: renderOptionalText(product.barcode, 'mono'),
-        },
-        {
-          label: 'Category',
-          value: category ? (
-            <span className="text-text">{category.name}</span>
-          ) : (
-            <span className="text-text-muted italic">
-              {isCategoriesLoading
-                ? 'Loading category...'
-                : 'Category unavailable'}
-            </span>
-          ),
-        },
-        {
-          label: 'Generic name',
-          value: renderOptionalText(product.generic_name),
-        },
-        { label: 'Brand name', value: renderOptionalText(product.brand_name) },
-      ],
-    },
-    {
-      title: 'Pricing & Tax',
-      items: [
-        {
-          label: 'Base unit',
-          value: (
-            <span className="text-text font-mono">{product.base_uom_code}</span>
-          ),
-        },
-        {
-          label: 'Base price',
-          value: renderOptionalText(basePrice, 'numeric'),
-        },
-        {
-          label: 'Tax rate',
-          value: (
-            <span className="text-text font-sans tabular-nums">
-              {taxPercent}%
-            </span>
-          ),
-        },
-      ],
-    },
-    {
-      title: 'Inventory Policy & Audit',
-      items: [
-        {
-          label: 'Lot tracking',
-          value: (
-            <Badge variant={product.lot_tracking_required ? 'info' : 'neutral'}>
-              {product.lot_tracking_required ? 'Required' : 'Not required'}
-            </Badge>
-          ),
-        },
-        {
-          label: 'Expiry alert days',
-          value: (
-            <span className="text-text font-sans tabular-nums">
-              {product.expiry_alert_days} days
-            </span>
-          ),
-        },
-        {
-          label: 'Created at',
-          value: renderOptionalText(createdAt, 'numeric', createdAtUtc),
-        },
-        {
-          label: 'Updated at',
-          value: renderOptionalText(updatedAt, 'numeric', updatedAtUtc),
-        },
-      ],
-    },
-  ];
 
   return (
     <Card>
@@ -150,14 +27,14 @@ export function ProductInfoTab({
       />
       <div className="divide-border flex flex-col divide-y">
         {sections.map((section) => (
-          <section key={section.title} className="p-4">
-            <h3 className="text-caption text-text-secondary mb-3 font-semibold tracking-wide uppercase">
+          <section key={section.title} className="p-5">
+            <h3 className="text-micro text-text-muted mb-3.5 font-semibold tracking-wider uppercase">
               {section.title}
             </h3>
-            <dl className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-3">
               {section.items.map((item) => (
                 <div key={item.label} className="flex flex-col gap-1">
-                  <dt className="text-caption text-text-muted font-semibold tracking-wide uppercase">
+                  <dt className="text-caption text-text-secondary font-medium">
                     {item.label}
                   </dt>
                   <dd className="text-body font-medium">{item.value}</dd>

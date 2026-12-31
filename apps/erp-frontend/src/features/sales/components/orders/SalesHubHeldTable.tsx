@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../../components/ui/Table';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
 import { formatUtcTimestamp } from '../../../../lib/dateUtils';
 import { formatFallbackEntityLabel } from '../../../../lib/formatters/copyHelpers';
@@ -124,7 +125,7 @@ export function SalesHubHeldTable({
           </TableBody>
         </Table>
       </UpdatingSurface>
-      <div className="border-border border-t px-4 py-3">
+      <TableCardFooter>
         <Pagination
           page={page}
           pageSize={SALES_ORDERS_PAGE_SIZE}
@@ -133,7 +134,7 @@ export function SalesHubHeldTable({
           isDisabled={isPaginationDisabled}
           onPageChange={onPageChange}
         />
-      </div>
+      </TableCardFooter>
     </>
   );
 }

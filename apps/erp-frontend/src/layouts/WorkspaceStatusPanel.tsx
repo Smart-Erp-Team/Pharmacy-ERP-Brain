@@ -54,7 +54,7 @@ export function WorkspaceStatusPanel({
       id={popoverId}
       role="dialog"
       aria-label="Workspace status and actions"
-      className="border-border bg-surface absolute top-full right-0 z-30 mt-2 w-72 rounded-md border p-3 shadow-md"
+      className="border-border bg-surface absolute top-full right-0 z-30 mt-2 w-72 rounded-lg border p-3.5 shadow-md"
     >
       <div className="border-border flex flex-col gap-1 border-b pb-2.5">
         <div className="flex items-center gap-2">
@@ -92,7 +92,6 @@ export function WorkspaceStatusPanel({
               Sync Now
             </Button>
           ) : null}
-
           {canReviewSyncIssues ? (
             <Button
               variant={conflictCount > 0 ? 'primary' : 'secondary'}
@@ -109,7 +108,6 @@ export function WorkspaceStatusPanel({
                 : 'Review Sync Issues'}
             </Button>
           ) : null}
-
           {canOpenSettings ? (
             <Button
               variant={authFailed ? 'primary' : 'ghost'}
@@ -128,7 +126,6 @@ export function WorkspaceStatusPanel({
               {authFailed ? 'Re-authorize Terminal' : 'Terminal Settings'}
             </Button>
           ) : null}
-
           {canSwitchWorkspace ? (
             <Button
               variant="ghost"

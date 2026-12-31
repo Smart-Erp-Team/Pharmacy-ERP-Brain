@@ -42,7 +42,7 @@ export function CategoryTreeNode(props: CategoryTreeNodeProps) {
     <li>
       <div className={indentClass} data-depth={clampedDepth}>
         <div
-          className={`group flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 transition-colors ${
+          className={`group flex items-center justify-between gap-2 rounded-md border px-2.5 py-2 transition-colors duration-150 ${
             isSelected
               ? 'border-primary/30 bg-primary-soft'
               : 'hover:bg-background border-transparent'
@@ -88,12 +88,12 @@ export function CategoryTreeNode(props: CategoryTreeNodeProps) {
                 {parent && (
                   <span
                     aria-hidden="true"
-                    className="bg-background text-text-muted rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
+                    className="bg-background border-border text-text-muted rounded-sm border px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
                   >
                     {children.length}
                   </span>
                 )}
-                <span className="bg-background border-border text-text-secondary rounded border px-1.5 py-0.5 font-mono text-[10px] break-all">
+                <span className="bg-background border-border text-text-secondary rounded-sm border px-1.5 py-0.5 font-mono text-[10px] break-all">
                   {category.code}
                 </span>
                 {!category.is_active ? (
@@ -117,7 +117,7 @@ export function CategoryTreeNode(props: CategoryTreeNodeProps) {
               onClick={() => props.onEditCategory(category)}
               size="icon"
               title={`Edit ${category.name}`}
-              className="text-text-muted hover:border-border hover:bg-surface hover:text-text h-7! w-7! shrink-0 border border-transparent opacity-60 transition-all group-hover:opacity-100 hover:shadow-xs focus-visible:opacity-100"
+              className="text-text-muted hover:border-border hover:bg-surface hover:text-text h-7! w-7! shrink-0 border border-transparent opacity-60 transition-colors duration-150 group-hover:opacity-100 hover:shadow-xs focus-visible:opacity-100"
             >
               <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>

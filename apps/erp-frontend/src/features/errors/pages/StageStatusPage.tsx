@@ -28,11 +28,11 @@ export function StageStatusPage(props: StageStatusProps) {
         role="status"
         aria-live="polite"
         data-testid="stage-gate-loading"
-        className="flex min-h-[50vh] items-center justify-center p-6"
+        className="flex min-h-[55vh] items-center justify-center p-6"
       >
         <Card className="w-full max-w-lg">
           <div className="flex flex-col gap-4 p-6">
-            <p className="text-body text-text-secondary font-medium">
+            <p className="text-body-sm text-text-secondary font-medium">
               Checking available features...
             </p>
             <Skeleton className="h-5 w-2/3" />
@@ -52,7 +52,7 @@ export function StageStatusPage(props: StageStatusProps) {
   return (
     <div
       data-testid="stage-gate-unavailable"
-      className="flex min-h-[50vh] items-center justify-center p-6"
+      className="flex min-h-[55vh] items-center justify-center p-6"
     >
       <Card className="w-full max-w-lg">
         <CardHeader

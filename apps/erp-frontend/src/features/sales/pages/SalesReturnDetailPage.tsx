@@ -35,7 +35,6 @@ export function SalesReturnDetailPage({
     <div className={`flex flex-col gap-6 ${documentClass}`}>
       <div className="flex flex-col gap-6 print:hidden">
         <PageHeading
-          eyebrow="Sales"
           title={detail ? detail.return_no : 'Sales Return Detail'}
           copyLabel={detail ? 'return number' : undefined}
           description={
@@ -84,7 +83,6 @@ export function SalesReturnDetailPage({
             >
               <Skeleton className="h-32 w-full" />
               <Skeleton className="h-40 w-full" />
-              <Skeleton className="h-32 w-full" />
             </div>
           ) : (
             <div aria-busy="true" className="min-h-[320px]" />

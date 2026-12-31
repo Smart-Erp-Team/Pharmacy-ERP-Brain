@@ -59,7 +59,7 @@ export function ProductUomsTab({
         action={canWrite ? addBtn : undefined}
       />
       {!canWrite && (
-        <div className="border-border border-b px-4 py-3">
+        <div className="border-border border-b px-5 py-3">
           <Alert variant="info">
             {runtime === 'BranchLocal'
               ? 'Unit changes can only be made from Central Office.'
@@ -68,7 +68,7 @@ export function ProductUomsTab({
         </div>
       )}
       {uomsQuery.isError ? (
-        <div className="p-4">
+        <div className="p-5">
           <ErrorAlert
             title="Could not load units of measure"
             error={queryErrorFeedback(uomsQuery.error, {

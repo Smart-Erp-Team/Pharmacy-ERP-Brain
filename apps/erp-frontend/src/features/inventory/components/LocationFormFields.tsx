@@ -50,13 +50,13 @@ export function LocationFormFields(p: LocationFormFieldsProps) {
   return (
     <div className="flex flex-col gap-4">
       {isEdit ? (
-        <div className="border-border bg-background grid grid-cols-1 gap-3 rounded-md border px-3 py-2.5 sm:grid-cols-2">
+        <div className="border-border bg-background/50 grid grid-cols-1 gap-3 rounded-md border px-3.5 py-3 sm:grid-cols-2">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-caption text-text-muted font-semibold uppercase">
+              <p className="text-micro text-text-muted font-semibold tracking-wider uppercase">
                 Location code
               </p>
-              <p className="text-body text-text font-mono font-semibold">
+              <p className="text-body text-text mt-0.5 font-mono font-semibold">
                 {locationCode ?? 'Unavailable'}
               </p>
             </div>
@@ -64,10 +64,10 @@ export function LocationFormFields(p: LocationFormFieldsProps) {
           </div>
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-caption text-text-muted font-semibold uppercase">
+              <p className="text-micro text-text-muted font-semibold tracking-wider uppercase">
                 Location type
               </p>
-              <p className="text-body text-text font-semibold">
+              <p className="text-body text-text mt-0.5 font-semibold">
                 {getLocationTypeLabel(locationType)}
               </p>
             </div>

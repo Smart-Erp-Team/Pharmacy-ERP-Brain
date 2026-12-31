@@ -21,18 +21,9 @@ export function LandingHeroSection({
   return (
     <section
       id="top"
-      className="bg-background relative overflow-x-clip py-12 sm:py-16 lg:py-20"
+      className="bg-surface border-border overflow-x-clip border-b py-14 sm:py-18 lg:py-22"
     >
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            'radial-gradient(640px circle at 12% 10%, color-mix(in srgb, var(--color-primary) 9%, transparent), transparent 62%), radial-gradient(540px circle at 88% 18%, color-mix(in srgb, var(--color-ai) 9%, transparent), transparent 62%)',
-        }}
-      />
-
-      <div className="relative mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 px-4 sm:px-6 lg:grid-cols-12 lg:gap-12">
         <div className="flex flex-col items-start gap-5 lg:col-span-6">
           <Badge
             variant="info"
@@ -42,17 +33,17 @@ export function LandingHeroSection({
             Multi-Branch Pharmacy ERP · Cloud + Offline POS
           </Badge>
 
-          <h1 className="text-text text-3xl leading-[1.16] font-bold tracking-tight sm:text-4xl lg:text-[42px] lg:leading-[1.14]">
+          <h1 className="text-text text-3xl leading-[1.15] font-bold tracking-tight sm:text-4xl lg:text-[42px] lg:leading-[1.12]">
             Run every pharmacy branch smoothly — online or offline.
           </h1>
 
-          <p className="text-text-secondary max-w-2xl text-sm leading-relaxed sm:text-[15px]">
+          <p className="text-text-secondary max-w-xl text-sm leading-relaxed sm:text-[15px]">
             Centralized medicine catalog, batch &amp; expiry tracking, fast
             cashier POS, safe returns, and automatic branch sync built so
             pharmacy owners, pharmacists, and cashiers can start in minutes.
           </p>
 
-          <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
+          <div className="flex w-full flex-col gap-3 pt-1 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center">
             <LandingSignInLink
               to={loginPath}
               disabled={isActivatingTerminal}
@@ -60,8 +51,8 @@ export function LandingHeroSection({
                 variant: 'primary',
                 size: 'md',
                 className: isActivatingTerminal
-                  ? 'pointer-events-none h-10 px-4 opacity-60'
-                  : 'h-10 px-4',
+                  ? 'pointer-events-none h-10 px-5 opacity-60'
+                  : 'h-10 px-5',
               })}
             >
               Sign in
@@ -70,7 +61,7 @@ export function LandingHeroSection({
               variant="secondary"
               size="md"
               disabled={isActivatingTerminal}
-              className="h-10 px-4"
+              className="h-10 px-5"
               onClick={onOpenOnboarding}
             >
               See how it works
@@ -83,7 +74,7 @@ export function LandingHeroSection({
               type="button"
               disabled={isActivatingTerminal}
               onClick={onActivateTerminal}
-              className="text-primary hover:text-primary-hover focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1 rounded-sm font-semibold transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              className="text-primary hover:text-primary-hover focus-visible:ring-primary/30 inline-flex cursor-pointer items-center gap-1 rounded-sm font-semibold transition-colors hover:underline focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60"
             >
               <span>Activate Branch Terminal</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

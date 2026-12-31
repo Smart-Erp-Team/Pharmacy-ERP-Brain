@@ -8,7 +8,7 @@ export function LandingCapabilitiesSection() {
     <section
       id="capabilities"
       aria-labelledby="capabilities-heading"
-      className="border-border bg-surface scroll-mt-20 border-t py-14 sm:py-16"
+      className="border-border bg-background scroll-mt-20 border-t py-16 sm:py-20"
     >
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <div className="max-w-2xl">
@@ -34,14 +34,14 @@ export function LandingCapabilitiesSection() {
             return (
               <Card
                 key={item.title}
-                className="flex h-full flex-col gap-3.5 p-5"
+                className="hover:border-border-strong flex h-full flex-col gap-3.5 p-5 transition-colors duration-150"
               >
                 <div className="flex items-start justify-between gap-3">
                   <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${item.iconTone}`}
+                    className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
                   >
                     <Icon
-                      className="h-5 w-5"
+                      className="h-4.5 w-4.5"
                       strokeWidth={1.75}
                       aria-hidden="true"
                     />
@@ -49,7 +49,7 @@ export function LandingCapabilitiesSection() {
                   <Badge variant={item.statusVariant}>{item.statusLabel}</Badge>
                 </div>
                 <div className="flex flex-col gap-1.5">
-                  <h3 className="text-text text-[15px] font-bold">
+                  <h3 className="text-text text-[15px] font-semibold">
                     {item.title}
                   </h3>
                   <p className="text-text-secondary text-sm leading-relaxed">

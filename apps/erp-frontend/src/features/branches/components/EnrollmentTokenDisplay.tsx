@@ -36,8 +36,8 @@ export function EnrollmentTokenDisplay({
         closing this dialog.
       </Alert>
 
-      <div className="border-border bg-background flex items-center justify-between gap-3 rounded-md border p-3">
-        <code className="text-body text-text font-mono break-all select-all">
+      <div className="border-border-strong bg-background/70 flex items-center justify-between gap-3 rounded-md border px-3.5 py-3 shadow-xs">
+        <code className="text-body text-text font-mono font-medium break-all select-all">
           {tokenData.token}
         </code>
         <CopyButton
@@ -51,14 +51,14 @@ export function EnrollmentTokenDisplay({
 
       {copyError ? <Alert variant="danger">{copyError}</Alert> : null}
 
-      <div className="text-body-sm text-text-secondary flex flex-wrap items-center justify-between gap-2">
+      <div className="border-border bg-surface text-body-sm text-text-secondary flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5">
         <span className="tabular-nums">
           Expires: {formatUtcTimestamp(tokenData.expires_at)}
         </span>
         {isExpired ? (
           <Badge variant="danger">Expired</Badge>
         ) : (
-          <span className="text-text font-mono font-medium tabular-nums">
+          <span className="text-text font-mono font-semibold tabular-nums">
             {formatRemainingTime(remainingMs)}
           </span>
         )}

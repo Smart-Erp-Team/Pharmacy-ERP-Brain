@@ -9,6 +9,7 @@ import {
   TableHeader,
   TableRow,
 } from '../../../components/ui/Table';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import type { useStorageLocationsState } from '../hooks/useInventoryBranchState';
 import { InventoryTabLoadingState } from './InventoryTabLoadingState';
@@ -96,10 +97,9 @@ export function StorageLocationsTableSection({
               ))}
             </TableBody>
           </Table>
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            {...state.paginationProps}
-          />
+          <TableCardFooter>
+            <Pagination {...state.paginationProps} />
+          </TableCardFooter>
         </>
       )}
     </UpdatingSurface>

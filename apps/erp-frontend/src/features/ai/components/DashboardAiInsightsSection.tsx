@@ -16,9 +16,8 @@ export interface DashboardAiInsightsSectionProps {
 }
 
 /**
- * Cloud-only Dashboard `Smart Stock Alerts` card. Loads in parallel with
- * `/dashboard/overview`, slices top 3 alerts, preserves height on empty state
- * (zero CLS), and links directly to the dedicated `/ai` AI Insights hub.
+ * Cloud-only Dashboard `Smart Stock Alerts` card with restrained `--color-ai`
+ * left accent bar, CLS-safe height, and 1-click navigation to `/ai`.
  */
 export function DashboardAiInsightsSection({
   activeBranchId,
@@ -41,7 +40,7 @@ export function DashboardAiInsightsSection({
 
   return (
     <>
-      <Card className="border-ai/25 overflow-hidden">
+      <Card className="border-l-ai overflow-hidden border-l-[3px]">
         <DashboardAiHeader
           filteredPendingCount={state.filteredPendingCount}
           pendingCountLabel={state.pendingCountLabel}
@@ -49,22 +48,24 @@ export function DashboardAiInsightsSection({
           aiHubHref={aiHubHref}
         />
 
-        <div className="min-h-[120px] p-4">
-          {!state.isOnline && !state.insightsQuery.data ? (
+        {!state.isOnline && !state.insightsQuery.data ? (
+          <div className="min-h-[120px] p-5">
             <Alert variant="ai" title="Smart stock alerts paused offline">
               Reconnect to Central Office to refresh AI stock alerts.
             </Alert>
-          ) : state.insightsQuery.isPending ? (
-            <div
-              role="status"
-              aria-busy="true"
-              aria-label="Loading smart stock alerts"
-              className="flex flex-col gap-2.5"
-            >
-              <Skeleton className="h-16 w-full" />
-              <Skeleton className="h-16 w-full" />
-            </div>
-          ) : state.errorFeedback ? (
+          </div>
+        ) : state.insightsQuery.isPending ? (
+          <div
+            role="status"
+            aria-busy="true"
+            aria-label="Loading smart stock alerts"
+            className="flex min-h-[120px] flex-col gap-2.5 p-5"
+          >
+            <Skeleton className="h-16 w-full" />
+            <Skeleton className="h-16 w-full" />
+          </div>
+        ) : state.errorFeedback ? (
+          <div className="min-h-[120px] p-5">
             <Alert
               variant="ai"
               title={state.errorFeedback.title}
@@ -84,8 +85,10 @@ export function DashboardAiInsightsSection({
                 ) : null}
               </div>
             </Alert>
-          ) : state.topInsights.length === 0 ? (
-            <div className="border-border bg-background/50 flex min-h-[88px] items-center justify-center gap-2 rounded-md border px-4 py-5 text-center">
+          </div>
+        ) : state.topInsights.length === 0 ? (
+          <div className="flex min-h-[120px] items-center justify-center p-5">
+            <div className="border-border bg-background/50 flex w-full items-center justify-center gap-2 rounded-md border px-4 py-5 text-center">
               <Sparkles
                 className="text-ai h-4 w-4 shrink-0"
                 aria-hidden="true"
@@ -94,25 +97,24 @@ export function DashboardAiInsightsSection({
                 All clear — no stockout warnings or unusual demand right now.
               </p>
             </div>
-          ) : (
-            <div className="flex flex-col gap-2.5">
-              {state.topInsights.map((insight) => (
-                <AiInsightRowCard
-                  key={insight.id}
-                  insight={insight}
-                  branchNameMap={
-                    activeBranchId ? undefined : state.branchNameMap
-                  }
-                  productsPath={productsPath}
-                  canApprove={state.canApproveProposals}
-                  onReviewRecommendation={(rec, product) =>
-                    state.openReview(rec, product, insight.branch_id)
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </div>
+          </div>
+        ) : (
+          <div className="divide-border min-h-[120px] divide-y">
+            {state.topInsights.map((insight) => (
+              <AiInsightRowCard
+                key={insight.id}
+                flush
+                insight={insight}
+                branchNameMap={activeBranchId ? undefined : state.branchNameMap}
+                productsPath={productsPath}
+                canApprove={state.canApproveProposals}
+                onReviewRecommendation={(rec, product) =>
+                  state.openReview(rec, product, insight.branch_id)
+                }
+              />
+            ))}
+          </div>
+        )}
       </Card>
 
       <ReorderProposalModal

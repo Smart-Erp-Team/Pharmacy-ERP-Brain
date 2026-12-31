@@ -74,30 +74,30 @@ export function ActivateLocalNodeSuccessCard({
         </Badge>
       </div>
 
-      <p className="border-border bg-primary-soft/40 text-body-sm text-text rounded-md border px-3 py-2.5 font-medium tabular-nums">
+      <p className="border-primary/20 bg-primary-soft/50 text-body-sm text-text rounded-md border px-3.5 py-2.5 font-medium tabular-nums">
         Synced {fmtInt(result.products_synced)} medicines ·{' '}
         {fmtInt(result.inventory_batches_synced)} stock batches ·{' '}
         {fmtInt(result.users_synced)} staff accounts
       </p>
 
-      <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-        <div className="flex items-center justify-between gap-3">
+      <dl className="border-border bg-background/60 divide-border/70 text-body-sm divide-y rounded-md border px-3.5">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Organization</dt>
           <dd className="text-text font-mono font-semibold">
             {result.organization_code}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Branch</dt>
           <dd className="text-text text-right font-semibold">{branchLabel}</dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Central Office address</dt>
           <dd className="text-text font-mono break-all">
             {result.cloud_base_url}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Credential expires</dt>
           <dd className="text-text tabular-nums">
             {formatUtcTimestamp(result.credential_expires_at)}
@@ -105,15 +105,15 @@ export function ActivateLocalNodeSuccessCard({
         </div>
       </dl>
 
-      <details className="border-border rounded-md border p-3">
-        <summary className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/40 cursor-pointer rounded-sm font-semibold focus-visible:ring-2 focus-visible:outline-none">
+      <details className="border-border bg-surface rounded-md border p-3.5">
+        <summary className="text-body-sm text-text-secondary hover:text-text focus-visible:ring-primary/30 cursor-pointer rounded-sm font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none">
           Show technical sync summary
         </summary>
         <dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
           {syncedMetrics.map((metric) => (
             <div
               key={metric.label}
-              className="border-border bg-background flex flex-col gap-0.5 rounded-sm border px-2.5 py-2"
+              className="border-border bg-background/60 flex flex-col gap-0.5 rounded-sm border px-2.5 py-2"
             >
               <dt className="text-caption text-text-muted">{metric.label}</dt>
               <dd className="text-card-title text-text font-sans tabular-nums">

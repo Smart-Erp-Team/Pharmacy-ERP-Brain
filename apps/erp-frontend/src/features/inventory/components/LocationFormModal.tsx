@@ -67,7 +67,7 @@ export function LocationFormModal({
       <form
         id={formId}
         onSubmit={form.handleFormSubmit}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         noValidate
       >
         <ErrorAlert title="Could not save location" error={form.submitError} />

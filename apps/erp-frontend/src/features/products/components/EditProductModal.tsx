@@ -78,7 +78,7 @@ function EditProductModalContent({
       <form
         id={formId}
         onSubmit={handleFormSubmit}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
         noValidate
       >
         <ErrorAlert title="Could not update product" error={submitError} />

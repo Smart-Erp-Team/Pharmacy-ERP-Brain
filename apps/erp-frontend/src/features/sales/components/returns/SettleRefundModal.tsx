@@ -1,24 +1,19 @@
-import { useEffect, useId, useState } from 'react';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { useId } from 'react';
 import { Banknote } from 'lucide-react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
 import { Alert } from '../../../../components/ui/Alert';
 import { Badge } from '../../../../components/ui/Badge';
 import { Button } from '../../../../components/ui/Button';
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Modal } from '../../../../components/ui/Modal';
 import { Textarea } from '../../../../components/ui/Textarea';
-import { type ErrorFeedback } from '../../../../lib/api/errorFormatting';
-import { pendingRefundNote } from '../../hooks/useSalesReturns';
-import { useSettleRefundSubmit } from '../../hooks/useSettleRefundForm';
+import { useSettleRefundModal } from '../../hooks/useSettleRefundModal';
 import {
-  SETTLE_REFUND_DEFAULT_VALUES,
   SETTLE_REFUND_NOTE_MAX_LENGTH as NOTE_MAX_LENGTH,
   formatSettleAmountDisplay,
-  settleRefundSchema,
-  type SettleRefundFormValues,
   type SettleRefundTarget,
 } from '../../schemas/settleRefundSchema';
+import { PosKeyHint } from '../PosKeyHint';
 import { formatCurrencyAmount as formatMoney } from './returnDisplay';
 
 export interface SettleRefundModalProps {
@@ -33,81 +28,31 @@ export function SettleRefundModal({
   onClose,
 }: SettleRefundModalProps) {
   const formId = useId();
-  const [serverError, setServerError] = useState<ErrorFeedback | null>(null);
-  const { isPending, submitSettlement } = useSettleRefundSubmit();
-  const targetBranchId = target?.branchId ?? '';
-  const targetReturnId = target?.returnId ?? '';
-  const [savedNote, setSavedNote] = useState(() => pendingRefundNote(target));
-  const form = useForm<SettleRefundFormValues>({
-    resolver: zodResolver(settleRefundSchema),
-    defaultValues: { note: savedNote ?? '' },
-    mode: 'onTouched',
-  });
-  const { reset, setFocus } = form;
-  useEffect(() => {
-    const nextSaved =
-      targetBranchId && targetReturnId
-        ? pendingRefundNote({
-            branchId: targetBranchId,
-            returnId: targetReturnId,
-          })
-        : null;
-    reset({ note: nextSaved ?? '' });
-  }, [targetBranchId, targetReturnId, reset]);
-
-  const note = useWatch({ control: form.control, name: 'note' });
-  const isBusy = form.formState.isSubmitting || isPending;
-  useEffect(() => {
-    if (!isBusy && serverError) setFocus('note');
-  }, [isBusy, serverError, setFocus]);
-
-  const handleClose = () => {
-    if (isBusy) return;
-    form.reset(SETTLE_REFUND_DEFAULT_VALUES);
-    setServerError(null);
-    onClose();
-  };
-
-  const onSubmit = form.handleSubmit(async ({ note: noteValue }) => {
-    if (!target || isBusy) return;
-    setServerError(null);
-    const error = await submitSettlement(
-      target,
-      noteValue,
-      form.setError,
-      setSavedNote,
-      onClose
-    );
-    if (error) setServerError(error);
-  });
-
-  const metadata = [
-    { label: 'Return No', node: target?.returnNo ?? 'Unavailable' },
-    { label: 'Refund Method', node: <Badge variant="info">Cash</Badge> },
-    {
-      label: 'Amount to Settle',
-      node: formatSettleAmountDisplay(target, formatMoney),
-    },
-  ];
+  const vm = useSettleRefundModal(target, onClose);
 
   return (
     <Modal
       open={open && Boolean(target)}
-      closeDisabled={isBusy}
-      onClose={handleClose}
+      closeDisabled={vm.isBusy}
+      onClose={vm.handleClose}
       eyebrow="Pending Cash Refund"
       title="Pay Cash Refund"
-      icon={<Banknote className="h-5 w-5" aria-hidden="true" />}
+      icon={<Banknote className="text-primary h-5 w-5" aria-hidden="true" />}
       footer={
         <>
-          <Button variant="secondary" disabled={isBusy} onClick={handleClose}>
-            Cancel
+          <Button
+            variant="secondary"
+            disabled={vm.isBusy}
+            onClick={vm.handleClose}
+          >
+            <span>Cancel</span>
+            <PosKeyHint ariaHidden>Esc</PosKeyHint>
           </Button>
           <Button
             type="submit"
             form={formId}
-            isLoading={isBusy}
-            disabled={isBusy}
+            isLoading={vm.isBusy}
+            disabled={vm.isBusy}
           >
             Pay Cash Refund
           </Button>
@@ -116,50 +61,62 @@ export function SettleRefundModal({
     >
       <form
         id={formId}
-        onSubmit={onSubmit}
+        onSubmit={vm.onSubmit}
         className="flex flex-col gap-4"
         noValidate
       >
         <ErrorAlert
-          title={serverError?.title ?? 'Could not settle cash refund'}
-          error={serverError}
+          title={vm.serverError?.title ?? 'Could not settle cash refund'}
+          error={vm.serverError}
         />
-        {savedNote !== null && (
+        {vm.savedNote !== null && (
           <Alert variant="info" title="Settlement unconfirmed">
             Retry with the saved note to recover the result.
           </Alert>
         )}
-        <dl className="border-border bg-background grid grid-cols-1 gap-3 rounded-md border p-3 sm:grid-cols-3">
-          {metadata.map((item) => (
-            <div key={item.label}>
-              <dt className="text-caption text-text-muted font-semibold uppercase">
-                {item.label}
-              </dt>
-              <dd className="text-body text-text mt-0.5 font-semibold tabular-nums">
-                {item.node}
+        <dl className="border-border bg-background/60 flex flex-col gap-3 rounded-lg border p-4 tabular-nums">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <dt className="text-body-sm text-text-secondary font-medium">
+              Amount to Settle
+            </dt>
+            <dd className="text-metric text-text font-bold tracking-tight">
+              {formatSettleAmountDisplay(target, formatMoney)}
+            </dd>
+          </div>
+          <div className="border-border text-body-sm flex flex-wrap items-center justify-between gap-4 border-t pt-2.5">
+            <div className="flex items-center gap-1.5">
+              <dt className="text-text-muted">Return No</dt>
+              <dd className="text-text font-semibold">
+                {target?.returnNo ?? 'Unavailable'}
               </dd>
             </div>
-          ))}
+            <div className="flex items-center gap-1.5">
+              <dt className="text-text-muted">Refund Method</dt>
+              <dd>
+                <Badge variant="info">Cash</Badge>
+              </dd>
+            </div>
+          </div>
         </dl>
         <div className="flex flex-col gap-1">
           <Controller
-            control={form.control}
+            control={vm.form.control}
             name="note"
             render={({ field }) => (
               <Textarea
                 {...field}
                 data-autofocus
                 label="Note (optional)"
-                readOnly={savedNote !== null}
+                readOnly={vm.savedNote !== null}
                 placeholder="Add an optional refund note..."
                 maxLength={NOTE_MAX_LENGTH}
-                disabled={isBusy}
-                error={form.formState.errors.note?.message}
+                disabled={vm.isBusy}
+                error={vm.form.formState.errors.note?.message}
               />
             )}
           />
           <span className="text-caption text-text-muted self-end tabular-nums">
-            {note.length}/{NOTE_MAX_LENGTH}
+            {vm.note.length}/{NOTE_MAX_LENGTH}
           </span>
         </div>
       </form>

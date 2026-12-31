@@ -29,20 +29,20 @@ export function ActivateLocalNodeReauthorizeSummary({
         </Badge>
       </div>
 
-      <dl className="border-border bg-background text-body-sm grid grid-cols-1 gap-2 rounded-md border p-3">
-        <div className="flex items-center justify-between gap-3">
+      <dl className="border-border bg-background/60 divide-border/70 text-body-sm divide-y rounded-md border px-3.5">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Connected branch</dt>
           <dd className="text-text text-right font-semibold">
             {branchSummary}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Pinned Central Office server</dt>
-          <dd className="text-text text-right font-mono text-xs">
+          <dd className="text-text text-right font-mono text-xs break-all">
             {status.cloud_base_url ?? 'Configured on server'}
           </dd>
         </div>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3 py-2.5">
           <dt className="text-text-muted">Pending updates</dt>
           <dd className="text-text font-semibold tabular-nums">
             {pending}

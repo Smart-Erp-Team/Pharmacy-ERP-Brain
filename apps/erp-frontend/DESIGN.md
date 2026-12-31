@@ -1,6 +1,6 @@
 # Pharmacy ERP (ForgeERP) Design System
 
-**Document version:** 3.0 — Living Modern Pharmacy SaaS Standard  
+**Document version:** 3.1 — Living Enterprise SaaS Standard  
 **Stack:** React 19, TypeScript, Vite, Tailwind CSS 4 (`src/styles/main.css`), Lucide icons, Recharts (lazy-loaded), Sonner toasts  
 **Primary sources:** `src/styles/main.css`, `src/components/ui/*`, `src/components/ai/*`, `src/features/ai/*`, `src/layouts/*`, `src/routes/paths.ts`
 
@@ -70,36 +70,36 @@ Font family: `'Inter Variable', ui-sans-serif, system-ui, sans-serif` (`-webkit-
 
 | Role | Token | Size / Weight / Line-height | Usage |
 | --- | --- | --- | --- |
-| Page display | `--text-display` | `25px` / `700` / `1.25` | `PageHeading` titles |
-| KPI metric | `--text-metric` | `23px` (`20px` at `<= 1250px`) / `700` / `1.2` (`-0.02em`) | Dashboard & summary KPI values |
-| Section / Modal title | `--text-title` | `15px` / `700` | Topbar title, modal headers, major section titles |
-| Card title | `--text-card-title` | `13px` / `700` | Card headers and panel headings |
-| Body & controls | `--text-body` | `13px` / `400–600` | Default body copy, form labels, `md` buttons, inputs |
-| Compact body | `--text-body-sm` | `12px` / `400–600` | Table cells, `sm`/`xs` buttons, inline hints and errors |
-| Caption & badges | `--text-caption` | `11px` / `500–600` | Status pills (`Badge`), modal eyebrows, sidebar footer actions |
-| Table headers | `--text-micro` | `10.5px` / `600` / uppercase | `TableHead` column headers (`tracking-wide`) |
+| Page display | `--text-display` | `24px` / `700` / `1.25` (`-0.025em`) | `PageHeading` titles |
+| KPI metric | `--text-metric` | `28px` (`24px` at `<= 1250px`) / `700` / `1.15` (`-0.03em`) | Dashboard & summary KPI values |
+| Section / Modal title | `--text-title` | `16px` / `600` / `1.35` | Modal headers, major section titles |
+| Card title | `--text-card-title` | `15px` / `600` / `1.35` | Card headers and panel headings |
+| Body & controls | `--text-body` | `14px` / `400–600` / `1.5` | Default body copy, primary tabs, modal text |
+| Compact body | `--text-body-sm` | `13px` / `400–600` / `1.45` | Table cells, inputs, buttons, inline hints and errors |
+| Caption & badges | `--text-caption` | `12px` / `500–600` / `1.35` | Status pills (`Badge`), sidebar footer actions, muted metadata |
+| Table headers | `--text-micro` | `11px` / `600` / `1.3` uppercase | `TableHead` column headers (`tracking-wider`) |
 
 - **Numeric discipline:** Always pair currency (`EGP`), stock quantities, counts, percentages, and timestamps with `tabular-nums`, and right-align numeric table columns (`TableHead numeric`, `TableCell numeric`).
 
 ### 3.3 Geometry, Elevation & Motion
 
 - **Radii:** `--radius-sm` (`7px`, controls/buttons/inputs), `--radius-md` (`10px`, menus/toasts/nav items), `--radius-lg` (`14px`, cards/modals).
-- **Elevation:** `--shadow-sm` (`0 1px 2px rgba(16, 24, 40, 0.04)`), `--shadow-md` (`0 8px 24px rgba(16, 24, 40, 0.1)`), `--shadow-lg` (`0 20px 48px rgba(16, 24, 40, 0.16)`).
-- **Control height:** Standard interactive controls (`Input`, `Select`, `Button` `md`, `StatusFilterControl`, `ClearFiltersButton`) align cleanly at `36px` (`h-9`).
+- **Elevation:** `--shadow-xs` (`0 1px 2px rgba(16, 24, 40, 0.04)` for cards/controls), `--shadow-sm` (`0 1px 3px rgba(16, 24, 40, 0.06), 0 1px 2px rgba(16, 24, 40, 0.04)` for elevated panels like the POS cart), `--shadow-md` (`0 8px 24px rgba(16, 24, 40, 0.1)`), `--shadow-lg` (`0 20px 48px rgba(16, 24, 40, 0.16)`).
+- **Control height & transitions:** Standard interactive controls (`Input`, `Select`, `Button` `md`, `StatusFilterControl`, `ClearFiltersButton`) align cleanly at `36px` (`h-9`) with crisp `150ms` hover/focus transitions (`ring-2 ring-primary/20 border-primary`) and zero bouncy `active:scale` jitter.
 - **Scroll & reduced motion:** `html` sets `scrollbar-gutter: stable` with clean hidden scrollbars; smooth scroll and transitions respect `prefers-reduced-motion: reduce`.
 
 ---
 
 ## 4. Application Shell & Navigation
 
-- **AppShell (`src/layouts/AppShell.tsx`):** Fixed collapsible left `Sidebar` (`248px` expanded, `68px` collapsed, toggled via `Ctrl/Cmd+B` and persisted per user), sticky `64px` `Topbar`, and centered responsive workspace canvas (`max-w-[1440px]`, padding `px-4 sm:px-6 lg:px-8 pt-6 lg:pt-7 pb-12`).
+- **AppShell (`src/layouts/AppShell.tsx`):** Fixed collapsible left `Sidebar` (`248px` expanded, `68px` collapsed, toggled via `Ctrl/Cmd+B` and persisted per user, composed of `SidebarNavGroup` and `SidebarFooter`), sticky `56px` (`h-14`) `Topbar`, and centered responsive workspace canvas (`max-w-[1440px]`, padding `px-4 sm:px-6 lg:px-8 pt-6 lg:pt-7 pb-12`).
 - **Sidebar groups (`src/layouts/navItems.ts`):**
   - **Main:** `Home` (`/`), `AI Insights` (`/ai`, Cloud Admin/Pharmacist)
   - **Sales:** `POS` (`/sales-orders`, BranchLocal), `Sales & Returns` (`/sales-invoices`)
   - **Stock & Catalog:** `Stock` (`/inventory`), `Medicines` (`/products`)
   - **Management:** `Team & Branches` (`/team`, Cloud Admin), `Audit & Settings` (`/audit`, Cloud Admin/Pharmacist)
-- **Topbar (`src/layouts/Topbar.tsx`):** Sidebar toggle + route title on the left; Cloud-only `BranchContextControl` (on branch-scoped pages) + calm single-pill `WorkspaceStatusPopover` (runtime, sync status, terminal/sync actions) on the right.
-- **Page anatomy:** `PageHeading` (title, optional eyebrow/description, max 1 primary CTA on the right) → optional alert/summary strip → filter toolbar + main surface `Card`(s) → `Pagination`. Prevent layout shift (CLS) using `useDelayedLoading`, `Skeleton`, and `UpdatingSurface`.
+- **Topbar (`src/layouts/Topbar.tsx`):** Slim `56px` (`h-14`) utility header showing sidebar toggle + calm muted breadcrumb context (`Group / Screen`) on the left (avoiding double-header competition with `PageHeading`), and Cloud-only `BranchContextControl` + calm single-pill `WorkspaceStatusPopover` on the right.
+- **Page anatomy:** Clean `PageHeading` (`24px` title + concise 1-line subtitle + max 1 primary CTA, without redundant group-duplicating eyebrows) → optional `Tabs variant="underline"` → executive KPI cards or cohesive integrated Data-Table `Card` (`TableToolbar` + `Table` + `TableCardFooter`). Prevent layout shift (CLS) using `useDelayedLoading`, `Skeleton`, and `UpdatingSurface`.
 
 ---
 
@@ -111,10 +111,10 @@ Reuse existing primitives before building new ones; extend them cleanly when a n
 
 | Category | Primitives | Key details |
 | --- | --- | --- |
-| Actions | `Button`, `CopyButton`, `ClearFiltersButton`, `Tabs` | `Button` variants: `primary`, `secondary`, `ghost`, `danger`, `ai`; sizes: `md`, `sm`, `xs`, `icon`, `icon-md` (loading preserves width). Icon-only buttons require `aria-label` + `title`. |
+| Actions | `Button`, `CopyButton`, `ClearFiltersButton`, `Tabs` | `Button` variants: `primary`, `secondary`, `ghost`, `danger`, `ai`; sizes: `md`, `sm`, `xs`, `icon`, `icon-md` (loading preserves width, crisp `150ms` transitions, no scale jitter). `Tabs` supports `variant="underline"` (full-width `border-b` with `2px` `#2563EB` active indicator for all primary page/detail tab bars) and `variant="segmented"` (compact pill switcher strictly for local sub-filters inside cards/toolbars). |
 | Form controls | `Input`, `Select`, `Textarea`, `Toggle`, `AddressFields` | `Input` supports `leadingIcon`, `suffix`, `clearable`, password reveal toggle, automatic red `*` when `required`, and inline `error`/`hint`. Use `Toggle` only inside forms/settings — never for inline table deactivation. |
-| Data & filters | `Table` (`TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`), `Pagination`, `Badge`, `StatusFilterControl`, `Card` / `CardHeader`, `PageHeading` | `TableHead` supports directional sort arrows (`ArrowUp` / `ArrowDown` / `ArrowUpDown`) and `aria-sort`. `Badge` supports `neutral`, `success`, `warning`, `danger`, `info`, `ai` (+ optional dot); color never acts alone without text. `StatusFilterControl` provides the standard `Active \| Inactive \| All` segmented control. |
-| Overlays & feedback | `Modal`, `StatusConfirmModal`, `Alert`, `ErrorAlert`, `EmptyState`, `Skeleton`, `UpdatingSurface`, `ToastHost`, `AppErrorBoundary` | `Modal` renders via portal (`sm`/`md`/`lg`/`xl`), traps focus, auto-focuses the first form field (`modalFocus.ts`), dismisses on `Escape`, and honors `closeDisabled={isPending}`. `ErrorAlert` shows `error.title`, hides `Retry` when `isRetryable === false`, and displays `supportRef` on 5xx errors. |
+| Data & filters | `Table` (`TableHeader`, `TableBody`, `TableRow`, `TableHead`, `TableCell`), `TableToolbar`, `TableCardFooter`, `Pagination`, `Badge`, `StatusFilterControl`, `Card` / `CardHeader`, `PageHeading` | List screens compose one cohesive SaaS Data Card: `Card` → `TableToolbar` (single horizontal row: search on left, compact inline filters with preserved `aria-label`s on right, optional `secondaryRow`) → `Table` (recessed `bg-background/70` header, `py-3` rows, calm neutral `hover:bg-background/60`, directional sort arrows + `aria-sort`) → `TableCardFooter` (`bg-background/40` tinted footer wrapping `Pagination`). `Badge` supports `neutral`, `success`, `warning`, `danger`, `info`, `ai` (+ optional dot). `StatusFilterControl` provides the standard `Active \| Inactive \| All` segmented control. |
+| Overlays & feedback | `Modal`, `StatusConfirmModal`, `Alert`, `ErrorAlert`, `EmptyState`, `Skeleton`, `UpdatingSurface`, `ToastHost`, `AppErrorBoundary` | `Modal` renders via portal (`sm`/`md`/`lg`/`xl`) with distinct header (`px-6 py-4 border-b`), generous body (`px-6 py-5`), and tinted footer (`px-6 py-3.5 bg-background/50 border-t`), traps focus, auto-focuses first form field (`modalFocus.ts`), dismisses on `Escape`, and honors `closeDisabled={isPending}`. `EmptyState` renders a calm centered `h-11 w-11 rounded-lg` icon badge, concise title, 1-line guidance, and recovery CTA. `ErrorAlert` shows `error.title`, hides `Retry` when `isRetryable === false`, and displays `supportRef` on 5xx errors. |
 
 ### Shared AI Surfaces (`src/components/ai/` & `src/features/ai/`)
 

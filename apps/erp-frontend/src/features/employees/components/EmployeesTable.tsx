@@ -1,9 +1,7 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -14,6 +12,7 @@ import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
 import type { Employee } from '../../../types/api';
 import { EmployeeTableRow } from './EmployeeTableRow';
 import { EmployeesTableEmptyState } from './EmployeesTableEmptyState';
+import { EmployeesTableSkeleton } from './EmployeesTableSkeleton';
 
 export interface EmployeesTableProps {
   employees: readonly Employee[];
@@ -94,35 +93,12 @@ export function EmployeesTable(props: EmployeesTableProps) {
   }
 
   if (isLoading) {
-    if (!showInitialSkeleton) {
-      return (
-        <div aria-busy="true" className="min-h-[320px]">
-          <Table>{headers}</Table>
-        </div>
-      );
-    }
     return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label="Loading employees"
-        className="min-h-[320px]"
-      >
-        <Table>
-          {headers}
-          <TableBody>
-            {[0, 1, 2, 3].map((row) => (
-              <TableRow key={row}>
-                {visibleColumns.map((col) => (
-                  <TableCell key={col.label}>
-                    <Skeleton className={col.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <EmployeesTableSkeleton
+        headers={headers}
+        columns={visibleColumns}
+        showRows={showInitialSkeleton}
+      />
     );
   }
 

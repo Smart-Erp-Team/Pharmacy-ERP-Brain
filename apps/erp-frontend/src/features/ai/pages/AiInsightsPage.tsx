@@ -1,32 +1,28 @@
 import { lazy, Suspense } from 'react';
-import { Sparkles } from 'lucide-react';
-import { Badge } from '../../../components/ui/Badge';
 import { Card } from '../../../components/ui/Card';
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { PageHeading } from '../../../components/ui/PageHeading';
-import { Select } from '../../../components/ui/Select';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import { Tabs } from '../../../components/ui/Tabs';
+import { AiBranchSelect } from '../components/AiBranchSelect';
 import { AiInsightsListPanel } from '../components/AiInsightsListPanel';
+import { AiPageStatusBadges } from '../components/AiPageStatusBadges';
 import { AiProposalsReviewPanel } from '../components/AiProposalsReviewPanel';
+import { AiSummaryMetricsStrip } from '../components/AiSummaryMetricsStrip';
 import { AiSystemHealthCard } from '../components/AiSystemHealthCard';
 import { ReorderProposalModal } from '../components/ReorderProposalModal';
-import {
-  AI_TAB_LABELS,
-  useAiInsightsPage,
-  type AiInsightsTabId,
-} from '../hooks/useAiInsightsPage';
+import { AI_TAB_LABELS, useAiInsightsPage } from '../hooks/useAiInsightsPage';
 
 const AiDemandForecastExplorer = lazy(() =>
-  import('../components/AiDemandForecastExplorer').then((module) => ({
-    default: module.AiDemandForecastExplorer,
+  import('../components/AiDemandForecastExplorer').then((m) => ({
+    default: m.AiDemandForecastExplorer,
   }))
 );
 
-const TAB_ORDER: readonly AiInsightsTabId[] = [
-  'alerts',
-  'approvals',
-  'forecasts',
+const TAB_LABELS: readonly string[] = [
+  AI_TAB_LABELS.alerts,
+  AI_TAB_LABELS.approvals,
+  AI_TAB_LABELS.forecasts,
 ];
 
 export interface AiInsightsPageProps {
@@ -39,26 +35,25 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
   const clearBranch = state.effectiveBranchId
     ? () => state.setSelectedBranchId('')
     : undefined;
+  const branchFilter =
+    state.allowedBranches.length > 0 ? (
+      <AiBranchSelect
+        value={state.effectiveBranchId}
+        options={state.branchOptions}
+        onChange={state.setSelectedBranchId}
+      />
+    ) : undefined;
 
   return (
     <div className="flex flex-col gap-5">
       <PageHeading
-        eyebrow="Central Office"
         title="AI Insights"
         description="Smart stockout alerts, human-reviewed reorder rule approvals, and interactive medicine demand forecasts."
         status={
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="ai">
-              <Sparkles className="h-3 w-3" aria-hidden="true" />
-              Central Office AI
-            </Badge>
-            {state.pendingCount > 0 ? (
-              <Badge variant="warning" dot>
-                {state.pendingCountLabel} pending{' '}
-                {state.pendingCount === 1 ? 'approval' : 'approvals'}
-              </Badge>
-            ) : null}
-          </div>
+          <AiPageStatusBadges
+            pendingCount={state.pendingCount}
+            pendingCountLabel={state.pendingCountLabel}
+          />
         }
       />
 
@@ -75,27 +70,24 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
         />
       ) : null}
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <Tabs
-          labels={TAB_ORDER.map((id) => AI_TAB_LABELS[id])}
-          activeLabel={AI_TAB_LABELS[state.activeTab]}
-          onChange={state.handleTabLabelChange}
-        />
-        {state.activeTab !== 'forecasts' && state.allowedBranches.length > 0 ? (
-          <div className="w-full max-w-xs">
-            <Select
-              label="Branch"
-              value={state.effectiveBranchId}
-              options={state.branchOptions}
-              onChange={(event) =>
-                state.setSelectedBranchId(event.target.value)
-              }
-            />
-          </div>
-        ) : null}
-      </div>
+      <AiSummaryMetricsStrip
+        branchId={state.effectiveBranchId}
+        branchNameMap={state.branchNameMap}
+        branchCount={state.allowedBranches.length}
+        pendingCount={state.pendingCount}
+        pendingCountLabel={state.pendingCountLabel}
+        activeTab={state.activeTab}
+        onSelectTab={state.setActiveTab}
+      />
 
-      <Card className="p-5">
+      <Tabs
+        variant="underline"
+        labels={TAB_LABELS}
+        activeLabel={AI_TAB_LABELS[state.activeTab]}
+        onChange={state.handleTabLabelChange}
+      />
+
+      <Card className="overflow-hidden">
         {state.activeTab === 'alerts' ? (
           <AiInsightsListPanel
             branchId={state.effectiveBranchId}
@@ -103,6 +95,7 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
             productMap={state.productMap}
             allowLookupFallback={state.allowLookupFallback}
             productsPath={productsPath}
+            branchFilter={branchFilter}
             onClearBranch={clearBranch}
             onReviewRecommendation={state.openRecommendationModal}
           />
@@ -112,34 +105,36 @@ export function AiInsightsPage({ productsPath }: AiInsightsPageProps = {}) {
             branchNameMap={state.branchNameMap}
             productMap={state.productMap}
             allowLookupFallback={state.allowLookupFallback}
+            branchFilter={branchFilter}
             onClearBranch={clearBranch}
             onInspectProposal={state.openProposalModal}
           />
         ) : (
-          <Suspense
-            fallback={
-              <div
-                role="status"
-                aria-busy="true"
-                aria-label="Loading demand forecast explorer"
-                className="flex flex-col gap-3"
-              >
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-64 w-full" />
-              </div>
-            }
-          >
-            <AiDemandForecastExplorer
-              branches={state.allowedBranches}
-              initialBranchId={state.effectiveBranchId || undefined}
-              productsPath={productsPath}
-            />
-          </Suspense>
+          <div className="p-5">
+            <Suspense
+              fallback={
+                <div
+                  role="status"
+                  aria-busy="true"
+                  aria-label="Loading demand forecast explorer"
+                  className="flex flex-col gap-3"
+                >
+                  <Skeleton className="h-10 w-full" />
+                  <Skeleton className="h-72 w-full" />
+                </div>
+              }
+            >
+              <AiDemandForecastExplorer
+                branches={state.allowedBranches}
+                initialBranchId={state.effectiveBranchId || undefined}
+                productsPath={productsPath}
+              />
+            </Suspense>
+          </div>
         )}
       </Card>
 
       <AiSystemHealthCard />
-
       <ReorderProposalModal
         open={state.modalTarget !== null}
         onClose={state.closeModal}

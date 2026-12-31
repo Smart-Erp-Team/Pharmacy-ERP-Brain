@@ -42,6 +42,29 @@ describe('Tabs', () => {
 
     expect(onChange).toHaveBeenCalledWith('Stock Balances & Batches');
   });
+  it('renders the underline variant with bottom border indicator and preserves keyboard navigation', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <Tabs
+        variant="underline"
+        labels={['Overview', 'Details', 'History']}
+        activeLabel="Overview"
+        onChange={onChange}
+      />
+    );
+
+    const tablist = screen.getByRole('tablist');
+    expect(tablist.className).toContain('border-b');
+    const overviewTab = screen.getByRole('tab', { name: 'Overview' });
+    const detailsTab = screen.getByRole('tab', { name: 'Details' });
+    expect(overviewTab.getAttribute('aria-selected')).toBe('true');
+    expect(overviewTab.className).toContain('border-primary');
+    expect(detailsTab.getAttribute('aria-selected')).toBe('false');
+
+    await user.click(detailsTab);
+    expect(onChange).toHaveBeenCalledWith('Details');
+  });
 });
 
 it('provides one tab stop, wraps arrow navigation and waits for keyboard activation', async () => {

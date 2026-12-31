@@ -1,17 +1,18 @@
 import { ErrorAlert } from '../../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../../components/ui/Pagination';
+import { Table, TableBody } from '../../../../components/ui/Table';
+import { TableCardFooter } from '../../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../../components/ui/UpdatingSurface';
-import {
-  Table,
-  TableBody,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '../../../../components/ui/Table';
 import type { NormalizedSalesInvoiceSummary } from '../../../../types/api';
 import { resolveBranchLabel } from './invoiceFormatters';
+import {
+  INVOICE_BASE_COLUMNS,
+  INVOICE_COLUMNS_WITH_ACTIONS,
+  resolveInvoiceReturnDisabledReason,
+} from './salesInvoiceColumns';
 import { SalesInvoiceRow } from './SalesInvoiceRow';
 import { SalesInvoicesTableEmptyState } from './SalesInvoicesTableEmptyState';
+import { buildSalesInvoicesTableHeader } from './SalesInvoicesTableHeader';
 import { SalesInvoicesTableSkeleton } from './SalesInvoicesTableSkeleton';
 
 export interface SalesInvoicesTableProps {
@@ -42,65 +43,25 @@ export interface SalesInvoicesTableProps {
   onClearFilters: () => void;
 }
 
-const BASE_COLUMNS = [
-  { label: 'Invoice No', numeric: false, skeleton: 'h-4 w-32' },
-  { label: 'Issued At', numeric: false, skeleton: 'h-4 w-32' },
-  { label: 'Branch', numeric: false, skeleton: 'h-4 w-36' },
-  { label: 'Status', numeric: false, skeleton: 'h-5 w-32' },
-  { label: 'Grand Total', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-  { label: 'Paid', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-  { label: 'Refunded', numeric: true, skeleton: 'ml-auto h-4 w-20' },
-] as const;
-
-const COLUMNS_WITH_ACTIONS = [
-  ...BASE_COLUMNS,
-  { label: 'Actions', numeric: false, skeleton: 'ml-auto h-7 w-20' },
-] as const;
-
-function buildHeaders(showActions: boolean) {
-  const columns = showActions ? COLUMNS_WITH_ACTIONS : BASE_COLUMNS;
-  return (
-    <TableHeader>
-      <TableRow>
-        {columns.map((col) => (
-          <TableHead
-            alignRight={col.label === 'Actions'}
-            key={col.label}
-            numeric={col.numeric}
-          >
-            {col.label}
-          </TableHead>
-        ))}
-      </TableRow>
-    </TableHeader>
-  );
-}
-
-const HEADERS_BASE = buildHeaders(false);
-const HEADERS_WITH_ACTIONS = buildHeaders(true);
+const HEADERS_BASE = buildSalesInvoicesTableHeader(false);
+const HEADERS_WITH_ACTIONS = buildSalesInvoicesTableHeader(true);
 
 export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
-  const {
-    invoices,
-    branchNameById,
-    isLoading,
-    showSkeleton = true,
-    isUpdating = false,
-  } = props;
-  const { errorMessage, hasActiveFilters, page, pageSize, totalCount } = props;
-  const { hasNextPage, buildInvoiceDetailPath } = props;
+  const { invoices, branchNameById, isLoading, showSkeleton = true } = props;
   const showActions = Boolean(props.onReturnInvoice);
-  const columns = showActions ? COLUMNS_WITH_ACTIONS : BASE_COLUMNS;
+  const columns = showActions
+    ? INVOICE_COLUMNS_WITH_ACTIONS
+    : INVOICE_BASE_COLUMNS;
   const headers = showActions ? HEADERS_WITH_ACTIONS : HEADERS_BASE;
 
-  if (errorMessage) {
+  if (props.errorMessage) {
     return (
       <div className="p-6">
         <ErrorAlert
           title={props.errorTitle ?? 'Could not load sales invoices'}
           error={{
             title: props.errorTitle,
-            message: errorMessage,
+            message: props.errorMessage,
             supportRef: props.supportRef,
             isRetryable: props.isRetryable,
           }}
@@ -118,14 +79,15 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
     );
   }
 
-  const showPagination = invoices.length > 0 || page > 1 || hasNextPage;
+  const showPagination =
+    invoices.length > 0 || props.page > 1 || props.hasNextPage;
 
   return (
     <>
-      <UpdatingSurface isUpdating={isUpdating}>
+      <UpdatingSurface isUpdating={props.isUpdating ?? false}>
         {invoices.length === 0 ? (
           <SalesInvoicesTableEmptyState
-            hasActiveFilters={hasActiveFilters}
+            hasActiveFilters={props.hasActiveFilters}
             onClearFilters={props.onClearFilters}
           />
         ) : (
@@ -133,13 +95,11 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
             {headers}
             <TableBody>
               {invoices.map((invoice) => {
-                const disabledReason = props.getReturnDisabledReason
-                  ? props.getReturnDisabledReason(invoice)
-                  : props.canReturnInvoice && !props.canReturnInvoice(invoice)
-                    ? invoice.payment_status === 'REFUNDED'
-                      ? 'Already fully refunded'
-                      : 'Returns unavailable'
-                    : null;
+                const disabledReason = resolveInvoiceReturnDisabledReason(
+                  invoice,
+                  props.getReturnDisabledReason,
+                  props.canReturnInvoice
+                );
                 return (
                   <SalesInvoiceRow
                     key={invoice.invoice_id}
@@ -148,7 +108,9 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
                       invoice.branch_id,
                       branchNameById
                     )}
-                    detailPath={buildInvoiceDetailPath(invoice.invoice_id)}
+                    detailPath={props.buildInvoiceDetailPath(
+                      invoice.invoice_id
+                    )}
                     returnToPath={props.returnToPath}
                     showActions={showActions}
                     returnDisabledReason={disabledReason}
@@ -165,15 +127,16 @@ export function SalesInvoicesTable(props: SalesInvoicesTableProps) {
         )}
       </UpdatingSurface>
       {showPagination ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          page={page}
-          pageSize={pageSize}
-          itemCount={totalCount}
-          hasNextPage={hasNextPage}
-          isDisabled={props.isPaginationDisabled}
-          onPageChange={props.onPageChange}
-        />
+        <TableCardFooter>
+          <Pagination
+            page={props.page}
+            pageSize={props.pageSize}
+            itemCount={props.totalCount}
+            hasNextPage={props.hasNextPage}
+            isDisabled={props.isPaginationDisabled}
+            onPageChange={props.onPageChange}
+          />
+        </TableCardFooter>
       ) : null}
     </>
   );

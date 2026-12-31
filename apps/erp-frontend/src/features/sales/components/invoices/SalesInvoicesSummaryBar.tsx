@@ -105,9 +105,9 @@ export function SalesInvoicesSummaryBar({
             ? 'bg-warning-soft text-warning'
             : 'bg-background text-text-muted';
           return (
-            <Card key={label} className="p-4">
+            <Card key={label} className="p-4 transition-colors duration-150">
               <div className="flex items-start justify-between gap-2">
-                <p className="text-body-sm text-text-secondary font-semibold">
+                <p className="text-body-sm text-text-secondary font-medium">
                   {label}
                 </p>
                 <span
@@ -116,29 +116,29 @@ export function SalesInvoicesSummaryBar({
                   <Icon className="h-3.5 w-3.5" aria-hidden="true" />
                 </span>
               </div>
-              {isLoading ? (
-                showSkeleton ? (
-                  <>
-                    <Skeleton className="mt-2 h-7 w-24" />
-                    <Skeleton className="mt-2 h-3.5 w-28" />
-                  </>
+              <div className="mt-2 min-h-[58px]">
+                {isLoading ? (
+                  showSkeleton ? (
+                    <>
+                      <Skeleton className="h-7 w-24" />
+                      <Skeleton className="mt-2 h-3.5 w-28" />
+                    </>
+                  ) : null
                 ) : (
-                  <div className="mt-2 min-h-[50px]" />
-                )
-              ) : (
-                <>
-                  <p className="text-metric text-text mt-2 font-bold tracking-tight tabular-nums">
-                    {value}
-                  </p>
-                  <div className="mt-1">
-                    {warn ? (
-                      <Badge variant="warning">{helper}</Badge>
-                    ) : (
-                      <p className="text-caption text-text-muted">{helper}</p>
-                    )}
-                  </div>
-                </>
-              )}
+                  <>
+                    <p className="text-metric text-text font-bold tracking-tight tabular-nums">
+                      {value}
+                    </p>
+                    <div className="mt-1">
+                      {warn ? (
+                        <Badge variant="warning">{helper}</Badge>
+                      ) : (
+                        <p className="text-caption text-text-muted">{helper}</p>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
             </Card>
           );
         })}

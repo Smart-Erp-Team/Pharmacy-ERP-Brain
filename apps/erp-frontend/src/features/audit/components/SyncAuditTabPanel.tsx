@@ -12,7 +12,7 @@ export function SyncAuditTabPanel() {
         title="Sync Issues & Reviews"
         description="Review blocked offline updates and completed sync reconciliations across branches."
       />
-      <div className="p-4">
+      <div className="p-5">
         <SyncAdminPanel state={state} />
       </div>
     </Card>

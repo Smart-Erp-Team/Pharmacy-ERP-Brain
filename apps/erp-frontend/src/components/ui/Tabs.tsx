@@ -1,26 +1,31 @@
 import { useState, type KeyboardEvent } from 'react';
 
+export type TabsVariant = 'underline' | 'segmented';
+
 export interface TabsProps {
   labels: readonly string[];
   activeLabel: string;
   onChange: (label: string) => void;
+  variant?: TabsVariant;
   disabled?: boolean;
   className?: string;
 }
 
 /**
- * Grouped tab strip (DESIGN.md §4): ghost buttons on a subtle grouped
- * background, the selected tab is a white surface with the small shadow.
+ * Tab navigation strip supporting full-width `underline` tabs for primary page
+ * and detail views, and compact `segmented` pills for local sub-filters.
  */
 export function Tabs({
   labels,
   activeLabel,
   onChange,
+  variant = 'segmented',
   disabled = false,
   className = '',
 }: TabsProps) {
   const [focused, setFocused] = useState<string | null>(null);
   const tabStop = focused && labels.includes(focused) ? focused : activeLabel;
+
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     if (disabled || event.altKey || event.metaKey || event.ctrlKey) return;
     const tabs = Array.from(
@@ -49,6 +54,12 @@ export function Tabs({
     // Focus only. Enter or Space activates the tab and may replace a form.
     tabs[next]?.focus();
   }
+
+  const isUnderline = variant === 'underline';
+  const containerClasses = isUnderline
+    ? `border-border scrollbar-none flex w-full items-center gap-6 overflow-x-auto border-b select-none ${className}`.trim()
+    : `bg-background border-border inline-flex items-center gap-0.5 rounded-md border p-1 select-none ${className}`.trim();
+
   return (
     <div
       role="tablist"
@@ -56,10 +67,21 @@ export function Tabs({
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setFocused(null);
       }}
-      className={`bg-background border-border/70 inline-flex items-center gap-1 rounded-md border p-1 select-none ${className}`.trim()}
+      className={containerClasses}
     >
       {labels.map((label) => {
         const isActive = label === activeLabel;
+        const buttonClasses = isUnderline
+          ? `text-body focus-visible:ring-primary/30 relative -mb-px shrink-0 cursor-pointer border-b-2 px-1 py-2.5 whitespace-nowrap transition-colors duration-150 select-none focus-visible:rounded-xs focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 ${
+              isActive
+                ? 'border-primary text-primary font-semibold'
+                : 'text-text-secondary hover:border-border-strong hover:text-text border-transparent font-medium'
+            }`
+          : `text-body-sm focus-visible:ring-primary/30 cursor-pointer rounded-sm px-3 py-1.5 whitespace-nowrap transition-colors duration-150 select-none focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-55 ${
+              isActive
+                ? 'bg-surface text-text font-semibold shadow-xs'
+                : 'text-text-secondary hover:text-text font-medium'
+            }`;
 
         return (
           <button
@@ -73,11 +95,7 @@ export function Tabs({
             onClick={() => {
               if (!disabled) onChange(label);
             }}
-            className={`text-body focus-visible:ring-primary/40 cursor-pointer rounded-sm px-3 py-1.5 font-semibold transition-colors select-none focus-visible:ring-2 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
-              isActive
-                ? 'bg-surface text-text shadow-sm'
-                : 'text-text-secondary hover:text-text'
-            }`}
+            className={buttonClasses}
           >
             {label}
           </button>

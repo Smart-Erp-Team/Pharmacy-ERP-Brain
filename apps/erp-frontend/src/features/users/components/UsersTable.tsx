@@ -1,9 +1,7 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
-import { Skeleton } from '../../../components/ui/Skeleton';
 import {
   Table,
   TableBody,
-  TableCell,
   TableHead,
   TableHeader,
   TableRow,
@@ -18,6 +16,7 @@ import type {
 } from '../hooks/useUsersPageState';
 import { UserTableRow } from './UserTableRow';
 import { UsersTableEmptyState } from './UsersTableEmptyState';
+import { UsersTableSkeleton } from './UsersTableSkeleton';
 
 export interface UsersTableProps {
   users: readonly User[];
@@ -58,14 +57,7 @@ const TABLE_CLASS =
   'min-w-[920px] table-fixed max-xl:[&_td]:px-2 max-xl:[&_th]:px-2';
 
 export function UsersTable(props: UsersTableProps) {
-  const {
-    users,
-    currentUserId,
-    canWrite,
-    canManageUser,
-    isLoading,
-    togglingUserIds,
-  } = props;
+  const { users, currentUserId, canWrite, canManageUser, isLoading } = props;
   const showInitialSkeleton = useDelayedLoading(isLoading);
   const visibleColumns = canWrite
     ? COLUMNS
@@ -85,7 +77,6 @@ export function UsersTable(props: UsersTableProps) {
       </TableRow>
     </TableHeader>
   );
-
   const resolvedError: ErrorFeedback | null =
     props.queryError ??
     (props.errorMessage
@@ -106,40 +97,16 @@ export function UsersTable(props: UsersTableProps) {
       </div>
     );
   }
-
   if (isLoading) {
-    if (!showInitialSkeleton) {
-      return (
-        <div aria-busy="true" className="min-h-[320px]">
-          <Table className={TABLE_CLASS}>{headers}</Table>
-        </div>
-      );
-    }
     return (
-      <div
-        role="status"
-        aria-busy="true"
-        aria-label="Loading user accounts"
-        className="min-h-[320px]"
-      >
-        <Table className={TABLE_CLASS}>
-          {headers}
-          <TableBody>
-            {[0, 1, 2, 3].map((row) => (
-              <TableRow key={row}>
-                {visibleColumns.map((col) => (
-                  <TableCell key={col.label}>
-                    <Skeleton className={col.skeleton} />
-                  </TableCell>
-                ))}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+      <UsersTableSkeleton
+        headers={headers}
+        tableClassName={TABLE_CLASS}
+        columns={visibleColumns}
+        showRows={showInitialSkeleton}
+      />
     );
   }
-
   return (
     <UpdatingSurface isUpdating={props.isUpdating ?? false}>
       {users.length === 0 ? (
@@ -164,7 +131,7 @@ export function UsersTable(props: UsersTableProps) {
                 canWrite={canWrite}
                 canManage={canManageUser(user)}
                 hasInactiveBranch={props.hasInactiveAssignedBranch(user)}
-                isToggling={togglingUserIds.includes(user.user_id)}
+                isToggling={props.togglingUserIds.includes(user.user_id)}
                 onEdit={props.onEdit}
                 onResetPassword={props.onResetPassword}
                 onRevokeSessions={props.onRevokeSessions}

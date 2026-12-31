@@ -91,7 +91,7 @@ export function StockAlertSummaryBar({
             type="button"
             aria-pressed={isActive}
             onClick={() => onSelectStatus(isActive ? '' : status)}
-            className={`text-caption focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 font-semibold transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+            className={`text-caption focus-visible:ring-primary/30 inline-flex cursor-pointer items-center gap-1.5 rounded-sm border px-2.5 py-1.5 font-semibold shadow-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none ${
               isActive ? ACTIVE_CHIP_CLASSES[tone] : IDLE_CHIP_CLASSES
             }`}
           >

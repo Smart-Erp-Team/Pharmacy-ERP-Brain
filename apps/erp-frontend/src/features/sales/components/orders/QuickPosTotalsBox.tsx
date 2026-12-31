@@ -11,22 +11,22 @@ export function QuickPosTotalsBox({
   currencyCode,
 }: QuickPosTotalsBoxProps) {
   return (
-    <div className="border-border bg-background/50 text-body flex flex-col gap-1.5 rounded-md border p-3 tabular-nums">
-      <div className="flex items-center justify-between">
+    <div className="border-border bg-background/60 flex flex-col gap-2 rounded-md border px-4 py-3.5 tabular-nums">
+      <div className="text-body-sm flex items-center justify-between">
         <span className="text-text-secondary">Subtotal</span>
-        <span>
+        <span className="text-text font-medium">
           {formatCurrencyAmount(previewTotals.subtotal, currencyCode)}
         </span>
       </div>
-      <div className="flex items-center justify-between">
+      <div className="text-body-sm flex items-center justify-between">
         <span className="text-text-secondary">Tax</span>
-        <span>
+        <span className="text-text font-medium">
           {formatCurrencyAmount(previewTotals.taxTotal, currencyCode)}
         </span>
       </div>
-      <div className="border-border flex items-center justify-between border-t pt-2">
-        <span className="text-text font-semibold">Total</span>
-        <span className="text-title text-text font-bold">
+      <div className="border-border flex items-baseline justify-between border-t pt-2.5">
+        <span className="text-body text-text font-semibold">Total</span>
+        <span className="text-metric text-text font-bold tracking-tight">
           {formatCurrencyAmount(previewTotals.grandTotal, currencyCode)}
         </span>
       </div>

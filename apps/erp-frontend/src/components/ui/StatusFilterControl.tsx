@@ -31,12 +31,12 @@ export function StatusFilterControl({
   return (
     <div className={`flex flex-col gap-1.5 ${className}`.trim()}>
       {label ? (
-        <span className="text-body text-text font-semibold">{label}</span>
+        <span className="text-body-sm text-text font-medium">{label}</span>
       ) : null}
       <div
         role="group"
         aria-label={ariaLabel}
-        className="bg-background border-border-strong inline-flex h-9 items-center gap-0.5 rounded-[var(--radius-sm)] border p-0.5 select-none"
+        className="bg-background border-border-strong inline-flex h-9 items-center gap-0.5 rounded-sm border p-0.5 select-none"
       >
         {STATUS_SEGMENTS.map((segment) => {
           const isSelected = value === segment.value;
@@ -46,10 +46,10 @@ export function StatusFilterControl({
               type="button"
               aria-pressed={isSelected}
               onClick={() => onChange(segment.value)}
-              className={`text-body-sm focus-visible:ring-primary/40 h-full cursor-pointer rounded-[4px] px-3 font-semibold whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+              className={`text-body-sm focus-visible:ring-primary/30 h-full cursor-pointer rounded-[5px] px-3 whitespace-nowrap transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none ${
                 isSelected
-                  ? 'bg-surface text-text shadow-sm'
-                  : 'text-text-secondary hover:text-text'
+                  ? 'bg-surface text-text font-semibold shadow-xs'
+                  : 'text-text-secondary hover:text-text font-medium'
               }`}
             >
               {segment.label}

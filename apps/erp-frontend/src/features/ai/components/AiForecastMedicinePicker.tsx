@@ -23,10 +23,7 @@ export interface AiForecastMedicinePickerProps {
   readonly onSelectProduct: (product: Product) => void;
 }
 
-/**
- * Interactive branch + searchable medicine selector for the `/ai` Demand
- * Forecasts explorer tab.
- */
+/** Interactive branch + searchable medicine selector for the Demand Forecasts tab. */
 export function AiForecastMedicinePicker({
   branchOptions,
   branchId,
@@ -43,7 +40,7 @@ export function AiForecastMedicinePicker({
   onSelectProduct,
 }: AiForecastMedicinePickerProps) {
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3.5">
       <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(220px,280px)_minmax(0,1fr)]">
         <Select
           label="Forecast branch"
@@ -80,9 +77,9 @@ export function AiForecastMedicinePicker({
           aria-label="Loading medicines"
           className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"
         >
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
-          <Skeleton className="h-12 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
+          <Skeleton className="h-14 w-full" />
         </div>
       ) : products.length === 0 ? (
         <p className="text-body-sm text-text-secondary border-border bg-background/50 rounded-md border px-4 py-3">
@@ -94,7 +91,7 @@ export function AiForecastMedicinePicker({
         <div
           role="listbox"
           aria-label="Select medicine for forecast"
-          className="grid max-h-44 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
+          className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3"
         >
           {products.map((product) => {
             const isSelected = product.product_id === selectedProductId;
@@ -105,9 +102,9 @@ export function AiForecastMedicinePicker({
                 role="option"
                 aria-selected={isSelected}
                 onClick={() => onSelectProduct(product)}
-                className={`focus-visible:ring-primary/40 flex cursor-pointer items-center justify-between gap-2 rounded-md border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none ${
+                className={`focus-visible:ring-primary/30 flex cursor-pointer items-center justify-between gap-2.5 rounded-md border px-3.5 py-2.5 text-left transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none ${
                   isSelected
-                    ? 'border-ai bg-ai-soft/50 text-text shadow-xs'
+                    ? 'border-ai bg-ai-soft/40 text-text shadow-xs'
                     : 'border-border bg-surface text-text hover:border-border-strong hover:bg-background/60'
                 }`}
               >
@@ -119,7 +116,7 @@ export function AiForecastMedicinePicker({
                     {product.name}
                   </div>
                   <div
-                    className="text-caption text-text-muted truncate font-mono"
+                    className="text-caption text-text-muted truncate font-mono tabular-nums"
                     title={product.sku}
                   >
                     {product.sku}

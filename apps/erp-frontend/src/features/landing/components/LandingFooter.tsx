@@ -9,7 +9,7 @@ export interface LandingFooterProps {
 }
 
 const FOCUS_RING =
-  'focus-visible:ring-primary/40 rounded-sm focus-visible:ring-2 focus-visible:outline-none';
+  'focus-visible:ring-primary/30 rounded-sm focus-visible:ring-2 focus-visible:outline-none';
 
 export function LandingFooter({
   loginPath,
@@ -17,8 +17,8 @@ export function LandingFooter({
   onActivateTerminal,
 }: LandingFooterProps) {
   return (
-    <footer className="border-border bg-surface border-t">
-      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-10 sm:px-6 md:grid-cols-12">
+    <footer className="border-border bg-background border-t">
+      <div className="mx-auto grid max-w-6xl grid-cols-1 gap-8 px-4 py-12 sm:px-6 md:grid-cols-12">
         <div className="flex flex-col gap-3 md:col-span-5">
           <ForgeErpLogo size={32} subtitle="Pharmacy Operations" />
           <p className="text-text-secondary max-w-sm text-sm leading-relaxed">
@@ -40,7 +40,7 @@ export function LandingFooter({
               <a
                 key={link.href}
                 href={link.href}
-                className={`text-text-secondary hover:text-primary w-fit text-sm font-medium transition-colors ${FOCUS_RING}`}
+                className={`text-text-secondary hover:text-text w-fit text-sm font-medium transition-colors duration-150 ${FOCUS_RING}`}
               >
                 {link.label}
               </a>
@@ -58,7 +58,7 @@ export function LandingFooter({
           <LandingSignInLink
             to={loginPath}
             disabled={isActivatingTerminal}
-            className={`text-text-secondary hover:text-primary w-fit text-sm font-medium transition-colors ${FOCUS_RING} ${isActivatingTerminal ? 'pointer-events-none opacity-60' : ''}`}
+            className={`text-text-secondary hover:text-text w-fit text-sm font-medium transition-colors duration-150 ${FOCUS_RING} ${isActivatingTerminal ? 'pointer-events-none opacity-60' : ''}`}
           >
             Sign in
           </LandingSignInLink>
@@ -66,7 +66,7 @@ export function LandingFooter({
             type="button"
             disabled={isActivatingTerminal}
             onClick={onActivateTerminal}
-            className={`text-text-secondary hover:text-primary w-fit cursor-pointer text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
+            className={`text-text-secondary hover:text-text w-fit cursor-pointer text-sm font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${FOCUS_RING}`}
           >
             Activate Branch Terminal
           </button>
@@ -78,7 +78,7 @@ export function LandingFooter({
           <p className="text-text-secondary text-xs sm:text-sm">
             ForgeERP · Pharmacy Management Platform
           </p>
-          <p className="text-text-secondary text-xs">
+          <p className="text-text-muted text-xs">
             Central Office · Offline-Ready Branch POS
           </p>
         </div>

@@ -60,12 +60,11 @@ export function ChangePasswordPage({ loginPath }: ChangePasswordPageProps) {
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Account Security"
         title="Change Password"
         description="Update your account password. After changing your password, you will be signed out and prompted to sign in again."
       />
 
-      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid max-w-5xl grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <CardHeader
             title="Self-service password update"

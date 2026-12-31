@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import { Card, CardHeader } from '../../../components/ui/Card';
 import { EmptyState } from '../../../components/ui/EmptyState';
 import { Pagination } from '../../../components/ui/Pagination';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { useBarcodeScanner } from '../../../hooks/useBarcodeScanner';
 import { extractBarcodeSearchTerm } from '../../../lib/barcode/gs1Parser';
 import { AiStockRiskStrip, ReorderProposalModal } from '../../ai';
@@ -77,24 +78,25 @@ export function StockBalancesTab({
         onLocationChange={state.setLocationId}
         hasFilters={state.hasFilters}
         onClearFilters={state.clearFilters}
+        secondaryRow={
+          <StockAlertSummaryBar
+            branchId={branchId}
+            activeStatus={state.stockStatus}
+            onSelectStatus={state.setStockStatus}
+          />
+        }
       />
 
-      <div className="flex flex-col gap-3 px-4 pt-3">
-        <StockAlertSummaryBar
-          branchId={branchId}
-          activeStatus={state.stockStatus}
-          onSelectStatus={state.setStockStatus}
-        />
-
-        {ai.canReadInsights ? (
+      {ai.canReadInsights && ai.alerts.length > 0 ? (
+        <div className="border-border border-b px-4 py-3">
           <AiStockRiskStrip
             insights={ai.alerts}
             productNameMap={ai.productNameMap}
             canApprove={ai.canApproveProposals}
             onReviewRecommendation={ai.openReview}
           />
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <StockBalancesTableSection
         state={state}
@@ -103,10 +105,9 @@ export function StockBalancesTab({
       />
 
       {!state.isLoading && !state.isError && state.showPagination ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          {...state.paginationProps}
-        />
+        <TableCardFooter>
+          <Pagination {...state.paginationProps} />
+        </TableCardFooter>
       ) : null}
 
       <ReorderProposalModal

@@ -4,10 +4,10 @@ import { Button } from '../../../components/ui/Button';
 import { Card } from '../../../components/ui/Card';
 import { PageHeading } from '../../../components/ui/PageHeading';
 import { Pagination } from '../../../components/ui/Pagination';
-import { StatusConfirmModal } from '../../../components/ui/StatusConfirmModal';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import type { Employee } from '../../../types/api';
-import { EmployeeFormModal } from '../components/EmployeeFormModal';
 import { EmployeesFilterBar } from '../components/EmployeesFilterBar';
+import { EmployeesPageModals } from '../components/EmployeesPageModals';
 import { EmployeesTable } from '../components/EmployeesTable';
 import { useEmployeesPageState } from '../hooks/useEmployeesPageState';
 
@@ -44,10 +44,9 @@ export function EmployeesPage({
     state.setFormModalState({ open: true, employee: null });
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       {!embedded ? (
         <PageHeading
-          eyebrow="Management"
           title="Employees"
           description="Manage employees, home branch assignments, job roles, and account status."
           actions={
@@ -103,50 +102,36 @@ export function EmployeesPage({
           onToggleActive={state.requestStatusChange}
         />
         {showPagination ? (
-          <Pagination
-            className="border-border border-t px-4 py-3"
-            page={state.page}
-            pageSize={state.pageSize}
-            itemCount={state.totalCount}
-            hasNextPage={state.hasNextPage}
-            isDisabled={state.employeesQuery.isPlaceholderData}
-            onPageChange={state.handlePageChange}
-          />
+          <TableCardFooter>
+            <Pagination
+              page={state.page}
+              pageSize={state.pageSize}
+              itemCount={state.totalCount}
+              hasNextPage={state.hasNextPage}
+              isDisabled={state.employeesQuery.isPlaceholderData}
+              onPageChange={state.handlePageChange}
+            />
+          </TableCardFooter>
         ) : null}
       </Card>
-      <EmployeeFormModal
-        open={state.canWrite && state.formModalState.open}
-        employee={state.formModalState.employee}
+      <EmployeesPageModals
+        canWrite={state.canWrite}
+        formOpen={state.formModalState.open}
+        editingEmployee={state.formModalState.employee}
         branches={state.branches}
         isBranchesLoading={isBranchesLoading}
         isBranchesError={state.branchesQuery.isError}
         branchesError={state.branchesError}
         isRetryingBranches={state.branchesQuery.isFetching}
         onRetryBranches={() => void state.branchesQuery.refetch()}
-        onClose={() => state.setFormModalState({ open: false, employee: null })}
-      />
-      <StatusConfirmModal
-        open={state.canWrite && pending !== null}
-        mode={pending?.nextActive ? 'restore' : 'deactivate'}
-        entityType="employee"
-        entityName={pending?.employee.full_name ?? ''}
-        description={
-          pending?.nextActive
-            ? `Restore "${pending.employee.full_name}" to active employee status?`
-            : `Deactivate "${pending?.employee.full_name ?? ''}"?`
+        onCloseForm={() =>
+          state.setFormModalState({ open: false, employee: null })
         }
-        warningTitle={
-          pending?.nextActive ? undefined : 'Linked user account impact'
-        }
-        warningMessage={
-          pending?.nextActive
-            ? undefined
-            : 'Deactivating this employee will immediately disable their linked login account and revoke active sessions. Re-activating the employee later will not automatically re-enable login.'
-        }
-        isPending={isUpdatingStatus}
-        error={state.statusChangeError}
-        onCancel={state.cancelStatusChange}
-        onConfirm={() => void state.confirmStatusChange()}
+        pendingStatusChange={pending}
+        isUpdatingStatus={isUpdatingStatus}
+        statusChangeError={state.statusChangeError}
+        onCancelStatusChange={state.cancelStatusChange}
+        onConfirmStatusChange={() => void state.confirmStatusChange()}
       />
     </div>
   );

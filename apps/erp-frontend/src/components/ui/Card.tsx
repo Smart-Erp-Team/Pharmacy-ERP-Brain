@@ -12,7 +12,7 @@ export interface CardProps {
 export function Card({ children, className = '' }: CardProps) {
   return (
     <section
-      className={`border-border bg-surface rounded-lg border shadow-sm ${className}`.trim()}
+      className={`border-border bg-surface rounded-lg border shadow-xs ${className}`.trim()}
     >
       {children}
     </section>
@@ -37,9 +37,9 @@ export function CardHeader({
 }: CardHeaderProps) {
   return (
     <header
-      className={`border-border flex items-center justify-between gap-4 border-b px-5 py-3.5 ${className}`.trim()}
+      className={`border-border flex items-center justify-between gap-4 border-b px-5 py-4 ${className}`.trim()}
     >
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         <h2 className="text-card-title text-text">{title}</h2>
         {description ? (
           <p className="text-body-sm text-text-secondary">{description}</p>

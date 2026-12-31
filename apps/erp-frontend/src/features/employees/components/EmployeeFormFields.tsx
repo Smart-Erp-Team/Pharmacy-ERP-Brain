@@ -124,20 +124,24 @@ export function EmployeeFormFields({
         </Alert>
       ) : null}
 
-      <AddressFields
-        registrations={buildEmployeeAddressRegistrations(register)}
-        errors={errors.address}
-        disabled={disabled}
-      />
+      <div className="border-border border-t pt-4">
+        <AddressFields
+          registrations={buildEmployeeAddressRegistrations(register)}
+          errors={errors.address}
+          disabled={disabled}
+        />
+      </div>
 
       {isEdit ? (
-        <EmployeeFormStatusSection
-          initialIsActive={initialIsActive}
-          protectionReason={protectionReason}
-          error={errors.is_active?.message}
-          disabled={disabled}
-          control={control}
-        />
+        <div className="border-border border-t pt-4">
+          <EmployeeFormStatusSection
+            initialIsActive={initialIsActive}
+            protectionReason={protectionReason}
+            error={errors.is_active?.message}
+            disabled={disabled}
+            control={control}
+          />
+        </div>
       ) : null}
     </>
   );

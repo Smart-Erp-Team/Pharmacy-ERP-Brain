@@ -1,4 +1,4 @@
-import { History, Plus } from 'lucide-react';
+import { History } from 'lucide-react';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { Card, CardHeader } from '../../../components/ui/Card';
@@ -7,10 +7,9 @@ import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Skeleton } from '../../../components/ui/Skeleton';
 import type { InventoryTxn } from '../../../types/api';
 import { useAdjustmentForm } from '../hooks/useAdjustmentForm';
-import { AdjustmentBarcodeScanBar } from './AdjustmentBarcodeScanBar';
 import { AdjustmentFormFooter } from './AdjustmentFormFooter';
 import { AdjustmentFormHeader } from './AdjustmentFormHeader';
-import { AdjustmentLineRow } from './AdjustmentLineRow';
+import { AdjustmentLinesSection } from './AdjustmentLinesSection';
 import { CloudAdjustmentsBanner } from './CloudAdjustmentsBanner';
 
 export interface StockAdjustmentsTabProps {
@@ -30,7 +29,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
       <Card>
         <CardHeader title="Adjust Stock" />
         {!form.canAccessTab ? (
-          <div className="p-4">
+          <div className="p-5">
             <Alert variant="warning" title="Access restricted">
               Adjusting stock is available to Admin and Pharmacist roles only.
             </Alert>
@@ -69,7 +68,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
             ) : undefined
           }
         />
-        <div className="p-4">
+        <div className="p-5">
           {form.hasLookupsError ? (
             <Alert
               variant="danger"
@@ -115,7 +114,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
           ) : (
             <form
               onSubmit={form.onSubmit}
-              className="flex flex-col gap-4"
+              className="flex flex-col gap-5"
               noValidate
             >
               <ErrorAlert
@@ -124,37 +123,7 @@ export function StockAdjustmentsTab(props: StockAdjustmentsTabProps) {
               />
               <AdjustmentFormHeader {...form.headerProps} />
               {form.transactionType !== 'REVERSAL' ? (
-                <>
-                  {form.showScanBar ? (
-                    <AdjustmentBarcodeScanBar {...form.scanBarProps} />
-                  ) : null}
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-card-title text-text">Items</h3>
-                    <Button
-                      variant="secondary"
-                      disabled={form.isFormDisabled}
-                      leadingIcon={
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      }
-                      onClick={form.handleAddLine}
-                    >
-                      Add line
-                    </Button>
-                  </div>
-                  {form.linesError ? (
-                    <Alert variant="danger">{form.linesError}</Alert>
-                  ) : null}
-                  <div className="flex flex-col gap-3">
-                    {form.fields.map((field, index) => (
-                      <AdjustmentLineRow
-                        key={field.id}
-                        index={index}
-                        lineErrors={form.errors.lines?.[index]}
-                        {...form.lineRowBaseProps}
-                      />
-                    ))}
-                  </div>
-                </>
+                <AdjustmentLinesSection form={form} />
               ) : null}
               {form.canWriteAdjustments ? (
                 <AdjustmentFormFooter

@@ -17,14 +17,14 @@ export interface AiJobStatusListProps {
 export function AiJobStatusList({ jobs }: AiJobStatusListProps) {
   if (jobs.length === 0) {
     return (
-      <p className="text-body-sm text-text-secondary border-border bg-background/50 rounded-md border px-3.5 py-3">
+      <p className="text-body-sm text-text-secondary border-border bg-background/50 rounded-md border px-4 py-3">
         No background jobs have run yet.
       </p>
     );
   }
 
   return (
-    <ul className="divide-border border-border divide-y rounded-md border">
+    <ul className="divide-border border-border divide-y overflow-hidden rounded-md border">
       {jobs.map((job) => {
         const statusMeta = getBrainJobStatusMeta(job.last_status);
         const lastRunAt = formatLocalTimestamp(
@@ -34,10 +34,10 @@ export function AiJobStatusList({ jobs }: AiJobStatusListProps) {
         return (
           <li
             key={job.job}
-            className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5"
+            className="hover:bg-background/50 flex flex-wrap items-center justify-between gap-2 px-4 py-3 transition-colors duration-150"
           >
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-body text-text font-medium">
+              <span className="text-body-sm text-text font-medium">
                 {getBrainJobDisplayLabel(job.job)}
               </span>
               <Badge variant={statusMeta.variant} dot>

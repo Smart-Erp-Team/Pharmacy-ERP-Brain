@@ -5,7 +5,7 @@ export function LandingArchitecturePreviewCard() {
   return (
     <aside
       aria-label="ForgeERP live workspace preview"
-      className="border-border bg-surface overflow-hidden rounded-xl border shadow-lg lg:col-span-6"
+      className="border-border bg-surface overflow-hidden rounded-lg border shadow-md lg:col-span-6"
     >
       <div className="bg-sidebar flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
         <div className="flex min-w-0 items-center gap-2.5">
@@ -13,9 +13,9 @@ export function LandingArchitecturePreviewCard() {
             className="flex shrink-0 items-center gap-1.5"
             aria-hidden="true"
           >
-            <span className="bg-danger/70 h-2.5 w-2.5 rounded-full" />
-            <span className="bg-warning/70 h-2.5 w-2.5 rounded-full" />
-            <span className="bg-success/70 h-2.5 w-2.5 rounded-full" />
+            <span className="h-2 w-2 rounded-full bg-white/25" />
+            <span className="h-2 w-2 rounded-full bg-white/25" />
+            <span className="h-2 w-2 rounded-full bg-white/25" />
           </span>
           <p className="text-sidebar-muted truncate text-xs font-medium sm:text-[13px]">
             Central Office · Offline-Ready Branch Sync
@@ -43,12 +43,16 @@ export function LandingArchitecturePreviewCard() {
         {HERO_PREVIEW.highlights.map((item) => {
           const Icon = item.icon;
           return (
-            <li key={item.title} className="flex flex-col gap-1.5 p-3.5 sm:p-4">
+            <li key={item.title} className="flex flex-col gap-1.5 p-4">
               <div className="flex items-center gap-2">
                 <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md ${item.iconTone}`}
                 >
-                  <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Icon
+                    className="h-3.5 w-3.5"
+                    strokeWidth={1.75}
+                    aria-hidden="true"
+                  />
                 </span>
                 <h3 className="text-text text-[13px] leading-snug font-semibold">
                   {item.title}

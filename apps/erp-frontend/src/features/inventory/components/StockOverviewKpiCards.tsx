@@ -1,13 +1,15 @@
-import { AlertTriangle, Boxes, MapPin, Package } from 'lucide-react';
-import { Card } from '../../../components/ui/Card';
-import { Skeleton } from '../../../components/ui/Skeleton';
+import { AlertTriangle, Boxes, Package } from 'lucide-react';
 import { Button } from '../../../components/ui/Button';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import type {
   InventoryStockStatusFilter,
   NormalizedDashboardOverview,
   StockBalance,
 } from '../../../types/api';
-import { formatNumericDisplay } from '../schemas/inventoryAdjustmentSchema';
+import {
+  StockOverviewBalancesStrip,
+  StockOverviewHeaderStrip,
+} from './StockOverviewMetaStrips';
 
 export interface StockOverviewKpiCardsProps {
   overview?: NormalizedDashboardOverview;
@@ -19,6 +21,12 @@ export interface StockOverviewKpiCardsProps {
   flaggedCount?: number;
   onViewStatus: (status: InventoryStockStatusFilter) => void;
 }
+
+const ICON_WELL_CLASSES = {
+  warning: 'bg-warning-soft text-warning',
+  danger: 'bg-danger-soft text-danger',
+} as const;
+
 export function StockOverviewKpiCards({
   overview,
   legacy,
@@ -35,6 +43,7 @@ export function StockOverviewKpiCards({
       count: overview?.low_stock_count,
       helper: 'Positive balance rows at or below the reorder point',
       status: 'LOW_STOCK',
+      tone: 'warning',
       icon: Boxes,
     },
     {
@@ -42,6 +51,7 @@ export function StockOverviewKpiCards({
       count: overview?.out_of_stock_count,
       helper: 'Balance rows with no stock on hand',
       status: 'OUT_OF_STOCK',
+      tone: 'danger',
       icon: Package,
     },
     {
@@ -49,6 +59,7 @@ export function StockOverviewKpiCards({
       count: overview?.near_expiry_batches_count,
       helper: 'Distinct lots with stock inside the alert window',
       status: 'NEAR_EXPIRY',
+      tone: 'warning',
       icon: AlertTriangle,
     },
     {
@@ -56,87 +67,63 @@ export function StockOverviewKpiCards({
       count: overview?.expired_batches_count,
       helper: 'Distinct lots with stock expiring today or earlier',
       status: 'EXPIRED',
+      tone: 'danger',
       icon: AlertTriangle,
     },
   ] as const;
-  const stocked =
-    balances &&
-    new Set(
-      balances
-        .filter((row) => row.on_hand_qty_base > 0)
-        .map((row) => row.product_id)
-    ).size;
-  const units =
-    balances &&
-    formatNumericDisplay(
-      balances.reduce((sum, row) => sum + row.available_qty_base, 0),
-      { maxDecimals: 4 }
-    );
+
   return (
     <>
-      <div className="text-body-sm text-text-secondary flex flex-wrap items-center gap-4">
-        <span className="inline-flex items-center gap-1">
-          <MapPin className="h-4 w-4" aria-hidden="true" />
-          Active storage locations{' '}
-          <strong>{activeLocations ?? 'Unavailable'}</strong>
-        </span>
-        {!legacy && (
-          <>
-            <span>
-              Active products across the organization{' '}
-              <strong>
-                {overview?.active_products_count ?? 'Unavailable'}
-              </strong>
-            </span>
-            {overview && (
-              <span>Business date {overview.as_of_business_date}</span>
-            )}
-          </>
-        )}
-      </div>
+      <StockOverviewHeaderStrip
+        activeLocations={activeLocations}
+        legacy={legacy}
+        overview={overview}
+      />
+
       {!legacy && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {cards.map(({ label, count, helper, status, icon: Icon }) => (
-            <Card key={status} className="flex flex-col gap-2 p-4">
+          {cards.map(({ label, count, helper, status, tone, icon: Icon }) => (
+            <section
+              key={status}
+              className="bg-surface border-border hover:border-border-strong flex flex-col gap-3 rounded-lg border p-5 shadow-xs transition-colors duration-150"
+            >
               <div className="flex items-center justify-between gap-3">
-                <p className="text-body-sm text-text-secondary font-semibold">
+                <p className="text-body-sm text-text-secondary font-medium">
                   {label}
                 </p>
-                <Icon className="text-text-muted h-4 w-4" aria-hidden="true" />
+                <span
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-md ${ICON_WELL_CLASSES[tone]}`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                </span>
               </div>
               {loading ? (
-                <Skeleton className="h-7 w-24" />
+                <Skeleton className="h-8 w-24" />
               ) : (
-                <p className="text-metric text-text font-bold tracking-tight tabular-nums">
+                <p className="text-metric text-text tabular-nums">
                   {count ?? 'Unavailable'}
                 </p>
               )}
               <p className="text-caption text-text-muted grow">{helper}</p>
               <Button
                 variant="secondary"
-                aria-label={'View ' + label.toLowerCase() + ' balances'}
+                size="sm"
+                aria-label={`View ${label.toLowerCase()} balances`}
                 disabled={!overview}
                 onClick={() => onViewStatus(status)}
               >
                 View balances
               </Button>
-            </Card>
+            </section>
           ))}
         </div>
       )}
-      <div className="text-body-sm text-text-secondary flex flex-wrap items-center gap-4">
-        <strong>{partial ? 'Current balance page' : 'Branch balances'}</strong>
-        <span>
-          Products with stock <strong>{stocked ?? 'Unavailable'}</strong>
-        </span>
-        <span>
-          Sellable available base units{' '}
-          <strong>{units ?? 'Unavailable'}</strong>
-        </span>
-        <span>
-          Held or expired lots <strong>{flaggedCount ?? 'Unavailable'}</strong>
-        </span>
-      </div>
+
+      <StockOverviewBalancesStrip
+        partial={partial}
+        balances={balances}
+        flaggedCount={flaggedCount}
+      />
     </>
   );
 }

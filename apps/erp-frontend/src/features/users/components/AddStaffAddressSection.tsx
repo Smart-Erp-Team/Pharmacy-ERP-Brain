@@ -37,13 +37,13 @@ export function AddStaffAddressSection({
   };
 
   return (
-    <div className="border-border rounded-md border p-3">
+    <div className="border-border bg-background/50 rounded-md border px-3.5 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <button
           type="button"
           aria-expanded={expanded}
           onClick={() => setAddressOpen((prev) => !prev)}
-          className="text-body-sm text-text hover:text-primary focus-visible:ring-primary/40 inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-semibold focus-visible:ring-2 focus-visible:outline-none"
+          className="text-body-sm text-text hover:text-primary focus-visible:ring-primary/30 inline-flex cursor-pointer items-center gap-1.5 rounded-sm font-semibold transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
         >
           {expanded ? (
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
@@ -63,7 +63,7 @@ export function AddStaffAddressSection({
             type="checkbox"
             checked={useBranchAddress}
             disabled={isCheckboxDisabled}
-            className="border-border-strong accent-primary focus-visible:ring-primary/40 h-4 w-4 cursor-pointer rounded-xs focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none disabled:cursor-not-allowed"
+            className="border-border-strong accent-primary focus-visible:ring-primary/30 h-4 w-4 cursor-pointer rounded-xs focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none disabled:cursor-not-allowed"
             onChange={(event) =>
               handleToggleBranchAddress(event.target.checked)
             }
@@ -72,7 +72,7 @@ export function AddStaffAddressSection({
         </label>
       </div>
       {expanded ? (
-        <div className="mt-3">
+        <div className="border-border mt-3 border-t pt-3">
           <AddressFields
             registrations={{
               line1: form.register('address.line1'),

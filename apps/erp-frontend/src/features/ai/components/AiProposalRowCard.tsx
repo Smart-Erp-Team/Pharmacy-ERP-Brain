@@ -17,6 +17,7 @@ export interface AiProposalRowCardProps {
   readonly branchNameMap?: ReadonlyMap<string, string>;
   readonly canApprove: boolean;
   readonly isPlaceholderData?: boolean;
+  readonly flush?: boolean;
   readonly onInspectProposal: (
     proposal: BrainActionProposal,
     product: Product | null,
@@ -24,26 +25,16 @@ export interface AiProposalRowCardProps {
   ) => void;
 }
 
-function getActionLabel(
-  proposal: BrainActionProposal,
-  canApprove: boolean
-): string {
+function getActionLabel(proposal: BrainActionProposal, canApprove: boolean) {
   if (!canApprove || proposal.tool_name !== 'upsert_reorder_rule') {
     return 'View Details';
   }
-  if (proposal.status === 'pending') {
-    return 'Review & Approve';
-  }
-  if (proposal.status === 'failed') {
-    return 'Verify & Retry';
-  }
+  if (proposal.status === 'pending') return 'Review & Approve';
+  if (proposal.status === 'failed') return 'Verify & Retry';
   return 'View Details';
 }
 
-/**
- * Single AI proposal row card with bounded product-lookup fallback when the
- * product is absent from the parent's cached catalog page.
- */
+/** Single AI proposal row with bounded product-lookup fallback. */
 export function AiProposalRowCard({
   proposal,
   knownProduct,
@@ -51,41 +42,43 @@ export function AiProposalRowCard({
   branchNameMap,
   canApprove,
   isPlaceholderData = false,
+  flush = false,
   onInspectProposal,
 }: AiProposalRowCardProps) {
-  const reorderArgs =
+  const args =
     proposal.tool_name === 'upsert_reorder_rule' ? proposal.arguments : null;
-  const productQuery = useProductLookupQuery(reorderArgs?.product_id, {
-    enabled: allowLookupFallback && reorderArgs !== null && !knownProduct,
+  const productQuery = useProductLookupQuery(args?.product_id, {
+    enabled: allowLookupFallback && args !== null && !knownProduct,
   });
   const product = knownProduct ?? productQuery.data ?? null;
-  const fallback = reorderArgs
-    ? formatFallbackEntityLabel('product', reorderArgs.product_id)
+  const fallback = args
+    ? formatFallbackEntityLabel('product', args.product_id)
     : null;
-  const branchLabel = reorderArgs
-    ? (branchNameMap?.get(reorderArgs.branch_id) ?? null)
+  const branchLabel = args
+    ? (branchNameMap?.get(args.branch_id) ?? null)
     : null;
   const statusMeta = getBrainProposalStatusMeta(proposal.status);
-  const titleText =
-    product?.name ?? fallback?.label ?? 'Purchase Order Suggestion';
-  const actionLabel = getActionLabel(proposal, canApprove);
+  const title = product?.name ?? fallback?.label ?? 'Purchase Order Suggestion';
+  const rowClass = flush
+    ? 'bg-surface hover:bg-background/50 flex flex-col gap-2 px-5 py-3.5 transition-colors duration-150'
+    : 'border-border bg-surface hover:border-border-strong flex flex-col gap-2 rounded-md border px-4 py-3.5 transition-colors duration-150';
 
   return (
-    <article className="border-border bg-surface flex flex-col gap-2 rounded-md border px-3.5 py-3">
+    <article className={rowClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant={statusMeta.variant} dot>
             {statusMeta.label}
           </Badge>
           <span
-            className="text-body text-text truncate font-semibold"
-            title={product?.name ?? fallback?.title ?? titleText}
+            className="text-body-sm text-text truncate font-semibold"
+            title={product?.name ?? fallback?.title ?? title}
           >
-            {titleText}
+            {title}
           </span>
           {branchLabel ? (
             <span
-              className="text-body-sm text-text-secondary truncate"
+              className="text-caption text-text-secondary truncate"
               title={branchLabel}
             >
               · {branchLabel}
@@ -97,21 +90,18 @@ export function AiProposalRowCard({
         </span>
       </div>
 
-      {reorderArgs ? (
+      {args ? (
         <p className="text-body-sm text-text-secondary tabular-nums">
           Suggested reorder point:{' '}
           <strong className="text-text font-semibold">
-            {formatReorderBaseDisplay(reorderArgs.reorder_point_base, product)}
+            {formatReorderBaseDisplay(args.reorder_point_base, product)}
           </strong>{' '}
           · Reorder qty:{' '}
           <strong className="text-text font-semibold">
-            {formatReorderBaseDisplay(
-              reorderArgs.reorder_quantity_base,
-              product
-            )}
+            {formatReorderBaseDisplay(args.reorder_quantity_base, product)}
           </strong>
-          {reorderArgs.max_quantity_base !== null
-            ? ` · Max: ${formatReorderBaseDisplay(reorderArgs.max_quantity_base, product)}`
+          {args.max_quantity_base !== null
+            ? ` · Max: ${formatReorderBaseDisplay(args.max_quantity_base, product)}`
             : ''}
         </p>
       ) : (
@@ -134,12 +124,16 @@ export function AiProposalRowCard({
             : `Updated ${formatLocalTimestamp(proposal.created_at)}`}
         </span>
         <Button
-          variant="secondary"
+          variant={
+            canApprove && proposal.status === 'pending'
+              ? 'primary'
+              : 'secondary'
+          }
           size="xs"
           disabled={isPlaceholderData}
           onClick={() => onInspectProposal(proposal, product, branchLabel)}
         >
-          {actionLabel}
+          {getActionLabel(proposal, canApprove)}
         </Button>
       </div>
     </article>

@@ -1,7 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Pagination } from '../../../components/ui/Pagination';
-import { Select } from '../../../components/ui/Select';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { formatBrainError } from '../../../lib/api/brainErrorFormatting';
 import type {
   BrainActionProposal,
@@ -16,17 +16,22 @@ import {
   getBrainProposalStatusMeta,
 } from '../../../lib/formatters/brainLabels';
 import type { Product } from '../../../types/api';
+import { AiListToolbar } from './AiListToolbar';
 import { AiProposalRowCard } from './AiProposalRowCard';
 import { AiQueryStatePanel } from './AiQueryStatePanel';
 
-const PROPOSALS_FETCH_LIMIT = 200;
-const PROPOSALS_PAGE_SIZE = 10;
+const FETCH_LIMIT = 200;
+const PAGE_SIZE = 10;
+const isProposalStatus = (v: string): v is BrainProposalStatus =>
+  BRAIN_PROPOSAL_STATUS_OPTIONS.some((o) => o.value === v);
 
 export interface AiProposalsReviewPanelProps {
   readonly branchId: string;
   readonly branchNameMap: ReadonlyMap<string, string>;
   readonly productMap: ReadonlyMap<string, Product>;
   readonly allowLookupFallback?: boolean;
+  readonly toolbarStart?: ReactNode;
+  readonly branchFilter?: ReactNode;
   readonly onClearBranch?: () => void;
   readonly onInspectProposal: (
     proposal: BrainActionProposal,
@@ -35,128 +40,106 @@ export interface AiProposalsReviewPanelProps {
   ) => void;
 }
 
-const isBrainProposalStatus = (value: string): value is BrainProposalStatus =>
-  BRAIN_PROPOSAL_STATUS_OPTIONS.some((option) => option.value === value);
-
-/** AI reorder-rule approvals queue with 8 statuses, branch filter, and pagination. */
-export function AiProposalsReviewPanel({
-  branchId,
-  branchNameMap,
-  productMap,
-  allowLookupFallback = true,
-  onClearBranch,
-  onInspectProposal,
-}: AiProposalsReviewPanelProps) {
+/** AI reorder-rule approvals queue inside a cohesive SaaS Data Card. */
+export function AiProposalsReviewPanel(props: AiProposalsReviewPanelProps) {
+  const { branchId, branchNameMap, productMap, onClearBranch } = props;
   const access = useBrainAccess();
   const [status, setStatus] = useState<BrainProposalStatus>('pending');
   const [page, setPage] = useState(1);
-  const proposalsQuery = useBrainProposalsQuery({
-    status,
-    limit: PROPOSALS_FETCH_LIMIT,
-  });
-
-  const filteredItems = useMemo(() => {
-    const raw = proposalsQuery.data?.items ?? [];
+  const query = useBrainProposalsQuery({ status, limit: FETCH_LIMIT });
+  const filtered = useMemo(() => {
+    const raw = query.data?.items ?? [];
     if (!branchId) return raw;
     return raw.filter(
       (p) =>
         p.tool_name === 'upsert_reorder_rule' &&
         p.arguments.branch_id === branchId
     );
-  }, [branchId, proposalsQuery.data?.items]);
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(filteredItems.length / PROPOSALS_PAGE_SIZE)
-  );
+  }, [branchId, query.data?.items]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
-  const pageItems = filteredItems.slice(
-    (safePage - 1) * PROPOSALS_PAGE_SIZE,
-    safePage * PROPOSALS_PAGE_SIZE
+  const pageItems = filtered.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
   );
-  const errorFeedback = proposalsQuery.isError
-    ? formatBrainError(proposalsQuery.error)
-    : null;
   const statusLabel = getBrainProposalStatusMeta(status).label.toLowerCase();
-  const isSaturated =
-    (proposalsQuery.data?.items.length ?? 0) >= PROPOSALS_FETCH_LIMIT;
-  const hasActiveFilters =
+  const isSaturated = (query.data?.items.length ?? 0) >= FETCH_LIMIT;
+  const hasFilters =
     status !== 'pending' || (branchId !== '' && Boolean(onClearBranch));
+  const clearAll = () => {
+    setStatus('pending');
+    setPage(1);
+    onClearBranch?.();
+  };
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="w-full max-w-xs">
-          <Select
-            label="Approval status"
-            value={status}
-            options={BRAIN_PROPOSAL_STATUS_OPTIONS}
-            onChange={(event) => {
-              if (isBrainProposalStatus(event.target.value)) {
-                setStatus(event.target.value);
-                setPage(1);
-              }
-            }}
-          />
-        </div>
-        {isSaturated ? (
-          <p className="text-caption text-text-muted">
-            Showing up to {PROPOSALS_FETCH_LIMIT} most recent {statusLabel}{' '}
-            suggestions.
-          </p>
-        ) : null}
-      </div>
-
+    <div className="flex flex-col">
+      <AiListToolbar
+        filterLabel="Approval status"
+        filterValue={status}
+        filterOptions={BRAIN_PROPOSAL_STATUS_OPTIONS}
+        toolbarStart={props.toolbarStart}
+        branchFilter={props.branchFilter}
+        onFilterChange={(v) => {
+          if (isProposalStatus(v)) {
+            setStatus(v);
+            setPage(1);
+          }
+        }}
+        secondaryNote={
+          isSaturated ? (
+            <p className="text-caption text-text-muted tabular-nums">
+              Showing up to {FETCH_LIMIT} most recent {statusLabel} suggestions.
+            </p>
+          ) : undefined
+        }
+      />
       <AiQueryStatePanel
-        isOffline={!access.isOnline && !proposalsQuery.data}
-        isPending={proposalsQuery.isPending}
-        isFetching={proposalsQuery.isFetching}
-        isEmpty={filteredItems.length === 0}
-        errorFeedback={errorFeedback}
-        onRetry={() => void proposalsQuery.refetch()}
+        padded
+        isOffline={!access.isOnline && !query.data}
+        isPending={query.isPending}
+        isFetching={query.isFetching}
+        isEmpty={filtered.length === 0}
+        errorFeedback={query.isError ? formatBrainError(query.error) : null}
+        onRetry={() => void query.refetch()}
         offlineTitle="AI approvals paused offline"
         offlineMessage="Reconnect to Central Office to load reorder rule approvals."
         loadingLabel="Loading AI approvals"
         emptyTitle={`No ${statusLabel} suggestions`}
         emptyDescription="There are no AI reorder suggestions matching the current status and branch filters."
         emptyAction={
-          hasActiveFilters ? (
-            <ClearFiltersButton
-              onClick={() => {
-                setStatus('pending');
-                setPage(1);
-                onClearBranch?.();
-              }}
-            />
-          ) : undefined
+          hasFilters ? <ClearFiltersButton onClick={clearAll} /> : undefined
         }
       >
-        <div className="flex flex-col gap-2.5">
+        <div className="divide-border divide-y">
           {pageItems.map((p) => (
             <AiProposalRowCard
               key={p.id}
+              flush
               proposal={p}
               knownProduct={
                 p.tool_name === 'upsert_reorder_rule'
                   ? productMap.get(p.arguments.product_id)
                   : null
               }
-              allowLookupFallback={allowLookupFallback}
+              allowLookupFallback={props.allowLookupFallback ?? true}
               branchNameMap={branchNameMap}
               canApprove={access.canApproveProposals}
-              isPlaceholderData={proposalsQuery.isPlaceholderData}
-              onInspectProposal={onInspectProposal}
+              isPlaceholderData={query.isPlaceholderData}
+              onInspectProposal={props.onInspectProposal}
             />
           ))}
         </div>
-        <Pagination
-          page={safePage}
-          pageSize={PROPOSALS_PAGE_SIZE}
-          itemCount={filteredItems.length}
-          hasNextPage={safePage < totalPages}
-          isDisabled={proposalsQuery.isPlaceholderData}
-          onPageChange={setPage}
-        />
+        <TableCardFooter>
+          <Pagination
+            page={safePage}
+            pageSize={PAGE_SIZE}
+            itemCount={filtered.length}
+            hasNextPage={safePage < totalPages}
+            isDisabled={query.isPlaceholderData}
+            onPageChange={setPage}
+          />
+        </TableCardFooter>
       </AiQueryStatePanel>
     </div>
   );

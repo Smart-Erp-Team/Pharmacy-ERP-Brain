@@ -6,6 +6,7 @@ import {
   StatusFilterControl,
   type EntityStatusFilter,
 } from '../../../components/ui/StatusFilterControl';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import type { Branch } from '../../../features/branches';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
 
@@ -45,41 +46,48 @@ export function EmployeesFilterBar({
   ];
 
   return (
-    <div className="border-border bg-background/40 flex flex-col gap-2 border-b px-5 py-3.5">
-      <div className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-        <div className="min-w-56 flex-1">
-          <Input
-            clearable
-            data-primary-search="true"
-            onClear={() => onSearchChange('')}
-            label="Search employees"
-            placeholder="Search by name, employee number, role, or email..."
-            leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
-            value={searchTerm}
-            onChange={(event) => onSearchChange(event.target.value)}
-          />
-        </div>
-        <div className="sm:w-60">
-          <Select
-            label="Home branch"
-            options={branchOptions}
-            value={branchId}
-            onChange={(event) => onBranchChange(event.target.value)}
-          />
-        </div>
-        <StatusFilterControl
-          value={statusFilter}
-          onChange={onStatusChange}
-          ariaLabel="Employee status filter"
+    <TableToolbar
+      search={
+        <Input
+          clearable
+          data-primary-search="true"
+          onClear={() => onSearchChange('')}
+          aria-label="Search employees"
+          placeholder="Search by name, employee #, role, or email..."
+          leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
+          value={searchTerm}
+          onChange={(event) => onSearchChange(event.target.value)}
         />
-        {hasActiveFilters && <ClearFiltersButton onClick={onResetFilters} />}
-      </div>
-      {isBranchesError ? (
-        <p className="text-caption text-warning font-medium">
-          Branch list unavailable — showing employees without branch filter
-          options.
-        </p>
-      ) : null}
-    </div>
+      }
+      filters={
+        <>
+          <div className="w-full sm:w-52">
+            <Select
+              aria-label="Home branch"
+              options={branchOptions}
+              value={branchId}
+              onChange={(event) => onBranchChange(event.target.value)}
+            />
+          </div>
+          <StatusFilterControl
+            label=""
+            value={statusFilter}
+            onChange={onStatusChange}
+            ariaLabel="Employee status filter"
+          />
+          {hasActiveFilters ? (
+            <ClearFiltersButton onClick={onResetFilters} />
+          ) : null}
+        </>
+      }
+      secondaryRow={
+        isBranchesError ? (
+          <p className="text-caption text-warning font-medium">
+            Branch list unavailable — showing employees without branch filter
+            options.
+          </p>
+        ) : null
+      }
+    />
   );
 }

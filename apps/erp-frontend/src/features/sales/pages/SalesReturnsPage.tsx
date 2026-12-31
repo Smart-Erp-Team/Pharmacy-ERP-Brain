@@ -71,7 +71,6 @@ export function SalesReturnsPage({
     return (
       <div className="flex flex-col gap-6">
         <PageHeading
-          eyebrow="Sales"
           title="Sales Returns"
           description="Process branch returns and review posted stock movements and cash refunds."
         />
@@ -85,7 +84,6 @@ export function SalesReturnsPage({
   return (
     <div className="flex flex-col gap-6">
       <PageHeading
-        eyebrow="Sales"
         title="Sales Returns"
         description="Process branch sales returns by product unit, assign stock dispositions, and settle or inspect cash refunds."
         actions={

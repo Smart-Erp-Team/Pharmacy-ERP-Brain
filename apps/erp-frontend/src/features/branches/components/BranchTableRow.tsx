@@ -33,7 +33,7 @@ export function BranchTableRow({
 
   return (
     <TableRow>
-      <TableCell className="text-text font-mono font-semibold whitespace-nowrap">
+      <TableCell className="text-text font-mono font-semibold whitespace-nowrap tabular-nums">
         {branch.branch_code}
       </TableCell>
       <TableCell>

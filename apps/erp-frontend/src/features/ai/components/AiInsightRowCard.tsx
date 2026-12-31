@@ -26,6 +26,7 @@ export interface AiInsightRowCardProps {
   readonly productsPath?: string;
   readonly canApprove?: boolean;
   readonly isPlaceholderData?: boolean;
+  readonly flush?: boolean;
   readonly onReviewRecommendation?: (
     recommendation: BrainUpsertReorderRuleRecommendation,
     product: Product | null,
@@ -34,7 +35,7 @@ export interface AiInsightRowCardProps {
 }
 
 /**
- * Bounded single-alert card composing `Badge` + `Button` directly.
+ * Crisp single-alert row composing `Badge` + `Button` directly.
  * Renders `"Low Stock Forecast"` strictly as non-link text.
  */
 export function AiInsightRowCard({
@@ -45,6 +46,7 @@ export function AiInsightRowCard({
   productsPath,
   canApprove = false,
   isPlaceholderData = false,
+  flush = false,
   onReviewRecommendation,
 }: AiInsightRowCardProps) {
   const productQuery = useProductLookupQuery(insight.entity_id, {
@@ -66,22 +68,26 @@ export function AiInsightRowCard({
     ? buildForecastDeepLink(productsPath, insight.entity_id, insight.branch_id)
     : null;
 
+  const containerClass = flush
+    ? 'bg-surface hover:bg-background/50 flex flex-col gap-2 px-5 py-3.5 transition-colors duration-150'
+    : 'border-border bg-surface hover:border-border-strong flex flex-col gap-2 rounded-md border px-4 py-3.5 transition-colors duration-150';
+
   return (
-    <article className="border-border bg-surface flex flex-col gap-2 rounded-md border px-3.5 py-3">
+    <article className={containerClass}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex min-w-0 flex-wrap items-center gap-2">
           <Badge variant={severity.variant} dot>
             {severity.label}
           </Badge>
           <span
-            className="text-body text-text truncate font-semibold"
+            className="text-body-sm text-text truncate font-semibold"
             title={product?.name ?? fallback.title}
           >
             {product?.name ?? fallback.label}
           </span>
           {branchLabel ? (
             <span
-              className="text-body-sm text-text-secondary truncate"
+              className="text-caption text-text-secondary truncate"
               title={branchLabel}
             >
               · {branchLabel}
@@ -97,7 +103,7 @@ export function AiInsightRowCard({
       </div>
 
       <p
-        className="text-body-sm text-text-secondary"
+        className="text-body-sm text-text-secondary leading-relaxed tabular-nums"
         title={formatLocalTimestamp(insight.data_as_of)}
       >
         {formatBrainInsightSummary(insight, product?.base_uom_code)}

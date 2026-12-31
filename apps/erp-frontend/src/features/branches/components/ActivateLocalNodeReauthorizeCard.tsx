@@ -1,24 +1,13 @@
-import { zodResolver } from '@hookform/resolvers/zod';
 import { ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../../components/ui/Alert';
 import { Button } from '../../../components/ui/Button';
 import { buttonVariants } from '../../../components/ui/buttonStyles';
 import { Input } from '../../../components/ui/Input';
-import { useReauthorizeLocalNodeMutation } from '../../../lib/api/useLocalNode';
 import { formatUtcTimestamp } from '../../../lib/dateUtils';
 import { formatBranchLabel } from '../../../lib/formatCurrencyAmount';
-import {
-  applyReauthorizeLocalNodeServerErrors,
-  reauthorizeLocalNodeSchema,
-  toReauthorizeLocalNodePayload,
-  type ReauthorizeLocalNodeFormValues,
-  type ReauthorizeLocalNodeServerError,
-} from '../../../lib/schemas/reauthorizeLocalNodeSchema';
-import { toast } from '../../../lib/toast';
 import type { LocalNodeStatus } from '../../../types/api';
+import { useReauthorizeLocalNodeForm } from '../hooks/useReauthorizeLocalNodeForm';
 import { ActivateLocalNodeReauthorizeSummary } from './ActivateLocalNodeReauthorizeSummary';
 
 export interface ActivateLocalNodeReauthorizeCardProps {
@@ -38,42 +27,17 @@ export function ActivateLocalNodeReauthorizeCard({
   homePath,
   onReauthorized,
 }: ActivateLocalNodeReauthorizeCardProps) {
-  const reauthorizeMutation = useReauthorizeLocalNodeMutation();
-  const [serverError, setServerError] =
-    useState<ReauthorizeLocalNodeServerError | null>(null);
-  const [reauthorizedAt, setReauthorizedAt] = useState<string | null>(null);
-  const { register, handleSubmit, setError, reset, formState } =
-    useForm<ReauthorizeLocalNodeFormValues>({
-      resolver: zodResolver(reauthorizeLocalNodeSchema),
-      mode: 'onTouched',
-      defaultValues: { token: '' },
-    });
-
-  const busy = reauthorizeMutation.isPending;
+  const form = useReauthorizeLocalNodeForm({
+    status,
+    canReauthorize,
+    onReauthorized,
+  });
   const branchSummary = formatBranchLabel({
     branch_code: status.branch_code,
     name: status.branch_name,
   });
 
-  const onSubmit = async (values: ReauthorizeLocalNodeFormValues) => {
-    if (busy || !canReauthorize) return;
-    setServerError(null);
-    try {
-      const result = await reauthorizeMutation.mutateAsync(
-        toReauthorizeLocalNodePayload(values, status.cloud_base_url)
-      );
-      reset();
-      setReauthorizedAt(result.credential_expires_at);
-      onReauthorized?.();
-      toast.success(
-        'Terminal re-authorized. Local data was preserved and sync has resumed.'
-      );
-    } catch (error: unknown) {
-      setServerError(applyReauthorizeLocalNodeServerErrors(error, setError));
-    }
-  };
-
-  if (reauthorizedAt) {
+  if (form.reauthorizedAt) {
     return (
       <div className="flex flex-col gap-4">
         <Alert variant="success" title="Terminal re-authorized">
@@ -81,8 +45,8 @@ export function ActivateLocalNodeReauthorizeCard({
           <strong className="text-text">{branchSummary}</strong> has been
           restored. All local sales, stock, and queued updates were kept intact.
         </Alert>
-        <p className="text-caption text-text-secondary tabular-nums">
-          New credential expires: {formatUtcTimestamp(reauthorizedAt)}
+        <p className="border-border bg-background/60 text-caption text-text-secondary rounded-md border px-3.5 py-2 tabular-nums">
+          New credential expires: {formatUtcTimestamp(form.reauthorizedAt)}
         </p>
         <Link
           to={homePath}
@@ -108,17 +72,17 @@ export function ActivateLocalNodeReauthorizeCard({
       />
       {canReauthorize ? (
         <form
-          className="flex flex-col gap-3"
-          onSubmit={(event) => void handleSubmit(onSubmit)(event)}
+          className="flex flex-col gap-3.5"
+          onSubmit={(event) => void form.onSubmit(event)}
           noValidate
         >
-          {serverError ? (
+          {form.serverError ? (
             <Alert
               variant="danger"
-              title={serverError.title}
-              supportRef={serverError.supportRef}
+              title={form.serverError.title}
+              supportRef={form.serverError.supportRef}
             >
-              {serverError.message}
+              {form.serverError.message}
             </Alert>
           ) : null}
           <Input
@@ -126,16 +90,16 @@ export function ActivateLocalNodeReauthorizeCard({
             placeholder="Paste one-time code from Central Office"
             autoComplete="off"
             required
-            disabled={busy}
-            error={formState.errors.token?.message}
-            {...register('token')}
+            disabled={form.busy}
+            error={form.errors.token?.message}
+            {...form.register('token')}
           />
           <Button
             type="submit"
             variant="primary"
             fullWidth
-            isLoading={busy}
-            disabled={busy}
+            isLoading={form.busy}
+            disabled={form.busy}
             leadingIcon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
           >
             Re-authorize Terminal

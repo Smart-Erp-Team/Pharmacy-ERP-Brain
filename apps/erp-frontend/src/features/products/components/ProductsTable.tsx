@@ -1,6 +1,7 @@
 import { ErrorAlert } from '../../../components/ui/ErrorAlert';
 import { Pagination } from '../../../components/ui/Pagination';
 import { Table, TableBody } from '../../../components/ui/Table';
+import { TableCardFooter } from '../../../components/ui/TableCardFooter';
 import { UpdatingSurface } from '../../../components/ui/UpdatingSurface';
 import { useDelayedLoading } from '../../../hooks/useDelayedLoading';
 import type { ErrorFeedback } from '../../../lib/api/errorFormatting';
@@ -101,15 +102,16 @@ export function ProductsTable(p: ProductsTableProps) {
         )}
       </UpdatingSurface>
       {p.products.length > 0 || p.page > 1 || p.hasNextPage ? (
-        <Pagination
-          className="border-border border-t px-4 py-3"
-          page={p.page}
-          pageSize={p.pageSize}
-          itemCount={p.totalCount}
-          hasNextPage={p.hasNextPage}
-          isDisabled={p.isPaginationDisabled}
-          onPageChange={p.onPageChange}
-        />
+        <TableCardFooter>
+          <Pagination
+            page={p.page}
+            pageSize={p.pageSize}
+            itemCount={p.totalCount}
+            hasNextPage={p.hasNextPage}
+            isDisabled={p.isPaginationDisabled}
+            onPageChange={p.onPageChange}
+          />
+        </TableCardFooter>
       ) : null}
     </>
   );

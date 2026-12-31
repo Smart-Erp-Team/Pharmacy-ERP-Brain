@@ -1,8 +1,9 @@
-import type { ClipboardEvent } from 'react';
+import type { ClipboardEvent, ReactNode } from 'react';
 import { Search } from 'lucide-react';
 import { ClearFiltersButton } from '../../../components/ui/ClearFiltersButton';
 import { Input } from '../../../components/ui/Input';
 import { Select, type SelectOption } from '../../../components/ui/Select';
+import { TableToolbar } from '../../../components/ui/TableToolbar';
 import {
   extractBarcodeSearchTerm,
   parseGs1Barcode,
@@ -20,6 +21,7 @@ export interface StockBalancesFilterBarProps {
   onLocationChange: (value: string) => void;
   hasFilters: boolean;
   onClearFilters: () => void;
+  secondaryRow?: ReactNode;
 }
 
 export function StockBalancesFilterBar({
@@ -32,6 +34,7 @@ export function StockBalancesFilterBar({
   onLocationChange,
   hasFilters,
   onClearFilters,
+  secondaryRow,
 }: StockBalancesFilterBarProps) {
   const handleSearchPaste = (event: ClipboardEvent<HTMLInputElement>) => {
     const pasted = event.clipboardData.getData('text');
@@ -47,38 +50,44 @@ export function StockBalancesFilterBar({
   };
 
   return (
-    <div className="border-border bg-background/40 flex flex-wrap items-end gap-3 border-b px-5 py-3.5">
-      <div className="min-w-[260px] flex-1">
+    <TableToolbar
+      className="rounded-none"
+      search={
         <Input
           clearable
           data-primary-search="true"
           data-barcode-input="true"
           onClear={() => onSearchChange('')}
-          label="Search medicines"
+          aria-label="Search medicines"
           placeholder="Search medicine name, ingredient, barcode, or batch..."
           leadingIcon={<Search className="h-4 w-4" aria-hidden="true" />}
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           onPaste={handleSearchPaste}
         />
-      </div>
-      <div className="w-44 shrink-0">
-        <Select
-          label="Status"
-          options={BALANCE_STOCK_STATUS_OPTIONS}
-          value={stockStatus}
-          onChange={(e) => onStockStatusChange(e.target.value)}
-        />
-      </div>
-      <div className="w-48 shrink-0">
-        <Select
-          label="Storage location"
-          options={locationOptions}
-          value={locationId}
-          onChange={(e) => onLocationChange(e.target.value)}
-        />
-      </div>
-      {hasFilters ? <ClearFiltersButton onClick={onClearFilters} /> : null}
-    </div>
+      }
+      filters={
+        <>
+          <div className="w-44 shrink-0">
+            <Select
+              aria-label="Status"
+              options={BALANCE_STOCK_STATUS_OPTIONS}
+              value={stockStatus}
+              onChange={(e) => onStockStatusChange(e.target.value)}
+            />
+          </div>
+          <div className="w-48 shrink-0">
+            <Select
+              aria-label="Storage location"
+              options={locationOptions}
+              value={locationId}
+              onChange={(e) => onLocationChange(e.target.value)}
+            />
+          </div>
+          {hasFilters ? <ClearFiltersButton onClick={onClearFilters} /> : null}
+        </>
+      }
+      secondaryRow={secondaryRow}
+    />
   );
 }

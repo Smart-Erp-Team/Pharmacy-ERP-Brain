@@ -59,7 +59,7 @@ export function OrderDetailStateView({
   if (mode === 'denied' || mode === 'denied-branch') {
     return (
       <div className="flex flex-col gap-6">
-        <PageHeading eyebrow="Sales" title="Order Details" actions={backLink} />
+        <PageHeading title="Order Details" actions={backLink} />
         <Alert
           variant="danger"
           title={
@@ -79,7 +79,7 @@ export function OrderDetailStateView({
   const errorView = formatSalesOrderQueryError(error);
   return (
     <div className="flex flex-col gap-6">
-      <PageHeading eyebrow="Sales" title="Order Details" actions={backLink} />
+      <PageHeading title="Order Details" actions={backLink} />
       <Alert
         variant="danger"
         title={errorView.title}

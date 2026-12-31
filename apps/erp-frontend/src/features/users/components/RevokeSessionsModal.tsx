@@ -96,6 +96,15 @@ export function RevokeSessionsModal({
           error={submitError}
         />
 
+        <div className="border-border bg-background/60 flex items-center justify-between gap-3 rounded-md border px-3.5 py-2.5">
+          <span className="text-caption text-text-muted font-medium">
+            Target account
+          </span>
+          <span className="text-body-sm text-text font-semibold">
+            {user.username}
+          </span>
+        </div>
+
         <Alert variant="warning" title="Sign out all devices">
           Immediately signs this person out on all devices.
         </Alert>

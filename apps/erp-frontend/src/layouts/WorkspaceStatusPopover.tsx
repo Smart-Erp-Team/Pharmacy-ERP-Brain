@@ -20,7 +20,7 @@ export function WorkspaceStatusPopover() {
         aria-expanded={state.open}
         aria-controls={state.open ? popoverId : undefined}
         onClick={() => state.setOpen((prev) => !prev)}
-        className="border-border bg-surface text-body-sm text-text hover:bg-background focus-visible:ring-primary/40 inline-flex h-9 max-w-[340px] cursor-pointer items-center gap-2 rounded-full border px-3 font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:outline-none"
+        className="border-border-strong/80 bg-surface text-body-sm text-text hover:bg-background focus-visible:ring-primary/30 inline-flex h-9 max-w-[340px] cursor-pointer items-center gap-2 rounded-full border px-3 font-medium whitespace-nowrap shadow-xs transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-none"
       >
         <span
           aria-hidden="true"

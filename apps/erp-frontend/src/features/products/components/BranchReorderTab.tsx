@@ -51,10 +51,12 @@ export function BranchReorderTab({
         title="Reorder Levels"
         description="Branch-specific stock thresholds measured in the product base unit."
         action={
-          <Badge variant="info">Base unit: {product.base_uom_code}</Badge>
+          <Badge variant="info" className="font-mono">
+            Base unit: {product.base_uom_code}
+          </Badge>
         }
       />
-      <div className="flex flex-col gap-4 p-4">
+      <div className="flex flex-col gap-5 p-5">
         {!canRead ? (
           <Alert variant="warning" title="Access restricted">
             Reorder configuration requires inventory read permission.

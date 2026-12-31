@@ -42,13 +42,13 @@ export function AddStaffPasswordField({
         <div className="flex items-center gap-0.5">
           <label
             htmlFor={inputId}
-            className="text-body text-text font-semibold"
+            className="text-body-sm text-text font-medium"
           >
             Password
           </label>
           <span
             aria-hidden="true"
-            className="text-body text-danger font-semibold"
+            className="text-body-sm text-danger font-semibold"
           >
             *
           </span>
